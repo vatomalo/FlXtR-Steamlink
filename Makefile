@@ -169,6 +169,12 @@ test-som-armour:
 	$(CC) $(CFLAGS) tests/som_armour_test.c -o build/som-armour-test
 	./build/som-armour-test
 
+.PHONY: test-som-lock-reach
+test-som-lock-reach:
+	@mkdir -p build
+	$(CC) $(CFLAGS) tests/som_lock_reach_test.c -o build/som-lock-reach-test
+	./build/som-lock-reach-test
+
 .PHONY: test-som-armour
 
 test-som-raid:

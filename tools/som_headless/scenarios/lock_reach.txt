@@ -1,8 +1,8 @@
-# Lock-on follows weapon reach (start: rabites.state): L1 with every Rabite far
+# Lock-on follows the weapon's circle (src/som_lock_reach.h) (start: rabites.state): L1 with every Rabite far
 # finds nothing; L1 with one 40 px away locks it; walking away lets it go; a
 # Samurai string's own hits lock the monster they hit.
 #! expect-log LOCK on monster slot 1 for BOY \(\d+ px\)
-#! expect-log LOCK off \(monster slot 1\): out of reach
+#! expect-log LOCK off \(monster slot 1\): left the circle
 #! expect-log LOCK on monster slot \d for BOY \(\d+ px\)
 expect u16 00DC == 130
 cmd camera_off

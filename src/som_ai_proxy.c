@@ -50,6 +50,7 @@
 #include "som_creator.h"
 #include "som_heads.h"
 #include "som_reaper.h"
+#include "som_lock_reach.h"
 #include "som_flight.h"
 #include "som_music_mix.h"
 #include "som_perf.h"
@@ -1582,21 +1583,17 @@ static void som_weapon_mask_load(void);
 static void som_weapon_mask_pick(const uint8_t *ram);
 static int som_kusarigama_art_ready(void);
 /* Lock-on targeting (player's request, 2026-11-20, Ocarina of Time
- * style): tap L1 to lock onto the nearest
- * monster within SOM_LOCK_RANGE px, tap again to let go. While locked the
- * hero keeps facing it, before and after the game's frame, so walking
- * strafes around it and every attack goes its way; a marker floats over
- * it. The lock drops when the monster dies, changes, or gets
- * SOM_LOCK_DROP px away, and on a map change. Player only (not the AI). */
-#define SOM_LOCK_RANGE 160
-#define SOM_LOCK_DROP 220
-/* Weapon reach (player, 2026-11-27: "if not within weapon range targeting
- * should not connect"): a lock only takes a monster the hero's weapon can
- * reach, and lets go SOM_LOCK_SLACK px beyond it. */
-#define SOM_LOCK_REACH_MELEE 64
-#define SOM_LOCK_SLACK 48
+ * style): tap L1 to lock onto the nearest monster inside the targeting
+ * circle, tap again to let go. While locked the hero keeps facing it,
+ * before and after the game's frame, so walking strafes around it and every
+ * attack goes its way; a marker floats over it. The lock drops when the
+ * monster dies, changes, or leaves the circle, and on a map change. The
+ * circle is the weapon's (player, 2026-11-28: src/som_lock_reach.h; it was
+ * 64 px melee / 160 ranged with a 48 px slack). Player only (not the AI). */
+/* The targeting circle's radius (src/som_lock_reach.h): the weapon's, the
+ * ranged ones growing with the hero's level (+0x181: level - 1). */
 static int som_lock_reach(const uint8_t *hero){
-    return som_weapon_long_range(hero[0x1E4])?SOM_LOCK_RANGE:SOM_LOCK_REACH_MELEE;
+    return som_lock_radius(hero[0x1E4],(unsigned)hero[0x181]+1u);
 }
 static int lock_slot=-1;
 static uint8_t lock_identity;
@@ -7079,7 +7076,7 @@ static unsigned som_monk_enemy(const uint8_t *ram,const uint8_t *o,int *ex,int *
     const int hx=(int)som_word(o+2),hy=(int)som_word(o+4);
     const unsigned who=(unsigned)(o-(ram+0xE000u))/0x200u;
     const uint8_t *locked=som_combo_locked_enemy(ram,who);
-    if(locked&&abs((int)som_word(locked+2)-hx)+abs((int)som_word(locked+4)-hy)>som_lock_reach(o))
+    if(locked&&!som_lock_inside((int)som_word(locked+2)-hx,(int)som_word(locked+4)-hy,som_lock_reach(o)))
         locked=NULL;                                  /* out of reach: the nearest one instead */
     if(locked){
         const int dx=(int)som_word(locked+2)-hx,dy=(int)som_word(locked+4)-hy;
@@ -13168,7 +13165,7 @@ static void som_class_x_frame(uint8_t *ram){
     if(mind_until&&(frame_number>=mind_until||familiar.slot!=mind_slot))som_mind_release(ram);
 }
 
-/* ---- Lock-on targeting (see SOM_LOCK_RANGE) ------------------------------- */
+/* ---- Lock-on targeting (the circle: src/som_lock_reach.h) ----------------- */
 /* Strafing. The held D-pad splits into a part toward / away from the
  * target and a part across (round it). With an across part the game is
  * given the walking direction along the circle (8-way: its own walk
@@ -13325,7 +13322,8 @@ static int som_lock_acquire(uint8_t *ram,unsigned slot,unsigned who){
     if(!som_bun_monster_alive(m)||!som_ally_alive(hero))return 0;
     const long d=labs((long)som_bun_u16(m+2)-(long)som_bun_u16(hero+2))+
                  labs((long)som_bun_u16(m+4)-(long)som_bun_u16(hero+4));
-    if(d>som_lock_reach(hero))return 0;              /* out of the weapon's reach */
+    if(!som_lock_inside((int)som_bun_u16(m+2)-(int)som_bun_u16(hero+2),(int)som_bun_u16(m+4)-(int)som_bun_u16(hero+4),
+                        som_lock_reach(hero)))return 0;   /* outside the weapon's circle */
     if(lock_slot==(int)slot&&lock_identity==m[0x180]&&lock_who==who)return 1;
     lock_slot=(int)slot;lock_identity=m[0x180];lock_who=who;
     lock_map=som_bun_u16(ram+0xDC);lock_radius=0;
@@ -13347,8 +13345,9 @@ static void som_lock_toggle_for(uint8_t *ram,unsigned who){
         if((int)slot==familiar.slot)continue;
         const uint8_t *m=ram+SOM_BUN_MONSTER_BASE+SOM_BUN_OBJECT*slot;
         if(!som_bun_monster_alive(m))continue;
-        const long dist=labs((long)som_bun_u16(m+2)-hx)+labs((long)som_bun_u16(m+4)-hy);
-        if(dist<=som_lock_reach(hero)&&(best<0||dist<best_d)){best=(int)slot;best_d=dist;}
+        const int mx=(int)som_bun_u16(m+2)-hx,my=(int)som_bun_u16(m+4)-hy;
+        const long dist=(long)mx*mx+(long)my*my;
+        if(som_lock_inside(mx,my,som_lock_reach(hero))&&(best<0||dist<best_d)){best=(int)slot;best_d=dist;}
     }
     if(best<0){som_overlay_say(&overlay,"^Nothing in reach",SOM_MESSAGE_FRAMES/4u);return;}
     if(!som_lock_acquire(ram,(unsigned)best,who))return;
@@ -13370,7 +13369,7 @@ static void som_lock_frame(uint8_t *ram){
     if(hero[0]!=1||ram[0xE4]!=1||ram[0xE6]!=0x0F||ram[0xD0]!=0)return;
     const int dx=(int)som_bun_u16(m+2)-(int)som_bun_u16(hero+2);
     const int dy=(int)som_bun_u16(m+4)-(int)som_bun_u16(hero+4);
-    if(abs(dx)+abs(dy)>som_lock_reach(hero)+SOM_LOCK_SLACK){som_lock_release("out of reach");return;}
+    if(!som_lock_inside(dx,dy,som_lock_reach(hero))){som_lock_release("left the circle");return;}
     som_lock_orbit_after(ram);
     /* Not during a dodge or a pose the game is playing on its own. */
     if(som_combo_free_move(lock_who)||hero[0x01C]||som_status_locked(hero))return;
@@ -13504,7 +13503,7 @@ static void som_auto_target_frame(uint8_t *ram){
            som_ally_alive(hero)&&auto_target_party_hp[who]&&hp<auto_target_party_hp[who]){
             const int hx=(int)som_bun_u16(hero+2),hy=(int)som_bun_u16(hero+4);
             const int reach=som_lock_reach(hero);
-            int best=-1,best_d=reach+1;
+            int best=-1,best_d=0x7FFFFFFF;                 /* inside the circle (checked below), nearest */
             const int touching=som_bun_toucher(ram,hx,hy,SOM_BUN_HERO_TOUCH_X*2,
                                                 SOM_BUN_HERO_TOUCH_Y*2,familiar.slot);
             if(touching>=0)best=touching;
@@ -13512,8 +13511,9 @@ static void som_auto_target_frame(uint8_t *ram){
                 const uint8_t *m=ram+SOM_BUN_MONSTER_BASE+SOM_BUN_OBJECT*i;
                 if((int)i==familiar.slot||!som_bun_monster_alive(m)||
                    (m[0x0B]&0x80u)!=(hero[0x0B]&0x80u))continue;
-                const int d=abs((int)som_bun_u16(m+2)-hx)+abs((int)som_bun_u16(m+4)-hy);
-                if(d<=reach&&d<best_d){best=(int)i;best_d=d;}
+                const int mx=(int)som_bun_u16(m+2)-hx,my=(int)som_bun_u16(m+4)-hy;
+                const int d=abs(mx)+abs(my);
+                if(som_lock_inside(mx,my,reach)&&d<best_d){best=(int)i;best_d=d;}
             }
             if(best>=0)som_lock_acquire_for(ram,(unsigned)best,who);
         }

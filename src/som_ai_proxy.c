@@ -10132,7 +10132,7 @@ static void som_general_cohort(uint8_t *ram){
         int occupied=0;
         for(unsigned i=0;i<general_count;i++)if(generals_live[i].slot==k)occupied=1;
         if(occupied)continue;
-        int weight=id==0x3E||id==0x4E||id==0x52?4:id==0x48||id==0x53||id==0x4D?3:id==0x1F||id==0x50?2:id==0x19||id==0x41?1:-1;
+        int weight=id==0x3E||id==0x4E||id==0x52?4:id==0x48||id==0x53||id==0x4D?3:id==0x1F||id==0x50?2:id==0x19||id==0x41||id==0x06||id==0x0B||id==0x0E?1:-1;
         if(weight>priority&&som_gen_u16(o+0x182)==som_gen_u16(o+0x184)){candidate=k;priority=weight;}
     }
     if(count<4u||candidate<0)return;
@@ -10143,7 +10143,7 @@ static void som_general_cohort(uint8_t *ram){
         if(i>=SOM_GEN_MAX)return;
         SomGeneral *g=&generals[i];memset(g,0,sizeof(*g));
         g->species=id;g->home_map=now;g->rank=1;g->nemesis=-1;
-        snprintf(g->name,sizeof(g->name),"%s",priority==4?"IMPERIAL GENERAL":priority==3?"SHADOW GENERAL":priority==2?"WOLF GENERAL":"ELITE CAPTAIN");
+        snprintf(g->name,sizeof(g->name),"%s",priority==4?"IMPERIAL GENERAL":priority==3?"SHADOW GENERAL":priority==2?"WOLF GENERAL":(id==0x06||id==0x0B||id==0x0E)?"GOBLIN WARLORD":"ELITE CAPTAIN");
         general_count++;
     }
     SomGeneral *g=&generals[i];SomGeneralLive *l=&generals_live[i];

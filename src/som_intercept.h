@@ -34,6 +34,9 @@ typedef struct {
     unsigned long last_at;         /* last intercept */
     unsigned long locked_until;    /* whiff lockout */
     unsigned chain;                /* intercepts in the streak */
+    unsigned long scan_at;
+    unsigned map;
+    unsigned actor;
     unsigned next;                 /* next strike of the rotation */
 } SomIntercept;
 
@@ -55,13 +58,21 @@ static inline int som_icpt_alive(const uint8_t *m){
 static inline void som_icpt_scan(SomIntercept *s,const uint8_t *ram,const uint8_t *hero,
                                  unsigned long frame,int familiar_slot){
     const int hx=(int)som_icpt_u16(hero+2),hy=(int)som_icpt_u16(hero+4);
+    const unsigned map=som_icpt_u16(ram+0xDC);
+    const unsigned actor=(unsigned)(hero-(ram+0xE000u))/SOM_ICPT_OBJECT;
+    if(s->scan_at&&(frame<s->scan_at||frame-s->scan_at>2u||s->map!=map||s->actor!=actor)){
+        for(unsigned k=0;k<3u;k++){s->opened[k]=0;s->prev[k]=ram[SOM_ICPT_MONSTERS+SOM_ICPT_OBJECT*k+0x1C];}
+        s->chain=0;s->last_at=0;s->locked_until=0;
+    }
+    s->scan_at=frame;s->map=map;s->actor=actor;
     for(unsigned k=0;k<3u;k++){
         const uint8_t *m=ram+SOM_ICPT_MONSTERS+SOM_ICPT_OBJECT*k;
         const uint8_t state=m[0x1C];
         const int ok=(int)k!=familiar_slot&&som_icpt_alive(m)&&!((m[0x0B]^hero[0x0B])&0x80u);
-        if(!ok||state!=0x80u||m[0x180]!=s->id[k]||frame-s->opened[k]>SOM_ICPT_WINDOW)s->opened[k]=0;
+        const int distance=abs((int)som_icpt_u16(m+2)-hx)+abs((int)som_icpt_u16(m+4)-hy);
+        if(!ok||distance>SOM_ICPT_SEE||state!=0x80u||m[0x180]!=s->id[k]||frame-s->opened[k]>SOM_ICPT_WINDOW)s->opened[k]=0;
         if(ok&&state==0x80u&&s->prev[k]!=0x80u&&
-           abs((int)som_icpt_u16(m+2)-hx)+abs((int)som_icpt_u16(m+4)-hy)<=SOM_ICPT_SEE){
+           distance<=SOM_ICPT_SEE){
             s->opened[k]=frame?frame:1ul;s->id[k]=m[0x180];
         }
         s->prev[k]=state;
@@ -72,6 +83,25 @@ static inline int som_icpt_target(const SomIntercept *s){
     int best=-1;
     for(int k=0;k<3;k++)
         if(s->opened[k]&&(best<0||s->opened[k]<s->opened[best]))best=k;
+    return best;
+}
+/* Revalidate at button time, not merely at the previous scan. Urgency
+ * wins; distance breaks ties. Never counter a stale, dead or off-layer slot. */
+static inline int som_icpt_target_live(const SomIntercept *s,const uint8_t *ram,
+                                      const uint8_t *hero,unsigned long frame,int familiar_slot){
+    int best=-1,best_score=-1;
+    if(s->map!=som_icpt_u16(ram+0xDC)||frame<s->scan_at||frame-s->scan_at>2u)return -1;
+    for(int k=0;k<3;k++){
+        const uint8_t *m=ram+SOM_ICPT_MONSTERS+SOM_ICPT_OBJECT*(unsigned)k;
+        if(k==familiar_slot||!s->opened[k]||frame<s->opened[k]||
+           frame-s->opened[k]>SOM_ICPT_WINDOW||!som_icpt_alive(m)||
+           m[0x180]!=s->id[k]||m[0x1C]!=0x80u||((m[0x0B]^hero[0x0B])&0x80u))continue;
+        const int d=abs((int)som_icpt_u16(m+2)-(int)som_icpt_u16(hero+2))+
+                    abs((int)som_icpt_u16(m+4)-(int)som_icpt_u16(hero+4));
+        if(d>SOM_ICPT_SEE)continue;
+        const int score=(int)(frame-s->opened[k])*128+SOM_ICPT_SEE-d;
+        if(score>best_score){best=k;best_score=score;}
+    }
     return best;
 }
 /* Where the Monk lands: SOM_ICPT_STAND px from the monster on his own side

@@ -169,6 +169,11 @@ static unsigned long perk_rt_hit_frame[3];
 static unsigned perk_rt_hit_who[3];
 static uint8_t perk_rt_live[3],perk_rt_species[3];
 static void som_perk_rt_credit(uint8_t *ram,unsigned who,unsigned slot,unsigned drop);
+static unsigned super_meter[3],super_mask[3],super_last_weapon[3],super_class[3];
+static unsigned long super_until[3],super_seen[3];
+static int som_super_x(uint8_t *ram,unsigned who);
+static void som_super_hit(const uint8_t *ram,unsigned who,unsigned amount);
+static unsigned som_super_pct(unsigned who,unsigned cls,unsigned pct);
 static uint8_t perk_rt_guarding[3];
 static void som_perk_rt_emit(const uint8_t *ram,unsigned who,int slot,unsigned type,unsigned amount,unsigned depth);
 static unsigned som_perk_owe(uint8_t *m,unsigned slot,unsigned amount);
@@ -3435,7 +3440,12 @@ static void som_input_poll(void){
         const unsigned x_role=som_actor_class()<SOM_DISCIPLINE_COUNT?
             som_disc_x_role(som_actor_class()):SOM_X_SPELLS;
         uint8_t *xram=wram&&som_pad1_member_in(wram)==som_actor?wram:NULL;
-        if(x_role==SOM_X_THIRD_WEAPON){
+        if(xram&&!ring_ai_enabled&&!som_manual_disciplines&&
+           (som_actor_class()==SOM_DISC_SWORD||som_actor_class()==SOM_DISC_WEAPON_FLOW)&&
+           (current&x_bit)&&!(current&(l2_bit|r2))&&!retired_ring_chord&&!special_suppress&&
+           ((pressed&x_bit)?som_super_x(xram,som_actor):x_spell_blocked)){
+            x_spell_blocked=1;
+        }else if(x_role==SOM_X_THIRD_WEAPON){
             /* Weapon Flow: X equips the third weapon and attacks with it
              * (the game sees B, so holding X charges it). */
             if(xram&&(current&x_bit)&&!(current&(l2_bit|r2))&&!retired_ring_chord&&!special_suppress){
@@ -8277,6 +8287,60 @@ static void som_style_give(unsigned species){
 /* Balance (2026-11-25): the attack value of every weapon a class swings,
  * scaled before the hit lands, so the number on screen is the real one.
  * Combos, speed and stats are not touched. */
+/* Super modes: confirmed hits only; Flow rewards distinct weapons. */
+static int som_super_valid(unsigned cls){return cls==SOM_DISC_SWORD||cls==SOM_DISC_WEAPON_FLOW;}
+static void som_super_sync(unsigned who,unsigned cls){
+    if(super_class[who]!=cls||frame_number<super_seen[who]){
+        super_meter[who]=super_mask[who]=0;super_until[who]=0;
+        super_last_weapon[who]=255u;super_class[who]=cls;
+    }
+    super_seen[who]=frame_number;
+}
+static void som_super_hit(const uint8_t *ram,unsigned who,unsigned amount){
+    if(!ram||who>=3u||!amount)return;
+    const unsigned cls=som_disc_member_class(&disciplines,who);
+    som_super_sync(who,cls);
+    if(!som_super_valid(cls))return;
+    const unsigned w=ram[0xE000u+0x200u*who+0x1E4];
+    const unsigned bit=w<8u?1u<<w:0u;
+    const unsigned fresh=bit&&!(super_mask[who]&bit);
+    super_mask[who]|=bit;
+    if(frame_number<super_until[who])return;
+    const unsigned gain=cls==SOM_DISC_SWORD?10u:(fresh?22u:w!=super_last_weapon[who]?12u:4u);
+    super_last_weapon[who]=w;
+    const unsigned old=super_meter[who];
+    super_meter[who]=old+gain>100u?100u:old+gain;
+    if(old<100u&&super_meter[who]==100u)som_overlay_say(&overlay,"^MAX ready|X",SOM_MESSAGE_FRAMES/2u);
+}
+static unsigned som_super_pct(unsigned who,unsigned cls,unsigned pct){
+    if(who>=3u)return pct;
+    som_super_sync(who,cls);
+    if(!som_super_valid(cls)||frame_number>=super_until[who])return pct;
+    unsigned n=0;for(unsigned b=super_mask[who];b;b>>=1)n+=b&1u;
+    return pct*(cls==SOM_DISC_SWORD?125u:110u+5u*n)/100u;
+}
+static int som_super_x(uint8_t *ram,unsigned who){
+    if(who>=3u||!ram)return 0;
+    const unsigned cls=som_disc_member_class(&disciplines,who);
+    som_super_sync(who,cls);
+    if(!som_super_valid(cls))return 0;
+    uint8_t *o=ram+0xE000u+0x200u*who;
+    if(o[0]!=1||som_status_locked(o)||ram[0xE4]!=1||ram[0xD0]!=0)return 0;
+    if(frame_number<super_until[who]){
+        unsigned n=0;for(unsigned b=super_mask[who];b;b>>=1)n+=b&1u;
+        unsigned damage=30u+3u*disciplines.level[cls]+(cls==SOM_DISC_WEAPON_FLOW?8u*n:20u);
+        int x=som_word(o+2),y=som_word(o+4);
+        som_bun_blast(ram,x,y,damage,familiar.slot);
+        som_cam_finisher_near(ram,who);
+        super_until[who]=0;super_meter[who]=super_mask[who]=0;
+        som_overlay_say(&overlay,cls==SOM_DISC_SWORD?"^Cataclysm":"^Thousand Weapons",SOM_MESSAGE_FRAMES/2u);
+        return 1;
+    }
+    if(super_meter[who]<100u)return 0;
+    super_meter[who]=super_mask[who]=0;super_until[who]=frame_number+480ul;
+    som_overlay_say(&overlay,cls==SOM_DISC_SWORD?"^BERSERK":"^LIMITLESS FLOW",SOM_MESSAGE_FRAMES/2u);
+    return 1;
+}
 static unsigned som_class_attack_pct(unsigned cls){
     return cls==SOM_DISC_WEAPON_FLOW?86u:cls==SOM_DISC_BUSHIDO?130u:100u;
 }
@@ -8286,7 +8350,8 @@ static void som_ally_attack_frame(uint8_t *ram){
     for(unsigned who=1;who<SOM_PARTY_MEMBERS;who++){
         uint8_t *o=ram+0xE000u+0x200u*who;
         if(o[0]!=1){active[who]=0;continue;}
-        const unsigned pct=som_class_attack_pct(som_disc_member_class(&disciplines,who));
+        const unsigned cls=som_disc_member_class(&disciplines,who);
+        const unsigned pct=som_super_pct(who,cls,som_class_attack_pct(cls));
         if(active[who]&&o[0x198]!=written[who])active[who]=0;      /* the game set it anew */
         if(pct==100u){
             if(active[who])o[0x198]=game[who];
@@ -8346,7 +8411,7 @@ static void som_style_frame(uint8_t *ram){
             st=&arm;
         }
     }
-    const unsigned pct=som_class_attack_pct(cls);
+    const unsigned pct=som_super_pct(som_actor,cls,som_class_attack_pct(cls));
     if(!st&&pct==100u){som_style_restore_attack(hero);return;}
     const uint8_t *row=som_rom_at(0xD01000u+12u*hero[0x1E3],12u);
     if(!row||hero[0x1E3]>=72u)return;
@@ -12490,6 +12555,7 @@ static void som_perk_rt_fill(const uint8_t *ram,unsigned who,int slot,unsigned t
     ev->facts=f;
 }
 static void som_perk_rt_emit(const uint8_t *ram,unsigned who,int slot,unsigned type,unsigned amount,unsigned depth){
+    if(type==SOM_PEV_ATTACK_HIT&&!depth)som_super_hit(ram,who,amount);
     if(!perks_enabled||!ram||who>=SOM_PARTY_MEMBERS||!perk_rt.hero[who].n)return;   /* bookkeeping too */
     SomPerkEv ev;som_perk_rt_fill(ram,who,slot,type,amount,&ev);
     ev.depth=(uint8_t)depth;

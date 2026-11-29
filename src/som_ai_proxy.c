@@ -12513,6 +12513,31 @@ static void som_enemy_scale(uint8_t *enemy,const uint8_t *base,unsigned party_le
     if(som_word(enemy+0x1A8)<magic_defense) som_put_word(enemy+0x1A8,(uint16_t)magic_defense);
 }
 
+/* Goblin family: recolour warm skin-like shades in native BGR555 OBJ
+ * palettes, preserving luminance, outlines, neutral metal and cool cloth.
+ * Idempotent: green output no longer matches the warm-colour predicate. */
+static void som_goblin_appearance_frame(void){
+    uint8_t *ram=som_field_ram();
+    if(!ram||!som_rom)return;
+    const char *off=getenv("FLXTR_SOM_GOBLIN_GREEN");
+    if(off&&!strcmp(off,"0"))return;
+    for(unsigned k=0;k<3u;k++){
+        uint8_t *o=ram+SOM_BUN_MONSTER_BASE+SOM_BUN_OBJECT*k;
+        unsigned species=o[0x180];
+        if((species!=0x06u&&species!=0x0Bu&&species!=0x0Eu)||
+           (int)k==familiar.slot||!som_bun_monster_alive(o)||!som_word(o+0x182))continue;
+        uint8_t *pal=ram+SOM_MONSTER_PALETTE+k*SOM_MONSTER_PALETTE_SIZE;
+        for(unsigned j=1;j<16u;j++){
+            unsigned v=som_word(pal+2u*j),r=v&31u,g=(v>>5)&31u,b=(v>>10)&31u;
+            if(r<8u||r<=g+2u||g<b||r<=b+4u)continue;
+            unsigned lum=(2u*r+3u*g+b)/6u;
+            unsigned nr=lum*3u/5u,ng=lum+3u,nb=lum*2u/5u;
+            if(ng>31u)ng=31u;
+            unsigned out=(v&0x8000u)|nr|(ng<<5)|(nb<<10);
+            pal[2u*j]=(uint8_t)out;pal[2u*j+1u]=(uint8_t)(out>>8);
+        }
+    }
+}
 static void som_enemy_scaling_frame(void){
     uint8_t *ram=som_field_ram();
     if(!ram||!som_rom)return;
@@ -13205,6 +13230,7 @@ RETRO_API void retro_run(void){
     som_clone_tick();
     som_familiar_frame();
     if(test_enabled&&on_turbo){som_enemy_scaling_frame();som_enemy_fight_frame();}
+    if(on_turbo)som_goblin_appearance_frame();
     som_generals_frame();
     /* No automatic hero VRAM caching: old monster-style snapshots garbled art. */
     if(test_enabled&&on_turbo&&backend_retro_get_memory_data&&

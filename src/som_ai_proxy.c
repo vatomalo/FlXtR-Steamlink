@@ -10975,6 +10975,32 @@ static void som_panel_text(char *out,size_t cap,const char *text,unsigned limit)
     for(;text&&text[n]&&n+1u<cap&&n<limit;n++)out[n]=text[n];
     out[n]=0;
 }
+/* Ultimate HUD uses the same logical pixel scale as the party energy gauge. */
+static void som_panel_super(unsigned width,unsigned height,size_t pitch,int x,int y,
+                            unsigned who,unsigned cls){
+    if(!som_super_valid(cls))return; /* Necromancer has a separate ultimate path. */
+    const unsigned sx=width>=512?2u:1u,sy=height>=400?2u:1u;
+    const unsigned bw=72u,bh=3u;
+    if(x<1||y<1||(unsigned)(x+73)*sx>=width||(unsigned)(y+12)*sy>=height)return;
+    const int synced=super_class[who]==cls&&frame_number>=super_seen[who];
+    const int active=synced&&frame_number<super_until[who];
+    const unsigned long left=active?super_until[who]-frame_number:0ul;
+    const unsigned charge=synced?super_meter[who]:0u;
+    const unsigned pct=active?(unsigned)((left>480ul?480ul:left)*100ul/480ul):
+        (charge>100u?100u:charge);
+    const uint32_t ink=active?som_overlay_color(pixel_format,255,110,65):
+        pct==100u?som_overlay_color(pixel_format,255,220,90):
+        som_overlay_color(pixel_format,190,130,255);
+    char label[24];
+    if(active)snprintf(label,sizeof(label),"X FINISH %lu.%lus",left/60ul,(left%60ul)/6ul);
+    else if(pct==100u)snprintf(label,sizeof(label),"X MAX READY");
+    else snprintf(label,sizeof(label),"ULT %u%%",pct);
+    som_tiny_label(overlay_frame,width,height,pitch,pixel_format,label,x,y,19u,ink);
+    som_overlay_fill(overlay_frame,pitch,pixel_format,(unsigned)(x-1)*sx,(unsigned)(y+6)*sy,
+                     (bw+2u)*sx,(bh+2u)*sy,som_overlay_color(pixel_format,16,16,40));
+    if(pct)som_overlay_fill(overlay_frame,pitch,pixel_format,(unsigned)x*sx,(unsigned)(y+7)*sy,
+                     ((bw*pct+99u)/100u)*sx,bh*sy,ink);
+}
 static void som_party_panels(uint8_t *frame,unsigned width,unsigned height,size_t pitch,
                              const uint8_t *ram){
     (void)frame;
@@ -10985,7 +11011,7 @@ static void som_party_panels(uint8_t *frame,unsigned width,unsigned height,size_
         if(cls>=SOM_DISCIPLINE_COUNT||!som_hud_member_portrait(ram,who,&px,&py))continue;
         char line[24];
         const unsigned chars=(unsigned)(SOM_PANEL_COLUMN/4);
-        const int class_y=py-24; /* compact panels above the untouched native HUD */
+        const int class_y=py-36; /* reserve a separate ultimate row above the native HUD */
         som_panel_text(line,sizeof(line),som_discipline_titles[cls],chars);
         som_tiny_label(overlay_frame,width,height,pitch,pixel_format,line,px,class_y,chars,
                        som_overlay_color(pixel_format,255,255,255));
@@ -11013,6 +11039,7 @@ static void som_party_panels(uint8_t *frame,unsigned width,unsigned height,size_
         const unsigned have=fresh||!en->started[cls]?max:en->energy[cls];
         som_panel_gauge(width,height,pitch,px+1,class_y+12,have,max,
                         fresh?SOM_AP_MAX:en->ap);
+        som_panel_super(width,height,pitch,px+1,class_y+19,who,cls);
     }
 }
 /* The highlighted class's weapons, as the ring menu draws them: the icon

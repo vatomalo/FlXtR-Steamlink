@@ -7384,7 +7384,7 @@ static int som_intercept_x(uint8_t *ram){
     uint8_t *o=ram+0xE000u+0x200u*who;
     if(o[0]!=1||o[0x060]||(o[0x191]&0x80u)||ram[0xE4]!=1||ram[0xE6]!=0x0F||ram[0xD0]!=0||ram[0x7D]==1)return 0;
     if(frame_number<icpt.locked_until)return 0;
-    const int k=som_icpt_target(&icpt);
+    const int k=som_icpt_target_live(&icpt,ram,o,frame_number,familiar.slot);
     if(k<0){                                         /* nothing coming: a whiff */
         icpt.locked_until=frame_number+SOM_ICPT_WHIFF;icpt.chain=0;
         som_overlay_say(&overlay,"^Too early",SOM_MESSAGE_FRAMES/5u);
@@ -7393,7 +7393,7 @@ static int som_intercept_x(uint8_t *ram){
     }
     uint8_t *m=ram+SOM_ICPT_MONSTERS+SOM_ICPT_OBJECT*(unsigned)k;
     const int perfect=frame_number-icpt.opened[k]>=SOM_ICPT_PERFECT;
-    icpt.chain=icpt.last_at&&frame_number-icpt.last_at<=SOM_ICPT_CHAIN?icpt.chain+1u:1u;
+    icpt.chain=icpt.last_at&&frame_number>=icpt.last_at&&frame_number-icpt.last_at<=SOM_ICPT_CHAIN?(icpt.chain<999u?icpt.chain+1u:999u):1u;
     icpt.last_at=frame_number;icpt.opened[k]=0;
     if(o[0x1E4]!=0u)(void)som_equip_weapon_direct(ram,0u);   /* the strike is the glove's */
     int x,y;uint8_t face;
@@ -7422,7 +7422,7 @@ static int som_intercept_x(uint8_t *ram){
     else snprintf(text,sizeof text,"^%s%s",perfect?"Perfect ":"",mv->name);
     som_overlay_say(&overlay,text,SOM_MESSAGE_FRAMES/3u);
     som_bun_boom(bunshin_booms,(int)som_word(m+2),(int)som_word(m+4),perfect?2:1,frame_number);
-    som_cam_counter(&camera,m);
+    if(perfect||icpt.chain==1u)som_cam_counter(&camera,m);
     fprintf(stderr,"[som-ai] INTERCEPT %s monster %d: %s%s, %u damage, streak %u\n",
             som_party_names[who],k,perfect?"perfect ":"",mv->name,damage,icpt.chain);
     return 1;

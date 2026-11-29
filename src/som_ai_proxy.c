@@ -10237,6 +10237,8 @@ static int som_general_debug_order(const uint8_t *ram,const SomGeneral *g,const 
     if(a[0]!=1||!som_gen_u16(a+0x182))return 0;
     *who=target;*order=mode;return 1;
 }
+static SomTac fight;
+static uint8_t general_habit_live[SOM_GEN_MAX][SOM_TAC_HEROES][SOM_HABITS];
 static void som_general_orders(uint8_t *ram){
     static unsigned long next[ SOM_GEN_MAX ],epoch[ SOM_GEN_MAX ];
     if(!som_gen_field(ram))return;
@@ -12667,10 +12669,8 @@ static void som_enemy_scaling_frame(void){
  * independent of the HP/damage scaling. FLXTR_SOM_FIGHT_DEBUG=1 shows the
  * developer overlay; FLXTR_SOM_FIGHT_ARENA=<archetype> and
  * FLXTR_SOM_FIGHT_RANK=<rank> set every monster in Watts' arena. */
-static SomTac fight;
 static int fight_debug,fight_arena_rank=-1;
 static unsigned long fight_ticks;
-static uint8_t general_habit_live[SOM_GEN_MAX][SOM_TAC_HEROES][SOM_HABITS];
 static int som_fight_name(const char *s,const char *const *names,unsigned n){
     if(!s||!*s)return -1;
     for(unsigned i=0;i<n;i++){

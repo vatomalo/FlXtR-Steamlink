@@ -3143,7 +3143,7 @@ static void som_input_poll(void){
            ((current&secondary)&&!(last_physical_buttons&secondary)&&!(current&l2))){
             /* Modifier specials have their own charge, not basic hits. */
             if(!(current&(r2|l2|(1u<<RETRO_DEVICE_ID_JOYPAD_L3)))&&
-               !som_manual_disciplines&&!ring_ai_enabled&&!bash_stage)
+               !som_manual_disciplines&&!ring_ai_enabled&&!bash_stage&&!som_disc_caster(som_actor_class()))
                 som_combo_swing((current&secondary)&&!(last_physical_buttons&secondary)?1u:0u);
             combo_hold_start=frame_number;combo_hold_tried=0;
         }
@@ -4871,7 +4871,7 @@ static int som_class_attack(uint8_t *ram,unsigned who,unsigned cls,unsigned map)
     uint8_t *hero=ram+0xE000u+0x200u*who;
     if(!som_class_attack_name(cls))return 0;
     /* no punch: the swing ends here, its recovery stays */
-    hero[0x1C]=0;hero[0x11]=3;hero[0x30]=0xFF;
+    hero[0x1C]=0;hero[0x11]=0;hero[0x30]=0xFF;
     if(hero[0x1ED]<46u)hero[0x1ED]=46u;
     no_jab_until[who]=frame_number+20ul;       /* the fist's hit box outlives the swing */
     const int foe=cls==SOM_DISC_CLERIC||cls==7u||cls==5u?som_duel_foe(ram,who):-1;
@@ -4986,7 +4986,21 @@ static void som_mage_bolt_frame(uint8_t *ram,int after){
          * uses the 0/100 stamina meter"): the bolts pay MP instead, so the
          * gauge is kept full, outside the short pause after a refusal. */
         if(frame_number>=no_jab_until[who]&&!(hero[0x1C]&0xA0u))hero[0x1ED]=0;
-        if(!after)continue;
+        /* Cleric has no native basic attack; explicit support spells remain. */
+        if(cls==SOM_DISC_CLERIC){
+            if(hero[0x1C]==0x20u||hero[0x1C]==0x80u){
+                hero[0x1C]=0;hero[0x11]=0;hero[0x30]=0xFF;
+                no_jab_until[who]=frame_number+20ul;
+            }
+            mage_swing_prev[who]=0;continue;
+        }
+        if(!after){
+            /* Never let a charged glove attack execute for a caster. */
+            if(hero[0x1C]==0x80u){
+                hero[0x1C]=0;hero[0x11]=0;hero[0x30]=0xFF;
+            }
+            continue;
+        }
         if(who)som_mage_ally_throw(ram,who);
         /* One punch, never the kick or the lunge (glove normals 2, 3), on
          * any frame of the swing: the game may pick it after the first. */
@@ -5031,6 +5045,12 @@ static void som_mage_bolt_frame(uint8_t *ram,int after){
                 fprintf(stderr,"[som-ai] MAGE BOLT %s %s (%u, %u MP)\n",som_party_names[who],
                         som_class_spell_label(cls,spell),damage,mp_cost);
             }
+        }
+        /* The native swing is only a trigger, never a physical follow-up. */
+        if(swing){
+            hero[0x1C]=0;hero[0x11]=0;hero[0x30]=0xFF;
+            if(hero[0x1ED]<46u)hero[0x1ED]=46u;
+            no_jab_until[who]=frame_number+20ul;
         }
         mage_swing_prev[who]=hero[0x1C];
     }
@@ -9258,7 +9278,7 @@ static void som_start_action(SomAction action){
     if(action==SOM_ACT_SNAPSHOT){som_snapshot();return;}
     /* A caster's attack is the glove punch like anyone's: the mage bolt
      * rides on it (som_mage_bolt_frame), AI or player. */
-    if(action==SOM_ACT_ATTACK)som_combo_swing(0);
+    if(action==SOM_ACT_ATTACK&&!som_disc_caster(disciplines.selected))som_combo_swing(0);
     /* The AI's attack runs the class's B chain only in a fight (a monster
      * within 80 px): cutting grass it keeps the sword it took out (the
      * chain swapped it for the ninja's glove, which cuts nothing, 3 misses

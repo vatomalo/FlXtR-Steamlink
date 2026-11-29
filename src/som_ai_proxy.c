@@ -170,9 +170,11 @@ static unsigned perk_rt_hit_who[3];
 static uint8_t perk_rt_live[3],perk_rt_species[3];
 static void som_perk_rt_credit(uint8_t *ram,unsigned who,unsigned slot,unsigned drop);
 static unsigned super_meter[3],super_mask[3],super_last_weapon[3],super_class[3];
+static unsigned super_echo[3][3];
+static uint8_t super_mark_id[3][3],super_mark[3][3];
 static unsigned long super_until[3],super_seen[3];
 static int som_super_x(uint8_t *ram,unsigned who);
-static void som_super_hit(const uint8_t *ram,unsigned who,unsigned amount);
+static void som_super_hit(const uint8_t *ram,unsigned who,int slot,unsigned amount);
 static unsigned som_super_pct(unsigned who,unsigned cls,unsigned pct);
 static uint8_t perk_rt_guarding[3];
 static void som_perk_rt_emit(const uint8_t *ram,unsigned who,int slot,unsigned type,unsigned amount,unsigned depth);
@@ -3441,7 +3443,7 @@ static void som_input_poll(void){
             som_disc_x_role(som_actor_class()):SOM_X_SPELLS;
         uint8_t *xram=wram&&som_pad1_member_in(wram)==som_actor?wram:NULL;
         if(xram&&!ring_ai_enabled&&!som_manual_disciplines&&
-           (som_actor_class()==SOM_DISC_SWORD||som_actor_class()==SOM_DISC_WEAPON_FLOW)&&
+           (som_actor_class()==SOM_DISC_SWORD||som_actor_class()==SOM_DISC_WEAPON_FLOW||som_actor_class()==SOM_DISC_HUNTER||som_actor_class()==SOM_DISC_PSIONICS)&&
            (current&x_bit)&&!(current&(l2_bit|r2))&&!retired_ring_chord&&!special_suppress&&
            ((pressed&x_bit)?som_super_x(xram,som_actor):x_spell_blocked)){
             x_spell_blocked=1;
@@ -8288,7 +8290,7 @@ static void som_style_give(unsigned species){
  * scaled before the hit lands, so the number on screen is the real one.
  * Combos, speed and stats are not touched. */
 /* Super modes: confirmed hits only; Flow rewards distinct weapons. */
-static int som_super_valid(unsigned cls){return cls==SOM_DISC_SWORD||cls==SOM_DISC_WEAPON_FLOW;}
+static int som_super_valid(unsigned cls){return cls==SOM_DISC_SWORD||cls==SOM_DISC_WEAPON_FLOW||cls==SOM_DISC_HUNTER||cls==SOM_DISC_PSIONICS;}
 static void som_super_sync(unsigned who,unsigned cls){
     if(super_class[who]!=cls||frame_number<super_seen[who]){
         super_meter[who]=super_mask[who]=0;super_until[who]=0;
@@ -8296,7 +8298,7 @@ static void som_super_sync(unsigned who,unsigned cls){
     }
     super_seen[who]=frame_number;
 }
-static void som_super_hit(const uint8_t *ram,unsigned who,unsigned amount){
+static void som_super_hit(const uint8_t *ram,unsigned who,int slot,unsigned amount){
     if(!ram||who>=3u||!amount)return;
     const unsigned cls=som_disc_member_class(&disciplines,who);
     som_super_sync(who,cls);
@@ -8305,8 +8307,15 @@ static void som_super_hit(const uint8_t *ram,unsigned who,unsigned amount){
     const unsigned bit=w<8u?1u<<w:0u;
     const unsigned fresh=bit&&!(super_mask[who]&bit);
     super_mask[who]|=bit;
-    if(frame_number<super_until[who])return;
-    const unsigned gain=cls==SOM_DISC_SWORD?10u:(fresh?22u:w!=super_last_weapon[who]?12u:4u);
+    if(frame_number<super_until[who]){
+        if(cls==SOM_DISC_PSIONICS&&slot>=0&&slot<3&&super_mark[who][slot]&&
+           super_mark_id[who][slot]==ram[0xE600u+0x200u*(unsigned)slot+0x180]){
+            unsigned v=super_echo[who][slot]+(amount+1u)/2u;
+            super_echo[who][slot]=v>120u?120u:v;
+        }
+        return;
+    }
+    const unsigned gain=cls==SOM_DISC_HUNTER?(w==6u?16u:8u):cls==SOM_DISC_PSIONICS?12u:cls==SOM_DISC_SWORD?10u:(fresh?22u:w!=super_last_weapon[who]?12u:4u);
     super_last_weapon[who]=w;
     const unsigned old=super_meter[who];
     super_meter[who]=old+gain>100u?100u:old+gain;
@@ -8317,7 +8326,7 @@ static unsigned som_super_pct(unsigned who,unsigned cls,unsigned pct){
     som_super_sync(who,cls);
     if(!som_super_valid(cls)||frame_number>=super_until[who])return pct;
     unsigned n=0;for(unsigned b=super_mask[who];b;b>>=1)n+=b&1u;
-    return pct*(cls==SOM_DISC_SWORD?125u:110u+5u*n)/100u;
+    return pct*(cls==SOM_DISC_SWORD?125u:cls==SOM_DISC_HUNTER?125u:cls==SOM_DISC_PSIONICS?100u:110u+5u*n)/100u;
 }
 static int som_super_x(uint8_t *ram,unsigned who){
     if(who>=3u||!ram)return 0;
@@ -8330,15 +8339,37 @@ static int som_super_x(uint8_t *ram,unsigned who){
         unsigned n=0;for(unsigned b=super_mask[who];b;b>>=1)n+=b&1u;
         unsigned damage=30u+3u*disciplines.level[cls]+(cls==SOM_DISC_WEAPON_FLOW?8u*n:20u);
         int x=som_word(o+2),y=som_word(o+4);
-        som_bun_blast(ram,x,y,damage,familiar.slot);
+        if(cls==SOM_DISC_HUNTER||cls==SOM_DISC_PSIONICS){
+            for(unsigned k=0;k<3u;k++){
+                uint8_t *m=ram+0xE600u+0x200u*k;
+                if((int)k==familiar.slot||!super_mark[who][k]||!som_bun_monster_alive(m)||
+                   m[0x180]!=super_mark_id[who][k]||((m[0x0B]^o[0x0B])&0x80u))continue;
+                unsigned d=damage+(cls==SOM_DISC_PSIONICS?super_echo[who][k]:15u);
+                unsigned p=m[0x1F1]+d;m[0x1F1]=(uint8_t)(p>255u?255u:p);
+                monster_hit_frame[k]=frame_number;monster_hit_who[k]=who;
+                som_bun_boom(bunshin_booms,som_word(m+2),som_word(m+4),2,frame_number);
+                if(cls==SOM_DISC_PSIONICS&&temporal.slot[k].owner==who&&temporal.slot[k].speed==15u)
+                    som_time_clear(&temporal,k);
+            }
+        }else som_bun_blast(ram,x,y,damage,familiar.slot);
         som_cam_finisher_near(ram,who);
         super_until[who]=0;super_meter[who]=super_mask[who]=0;
-        som_overlay_say(&overlay,cls==SOM_DISC_SWORD?"^Cataclysm":"^Thousand Weapons",SOM_MESSAGE_FRAMES/2u);
+        som_overlay_say(&overlay,cls==SOM_DISC_HUNTER?"^Arrowstorm":cls==SOM_DISC_PSIONICS?"^Temporal Collapse":cls==SOM_DISC_SWORD?"^Cataclysm":"^Thousand Weapons",SOM_MESSAGE_FRAMES/2u);
         return 1;
     }
     if(super_meter[who]<100u)return 0;
     super_meter[who]=super_mask[who]=0;super_until[who]=frame_number+480ul;
-    som_overlay_say(&overlay,cls==SOM_DISC_SWORD?"^BERSERK":"^LIMITLESS FLOW",SOM_MESSAGE_FRAMES/2u);
+    memset(super_mark[who],0,sizeof(super_mark[who]));
+    memset(super_echo[who],0,sizeof(super_echo[who]));
+    if(cls==SOM_DISC_HUNTER||cls==SOM_DISC_PSIONICS){
+        for(unsigned k=0;k<3u;k++){
+            const uint8_t *m=ram+0xE600u+0x200u*k;
+            if((int)k==familiar.slot||!som_bun_monster_alive(m)||((m[0x0B]^o[0x0B])&0x80u))continue;
+            super_mark[who][k]=1;super_mark_id[who][k]=m[0x180];
+            if(cls==SOM_DISC_PSIONICS)som_time_apply(&temporal,k,m[0x180]>=0x57u?50u:15u,480u,who,m[0x180],m[0x180]>=0x57u);
+        }
+    }
+    som_overlay_say(&overlay,cls==SOM_DISC_HUNTER?"^WILD HUNT":cls==SOM_DISC_PSIONICS?"^CHRONOSTASIS":cls==SOM_DISC_SWORD?"^BERSERK":"^LIMITLESS FLOW",SOM_MESSAGE_FRAMES/2u);
     return 1;
 }
 static unsigned som_class_attack_pct(unsigned cls){
@@ -12555,7 +12586,7 @@ static void som_perk_rt_fill(const uint8_t *ram,unsigned who,int slot,unsigned t
     ev->facts=f;
 }
 static void som_perk_rt_emit(const uint8_t *ram,unsigned who,int slot,unsigned type,unsigned amount,unsigned depth){
-    if(type==SOM_PEV_ATTACK_HIT&&!depth)som_super_hit(ram,who,amount);
+    if(type==SOM_PEV_ATTACK_HIT&&!depth)som_super_hit(ram,who,slot,amount);
     if(!perks_enabled||!ram||who>=SOM_PARTY_MEMBERS||!perk_rt.hero[who].n)return;   /* bookkeeping too */
     SomPerkEv ev;som_perk_rt_fill(ram,who,slot,type,amount,&ev);
     ev.depth=(uint8_t)depth;

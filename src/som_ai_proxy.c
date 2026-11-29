@@ -7338,7 +7338,7 @@ static void som_cam_finisher_near(uint8_t *ram,unsigned who){
 }
 static void som_monk_play(uint8_t *ram,uint8_t *o,unsigned level,unsigned variant,unsigned stage,
                           const char *what){
-    if(level>=3u)som_cam_finisher_near(ram,(unsigned)(o-(ram+0xE000u))/0x200u);
+    if(level>=3u&&!perk_in_intercept)som_cam_finisher_near(ram,(unsigned)(o-(ram+0xE000u))/0x200u);
     int ex,ey;
     const unsigned cls=som_monk_enemy(ram,o,&ex,&ey);
     if(som_combo_locked_enemy(ram,(unsigned)(o-(ram+0xE000u))/0x200u))
@@ -7395,6 +7395,12 @@ static int som_intercept_x(uint8_t *ram){
     const int perfect=frame_number-icpt.opened[k]>=SOM_ICPT_PERFECT;
     icpt.chain=icpt.last_at&&frame_number>=icpt.last_at&&frame_number-icpt.last_at<=SOM_ICPT_CHAIN?(icpt.chain<999u?icpt.chain+1u:999u):1u;
     icpt.last_at=frame_number;icpt.opened[k]=0;
+    /* X takes priority over the current B string; discard stale queued moves. */
+    if(monk_chain_who==who){
+        monk_chain_active=0;monk_chain_queued=0;monk_chain_queued_cmd=0;
+        monk_chain_end=frame_number;
+    }
+    som_combo_clear();
     if(o[0x1E4]!=0u)(void)som_equip_weapon_direct(ram,0u);   /* the strike is the glove's */
     int x,y;uint8_t face;
     som_icpt_stand(o,m,&x,&y,&face);

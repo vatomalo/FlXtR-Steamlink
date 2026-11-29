@@ -10157,6 +10157,55 @@ static void som_general_cohort(uint8_t *ram){
     l->hero_was_down=!som_gen_u16(ram+0xE182);
     count=0;som_fight_general_elected(i);som_generals_save();
 }
+/* Command allies using the Mentalist's collision-safe movement callback.
+ * Never use betrayal/hold: those effects target hostile monsters for the party. */
+static void som_general_orders(uint8_t *ram){
+    static unsigned long next[ SOM_GEN_MAX ],epoch[ SOM_GEN_MAX ];
+    if(!som_gen_field(ram))return;
+    for(unsigned i=0;i<general_count;i++){
+        SomGeneralLive *l=&generals_live[i];SomGeneral *g=&generals[i];
+        if(l->slot<0||l->slot>=3||l->map!=som_gen_map(ram))continue;
+        uint8_t *leader=som_gen_object(ram,l->slot);
+        if(!som_gen_alive(leader)||leader[0x180]!=g->species||!som_gen_u16(leader+0x182))continue;
+        if(epoch[i]!=l->elected_at){epoch[i]=l->elected_at;next[i]=frame_number;}
+        if(frame_number<next[i])continue;
+        next[i]=frame_number+24ul;
+        unsigned who=0,best=0;
+        for(unsigned h=0;h<3u;h++){
+            uint8_t *hero=ram+0xE000u+0x200u*h;
+            if(hero[0]!=1||!som_gen_u16(hero+0x182)||((hero[0x0B]^leader[0x0B])&0x80u))continue;
+            unsigned score=1u+g->habit[h][SOM_HABIT_RANGED]+g->habit[h][SOM_HABIT_RETREAT]+general_habit_live[i][h][SOM_HABIT_RANGED];
+            if(score>best){best=score;who=h;}
+        }
+        if(!best)continue;
+        uint8_t *hero=ram+0xE000u+0x200u*who;
+        int hx=som_gen_u16(hero+2),hy=som_gen_u16(hero+4);
+        unsigned block=g->habit[who][SOM_HABIT_BLOCK]+general_habit_live[i][who][SOM_HABIT_BLOCK];
+        unsigned ranged=g->habit[who][SOM_HABIT_RANGED]+general_habit_live[i][who][SOM_HABIT_RANGED];
+        unsigned rush=g->habit[who][SOM_HABIT_RUSH_IN]+general_habit_live[i][who][SOM_HABIT_RUSH_IN];
+        for(int k=0;k<3;k++){
+            if(k==l->slot||k==familiar.slot)continue;
+            uint8_t *o=som_gen_object(ram,k);
+            if(!som_gen_alive(o)||!som_gen_u16(o+0x182)||o[0x180]>=0x54u||o[0x1C]!=0||((o[0x0B]^leader[0x0B])&0x80u))continue;
+            int x=som_gen_u16(o+2),y=som_gen_u16(o+4);
+            if(abs(x-(int)som_gen_u16(leader+2))+abs(y-(int)som_gen_u16(leader+4))>192)continue;
+            int tx=hx,ty=hy;
+            if(block>=ranged&&block>=rush){tx+=k&1?32:-32;ty+=k&1?-24:24;}
+            else if(rush>ranged){tx+=x>=hx?48:-48;ty+=y>=hy?24:-24;}
+            int dx=tx-x,dy=ty-y;
+            if(abs(dx)+abs(dy)>24){
+                int nx=x+(dx>0?1:dx<0?-1:0),ny=y+(dy>0?1:dy<0?-1:0);
+                if(som_mind_open(ram,nx,ny,o[0x0B])){som_gen_put16(o+2,nx);som_gen_put16(o+4,ny);}
+            }
+            /* Share remembered player habits with the subordinate tactical AI. */
+            SomTacFoe *f=&fight.foe[k];
+            if(f->live&&f->species==o[0x180])for(unsigned h=0;h<3u;h++)for(unsigned b=0;b<SOM_HABITS;b++){
+                unsigned v=g->habit[h][b]/2u;
+                if(f->habit[h][b]<v)f->habit[h][b]=(uint8_t)v;
+            }
+        }
+    }
+}
 static void som_generals_frame(void){
     if(!generals_on||!game_loaded||!on_turbo||!backend_retro_get_memory_data||
        backend_retro_get_memory_size(RETRO_MEMORY_SYSTEM_RAM)!=SOM_WRAM_SIZE)return;
@@ -10185,6 +10234,7 @@ static void som_generals_frame(void){
         }
     }
     som_general_cohort(ram);
+    som_general_orders(ram);
     if(general_count&&(raids_on||raid.active))som_raid_frame(ram);
 }
 /* Screen position of an on-field general's label (base pixels), 0 if none. */

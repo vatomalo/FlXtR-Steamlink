@@ -10159,6 +10159,56 @@ static void som_general_cohort(uint8_t *ram){
 }
 /* Command allies using the Mentalist's collision-safe movement callback.
  * Never use betrayal/hold: those effects target hostile monsters for the party. */
+/* Optional external Qwen debug bridge. No inference or network calls in core.
+ * Atomic response file: frame map slot target order duration (frames).
+ * order: 0 flank, 1 pressure, 2 spacing. */
+static int som_general_debug_order(const uint8_t *ram,const SomGeneral *g,const SomGeneralLive *l,
+                                   unsigned *who,unsigned *order){
+    const char *enabled=getenv("FLXTR_SOM_QWEN_DEBUG");
+    const char *path=getenv("FLXTR_SOM_QWEN_BRIDGE");
+    if(!enabled||strcmp(enabled,"1")||!path||!*path)return 0;
+    static unsigned long issued,expires,last;
+    static unsigned map,slot,target,mode;
+    char req[1024],tmp[1024],res[1024];
+    if(strlen(path)>900u)return 0;
+    snprintf(req,sizeof(req),"%s.request",path);snprintf(tmp,sizeof(tmp),"%s.tmp",path);
+    snprintf(res,sizeof(res),"%s.response",path);
+    unsigned now=som_gen_map(ram);
+    if(frame_number<last||map!=now||slot!=(unsigned)l->slot){issued=expires=0;map=now;slot=(unsigned)l->slot;}
+    last=frame_number;
+    FILE *f=fopen(res,"r");
+    if(f){
+        unsigned long stamp;unsigned m,s,h,o,d;
+        int n=fscanf(f,"%lu %u %u %u %u %u",&stamp,&m,&s,&h,&o,&d);fclose(f);unlink(res);
+        if(n==6&&issued&&stamp==issued&&m==now&&s==slot&&h<3u&&o<3u&&d>=24u&&d<=180u&&frame_number>=stamp&&frame_number-stamp<=180ul){
+            target=h;mode=o;expires=frame_number+d;
+            fprintf(stderr,"[som-ai] QWEN DEBUG general order %u target %u\n",o,h);
+        }
+    }
+    if(!issued||frame_number-issued>=180ul){
+        f=fopen(tmp,"w");
+        if(f){
+            fprintf(f,"{\"frame\":%lu,\"map\":%u,\"slot\":%u,\"species\":%u,\"rank\":%u,\"heroes\":[",frame_number,now,slot,g->species,g->rank);
+            for(unsigned h=0;h<3u;h++){
+                const uint8_t *a=ram+0xE000u+0x200u*h;
+                fprintf(f,"%s{\"hp\":%u,\"x\":%u,\"y\":%u,\"habits\":[",h?",":"",som_gen_u16(a+0x182),som_gen_u16(a+2),som_gen_u16(a+4));
+                for(unsigned b=0;b<SOM_HABITS;b++)fprintf(f,"%s%u",b?",":"",g->habit[h][b]);
+                fprintf(f,"]}");
+            }
+            fprintf(f,"],\"enemies\":[");
+            for(unsigned k=0;k<3u;k++){
+                const uint8_t *a=ram+0xE600u+0x200u*k;
+                fprintf(f,"%s{\"species\":%u,\"hp\":%u,\"x\":%u,\"y\":%u}",k?",":"",a[0x180],som_gen_u16(a+0x182),som_gen_u16(a+2),som_gen_u16(a+4));
+            }
+            fprintf(f,"]}\n");
+            if(fclose(f)==0&&rename(tmp,req)==0)issued=frame_number;
+        }
+    }
+    if(frame_number>=expires)return 0;
+    const uint8_t *a=ram+0xE000u+0x200u*target;
+    if(a[0]!=1||!som_gen_u16(a+0x182))return 0;
+    *who=target;*order=mode;return 1;
+}
 static void som_general_orders(uint8_t *ram){
     static unsigned long next[ SOM_GEN_MAX ],epoch[ SOM_GEN_MAX ];
     if(!som_gen_field(ram))return;
@@ -10178,6 +10228,8 @@ static void som_general_orders(uint8_t *ram){
             if(score>best){best=score;who=h;}
         }
         if(!best)continue;
+        unsigned debug_order=0;
+        int debug=som_general_debug_order(ram,g,l,&who,&debug_order);
         uint8_t *hero=ram+0xE000u+0x200u*who;
         int hx=som_gen_u16(hero+2),hy=som_gen_u16(hero+4);
         unsigned block=g->habit[who][SOM_HABIT_BLOCK]+general_habit_live[i][who][SOM_HABIT_BLOCK];
@@ -10190,8 +10242,8 @@ static void som_general_orders(uint8_t *ram){
             int x=som_gen_u16(o+2),y=som_gen_u16(o+4);
             if(abs(x-(int)som_gen_u16(leader+2))+abs(y-(int)som_gen_u16(leader+4))>192)continue;
             int tx=hx,ty=hy;
-            if(block>=ranged&&block>=rush){tx+=k&1?32:-32;ty+=k&1?-24:24;}
-            else if(rush>ranged){tx+=x>=hx?48:-48;ty+=y>=hy?24:-24;}
+            if(debug?debug_order==0u:(block>=ranged&&block>=rush)){tx+=k&1?32:-32;ty+=k&1?-24:24;}
+            else if(debug?debug_order==2u:rush>ranged){tx+=x>=hx?48:-48;ty+=y>=hy?24:-24;}
             int dx=tx-x,dy=ty-y;
             if(abs(dx)+abs(dy)>24){
                 int nx=x+(dx>0?1:dx<0?-1:0),ny=y+(dy>0?1:dy<0?-1:0);

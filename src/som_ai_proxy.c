@@ -538,6 +538,7 @@ static int pad2_start_block;
 static unsigned pad2_seals;
 static int pad2_string_waits,p2_context;
 static void som_lock_swap(int reset);      /* player 2's own lock-on ... */
+static void som_string_context(unsigned slot,int reset);
 static void som_string_swap(int reset);    /* ... and B string */
 static int som_class_x(uint8_t *ram);
 static int som_pad2_borrow(unsigned who);
@@ -7967,82 +7968,86 @@ static void som_monk_chain_frame(uint8_t *ram){
         som_monk_chain_start(ram,monk_chain_who,monk_chain_held_dirs,(unsigned)monk_chain_queued_cmd);
     monk_chain_queued=0;monk_chain_queued_cmd=0;
 }
-static void som_string_swap(int reset){
-    static __typeof__(monk_chain_step) p2_monk_chain_step;
-    static __typeof__(monk_chain_who) p2_monk_chain_who=SOM_PARTY_MEMBERS;
-    static __typeof__(monk_chain_active) p2_monk_chain_active;
-    static __typeof__(monk_chain_queued) p2_monk_chain_queued;
-    static __typeof__(monk_chain_queued_cmd) p2_monk_chain_queued_cmd;
-    static __typeof__(monk_chain_end) p2_monk_chain_end;
-    static __typeof__(monk_dir_last) p2_monk_dir_last;
-    static __typeof__(monk_dir_prev) p2_monk_dir_prev;
-    static __typeof__(monk_dir_last_at) p2_monk_dir_last_at;
-    static __typeof__(monk_dir_prev_at) p2_monk_dir_prev_at;
-    static __typeof__(monk_ref_x) p2_monk_ref_x;
-    static __typeof__(monk_ref_y) p2_monk_ref_y;
-    static __typeof__(monk_ref_at) p2_monk_ref_at;
-    static __typeof__(archer_hop_move) p2_archer_hop_move=-1;
-    static __typeof__(archer_moving) p2_archer_moving=-1;
-    static __typeof__(archer_launch_at) p2_archer_launch_at;
-    static __typeof__(archer_free_at) p2_archer_free_at;
-    static __typeof__(monk_chain_held_dirs) p2_monk_chain_held_dirs;
-    static __typeof__(blade_move) p2_blade_move;
-    static __typeof__(blade_hop_move) p2_blade_hop_move;
-    static __typeof__(blade_launch_at) p2_blade_launch_at;
-    static __typeof__(blade_free_at) p2_blade_free_at;
-    static __typeof__(blade_started) p2_blade_started;
-    static __typeof__(blade_wait_at) p2_blade_wait_at;
+static void som_string_context(unsigned slot,int reset){
+    static __typeof__(monk_chain_step) p2_monk_chain_step[3];
+    static __typeof__(monk_chain_who) p2_monk_chain_who[3]={SOM_PARTY_MEMBERS,SOM_PARTY_MEMBERS,SOM_PARTY_MEMBERS};
+    static __typeof__(monk_chain_active) p2_monk_chain_active[3];
+    static __typeof__(monk_chain_queued) p2_monk_chain_queued[3];
+    static __typeof__(monk_chain_queued_cmd) p2_monk_chain_queued_cmd[3];
+    static __typeof__(monk_chain_end) p2_monk_chain_end[3];
+    static __typeof__(monk_dir_last) p2_monk_dir_last[3];
+    static __typeof__(monk_dir_prev) p2_monk_dir_prev[3];
+    static __typeof__(monk_dir_last_at) p2_monk_dir_last_at[3];
+    static __typeof__(monk_dir_prev_at) p2_monk_dir_prev_at[3];
+    static __typeof__(monk_ref_x) p2_monk_ref_x[3];
+    static __typeof__(monk_ref_y) p2_monk_ref_y[3];
+    static __typeof__(monk_ref_at) p2_monk_ref_at[3];
+    static __typeof__(archer_hop_move) p2_archer_hop_move[3]={-1,-1,-1};
+    static __typeof__(archer_moving) p2_archer_moving[3]={-1,-1,-1};
+    static __typeof__(archer_launch_at) p2_archer_launch_at[3];
+    static __typeof__(archer_free_at) p2_archer_free_at[3];
+    static __typeof__(monk_chain_held_dirs) p2_monk_chain_held_dirs[3];
+    static __typeof__(blade_move) p2_blade_move[3];
+    static __typeof__(blade_hop_move) p2_blade_hop_move[3];
+    static __typeof__(blade_launch_at) p2_blade_launch_at[3];
+    static __typeof__(blade_free_at) p2_blade_free_at[3];
+    static __typeof__(blade_started) p2_blade_started[3];
+    static __typeof__(blade_wait_at) p2_blade_wait_at[3];
     if(reset){
-        p2_monk_chain_step=0;
-        p2_monk_chain_who=SOM_PARTY_MEMBERS;
-        p2_monk_chain_active=0;
-        p2_monk_chain_queued=0;
-        p2_monk_chain_queued_cmd=0;
-        p2_monk_chain_end=0;
-        p2_monk_dir_last=0;
-        p2_monk_dir_prev=0;
-        p2_monk_dir_last_at=0;
-        p2_monk_dir_prev_at=0;
-        p2_monk_ref_x=0;
-        p2_monk_ref_y=0;
-        p2_monk_ref_at=0;
-        p2_archer_hop_move=-1;
-        p2_archer_moving=-1;
-        p2_archer_launch_at=0;
-        p2_archer_free_at=0;
-        p2_monk_chain_held_dirs=0;
-        p2_blade_move=0;
-        p2_blade_hop_move=0;
-        p2_blade_launch_at=0;
-        p2_blade_free_at=0;
-        p2_blade_started=0;
-        p2_blade_wait_at=0;
+        p2_monk_chain_step[slot]=0;
+        p2_monk_chain_who[slot]=SOM_PARTY_MEMBERS;
+        p2_monk_chain_active[slot]=0;
+        p2_monk_chain_queued[slot]=0;
+        p2_monk_chain_queued_cmd[slot]=0;
+        p2_monk_chain_end[slot]=0;
+        p2_monk_dir_last[slot]=0;
+        p2_monk_dir_prev[slot]=0;
+        p2_monk_dir_last_at[slot]=0;
+        p2_monk_dir_prev_at[slot]=0;
+        p2_monk_ref_x[slot]=0;
+        p2_monk_ref_y[slot]=0;
+        p2_monk_ref_at[slot]=0;
+        p2_archer_hop_move[slot]=-1;
+        p2_archer_moving[slot]=-1;
+        p2_archer_launch_at[slot]=0;
+        p2_archer_free_at[slot]=0;
+        p2_monk_chain_held_dirs[slot]=0;
+        p2_blade_move[slot]=0;
+        p2_blade_hop_move[slot]=0;
+        p2_blade_launch_at[slot]=0;
+        p2_blade_free_at[slot]=0;
+        p2_blade_started[slot]=0;
+        p2_blade_wait_at[slot]=0;
         return;
     }
-    {__typeof__(monk_chain_step) t=monk_chain_step;monk_chain_step=p2_monk_chain_step;p2_monk_chain_step=t;}
-    {__typeof__(monk_chain_who) t=monk_chain_who;monk_chain_who=p2_monk_chain_who;p2_monk_chain_who=t;}
-    {__typeof__(monk_chain_active) t=monk_chain_active;monk_chain_active=p2_monk_chain_active;p2_monk_chain_active=t;}
-    {__typeof__(monk_chain_queued) t=monk_chain_queued;monk_chain_queued=p2_monk_chain_queued;p2_monk_chain_queued=t;}
-    {__typeof__(monk_chain_queued_cmd) t=monk_chain_queued_cmd;monk_chain_queued_cmd=p2_monk_chain_queued_cmd;p2_monk_chain_queued_cmd=t;}
-    {__typeof__(monk_chain_end) t=monk_chain_end;monk_chain_end=p2_monk_chain_end;p2_monk_chain_end=t;}
-    {__typeof__(monk_dir_last) t=monk_dir_last;monk_dir_last=p2_monk_dir_last;p2_monk_dir_last=t;}
-    {__typeof__(monk_dir_prev) t=monk_dir_prev;monk_dir_prev=p2_monk_dir_prev;p2_monk_dir_prev=t;}
-    {__typeof__(monk_dir_last_at) t=monk_dir_last_at;monk_dir_last_at=p2_monk_dir_last_at;p2_monk_dir_last_at=t;}
-    {__typeof__(monk_dir_prev_at) t=monk_dir_prev_at;monk_dir_prev_at=p2_monk_dir_prev_at;p2_monk_dir_prev_at=t;}
-    {__typeof__(monk_ref_x) t=monk_ref_x;monk_ref_x=p2_monk_ref_x;p2_monk_ref_x=t;}
-    {__typeof__(monk_ref_y) t=monk_ref_y;monk_ref_y=p2_monk_ref_y;p2_monk_ref_y=t;}
-    {__typeof__(monk_ref_at) t=monk_ref_at;monk_ref_at=p2_monk_ref_at;p2_monk_ref_at=t;}
-    {__typeof__(archer_hop_move) t=archer_hop_move;archer_hop_move=p2_archer_hop_move;p2_archer_hop_move=t;}
-    {__typeof__(archer_moving) t=archer_moving;archer_moving=p2_archer_moving;p2_archer_moving=t;}
-    {__typeof__(archer_launch_at) t=archer_launch_at;archer_launch_at=p2_archer_launch_at;p2_archer_launch_at=t;}
-    {__typeof__(archer_free_at) t=archer_free_at;archer_free_at=p2_archer_free_at;p2_archer_free_at=t;}
-    {__typeof__(monk_chain_held_dirs) t=monk_chain_held_dirs;monk_chain_held_dirs=p2_monk_chain_held_dirs;p2_monk_chain_held_dirs=t;}
-    {__typeof__(blade_move) t=blade_move;blade_move=p2_blade_move;p2_blade_move=t;}
-    {__typeof__(blade_hop_move) t=blade_hop_move;blade_hop_move=p2_blade_hop_move;p2_blade_hop_move=t;}
-    {__typeof__(blade_launch_at) t=blade_launch_at;blade_launch_at=p2_blade_launch_at;p2_blade_launch_at=t;}
-    {__typeof__(blade_free_at) t=blade_free_at;blade_free_at=p2_blade_free_at;p2_blade_free_at=t;}
-    {__typeof__(blade_started) t=blade_started;blade_started=p2_blade_started;p2_blade_started=t;}
-    {__typeof__(blade_wait_at) t=blade_wait_at;blade_wait_at=p2_blade_wait_at;p2_blade_wait_at=t;}
+    {__typeof__(monk_chain_step) t=monk_chain_step;monk_chain_step=p2_monk_chain_step[slot];p2_monk_chain_step[slot]=t;}
+    {__typeof__(monk_chain_who) t=monk_chain_who;monk_chain_who=p2_monk_chain_who[slot];p2_monk_chain_who[slot]=t;}
+    {__typeof__(monk_chain_active) t=monk_chain_active;monk_chain_active=p2_monk_chain_active[slot];p2_monk_chain_active[slot]=t;}
+    {__typeof__(monk_chain_queued) t=monk_chain_queued;monk_chain_queued=p2_monk_chain_queued[slot];p2_monk_chain_queued[slot]=t;}
+    {__typeof__(monk_chain_queued_cmd) t=monk_chain_queued_cmd;monk_chain_queued_cmd=p2_monk_chain_queued_cmd[slot];p2_monk_chain_queued_cmd[slot]=t;}
+    {__typeof__(monk_chain_end) t=monk_chain_end;monk_chain_end=p2_monk_chain_end[slot];p2_monk_chain_end[slot]=t;}
+    {__typeof__(monk_dir_last) t=monk_dir_last;monk_dir_last=p2_monk_dir_last[slot];p2_monk_dir_last[slot]=t;}
+    {__typeof__(monk_dir_prev) t=monk_dir_prev;monk_dir_prev=p2_monk_dir_prev[slot];p2_monk_dir_prev[slot]=t;}
+    {__typeof__(monk_dir_last_at) t=monk_dir_last_at;monk_dir_last_at=p2_monk_dir_last_at[slot];p2_monk_dir_last_at[slot]=t;}
+    {__typeof__(monk_dir_prev_at) t=monk_dir_prev_at;monk_dir_prev_at=p2_monk_dir_prev_at[slot];p2_monk_dir_prev_at[slot]=t;}
+    {__typeof__(monk_ref_x) t=monk_ref_x;monk_ref_x=p2_monk_ref_x[slot];p2_monk_ref_x[slot]=t;}
+    {__typeof__(monk_ref_y) t=monk_ref_y;monk_ref_y=p2_monk_ref_y[slot];p2_monk_ref_y[slot]=t;}
+    {__typeof__(monk_ref_at) t=monk_ref_at;monk_ref_at=p2_monk_ref_at[slot];p2_monk_ref_at[slot]=t;}
+    {__typeof__(archer_hop_move) t=archer_hop_move;archer_hop_move=p2_archer_hop_move[slot];p2_archer_hop_move[slot]=t;}
+    {__typeof__(archer_moving) t=archer_moving;archer_moving=p2_archer_moving[slot];p2_archer_moving[slot]=t;}
+    {__typeof__(archer_launch_at) t=archer_launch_at;archer_launch_at=p2_archer_launch_at[slot];p2_archer_launch_at[slot]=t;}
+    {__typeof__(archer_free_at) t=archer_free_at;archer_free_at=p2_archer_free_at[slot];p2_archer_free_at[slot]=t;}
+    {__typeof__(monk_chain_held_dirs) t=monk_chain_held_dirs;monk_chain_held_dirs=p2_monk_chain_held_dirs[slot];p2_monk_chain_held_dirs[slot]=t;}
+    {__typeof__(blade_move) t=blade_move;blade_move=p2_blade_move[slot];p2_blade_move[slot]=t;}
+    {__typeof__(blade_hop_move) t=blade_hop_move;blade_hop_move=p2_blade_hop_move[slot];p2_blade_hop_move[slot]=t;}
+    {__typeof__(blade_launch_at) t=blade_launch_at;blade_launch_at=p2_blade_launch_at[slot];p2_blade_launch_at[slot]=t;}
+    {__typeof__(blade_free_at) t=blade_free_at;blade_free_at=p2_blade_free_at[slot];p2_blade_free_at[slot]=t;}
+    {__typeof__(blade_started) t=blade_started;blade_started=p2_blade_started[slot];p2_blade_started[slot]=t;}
+    {__typeof__(blade_wait_at) t=blade_wait_at;blade_wait_at=p2_blade_wait_at[slot];p2_blade_wait_at[slot]=t;}
+}
+static void som_string_swap(int reset){
+    som_string_context(0u,reset);
+    if(reset){som_string_context(1u,1);som_string_context(2u,1);}
 }
 /* Bushido's X (and the AI's iai_<3|4>): the katana's charge level
  * straight away, one per SOM_IAI_COOLDOWN_FRAMES. */
@@ -8187,6 +8192,18 @@ static void som_class_supply_frame(void){
 /* Each companion holds her class's B weapon (casters: bare hands), given
  * once per class choice and session like the boy's; the player may change
  * it in the ring afterwards. Missing class weapons are granted at tier 0. */
+static int som_class_weapon_allowed(unsigned cls,unsigned held){
+    if(held>=8u)return 0;
+    if(som_disc_caster(cls))return held==0u;
+    if(held==som_disc_weapons[cls][0]||held==som_disc_weapons[cls][1]||
+       held==som_disc_third_weapon(cls))return 1;
+    if(cls==SOM_DISC_HUNTER&&(held==1u||held==2u))return 1;
+    const uint8_t *steps;const unsigned n=som_b_chain(cls,&steps);
+    for(unsigned k=0;k<n;k++)if(steps[k]==held)return 1;
+    for(unsigned k=0;k<SOM_STYLES_PER_CLASS;k++)
+        if(som_weapon_styles[som_style_index(cls,k)].weapon==held)return 1;
+    return 0;
+}
 static void som_ally_equip_frame(uint8_t *ram){
     if(!ram||!som_rom||
        (ally_equip_tried&&frame_number-ally_equip_tried<60ul))return;
@@ -8207,10 +8224,10 @@ static void som_ally_equip_frame(uint8_t *ram){
         const unsigned pad2=som_pad2_member(ram);
         const int ai_owned=who!=som_pad1_member_in(ram)&&
             (who!=pad2||(gambits.player2&&!som_pad2_buttons()));
-        if(ai_owned&&cls==SOM_DISC_NINJUTSU&&held!=type&&held!=1u&&held!=6u&&held!=0u&&held!=4u)
+        if(ai_owned&&!som_class_weapon_allowed(cls,held))
             ally_equip_pending|=1u<<who;
-        if(!(ally_equip_pending&(1u<<who)))continue;
         som_class_supply(ram,cls);
+        if(!(ally_equip_pending&(1u<<who)))continue;
         const int result=som_equip_ally_weapon(ram,who,type);
         if(result==SOM_EQUIP_OK)ally_equip_pending&=~(1u<<who);
     }
@@ -13448,6 +13465,40 @@ RETRO_API void retro_run(void){
         if(monk_chain_active&&monk_chain_who<SOM_PARTY_MEMBERS)
             som_pad2_string(ram,monk_chain_who,0,0);
         som_string_swap(0);
+        if(ram&&ram[0xE4]==1&&ram[0xE6]==0x0F&&ram[0xD0]==0&&!som_town_plain(ram)){
+            static unsigned long next[3];
+            static unsigned flow_step[3];
+            for(unsigned who=1;who<3u;who++){
+                uint8_t *o=ram+0xE000u+0x200u*who;
+                const unsigned cls=som_disc_member_class(&disciplines,who);
+                som_string_context(who,0);
+                som_monk_chain_frame(ram);
+                if(who!=som_pad1_member_in(ram)&&who!=som_pad2_member(ram)&&
+                   o[0]==1&&som_word(o+0x182)&&!som_status_locked(o)&&!o[0x2C]&&
+                   !o[0x1C]&&(!next[who]||frame_number>=next[who]||next[who]-frame_number>120ul)){
+                    int near=0;
+                    for(unsigned k=0;k<3u;k++){
+                        const uint8_t *m=ram+0xE600u+0x200u*k;
+                        if((int)k!=familiar.slot&&som_bun_monster_alive(m)&&
+                           !((m[0x0B]^o[0x0B])&0x80u)&&
+                           abs((int)som_word(m+2)-(int)som_word(o+2))+
+                           abs((int)som_word(m+4)-(int)som_word(o+4))<48)near=1;
+                    }
+                    if(near&&cls==SOM_DISC_MARTIAL_ARTS){
+                        if(som_equip_ally_weapon(ram,who,0u)==SOM_EQUIP_OK&&
+                           som_monk_chain_press(ram,who,0))next[who]=frame_number+8ul;
+                    }else if(near&&cls==SOM_DISC_WEAPON_FLOW){
+                        const uint8_t *steps;const unsigned n=som_b_chain(cls,&steps);
+                        if(n&&som_equip_ally_weapon(ram,who,steps[flow_step[who]%n])==SOM_EQUIP_OK){
+                            o[0x1C]=0x20u;o[0x11]=0;o[0x30]=0xFF;
+                            flow_step[who]=(flow_step[who]+1u)%n;
+                            next[who]=frame_number+30ul;
+                        }
+                    }
+                }
+                som_string_context(who,0);
+            }
+        }
     }
     if(test_enabled&&on_turbo&&cart_flip_y)
         som_cart_flip_after((uint8_t*)backend_retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM));

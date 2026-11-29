@@ -12516,6 +12516,50 @@ static void som_enemy_scale(uint8_t *enemy,const uint8_t *base,unsigned party_le
 /* Goblin family: recolour warm skin-like shades in native BGR555 OBJ
  * palettes, preserving luminance, outlines, neutral metal and cool cloth.
  * Idempotent: green output no longer matches the warm-colour predicate. */
+/* Experimental roaming population: reuse captured native goblin templates.
+ * Only reinforce existing hostile maps, never towns or empty peaceful maps. */
+static void som_goblin_patrol_frame(void){
+    static SomRaid patrol;
+    static SomFamiliarCarry bank[3];
+    static unsigned initialized,map=0xffffu,tried;
+    static unsigned long since,last;
+    const char *on=getenv("FLXTR_SOM_GOBLIN_PATROLS");
+    if(!on||strcmp(on,"1"))return;
+    uint8_t *ram=som_field_ram();
+    if(!ram)return;
+    unsigned now=som_gen_map(ram);
+    if(!initialized||frame_number<last){
+        som_raid_reset(&patrol);memset(bank,0,sizeof(bank));
+        initialized=1;map=0xffffu;
+    }
+    last=frame_number;
+    if(patrol.active){
+        if(raid.active)return;
+        som_raid_tick(&patrol,ram,frame_number);return;
+    }
+    if(now!=map){map=now;tried=0;since=frame_number;}
+    if(raid.active||familiar.slot>=0||!som_gen_field(ram))return;
+    unsigned hostile=0,free_slots=0;
+    for(int k=0;k<3;k++){
+        uint8_t *o=som_gen_object(ram,k);
+        if(o[0]!=1u){free_slots++;continue;}
+        if(!som_gen_alive(o)||!som_gen_u16(o+0x182)||o[0x180]>=0x54u)continue;
+        hostile++;
+        unsigned id=o[0x180],b=id==6u?0u:id==11u?1u:id==14u?2u:3u;
+        if(b<3u&&!bank[b].valid&&som_gen_u16(o+0x182)==som_gen_u16(o+0x184))
+            som_familiar_save(&bank[b],ram,k);
+    }
+    if(tried||!hostile||!free_slots||frame_number-since<180ul)return;
+    unsigned b=(now*17u+3u)%3u;
+    for(unsigned j=0;j<3u&&!bank[b].valid;j++)b=(b+1u)%3u;
+    if(!bank[b].valid)return;
+    tried=1;
+    /* One reinforcement per visit; leave remaining native slots untouched. */
+    som_raid_reset(&patrol);
+    patrol.carry[0]=bank[b];patrol.captured[0]=1;
+    if(som_raid_start(&patrol,ram))
+        fprintf(stderr,"[som-ai] GOBLIN patrol map %u species %02X\n",now,bank[b].object[0x180]);
+}
 static void som_goblin_appearance_frame(void){
     uint8_t *ram=som_field_ram();
     if(!ram||!som_rom)return;
@@ -13230,7 +13274,7 @@ RETRO_API void retro_run(void){
     som_clone_tick();
     som_familiar_frame();
     if(test_enabled&&on_turbo){som_enemy_scaling_frame();som_enemy_fight_frame();}
-    if(on_turbo)som_goblin_appearance_frame();
+    if(on_turbo){som_goblin_patrol_frame();som_goblin_appearance_frame();}
     som_generals_frame();
     /* No automatic hero VRAM caching: old monster-style snapshots garbled art. */
     if(test_enabled&&on_turbo&&backend_retro_get_memory_data&&

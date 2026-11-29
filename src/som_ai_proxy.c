@@ -1501,12 +1501,15 @@ static unsigned long class_move_ready,backstab_until;
  * reaps every monster on screen (the weak fall, the rest take a heavy hit). */
 #define SOM_REAPER_LEVEL 30u
 #define SOM_REAPER_COOLDOWN 1800ul
-#define SOM_REAPER_FRAMES 72ul
+#define SOM_REAPER_FRAMES 480ul
 #define SOM_REAPER_STRIKE 36ul
 static SomReaperArt reaper_art;
 static int reaper_on,reaper_struck;
 static unsigned reaper_who;
-static unsigned long reaper_start;
+static unsigned long reaper_start,reaper_end,reaper_next,reaper_flash;
+static unsigned reaper_souls,reaper_map;
+static int reaper_x,reaper_y,reaper_final;
+static uint8_t reaper_pending[3],reaper_species[3];
 static int som_class_move(uint8_t *ram);
 static int som_class_move_raw(uint8_t *ram);
 /* New classes' X (2026-11-20). Hunter: holy water, a flask that lands
@@ -6727,6 +6730,7 @@ static int som_class_move_raw(uint8_t *ram){
     if(som_actor_locked(ram))return 0;              /* see SOM_STATUS_LOCKED */
     const unsigned d=som_actor_class();
     if(!ram||evade_active||blink_active||hundred_until)return 0;
+    if(d==SOM_DISC_NECRO&&reaper_on&&reaper_who==som_actor){reaper_final=1;return 1;}
     if(d==SOM_DISC_NECRO&&disciplines.level[SOM_DISC_NECRO]<SOM_REAPER_LEVEL){
         char text[48];snprintf(text,sizeof(text),"^Grim Reaper|Necromancy Lv%u",SOM_REAPER_LEVEL);
         som_overlay_say(&overlay,text,SOM_MESSAGE_FRAMES/3u);return 0;
@@ -6771,6 +6775,9 @@ static int som_class_move_raw(uint8_t *ram){
             }
         }
         reaper_on=1;reaper_struck=0;reaper_start=frame_number;reaper_who=som_actor%SOM_PARTY_MEMBERS;
+        reaper_end=frame_number+SOM_REAPER_FRAMES;reaper_next=frame_number+SOM_REAPER_STRIKE;
+        reaper_flash=0;reaper_souls=0;reaper_final=0;reaper_x=hx;reaper_y=hy;reaper_map=som_word(ram+0xDC);
+        memset(reaper_pending,0,sizeof(reaper_pending));
         class_move_ready=frame_number+SOM_REAPER_COOLDOWN;
         fprintf(stderr,"[som-ai] GRIM REAPER rises over %s\n",som_party_names[reaper_who]);
         char text[48];snprintf(text,sizeof(text),"^Grim Reaper!");
@@ -6852,25 +6859,61 @@ static int som_class_move_raw(uint8_t *ram){
  * hit: more comes off the HP directly. */
 static void som_reaper_frame(uint8_t *ram){
     if(!reaper_on)return;
-    if(frame_number-reaper_start>=SOM_REAPER_FRAMES||ram[0xE4]!=1u||ram[0xE6]!=0x0Fu){reaper_on=0;return;}
-    if(reaper_struck||frame_number-reaper_start<SOM_REAPER_STRIKE)return;
-    reaper_struck=1;
-    const uint8_t *hero=ram+0xE000u+0x200u*reaper_who;
-    const int hx=(int)som_bun_u16(hero+2),hy=(int)som_bun_u16(hero+4);
-    const unsigned damage=60u+6u*disciplines.level[SOM_DISC_NECRO];
-    unsigned reaped=0,hit=0;
-    for(unsigned slot=0;slot<3u;slot++){
-        if((int)slot==familiar.slot)continue;
-        uint8_t *m=ram+SOM_BUN_MONSTER_BASE+SOM_BUN_OBJECT*slot;
-        if(!som_bun_monster_alive(m)||!som_bun_near((int)som_bun_u16(m+2),(int)som_bun_u16(m+4),hx,hy,128,112))continue;
-        const unsigned hp=som_bun_u16(m+0x182),max_hp=som_bun_u16(m+0x184);
-        const unsigned take=som_reaper_take(hp,max_hp,m[0x180],damage);
-        if(!take)continue;
-        if(take>255u){const unsigned left=hp-(take-255u);m[0x182]=(uint8_t)left;m[0x183]=(uint8_t)(left>>8);}
-        som_class_damage(ram,slot,take>255u?255u:take);
-        if(take>=hp)reaped++;else hit++;
+    uint8_t *hero=ram+0xE000u+0x200u*reaper_who;
+    if(frame_number<reaper_start||frame_number>=reaper_end||ram[0xE4]!=1u||
+       ram[0xE6]!=0x0Fu||reaper_map!=som_word(ram+0xDC)||hero[0]!=1||!som_word(hero+0x182)){
+        reaper_on=0;return;
     }
-    fprintf(stderr,"[som-ai] GRIM REAPER reaps: %u fall, %u hit (damage %u)\n",reaped,hit,damage);
+    const int hx=som_word(hero+2),hy=som_word(hero+4);
+    int target=-1,best=100000;
+    for(unsigned k=0;k<3u;k++){
+        uint8_t *m=ram+0xE600u+0x200u*k;
+        unsigned hp=som_word(m+0x182),max=som_word(m+0x184);
+        if(reaper_pending[k]){
+            if(m[0x180]!=reaper_species[k])reaper_pending[k]=0;
+            else if(!hp){
+                reaper_pending[k]=0;
+                if(reaper_souls<5u){
+                    reaper_souls++;reaper_end+=30ul;
+                    unsigned mp=hero[0x186]+2u;hero[0x186]=(uint8_t)(mp>hero[0x187]?hero[0x187]:mp);
+                    char msg[48];snprintf(msg,sizeof(msg),"^Soul harvested|%u / 5",reaper_souls);
+                    som_overlay_say(&overlay,msg,SOM_MESSAGE_FRAMES/3u);
+                }
+            }
+        }
+        if((int)k==familiar.slot||!hp||!som_bun_monster_alive(m)||((m[0x0B]^hero[0x0B])&0x80u))continue;
+        int d=abs((int)som_word(m+2)-hx)+abs((int)som_word(m+4)-hy);
+        if(d>192)continue;
+        int score=(int)(max?hp*100u/max:100u)*4+d;
+        if(score<best){best=score;target=(int)k;}
+    }
+    int tx=hx,ty=hy;
+    if(target>=0){uint8_t *m=ram+0xE600u+0x200u*(unsigned)target;tx=som_word(m+2);ty=som_word(m+4);}
+    int dx=tx-reaper_x,dy=ty-reaper_y;
+    reaper_x+=dx>3?3:dx< -3?-3:dx;reaper_y+=dy>3?3:dy< -3?-3:dy;
+    if(!reaper_final&&(target<0||frame_number<reaper_next||abs(dx)+abs(dy)>24))return;
+    unsigned damage=24u+3u*disciplines.level[SOM_DISC_NECRO]+8u*reaper_souls;
+    unsigned threshold=25u+3u*reaper_souls;
+    if(reaper_final)damage=60u+6u*disciplines.level[SOM_DISC_NECRO]+20u*reaper_souls;
+    for(unsigned k=0;k<3u;k++){
+        if(!reaper_final&&(int)k!=target)continue;
+        uint8_t *m=ram+0xE600u+0x200u*k;
+        unsigned hp=som_word(m+0x182),max=som_word(m+0x184);
+        if((int)k==familiar.slot||!hp||!som_bun_monster_alive(m)||((m[0x0B]^hero[0x0B])&0x80u))continue;
+        if(abs((int)som_word(m+2)-hx)+abs((int)som_word(m+4)-hy)>192)continue;
+        unsigned take=damage<hp?damage:hp;
+        if(m[0x180]<0x57u&&max&&hp*100u<=max*threshold)take=hp;
+        if(take>255u){som_put_word(m+0x182,(uint16_t)(hp-(take-255u)));take=255u;}
+        som_queue_damage(m,take);monster_hit_frame[k]=frame_number;monster_hit_who[k]=reaper_who;
+        reaper_pending[k]=1;reaper_species[k]=m[0x180];
+        som_bun_boom(bunshin_booms,som_word(m+2),som_word(m+4),2,frame_number);
+    }
+    reaper_flash=frame_number;reaper_next=frame_number+75ul;
+    if(reaper_final){
+        som_cam_finisher_near(ram,reaper_who);
+        som_overlay_say(&overlay,"^Deaths Judgment",SOM_MESSAGE_FRAMES/2u);
+        reaper_on=0;reaper_final=0;
+    }
 }
 /* L2+X (monk): Hundred Fists. */
 static int som_hundred_start_raw(uint8_t *ram){
@@ -11490,12 +11533,12 @@ static void som_video_refresh_inner(const void *data,unsigned width,unsigned hei
                 const unsigned long t=frame_number-reaper_start;
                 const uint8_t *o=ram+0xE000u+0x200u*reaper_who;
                 const unsigned cam=(o[0x0B]&0x80u)?0xACu:0xA8u;
-                const int ax=(int16_t)(som_bun_u16(o+2)-som_bun_u16(ram+cam));
+                const int ax=(int16_t)(reaper_x-som_bun_u16(ram+cam));
                 const int rise=t<12ul?(int)(12ul-t)*2:0;
-                const int ay=(int16_t)(som_bun_u16(o+4)-som_bun_u16(ram+cam+2u))+rise;
+                const int ay=(int16_t)(reaper_y-som_bun_u16(ram+cam+2u))+rise;
                 const unsigned layout=(unsigned)((t/SOM_REAPER_BOB)&1ul);
-                const int flash=t>=SOM_REAPER_STRIKE&&t<SOM_REAPER_STRIKE+6ul;
-                const int fade=t+12ul>=SOM_REAPER_FRAMES;
+                const int flash=reaper_flash&&frame_number-reaper_flash<6ul;
+                const int fade=frame_number+12ul>=reaper_end;
                 const unsigned sx=width>=512u?2u:1u,sy=height>=400u?2u:1u;
                 for(int dy=-60;dy<0;dy++)for(int dx=-24;dx<20;dx++){
                     const uint8_t c=som_reaper_at(&reaper_art,layout,dx,dy);

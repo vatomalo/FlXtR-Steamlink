@@ -10109,13 +10109,61 @@ static void som_generals_save(void){
     if(fclose(f)!=0||!ok||rename(temp,general_file)!=0)
         fprintf(stderr,"[som-ai] GENERALS could not save %s\n",general_file);
 }
+/* Cohorts count distinct native enemies entering the local screen, not frames.
+ * Native species promotion avoids mismatched AI scripts and graphics. */
+static void som_general_cohort(uint8_t *ram){
+    static unsigned map=0xffffu,count;
+    static unsigned long last;
+    static uint8_t seen[3],kind[3];
+    unsigned now=som_gen_map(ram);
+    if(now!=map||frame_number<last){map=now;count=0;memset(seen,0,sizeof(seen));}
+    last=frame_number;
+    if(!som_gen_field(ram)||raid.active)return;
+    int candidate=-1,priority=-1;
+    for(int k=0;k<3;k++){
+        uint8_t *o=som_gen_object(ram,k);
+        unsigned id=o[0x180];
+        if(k==familiar.slot||!som_gen_alive(o)||!som_gen_u16(o+0x182)||id>=0x54u){seen[k]=0;continue;}
+        unsigned cam=(o[0x0B]&0x80u)?0xACu:0xA8u;
+        int x=(int16_t)(som_gen_u16(o+2)-som_gen_u16(ram+cam));
+        int y=(int16_t)(som_gen_u16(o+4)-som_gen_u16(ram+cam+2));
+        if(x< -32||x>288||y< -32||y>256)continue;
+        if(!seen[k]||kind[k]!=id){seen[k]=1;kind[k]=id;if(count<4u)count++;}
+        int occupied=0;
+        for(unsigned i=0;i<general_count;i++)if(generals_live[i].slot==k)occupied=1;
+        if(occupied)continue;
+        int weight=id==0x3E||id==0x4E||id==0x52?4:id==0x48||id==0x53||id==0x4D?3:id==0x1F||id==0x50?2:id==0x19||id==0x41?1:-1;
+        if(weight>priority&&som_gen_u16(o+0x182)==som_gen_u16(o+0x184)){candidate=k;priority=weight;}
+    }
+    if(count<4u||candidate<0)return;
+    for(unsigned i=0;i<general_count;i++)if(generals_live[i].slot>=0)return;
+    unsigned id=kind[candidate],i;
+    for(i=0;i<general_count;i++)if(generals[i].species==id&&generals[i].home_map==now)break;
+    if(i==general_count){
+        if(i>=SOM_GEN_MAX)return;
+        SomGeneral *g=&generals[i];memset(g,0,sizeof(*g));
+        g->species=id;g->home_map=now;g->rank=1;g->nemesis=-1;
+        snprintf(g->name,sizeof(g->name),"%s",priority==4?"IMPERIAL GENERAL":priority==3?"SHADOW GENERAL":priority==2?"WOLF GENERAL":"ELITE CAPTAIN");
+        general_count++;
+    }
+    SomGeneral *g=&generals[i];SomGeneralLive *l=&generals_live[i];
+    som_gen_reset_live(l);l->map=now;
+    uint8_t *o=som_gen_object(ram,candidate);
+    unsigned hp=som_gen_u16(o+0x184)*(1u+g->rank);if(hp>999u)hp=999u;
+    som_gen_put16(o+0x182,hp);som_gen_put16(o+0x184,hp);
+    uint8_t *pal=ram+SOM_GEN_PALETTE+(unsigned)candidate*0x20u;
+    som_pal_apply(pal,som_gen_tint_profile(g->rank));memcpy(l->tinted,pal,32);
+    l->slot=candidate;l->prev_hp=l->max_hp=hp;l->elected_at=l->last_tint=frame_number;
+    l->hero_was_down=!som_gen_u16(ram+0xE182);
+    count=0;som_fight_general_elected(i);som_generals_save();
+}
 static void som_generals_frame(void){
     if(!generals_on||!game_loaded||!on_turbo||!backend_retro_get_memory_data||
        backend_retro_get_memory_size(RETRO_MEMORY_SYSTEM_RAM)!=SOM_WRAM_SIZE)return;
     uint8_t *ram=(uint8_t*)backend_retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM);
     for(unsigned i=0;i<general_count;i++){
         SomGeneral *g=&generals[i];SomGeneralLive *l=&generals_live[i];
-        int event=som_gen_elect(g,l,ram,frame_number,familiar.slot);
+        int event=i==0?som_gen_elect(g,l,ram,frame_number,familiar.slot):SOM_GEN_NONE;
         if(event==SOM_GEN_ELECTED)som_fight_general_elected(i);
         if(event==SOM_GEN_NONE)event=som_gen_tick(g,l,ram,frame_number);
         if(event==SOM_GEN_DEFEATED||event==SOM_GEN_WON||event==SOM_GEN_ESCAPED)
@@ -10136,6 +10184,7 @@ static void som_generals_frame(void){
             som_generals_save();
         }
     }
+    som_general_cohort(ram);
     if(general_count&&(raids_on||raid.active))som_raid_frame(ram);
 }
 /* Screen position of an on-field general's label (base pixels), 0 if none. */

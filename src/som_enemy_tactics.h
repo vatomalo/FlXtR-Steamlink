@@ -511,6 +511,19 @@ static inline SomTacFoe *som_tac_foe_sync(SomTac *t,unsigned slot,const uint8_t 
         f->live=1;f->species=(uint8_t)species;f->slot=(uint8_t)slot;f->max_hp=(uint16_t)max;
         f->born=frame;f->target=0xFF;
         unsigned arch=som_tac_species(species).archetype;
+        /* Faction professions change tactical preferences, not native attacks.
+         * Stable for this spawn; all factions share the same role vocabulary. */
+        switch(species){
+        case 0x06:case 0x0B:case 0x0E:
+        case 0x19:case 0x1F:case 0x3E:case 0x41:case 0x48:
+        case 0x4D:case 0x4E:case 0x50:case 0x52:case 0x53:{
+            static const unsigned roles[]={SOM_ARCH_GUARDIAN,SOM_ARCH_ZONER,
+                SOM_ARCH_AMBUSHER,SOM_ARCH_CASTER,SOM_ARCH_BERSERKER,SOM_ARCH_TECHNICAL};
+            unsigned seed=(unsigned)t->map*131u+slot*17u+(unsigned)frame*7u+species*31u;
+            arch=roles[seed%6u];break;
+        }
+        default:break;
+        }
         if(t->arena_archetype>0&&arch!=SOM_ARCH_NATIVE)arch=(unsigned)t->arena_archetype;
         f->archetype=(uint8_t)arch;
         som_tac_personality(f,arch,t->map,slot,frame);

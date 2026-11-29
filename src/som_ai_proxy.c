@@ -8168,13 +8168,12 @@ static void som_class_supply_frame(void){
  * once per class choice and session like the boy's; the player may change
  * it in the ring afterwards. Missing class weapons are granted at tier 0. */
 static void som_ally_equip_frame(uint8_t *ram){
-    if(!ram||!(ally_equip_pending&6u)||!som_rom||
+    if(!ram||!som_rom||
        (ally_equip_tried&&frame_number-ally_equip_tried<60ul))return;
     if(ram[0xE000]!=1||ram[0xE4]!=1||ram[0xE6]!=0x0F||ram[0xD0]!=0||ram[0x7D]==1)return;
     if(som_town_plain(ram))return;                  /* bare hands in town */
     ally_equip_tried=frame_number;
     for(unsigned who=1;who<SOM_PARTY_MEMBERS;who++){
-        if(!(ally_equip_pending&(1u<<who)))continue;
         const uint8_t *o=ram+0xE000u+0x200u*who;
         const unsigned cls=som_disc_member_class(&disciplines,who);
         if(cls>=SOM_DISCIPLINE_COUNT){ally_equip_pending&=~(1u<<who);continue;}
@@ -8182,9 +8181,18 @@ static void som_ally_equip_frame(uint8_t *ram){
         unsigned type=som_disc_weapons[cls][0];
         const SomWeaponStyle *st=som_disc_caster(cls)?NULL:som_style_of(&styles,cls,NULL);
         if(st)type=st->weapon;                  /* her style's weapon (Kusarigama: whip) */
+        /* Native companions and the local P2 bot must not retain an off-class
+         * weapon after a refused equip or a manual-to-AI handoff. */
+        const unsigned held=o[0x1E4];
+        const unsigned pad2=som_pad2_member(ram);
+        const int ai_owned=who!=som_pad1_member_in(ram)&&
+            (who!=pad2||(gambits.player2&&!som_pad2_buttons()));
+        if(ai_owned&&cls==SOM_DISC_NINJUTSU&&held!=type&&held!=1u&&held!=6u&&held!=0u&&held!=4u)
+            ally_equip_pending|=1u<<who;
+        if(!(ally_equip_pending&(1u<<who)))continue;
         som_class_supply(ram,cls);
         const int result=som_equip_ally_weapon(ram,who,type);
-        if(result!=SOM_EQUIP_BUSY)ally_equip_pending&=~(1u<<who);
+        if(result==SOM_EQUIP_OK)ally_equip_pending&=~(1u<<who);
     }
 }
 /* ---- Class weapon styles (src/som_weapon_styles.h) ----

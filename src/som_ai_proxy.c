@@ -1703,7 +1703,10 @@ static SomNpcWorkState flykick;
 static int flykick_hid;
 static int som_flykick_start(uint8_t *ram);
 /* Monk's X: Intercept (src/som_intercept.h). */
-static SomIntercept icpt;
+static SomIntercept icpt_party[3];
+static unsigned long companion_cast_ready[3],companion_mp_ready[3];
+static int som_item_take(uint8_t *ram,unsigned id);
+static int som_intercept_by(uint8_t *ram,unsigned who);
 static int som_intercept_x(uint8_t *ram);
 static int som_icpt_marks(int x[3],int y[3]);
 static int som_flykick_start_raw(uint8_t *ram);
@@ -2812,7 +2815,8 @@ static void som_pad2_poll(void){
             /* The native B jab launches the caster's bolt on either pad. */
             if(slot){
                 pad2_wanted&=(uint16_t)~b;
-                if(pad2_pressed&y)som_cast_spell_by(ram,who,som_caster_spell(cls,1u));
+                if((pad2_pressed&y)&&som_cast_spell_by(ram,who,som_caster_spell(cls,1u)))
+                    quick_cast_until[who]=frame_number+180ul;
             }
         }else{
             const SomWeaponStyle *style=som_style_of(&styles,cls,NULL);
@@ -2850,6 +2854,8 @@ static void som_pad2_poll(void){
         const unsigned type=som_disc_third_weapon(cls);
         const int equip=who?som_equip_ally_weapon(ram,who,type):som_equip_weapon_direct(ram,type);
         if(equip==SOM_EQUIP_OK)pad2_wanted|=b;
+    }else if(role==SOM_X_FLYING_KICK){
+        if(pad2_pressed&x)som_intercept_by(ram,who);
     }else if(role==SOM_X_SPELLS){
         const unsigned count=som_class_spell_count(cls);
         if(!count)return;
@@ -2868,7 +2874,8 @@ static void som_pad2_poll(void){
             som_overlay_say(&overlay,message,SOM_MESSAGE_FRAMES/2u);
         }
         if(!(raw&x)&&(previous&x)){
-            if(pad2_x_tapped==1)som_cast_spell_by(ram,who,som_class_spell(cls,pad2_spell_cursor));
+            if(pad2_x_tapped==1&&som_cast_spell_by(ram,who,som_class_spell(cls,pad2_spell_cursor)))
+                quick_cast_until[who]=frame_number+180ul;
             pad2_x_tapped=0;
         }
     }else if((pad2_pressed&x)&&!(som_pad2_borrow(who)&&som_class_x(ram))&&who>0u)
@@ -5224,8 +5231,9 @@ static int som_cast_spell_by(uint8_t *ram,unsigned who,unsigned spell){
         revivals[who]=(SomRevival){frame_number+420u,(unsigned)target,som_word(ram+0xDC),
                                   hero[0x186],cost,0};
     memcpy(ram+SOM_WEAPON_BUF+0x1000u*who+0x800u,spark,sizeof(spark));   /* $C1:8634 */
+    quick_cast_until[who]=frame_number+180ul;
     if(hostile&&target>=0){
-        const uint8_t *m=ram+0xE600u+0x200u*(unsigned)target;
+        const uint8_t *m=ram+0xE000u+0x200u*(unsigned)target;
         xp_spell_slot=target;xp_spell_hp=(uint16_t)(m[0x182]|m[0x183]<<8);
         xp_spell_species=m[0x180];xp_spell_frame=frame_number;
     }
@@ -6778,6 +6786,40 @@ static void som_ally_tech_one(uint8_t *ram,unsigned who){
     fprintf(stderr,"[som-ai] ALLY %s %s (%s %u)\n",som_party_names[who],mv->name,
             mv->kind>=SOM_AM_HEAL?"heal":"damage",t->amount);
 }
+/* MP recovery is bounded and actor-local. Consume a real Walnut first.
+ * Without supplies, recover a small amount at a time instead of becoming
+ * permanently inert. No permanent class or equipment changes. */
+static int som_companion_ai_owned(const uint8_t *ram,unsigned who){
+    if(who==som_pad1_member_in(ram))return 0;
+    if(who==som_pad2_member(ram))return gambits.player2&&!som_pad2_buttons();
+    return !ram[0xE000u+0x200u*who+0x2C];
+}
+static void som_companion_magic(uint8_t *ram,unsigned who){
+    uint8_t *o=ram+0xE000u+0x200u*who;
+    const unsigned cls=som_disc_member_class(&disciplines,who);
+    if(!som_companion_ai_owned(ram,who)||cls>=SOM_DISCIPLINE_COUNT||
+       !som_disc_caster(cls)||!som_ally_alive(o)||som_status_locked(o))return;
+    if(o[0x187]&&o[0x186]==0&&som_ally_idle(ram,who)&&
+       (frame_number>=companion_mp_ready[who]||companion_mp_ready[who]-frame_number>600ul)){
+        if(som_item_take(ram,3u)>=0)o[0x186]=o[0x187];
+        else o[0x186]=(uint8_t)(o[0x187]<3u?o[0x187]:3u);
+        companion_mp_ready[who]=frame_number+600ul;
+    }
+    if(!som_ally_idle(ram,who)||!o[0x186]||
+       (frame_number<companion_cast_ready[who]&&companion_cast_ready[who]-frame_number<=180ul))return;
+    companion_cast_ready[who]=frame_number+90ul;
+    const unsigned n=som_class_spell_count(cls);
+    for(unsigned i=0;i<n;i++){
+        const unsigned spell=som_class_spell(cls,(i+1u)%n);
+        const uint8_t *row=som_rom_at(0xD02AD0u+64u*spell,16u);
+        if(!row||!row[15]||row[15]>o[0x186]||som_cast_target_kind(row)<0)continue;
+        if(som_cast_target_kind(row)==0x81&&som_cast_target(ram,who)<0)continue;
+        if(som_bolt_heal_spell(spell)){
+            if(som_most_hurt_hero(ram,spell)<0)continue;
+        }else if(som_cast_target_kind(row)!=0x81)continue;
+        if(som_cast_spell_by(ram,who,spell)){companion_cast_ready[who]=frame_number+180ul;return;}
+    }
+}
 static void som_ally_tech_frame(uint8_t *ram){
     if(!ram)return;
     if(ally_order.until&&(som_word(ram+0xDC)&0x1FFu)!=ally_order.map)
@@ -6791,6 +6833,7 @@ static void som_ally_tech_frame(uint8_t *ram){
     if(ring_ai_enabled&&som_pad1_member_in(ram)==0u&&disciplines.selected==SOM_DISC_PSIONICS&&
        som_energy_can(&energy,SOM_DISC_PSIONICS,10u,0u)&&som_telekinesis_rescue(ram,0u,1))
         som_energy_take(&energy,SOM_DISC_PSIONICS,10u,0u);
+    for(unsigned who=0;who<SOM_PARTY_MEMBERS;who++)som_companion_magic(ram,who);
     for(unsigned who=1;who<SOM_PARTY_MEMBERS;who++)
         if(!som_status_locked(ram+0xE000u+0x200u*who))som_ally_tech_one(ram,who);
     if(ring_ai_enabled){
@@ -7493,52 +7536,54 @@ static void som_monk_play(uint8_t *ram,uint8_t *o,unsigned level,unsigned varian
 /* Intercept (src/som_intercept.h): the windows, once a frame, for the
  * hero pad 1 plays when he is a Monk. */
 #define SOM_ICPT_GUARD 12ul
-static unsigned long icpt_guard_until;
-static unsigned icpt_guard_hp,icpt_guard_who;
+static unsigned long icpt_guard_until[3];
+static unsigned icpt_guard_hp[3];
 static void som_intercept_frame(uint8_t *ram){
-    if(frame_number<icpt_guard_until&&icpt_guard_who<SOM_PARTY_MEMBERS){
-        uint8_t *g=ram+0xE000u+0x200u*icpt_guard_who;
-        g[0x059]=0;g[0x1F1]=g[0x1F2]=0;
-        if(g[0]==1&&som_word(g+0x182)&&som_word(g+0x182)<icpt_guard_hp)
-            som_put_word(g+0x182,(uint16_t)icpt_guard_hp);
+    if(!ram)return;
+    for(unsigned who=0;who<3u;who++){
+        uint8_t *o=ram+0xE000u+0x200u*who;
+        SomIntercept *state=&icpt_party[who];
+        if(frame_number<icpt_guard_until[who]&&icpt_guard_until[who]-frame_number<=SOM_ICPT_GUARD){
+            o[0x059]=0;o[0x1F1]=o[0x1F2]=0;
+            if(o[0]==1&&som_word(o+0x182)&&som_word(o+0x182)<icpt_guard_hp[who])
+                som_put_word(o+0x182,(uint16_t)icpt_guard_hp[who]);
+        }
+        if(som_disc_member_class(&disciplines,who)!=SOM_DISC_MARTIAL||
+           !som_ally_alive(o)||ram[0xE4]!=1||ram[0xE6]!=0x0F||ram[0xD0]!=0){
+            memset(state,0,sizeof(*state));
+            for(unsigned k=0;k<3u;k++)state->prev[k]=ram[SOM_ICPT_MONSTERS+SOM_ICPT_OBJECT*k+0x1C];
+            continue;
+        }
+        som_icpt_scan(state,ram,o,frame_number,familiar.slot);
+        if(som_companion_ai_owned(ram,who)&&!o[0x1C]&&!o[0x60]&&
+           frame_number>=state->locked_until&&som_icpt_target_live(state,ram,o,frame_number,familiar.slot)>=0)
+            som_intercept_by(ram,who);
     }
-    const unsigned who=som_pad1_member_in(ram);
-    const uint8_t *o=ram+0xE000u+0x200u*who;
-    if(who>=SOM_PARTY_MEMBERS||som_disc_member_class(&disciplines,who)!=SOM_DISC_MARTIAL||
-       o[0]!=1||ram[0xE4]!=1||ram[0xE6]!=0x0F||ram[0xD0]!=0){
-        memset(icpt.opened,0,sizeof(icpt.opened));
-        for(unsigned k=0;k<3u;k++)icpt.prev[k]=ram[SOM_ICPT_MONSTERS+SOM_ICPT_OBJECT*k+0x1C];
-        return;
-    }
-    unsigned long was[3];memcpy(was,icpt.opened,sizeof(was));
-    som_icpt_scan(&icpt,ram,o,frame_number,familiar.slot);
-    for(unsigned k=0;k<3u;k++)
-        if(icpt.opened[k]&&!was[k])fprintf(stderr,"[som-ai] INTERCEPT window: monster %u attacks\n",k);
 }
-static int som_intercept_x(uint8_t *ram){
-    const unsigned who=som_pad1_member_in(ram);
-    if(who>=SOM_PARTY_MEMBERS||who!=som_actor)return 0;
+static int som_intercept_by(uint8_t *ram,unsigned who){
+    if(!ram||who>=3u||som_disc_member_class(&disciplines,who)!=SOM_DISC_MARTIAL)return 0;
+    SomIntercept *state=&icpt_party[who];
     uint8_t *o=ram+0xE000u+0x200u*who;
     if(o[0]!=1||o[0x060]||(o[0x191]&0x80u)||ram[0xE4]!=1||ram[0xE6]!=0x0F||ram[0xD0]!=0||ram[0x7D]==1)return 0;
-    if(frame_number<icpt.locked_until)return 0;
-    const int k=som_icpt_target_live(&icpt,ram,o,frame_number,familiar.slot);
+    if(frame_number<state->locked_until)return 0;
+    const int k=som_icpt_target_live(state,ram,o,frame_number,familiar.slot);
     if(k<0){                                         /* nothing coming: a whiff */
-        icpt.locked_until=frame_number+SOM_ICPT_WHIFF;icpt.chain=0;
+        state->locked_until=frame_number+SOM_ICPT_WHIFF;state->chain=0;
         som_overlay_say(&overlay,"^Too early",SOM_MESSAGE_FRAMES/5u);
         fprintf(stderr,"[som-ai] INTERCEPT whiff: no attack coming\n");
         return 0;
     }
     uint8_t *m=ram+SOM_ICPT_MONSTERS+SOM_ICPT_OBJECT*(unsigned)k;
-    const int perfect=frame_number-icpt.opened[k]>=SOM_ICPT_PERFECT;
-    icpt.chain=icpt.last_at&&frame_number>=icpt.last_at&&frame_number-icpt.last_at<=SOM_ICPT_CHAIN?(icpt.chain<999u?icpt.chain+1u:999u):1u;
-    icpt.last_at=frame_number;icpt.opened[k]=0;
+    const int perfect=frame_number-state->opened[k]>=SOM_ICPT_PERFECT;
+    state->chain=state->last_at&&frame_number>=state->last_at&&frame_number-state->last_at<=SOM_ICPT_CHAIN?(state->chain<999u?state->chain+1u:999u):1u;
+    state->last_at=frame_number;state->opened[k]=0;
     /* X takes priority over the current B string; discard stale queued moves. */
     if(monk_chain_who==who){
         monk_chain_active=0;monk_chain_queued=0;monk_chain_queued_cmd=0;
         monk_chain_end=frame_number;
     }
-    som_combo_clear();
-    if(o[0x1E4]!=0u)(void)som_equip_weapon_direct(ram,0u);   /* the strike is the glove's */
+    if(who==som_actor)som_combo_clear();
+    if(o[0x1E4]!=0u){if(who)(void)som_equip_ally_weapon(ram,who,0u);else (void)som_equip_weapon_direct(ram,0u);}   /* the strike is the glove's */
     int x,y;uint8_t face;
     som_icpt_stand(o,m,&x,&y,&face);
     som_put_word(o+2,(uint16_t)x);som_put_word(o+4,(uint16_t)y);o[0x010]=face;
@@ -7548,28 +7593,29 @@ static int som_intercept_x(uint8_t *ram){
      * attacked again, headless 2026-11-27). Until then the Monk is guarded
      * (som_intercept_frame), so the blow cannot land. */
     if(m[0x1ED]<60u)m[0x1ED]=60u;
-    icpt_guard_until=frame_number+SOM_ICPT_GUARD;icpt_guard_hp=som_word(o+0x182);icpt_guard_who=who;
-    const unsigned damage=som_icpt_damage(disciplines.level[SOM_DISC_MARTIAL],perfect,icpt.chain);
+    icpt_guard_until[who]=frame_number+SOM_ICPT_GUARD;icpt_guard_hp[who]=som_word(o+0x182);
+    const unsigned damage=som_icpt_damage(disciplines.level[SOM_DISC_MARTIAL],perfect,state->chain);
     const unsigned pending=m[0x1F1]+damage;
     m[0x1F1]=(uint8_t)(pending>0xFFu?0xFFu:pending);
     monster_hit_frame[k]=frame_number;monster_hit_who[k]=who;
     o[0x059]=0;o[0x1F1]=o[0x1F2]=0;
-    const SomIcptMove *mv=&som_icpt_moves[icpt.next%SOM_ICPT_MOVES];
-    icpt.next=(icpt.next+1u)%SOM_ICPT_MOVES;
+    const SomIcptMove *mv=&som_icpt_moves[state->next%SOM_ICPT_MOVES];
+    state->next=(state->next+1u)%SOM_ICPT_MOVES;
     perk_in_intercept=1;som_monk_play(ram,o,mv->level,0u,perfect?3u:2u,mv->name);perk_in_intercept=0;
     o[0x010]=face;
     som_perk_rt_emit(ram,who,k,SOM_PEV_INTERCEPT,damage,0u);
     som_perk_rt_emit(ram,who,k,SOM_PEV_COUNTER,damage,0u);
     char text[48];
-    if(icpt.chain>1u)snprintf(text,sizeof text,"^%s%s|x%u",perfect?"Perfect ":"",mv->name,icpt.chain);
+    if(state->chain>1u)snprintf(text,sizeof text,"^%s%s|x%u",perfect?"Perfect ":"",mv->name,state->chain);
     else snprintf(text,sizeof text,"^%s%s",perfect?"Perfect ":"",mv->name);
     som_overlay_say(&overlay,text,SOM_MESSAGE_FRAMES/3u);
     som_bun_boom(bunshin_booms,(int)som_word(m+2),(int)som_word(m+4),perfect?2:1,frame_number);
-    if(perfect||icpt.chain==1u)som_cam_counter(&camera,m);
+    if(perfect||state->chain==1u)som_cam_counter(&camera,m);
     fprintf(stderr,"[som-ai] INTERCEPT %s monster %d: %s%s, %u damage, streak %u\n",
-            som_party_names[who],k,perfect?"perfect ":"",mv->name,damage,icpt.chain);
+            som_party_names[who],k,perfect?"perfect ":"",mv->name,damage,state->chain);
     return 1;
 }
+static int som_intercept_x(uint8_t *ram){return som_intercept_by(ram,som_actor);}
 static int som_monk_ready(const uint8_t *ram,const uint8_t *o,unsigned who,int cancel){
     const unsigned cls=som_disc_member_class(&disciplines,who);
     if(o[0]!=1||(o[0x1E4]!=som_string_weapon(cls)&&
@@ -11995,7 +12041,7 @@ static void som_video_refresh_inner(const void *data,unsigned width,unsigned hei
         }
     for(unsigned k=0;k<3u;k++)                   /* Intercept: "!" over an attack coming */
         if(warn_x[k]>=0){
-            const int late=icpt.opened[k]&&frame_number-icpt.opened[k]>=SOM_ICPT_PERFECT;
+            int late=0;for(unsigned who=0;who<3u;who++)if(icpt_party[who].opened[k]&&frame_number-icpt_party[who].opened[k]>=SOM_ICPT_PERFECT)late=1;
             som_overlay_label(overlay_frame,width,height,pitch,pixel_format,"!",
                               warn_x[k]-2,warn_y[k]-6-(late?2:0),2,
                               late?som_overlay_color(pixel_format,255,60,40):
@@ -14128,7 +14174,7 @@ static int som_icpt_marks(int x[3],int y[3]){
     int n=0;
     for(unsigned k=0;k<3u;k++){
         x[k]=-1;
-        if(!icpt.opened[k])continue;
+        if(!icpt_party[0].opened[k]&&!icpt_party[1].opened[k]&&!icpt_party[2].opened[k])continue;
         const uint8_t *o=ram+SOM_BUN_MONSTER_BASE+SOM_BUN_OBJECT*k;
         const unsigned cam=(o[0x0B]&0x80u)?0xACu:0xA8u;
         x[k]=(int16_t)(som_bun_u16(o+2)-som_bun_u16(ram+cam));

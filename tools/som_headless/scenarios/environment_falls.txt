@@ -1,0 +1,31 @@
+# Requires the audited Turbo ROM, a stable map 128 save and
+# SOM_HEADLESS_ENV=FLXTR_SOM_ENVIRONMENT=1.
+#! expect-log environment tile=10,44 layer=1 surface=burning cost=2
+#! expect-log environment tile=10,44 layer=1 surface=wet cost=0
+#! expect-log environment tile=27,25 layer=1 surface=frozen cost=0
+#! expect-log environment tile=27,25 layer=1 surface=charged cost=3
+#! expect-log environment map=129 .* cells=0
+#! expect-log save env_fire.state .* serialize 1 reload 1
+expect u16 00DC == 128
+cmd env_impact_0_10_44
+save env_fire.state
+cmd env_inspect
+cmd env_impact_1_10_44
+cmd env_impact_2_27_25
+cmd env_inspect
+cmd env_impact_0_27_25
+cmd env_impact_3_27_25
+cmd env_inspect
+# Reuse the audited native exit approach from trigger_evade_exit.txt.
+poke E002 0xEC
+poke E003 0x02
+poke E004 0x28
+poke E005 0x03
+poke 00A8 0x6C
+poke 00A9 0x02
+poke 00AA 0xB2
+poke 00AB 0x02
+hold RIGHT 10
+frames 30
+expect u16 00DC == 129
+cmd env_inspect

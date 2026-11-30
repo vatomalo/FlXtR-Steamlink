@@ -1,0 +1,156 @@
+diff --git a/libretro.c b/libretro.c
+--- a/libretro.c
++++ b/libretro.c
+@@ -796,6 +796,21 @@
+ {
+    flxtr_debug_main_layers = main_layers & 0x1f;
+    flxtr_debug_sub_layers = sub_layers & 0x1f;
++}
++
++extern const uint8_t *flxtr_env_surfaces;
++extern const uint16_t *flxtr_env_words;
++extern unsigned flxtr_env_view_x, flxtr_env_view_y;
++
++/* Borrowed for one synchronous retro_run. Index is a 16px BG tile on
++ * world coordinates modulo 32 tiles. The native word verifies each quadrant. */
++RETRO_API void retro_flxtr_environment_tiles(const uint8_t *surfaces, const uint16_t *words,
++                                            unsigned view_x, unsigned view_y)
++{
++   flxtr_env_view_x = view_x;
++   flxtr_env_view_y = view_y;
++   flxtr_env_surfaces = surfaces;
++   flxtr_env_words = words;
+ }
+
+ /* FlXtR overlays use the renderer's actual main-screen priority for the
+diff --git a/source/gfx.c b/source/gfx.c
+--- a/source/gfx.c
++++ b/source/gfx.c
+@@ -1743,6 +1743,27 @@
+    GFX.PPL = IPPU.DoubleHeightPixels ? GFX.PPLx2 : (GFX.PPLx2 >> 1);
+ }
+
++const uint8_t *flxtr_env_surfaces;
++const uint16_t *flxtr_env_words;
++unsigned flxtr_env_view_x, flxtr_env_view_y;
++uint8_t flxtr_env_surface;
++
++static INLINE uint8_t flxtr_environment_surface(unsigned column, unsigned row,
++                                                   unsigned h, unsigned v, uint16_t word)
++{
++   /* Sample the center of the native 8px tile, including a clipped edge.
++    * The streamed page scroll is independent of the game's world origin. */
++   const int sx = (int) ((column * 8 - h + 8) & 511) - 4;
++   const int sy = (int) (row * 8) - (int) v + 4;
++   const unsigned x = (flxtr_env_view_x + (unsigned) sx) >> 3;
++   const unsigned y = (flxtr_env_view_y + (unsigned) sy) >> 3;
++   const unsigned cell = ((y >> 1) & 31) * 32 + ((x >> 1) & 31);
++   const uint8_t surface = flxtr_env_surfaces[cell];
++   if (!surface || flxtr_env_words[cell * 4 + (y & 1) * 2 + (x & 1)] != word)
++      return 0;
++   return surface;
++}
++
+ static void DrawBackground(uint32_t BGMode, uint32_t bg, uint8_t Z1, uint8_t Z2)
+ {
+    uint32_t Tile;
+@@ -1787,6 +1808,9 @@
+          return;
+    }
+
++   const bool environment = flxtr_env_surfaces && flxtr_env_words &&
++      BGMode == 1 && bg == 0 && BG.TileSize == 8 && PPU.BG[bg].SCSize == 1;
++
+    depths [0] = Z1;
+    depths [1] = Z2;
+
+@@ -1930,6 +1954,8 @@
+                Count = Width;
+             s -= Offset * GFX.PixSize;
+             Tile = READ_2BYTES(t);
++            if (environment)
++               flxtr_env_surface = flxtr_environment_surface(Quot, ScreenLine, HOffset, VOffset, (uint16_t) Tile);
+             GFX.Z1 = GFX.Z2 = depths [(Tile & 0x2000) >> 13];
+
+             if (BG.TileSize == 8)
+@@ -1974,6 +2000,8 @@
+          for (C = Middle; C > 0; s += (IPPU.HalfWidthPixels ? 4 : 8) * GFX.PixSize, Quot++, C--)
+          {
+             Tile = READ_2BYTES(t);
++            if (environment)
++               flxtr_env_surface = flxtr_environment_surface(Quot, ScreenLine, HOffset, VOffset, (uint16_t) Tile);
+             GFX.Z1 = GFX.Z2 = depths [(Tile & 0x2000) >> 13];
+
+             if (BG.TileSize != 8)
+@@ -2014,6 +2042,8 @@
+          if (Count)
+          {
+             Tile = READ_2BYTES(t);
++            if (environment)
++               flxtr_env_surface = flxtr_environment_surface(Quot, ScreenLine, HOffset, VOffset, (uint16_t) Tile);
+             GFX.Z1 = GFX.Z2 = depths [(Tile & 0x2000) >> 13];
+
+             if (BG.TileSize == 8)
+@@ -2035,6 +2065,7 @@
+          }
+       }
+    }
++   flxtr_env_surface = 0;
+ }
+
+ #define RENDER_BACKGROUND_MODE7(TYPE,FUNC) \
+diff --git a/source/tile.h b/source/tile.h
+--- a/source/tile.h
++++ b/source/tile.h
+@@ -118,6 +118,42 @@
+ }
+
+
++extern uint8_t flxtr_env_surface;
++
++static INLINE uint16_t *flxtr_environment_palette(uint16_t *source, unsigned palette)
++{
++   static const uint8_t targets[5][3] = {
++      {31, 12, 2}, {11, 5, 3}, {2, 15, 21}, {13, 24, 31}, {31, 29, 9}
++   };
++   static struct
++   {
++      uint16_t original[16], tinted[16];
++      uint8_t valid, brightness;
++   } entries[5][8];
++   const unsigned surface = flxtr_env_surface - 1;
++   unsigned i;
++   if (surface >= 5 || palette >= 8 || !IPPU.XB)
++      return source;
++   if (!entries[surface][palette].valid ||
++       entries[surface][palette].brightness != PPU.Brightness ||
++       memcmp(entries[surface][palette].original, source, sizeof(entries[surface][palette].original)))
++   {
++      memcpy(entries[surface][palette].original, source, sizeof(entries[surface][palette].original));
++      entries[surface][palette].valid = 1;
++      entries[surface][palette].brightness = PPU.Brightness;
++      for (i = 0; i < 16; i++)
++      {
++         unsigned r, g, b;
++         DECOMPOSE_PIXEL(source[i], r, g, b);
++         entries[surface][palette].tinted[i] =
++            BUILD_PIXEL((3 * r + IPPU.XB[targets[surface][0]]) >> 2,
++                        (3 * g + IPPU.XB[targets[surface][1]]) >> 2,
++                        (3 * b + IPPU.XB[targets[surface][2]]) >> 2);
++      }
++   }
++   return entries[surface][palette].tinted;
++}
++
+ #define TILE_PREAMBLE_VARS() \
+     uint32_t l; \
+     uint16_t *ScreenColors; \
+@@ -152,6 +188,8 @@
+     } \
+     else \
+        ScreenColors = &IPPU.ScreenColors [(((Tile >> 10) & BG.PaletteMask) << BG.PaletteShift) + BG.StartPalette]; \
++    if (flxtr_env_surface) \
++       ScreenColors = flxtr_environment_palette(ScreenColors, (Tile >> 10) & BG.PaletteMask); \
+     if (flxtr_name_draw) ScreenColors = flxtr_name_tint(ScreenColors)
+
+ #define RENDER_TILE(NORMAL, FLIPPED, N) \

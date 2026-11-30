@@ -88,6 +88,39 @@ static void reset_proxy(void){
     switch_holding=switch_spoiled=0;
     menu_hold_until_release=menu_was_open=0;
 }
+static void test_environment_cast_boundary(void){
+    backend_retro_get_memory_data=mocked_memory_data;
+    backend_retro_get_memory_size=mocked_memory_size;
+    memset(mocked_wram,0,sizeof(mocked_wram));
+    uint8_t *ram=mocked_wram;
+    ram[0xDC]=128;ram[0xE4]=1;ram[0xE6]=0x0F;ram[0x4D]=0xC0;
+    ram[0xC1]=ram[0xC3]=1;
+    som_put_word(ram+0xE602,40);som_put_word(ram+0xE604,40);
+    ram[0x10000+2u*128u+2u]=5;
+    som_env_put(ram+0x1B800+5*4,0x5FC80013u,4);
+    environment_enabled=1;
+    for(unsigned who=0;who<3u;who++){
+        som_environment_clear();
+        uint8_t *hero=ram+0xE000u+who*0x200u;
+        hero[0]=1;hero[0x170]=0x0C;hero[0x186]=20;
+        som_environment_queue(ram,who,0x0C,2,3);
+        hero[0x060]=0;  /* cancelled before MP was charged */
+        som_environment_frame();
+        assert(environment.count==0);
+        som_environment_queue(ram,who,0x0C,2,3);
+        hero[0x186]=18;hero[0x060]=0x20;
+        som_environment_frame();
+        assert(environment.count==0);
+        hero[0x060]=0;
+        som_environment_frame();
+        assert(environment.count==1&&environment.cells[0].surface==SOM_ENV_BURNING);
+        assert(!som_environment_step(ram,24,40,40,40,0));
+        assert(som_environment_step(ram,40,40,24,40,0));
+    }
+    environment_enabled=0;som_environment_clear();
+    memset(mocked_wram,0,sizeof(mocked_wram));
+}
+
 static void test_combo_trigger_boundary(void){
     uint8_t ram[SOM_WRAM_SIZE]={0};
     uint8_t *hero=ram+0xE000, *enemy=ram+0xE600;
@@ -113,6 +146,7 @@ static void test_combo_trigger_boundary(void){
     som_lock_release("test complete");
 }
 int main(void){
+    test_environment_cast_boundary();
     test_combo_trigger_boundary();
     energy_free=1;              /* moves cost nothing here; the cost test turns it off */
     town_plain_enabled=0;       /* most maps here have $ED clear; the town test turns it on */

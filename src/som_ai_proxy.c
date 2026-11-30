@@ -32,6 +32,7 @@
 #include "som_songs.h"
 #include "som_combo.h"
 #include "som_bunshin.h"
+#include "som_environment.h"
 #include "som_telekinesis.h"
 #include "som_bunshin_draw.h"
 #include "som_depth_mask.h"
@@ -296,6 +297,26 @@ static SomDisciplines disciplines;
  * lock-on...) run on whoever holds pad 1 (0 boy, 1 girl, 2 sprite), in her
  * class, from her own energy. It changes only while the hero who has it is
  * idle (som_actor_update), so a move never jumps body halfway. */
+/* Experimental environment uses the audited headerless Turbo ROM profile. */
+#define SOM_ENV_TURBO_ROM UINT64_C(0xcc00d32443fbf85a)
+static int environment_enabled;
+static SomEnvironment environment;
+static SomAoeCache environment_masks;
+static void (*backend_environment_tiles)(const uint8_t *,const uint16_t *,unsigned,unsigned);
+static uint8_t environment_tile_surfaces[32u*32u];
+static uint16_t environment_tile_words[32u*32u*4u];
+typedef struct {
+    unsigned long deadline;
+    unsigned map;
+    uint8_t spell,element,cost,mp,paid,x,y,layer;
+} SomEnvCast;
+static SomEnvCast environment_casts[3];
+
+static void som_environment_clear(void){
+    som_env_reset(&environment,0xffffu);
+    memset(environment_casts,0,sizeof(environment_casts));
+}
+
 static unsigned som_actor;
 static struct {
     unsigned frames,map,actor,place;
@@ -868,6 +889,7 @@ FORWARD_VOID(retro_set_controller_port_device,(unsigned port,unsigned device),(p
 static void (*backend_retro_reset)(void);
 RETRO_API void retro_reset(void){
     native_move_handoff.frames=0;
+    som_environment_clear();
     if(som_flight.active)som_flight_end(som_live_wram());
     load_backend();backend_retro_reset();
 }
@@ -5128,6 +5150,148 @@ static void som_revival_frame(uint8_t *ram){
         fprintf(stderr,"[som-ai] REVIVIFIER restored %s\n",som_party_names[revival->target]);
     }
 }
+/* Opted-in reactions come from a paid quick cast leaving its native pose.
+ * The sampled impact point is independent of damage or a surviving target. */
+static const struct { uint8_t spell,element; } som_environment_spells[]={
+    {0x06,SOM_ENV_ICE},{0x07,SOM_ENV_WATER},{0x0B,SOM_ENV_WATER},
+    {0x0C,SOM_ENV_FIRE},{0x0D,SOM_ENV_FIRE},{0x0E,SOM_ENV_FIRE},
+    {0x10,SOM_ENV_FIRE},{0x11,SOM_ENV_FIRE},{0x13,SOM_ENV_LIGHTNING}
+};
+
+static void som_environment_queue(const uint8_t *ram,unsigned who,unsigned spell,unsigned cost,
+                                    unsigned target){
+    if(!environment_enabled)return;
+    SomEnvCast *cast=&environment_casts[who];
+    cast->deadline=0;
+    if(!cost)return;
+    const uint8_t *object=ram+0xE000u+0x200u*target;
+    const unsigned x=som_word(object+2)>>4,y=som_word(object+4)>>4;
+    if(x>=128u||y>=128u)return;
+    for(unsigned i=0;i<sizeof(som_environment_spells)/sizeof(som_environment_spells[0]);i++){
+        if(som_environment_spells[i].spell!=spell)continue;
+        *cast=(SomEnvCast){frame_number+420u,som_env_map(ram),(uint8_t)spell,
+            som_environment_spells[i].element,(uint8_t)cost,ram[0xE186u+0x200u*who],
+            0,(uint8_t)x,(uint8_t)y,(uint8_t)((object[0x0B]&0x80u)!=0)};
+        break;
+    }
+}
+
+static void som_environment_frame(void){
+    if(!environment.count&&!environment_casts[0].deadline&&
+       !environment_casts[1].deadline&&!environment_casts[2].deadline)return;
+    const uint8_t *ram=som_live_wram();
+    if(!ram||ram[0xE4]!=1u||ram[0xE6]!=0x0Fu||ram[0xF1]){
+        som_environment_clear();
+        return;
+    }
+    if(ram[0xD0]||ram[0x7D]==1u){
+        if(ram[0xD0])memset(environment_casts,0,sizeof(environment_casts));
+        return;
+    }
+    const unsigned map=som_env_map(ram);
+    if(environment.count)som_env_tick(&environment,ram,(uint32_t)frame_number);
+    for(unsigned who=0;who<3u;who++){
+        SomEnvCast *cast=&environment_casts[who];
+        if(!cast->deadline)continue;
+        const uint8_t *hero=ram+0xE000u+0x200u*who;
+        if(frame_number>cast->deadline||map!=cast->map||hero[0]!=1u||
+           (hero[0x060]&&hero[0x170]!=cast->spell)){
+            cast->deadline=0;
+            continue;
+        }
+        if(hero[0x170]==cast->spell&&hero[0x186]+cast->cost<=cast->mp)cast->paid=1;
+        if(hero[0x060])continue;
+        if(cast->paid){
+            const unsigned changed=som_env_impact(&environment,&environment_masks,ram,cast->element,
+                cast->x,cast->y,cast->layer,(uint32_t)frame_number);
+            if(changed)fprintf(stderr,"[som-ai] environment cast %u slot %u changed %u cells\n",
+                               cast->spell,who,changed);
+        }
+        cast->deadline=0;
+    }
+}
+
+/* Turbo's native camera is a 512px streamed BG1 page. An active tile
+ * is published only when the lead actor and the native scroll independently
+ * agree on the unwrapped viewport. The backend also checks each tile word. */
+static int som_environment_render_prepare(void){
+    if(!backend_environment_tiles||!environment.count)return 0;
+    const uint8_t *ram=som_field_ram();
+    if(!ram||som_env_map(ram)!=environment.map)return 0;
+    const unsigned who=som_pad1_member_in(ram);
+    const uint8_t *hero=ram+0xE000u+who*0x200u;
+    if(hero[0]!=1u||(hero[0x0B]&0x80u))return 0;
+    const int x0=(int)som_word(hero+2)-(int16_t)som_word(hero+0x20);
+    const int y0=(int)som_word(hero+4)-(int16_t)som_word(hero+0x22);
+    if(x0<0||y0<0||x0+256>(int)som_word(ram+0xC0)||y0+224>(int)som_word(ram+0xC2)||
+       ((unsigned)x0&511u)!=(som_word(ram+0xA8)&511u)||
+       ((unsigned)y0&511u)!=(som_word(ram+0xAA)&511u))return 0;
+
+    unsigned visible=0;
+    memset(environment_tile_surfaces,0,sizeof(environment_tile_surfaces));
+    for(unsigned i=0;i<environment.count;i++){
+        const SomEnvCell *cell=&environment.cells[i];
+        const unsigned x=cell->key&127u,y=cell->key>>7&127u;
+        const int sx=(int)x*16-x0,sy=(int)y*16-y0;
+        if(sx<=-16||sy<=-16||sx>=256||sy>=224)continue;
+        const unsigned surface=som_env_surface(cell,(uint32_t)frame_number);
+        unsigned tile=0;
+        uint32_t attrs=0;
+        if(!surface||som_env_terrain(ram,environment.map,(int)x,(int)y,cell->key>>14,
+                                    &tile,&attrs)==SOM_ENV_UNKNOWN||tile!=cell->tile||attrs!=cell->attrs)
+            continue;
+        const unsigned index=(y&31u)*32u+(x&31u);
+        const uint8_t *words=ram+0x1C000u+tile*8u;
+        for(unsigned q=0;q<4u;q++)environment_tile_words[index*4u+q]=(uint16_t)som_word(words+q*2u);
+        environment_tile_surfaces[index]=(uint8_t)surface;
+        visible++;
+    }
+    if(visible)backend_environment_tiles(environment_tile_surfaces,environment_tile_words,
+        (unsigned)x0,(unsigned)y0);
+    return visible!=0;
+}
+
+static int som_environment_step(const uint8_t *ram,int x,int y,int tx,int ty,unsigned place){
+    if(!environment_enabled||!environment.count)return 1;
+    const uint32_t now=(uint32_t)frame_number;
+    return som_env_hazard(&environment,ram,tx,ty,place,now)<=
+           som_env_hazard(&environment,ram,x,y,place,now);
+}
+
+static const char *const som_environment_surfaces[]={
+    "clear","burning","scorched","wet","frozen","charged"
+};
+
+static int som_environment_command(const char *command){
+    if(strncmp(command,"env_",4))return -1;
+    const uint8_t *ram=environment_enabled?som_field_ram():NULL;
+    if(!ram)return 0;
+    som_env_tick(&environment,ram,(uint32_t)frame_number);
+    if(!strcmp(command,"env_inspect")){
+        fprintf(stderr,"[som-ai] environment map=%u generation=%u cells=%u aoe_hits=%u aoe_misses=%u\n",
+            environment.map,environment.generation,environment.count,
+            environment_masks.hits,environment_masks.misses);
+        for(unsigned i=0;i<environment.count;i++){
+            const SomEnvCell *cell=&environment.cells[i];
+            const unsigned x=cell->key&127u,y=cell->key>>7&127u;
+            const unsigned surface=som_env_surface(cell,(uint32_t)frame_number);
+            fprintf(stderr,"[som-ai] environment tile=%u,%u layer=%u surface=%s cost=%u\n",
+                x,y,(cell->key>>14)+1u,som_environment_surfaces[surface],
+                som_env_hazard(&environment,ram,(int)x*16+8,(int)y*16+8,
+                    (cell->key>>14)*0x80u,(uint32_t)frame_number));
+        }
+        return 1;
+    }
+    const char *tests=getenv("FLXTR_SOM_TEST_COMMANDS");
+    unsigned element,x,y;
+    char tail;
+    if(!tests||strcmp(tests,"1")||
+       sscanf(command,"env_impact_%1u_%3u_%3u%c",&element,&x,&y,&tail)!=3||
+       element>=SOM_ENV_ELEMENTS||x>=128u||y>=128u)return 0;
+    return som_env_impact(&environment,&environment_masks,ram,element,(int)x,(int)y,0,
+                          (uint32_t)frame_number)!=0;
+}
+
 /* who: the caster, 0 the boy, 1 the girl, 2 the sprite. The three heroes run
  * the same cast (som-decomp summon-cast.md 2: same script, other pictures);
  * only the sprite's palette index differs (+0x4F 0xCF) and each has her
@@ -5198,6 +5362,7 @@ static int som_cast_spell_by(uint8_t *ram,unsigned who,unsigned spell){
         xp_spell_slot=target;xp_spell_hp=(uint16_t)(m[0x182]|m[0x183]<<8);
         xp_spell_species=m[0x180];xp_spell_frame=frame_number;
     }
+    som_environment_queue(ram,who,spell,cost,(unsigned)target);
     fprintf(stderr,"[som-ai] CAST %s %s Lv.%u at %s slot %d (MP %u, cost %u)\n",
             som_party_names[who],som_spell_name(spell),level,hostile?"monster":"hero",target,
             (unsigned)hero[0x186],cost);
@@ -6528,7 +6693,9 @@ static void som_ally_heal(uint8_t *o,unsigned amount){
 static int som_ally_step(uint8_t *ram,uint8_t *o,int dx,int dy){
     const int x=(int)som_bun_u16(o+2),y=(int)som_bun_u16(o+4);
     if(!dx&&!dy)return 0;
-    if(!som_bun_path_open(ram,x,y,x+dx,y+dy,som_hero_place(o)))return 0;
+    const unsigned place=som_hero_place(o);
+    if(!som_bun_path_open(ram,x,y,x+dx,y+dy,place)||
+       !som_environment_step(ram,x,y,x+dx,y+dy,place))return 0;
     som_put_word(o+2,(uint16_t)(x+dx));som_put_word(o+4,(uint16_t)(y+dy));
     return 1;
 }
@@ -7334,7 +7501,8 @@ static int som_psi_pay(unsigned who,const uint8_t *ram,unsigned cost,const char 
     return 1;
 }
 static int som_mind_open(const uint8_t *ram,int x,int y,int tx,int ty,unsigned place){
-    return som_bun_path_open(ram,x,y,tx,ty,place);
+    return som_bun_path_open(ram,x,y,tx,ty,place)&&
+           som_environment_step(ram,x,y,tx,ty,place);
 }
 static unsigned som_psi_damage(void){
     return 8u+disciplines.level[SOM_DISC_PSIONICS];
@@ -9373,7 +9541,7 @@ static int som_undo_spawn(void){
         fprintf(stderr,"[som-ai] UNDO refused: no spawn snapshot\n");return 0;
     }
     int ok=backend_retro_unserialize(undo_state,undo_size);
-    if(ok)native_move_handoff.frames=0;
+    if(ok){native_move_handoff.frames=0;som_environment_clear();}
     undo_ready=0;
     familiar.slot=familiar.target=-1;familiar_pending=0;   /* memory is pre-clone */
     familiar_carry.valid=0;
@@ -9431,6 +9599,8 @@ static void som_auto_tick(void){
 }
 static int som_handle_command(const char *command){
     if(!command||!*command||!test_enabled||!game_loaded||!on_turbo)return 0;
+    const int env_result=som_environment_command(command);
+    if(env_result>=0)return env_result;
     if(!strcmp(command,"p2_ai_on")||!strcmp(command,"p2_ai_off")){
         const int want=!strcmp(command,"p2_ai_on");
         if(gambits.player2!=want){gambits.player2=want;som_p2ai_switched();}
@@ -12106,6 +12276,7 @@ static void load_backend(void){
     som_configure_debug_layers();
     *(void**)(&backend_skip_music)=dlsym(backend,"retro_flxtr_skip_music_voices");
     *(void**)(&backend_main_depth)=dlsym(backend,"retro_flxtr_main_depth");
+    *(void**)(&backend_environment_tiles)=dlsym(backend,"retro_flxtr_environment_tiles");
     *(void**)(&backend_set_obj_lookup)=dlsym(backend,"retro_flxtr_set_obj_lookup");
     *(void**)(&backend_set_name_skin)=dlsym(backend,"retro_flxtr_set_name_skin");
     *(void**)(&backend_set_name_hair)=dlsym(backend,"retro_flxtr_set_name_hair");
@@ -12313,6 +12484,12 @@ RETRO_API bool retro_load_game(const struct retro_game_info *game){
     const char *path=game?game->path:NULL;
     som_auto_state_path_set(path);
     on_turbo=som_rom_is_turbo(path);
+    const char *env_option=getenv("FLXTR_SOM_ENVIRONMENT");
+    environment_enabled=env_option&&!strcmp(env_option,"1")&&on_turbo&&prog_rom==SOM_ENV_TURBO_ROM;
+    if(env_option&&!strcmp(env_option,"1")&&!environment_enabled)
+        fprintf(stderr,"[som-ai] environment profile unavailable for ROM %016llx\n",
+                (unsigned long long)prog_rom);
+    som_environment_clear();
     free(patched_rom);patched_rom=NULL;
     struct retro_game_info patched_game;
     const struct retro_game_info *load_info=game;
@@ -12393,7 +12570,7 @@ RETRO_API bool retro_load_game(const struct retro_game_info *game){
 RETRO_API size_t retro_serialize_size(void){
     load_backend();
     const size_t core=backend_retro_serialize_size?backend_retro_serialize_size():0;
-    return core?core+SOM_PROG_TRAILER_SIZE:0;
+    return core?core+SOM_PROG_TRAILER_SIZE+(environment_enabled?SOM_ENV_SAVE_SIZE:0u):0;
 }
 RETRO_API bool retro_serialize(void *data,size_t size){
     load_backend();
@@ -12404,6 +12581,9 @@ RETRO_API bool retro_serialize(void *data,size_t size){
     if(size>=core+SOM_PROG_TRAILER_SIZE){
         som_prog_from_disc(&prog,&disciplines);som_perk_prog_store(&prog);som_look_store(&prog);
         som_prog_trailer_write(&prog,(uint8_t*)data+core);
+        if(environment_enabled&&size>=core+SOM_PROG_TRAILER_SIZE+SOM_ENV_SAVE_SIZE)
+            som_env_save(&environment,prog_rom,(uint32_t)frame_number,
+                         (uint8_t*)data+core+SOM_PROG_TRAILER_SIZE);
     }
     return true;
 }
@@ -12416,8 +12596,14 @@ RETRO_API bool retro_unserialize(const void *data,size_t size){
     memset(rescue_ready,0,sizeof(rescue_ready));
     load_backend();
     const size_t core=backend_retro_serialize_size?backend_retro_serialize_size():0;
-    if(core&&data&&size==core+SOM_PROG_TRAILER_SIZE){
+    const int have_environment=size==core+SOM_PROG_TRAILER_SIZE+SOM_ENV_SAVE_SIZE;
+    if(core&&data&&(size==core+SOM_PROG_TRAILER_SIZE||have_environment)){
         if(!backend_retro_unserialize(data,core))return false;
+        som_environment_clear();
+        const uint8_t *ram=environment_enabled&&have_environment?som_live_wram():NULL;
+        if(ram&&ram[0xE4]==1u&&ram[0xE6]==0x0fu&&!ram[0xF1])
+            som_env_load(&environment,ram,prog_rom,(uint32_t)frame_number,
+                            (const uint8_t*)data+core+SOM_PROG_TRAILER_SIZE);
         SomProgress loaded;
         if(som_prog_trailer_read((const uint8_t*)data+core,&loaded)==SOM_PROG_OK){
             if(disciplines.classless&&!loaded.classless)som_disc_init_keep();
@@ -12429,7 +12615,9 @@ RETRO_API bool retro_unserialize(const void *data,size_t size){
         }else fprintf(stderr,"[som-ai] PROGRESS trailer of the save state unreadable\n");
         return true;
     }
-    return backend_retro_unserialize&&backend_retro_unserialize(data,size);
+    const bool loaded=backend_retro_unserialize&&backend_retro_unserialize(data,size);
+    if(loaded)som_environment_clear();
+    return loaded;
 }
 static char som_auto_state_path[1024];
 static void som_auto_state_path_set(const char *rom){
@@ -12477,6 +12665,7 @@ static int som_save_auto_state(void){
     return 1;
 }
 RETRO_API void retro_unload_game(void){
+    environment_enabled=0;som_environment_clear();
     if(som_flight.active)som_flight_end(som_live_wram());
     som_sprite_close();
     if(npc_work.active){
@@ -13570,7 +13759,10 @@ RETRO_API void retro_run(void){
     som_heads_prepare();
     if(test_enabled&&on_turbo&&backend_retro_get_memory_data)
         som_flight_frame((uint8_t*)backend_retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM));
+    const int environment_draw=environment_enabled&&som_environment_render_prepare();
     backend_run();
+    if(environment_draw)backend_environment_tiles(NULL,NULL,0,0);
+    if(environment_enabled)som_environment_frame();
     som_native_move_after();
     if(test_enabled&&on_turbo&&backend_retro_get_memory_data)
         som_flight_frame((uint8_t*)backend_retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM));

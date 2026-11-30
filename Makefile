@@ -492,3 +492,11 @@ test-som-creator:
 	@mkdir -p build
 	$(CC) $(CFLAGS) tests/som_creator_test.c -o build/som-creator-test
 	./build/som-creator-test
+
+
+test-som-environment:
+	@mkdir -p build
+	$(CC) $(CFLAGS) tests/som_environment_test.c -o build/som-environment-test
+	./build/som-environment-test
+
+.PHONY: test-som-environment

@@ -1449,6 +1449,8 @@ typedef struct {unsigned long until,ready;unsigned map,mask,id[3],place;int x,y;
 static SomPsiHorizon psi_horizon[3];
 static unsigned long psi_domino_ready[3];
 static unsigned long psi_fracture_ready[3],psi_precog_ready[3],psi_borrow_until[3],psi_borrow_ready[3];
+typedef struct {unsigned long at;unsigned map,place;int x,y;} SomPsiTrace;
+static SomPsiTrace psi_fracture_fx[3][3],psi_traces[3][4];
 static int som_psi_fracture(uint8_t *ram,unsigned who);
 static int som_psi_borrow(uint8_t *ram,unsigned who);
 static unsigned som_psi_move(uint8_t *ram,unsigned who);
@@ -7586,6 +7588,7 @@ static int som_psi_fracture(uint8_t *ram,unsigned who){
         if(m[0x180]>=SOM_MIND_BOSS)damage/=2u;
         som_queue_damage(m,damage);
         som_time_clear_owner(&temporal,k,who,layer.speed);
+        psi_fracture_fx[who][k]=(SomPsiTrace){frame_number?frame_number:1ul,som_word(ram+0xDC),m[0x0B],som_word(m+2),som_word(m+4)};
         monster_hit_frame[k]=frame_number;monster_hit_who[k]=who;
         som_bun_boom(bunshin_booms,som_word(m+2),som_word(m+4),2,frame_number);
     }
@@ -7605,6 +7608,10 @@ static void som_psi_recovery_tick(uint8_t *ram,unsigned who){
         psi_borrow_until[who]=0;return;
     }
     if(psi_borrow_until[who]&&frame_number<psi_borrow_until[who]){
+        if(frame_number%4u==0){
+            SomPsiTrace *t=&psi_traces[who][(frame_number/4u)%4u];
+            *t=(SomPsiTrace){frame_number?frame_number:1ul,som_word(ram+0xDC),o[0x0B],som_word(o+2),som_word(o+4)-o[0x45]-10};
+        }
         if(!o[0x1C]&&!o[0x60]&&o[0x1ED]&&frame_number%2u==0)o[0x1ED]--;
     }else psi_borrow_until[who]=0;
     /* Precognition reacts to a nearby enemy's attack wind-up, not damage
@@ -12680,6 +12687,7 @@ RETRO_API bool retro_load_game(const struct retro_game_info *game){
     memset(psi_horizon,0,sizeof(psi_horizon));memset(psi_domino_ready,0,sizeof(psi_domino_ready));
     memset(psi_fracture_ready,0,sizeof(psi_fracture_ready));memset(psi_precog_ready,0,sizeof(psi_precog_ready));
     memset(psi_borrow_until,0,sizeof(psi_borrow_until));memset(psi_borrow_ready,0,sizeof(psi_borrow_ready));
+    memset(psi_fracture_fx,0,sizeof(psi_fracture_fx));memset(psi_traces,0,sizeof(psi_traces));
     memset(psi_press_cmd,0,sizeof(psi_press_cmd));memset(psi_mirror_until,0,sizeof(psi_mirror_until));
     ally_order.until=0;ally_tech_ready=0;memset(revivals,0,sizeof(revivals));
     weapon_trace_on=0;som_weapon_trace_reset();
@@ -14493,7 +14501,9 @@ static int som_lock_acquire_for(uint8_t *ram,unsigned slot,unsigned who){
 static int som_psi_fx_active(void){
     for(unsigned i=0;i<3u;i++)
         if(psi_anchor[i].until||psi_echo[i].at||psi_horizon[i].until||
-           psi_borrow_until[i]||psi_mirror_until[i]||temporal.slot[i].frames)return 1;
+           psi_borrow_until[i]||psi_mirror_until[i]||temporal.slot[i].frames||mind_state.marks[i])return 1;
+    for(unsigned i=0;i<3u;i++)for(unsigned k=0;k<3u;k++)
+        if(psi_fracture_fx[i][k].at&&frame_number-psi_fracture_fx[i][k].at<24ul)return 1;
     return 0;
 }
 typedef struct {void *pixels;unsigned w,h,sx,sy,format;size_t pitch;uint32_t violet,pale,dark;} SomPsiDraw;
@@ -14565,6 +14575,52 @@ static void som_psi_fx_draw(const uint8_t *ram,void *pixels,unsigned width,unsig
             for(int j=-2;j<=2;j++){som_psi_px(&d,x-2,y-m[0x45]-18+j,d.pale);som_psi_px(&d,x+2,y-m[0x45]-18+j,d.pale);}
         }
     }
+    /* Fractures expand in discrete pixel-art spokes, never sample framebuffer. */
+    for(unsigned who=0;who<3u;who++){
+        for(unsigned k=0;k<3u;k++){
+            const SomPsiTrace *t=&psi_fracture_fx[who][k];
+            if(!t->at||t->map!=map||frame_number-t->at>=24ul)continue;
+            const int age=(int)(frame_number-t->at),radius=6+age;
+            int x,y;som_psi_xy(ram,t->place,t->x,t->y,&x,&y);
+            y-=10;
+            som_psi_ring(&d,x,y,radius,radius/2,(unsigned)age/3u,step);
+            for(unsigned i=0;i<16u;i+=render_budget.tier?4u:2u){
+                const int xx=som_psi_circle[i][0],yy=som_psi_circle[i][1];
+                som_psi_px(&d,x+xx*radius/16,y+yy*radius/16,age<8?d.pale:d.violet);
+                if(!render_budget.tier)som_psi_px(&d,x+xx*(radius-4)/16,y+yy*(radius-4)/16,d.dark);
+            }
+        }
+        if(render_budget.tier>=2u)continue;
+        for(unsigned k=0;k<4u;k+=render_budget.tier?2u:1u){
+            const SomPsiTrace *t=&psi_traces[who][k];
+            if(!t->at||t->map!=map||frame_number-t->at>=16ul)continue;
+            int x,y;som_psi_xy(ram,t->place,t->x,t->y,&x,&y);
+            const unsigned age=(unsigned)(frame_number-t->at);
+            som_psi_ring(&d,x,y,5,10,0u,age>8?4u:2u);
+        }
+    }
+    /* Connect each unordered pair once. Sparse animated pulses, capped
+     * to nearby enemies and never to a recycled or friendly slot. */
+    if(render_budget.tier<2u)for(unsigned i=0;i<3u;i++){
+        const uint8_t *m=ram+0xE600u+0x200u*i;
+        if((int)i==familiar.slot||!mind_state.marks[i]||mind_state.id[i]!=m[0x180]||
+           !som_bun_monster_alive(m)||!som_word(m+0x182))continue;
+        for(unsigned j=i+1;j<3u;j++){
+            const uint8_t *n=ram+0xE600u+0x200u*j;
+            if((int)j==familiar.slot||!mind_state.marks[j]||mind_state.id[j]!=n[0x180]||
+               !som_bun_monster_alive(n)||!som_word(n+0x182)||((m[0x0B]^n[0x0B])&0x80u)||
+               abs((int)som_word(m+2)-(int)som_word(n+2))+abs((int)som_word(m+4)-(int)som_word(n+4))>96)continue;
+            int x,y,xx,yy;som_psi_xy(ram,m[0x0B],som_word(m+2),som_word(m+4),&x,&y);
+            som_psi_xy(ram,n[0x0B],som_word(n+2),som_word(n+4),&xx,&yy);
+            y-=m[0x45]+12;yy-=n[0x45]+12;
+            for(unsigned k=0;k<12u;k+=render_budget.tier?2u:1u){
+                const unsigned f=(k*8u+(unsigned)(frame_number%8u))%96u;
+                som_psi_px(&d,x+(xx-x)*(int)f/96,y+(yy-y)*(int)f/96-((k&1u)?1:0),
+                    k%4u==0?d.pale:d.violet);
+            }
+        }
+    }
+
 }
 static int som_psi_marks(int x[3],int y[3]){
     if(!backend_retro_get_memory_data||

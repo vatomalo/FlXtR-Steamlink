@@ -130,6 +130,22 @@ class SomMusicTests(unittest.TestCase):
                 live.stop()
                 self.assertTrue(child is None or child.poll() is not None)   # no zombie
 
+    def test_cached_pcm_plays_without_loading_the_resolver(self):
+        with tempfile.TemporaryDirectory() as folder:
+            directory = Path(folder)
+            cache = directory / "cache"
+            pcm = cache / "pcm"
+            pcm.mkdir(parents=True)
+            (cache / "selection.json").write_text('{"0E:0":"abcdefghijk"}')
+            control = directory / "mix"
+            live = MusicBridge(self.catalog, directory / "genre", cache,
+                               "greenlink-audio", mix_control=control)
+            audio = live.pcm_path("abcdefghijk")
+            audio.touch()
+            live.apply(0x0E)
+            self.assertEqual(control.read_text().strip(), str(audio))
+            self.assertIsNone(live.music)
+
     def test_offline_search_does_not_stop_the_bridge(self):
         def offline(_query):
             raise Exception("DownloadError: unable to download webpage")

@@ -28,6 +28,17 @@ static void crisp(const SomCamera *c){
 }
 /* settled 1.5x: whole 3x3 blocks in 512x448 */
 static uint16_t big[512*448];
+static void hd_axis_matches_reference(void){
+    uint8_t cols[512];
+    for(unsigned divisor=256;divisor<=512;divisor++){
+        const int32_t start=-65536+512;
+        som_cam_hd_axis(cols,512,start,255,divisor);
+        for(unsigned x=0;x<512;x++){
+            const int32_t col=(start+(int32_t)(((int64_t)x*32768*256)/divisor))>>16;
+            assert(cols[x]==(col<0?0:col>255?255:col));
+        }
+    }
+}
 static void crisp_hd(const SomCamera *c){
     assert(c->hd&&c->zoom==1.5f);
     for(int i=0;i<256*224;i++)px[i]=(uint16_t)i;
@@ -44,6 +55,7 @@ static void crisp_hd(const SomCamera *c){
     }
 }
 int main(void){
+    hd_axis_matches_reference();
     SomCamera c;memset(&c,0,sizeof(c));som_cam_reset(&c);
     ram[0xE4]=1;ram[0xE6]=0x0F;ram[0xDC]=52;
     obj(0xE000,20,200);                              /* near a corner */

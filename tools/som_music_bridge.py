@@ -221,9 +221,9 @@ class MusicBridge:
             return
         cache_key = "%02X:%d" % selected
         try:
-            music = self.get_music()
             ident = self.selections.get(cache_key)
             if not ident or not VIDEO.fullmatch(ident):
+                music = self.get_music()
                 ident = self.find(music, query, title, genre, True)
                 if ident is None:
                     # No cover in this genre: any Secret of Mana arrangement
@@ -243,9 +243,9 @@ class MusicBridge:
                 tmp.write_text(json.dumps(self.selections, indent=2) + "\n")
                 tmp.replace(self.cache / "selection.json")
             if self.mix_control:
-                self.mix(index, genre, title, ident, music)
+                self.mix(index, genre, title, ident)
                 return
-            music.resolve("video", ident)  # Refresh temporary signed audio URL.
+            self.get_music().resolve("video", ident)  # Refresh temporary signed audio URL.
             self.stop()                    # only now: a replacement is ready
             self.child = subprocess.Popen(self.player_command(), start_new_session=True)
             self.started = time.monotonic()
@@ -280,7 +280,7 @@ class MusicBridge:
         tmp.write_text(str(Path(path).resolve()) + "\n")
         tmp.replace(self.mix_control)
 
-    def mix(self, index, genre, title, ident, music):
+    def mix(self, index, genre, title, ident):
         final = self.pcm_path(ident)
         if final.is_file():
             self.stop()                                   # a decode for another track
@@ -291,7 +291,7 @@ class MusicBridge:
             return
         if self.pending and self.pending[2] == ident and self.child:
             return                                        # already decoding it
-        music.resolve("video", ident)
+        self.get_music().resolve("video", ident)
         self.stop()
         final.parent.mkdir(parents=True, exist_ok=True)
         part = final.with_suffix(".part")

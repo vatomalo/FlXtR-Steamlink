@@ -164,7 +164,7 @@ while :; do
         som_catalog=/home/apps/retroarch/cores/experimental/som_song_names.tsv
         if [ ! -f game-music-request ] && [ -f tools/som_music_bridge.py ] &&
            [ -f scripts/music-runtime.sh ] && [ -r "$som_catalog" ]; then
-            sh scripts/music-runtime.sh tools/som_music_bridge.py --log game.log --from-start \
+            nice -n 12 sh scripts/music-runtime.sh tools/som_music_bridge.py --log game.log --from-start \
                 --game-pid "$game_pid" --som-wait 60 --catalog "$som_catalog" \
                 --mix-control /tmp/flxtr-som-music.play --rate-file /tmp/flxtr-som-audio-rate \
                 >som-music.log 2>&1 &

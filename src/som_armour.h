@@ -23,6 +23,7 @@
  * separate from discipline and stats. Only the torso layer is drawn so far. */
 #include <stdint.h>
 #include <string.h>
+#include "som_planar_cache.h"
 
 #define SOM_ARMOUR_BOX 48
 enum { SOM_SLOT_TORSO, SOM_SLOT_COUNT };      /* head, arms, legs, ... later */
@@ -96,14 +97,9 @@ static inline int som_armour_compose(const uint8_t *oam,const uint8_t *vram,unsi
         for(unsigned py=0;py<16u;py++)for(unsigned half=0;half<2u;half++){
             const uint8_t *p=som_armour_row(vram,tile,half^flip,py^(vflip*15u));
             uint8_t *dst=img[y-t+(int)py]+(x-l)+8u*half;
-            const unsigned a=p[0],b0=p[1],c0=p[16],d=p[17];
-            if(!(a|b0|c0|d))continue;
-            for(unsigned px=0;px<8u;px++){
-                const unsigned bit=px^(flip?0u:7u);
-                const unsigned c=((a>>bit)&1u)|(((b0>>bit)&1u)<<1)|
-                                 (((c0>>bit)&1u)<<2)|(((d>>bit)&1u)<<3);
-                if(c)dst[px]=(uint8_t)c;
-            }
+            if(!(p[0]|p[1]|p[16]|p[17]))continue;
+            const uint8_t *row=som_planar_row(p,flip);
+            for(unsigned px=0;px<8u;px++)if(row[px])dst[px]=row[px];
         }
     }
     *x0=l;*y0=t;

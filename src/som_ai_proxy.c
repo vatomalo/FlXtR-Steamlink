@@ -11225,8 +11225,9 @@ static void som_armour_hero(uint8_t *pixels,unsigned width,unsigned height,size_
     const SomOutfit *outfit=&som_outfits[look.torso<SOM_OUTFITS?look.torso:SOM_OUTFIT_NONE];
     const unsigned layer=som_owner_sprite_depth(oam,who);
     static uint8_t cover[SOM_ARMOUR_COVER][SOM_ARMOUR_COVER];
-    uint8_t mask[SOM_ARMOUR_BOX][SOM_ARMOUR_BOX];
-    int from=0;
+    const SomArmourGeometry *geom=som_armour_geometry(img,who);
+    if(!geom)return;
+    const int from=look.torso&&geom->count?geom->from:0;
     do{
         {   /* FLXTR_SOM_ARMOUR_DUMP=1: print the composed hero's palette indices once a second */
             static int dump=-1;
@@ -11248,8 +11249,7 @@ static void som_armour_hero(uint8_t *pixels,unsigned width,unsigned height,size_
         const unsigned covered=som_armour_cover(oam,vram,who,cx,cy,cover);
 #define SOM_IN_FRONT(x,y) ((depth&&depth[(size_t)(y)*depth_pitch+(size_t)(x)]>layer)||\
     (covered&&(x)-cx>=0&&(y)-cy>=0&&(x)-cx<SOM_ARMOUR_COVER&&(y)-cy<SOM_ARMOUR_COVER&&cover[(y)-cy][(x)-cx]))
-        if(!look.torso||!som_armour_torso_mask(img,who,mask,&from))memset(mask,0,sizeof(mask));
-        else (void)som_armour_sode(img,who,from,mask);
+        /* Geometry is cached; screen colour voting and depth stay live. */
         /* screen colour per index: up to four candidates, majority wins */
         uint32_t cand[16][4];uint16_t votes[16][4];
         memset(votes,0,sizeof(votes));
@@ -11268,14 +11268,15 @@ static void som_armour_hero(uint8_t *pixels,unsigned width,unsigned height,size_
             for(unsigned k=1;k<4u;k++)if(votes[c][k]>votes[c][best])best=k;
             if(votes[c][best]>=2u){screen[c]=cand[c][best];known[c]=1;}
         }
-        for(int y=from;y<SOM_ARMOUR_BOX;y++)for(int x=0;x<SOM_ARMOUR_BOX;x++){
-            if(!mask[y][x])continue;
+        if(look.torso&&geom->count)
+        for(int y=from;y<geom->to;y++)for(int x=0;x<SOM_ARMOUR_BOX;x++){
+            if(!geom->mask[y][x])continue;
             const int ox=x0+x,oy=y0+y;
             if(ox<0||oy<0||ox>=(int)(width/sx)||oy>=(int)(height/sy))continue;
             const unsigned c=img[y][x];
             uint32_t actual=0;memcpy(&actual,pixels+(size_t)oy*sy*pitch+(size_t)ox*sx*bpp,bpp);
             if(!known[c]||actual!=screen[c]||SOM_IN_FRONT(ox,oy))continue;  /* covered: leave it */
-            const uint8_t *col=mask[y][x]==2u?outfit->layer[SOM_SLOT_TORSO].rgb[(y-from)&1]:   /* sode: banded */
+            const uint8_t *col=geom->mask[y][x]==2u?outfit->layer[SOM_SLOT_TORSO].rgb[(y-from)&1]:   /* sode: banded */
                 som_armour_colour(outfit,SOM_SLOT_TORSO,who,c,y-from);
             som_overlay_fill(pixels,pitch,format,(unsigned)ox*sx,(unsigned)oy*sy,sx,sy,
                              som_overlay_color(format,col[0],col[1],col[2]));
@@ -11296,9 +11297,7 @@ static void som_armour_hero(uint8_t *pixels,unsigned width,unsigned height,size_
             static uint8_t has[SOM_ARMOUR_BOX][SOM_ARMOUR_BOX+16];
             memset(has,0,sizeof(has));
             const int bx=mh.x<0?mh.x:0;              /* art may start left of the box */
-            int top=-1;
-            for(int y=0;y<SOM_ARMOUR_BOX&&top<0;y++)
-                for(int x=0;x<SOM_ARMOUR_BOX;x++)if(img[y][x]){top=y;break;}
+            const int top=geom->top;
             const int last=mh.y+mh.h;                /* rows top..last-1 are the head */
             for(int y=top;y<last&&y<SOM_ARMOUR_BOX;y++){
                 if(y<0)continue;
@@ -11355,11 +11354,9 @@ static void som_armour_hero(uint8_t *pixels,unsigned width,unsigned height,size_
             }
         }
         if(who==0u&&(look.band||look.sash)){
-            int top=-1;
-            for(int y=0;y<SOM_ARMOUR_BOX&&top<0;y++)
-                for(int x=0;x<SOM_ARMOUR_BOX;x++)if(img[y][x]){top=y;break;}
-            int ta=0,tz=0;
-            const int torso=look.sash&&som_armour_torso_rows(img,who,&ta,&tz);
+            const int top=geom->top;
+            const int ta=geom->from,tz=geom->to;
+            const int torso=look.sash&&geom->torso_valid;
             const unsigned facing=ram[0xE000u+0x200u*who+0x10u];
             /* the Monk's robe: saffron cloth (the shirt's own light, mid and dark),
              * a maroon kasaya over one shoulder between gold hems, a dark sash belt */
@@ -11373,9 +11370,8 @@ static void som_armour_hero(uint8_t *pixels,unsigned width,unsigned height,size_
                     for(int x=0;x<SOM_ARMOUR_BOX;x++)
                         if(img[y][x]>=8u&&img[y][x]<=10u){if(x<bl)bl=x;if(x>br)br=x;}
             for(int y=top<0?SOM_ARMOUR_BOX:top;y<SOM_ARMOUR_BOX;y++){
-                int l=SOM_ARMOUR_BOX,r=-1;
-                if(torso&&y>=ta&&y<tz)
-                    for(int x=0;x<SOM_ARMOUR_BOX;x++)if(img[y][x]>1u){if(x<l)l=x;if(x>r)r=x;}
+                const int l=geom->solid_left[y]<0?SOM_ARMOUR_BOX:geom->solid_left[y];
+                const int r=geom->solid_right[y];
                 for(int x=0;x<SOM_ARMOUR_BOX;x++){
                     const unsigned c=img[y][x];
                     if(c<2u)continue;
@@ -11410,15 +11406,12 @@ static void som_armour_hero(uint8_t *pixels,unsigned width,unsigned height,size_
          * the legs are filled with robe cloth down to the ankles, so the dark
          * trousers and the cloth read as one garment in every pose. A fold
          * runs down the middle of each gap. */
-        int ra=0,rz=0;
-        if(look.robe&&som_armour_torso_rows(img,who,&ra,&rz)){
-            int bottom=-1;
-            for(int y=SOM_ARMOUR_BOX-1;y>=0&&bottom<0;y--)
-                for(int x=0;x<SOM_ARMOUR_BOX;x++)if(img[y][x]){bottom=y;break;}
+        const int rz=geom->to;
+        if(look.robe&&geom->torso_valid){
+            const int bottom=geom->bottom;
             const uint32_t cloth=som_overlay_color(format,30,30,38),fold=som_overlay_color(format,58,58,70);
             for(int y=rz>2?rz-2:0;y<=bottom-2;y++){
-                int l=-1,r=-1;
-                for(int x=0;x<SOM_ARMOUR_BOX;x++)if(img[y][x]){if(l<0)l=x;r=x;}
+                const int l=geom->left[y],r=geom->right[y];
                 for(int x=l+1;l>=0&&x<r;){
                     if(img[y][x]){x++;continue;}
                     int e=x;while(e<r&&!img[y][e])e++;

@@ -66,6 +66,20 @@ int main(void){
         const int want=y>=14&&y<22&&(c==8u||c==9u||c==10u);
         assert(mask[y][x]==want);                  /* never face, arms, hands, legs */
     }
+    /* Cached geometry equals the uncached torso and shoulder masks. */
+    {
+        unsigned expected=n+som_armour_sode(img,0,from,mask);
+        const SomArmourGeometry *g=som_armour_geometry(img,0);
+        assert(g&&g->count==expected&&g->from==from);
+        assert(!memcmp(g->mask,mask,sizeof(mask)));
+        assert(som_armour_geometry(img,0)==g);
+        assert(g->top==0&&g->left[0]==4&&g->right[0]==11);
+        img[0][0]=3;
+        const SomArmourGeometry *changed=som_armour_geometry(img,0);
+        assert(changed->left[0]==0&&changed!=g);
+        img[0][0]=0;
+        assert(som_armour_geometry(img,0)==g);
+    }
     /* mirrored piece: same mask, mirrored */
     put_piece(8,0x1C0,100,80,0,0,1);put_piece(9,0x1C2,100,96,16,0,1);
     assert(som_armour_compose(oam,vram,0,img,&x0,&y0));

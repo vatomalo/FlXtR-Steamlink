@@ -257,6 +257,48 @@ static inline unsigned som_armour_sode(const uint8_t img[SOM_ARMOUR_BOX][SOM_ARM
             if(img[y][x]&&(som_armour_sode_mask[who]>>img[y][x]&1u)&&!mask[y][x]){mask[y][x]=2;n++;}
     return n;
 }
+/* Cache geometry only, never final screen colours or occlusion. A pose
+ * can move, change palette, or pass behind another actor without invalidation.
+ * Exact image comparison also handles custom sprites and savestate loads. */
+typedef struct {
+    uint8_t valid,torso_valid;
+    int from,to,top,bottom;
+    int8_t left[SOM_ARMOUR_BOX],right[SOM_ARMOUR_BOX];
+    int8_t solid_left[SOM_ARMOUR_BOX],solid_right[SOM_ARMOUR_BOX];
+    uint8_t image[SOM_ARMOUR_BOX][SOM_ARMOUR_BOX];
+    uint8_t mask[SOM_ARMOUR_BOX][SOM_ARMOUR_BOX];
+    unsigned count;
+} SomArmourGeometry;
+
+static inline const SomArmourGeometry *som_armour_geometry(
+    const uint8_t img[SOM_ARMOUR_BOX][SOM_ARMOUR_BOX],unsigned who){
+    static SomArmourGeometry cache[3][4];
+    static unsigned next[3];
+    if(who>=3u)return NULL;
+    for(unsigned i=0;i<4u;i++){
+        SomArmourGeometry *g=&cache[who][i];
+        if(g->valid&&!memcmp(g->image,img,sizeof(g->image)))return g;
+    }
+    SomArmourGeometry *g=&cache[who][next[who]++&3u];
+    memset(g,0,sizeof(*g));g->valid=1;g->top=g->bottom=-1;
+    memcpy(g->image,img,sizeof(g->image));
+    for(int y=0;y<SOM_ARMOUR_BOX;y++){
+        int l=-1,r=-1,sl=-1,sr=-1;
+        for(int x=0;x<SOM_ARMOUR_BOX;x++){
+            if(img[y][x]){if(l<0)l=x;r=x;}
+            if(img[y][x]>1u){if(sl<0)sl=x;sr=x;}
+        }
+        g->left[y]=(int8_t)l;g->right[y]=(int8_t)r;
+        g->solid_left[y]=(int8_t)sl;g->solid_right[y]=(int8_t)sr;
+        if(l>=0){if(g->top<0)g->top=y;g->bottom=y;}
+    }
+    g->torso_valid=(uint8_t)som_armour_torso_rows(img,who,&g->from,&g->to);
+    if(g->torso_valid){
+        g->count=som_armour_torso_mask(img,who,g->mask,&g->from);
+        if(g->count)g->count+=som_armour_sode(img,who,g->from,g->mask);
+    }
+    return g;
+}
 /* Headgear (player, 2026-11-26: "might look better with a kabuto", then
  * "do more armors"): drawn art per class, front / back / side (left = the
  * side mirrored), 20x14 (player, 2026-11-27: "too small"), placed on the head the game draws this frame: row

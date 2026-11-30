@@ -1612,6 +1612,7 @@ static int som_lock_reach(const uint8_t *hero){
     return som_lock_radius(hero[0x1E4],(unsigned)hero[0x181]+1u);
 }
 static int lock_slot=-1;
+static unsigned long lock_visual_start;
 static uint8_t lock_identity;
 static unsigned lock_who;
 /* Locked on, the D-pad circles the target (player, 2026-11-23: "when
@@ -11545,13 +11546,16 @@ static void som_video_refresh_inner(const void *data,unsigned width,unsigned hei
                             0,&general_x,&general_y))
         som_gen_label(&generals[0],general_text,sizeof(general_text));
     int lock_x=-1,lock_y=-1,lock2_x=-1,lock2_y=-1;
+    unsigned long lock_age=0,lock2_age=0;
     int mark_x[3]={-1,-1,-1},mark_y[3]={-1,-1,-1},marks_shown=0;
     int warn_x[3]={-1,-1,-1},warn_y[3]={-1,-1,-1};
     if(!menu){
         marks_shown=som_psi_marks(mark_x,mark_y);
         marks_shown+=som_icpt_marks(warn_x,warn_y);
         (void)som_lock_marker(&lock_x,&lock_y);
-        som_lock_swap(0);(void)som_lock_marker(&lock2_x,&lock2_y);som_lock_swap(0);
+        lock_age=frame_number-lock_visual_start;
+        som_lock_swap(0);(void)som_lock_marker(&lock2_x,&lock2_y);
+        lock2_age=frame_number-lock_visual_start;som_lock_swap(0);
     }
     const int draw_classes=som_manual_disciplines&&
         (height==224u||height==448u)&&(width==256u||width==512u);
@@ -11839,20 +11843,37 @@ static void som_video_refresh_inner(const void *data,unsigned width,unsigned hei
         som_overlay_fill(overlay_frame,pitch,pixel_format,0,0,width,rows,black);
         som_overlay_fill(overlay_frame,pitch,pixel_format,0,height-rows,width,rows,black);
     }
-    if(lock_x>=0)                                 /* the lock-on marker, bobbing */
-        som_overlay_label(overlay_frame,width,height,pitch,pixel_format,"V",
-                          lock_x,lock_y-(int)((frame_number/8u)&1u),1,
-                          som_overlay_color(pixel_format,255,220,64));
-    if(lock2_x>=0)                                /* player 2's */
-        som_overlay_label(overlay_frame,width,height,pitch,pixel_format,"V",
-                          lock2_x,lock2_y-(int)((frame_number/8u)&1u),1,
-                          som_overlay_color(pixel_format,255,220,64));
+    /* Native-pixel lock acquisition: four cardinal strokes converge, then
+     * resolve into a persistent crosshair. No gameplay timing is changed.
+     * TODO: replace the procedural reticle with verified native ring cursor art. */
+    for(unsigned k=0;k<2u;k++){
+        const int cx=k?lock2_x:lock_x,cy=k?lock2_y:lock_y;
+        const unsigned long age=k?lock2_age:lock_age;
+        if(cx<0||cy<0)continue;
+        const int sx=width>=512u?2:1,sy=height>=400u?2:1;
+        const int radius=age<12ul?8+(int)(12ul-age)*2:8;
+        const uint32_t ink=age>=12ul&&age<15ul?
+            som_overlay_color(pixel_format,255,255,255):
+            som_overlay_color(pixel_format,255,220,64);
+        for(int dy=-radius-6;dy<=radius+6;dy++)
+            for(int dx=-radius-6;dx<=radius+6;dx++){
+                const int ax=dx<0?-dx:dx,ay=dy<0?-dy:dy;
+                const int stroke=(dx==0&&ay>=radius-2&&ay<=radius+5)||
+                                 (dy==0&&ax>=radius-2&&ax<=radius+5);
+                const int d2=dx*dx+dy*dy;
+                if(!stroke&&!(age>=12ul&&d2>=49&&d2<=72))continue;
+                const int px=cx+dx*sx,py=cy+dy*sy;
+                if(px<0||py<0||px+sx>(int)width||py+sy>(int)height)continue;
+                som_overlay_fill(overlay_frame,pitch,pixel_format,(unsigned)px,(unsigned)py,
+                                 (unsigned)sx,(unsigned)sy,ink);
+            }
+    }
     for(unsigned k=0;k<3u;k++)                   /* the Mentalist's marks: one star each */
         if(mark_x[k]>=0){
             static const char *const stars[4]={"","*","**","***"};
             const unsigned n=mind_state.marks[k]<4u?mind_state.marks[k]:3u;
             som_overlay_label(overlay_frame,width,height,pitch,pixel_format,stars[n],
-                              mark_x[k]+14,mark_y[k]+4,1,         /* beside the lock-on V */
+                              mark_x[k]+14,mark_y[k]+4,1,         /* beside the lock-on reticle */
                               mind_state.effect[k]?som_overlay_color(pixel_format,255,120,255):
                                                    som_overlay_color(pixel_format,200,150,255));
         }
@@ -13806,6 +13827,7 @@ static void som_lock_orbit_after(uint8_t *ram){
 }
 static void som_lock_swap(int reset){
     static __typeof__(lock_slot) p2_lock_slot=-1;
+    static unsigned long p2_lock_visual_start;
     static __typeof__(lock_identity) p2_lock_identity;
     static __typeof__(lock_who) p2_lock_who=SOM_PARTY_MEMBERS;
     static __typeof__(lock_orbiting) p2_lock_orbiting;
@@ -13819,7 +13841,7 @@ static void som_lock_swap(int reset){
     static __typeof__(lock_stuck) p2_lock_stuck;
     static __typeof__(lock_orbit_dirs) p2_lock_orbit_dirs;
     if(reset){
-        p2_lock_slot=-1;
+        p2_lock_slot=-1;p2_lock_visual_start=0;
         p2_lock_identity=0;
         p2_lock_who=SOM_PARTY_MEMBERS;
         p2_lock_orbiting=0;
@@ -13835,6 +13857,7 @@ static void som_lock_swap(int reset){
         return;
     }
     {__typeof__(lock_slot) t=lock_slot;lock_slot=p2_lock_slot;p2_lock_slot=t;}
+    {unsigned long t=lock_visual_start;lock_visual_start=p2_lock_visual_start;p2_lock_visual_start=t;}
     {__typeof__(lock_identity) t=lock_identity;lock_identity=p2_lock_identity;p2_lock_identity=t;}
     {__typeof__(lock_who) t=lock_who;lock_who=p2_lock_who;p2_lock_who=t;}
     {__typeof__(lock_orbiting) t=lock_orbiting;lock_orbiting=p2_lock_orbiting;p2_lock_orbiting=t;}
@@ -13883,6 +13906,7 @@ static int som_lock_acquire(uint8_t *ram,unsigned slot,unsigned who){
                         som_lock_reach(hero)))return 0;   /* outside the weapon's circle */
     if(lock_slot==(int)slot&&lock_identity==m[0x180]&&lock_who==who)return 1;
     lock_slot=(int)slot;lock_identity=m[0x180];lock_who=who;
+    lock_visual_start=frame_number;
     lock_map=som_bun_u16(ram+0xDC);lock_radius=0;
     fprintf(stderr,"[som-ai] LOCK on monster slot %u for %s (%ld px)\n",slot+1u,som_party_names[who],d);
     return 1;
@@ -13962,7 +13986,7 @@ static int som_psi_marks(int x[3],int y[3]){
            !som_bun_monster_alive(o))continue;
         const unsigned cam=(o[0x0B]&0x80u)?0xACu:0xA8u;
         x[k]=(int16_t)(som_bun_u16(o+2)-som_bun_u16(ram+cam));
-        y[k]=(int16_t)(som_bun_u16(o+4)-som_bun_u16(ram+cam+2u))-o[0x45]-34;
+        y[k]=(int16_t)(som_bun_u16(o+4)-som_bun_u16(ram+cam+2u))-o[0x45]-12;
         if(x[k]<0||x[k]>=256||y[k]<8||y[k]>=224){x[k]=-1;continue;}
         n++;
     }

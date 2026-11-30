@@ -13552,42 +13552,42 @@ RETRO_API void retro_run(void){
         const uint8_t *shadow=(const uint8_t*)backend_retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM);
         if(shadow){memcpy(oam_shown,shadow+0x0800u,sizeof(oam_shown));oam_shown_valid=1;}
     }
+    /* Borrow the live memory pointer once per emulation phase, not a
+     * snapshot of its bytes. Every earlier ability's write remains visible.
+     * Reacquire after backend_run: a backend may change its allocation. */
+    const int turbo_test=test_enabled&&on_turbo;
+    uint8_t *pre_ram=turbo_test?som_live_wram():NULL;
     SomComboPosition combo_pos[SOM_PARTY_MEMBERS];
-    const unsigned combo_map=som_combo_positions(test_enabled&&on_turbo?som_live_wram():NULL,combo_pos);
-    if(sprite_atlas_loaded)som_sprite_prepare(on_turbo&&test_enabled?som_live_wram():NULL);
+    const unsigned combo_map=som_combo_positions(pre_ram,combo_pos);
+    if(sprite_atlas_loaded)som_sprite_prepare(pre_ram);
     som_heads_prepare();
-    if(test_enabled&&on_turbo&&backend_retro_get_memory_data)
-        som_flight_frame((uint8_t*)backend_retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM));
+    if(pre_ram)som_flight_frame(pre_ram);
     backend_run();
-    if(test_enabled&&on_turbo&&backend_retro_get_memory_data)
-        som_flight_frame((uint8_t*)backend_retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM));
-    if(som_time_active(&temporal))som_bullet_world(som_live_wram());
-    if(test_enabled&&on_turbo)som_shuriken_throw(som_live_wram());
-    if(test_enabled&&on_turbo)som_combo_spacing_after(som_live_wram(),combo_map,combo_pos);
-    if(on_turbo)som_auto_target_frame(som_live_wram());
+    uint8_t *post_ram=(on_turbo||som_time_active(&temporal))?som_live_wram():NULL;
+    if(turbo_test&&post_ram)som_flight_frame(post_ram);
+    if(som_time_active(&temporal))som_bullet_world(post_ram);
+    if(turbo_test)som_shuriken_throw(post_ram);
+    if(turbo_test)som_combo_spacing_after(post_ram,combo_map,combo_pos);
+    if(on_turbo)som_auto_target_frame(post_ram);
     som_guard_finish();
     som_pad2_guard_finish();
-    if(test_enabled&&on_turbo)som_revival_frame(som_live_wram());
+    if(turbo_test)som_revival_frame(post_ram);
     const uint64_t perf_core_us=perf_core?som_perf_now_us()-perf_core:0;
     if(test_enabled&&on_turbo){som_hit_puffs_frame();som_combo_frame();}
-    if(test_enabled&&on_turbo&&backend_retro_get_memory_data&&
-       backend_retro_get_memory_size(RETRO_MEMORY_SYSTEM_RAM)==SOM_WRAM_SIZE)
-        som_mage_bolt_frame((uint8_t*)backend_retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM),1);
-    if(test_enabled&&on_turbo&&backend_retro_get_memory_data&&
-       backend_retro_get_memory_size(RETRO_MEMORY_SYSTEM_RAM)==SOM_WRAM_SIZE)
-        som_style_after((uint8_t*)backend_retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM));
-    if(style_dirty&&frame_number-style_saved_frame>=3600ul)som_styles_save();
-    if(test_enabled&&on_turbo&&backend_retro_get_memory_data)
-    {
-        som_perks_frame((uint8_t*)backend_retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM));
-        som_whack_frame((const uint8_t*)backend_retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM));
+    if(turbo_test&&post_ram){
+        som_mage_bolt_frame(post_ram,1);
+        som_style_after(post_ram);
     }
-    if(test_enabled&&on_turbo&&frame_number%30u==0u){som_prog_frame();som_unlock_frame(som_live_wram());}
-    if(test_enabled&&on_turbo)som_special_tick();
-    if(test_enabled&&on_turbo&&backend_retro_get_memory_data&&
-       backend_retro_get_memory_size(RETRO_MEMORY_SYSTEM_RAM)==SOM_WRAM_SIZE)
+    if(style_dirty&&frame_number-style_saved_frame>=3600ul)som_styles_save();
+    if(turbo_test&&post_ram){
+        som_perks_frame(post_ram);
+        som_whack_frame(post_ram);
+    }
+    if(turbo_test&&frame_number%30u==0u){som_prog_frame();som_unlock_frame(post_ram);}
+    if(turbo_test)som_special_tick();
+    if(turbo_test&&post_ram)
     {
-        uint8_t *ram=backend_retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM);
+        uint8_t *ram=post_ram;
         som_intercept_frame(ram);
         som_monk_chain_frame(ram);
         som_string_swap(0);
@@ -13629,8 +13629,8 @@ RETRO_API void retro_run(void){
             }
         }
     }
-    if(test_enabled&&on_turbo&&cart_flip_y)
-        som_cart_flip_after((uint8_t*)backend_retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM));
+    if(turbo_test&&post_ram&&cart_flip_y)
+        som_cart_flip_after(post_ram);
     if(test_enabled&&on_turbo)som_evade_tick();
     if(test_enabled&&on_turbo)som_weapon_trace_frame();
     if(test_enabled&&on_turbo)som_ring_ai_tick();

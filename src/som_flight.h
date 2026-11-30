@@ -133,4 +133,38 @@ static inline int som_flight_input(uint16_t current,uint16_t previous,uint8_t *r
     return 0;
 }
 
+/* Independent mounted flight; never changes global noclip. */
+typedef struct {unsigned active,map;uint8_t z;unsigned long fire;} SomNimbus;
+static SomNimbus som_nimbus_party[3];
+static inline int som_nimbus_any(void){
+    return som_nimbus_party[0].active||som_nimbus_party[1].active||som_nimbus_party[2].active;
+}
+static inline void som_nimbus_land(uint8_t *ram,unsigned who){
+    SomNimbus *n=&som_nimbus_party[who];
+    if(n->active&&ram&&som_flight_map(ram)==n->map){
+        uint8_t *o=ram+0xE000u+0x200u*who;
+        if(o[0]==1){o[0x45]=n->z;o[8]=0;}
+    }
+    memset(n,0,sizeof(*n));
+}
+static inline void som_nimbus_land_all(uint8_t *ram){
+    for(unsigned i=0;i<3;i++)som_nimbus_land(ram,i);
+}
+static inline int som_nimbus_toggle(uint8_t *ram,unsigned who){
+    if(who>=3)return -1;
+    SomNimbus *n=&som_nimbus_party[who];
+    if(n->active){som_nimbus_land(ram,who);return 2;}
+    if(som_flight.active||!som_flight_field(ram)||!(ram[0x11F]&0x80u)||(ram[0x11F]&0x20u))return -1;
+    uint8_t *o=ram+0xE000u+0x200u*who;
+    if(o[0]!=1||!(o[0x182]|o[0x183])||o[0x1C]||o[0x60])return -1;
+    n->active=1;n->map=som_flight_map(ram);n->z=o[0x45];n->fire=0;return 1;
+}
+static inline void som_nimbus_tick(uint8_t *ram,unsigned who,int unlocked){
+    SomNimbus *n=&som_nimbus_party[who];
+    if(!n->active)return;
+    if(!unlocked||!som_flight_field(ram)||som_flight_map(ram)!=n->map){som_nimbus_land(ram,who);return;}
+    uint8_t *o=ram+0xE000u+0x200u*who;
+    if(o[0]!=1||!(o[0x182]|o[0x183])){som_nimbus_land(ram,who);return;}
+    o[8]=0;o[0x45]=SOM_FLIGHT_HEIGHT;
+}
 #endif

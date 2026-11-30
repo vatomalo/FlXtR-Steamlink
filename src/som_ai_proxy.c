@@ -54,6 +54,8 @@ static SomCombatPerception combat_perception;
 #include "som_reaper.h"
 #include "som_lock_reach.h"
 #include "som_flight.h"
+static int som_nimbus_controls(uint8_t *ram,unsigned who,uint16_t current,uint16_t previous);
+static void som_nimbus_party_frame(uint8_t *ram);
 #include "som_music_mix.h"
 #include "som_perf.h"
 #include "som_render_budget.h"
@@ -872,6 +874,7 @@ FORWARD_VOID(retro_set_controller_port_device,(unsigned port,unsigned device),(p
 static void (*backend_retro_reset)(void);
 RETRO_API void retro_reset(void){
     if(som_flight.active)som_flight_end(som_live_wram());
+    if(som_nimbus_any())som_nimbus_land_all(som_live_wram());
     load_backend();backend_retro_reset();
 }
 /* Save states carry the save-owned progression (src/som_progress.h) in a
@@ -2728,6 +2731,7 @@ static void som_pad2_poll(void){
     pad2_wanted&=(uint16_t)~(x|y|l2|r1|r2);
     /* Start remains the native join button when no actor is bound. */
     if(who>=SOM_PARTY_MEMBERS)return;
+    if(som_nimbus_controls(ram,who,raw,previous)){pad2_wanted=0;return;}
     /* Player 2 has no ring-menu shortcut after joining. The game's own Start
      * (C0BDC5) joins and leaves: it passes through. */
     if((pad2_pressed&start)&&!pad2_start_block)
@@ -3162,39 +3166,18 @@ static void som_input_poll(void){
         uint8_t *flight_ram=som_live_wram();
         const unsigned flight_who=som_pad1_member();
         const int flight_monk=flight_who<3u&&som_disc_member_class(&disciplines,flight_who)==SOM_DISC_MARTIAL_ARTS;
-        const int flight_unlocked=flight_monk&&som_perk_level(&disciplines,flight_who,SOM_DISC_MARTIAL_ARTS)>=5u;
-        if(som_flight.nimbus&&(!flight_unlocked||flight_who!=som_flight.rider))som_flight_end(flight_ram);
-        const int flight_change=som_flight_input(current,last_physical_buttons,
-            flight_monk&&!flight_unlocked&&!som_flight.active?NULL:flight_ram,flight_who);
-        if(flight_change==1&&flight_unlocked)som_nimbus_mount(flight_ram,flight_who);
-        if(flight_change==1){
-            som_overlay_say(&overlay,som_flight.nimbus?"^Flying Nimbus|L2+R2+B firecrackers":"^FLIGHT ON|L2+R2+START to land",SOM_MESSAGE_FRAMES);
-            fprintf(stderr,"[som-ai] PLAYER FLIGHT takeoff (map %u)\n",som_flight.map);
-        }else if(flight_change==2){
-            som_overlay_say(&overlay,"^LANDED|Flight ended",SOM_MESSAGE_FRAMES);
-            fprintf(stderr,"[som-ai] PLAYER FLIGHT landing (map %u)\n",som_flight.map);
-        }else if(flight_change<0)
-            som_overlay_say(&overlay,"^CANNOT FLY HERE|Use outdoors",SOM_MESSAGE_FRAMES);
         const uint16_t attack=(uint16_t)(1u<<RETRO_DEVICE_ID_JOYPAD_B);
         const uint16_t secondary=(uint16_t)(1u<<RETRO_DEVICE_ID_JOYPAD_Y);
         const uint16_t l2=(uint16_t)(1u<<RETRO_DEVICE_ID_JOYPAD_L2);
         const uint16_t r2=(uint16_t)(1u<<RETRO_DEVICE_ID_JOYPAD_R2);
-        const uint16_t fire_chord=(uint16_t)(l2|r2|attack);
-        if(!(current&attack))som_flight.consume_firecracker=0;
-        if(som_flight.nimbus&&flight_ram&&(current&fire_chord)==fire_chord&&
-           (last_physical_buttons&fire_chord)!=fire_chord){
-            som_flight.consume_firecracker=1;
-            if(som_nimbus_fire_ready(frame_number)){
-                const uint8_t *rider=flight_ram+0xE000u+0x200u*flight_who;
-                const uint8_t *target=som_combo_locked_enemy(flight_ram,flight_who);
-                int x=(int)som_word(rider+2),y=(int)som_word(rider+4);
-                if(target&&abs((int)som_word(target+2)-x)+abs((int)som_word(target+4)-y)<=96){
-                    x=(int)som_word(target+2);y=(int)som_word(target+4);
-                }else switch(rider[0x10]){case 0:x+=0;y-=32;break;case 1:y+=32;break;case 2:x+=32;break;default:x-=32;break;}
-                som_bun_blast(flight_ram,x,y,16u+2u*som_perk_level(&disciplines,flight_who,SOM_DISC_MARTIAL_ARTS),familiar.slot);
-                som_overlay_say(&overlay,"^Nimbus Firecrackers",SOM_MESSAGE_FRAMES/4u);
-            }
-        }
+        const int nimbus_consumed=som_nimbus_controls(flight_ram,flight_who,current,last_physical_buttons);
+        som_flight.consume_firecracker=nimbus_consumed&&!!(current&attack);
+        if(!flight_monk&&!som_nimbus_any())
+            (void)som_flight_input(current,last_physical_buttons,flight_ram,flight_who);
+        else if(nimbus_consumed){
+            som_flight.consume_chord=!!(current&(1u<<RETRO_DEVICE_ID_JOYPAD_START));
+            last_physical_buttons=current;return;
+        }else som_flight.consume_chord=0;
         const int borrowed=pad2_actor<SOM_PARTY_MEMBERS&&som_actor==pad2_actor;
         if(special_stage&&special_release_with_button&&
            !(current&special_chord)){
@@ -6847,6 +6830,42 @@ static void som_ally_tech_one(uint8_t *ram,unsigned who){
 /* MP recovery is bounded and actor-local. Consume a real Walnut first.
  * Without supplies, recover a small amount at a time instead of becoming
  * permanently inert. No permanent class or equipment changes. */
+static int som_nimbus_unlocked(unsigned who){
+    return who<3u&&som_disc_member_class(&disciplines,who)==SOM_DISC_MARTIAL_ARTS&&
+        som_perk_level(&disciplines,who,SOM_DISC_MARTIAL_ARTS)>=5u;
+}
+static void som_nimbus_party_frame(uint8_t *ram){
+    for(unsigned who=0;who<3u;who++)som_nimbus_tick(ram,who,som_nimbus_unlocked(who));
+}
+static int som_nimbus_controls(uint8_t *ram,unsigned who,uint16_t current,uint16_t previous){
+    if(!ram||who>=3u||som_disc_member_class(&disciplines,who)!=SOM_DISC_MARTIAL_ARTS)return 0;
+    const uint16_t shoulders=(1u<<RETRO_DEVICE_ID_JOYPAD_L2)|(1u<<RETRO_DEVICE_ID_JOYPAD_R2);
+    const uint16_t mount=shoulders|(1u<<RETRO_DEVICE_ID_JOYPAD_START);
+    const uint16_t fire=shoulders|(1u<<RETRO_DEVICE_ID_JOYPAD_B);
+    SomNimbus *n=&som_nimbus_party[who];
+    if((current&mount)==mount){
+        if((previous&mount)!=mount&&som_nimbus_unlocked(who)){
+            int result=som_nimbus_toggle(ram,who);
+            if(result>0)som_overlay_say(&overlay,result==1?"^Flying Nimbus":"^Nimbus landed",SOM_MESSAGE_FRAMES/3u);
+        }
+        return 1;
+    }
+    if(n->active&&(current&fire)==fire){
+        if((previous&fire)!=fire&&(!n->fire||frame_number-n->fire>=45ul)){
+            n->fire=frame_number?frame_number:1ul;
+            const uint8_t *o=ram+0xE000u+0x200u*who;
+            const uint8_t *target=som_combo_locked_enemy(ram,who);
+            int x=som_word(o+2),y=som_word(o+4);
+            if(target&&abs((int)som_word(target+2)-x)+abs((int)som_word(target+4)-y)<=96){
+                x=som_word(target+2);y=som_word(target+4);
+            }else switch(o[0x10]){case 0:y-=32;break;case 1:y+=32;break;case 2:x+=32;break;default:x-=32;break;}
+            som_bun_blast(ram,x,y,16u+2u*som_perk_level(&disciplines,who,SOM_DISC_MARTIAL_ARTS),familiar.slot);
+            som_bun_boom(bunshin_booms,x,y,2,frame_number);
+        }
+        return 1;
+    }
+    return 0;
+}
 static int som_companion_ai_owned(const uint8_t *ram,unsigned who){
     if(who==som_pad1_member_in(ram))return 0;
     if(who==som_pad2_member(ram))return gambits.player2&&!som_pad2_buttons();
@@ -11777,7 +11796,7 @@ static void som_video_refresh_inner(const void *data,unsigned width,unsigned hei
     const int blades=weapon_drawn[0].draw.active||weapon_drawn[1].draw.active||weapon_drawn[2].draw.active;
     if(backend_retro_get_memory_data)
         som_weapon_mask_pick((const uint8_t*)backend_retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM));
-    const int worker=(som_flight.nimbus||npc_work.active||flykick.active||blades||ukemi_draw.active||companion.draw.active||reaper_on||
+    const int worker=(som_nimbus_any()||npc_work.active||flykick.active||blades||ukemi_draw.active||companion.draw.active||reaper_on||
                       (fuma.active&&frame_number>=fuma.start))&&!menu;
     int general_x=-1,general_y=-1;
     char general_text[40]={0};
@@ -11965,8 +11984,8 @@ static void som_video_refresh_inner(const void *data,unsigned width,unsigned hei
         size_t ram_size=0;
         const uint8_t *ram=som_npc_ram(&ram_size);
         if(ram&&ram_size==SOM_WRAM_SIZE){
-            if(som_flight.nimbus&&som_flight.rider<3u){
-                const uint8_t *o=ram+0xE000u+0x200u*som_flight.rider;
+            for(unsigned rider=0;rider<3u;rider++)if(som_nimbus_party[rider].active){
+                const uint8_t *o=ram+0xE000u+0x200u*rider;
                 const unsigned cam=(o[0x0B]&0x80u)?0xACu:0xA8u;
                 const int cx=(int16_t)(som_word(o+2)-som_word(ram+cam));
                 const int cy=(int16_t)(som_word(o+4)-som_word(ram+cam+2u))-o[0x45]+3;
@@ -12543,6 +12562,7 @@ RETRO_API size_t retro_serialize_size(void){
 RETRO_API bool retro_serialize(void *data,size_t size){
     load_backend();
     if(som_flight.active)som_flight_end(som_live_wram());
+    if(som_nimbus_any())som_nimbus_land_all(som_live_wram());
     const size_t core=backend_retro_serialize_size?backend_retro_serialize_size():0;
     if(!core||!data||size<core)return false;
     if(!backend_retro_serialize(data,core))return false;
@@ -12554,6 +12574,7 @@ RETRO_API bool retro_serialize(void *data,size_t size){
 }
 RETRO_API bool retro_unserialize(const void *data,size_t size){
     if(som_flight.active)som_flight_end(som_live_wram());
+    if(som_nimbus_any())som_nimbus_land_all(som_live_wram());
     ally_order.until=0;
     som_prt_flush(&perk_rt);som_time_reset(&temporal);
     memset(revivals,0,sizeof(revivals));
@@ -12622,6 +12643,7 @@ static int som_save_auto_state(void){
 }
 RETRO_API void retro_unload_game(void){
     if(som_flight.active)som_flight_end(som_live_wram());
+    if(som_nimbus_any())som_nimbus_land_all(som_live_wram());
     som_sprite_close();
     if(npc_work.active){
         size_t ram_size=0;
@@ -13723,10 +13745,10 @@ RETRO_API void retro_run(void){
     const unsigned combo_map=som_combo_positions(pre_ram,combo_pos);
     if(sprite_atlas_loaded)som_sprite_prepare(pre_ram);
     som_heads_prepare();
-    if(pre_ram)som_flight_frame(pre_ram);
+    if(pre_ram){som_flight_frame(pre_ram);som_nimbus_party_frame(pre_ram);}
     backend_run();
     uint8_t *post_ram=(on_turbo||som_time_active(&temporal))?som_live_wram():NULL;
-    if(turbo_test&&post_ram)som_flight_frame(post_ram);
+    if(turbo_test&&post_ram){som_flight_frame(post_ram);som_nimbus_party_frame(post_ram);}
     if(som_time_active(&temporal))som_bullet_world(post_ram);
     if(turbo_test)som_shuriken_throw(post_ram);
     if(turbo_test)som_combo_spacing_after(post_ram,combo_map,combo_pos);

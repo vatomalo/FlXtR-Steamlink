@@ -1439,6 +1439,11 @@ static SomMind mind_state;
 static uint16_t psi_press_dirs[3];
 static unsigned psi_press_cmd[3];
 static unsigned long psi_press_at[3],psi_mirror_until[3];
+typedef struct {unsigned long until,ready;unsigned map,place;int x,y;} SomPsiAnchor;
+typedef struct {unsigned long at;unsigned map,slot,id,damage;} SomPsiEcho;
+static SomPsiAnchor psi_anchor[3];
+static SomPsiEcho psi_echo[3];
+static int som_psi_anchor_use(uint8_t *ram,unsigned who);
 static unsigned som_psi_move(uint8_t *ram,unsigned who);
 static void som_psi_land(uint8_t *ram,const SomBolt *b,unsigned slot);
 static void som_psi_frame(uint8_t *ram);
@@ -2832,7 +2837,7 @@ static void som_pad2_poll(void){
         if(som_pad2_borrow(who)){
             if(cls==SOM_DISC_MARTIAL) (void)som_hundred_start(ram);
             else if(cls==SOM_DISC_BUSHIDO) (void)som_issen_start(ram);
-            else if(cls==SOM_DISC_PSIONICS) (void)som_telekinesis_cast(ram);
+            else if(cls==SOM_DISC_PSIONICS){if(raw&(1u<<RETRO_DEVICE_ID_JOYPAD_UP))(void)som_psi_anchor_use(ram,who);else (void)som_telekinesis_cast(ram);}
             else if(cls==SOM_DISC_NINJUTSU) (void)som_shunshin_start(ram);
             else if(who>0u)pad2_combo_actor=who;
         }
@@ -3622,7 +3627,7 @@ static void som_input_poll(void){
            som_actor_class()==SOM_DISC_PSIONICS&&
            (current&l2_bit)&&(current&x_bit)&&!(current&r2)&&!special_suppress){
             x_spell_blocked=1;
-            if(pressed&x_bit)som_telekinesis_cast(xram);
+            if(pressed&x_bit){if(current&(1u<<RETRO_DEVICE_ID_JOYPAD_UP))som_psi_anchor_use(xram,som_actor);else som_telekinesis_cast(xram);}
         }
         /* L2+X: Hundred Fists for the monk. */
         if(xram&&!ring_ai_enabled&&!som_manual_disciplines&&
@@ -7472,6 +7477,29 @@ static int som_psi_pay(unsigned who,const uint8_t *ram,unsigned cost,const char 
     som_energy_take(e,SOM_DISC_PSIONICS,cost,0u);
     return 1;
 }
+/* Anchor only rewinds position, never HP, MP, inventory or enemy state. */
+static int som_psi_anchor_use(uint8_t *ram,unsigned who){
+    if(!ram||who>=3u||som_disc_member_class(&disciplines,who)!=SOM_DISC_PSIONICS||
+       som_perk_level(&disciplines,who,SOM_DISC_PSIONICS)<5u||!som_ally_idle(ram,who))return 0;
+    uint8_t *o=ram+0xE000u+0x200u*who;
+    SomPsiAnchor *a=&psi_anchor[who];
+    const unsigned map=som_word(ram+0xDC),place=som_hero_place(o);
+    const int x=som_word(o+2),y=som_word(o+4);
+    if(a->until&&frame_number<a->until&&a->map==map&&a->place==place){
+        if(!som_bun_spot_open(ram,a->x,a->y,place)||
+           !som_bun_path_open(ram,x,y,a->x,a->y,place))return 0;
+        som_bun_boom(bunshin_booms,x,y,1,frame_number);
+        som_put_word(o+2,(uint16_t)a->x);som_put_word(o+4,(uint16_t)a->y);
+        o[6]=o[7]=o[8]=0;
+        som_bun_boom(bunshin_booms,a->x,a->y,1,frame_number);
+        a->until=0;a->ready=frame_number+300ul;
+        som_overlay_say(&overlay,"^Temporal Anchor|Recalled",SOM_MESSAGE_FRAMES/3u);return 1;
+    }
+    if(frame_number<a->ready||!som_bun_spot_open(ram,x,y,place)||
+       !som_psi_pay(who,ram,12u,"Temporal Anchor"))return 0;
+    *a=(SomPsiAnchor){frame_number+240ul,0,map,place,x,y};
+    som_overlay_say(&overlay,"^Temporal Anchor|4 seconds to recall",SOM_MESSAGE_FRAMES/2u);return 1;
+}
 static int som_mind_open(const uint8_t *ram,int x,int y,unsigned place){
     return som_bun_spot_open(ram,x,y,place);
 }
@@ -7552,6 +7580,11 @@ static void som_psi_land(uint8_t *ram,const SomBolt *b,unsigned slot){
         said=ok?"^Intrusion: Betray!":marks?"^Betray|no one to turn on":"^Betray|no marks on it";
         break;}
     }
+    if(ok&&b->move!=SOM_MIND_WHISPER&&som_perk_level(&disciplines,who,SOM_DISC_PSIONICS)>=10u&&
+       !psi_echo[who].at&&som_time_speed(&temporal,slot,m[0x180])<100u&&
+       som_psi_pay(who,ram,5u,"Chrono Echo")){
+        psi_echo[who]=(SomPsiEcho){frame_number+24ul,som_word(ram+0xDC),slot,m[0x180],(b->damage+1u)/2u};
+    }
     if(said)som_overlay_say(&overlay,said,SOM_MESSAGE_FRAMES/2u);
     if(ok&&b->move!=SOM_MIND_WHISPER)som_bun_boom(bunshin_booms,mx,my,1,frame_number);
     fprintf(stderr,"[som-ai] MIND %s %s on monster %u%s (marks %u)\n",som_party_names[who],
@@ -7566,6 +7599,23 @@ static void som_psi_frame(uint8_t *ram){
         memset(mind_state.effect,0,sizeof(mind_state.effect));
         memset(mind_state.marks,0,sizeof(mind_state.marks));
         memset(psi_mirror_until,0,sizeof(psi_mirror_until));
+    }
+    for(unsigned who=0;who<3u;who++){
+        SomPsiAnchor *a=&psi_anchor[who];SomPsiEcho *e=&psi_echo[who];
+        const uint8_t *o=ram+0xE000u+0x200u*who;
+        if(!som_word(o+0x182)||som_disc_member_class(&disciplines,who)!=SOM_DISC_PSIONICS||
+           (a->until&&a->map!=som_word(ram+0xDC))){memset(a,0,sizeof(*a));memset(e,0,sizeof(*e));continue;}
+        if(a->until&&frame_number>=a->until){a->until=0;a->ready=frame_number+300ul;}
+        if(!e->at)continue;
+        if(e->map!=som_word(ram+0xDC)||e->slot>=3u){e->at=0;continue;}
+        uint8_t *m=ram+0xE600u+0x200u*e->slot;
+        if((int)e->slot==familiar.slot||!som_bun_monster_alive(m)||!som_word(m+0x182)||m[0x180]!=e->id){e->at=0;continue;}
+        if(frame_number>=e->at){
+            som_queue_damage(m,e->damage);
+            monster_hit_frame[e->slot]=frame_number;monster_hit_who[e->slot]=who;
+            som_bun_boom(bunshin_booms,som_word(m+2),som_word(m+4),2,frame_number);
+            e->at=0;
+        }
     }
     unsigned ended=0;
     const unsigned struck=som_mind_tick(&mind_state,ram,frame_number,familiar.slot,som_mind_open,&ended);
@@ -12472,6 +12522,7 @@ RETRO_API bool retro_load_game(const struct retro_game_info *game){
     som_class_selected();
     ally_equip_pending=6u;ally_equip_tried=0;memset(town_weapon,0xFF,sizeof(town_weapon));
     som_mind_reset(&mind_state);memset(psi_press_at,0,sizeof(psi_press_at));
+    memset(psi_anchor,0,sizeof(psi_anchor));memset(psi_echo,0,sizeof(psi_echo));
     memset(psi_press_cmd,0,sizeof(psi_press_cmd));memset(psi_mirror_until,0,sizeof(psi_mirror_until));
     ally_order.until=0;ally_tech_ready=0;memset(revivals,0,sizeof(revivals));
     weapon_trace_on=0;som_weapon_trace_reset();

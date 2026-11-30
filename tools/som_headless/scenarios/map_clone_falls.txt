@@ -1,0 +1,48 @@
+#! expect-log clone 497 Mountain Monastery \(template 128\), returning to 128
+#! expect-log save monastery.state .* serialize 1 reload 1
+expect u16 00DC == 128
+expect u8 00D0 == 0
+# Activate the fixture's initialized companion records in this private run.
+poke E200 1
+poke E400 1
+dump original
+cmd clone_map_497
+frames 140
+expect u16 00DC == 497
+expect u16 00C0 == 896
+expect u16 00C2 == 1312
+expect u16 CE08 == 128
+expect u8 E600 == 0
+expect u8 E000 == 1
+expect u8 E200 == 1
+expect u8 E400 == 1
+dump clone
+mark
+hold RIGHT 14
+expect-moved 1 64
+shot monastery_walk
+save monastery.state
+# The template's original exit should run only the inert clone event.
+poke E002 0xEC
+poke E003 0x02
+poke E004 0x28
+poke E005 0x03
+poke 00A8 0x6C
+poke 00A9 0x02
+poke 00AA 0xB2
+poke 00AB 0x02
+mark
+hold UP 12
+expect-moved 0 8
+hold RIGHT 12
+frames 15
+expect u16 00DC == 497
+expect u8 00D0 == 0
+cmd clone_map_return
+frames 140
+expect u16 00DC == 128
+expect u8 00D0 == 0
+expect u8 E200 == 1
+expect u8 E400 == 1
+dump returned
+shot monastery_return

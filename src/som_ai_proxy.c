@@ -33,6 +33,7 @@
 #include "som_combo.h"
 #include "som_bunshin.h"
 #include "som_environment.h"
+#include "som_map_clone.h"
 #include "som_telekinesis.h"
 #include "som_bunshin_draw.h"
 #include "som_depth_mask.h"
@@ -298,7 +299,7 @@ static SomDisciplines disciplines;
  * class, from her own energy. It changes only while the hero who has it is
  * idle (som_actor_update), so a move never jumps body halfway. */
 /* Experimental environment uses the audited headerless Turbo ROM profile. */
-#define SOM_ENV_TURBO_ROM UINT64_C(0xcc00d32443fbf85a)
+#define SOM_TURBO_PROFILE_ROM UINT64_C(0xcc00d32443fbf85a)
 static int environment_enabled;
 static SomEnvironment environment;
 static SomAoeCache environment_masks;
@@ -317,6 +318,11 @@ static void som_environment_clear(void){
     memset(environment_casts,0,sizeof(environment_casts));
 }
 
+static int som_clones_enabled;
+static const SomCloneMap *som_clone_pending;
+static unsigned long som_clone_deadline;
+static unsigned som_clone_origin;
+static unsigned som_clone_shown=0xffffu;
 static unsigned som_actor;
 static struct {
     unsigned frames,map,actor,place;
@@ -888,6 +894,7 @@ static void (*backend_retro_set_audio_sample_batch)(retro_audio_sample_batch_t c
 FORWARD_VOID(retro_set_controller_port_device,(unsigned port,unsigned device),(port,device))
 static void (*backend_retro_reset)(void);
 RETRO_API void retro_reset(void){
+    som_clone_pending=NULL;som_clone_shown=0xffffu;
     native_move_handoff.frames=0;
     som_environment_clear();
     if(som_flight.active)som_flight_end(som_live_wram());
@@ -9597,10 +9604,88 @@ static void som_auto_tick(void){
     som_start_action(sequence[auto_step%8u]);
     auto_step++;
 }
+static int som_clone_source(unsigned map){
+    return map==128u||map==130u;
+}
+static int som_clone_command(const char *command){
+    if(strncmp(command,"clone_map_",10))return -1;
+    if(!som_clones_enabled)return 0;
+    const char *action=command+10;
+    uint8_t *ram=som_field_ram();
+    if(!strcmp(action,"list")){
+        for(unsigned i=0;i<SOM_CLONE_COUNT;i++){
+            const SomCloneMap *map=&som_clone_maps[i];
+            fprintf(stderr,"[som-ai] clone %u %s (template %u)\n",map->id,map->name,map->template_id);
+        }
+        if(ram){
+            const SomCloneMap *map=som_clone_by_id(som_word(ram+0xDC)&0x1ffu);
+            if(map){
+                char label[64];
+                snprintf(label,sizeof(label),"%s|map %u from %u",map->name,map->id,map->template_id);
+                som_overlay_say(&overlay,label,SOM_MESSAGE_FRAMES);
+            }
+        }
+        return 1;
+    }
+    if(!ram||ram[0xFF]||ram[0xF1]||ram[0x52]||som_clone_pending||arena_pending||
+       native_move_handoff.frames||evade_active||blink_active||special_stage||bash_stage)return 0;
+    const unsigned current=som_word(ram+0xDC)&0x1ffu;
+    if(!strcmp(action,"return")){
+        if(!som_clone_by_id(current)||!som_clone_source(som_word(ram+0xCE08)&0x1ffu))return 0;
+        const unsigned who=som_pad1_member_in(ram);
+        uint8_t *hero=ram+0xE000u+who*0x200u;
+        if(hero[0]!=1u)return 0;
+        som_put_word(ram+0xD4,(uint16_t)(who*0x200u));
+        hero[0x4A]=0x80;    /* native C0:B60E / BBD1 return-door request */
+        fprintf(stderr,"[som-ai] clone return requested from %u\n",current);
+        return 1;
+    }
+    unsigned id;
+    char tail;
+    if(!som_clone_source(current)||sscanf(action,"%3u%c",&id,&tail)!=1)return 0;
+    const SomCloneMap *map=som_clone_by_id(id);
+    if(!map||!som_arena_go(ram,map->arrival,0))return 0;
+    som_clone_pending=map;
+    som_clone_origin=current;
+    som_clone_deadline=frame_number+180u;
+    return 1;
+}
+static void som_clone_after(void){
+    if(!som_clones_enabled)return;
+    if(!som_clone_pending){
+        const uint8_t *field=som_field_ram();
+        if(!field||field[0xFF]||field[0xF1])return;
+        const unsigned current=som_word(field+0xDC)&0x1ffu;
+        if(som_clone_shown==current)return;
+        som_clone_shown=current;
+        const SomCloneMap *map=som_clone_by_id(current);
+        if(map){
+            char label[64];
+            snprintf(label,sizeof(label),"%s|map %u from %u",map->name,map->id,map->template_id);
+            som_overlay_say(&overlay,label,SOM_MESSAGE_FRAMES);
+        }
+        return;
+    }
+    uint8_t *ram=som_live_wram();
+    if(!ram||frame_number>som_clone_deadline){som_clone_pending=NULL;return;}
+    const SomCloneMap *map=som_clone_pending;
+    /* C1:E7CF has snapshotted the original world and staged the native
+     * arrival. Redirect before the fade completes and C0:B03F loads it. */
+    if(ram[0xFF]!=0x40u||ram[0xE8]!=0||som_word(ram+0x10E)!=map->arrival||
+       (som_word(ram+0xDC)&0x1ffu)!=map->template_id||
+       (som_word(ram+0xCE08)&0x1ffu)!=som_clone_origin)return;
+    som_put_word(ram+0xDC,map->id);
+    fprintf(stderr,"[som-ai] clone %u %s (template %u), returning to %u\n",
+            map->id,map->name,map->template_id,som_clone_origin);
+    som_clone_pending=NULL;
+}
+
 static int som_handle_command(const char *command){
     if(!command||!*command||!test_enabled||!game_loaded||!on_turbo)return 0;
     const int env_result=som_environment_command(command);
     if(env_result>=0)return env_result;
+    const int clone_result=som_clone_command(command);
+    if(clone_result>=0)return clone_result;
     if(!strcmp(command,"p2_ai_on")||!strcmp(command,"p2_ai_off")){
         const int want=!strcmp(command,"p2_ai_on");
         if(gambits.player2!=want){gambits.player2=want;som_p2ai_switched();}
@@ -12391,6 +12476,7 @@ static int som_enable_classes_ring(uint8_t *rom,size_t size){
     return 1;
 }
 RETRO_API bool retro_load_game(const struct retro_game_info *game){
+    som_clones_enabled=0;som_clone_pending=NULL;som_clone_shown=0xffffu;
     native_move_handoff.frames=0;
     load_backend();
     som_sprite_open();
@@ -12485,7 +12571,7 @@ RETRO_API bool retro_load_game(const struct retro_game_info *game){
     som_auto_state_path_set(path);
     on_turbo=som_rom_is_turbo(path);
     const char *env_option=getenv("FLXTR_SOM_ENVIRONMENT");
-    environment_enabled=env_option&&!strcmp(env_option,"1")&&on_turbo&&prog_rom==SOM_ENV_TURBO_ROM;
+    environment_enabled=env_option&&!strcmp(env_option,"1")&&on_turbo&&prog_rom==SOM_TURBO_PROFILE_ROM;
     if(env_option&&!strcmp(env_option,"1")&&!environment_enabled)
         fprintf(stderr,"[som-ai] environment profile unavailable for ROM %016llx\n",
                 (unsigned long long)prog_rom);
@@ -12500,13 +12586,25 @@ RETRO_API bool retro_load_game(const struct retro_game_info *game){
         npc_rom_verified?"verified":"NOT verified; npc_walk disabled");
     if(on_turbo&&game&&game->data&&game->size&&(patched_rom=malloc(game->size))){
         memcpy(patched_rom,game->data,game->size);
+        const char *clones=getenv("FLXTR_SOM_MAP_CLONES");
+        if(clones&&!strcmp(clones,"1")&&prog_rom==SOM_TURBO_PROFILE_ROM){
+            som_clones_enabled=1;
+            for(unsigned i=0;i<SOM_CLONE_COUNT;i++){
+                if(som_clone_patch(patched_rom,game->size,&som_clone_maps[i]))continue;
+                memcpy(patched_rom,game->data,game->size);
+                som_clones_enabled=0;
+                fprintf(stderr,"[som-ai] clone table verification failed for map %u\n",
+                        som_clone_maps[i].id);
+                break;
+            }
+        }
         const size_t map_patches=som_apply_rom_patches(patched_rom,game->size);
         classes_ring_enabled=som_enable_classes_ring(patched_rom,game->size);
         arena_enabled=som_arena_patch(patched_rom+(game->size%0x8000u==512u?512u:0u),
                                       game->size-(game->size%0x8000u==512u?512u:0u));
         arena_back=-1;arena_door=0;arena_pending=0;arena_since=0;
         fprintf(stderr,"[som-ai] ARENA Watts %s\n",arena_enabled?"sends to the arena":"left as he is (scripts differ)");
-        if(map_patches||classes_ring_enabled||arena_enabled){
+        if(map_patches||classes_ring_enabled||arena_enabled||som_clones_enabled){
             patched_game=*game;patched_game.data=patched_rom;load_info=&patched_game;
         }
     }
@@ -12573,6 +12671,7 @@ RETRO_API size_t retro_serialize_size(void){
     return core?core+SOM_PROG_TRAILER_SIZE+(environment_enabled?SOM_ENV_SAVE_SIZE:0u):0;
 }
 RETRO_API bool retro_serialize(void *data,size_t size){
+    if(som_clone_pending)return false;
     load_backend();
     if(som_flight.active)som_flight_end(som_live_wram());
     const size_t core=backend_retro_serialize_size?backend_retro_serialize_size():0;
@@ -12588,6 +12687,7 @@ RETRO_API bool retro_serialize(void *data,size_t size){
     return true;
 }
 RETRO_API bool retro_unserialize(const void *data,size_t size){
+    som_clone_pending=NULL;som_clone_shown=0xffffu;
     native_move_handoff.frames=0;
     if(som_flight.active)som_flight_end(som_live_wram());
     ally_order.until=0;
@@ -12666,6 +12766,7 @@ static int som_save_auto_state(void){
 }
 RETRO_API void retro_unload_game(void){
     environment_enabled=0;som_environment_clear();
+    som_clones_enabled=0;som_clone_pending=NULL;som_clone_shown=0xffffu;
     if(som_flight.active)som_flight_end(som_live_wram());
     som_sprite_close();
     if(npc_work.active){
@@ -13762,6 +13863,7 @@ RETRO_API void retro_run(void){
     const int environment_draw=environment_enabled&&som_environment_render_prepare();
     backend_run();
     if(environment_draw)backend_environment_tiles(NULL,NULL,0,0);
+    som_clone_after();
     if(environment_enabled)som_environment_frame();
     som_native_move_after();
     if(test_enabled&&on_turbo&&backend_retro_get_memory_data)

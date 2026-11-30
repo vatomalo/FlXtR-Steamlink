@@ -500,3 +500,10 @@ test-som-environment:
 	./build/som-environment-test
 
 .PHONY: test-som-environment
+
+test-som-map-clone:
+	@mkdir -p build
+	$(CC) $(CFLAGS) tests/som_map_clone_test.c -o build/som-map-clone-test
+	./build/som-map-clone-test
+
+.PHONY: test-som-map-clone

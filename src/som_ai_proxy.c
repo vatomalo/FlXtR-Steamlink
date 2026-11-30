@@ -6847,6 +6847,48 @@ static void som_companion_magic(uint8_t *ram,unsigned who){
         if(som_cast_spell_by(ram,who,spell)){companion_cast_ready[who]=frame_number+180ul;return;}
     }
 }
+/* Real class techniques, not synthetic damage substitutes. Stagger the
+ * three decision slots; borrow the shared action context only when free.
+ * Native casts, player input and ongoing moves retain priority. */
+static unsigned long companion_skill_ready[3];
+static int som_companion_skill(uint8_t *ram,unsigned who){
+    if(!som_companion_ai_owned(ram,who)||som_town_plain(ram)||
+       !som_ally_idle(ram,who)||som_actor_busy()||special_suppress)return 0;
+    if((frame_number+who*7u)%21u)return 0;
+    if(frame_number<companion_skill_ready[who]&&companion_skill_ready[who]-frame_number<=240u)return 0;
+    const unsigned cls=som_disc_member_class(&disciplines,who);
+    if(cls>=SOM_DISCIPLINE_COUNT)return 0;
+    const uint8_t *o=som_ally_obj(ram,who);
+    int near=9999,slot=-1;unsigned crowd=0;
+    for(unsigned k=0;k<3u;k++){
+        const uint8_t *m=ram+SOM_BUN_MONSTER_BASE+SOM_BUN_OBJECT*k;
+        if((int)k==familiar.slot||!som_bun_monster_alive(m)||!som_word(m+0x182)||
+           ((m[0x0B]^o[0x0B])&0x80u))continue;
+        const int d=som_combat_pair(&combat_perception,ram,who,k).manhattan;
+        if(d<near){near=d;slot=(int)k;}
+        if(d<=64)crowd++;
+    }
+    if(slot<0||near>112)return 0;
+    companion_skill_ready[who]=frame_number+42ul;
+    if(som_super_valid(cls)&&(!super_until[who]||frame_number>=super_until[who])&&super_meter[who]>=100u){
+        if(som_super_x(ram,who)){companion_skill_ready[who]=frame_number+240ul;return 1;}
+    }
+    const unsigned keep=som_actor;
+    som_actor=who;
+    int used=0;
+    if(cls==SOM_DISC_NINJUTSU){
+        const unsigned pick=gear_throw[cls];
+        if(pick>=3u&&pick<=6u)used=som_ninja_jutsu(ram,who,pick);
+        else if(crowd>=2u&&near<=48&&!som_bun_alive(&bunshin))used=som_shunshin_start(ram);
+    }else if(cls==SOM_DISC_MARTIAL&&near<=32)used=som_hundred_start(ram);
+    else if(cls==SOM_DISC_BUSHIDO&&near<=48)used=som_issen_start(ram);
+    else if(cls==SOM_DISC_NECRO&&near<=96&&!reaper_on)used=som_class_move(ram);
+    else if(cls==SOM_DISC_PSIONICS&&near<=80&&familiar.slot<0&&!familiar_carry.valid&&mind_slot<0)
+        used=som_class_x(ram);
+    if(!som_actor_busy())som_actor=keep;
+    if(used)companion_skill_ready[who]=frame_number+240ul;
+    return used;
+}
 static void som_ally_tech_frame(uint8_t *ram){
     if(!ram)return;
     if(ally_order.until&&(som_word(ram+0xDC)&0x1FFu)!=ally_order.map)
@@ -6862,7 +6904,7 @@ static void som_ally_tech_frame(uint8_t *ram){
         som_energy_take(&energy,SOM_DISC_PSIONICS,10u,0u);
     for(unsigned who=0;who<SOM_PARTY_MEMBERS;who++)som_companion_magic(ram,who);
     for(unsigned who=1;who<SOM_PARTY_MEMBERS;who++)
-        if(!som_status_locked(ram+0xE000u+0x200u*who))som_ally_tech_one(ram,who);
+        if(!som_status_locked(ram+0xE000u+0x200u*who)&&!som_companion_skill(ram,who))som_ally_tech_one(ram,who);
     if(ring_ai_enabled){
         const unsigned driver=som_pad1_member_in(ram);
         if(!som_try_revivifier(ram,driver,1)){
@@ -14636,7 +14678,7 @@ static int som_portal_place(uint8_t *ram){
  * casts and swings already belong to their own actor objects. */
 static int som_actor_busy(void){
     return evade_active||flykick.active||blink_active||throw_active||special_stage||
-        hundred_until||issen_active||ukemi_draw.active||bash_stage;
+        hundred_until||issen_active||ukemi_draw.active||bash_stage||kawarimi_armed_until;
 }
 /* Player 2's evades and charge specials use the acting hero's code: pad 2
  * takes the role while nobody is mid-move, and som_actor_update hands it

@@ -547,6 +547,10 @@ static void som_string_context(unsigned slot,int reset);
 static void som_string_swap(int reset);    /* ... and B string */
 static int som_class_x(uint8_t *ram);
 static int som_pad2_borrow(unsigned who);
+static int som_hundred_start(uint8_t *ram);
+static int som_issen_start(uint8_t *ram);
+static int som_telekinesis_cast(uint8_t *ram);
+static int som_shunshin_start(uint8_t *ram);
 static void som_p2ai_switched(void);
 static int act_ai;                     /* the ring menu's AI page is open */
 static void som_gambit_result(int result);
@@ -2804,10 +2808,26 @@ static void som_pad2_poll(void){
     if((pad2_pressed&r1)&&!(raw&(l2|r2)))som_style_cycle(-1,who);
     if((raw&l2)&&(raw&x)&&(pad2_pressed&(l2|x))){
         pad2_x_tapped=0;
-        if(who>0u)pad2_combo_actor=who;
+        if(som_pad2_borrow(who)){
+            if(cls==SOM_DISC_MARTIAL) (void)som_hundred_start(ram);
+            else if(cls==SOM_DISC_BUSHIDO) (void)som_issen_start(ram);
+            else if(cls==SOM_DISC_PSIONICS) (void)som_telekinesis_cast(ram);
+            else if(cls==SOM_DISC_NINJUTSU) (void)som_shunshin_start(ram);
+            else if(who>0u)pad2_combo_actor=who;
+        }
         return;
     }
     const unsigned role=som_disc_x_role(cls);
+    if((pad2_pressed&x)&&!(raw&(l2|r2))&&som_super_x(ram,who)){
+        pad2_x_tapped=0;return;
+    }
+    if(cls==SOM_DISC_NINJUTSU&&gear_throw[SOM_DISC_NINJUTSU]>=3u&&
+       (raw&y)&&!(raw&(l2|r2))){
+        pad2_wanted&=(uint16_t)~b;
+        if((pad2_pressed&y)&&som_pad2_borrow(who))
+            (void)som_ninja_jutsu(ram,who,gear_throw[SOM_DISC_NINJUTSU]);
+        return;
+    }
     const int caster=som_disc_caster(cls);
     if((raw&(b|y))&&!(raw&l2)){
         const unsigned slot=(raw&y)!=0;
@@ -2856,6 +2876,13 @@ static void som_pad2_poll(void){
         if(equip==SOM_EQUIP_OK)pad2_wanted|=b;
     }else if(role==SOM_X_FLYING_KICK){
         if(pad2_pressed&x)som_intercept_by(ram,who);
+    }else if(role==SOM_X_IAI){
+        if(pad2_pressed&x){pad2_x_tapped=1;pad2_x_start=frame_number;}
+        if(!(raw&x)&&(previous&x)&&pad2_x_tapped){
+            if(som_pad2_borrow(who))
+                (void)som_iai_start(frame_number-pad2_x_start>=SOM_X_HOLD_FRAMES?SOM_IAI_HELD_LEVEL:SOM_IAI_LEVEL);
+            pad2_x_tapped=0;
+        }
     }else if(role==SOM_X_SPELLS){
         const unsigned count=som_class_spell_count(cls);
         if(!count)return;
@@ -4640,8 +4667,8 @@ static int som_ninja_jutsu(uint8_t *ram,unsigned who,unsigned pick){
     if(frame_number<ready[who])return 0;
     if(pick==6u){
         if(who!=som_actor)return 0;
-        ready[who]=frame_number+45ul;
-        return som_clone_jutsu(ram,"Kage Bunshin no Jutsu");
+        if(!som_clone_jutsu(ram,"Kage Bunshin no Jutsu"))return 0;
+        ready[who]=frame_number+45ul;return 1;
     }
     static const struct {const char *name;unsigned element,cost,kind,pct;} j[3]={
         {"Katon",2u,10u,SOM_BOLT_BALL,150u},{"Suiton",1u,10u,SOM_BOLT_BALL,100u},{"Raiton",3u,12u,SOM_BOLT_SPIKE,110u}};
@@ -14573,10 +14600,9 @@ static int som_flykick_start(uint8_t *ram){
     return ok;
 }
 static int som_clone_jutsu(uint8_t *ram,const char *jutsu){
-    if(som_actor){          /* the clones are drawn from the boy's art: his only */
-        som_overlay_say(&overlay,"^Clones|the boy's jutsu",SOM_MESSAGE_FRAMES/3u);
-        return 0;
-    }
+    /* The clone renderer already uses bunshin_owner's live OAM.
+     * Until clone groups become actor-local, do not steal another Ninja's group. */
+    if(!ram||som_actor>=3u||(som_bun_alive(&bunshin)&&bunshin_owner!=som_actor))return 0;
     if(!som_energy_pay(15u,0u,"clone jutsu"))return 0;
     const int ok=som_clone_jutsu_raw(ram,jutsu);
     if(ok)som_energy_spend(15u,0u);

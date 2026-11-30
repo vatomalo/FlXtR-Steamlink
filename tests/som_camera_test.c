@@ -71,7 +71,14 @@ static void locked_camera(void){
     assert(c.zoom==1.0f);
     memset(ram,0,sizeof(ram));
 }
+static void mask_lut_test(void){
+    for(unsigned f=0;f<2;f++)for(unsigned b=0;b<256;b++){
+        const uint64_t word=som_cam_mask_bits(b,f);uint8_t row[8];memcpy(row,&word,8);
+        for(unsigned k=0;k<8;k++)assert(row[k]==((b>>(f?k:7u-k))&1u));
+    }
+}
 int main(void){
+    mask_lut_test();
     locked_camera();
     hd_axis_matches_reference();
     SomCamera c;memset(&c,0,sizeof(c));som_cam_reset(&c);

@@ -475,6 +475,19 @@ static inline void som_cam_box_draw(const uint8_t *ram,const uint8_t *vram,uint8
         }
     }
 }
+/* Expand one native tile row into eight mask bytes. The lookup key is
+ * the actual current VRAM row, so animated glyphs and DMA are safe. */
+static inline uint64_t som_cam_mask_bits(unsigned bits,int flipped){
+    static uint64_t lut[2][256];static int ready;
+    if(!ready){
+        for(unsigned f=0;f<2;f++)for(unsigned b=0;b<256;b++){
+            uint8_t row[8];for(unsigned k=0;k<8;k++)row[k]=(uint8_t)((b>>(f?k:7u-k))&1u);
+            memcpy(&lut[f][b],row,8);
+        }
+        ready=1;
+    }
+    return lut[!!flipped][bits&255u];
+}
 /* Save the BG3 pixels (and the HUD portraits) of a 256x224 picture.
  * BG3: 32x32 map at VRAM B000/B800 (7E:00E8 bit 0), 2bpp tiles at 8000,
  * vertical scroll 7E:0040, screen line y shows BG line y+1 (checked against
@@ -502,8 +515,10 @@ static inline unsigned som_cam_save(SomCamera *c,const uint8_t *ram,const uint8_
             const unsigned ty=(w&0x8000u)?7u-(v&7u):v&7u;
             const unsigned a=(0x8000u+(w&0x3FFu)*16u+ty*2u)&0xFFFFu;
             const unsigned bits=vram[a]|vram[a+1u];
-            for(unsigned k=0;bits&&k<8u;k++)
-                if(bits>>((w&0x4000u)?k:7u-k)&1u){mask[y*SOM_CAM_W+col*8u+k]=1;marked[y]=1;}
+            if(bits){
+                const uint64_t expanded=som_cam_mask_bits(bits,(w&0x4000u)!=0);
+                memcpy(mask+y*SOM_CAM_W+col*8u,&expanded,8);marked[y]=1;
+            }
         }
         /* a window's rows are kept whole, with its 8 px margins */
         unsigned filled=0;

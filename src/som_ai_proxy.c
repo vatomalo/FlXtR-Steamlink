@@ -7717,7 +7717,7 @@ static void som_archer_frame(uint8_t *ram){
  * the rogue's Sleep Flower (its MP; the move itself when it cannot be
  * cast), Shunshin or Kawarimi before the cut (their Chakra; the cut alone
  * when it cannot be paid). */
-enum{SOM_BX_NONE,SOM_BX_WAVE,SOM_BX_SLEEP,SOM_BX_SHUNSHIN,SOM_BX_KAWARIMI};
+enum{SOM_BX_NONE,SOM_BX_WAVE,SOM_BX_SLEEP,SOM_BX_SHUNSHIN,SOM_BX_KAWARIMI,SOM_BX_CHAIN_PULL};
 #define SOM_BLADE_STEPS 5u
 #define SOM_HUNTER_CLOSE 40
 #define SOM_HUNTER_FAR 52
@@ -7776,7 +7776,36 @@ static const SomBladeString som_kusarigama_string={SOM_DISC_NINJUTSU,
      {4,1,0,1,1,0,0,0,0,"Chain Flurry"}},
     {{4,3,0,2,2,0,0,0,0,"Reaping Chain"},{4,4,0,2,2,0,0,0,0,"Flying Sickle"},
      {4,2,0,2,2,1,0,0,0,"Retreating Chain"},{4,5,0,2,2,0,0,0,0,"Chain Cyclone"}},
-    {4,7,0,3,3,0,0,0,0,"Serpent Lunge"},{4,6,0,3,3,0,0,0,0,"Reaper Counter"}};
+    {4,7,0,3,3,0,SOM_BX_CHAIN_PULL,0,0,"Serpent Pull"},{4,6,0,3,3,0,0,0,0,"Reaper Counter"}};
+/* Pull only a live, ordinary field enemy along a collision-checked corridor. */
+static void som_chain_pull_step(uint8_t *ram,unsigned who){
+    uint8_t *o=ram+0xE000u+0x200u*who;
+    if(o[0]!=1||ram[0xE4]!=1||ram[0xE6]!=0x0F||ram[0xD0]||ram[0x7D]==1)return;
+    const int hx=som_word(o+2),hy=som_word(o+4);
+    const uint8_t *locked=som_combo_locked_enemy(ram,who);
+    uint8_t *best=NULL;int dist=97;
+    for(unsigned k=0;k<3u;k++){
+        uint8_t *m=ram+0xE600u+0x200u*k;
+        if((int)k==familiar.slot||!som_bun_monster_alive(m)||!som_word(m+0x182)||
+           ((m[0x0B]^o[0x0B])&0x80u)||m[0x045]||m[0x060])continue;
+        if(locked&&m!=locked)continue;
+        const int dx=(int)som_word(m+2)-hx,dy=(int)som_word(m+4)-hy;
+        const int d=abs(dx)+abs(dy);
+        if(d>=dist||d<=20)continue;
+        if(!locked&&((o[0x010]==0x02u&&dx<=0)||(o[0x010]==0x82u&&dx>=0)||
+           (o[0x010]==0x01u&&dy<=0)||(o[0x010]==0x00u&&dy>=0)))continue;
+        best=m;dist=d;
+    }
+    if(!best)return;
+    const int x=som_word(best+2),y=som_word(best+4);
+    const int dx=hx-x,dy=hy-y;
+    const int n=dist-20<6?dist-20:6;
+    const int nx=x+dx*n/dist,ny=y+dy*n/dist;
+    const unsigned place=som_hero_place(o);
+    if(som_bun_path_open(ram,x,y,nx,ny,place)&&som_bun_path_open(ram,nx,ny,hx,hy,place)){
+        som_put_word(best+2,(uint16_t)nx);som_put_word(best+4,(uint16_t)ny);
+    }
+}
 static int som_kusarigama_style(unsigned cls){
     return cls==SOM_DISC_NINJUTSU&&styles.selected[cls]==SOM_STYLE_HEAVY;
 }
@@ -7901,6 +7930,9 @@ static void som_blade_frame(uint8_t *ram){
         return;
     }
     if(blade_move){
+        if(blade_move->extra==SOM_BX_CHAIN_PULL&&frame_number>=blade_started+8ul&&
+           frame_number<blade_started+24ul&&(o[0x01C]==0x80u||o[0x01C]==0x20u))
+            som_chain_pull_step(ram,monk_chain_who);
         if(blade_launch_at){
             if(frame_number<=blade_launch_at)o[0x19B]=blade_move->arrows;
             else if(frame_number==blade_launch_at+1u&&o[0x061])o[0x19B]=blade_move->damage;

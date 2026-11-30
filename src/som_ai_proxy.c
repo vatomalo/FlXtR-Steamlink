@@ -1457,6 +1457,8 @@ static void som_psi_frame(uint8_t *ram);
 static int som_psi_mirror_hero(uint8_t *ram,unsigned who);
 static unsigned som_monk_command(void);
 static int som_psi_marks(int x[3],int y[3]);
+static int som_psi_fx_active(void);
+static void som_psi_fx_draw(const uint8_t *ram,void *pixels,unsigned width,unsigned height,size_t pitch,unsigned format);
 /* Y (player, 2026-11-22): the class's second spell, the game's own cast
  * with its original effect, damage and MP; heals go to the most hurt hero. */
 static int som_most_hurt_hero(const uint8_t *ram,unsigned spell);
@@ -12003,7 +12005,7 @@ static void som_video_refresh_inner(const void *data,unsigned width,unsigned hei
     const int blades=weapon_drawn[0].draw.active||weapon_drawn[1].draw.active||weapon_drawn[2].draw.active;
     if(backend_retro_get_memory_data)
         som_weapon_mask_pick((const uint8_t*)backend_retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM));
-    const int worker=(som_nimbus_any()||npc_work.active||flykick.active||blades||ukemi_draw.active||companion.draw.active||reaper_on||
+    const int worker=(som_psi_fx_active()||som_nimbus_any()||npc_work.active||flykick.active||blades||ukemi_draw.active||companion.draw.active||reaper_on||
                       (fuma.active&&frame_number>=fuma.start))&&!menu;
     int general_x=-1,general_y=-1;
     char general_text[40]={0};
@@ -12191,6 +12193,7 @@ static void som_video_refresh_inner(const void *data,unsigned width,unsigned hei
         size_t ram_size=0;
         const uint8_t *ram=som_npc_ram(&ram_size);
         if(ram&&ram_size==SOM_WRAM_SIZE){
+            if(som_psi_fx_active())som_psi_fx_draw(ram,overlay_frame,width,height,pitch,pixel_format);
             for(unsigned rider=0;rider<3u;rider++)if(som_nimbus_party[rider].active){
                 const uint8_t *o=ram+0xE000u+0x200u*rider;
                 const unsigned cam=(o[0x0B]&0x80u)?0xACu:0xA8u;
@@ -14485,6 +14488,84 @@ static int som_lock_acquire_for(uint8_t *ram,unsigned slot,unsigned who){
 }
 /* Screen spots over the monsters with Mentalist marks (or a bent mind);
  * the count shown. */
+/* Sparse pixel-art glyphs: bounded work, no allocation, no framebuffer read.
+ * World-space before the cinematic crop. Reduced tiers retain state cues. */
+static int som_psi_fx_active(void){
+    for(unsigned i=0;i<3u;i++)
+        if(psi_anchor[i].until||psi_echo[i].at||psi_horizon[i].until||
+           psi_borrow_until[i]||psi_mirror_until[i]||temporal.slot[i].frames)return 1;
+    return 0;
+}
+typedef struct {void *pixels;unsigned w,h,sx,sy,format;size_t pitch;uint32_t violet,pale,dark;} SomPsiDraw;
+static void som_psi_px(const SomPsiDraw *d,int x,int y,uint32_t ink){
+    if(x<0||y<0||x>=(int)d->w||y>=(int)d->h)return;
+    som_overlay_fill(d->pixels,d->pitch,d->format,(unsigned)x*d->sx,(unsigned)y*d->sy,d->sx,d->sy,ink);
+}
+static const int8_t som_psi_circle[16][2]={
+    {16,0},{15,6},{11,11},{6,15},{0,16},{-6,15},{-11,11},{-15,6},
+    {-16,0},{-15,-6},{-11,-11},{-6,-15},{0,-16},{6,-15},{11,-11},{15,-6}};
+static void som_psi_ring(const SomPsiDraw *d,int x,int y,int rx,int ry,unsigned phase,unsigned step){
+    if(x+rx<0||y+ry<0||x-rx>=(int)d->w||y-ry>=(int)d->h)return;
+    for(unsigned i=0;i<16u;i+=step){
+        const unsigned k=(i+phase)&15u;
+        const int xx=x+som_psi_circle[k][0]*rx/16,yy=y+som_psi_circle[k][1]*ry/16;
+        som_psi_px(d,xx,yy,(i&3u)?d->violet:d->pale);
+        if(!render_budget.tier)som_psi_px(d,xx+1,yy,d->dark);
+    }
+}
+static void som_psi_xy(const uint8_t *ram,unsigned place,int wx,int wy,int *x,int *y){
+    const unsigned cam=(place&0x80u)?0xACu:0xA8u;
+    *x=(int16_t)(wx-som_word(ram+cam));*y=(int16_t)(wy-som_word(ram+cam+2u));
+}
+static void som_psi_fx_draw(const uint8_t *ram,void *pixels,unsigned width,unsigned height,size_t pitch,unsigned format){
+    const unsigned sx=width>=512u?2u:1u,sy=height>=400u?2u:1u;
+    SomPsiDraw d={pixels,width/sx,height/sy,sx,sy,format,pitch,
+        som_overlay_color(format,163,91,239),som_overlay_color(format,231,207,255),
+        som_overlay_color(format,68,34,131)};
+    const unsigned phase=(unsigned)(frame_number/3ul)&15u,step=render_budget.tier>=2u?4u:render_budget.tier?2u:1u;
+    const unsigned map=som_word(ram+0xDC);
+    for(unsigned who=0;who<3u;who++){
+        const uint8_t *o=ram+0xE000u+0x200u*who;
+        const SomPsiAnchor *a=&psi_anchor[who];const SomPsiHorizon *h=&psi_horizon[who];
+        const SomPsiEcho *e=&psi_echo[who];
+        int x,y;
+        if(a->until&&a->map==map&&frame_number<a->until){
+            som_psi_xy(ram,a->place,a->x,a->y,&x,&y);
+            som_psi_ring(&d,x,y,12,6,phase,step);
+            som_psi_px(&d,x,y,d.pale);som_psi_px(&d,x,y-3,d.violet);
+        }
+        if(h->until&&h->map==map&&frame_number<h->until){
+            som_psi_xy(ram,h->place,h->x,h->y,&x,&y);
+            som_psi_ring(&d,x,y,23,12,phase,step);
+            if(render_budget.tier<2u)som_psi_ring(&d,x,y,14,7,15u-phase,step);
+            som_psi_ring(&d,x,y,6,3,phase,2u);
+            som_psi_px(&d,x,y,d.dark);
+        }
+        if(o[0]==1&&som_word(o+0x182)&&(psi_borrow_until[who]>frame_number||psi_mirror_until[who]>frame_number)){
+            som_psi_xy(ram,o[0x0B],som_word(o+2),som_word(o+4),&x,&y);
+            y-=o[0x45]+10;
+            if(psi_borrow_until[who]>frame_number)som_psi_ring(&d,x,y,10,15,phase,step);
+            if(psi_mirror_until[who]>frame_number)som_psi_ring(&d,x,y,15,19,15u-phase,step);
+        }
+        if(e->at&&e->map==map&&e->slot<3u){
+            const uint8_t *m=ram+0xE600u+0x200u*e->slot;
+            if(m[0x180]==e->id&&som_bun_monster_alive(m)){
+                som_psi_xy(ram,m[0x0B],som_word(m+2),som_word(m+4),&x,&y);
+                som_psi_ring(&d,x,y-m[0x45]-14,6,6,phase,2u);
+            }
+        }
+    }
+    for(unsigned k=0;k<3u;k++){
+        const uint8_t *m=ram+0xE600u+0x200u*k;
+        if(!temporal.slot[k].frames||!som_bun_monster_alive(m)||m[0x180]!=temporal.slot[k].id||(int)k==familiar.slot)continue;
+        int x,y;som_psi_xy(ram,m[0x0B],som_word(m+2),som_word(m+4),&x,&y);
+        const unsigned speed=som_time_speed(&temporal,k,m[0x180]);
+        som_psi_ring(&d,x,y-m[0x45]-18,8,8,speed?phase:0u,step);
+        if(!speed){
+            for(int j=-2;j<=2;j++){som_psi_px(&d,x-2,y-m[0x45]-18+j,d.pale);som_psi_px(&d,x+2,y-m[0x45]-18+j,d.pale);}
+        }
+    }
+}
 static int som_psi_marks(int x[3],int y[3]){
     if(!backend_retro_get_memory_data||
        backend_retro_get_memory_size(RETRO_MEMORY_SYSTEM_RAM)!=SOM_WRAM_SIZE)return 0;

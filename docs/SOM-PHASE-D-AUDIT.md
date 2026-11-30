@@ -102,3 +102,46 @@ and backend. Capture dialogue opening and closing during a sustained shot
 separately from ordinary exploration. Instrument copy counts and bytes,
 world/camera passes, OBJ replacement hits and misses, composition time and
 planner work before comparing optimizations.
+
+## Native renderer diagnostics
+
+The renderer accepts independent layer masks through
+`FLXTR_SOM_DEBUG_MAIN_LAYERS` and `FLXTR_SOM_DEBUG_SUB_LAYERS` at proxy
+startup. Bits 0–4 enable BG1, BG2, BG3, BG4 and OBJ respectively. Masks
+default to `0x1f`; `0` blocks all five layers on that pass. The backend
+applies the masks after its pseudo-hires routing, while retaining the
+game's layer enables and the native rendering and color-math paths.
+
+For example, to capture BG3 from the main pass using an existing headless
+scenario, run:
+
+```bash
+SOM_HEADLESS_BASE_CORE=/path/to/patched/snes9x2005_plus_libretro.so \
+SOM_HEADLESS_CAMERA_OFF=1 \
+SOM_HEADLESS_ENV='FLXTR_SOM_DEBUG_MAIN_LAYERS=4 FLXTR_SOM_DEBUG_SUB_LAYERS=0' \
+python3 tools/som_headless/run.py --rom /path/to/turbo.smc --start - \
+  /path/to/scenario-with-a-shot.txt
+```
+
+Screenshots show the native composition of the allowed inputs with the
+usual backdrop and color math. A sub-only mask can yield a blank image
+when the selected sub-screen layers do not contribute to the output. The
+debug masks allocate no extra surfaces and capture no data by themselves.
+The raw sub-screen, per-pixel provenance, UI classification, and a safe
+priority-buffer dump across mixed video modes remain open.
+
+Run the title-screen integration test with the local Turbo ROM and a
+patched Linux core. ROM files and screenshots are generated or read
+locally.
+
+```bash
+SOM_RENDER_TEST_ROM=/path/to/turbo.smc \
+SOM_RENDER_TEST_CORE=/path/to/patched/snes9x2005_plus_libretro.so \
+python3 -m unittest discover -s tools -p test_som_render_debug.py
+```
+
+Linux verification used a local copy of the Turbo ROM and the patched
+Snes9x2005 Plus backend. At frame 900 the default screenshot matched the
+backend built before the diagnostics patch byte for byte. The integration
+test also checked the explicit all-layer mask, BG2 on the main pass,
+BG2 on the sub pass, and the backdrop with all layers masked.

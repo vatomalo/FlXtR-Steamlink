@@ -1,0 +1,45 @@
+diff --git a/libretro.c b/libretro.c
+--- a/libretro.c
++++ b/libretro.c
+@@ -786,6 +786,16 @@
+ RETRO_API const uint8_t *retro_flxtr_name_matte(void)
+ {
+    return flxtr_name_matte;
++}
++
++extern uint8_t flxtr_debug_main_layers;
++extern uint8_t flxtr_debug_sub_layers;
++
++/* Bits 0..4 are BG1..BG4 and OBJ. These masks are outside game state. */
++RETRO_API void retro_flxtr_debug_layers(unsigned main_layers, unsigned sub_layers)
++{
++   flxtr_debug_main_layers = main_layers & 0x1f;
++   flxtr_debug_sub_layers = sub_layers & 0x1f;
+ }
+
+ /* FlXtR overlays use the renderer's actual main-screen priority for the
+diff --git a/source/gfx.c b/source/gfx.c
+--- a/source/gfx.c
++++ b/source/gfx.c
+@@ -37,6 +37,10 @@
+ extern uint8_t  Mode7Depths [2];
+
+ extern bool reduce_sprite_flicker;
++
++/* Debug-only layer allowlists for the native main- and sub-screen passes. */
++uint8_t flxtr_debug_main_layers = 0x1f;
++uint8_t flxtr_debug_sub_layers = 0x1f;
+
+ #define CLIP_10_BIT_SIGNED(a) \
+    ((a) & ((1 << 10) - 1)) + (((((a) & (1 << 13)) ^ (1 << 13)) - (1 << 13)) >> 3)
+@@ -2864,6 +2868,10 @@
+       GFX.r2130 |= 2;
+    }
+
++   /* Keep the native PPU enables, including the pseudo-hires routing above. */
++   GFX.r212c &= flxtr_debug_main_layers | 0xe0;
++   GFX.r212d &= flxtr_debug_sub_layers | 0xe0;
++
+    if (!PPU.ForcedBlanking && ADD_OR_SUB_ON_ANYTHING && (GFX.r2130 & 0x30) != 0x30 && !((GFX.r2130 & 0x30) == 0x10 && IPPU.Clip[1].Count[5] == 0))
+    {
+       ClipData* pClip;

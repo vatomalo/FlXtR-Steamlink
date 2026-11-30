@@ -11988,6 +11988,31 @@ static bool som_environment(unsigned cmd,void *data){
     return handled;
 }
 
+static unsigned som_debug_layer_mask(const char *name,const char *value){
+    if(!value||!*value)return 0x1fu;
+    char *end;
+    const unsigned long mask=strtoul(value,&end,0);
+    if(*value>='0'&&*value<='9'&&end!=value&&!*end&&mask<=0x1fu)return (unsigned)mask;
+    fprintf(stderr,"[som-ai] invalid %s; using all native layers\n",name);
+    return 0x1fu;
+}
+
+static void som_configure_debug_layers(void){
+    const char *main_mask=getenv("FLXTR_SOM_DEBUG_MAIN_LAYERS");
+    const char *sub_mask=getenv("FLXTR_SOM_DEBUG_SUB_LAYERS");
+    if((!main_mask||!*main_mask)&&(!sub_mask||!*sub_mask))return;
+    void (*set_layers)(unsigned,unsigned);
+    *(void**)(&set_layers)=dlsym(backend,"retro_flxtr_debug_layers");
+    if(!set_layers){
+        fputs("[som-ai] backend lacks native layer diagnostics\n",stderr);
+        return;
+    }
+    const unsigned main_layers=som_debug_layer_mask("FLXTR_SOM_DEBUG_MAIN_LAYERS",main_mask);
+    const unsigned sub_layers=som_debug_layer_mask("FLXTR_SOM_DEBUG_SUB_LAYERS",sub_mask);
+    set_layers(main_layers,sub_layers);
+    fprintf(stderr,"[som-ai] native debug layers main=0x%02x sub=0x%02x\n",main_layers,sub_layers);
+}
+
 static void load_backend(void){
     if(backend)return;
     const char *path=getenv("FLXTR_AI_BASE_CORE");
@@ -11997,6 +12022,7 @@ static void load_backend(void){
     if(strstr(path,"som_ai_proxy")){fputs("[som-ai] recursive core path refused\n",stderr);abort();}
     backend=dlopen(path,RTLD_NOW|RTLD_LOCAL);
     if(!backend){fprintf(stderr,"[som-ai] dlopen failed: %s\n",dlerror());abort();}
+    som_configure_debug_layers();
     *(void**)(&backend_skip_music)=dlsym(backend,"retro_flxtr_skip_music_voices");
     *(void**)(&backend_main_depth)=dlsym(backend,"retro_flxtr_main_depth");
     *(void**)(&backend_set_obj_lookup)=dlsym(backend,"retro_flxtr_set_obj_lookup");

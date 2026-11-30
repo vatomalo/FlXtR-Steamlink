@@ -23,6 +23,9 @@ typedef struct {
     uint8_t original_noclip;
     uint8_t original_z[3];
     unsigned consume_chord;
+    unsigned nimbus, rider;
+    unsigned long last_firecracker;
+    unsigned consume_firecracker;
 } SomFlight;
 
 static SomFlight som_flight;
@@ -52,6 +55,7 @@ static inline void som_flight_end(uint8_t *ram){
     }
     som_flight.active=0;
     som_flight.member_mask=0;
+    som_flight.nimbus=0;
 }
 
 /* Return 1 on takeoff, 2 on landing, -1 when a takeoff is refused. */
@@ -76,6 +80,19 @@ static inline int som_flight_toggle(uint8_t *ram,unsigned controlled_member){
     return 1;
 }
 
+/* Nimbus uses native movement and collision, unlike debug flight. */
+static inline void som_nimbus_mount(uint8_t *ram,unsigned who){
+    if(!som_flight.active||who>=3u)return;
+    som_flight.nimbus=1;som_flight.rider=who;
+    som_flight.member_mask=1u<<who;
+    som_flight.last_firecracker=0;
+    ram[0xCF01u]=(uint8_t)((ram[0xCF01u]&~SOM_FLIGHT_NOCLIP)|som_flight.original_noclip);
+}
+static inline int som_nimbus_fire_ready(unsigned long frame){
+    if(!som_flight.active||!som_flight.nimbus)return 0;
+    if(som_flight.last_firecracker&&frame-som_flight.last_firecracker<45ul)return 0;
+    som_flight.last_firecracker=frame?frame:1ul;return 1;
+}
 /* Run before and after the SNES frame so gravity cannot pull the player down.
  * D-pad movement, camera scroll and animation remain owned by the game. */
 static inline void som_flight_frame(uint8_t *ram){
@@ -83,10 +100,10 @@ static inline void som_flight_frame(uint8_t *ram){
     if(!som_flight_field(ram)||som_flight_map(ram)!=som_flight.map){
         som_flight_end(ram);return;
     }
-    ram[0xCF01u]|=SOM_FLIGHT_NOCLIP;
+    if(!som_flight.nimbus)ram[0xCF01u]|=SOM_FLIGHT_NOCLIP;
     for(unsigned who=0;who<3u;who++)if(som_flight.member_mask&(1u<<who)){
         uint8_t *hero=ram+0xE000u+0x200u*who;
-        if(hero[0]!=1u){som_flight_end(ram);return;}
+        if(hero[0]!=1u||(som_flight.nimbus&&!(hero[0x182u]|hero[0x183u]))){som_flight_end(ram);return;}
         hero[0x008u]=0;
         hero[0x045u]=SOM_FLIGHT_HEIGHT;
     }

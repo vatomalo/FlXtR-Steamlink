@@ -2901,6 +2901,10 @@ static int16_t som_input_state(unsigned port,unsigned device,unsigned index,unsi
     if(lead_swapped&&port<2u)port=1u-port;
     int16_t actual=physical_state?physical_state(port,device,index,id):0;
     actual=som_flight_filter(port,device,index,id,actual);
+    if(port==0&&index==0&&(device&RETRO_DEVICE_MASK)==RETRO_DEVICE_JOYPAD&&som_flight.consume_firecracker){
+        if(id==RETRO_DEVICE_ID_JOYPAD_B)actual=0;
+        if(id==RETRO_DEVICE_ID_JOYPAD_MASK)actual=(int16_t)((uint16_t)actual&~(1u<<RETRO_DEVICE_ID_JOYPAD_B));
+    }
     int bitmask=id==RETRO_DEVICE_ID_JOYPAD_MASK;
     if(port==1&&index==0&&(device&RETRO_DEVICE_MASK)==RETRO_DEVICE_JOYPAD){
         if(on_turbo){
@@ -3105,10 +3109,16 @@ static void som_input_poll(void){
         uint16_t current=0;
         for(unsigned key=0;key<16;key++)
             if(physical_state(0,RETRO_DEVICE_JOYPAD,0,key))current|=(uint16_t)(1u<<key);
+        uint8_t *flight_ram=som_live_wram();
+        const unsigned flight_who=som_pad1_member();
+        const int flight_monk=flight_who<3u&&som_disc_member_class(&disciplines,flight_who)==SOM_DISC_MARTIAL_ARTS;
+        const int flight_unlocked=flight_monk&&som_perk_level(&disciplines,flight_who,SOM_DISC_MARTIAL_ARTS)>=5u;
+        if(som_flight.nimbus&&(!flight_unlocked||flight_who!=som_flight.rider))som_flight_end(flight_ram);
         const int flight_change=som_flight_input(current,last_physical_buttons,
-            som_live_wram(),som_pad1_member());
+            flight_monk&&!flight_unlocked&&!som_flight.active?NULL:flight_ram,flight_who);
+        if(flight_change==1&&flight_unlocked)som_nimbus_mount(flight_ram,flight_who);
         if(flight_change==1){
-            som_overlay_say(&overlay,"^FLIGHT ON|L2+R2+START to land",SOM_MESSAGE_FRAMES);
+            som_overlay_say(&overlay,som_flight.nimbus?"^Flying Nimbus|L2+R2+B firecrackers":"^FLIGHT ON|L2+R2+START to land",SOM_MESSAGE_FRAMES);
             fprintf(stderr,"[som-ai] PLAYER FLIGHT takeoff (map %u)\n",som_flight.map);
         }else if(flight_change==2){
             som_overlay_say(&overlay,"^LANDED|Flight ended",SOM_MESSAGE_FRAMES);
@@ -3119,6 +3129,22 @@ static void som_input_poll(void){
         const uint16_t secondary=(uint16_t)(1u<<RETRO_DEVICE_ID_JOYPAD_Y);
         const uint16_t l2=(uint16_t)(1u<<RETRO_DEVICE_ID_JOYPAD_L2);
         const uint16_t r2=(uint16_t)(1u<<RETRO_DEVICE_ID_JOYPAD_R2);
+        const uint16_t fire_chord=(uint16_t)(l2|r2|attack);
+        if(!(current&attack))som_flight.consume_firecracker=0;
+        if(som_flight.nimbus&&flight_ram&&(current&fire_chord)==fire_chord&&
+           (last_physical_buttons&fire_chord)!=fire_chord){
+            som_flight.consume_firecracker=1;
+            if(som_nimbus_fire_ready(frame_number)){
+                const uint8_t *rider=flight_ram+0xE000u+0x200u*flight_who;
+                const uint8_t *target=som_combo_locked_enemy(flight_ram,flight_who);
+                int x=(int)som_word(rider+2),y=(int)som_word(rider+4);
+                if(target&&abs((int)som_word(target+2)-x)+abs((int)som_word(target+4)-y)<=96){
+                    x=(int)som_word(target+2);y=(int)som_word(target+4);
+                }else switch(rider[0x10]){case 0:x+=0;y-=32;break;case 1:y+=32;break;case 2:x+=32;break;default:x-=32;break;}
+                som_bun_blast(flight_ram,x,y,16u+2u*som_perk_level(&disciplines,flight_who,SOM_DISC_MARTIAL_ARTS),familiar.slot);
+                som_overlay_say(&overlay,"^Nimbus Firecrackers",SOM_MESSAGE_FRAMES/4u);
+            }
+        }
         const int borrowed=pad2_actor<SOM_PARTY_MEMBERS&&som_actor==pad2_actor;
         if(special_stage&&special_release_with_button&&
            !(current&special_chord)){
@@ -11605,7 +11631,7 @@ static void som_video_refresh_inner(const void *data,unsigned width,unsigned hei
     const int blades=weapon_drawn[0].draw.active||weapon_drawn[1].draw.active||weapon_drawn[2].draw.active;
     if(backend_retro_get_memory_data)
         som_weapon_mask_pick((const uint8_t*)backend_retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM));
-    const int worker=(npc_work.active||flykick.active||blades||ukemi_draw.active||companion.draw.active||reaper_on||
+    const int worker=(som_flight.nimbus||npc_work.active||flykick.active||blades||ukemi_draw.active||companion.draw.active||reaper_on||
                       (fuma.active&&frame_number>=fuma.start))&&!menu;
     int general_x=-1,general_y=-1;
     char general_text[40]={0};
@@ -11791,6 +11817,23 @@ static void som_video_refresh_inner(const void *data,unsigned width,unsigned hei
         size_t ram_size=0;
         const uint8_t *ram=som_npc_ram(&ram_size);
         if(ram&&ram_size==SOM_WRAM_SIZE){
+            if(som_flight.nimbus&&som_flight.rider<3u){
+                const uint8_t *o=ram+0xE000u+0x200u*som_flight.rider;
+                const unsigned cam=(o[0x0B]&0x80u)?0xACu:0xA8u;
+                const int cx=(int16_t)(som_word(o+2)-som_word(ram+cam));
+                const int cy=(int16_t)(som_word(o+4)-som_word(ram+cam+2u))-o[0x45]+3;
+                const unsigned sx=width>=512u?2u:1u,sy=height>=400u?2u:1u;
+                for(int dy=-3;dy<=5;dy++)for(int dx=-18;dx<=18;dx++){
+                    const int a=dx*dx+dy*dy*9;
+                    const int b=(dx+9)*(dx+9)+(dy+3)*(dy+3)*5;
+                    const int d=(dx-8)*(dx-8)+(dy+2)*(dy+2)*5;
+                    if(a>260&&b>49&&d>64)continue;
+                    const int x=cx+dx,y=cy+dy;
+                    if(x<0||y<0||x>=(int)(width/sx)||y>=(int)(height/sy))continue;
+                    const uint32_t ink=dy>=3?som_overlay_color(pixel_format,184,115,39):dy>=1?som_overlay_color(pixel_format,244,180,61):som_overlay_color(pixel_format,255,237,145);
+                    som_overlay_fill(overlay_frame,pitch,pixel_format,(unsigned)x*sx,(unsigned)y*sy,sx,sy,ink);
+                }
+            }
             if(npc_work.active)
                 som_npc_work_draw(&npc_work,ram,frame_number,overlay_frame,width,height,pitch,
                                   pixel_format);

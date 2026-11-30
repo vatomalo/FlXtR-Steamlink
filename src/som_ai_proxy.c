@@ -3275,7 +3275,8 @@ static void som_input_poll(void){
             if(style_weapon)want=b_style->weapon;
             const uint8_t *chain_steps;
             /* By hand these classes' B is the string; the AI keeps the chain. */
-            const int by_string=som_blade_string(disciplines.selected)&&!style_weapon&&
+            const int by_string=som_blade_string(disciplines.selected)&&(!style_weapon||
+                (disciplines.selected==SOM_DISC_NINJUTSU&&styles.selected[SOM_DISC_NINJUTSU]==SOM_STYLE_HEAVY))&&
                 !ring_ai_enabled&&!som_manual_disciplines;
             const int chained=!by_string&&som_b_chain(disciplines.selected,&chain_steps)>0;
             if(!which&&!style_weapon&&chained){
@@ -7134,7 +7135,8 @@ static int som_special_start_weapon(unsigned weapon,unsigned stage,int quiet){
  * SAMURAI"; sword power attacks follow the glove's rule, E011 = 4 * stage
  * + class, som-decomp weapons-melee.md 4.1). SOM_NO_WEAPON: no string. */
 static unsigned som_string_weapon(unsigned cls){
-    return cls==SOM_DISC_MARTIAL_ARTS?0u:cls==SOM_DISC_BUSHIDO?1u:
+    return cls==SOM_DISC_NINJUTSU&&styles.selected[cls]==SOM_STYLE_HEAVY?4u:
+           cls==SOM_DISC_MARTIAL_ARTS?0u:cls==SOM_DISC_BUSHIDO?1u:
            cls==SOM_DISC_ARCHERY?5u:
            som_blade_string(cls)?som_disc_weapons[cls][0]:SOM_NO_WEAPON;
 }
@@ -7767,10 +7769,22 @@ static const SomBladeString som_blade_strings[]={
       {6,0,0,0,1,1,0,0,0,"Retreat Cross"},{4,5,0,2,2,0,0,0,0,"Whip Sweep"}},
      {1,7,0,3,3,0,0,0,0,"Dark Lunge"},{4,6,0,3,3,0,0,0,0,"Vampire Lash"}},
 };
+/* Heavy Ninja: native chain weapon throughout, with directional power poses. */
+static const SomBladeString som_kusarigama_string={SOM_DISC_NINJUTSU,
+    {{4,0,1,0,0,0,0,0,0,NULL},{4,0,0,0,0,0,0,0,0,NULL},
+     {4,0,3,0,0,0,0,0,0,NULL},{4,0,2,0,0,0,0,0,0,NULL},
+     {4,1,0,1,1,0,0,0,0,"Chain Flurry"}},
+    {{4,3,0,2,2,0,0,0,0,"Reaping Chain"},{4,4,0,2,2,0,0,0,0,"Flying Sickle"},
+     {4,2,0,2,2,1,0,0,0,"Retreating Chain"},{4,5,0,2,2,0,0,0,0,"Chain Cyclone"}},
+    {4,7,0,3,3,0,0,0,0,"Serpent Lunge"},{4,6,0,3,3,0,0,0,0,"Reaper Counter"}};
+static int som_kusarigama_style(unsigned cls){
+    return cls==SOM_DISC_NINJUTSU&&styles.selected[cls]==SOM_STYLE_HEAVY;
+}
 static const SomBladeMove *blade_move,*blade_hop_move;
 static unsigned long blade_launch_at,blade_free_at,blade_started,blade_wait_at;
 static int som_finisher_now(void){return blade_move&&blade_move->level>=3u;}
 static const SomBladeString *som_blade_of(unsigned cls){
+    if(som_kusarigama_style(cls))return &som_kusarigama_string;
     for(unsigned i=0;i<sizeof(som_blade_strings)/sizeof(som_blade_strings[0]);i++)
         if(som_blade_strings[i].cls==cls)return &som_blade_strings[i];
     return NULL;
@@ -7780,7 +7794,7 @@ static int som_blade_string(unsigned cls){return som_blade_of(cls)!=NULL;}
 static int som_string_off(unsigned cls){
     if(!som_blade_string(cls))return 0;
     const SomWeaponStyle *st=som_style_of(&styles,cls,NULL);
-    return st&&st->weapon!=som_disc_weapons[cls][0];
+    return !som_kusarigama_style(cls)&&st&&st->weapon!=som_disc_weapons[cls][0];
 }
 /* 1 started, 0 not now (try again), -1 never. */
 static int som_blade_play(uint8_t *ram,unsigned who,const SomBladeMove *m,int cancel,int hop_done){

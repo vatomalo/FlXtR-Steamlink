@@ -1444,6 +1444,10 @@ typedef struct {unsigned long at;unsigned map,slot,id,damage;} SomPsiEcho;
 static SomPsiAnchor psi_anchor[3];
 static SomPsiEcho psi_echo[3];
 static int som_psi_anchor_use(uint8_t *ram,unsigned who);
+static int som_psi_horizon(uint8_t *ram,unsigned who);
+typedef struct {unsigned long until,ready;unsigned map,mask,id[3],place;int x,y;} SomPsiHorizon;
+static SomPsiHorizon psi_horizon[3];
+static unsigned long psi_domino_ready[3];
 static unsigned som_psi_move(uint8_t *ram,unsigned who);
 static void som_psi_land(uint8_t *ram,const SomBolt *b,unsigned slot);
 static void som_psi_frame(uint8_t *ram);
@@ -2837,7 +2841,7 @@ static void som_pad2_poll(void){
         if(som_pad2_borrow(who)){
             if(cls==SOM_DISC_MARTIAL) (void)som_hundred_start(ram);
             else if(cls==SOM_DISC_BUSHIDO) (void)som_issen_start(ram);
-            else if(cls==SOM_DISC_PSIONICS){if(raw&(1u<<RETRO_DEVICE_ID_JOYPAD_UP))(void)som_psi_anchor_use(ram,who);else (void)som_telekinesis_cast(ram);}
+            else if(cls==SOM_DISC_PSIONICS){if(raw&(1u<<RETRO_DEVICE_ID_JOYPAD_UP))(void)som_psi_anchor_use(ram,who);else if(raw&(1u<<RETRO_DEVICE_ID_JOYPAD_DOWN))(void)som_psi_horizon(ram,who);else (void)som_telekinesis_cast(ram);}
             else if(cls==SOM_DISC_NINJUTSU) (void)som_shunshin_start(ram);
             else if(who>0u)pad2_combo_actor=who;
         }
@@ -3627,7 +3631,7 @@ static void som_input_poll(void){
            som_actor_class()==SOM_DISC_PSIONICS&&
            (current&l2_bit)&&(current&x_bit)&&!(current&r2)&&!special_suppress){
             x_spell_blocked=1;
-            if(pressed&x_bit){if(current&(1u<<RETRO_DEVICE_ID_JOYPAD_UP))som_psi_anchor_use(xram,som_actor);else som_telekinesis_cast(xram);}
+            if(pressed&x_bit){if(current&(1u<<RETRO_DEVICE_ID_JOYPAD_UP))som_psi_anchor_use(xram,som_actor);else if(current&(1u<<RETRO_DEVICE_ID_JOYPAD_DOWN))som_psi_horizon(xram,som_actor);else som_telekinesis_cast(xram);}
         }
         /* L2+X: Hundred Fists for the monk. */
         if(xram&&!ring_ai_enabled&&!som_manual_disciplines&&
@@ -7500,6 +7504,54 @@ static int som_psi_anchor_use(uint8_t *ram,unsigned who){
     *a=(SomPsiAnchor){frame_number+240ul,0,map,place,x,y};
     som_overlay_say(&overlay,"^Temporal Anchor|4 seconds to recall",SOM_MESSAGE_FRAMES/2u);return 1;
 }
+/* A short-lived gravity well. Bosses resist displacement. Each target
+ * walks toward a distinct point around the focus, never through walls. */
+static int som_psi_horizon(uint8_t *ram,unsigned who){
+    if(!ram||who>=3u||som_disc_member_class(&disciplines,who)!=SOM_DISC_PSIONICS||
+       som_perk_level(&disciplines,who,SOM_DISC_PSIONICS)<15u||!som_ally_idle(ram,who))return 0;
+    SomPsiHorizon *h=&psi_horizon[who];
+    if(h->until||frame_number<h->ready)return 0;
+    const uint8_t *o=ram+0xE000u+0x200u*who;
+    const uint8_t *target=som_combo_locked_enemy(ram,who);
+    int x=som_word(o+2),y=som_word(o+4);
+    if(target&&abs((int)som_word(target+2)-x)+abs((int)som_word(target+4)-y)<=96){
+        x=som_word(target+2);y=som_word(target+4);
+    }else switch(o[0x10]){case 0:y-=32;break;case 1:y+=32;break;case 2:x+=32;break;default:x-=32;break;}
+    const unsigned place=som_hero_place(o);
+    if(!som_bun_spot_open(ram,x,y,place))return 0;
+    unsigned mask=0,ids[3]={0};
+    for(unsigned k=0;k<3u;k++){
+        const uint8_t *m=ram+0xE600u+0x200u*k;
+        if((int)k==familiar.slot||!som_bun_monster_alive(m)||!som_word(m+0x182)||
+           m[0x180]>=SOM_MIND_BOSS||((m[0x0B]^place)&0x80u)||
+           abs((int)som_word(m+2)-x)+abs((int)som_word(m+4)-y)>80)continue;
+        mask|=1u<<k;ids[k]=m[0x180];
+    }
+    if(!mask||!som_psi_pay(who,ram,18u,"Event Horizon"))return 0;
+    *h=(SomPsiHorizon){frame_number+60ul,frame_number+360ul,som_word(ram+0xDC),mask,{ids[0],ids[1],ids[2]},place,x,y};
+    som_bun_boom(bunshin_booms,x,y,2,frame_number);
+    som_overlay_say(&overlay,"^Event Horizon",SOM_MESSAGE_FRAMES/2u);return 1;
+}
+static void som_psi_horizon_tick(uint8_t *ram,unsigned who){
+    SomPsiHorizon *h=&psi_horizon[who];
+    if(!h->until)return;
+    const uint8_t *o=ram+0xE000u+0x200u*who;
+    if(frame_number>=h->until||h->map!=som_word(ram+0xDC)||!som_word(o+0x182)||
+       som_disc_member_class(&disciplines,who)!=SOM_DISC_PSIONICS){h->until=0;return;}
+    if(frame_number%3u!=who)return;
+    static const int dx[3]={-14,14,0},dy[3]={0,0,14};
+    for(unsigned k=0;k<3u;k++)if(h->mask&(1u<<k)){
+        uint8_t *m=ram+0xE600u+0x200u*k;
+        if((int)k==familiar.slot||!som_bun_monster_alive(m)||!som_word(m+0x182)||m[0x180]!=h->id[k]||
+           ((m[0x0B]^h->place)&0x80u)){h->mask&=~(1u<<k);continue;}
+        if(m[0x1C]||m[0x60])continue;
+        const int x=som_word(m+2),y=som_word(m+4),tx=h->x+dx[k],ty=h->y+dy[k];
+        const int nx=x+(tx>x?1:tx<x?-1:0),ny=y+(ty>y?1:ty<y?-1:0);
+        if(som_bun_spot_open(ram,nx,ny,m[0x0B])){
+            som_put_word(m+2,(uint16_t)nx);som_put_word(m+4,(uint16_t)ny);
+        }
+    }
+}
 static int som_mind_open(const uint8_t *ram,int x,int y,unsigned place){
     return som_bun_spot_open(ram,x,y,place);
 }
@@ -7580,6 +7632,33 @@ static void som_psi_land(uint8_t *ram,const SomBolt *b,unsigned slot){
         said=ok?"^Intrusion: Betray!":marks?"^Betray|no one to turn on":"^Betray|no marks on it";
         break;}
     }
+    /* Domino is a single hop, never recursive. Only marked nearby targets. */
+    if(ok&&b->move!=SOM_MIND_WHISPER&&som_perk_level(&disciplines,who,SOM_DISC_PSIONICS)>=12u&&
+       frame_number>=psi_domino_ready[who]){
+        int next=-1,best=65;
+        for(unsigned k=0;k<3u;k++){
+            uint8_t *e=ram+0xE600u+0x200u*k;
+            if(k==slot||(int)k==familiar.slot||!som_bun_monster_alive(e)||!som_word(e+0x182)||
+               e[0x180]>=SOM_MIND_BOSS||((e[0x0B]^m[0x0B])&0x80u))continue;
+            som_mind_sync(&mind_state,ram,k);
+            if(!mind_state.marks[k])continue;
+            const int d=abs((int)som_word(e+2)-mx)+abs((int)som_word(e+4)-my);
+            if(d<best){best=d;next=(int)k;}
+        }
+        if(next>=0&&som_psi_pay(who,ram,6u,"Psychic Domino")){
+            uint8_t *e=ram+0xE600u+0x200u*(unsigned)next;
+            unsigned speed=som_time_speed(&temporal,slot,m[0x180]);
+            if(speed<50u)speed=50u;
+            if(speed>=100u)speed=75u;
+            som_time_apply(&temporal,(unsigned)next,speed,90u,who,e[0x180],0);
+            som_queue_damage(e,(b->damage+2u)/3u);
+            monster_hit_frame[next]=frame_number;monster_hit_who[next]=who;
+            mind_state.marks[next]--;
+            psi_domino_ready[who]=frame_number+120ul;
+            som_bun_boom(bunshin_booms,som_word(e+2),som_word(e+4),1,frame_number);
+            som_overlay_say(&overlay,"^Psychic Domino",SOM_MESSAGE_FRAMES/3u);
+        }
+    }
     if(ok&&b->move!=SOM_MIND_WHISPER&&som_perk_level(&disciplines,who,SOM_DISC_PSIONICS)>=10u&&
        !psi_echo[who].at&&som_time_speed(&temporal,slot,m[0x180])<100u&&
        som_psi_pay(who,ram,5u,"Chrono Echo")){
@@ -7601,6 +7680,7 @@ static void som_psi_frame(uint8_t *ram){
         memset(psi_mirror_until,0,sizeof(psi_mirror_until));
     }
     for(unsigned who=0;who<3u;who++){
+        som_psi_horizon_tick(ram,who);
         SomPsiAnchor *a=&psi_anchor[who];SomPsiEcho *e=&psi_echo[who];
         const uint8_t *o=ram+0xE000u+0x200u*who;
         if(!som_word(o+0x182)||som_disc_member_class(&disciplines,who)!=SOM_DISC_PSIONICS||
@@ -12523,6 +12603,7 @@ RETRO_API bool retro_load_game(const struct retro_game_info *game){
     ally_equip_pending=6u;ally_equip_tried=0;memset(town_weapon,0xFF,sizeof(town_weapon));
     som_mind_reset(&mind_state);memset(psi_press_at,0,sizeof(psi_press_at));
     memset(psi_anchor,0,sizeof(psi_anchor));memset(psi_echo,0,sizeof(psi_echo));
+    memset(psi_horizon,0,sizeof(psi_horizon));memset(psi_domino_ready,0,sizeof(psi_domino_ready));
     memset(psi_press_cmd,0,sizeof(psi_press_cmd));memset(psi_mirror_until,0,sizeof(psi_mirror_until));
     ally_order.until=0;ally_tech_ready=0;memset(revivals,0,sizeof(revivals));
     weapon_trace_on=0;som_weapon_trace_reset();

@@ -56,6 +56,9 @@ static SomCombatPerception combat_perception;
 #include "som_flight.h"
 #include "som_music_mix.h"
 #include "som_perf.h"
+#include "som_render_budget.h"
+static SomRenderBudget render_budget;
+static int render_budget_enabled=-1;
 #include "som_mentalist.h"
 #include "som_intercept.h"
 #include "som_temporal.h"
@@ -5414,6 +5417,7 @@ static void som_bunshin_draw(uint8_t *pixels,unsigned width,unsigned height,size
             for(int dy=-radius;dy<=radius;dy++)for(int dx=-radius;dx<=radius;dx++){
                 int d=dx*dx+dy*dy,x=cx+dx,y=cy+dy;
                 if(d>radius*radius||x<0||y<0||x>=(int)(width/sx)||y>=(int)(height/sy))continue;
+                if(render_budget.tier>=2u&&age>=3u&&(dx||dy)&&((dx+dy)&1))continue;
                 if(age>2u&&((unsigned)(dx*7+dy*13+(int)age)&7u)<age/2u)continue;
                 uint32_t c=age<3u&&d<=2?hot:age<6u?warm:dark;
                 som_overlay_fill(pixels,pitch,pixel_format,(unsigned)x*sx,(unsigned)y*sy,sx,sy,c);
@@ -7084,7 +7088,8 @@ static void som_trail_draw(uint8_t *pixels,unsigned width,unsigned height,size_t
     const uint8_t *vram=backend_retro_get_memory_data(RETRO_MEMORY_VIDEO_RAM);
     const uint8_t *hero=ram+0xE000u+0x200u*trail_owner;
     const int hx=(int)som_bun_u16(hero+2),hy=(int)som_bun_u16(hero+4);
-    for(unsigned back=8u;back>=4u;back-=4u){
+    if(render_budget.tier>=2u)return; /* cosmetic afterimages only */
+    for(unsigned back=render_budget.tier?4u:8u;back>=4u;back-=4u){
         if(frame_number<back)continue;
         const unsigned slot=(unsigned)((frame_number-back)%SOM_TRAIL_LENGTH);
         if(!trail_frame[slot]||trail_frame[slot]!=frame_number-back)continue;
@@ -11666,7 +11671,7 @@ static void som_video_refresh_inner(const void *data,unsigned width,unsigned hei
         const int cam_slot=cam_target?(int)((cam_target-(cam_ram+0xE600u))/0x200):-1;
         const int shot=som_cam_frame_target(&camera,cam_ram,cam_lead,
                                      menu||portals.count!=0,
-                                     !camera_govern.off,cam_slot);
+                                     !camera_govern.off&&!render_budget.tier,cam_slot);
         if(!camera_native){   /* the time since the last frame belongs to how that one was drawn */
             static int was_hd;
             static float was_ms;
@@ -11800,11 +11805,13 @@ static void som_video_refresh_inner(const void *data,unsigned width,unsigned hei
                              skins_now[i].x,skins_now[i].y,(unsigned)(frame_number/4ul));
     }
     if(!menu&&on_turbo&&test_enabled&&ring_owner_ram&&oam_shown_valid&&
-       backend_retro_get_memory_size(RETRO_MEMORY_VIDEO_RAM)>=SOM_BUN_VRAM_SIZE)
-        {SOM_PROF_MARK(3);}
+       backend_retro_get_memory_data&&backend_retro_get_memory_size&&
+       backend_retro_get_memory_size(RETRO_MEMORY_VIDEO_RAM)>=SOM_BUN_VRAM_SIZE){
+        SOM_PROF_MARK(3);
         som_bushido_armour(overlay_frame,width,height,pitch,pixel_format,ring_owner_ram,oam_shown,
             (const uint8_t*)backend_retro_get_memory_data(RETRO_MEMORY_VIDEO_RAM),
             main_depth&&depth_pitch>=SOM_CAM_W?main_depth:NULL,depth_pitch);
+    }
     SOM_PROF_MARK(4);
     if(overlay.speech_bubble&&!hero_drawn)som_hero_screen(&hero_x,&hero_y);
     if(worker){
@@ -11915,7 +11922,7 @@ static void som_video_refresh_inner(const void *data,unsigned width,unsigned hei
     if(cam_on){
         SOM_PROF_MARK(6);
         som_cam_clamp(&camera);
-        const int render_hd=camera.hd&&!camera_native;
+        const int render_hd=camera.hd&&!camera_native&&!render_budget.tier;
         const size_t hd_row=2u*SOM_CAM_W*cam_bytes,hd_size=hd_row*2u*SOM_CAM_H;
         uint8_t *hd=NULL;
         if(render_hd&&hd_size>overlay_frame_size){
@@ -13465,6 +13472,13 @@ static void som_bullet_world(uint8_t *ram){
 }
 RETRO_API void retro_run(void){
     if(!backend_run)load_backend();
+    if(render_budget_enabled<0){
+        const char *e=getenv("FLXTR_SOM_ADAPTIVE_RENDER");
+        render_budget_enabled=!(e&&!strcmp(e,"0"));
+    }
+    const int budget_active=render_budget_enabled&&on_turbo&&test_enabled;
+    const uint64_t budget_start=budget_active?som_prof_now():0;
+    if(!budget_active)memset(&render_budget,0,sizeof(render_budget));
     const uint64_t perf_t0=som_perf_frame_begin(frame_number);
     som_priority_frame(frame_number);
     if(!direct_transport){
@@ -13646,6 +13660,12 @@ RETRO_API void retro_run(void){
         }
     }
     som_perf_frame_end(perf_t0,perf_core_us);
+    if(budget_start){
+        const unsigned old=render_budget.tier;
+        som_render_budget_sample(&render_budget,(som_prof_now()-budget_start)/1000u);
+        if(old!=render_budget.tier)
+            fprintf(stderr,"[som-ai] adaptive render tier %u, mean %u us\\n",render_budget.tier,render_budget.ema_us);
+    }
     frame_number++;
 }
 

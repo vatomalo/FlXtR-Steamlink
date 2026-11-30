@@ -55,7 +55,7 @@ static inline unsigned som_bun_u16(const uint8_t *p){return (unsigned)(p[0]|p[1]
 /* One map tile the hero can surely stand on. `place` is the hero's +0x0B
  * byte: bit 7 = second tile layer, bits 0-1 = floor height. */
 static inline int som_bun_tile_open(const uint8_t *ram,int x,int y,unsigned place){
-    if(x<0||y<0)return 0;
+    if(x<0||y<0||x>=2048||y>=2048)return 0;
     const int layer2=(place&0x80u)!=0;
     const unsigned floor=place&3u;
     const unsigned index=(((unsigned)y>>4)&0x7Fu)*128u+(((unsigned)x>>4)&0x7Fu);
@@ -75,8 +75,19 @@ static inline int som_bun_tile_open(const uint8_t *ram,int x,int y,unsigned plac
 static inline int som_bun_spot_open(const uint8_t *ram,int x,int y,unsigned place){
     const int w=(int)som_bun_u16(ram+0xC0),h=(int)som_bun_u16(ram+0xC2);
     if(x<8||y<8||x>w-8||y>h-8)return 0;
-    return som_bun_tile_open(ram,x-6,y-4,place)&&som_bun_tile_open(ram,x+6,y-4,place)&&
-           som_bun_tile_open(ram,x-6,y+4,place)&&som_bun_tile_open(ram,x+6,y+4,place);
+    for(int dy=-4;dy<=4;dy+=4)
+        for(int dx=-6;dx<=6;dx+=6)
+            if(!som_bun_tile_open(ram,x+dx,y+dy,place))return 0;
+    return 1;
+}
+/* Require a connected, walkable corridor, not just an open landing tile. */
+static inline int som_bun_path_open(const uint8_t *ram,int x,int y,int tx,int ty,unsigned place){
+    const int dx=tx-x,dy=ty-y;
+    const int steps=abs(dx)>abs(dy)?abs(dx):abs(dy);
+    if(!som_bun_spot_open(ram,tx,ty,place))return 0;
+    for(int i=1;i<steps;i++)
+        if(!som_bun_spot_open(ram,x+dx*i/steps,y+dy*i/steps,place))return 0;
+    return 1;
 }
 static inline unsigned som_bun_alive(const SomBunshin *b){
     unsigned n=0;
@@ -119,7 +130,7 @@ static inline unsigned som_bun_spawn(SomBunshin *b,const uint8_t *ram,int hx,int
         for(unsigned k=0;k<7u;k++){
             const int x=hx+spot[k][0],y=hy+spot[k][1];
             if(i&&b->alive[0]&&som_bun_near(x,y,b->x[0],b->y[0],15,15))continue;
-            if(som_bun_spot_open(ram,x,y,place)){
+            if(som_bun_path_open(ram,hx,hy,x,y,place)){
                 b->x[i]=x;b->y[i]=y;b->alive[i]=1;break;
             }
         }
@@ -140,11 +151,12 @@ static inline void som_bun_follow(SomBunshin *b,const uint8_t *ram,int hx,int hy
     const int speed=(abs(jx)>abs(jy)?abs(jx):abs(jy))+2>4?(abs(jx)>abs(jy)?abs(jx):abs(jy))+2:4;
     for(unsigned i=0;i<SOM_BUN_COUNT;i++){
         if(!b->alive[i])continue;
+        if(!som_bun_spot_open(ram,b->x[i],b->y[i],place)){b->alive[i]=0;continue;}
         int dx=hx+b->ox[i]-b->x[i],dy=hy+b->oy[i]-b->y[i];
         if(dx>speed)dx=speed;else if(dx<-speed)dx=-speed;
         if(dy>speed)dy=speed;else if(dy<-speed)dy=-speed;
-        if(dx&&som_bun_spot_open(ram,b->x[i]+dx,b->y[i],place))b->x[i]+=dx;
-        if(dy&&som_bun_spot_open(ram,b->x[i],b->y[i]+dy,place))b->y[i]+=dy;
+        if(dx&&som_bun_path_open(ram,b->x[i],b->y[i],b->x[i]+dx,b->y[i],place))b->x[i]+=dx;
+        if(dy&&som_bun_path_open(ram,b->x[i],b->y[i],b->x[i],b->y[i]+dy,place))b->y[i]+=dy;
     }
 }
 static inline int som_bun_monster_alive(const uint8_t *o){

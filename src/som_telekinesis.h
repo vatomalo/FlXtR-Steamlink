@@ -101,7 +101,7 @@ static inline int som_tk_step(SomTelekinesis *t,uint8_t *ram,unsigned long frame
                        delta<0?(delta>-SOM_TK_SPEED?delta:-SOM_TK_SPEED):0;
         if(!step)continue;
         const int nx=x+(use_x?step:0),ny=y+(use_x?0:step);
-        if(!som_bun_spot_open(ram,nx,ny,place))continue;
+        if(!som_bun_path_open(ram,x,y,nx,ny,place))continue;
         x=nx;y=ny;moved=1;break;
     }
     if(!moved){som_tk_reset(t);return -1;}

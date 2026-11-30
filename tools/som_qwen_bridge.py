@@ -61,7 +61,7 @@ from som_class_director import B_CHAIN_WEAPONS
 from som_anticipate import AttackPredictor
 from som_boss import BossRecorder
 from som_movement import MovementAck
-from som_rom import RomLayoutError, load_tables, scan_exit_tiles
+from som_rom import EventRegionCache, RomLayoutError, load_tables, region_exits
 from som_combat import ChargeFailed, ChargeMacro
 from som_goals import (TRAVEL_TIMEOUT, build_goal_prompt, goal_plan, is_travel,
                        memory_summary, offered_goals, parse_goal)
@@ -1564,6 +1564,7 @@ def main() -> int:
     guard_results = {}          # enemy identity -> [lost HP?] of recent guards
     inn_lookalikes = set()
     surveyed_map, surveys_due = None, 0
+    event_regions = EventRegionCache()
     shop_disabled = False
     shop = history.get_agent_state("shop") if history is not None else None
     gold = history.get_agent_state("gold") if history is not None else None
@@ -1863,10 +1864,13 @@ def main() -> int:
                 here = here_context.get("map_id")
                 surveys_due -= 1
                 if (raw is not None and here_context.get("runtime_verified") and
-                        here != surveyed_map and history.rom_tables is not None):
-                    exits = scan_exit_tiles(WRAM(raw), here, history.rom_tables)
+                        (here != surveyed_map or surveys_due <= 0) and
+                        history.rom_tables is not None and
+                        event_regions.refresh(WRAM(raw), here, history.rom_tables)):
+                    exits = region_exits(event_regions.regions, here)
                     history.remember_exits(here, exits)
-                    print(f"[rom] map {here}: {len(exits)} exit tiles to maps "
+                    print(f"[rom] map {here}: {len(event_regions.regions)} event tiles, "
+                          f"{len(exits)} direct exits to maps "
                           f"{sorted({item['to_map'] for item in exits})}", flush=True)
                 if (raw is not None and here_context.get("runtime_verified") and
                         (here != surveyed_map or surveys_due <= 0)):

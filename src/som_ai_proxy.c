@@ -297,6 +297,11 @@ static SomDisciplines disciplines;
  * class, from her own energy. It changes only while the hero who has it is
  * idle (som_actor_update), so a move never jumps body halfway. */
 static unsigned som_actor;
+static struct {
+    unsigned frames,map,actor,place;
+    int x,y;
+    uint16_t buttons;
+} native_move_handoff;
 #define SOM_ACT(ram) ((ram)+0xE000u+0x200u*som_actor)
 /* Statuses that take the pad away (+0x190: frozen 0x0020, petrified 0x0040,
  * balloon 0x0100, engulfed 0x4000, dead 0x8000): the game zeroes the pad
@@ -862,6 +867,7 @@ static void (*backend_retro_set_audio_sample_batch)(retro_audio_sample_batch_t c
 FORWARD_VOID(retro_set_controller_port_device,(unsigned port,unsigned device),(port,device))
 static void (*backend_retro_reset)(void);
 RETRO_API void retro_reset(void){
+    native_move_handoff.frames=0;
     if(som_flight.active)som_flight_end(som_live_wram());
     load_backend();backend_retro_reset();
 }
@@ -2901,6 +2907,11 @@ static int16_t som_input_state(unsigned port,unsigned device,unsigned index,unsi
     int16_t actual=physical_state?physical_state(port,device,index,id):0;
     actual=som_flight_filter(port,device,index,id,actual);
     int bitmask=id==RETRO_DEVICE_ID_JOYPAD_MASK;
+    if(native_move_handoff.frames&&port==0&&index==0&&
+       (device&RETRO_DEVICE_MASK)==RETRO_DEVICE_JOYPAD){
+        const uint16_t buttons=native_move_handoff.buttons;
+        return bitmask?(int16_t)buttons:(id<16u&&(buttons&(1u<<id))?1:0);
+    }
     if(port==1&&index==0&&(device&RETRO_DEVICE_MASK)==RETRO_DEVICE_JOYPAD){
         if(on_turbo){
             uint16_t buttons=som_manual_disciplines||menu_hold_until_release?0u:pad2_wanted;
@@ -5569,7 +5580,9 @@ static int som_blink_start_raw(uint8_t *ram,int tx,int ty){
     int x=0,y=0,found=0;
     for(unsigned k=0;k<sizeof(near)/sizeof(near[0])&&!found;k++){
         x=tx*16+8+near[k][0];y=ty*16+8+near[k][1];
-        found=som_bun_spot_open(ram,x,y,som_hero_place(hero))&&som_blink_spot_ok(ram,x,y);
+        const unsigned place=som_hero_place(hero);
+        found=som_bun_spot_open(ram,x,y,place)&&som_blink_spot_ok(ram,x,y)&&
+              som_move_event_free(ram,x0,y0,x,y,place);
     }
     if(!found){
         fprintf(stderr,"[som-ai] BLINK refused: tile %d,%d is not open ground\n",tx,ty);
@@ -5603,7 +5616,7 @@ static int som_blink_dash_raw(uint8_t *ram,int dx,int dy){
     const unsigned place=som_hero_place(hero);
     int reach=0;
     for(int d=8;d<=SOM_BLINK_DASH_PX;d+=8){
-        if(!som_bun_spot_open(ram,x0+dx*d,y0+dy*d,place)||
+        if(!som_bun_path_open(ram,x0,y0,x0+dx*d,y0+dy*d,place)||
            !som_blink_spot_ok(ram,x0+dx*d,y0+dy*d))break;
         reach=d;
     }
@@ -5630,7 +5643,9 @@ static int som_fuma_swap(uint8_t *ram){
        som_actor!=fuma.slot||som_actor_class()!=SOM_DISC_NINJUTSU)return 0;
     uint8_t *hero=SOM_ACT(ram);
     if(hero[0]!=1||ram[0xE4]!=1||ram[0xE6]!=0x0F||ram[0xD0]!=0)return 0;
-    if(!som_bun_spot_open(ram,fuma.wx,fuma.wy,som_hero_place(hero))){
+    const unsigned place=som_hero_place(hero);
+    if(!som_bun_spot_open(ram,fuma.wx,fuma.wy,place)||
+       !som_move_event_free(ram,(int)som_word(hero+2),(int)som_word(hero+4),fuma.wx,fuma.wy,place)){
         fprintf(stderr,"[som-ai] FUMA swap refused: the clone stands where the hero cannot\n");
         return 0;
     }
@@ -5654,14 +5669,16 @@ static void som_blink_frame(uint8_t *ram){
         const int dx=blink_tx-x,dy=blink_ty-y;
         const int sx=dx>SOM_BLINK_SPEED?SOM_BLINK_SPEED:dx<-SOM_BLINK_SPEED?-SOM_BLINK_SPEED:dx;
         const int sy=dy>SOM_BLINK_SPEED?SOM_BLINK_SPEED:dy<-SOM_BLINK_SPEED?-SOM_BLINK_SPEED:dy;
-        x+=sx;y+=sy;
-        hero[2]=(uint8_t)x;hero[3]=(uint8_t)(x>>8);hero[4]=(uint8_t)y;hero[5]=(uint8_t)(y>>8);
-        hero[0x006]=hero[0x007]=0;
-        som_camera_follow_axis(ram,hero,0u,sx,0);som_camera_follow_axis(ram,hero,1u,sy,0);
-        if(x!=blink_tx||y!=blink_ty)return;
-        som_blink_bring_party(ram);
-        som_bun_boom(bunshin_booms,x,y,1,frame_number);
-        fprintf(stderr,"[som-ai] BLINK arrived at %d,%d\n",x,y);
+        if(som_move_event_free(ram,x,y,x+sx,y+sy,som_hero_place(hero))){
+            x+=sx;y+=sy;
+            som_put_word(hero+2,(uint16_t)x);som_put_word(hero+4,(uint16_t)y);
+            hero[0x006]=hero[0x007]=0;
+            som_camera_follow_axis(ram,hero,0u,sx,0);som_camera_follow_axis(ram,hero,1u,sy,0);
+            if(x!=blink_tx||y!=blink_ty)return;
+            som_blink_bring_party(ram);
+            som_bun_boom(bunshin_booms,x,y,1,frame_number);
+            fprintf(stderr,"[som-ai] BLINK arrived at %d,%d\n",x,y);
+        }else fprintf(stderr,"[som-ai] BLINK stopped at a native movement boundary\n");
     }
     if(ram&&blink_hid)SOM_ACT(ram)[0x00E]&=(uint8_t)~0x80u;
     if(!blink_is_swap)                         /* Shadow Step shortens it */
@@ -5784,7 +5801,7 @@ static void som_bash_tick(void){
  * may start. */
 static int som_jutsu_free(const uint8_t *ram){
     const uint8_t *hero=SOM_ACT(ram);
-    return !(hero[0]!=1||ram[0xE4]!=1||ram[0xE6]!=0x0F||ram[0xD0]!=0||
+    return !(native_move_handoff.frames||hero[0]!=1||ram[0xE4]!=1||ram[0xE6]!=0x0F||ram[0xD0]!=0||
              hero[0x060]||hero[0x01C]==0x40||hero[0x01C]==0x80||
              (som_word(hero+0x190)&0xC160u));
 }
@@ -5912,7 +5929,8 @@ static int som_lock_evasion_direction(int *dx,int *dy){
 static void som_cart_flip_after(uint8_t *ram){
     if(!cart_flip_y)return;
     uint8_t *hero=ram?SOM_ACT(ram):NULL;
-    if(!hero||!evade_active||!cartwheel_native||hero[0]!=1){cart_flip_y=0;return;}
+    if(!hero||!evade_active||!cartwheel_native||hero[0]!=1||
+       ram[0xE4]!=1||ram[0xE6]!=0x0F||ram[0xD0]){cart_flip_y=0;return;}
     if(hero[0x011]!=SOM_CARTWHEEL_POSE){
         if(frame_number-evade_started>SOM_CARTWHEEL_CHECK)cart_flip_y=0;   /* over, or refused */
         cart_last_y=som_word(hero+4);cart_last_cam=som_word(ram+0xAA);
@@ -5923,7 +5941,10 @@ static void som_cart_flip_after(uint8_t *ram){
     int ny=(int)cart_last_y;
     if(d){
         const int want=(int)cart_last_y-d;
-        if(som_cart_ground(ram,(int)som_word(hero+2),want-4,som_hero_place(hero)))ny=want;
+        const int x=(int)som_word(hero+2);
+        const unsigned place=som_hero_place(hero);
+        if(som_cart_ground(ram,x,want-4,place)&&
+           som_move_event_free(ram,x,(int)cart_last_y,x,want,place))ny=want;
         som_put_word(hero+4,(uint16_t)ny);
     }
     if(c){                        /* the game's scroll undone, then his own step's */
@@ -6146,9 +6167,14 @@ static int som_evade_start_raw(uint8_t *ram){
      * It travels away from the facing, so a pressed direction has its motion
      * mirrored after each game frame (som_cart_flip_after); A alone is the
      * game's as it is. Off combat maps the game refuses it: drawn instead. */
+    const int start_x=(int)som_word(hero+2),start_y=(int)som_word(hero+4);
+    const int reach=(int)move*(int)dodge.speed;
+    const int native_cart_safe=som_move_event_free(ram,start_x,start_y,
+        start_x+dx*reach,start_y+dy*reach,som_hero_place(hero));
     const int vertical_cart=!dx&&dy&&dodge.cartwheel==SOM_REACT_CARTWHEEL;
     int updown_native=0;
-    if(vertical_cart&&!forward_cart){
+    if(vertical_cart&&!forward_cart&&native_cart_safe&&(!pressed_way||
+       som_move_event_free(ram,start_x,start_y,start_x,start_y-dy*reach,som_hero_place(hero)))){
         updown_native=som_cartwheel_request(ram,0,pressed_way?-dy:dy,SOM_REACT_CARTWHEEL);
         cart_flip_y=updown_native&&pressed_way;
         cart_last_y=som_word(hero+4);cart_last_cam=som_word(ram+0xAA);
@@ -6170,7 +6196,7 @@ static int som_evade_start_raw(uint8_t *ram){
         evade_frames=hop_frames_left+SOM_DODGE_GRACE;
     }
     const unsigned side_move=hop_frames_left;
-    cartwheel_native=updown_native||(!ukemi_roll&&!forward_cart&&!updown_cart&&!vertical_cart&&
+    cartwheel_native=updown_native||(native_cart_safe&&!ukemi_roll&&!forward_cart&&!updown_cart&&!vertical_cart&&
         (dodge.cartwheel==SOM_REACT_CARTWHEEL||(ukemi_class&&dx))&&
         som_cartwheel_request(ram,dx,dy,SOM_REACT_CARTWHEEL));
     if(ukemi_class&&!ukemi_roll&&!dx)
@@ -6267,11 +6293,9 @@ static int som_kawarimi_check(uint8_t *ram){
     }
     const unsigned move=dodge.frames+(unsigned)som_perk(SOM_EFFECT_DODGE_FRAMES);
     const unsigned place=som_hero_place(hero);
-    int x=x0,y=y0;
-    for(unsigned k=0;k<dodge.speed*move;k++){
-        if(!som_bun_spot_open(ram,x+dx,y+dy,place))break;
-        x+=dx;y+=dy;
-    }
+    const int distance=(int)(dodge.speed*move);
+    const SomMoveSweep step=som_move_sweep(ram,x0,y0,x0+dx*distance,y0+dy*distance,place);
+    const int x=step.x,y=step.y;
     hero[0x059]=0;hero[0x1F1]=hero[0x1F2]=0;
     hero[2]=(uint8_t)x;hero[3]=(uint8_t)(x>>8);hero[4]=(uint8_t)y;hero[5]=(uint8_t)(y>>8);
     hero[0x006]=hero[0x007]=0;camera_catch_until=frame_number+60ul;
@@ -6296,6 +6320,42 @@ static int som_kawarimi_check(uint8_t *ram){
 /* Before each frame: carry the dodging hero one step, per axis, onto open
  * ground only (src/som_bunshin.h); a wall ends the travel, not the guard.
  * Records the after-image trail. */
+static int som_native_move_begin(const uint8_t *ram,int x,int y,int dx,int dy){
+    if(ram[0xF1]||ram[0x52]||(ram[0xE8]&4u)||som_pad1_member_in(ram)!=som_actor||
+       !((ram[0xD9]|ram[0xDA])&7u))return 0;
+    native_move_handoff.frames=8;
+    native_move_handoff.map=som_word(ram+0xDC);
+    native_move_handoff.actor=som_actor;
+    native_move_handoff.place=SOM_ACT(ram)[0x0B];
+    native_move_handoff.x=x;
+    native_move_handoff.y=y;
+    native_move_handoff.buttons=(uint16_t)((dx<0?1u<<RETRO_DEVICE_ID_JOYPAD_LEFT:
+        dx>0?1u<<RETRO_DEVICE_ID_JOYPAD_RIGHT:0u)|(dy<0?1u<<RETRO_DEVICE_ID_JOYPAD_UP:
+        dy>0?1u<<RETRO_DEVICE_ID_JOYPAD_DOWN:0u));
+    fprintf(stderr,"[som-ai] native movement handoff at %d,%d on map %u\n",
+            x,y,native_move_handoff.map);
+    return 1;
+}
+
+static void som_native_move_after(void){
+    if(!native_move_handoff.frames)return;
+    const uint8_t *ram=som_field_ram();
+    if(!ram||ram[0xF1]||som_word(ram+0xDC)!=native_move_handoff.map||
+       som_pad1_member_in(ram)!=native_move_handoff.actor){
+        native_move_handoff.frames=0;
+        return;
+    }
+    const uint8_t *hero=ram+0xE000u+0x200u*native_move_handoff.actor;
+    const int x=(int)som_word(hero+2),y=(int)som_word(hero+4);
+    if(hero[0]!=1||hero[0x0B]!=native_move_handoff.place||
+       ((x/16!=native_move_handoff.x/16||y/16!=native_move_handoff.y/16)&&
+        som_move_event_at(ram,x,y,hero[0x0B])!=SOM_MOVE_CLEAR)){
+        native_move_handoff.frames=0;
+        return;
+    }
+    native_move_handoff.frames--;
+}
+
 static void som_hop_step(void){
     if(!backend_retro_get_memory_data)return;
     if(lock_slot>=0){
@@ -6361,15 +6421,31 @@ static void som_hop_step(void){
     }
     if(!hop_frames_left)return;
     const unsigned place=som_hero_place(hero);
-    int moved=0;
     const int x0=x,y0=y;
-    if(hop_dx&&som_bun_spot_open(ram,x+hop_dx,y,place)&&som_camera_step_ok(ram,hero,0u,hop_dx)){x+=hop_dx;moved=1;}
-    if(hop_dy&&som_bun_spot_open(ram,x,y+hop_dy,place)&&som_camera_step_ok(ram,hero,1u,hop_dy)){y+=hop_dy;moved=1;}
-    hero[2]=(uint8_t)x;hero[3]=(uint8_t)(x>>8);hero[4]=(uint8_t)y;hero[5]=(uint8_t)(y>>8);
+    int handoff_x=0,handoff_y=0;
+    if(hop_dx&&som_camera_step_ok(ram,hero,0u,hop_dx)){
+        const SomMoveSweep step=som_move_sweep(ram,x,y,x+hop_dx,y,place);
+        x=step.x;
+        if(step.boundary>=SOM_MOVE_EVENT_TILE)handoff_x=hop_dx;
+    }
+    if(!handoff_x&&hop_dy&&som_camera_step_ok(ram,hero,1u,hop_dy)){
+        const SomMoveSweep step=som_move_sweep(ram,x,y,x,y+hop_dy,place);
+        y=step.y;
+        if(step.boundary>=SOM_MOVE_EVENT_TILE)handoff_y=hop_dy;
+    }
+    som_put_word(hero+2,(uint16_t)x);som_put_word(hero+4,(uint16_t)y);
     hero[0x006]=hero[0x007]=0;
     som_camera_follow_axis(ram,hero,0u,x-x0,1);som_camera_follow_axis(ram,hero,1u,y-y0,1);
-    if(issen_active)som_issen_cut(ram,x,y);
-    hop_frames_left=moved?hop_frames_left-1u:0u;
+    if(handoff_x||handoff_y){
+        hop_frames_left=0;
+        if(som_native_move_begin(ram,x,y,handoff_x,handoff_y)){
+            som_evade_blink_end(ram);som_ukemi_end(ram);
+            evade_active=0;issen_active=0;cartwheel_native=0;cart_flip_y=0;
+        }
+    }else{
+        if(issen_active)som_issen_cut(ram,x,y);
+        hop_frames_left=(x!=x0||y!=y0)?hop_frames_left-1u:0u;
+    }
     if(evade_blink&&!hop_frames_left)som_evade_blink_end(ram);
 }
 static void som_evade_blink_end(uint8_t *ram){
@@ -6452,7 +6528,7 @@ static void som_ally_heal(uint8_t *o,unsigned amount){
 static int som_ally_step(uint8_t *ram,uint8_t *o,int dx,int dy){
     const int x=(int)som_bun_u16(o+2),y=(int)som_bun_u16(o+4);
     if(!dx&&!dy)return 0;
-    if(!som_bun_spot_open(ram,x+dx,y+dy,som_hero_place(o)))return 0;
+    if(!som_bun_path_open(ram,x,y,x+dx,y+dy,som_hero_place(o)))return 0;
     som_put_word(o+2,(uint16_t)(x+dx));som_put_word(o+4,(uint16_t)(y+dy));
     return 1;
 }
@@ -6466,13 +6542,6 @@ static int som_rescue_threat(const uint8_t *ram,int x,int y,unsigned place){
         if(distance<nearest)nearest=distance;
     }
     return nearest;
-}
-static int som_rescue_path_open(const uint8_t *ram,int x,int y,int nx,int ny,unsigned place){
-    const int dx=nx-x,dy=ny-y;
-    const int steps=(abs(dx)+abs(dy)+3)/4;
-    for(int step=1;step<steps;step++)
-        if(!som_bun_spot_open(ram,x+dx*step/steps,y+dy*step/steps,place))return 0;
-    return 1;
 }
 static int som_telekinesis_rescue(uint8_t *ram,unsigned who,int automatic){
     if(!som_tk_field(ram)||frame_number<rescue_ready[who])return 0;
@@ -6500,7 +6569,7 @@ static int som_telekinesis_rescue(uint8_t *ram,unsigned who,int automatic){
             const int threat=som_rescue_threat(ram,nx,ny,place);
             if(threat<=safest||threat<danger+24||
                !som_bun_spot_open(ram,nx,ny,place)||
-               !som_rescue_path_open(ram,x,y,nx,ny,place))continue;
+               !som_bun_path_open(ram,x,y,nx,ny,place))continue;
             int occupied=0;
             for(unsigned j=0;j<SOM_PARTY_MEMBERS;j++){
                 const uint8_t *other=som_ally_obj(ram,j);
@@ -6690,9 +6759,10 @@ static void som_ally_tech_one(uint8_t *ram,unsigned who){
         const int sx=mx>=x?1:-1,sy=my>=y?1:-1;
         const int horizontal=abs(mx-x)>=abs(my-y);
         int gx=horizontal?mx+sx*20:mx,gy=horizontal?my:my+sy*20;
-        if(!som_bun_spot_open(ram,gx,gy,som_hero_place(o))){
+        if(!som_bun_path_open(ram,x,y,gx,gy,som_hero_place(o))){
             gx=horizontal?mx-sx*20:mx;gy=horizontal?my:my-sy*20;
         }
+        if(!som_bun_path_open(ram,x,y,gx,gy,som_hero_place(o)))return;
         t->target=nearest;t->tx=gx;t->ty=gy;t->dashing=1;
         o[0x0E]|=0x80u;                    /* a blur: hidden while she travels */
         som_bun_boom(bunshin_booms,x,y,1,frame_number);
@@ -6857,7 +6927,8 @@ static int som_class_move_raw(uint8_t *ram){
         int bx=mx,by=my;
         if(abs(mx-hx)>=abs(my-hy))bx+=mx>=hx?SOM_SHADOW_BEHIND:-SOM_SHADOW_BEHIND;
         else by+=my>=hy?SOM_SHADOW_BEHIND:-SOM_SHADOW_BEHIND;
-        if(!som_bun_spot_open(ram,bx,by,som_hero_place(hero))){
+        if(!som_bun_spot_open(ram,bx,by,som_hero_place(hero))||
+           !som_move_event_free(ram,hx,hy,bx,by,som_hero_place(hero))){
             som_overlay_say(&overlay,"^Shadowstep|no room behind it",SOM_MESSAGE_FRAMES/3u);return 0;
         }
         som_blink_go(ram,bx,by);
@@ -7028,9 +7099,12 @@ static void som_evade_tick(void){
     if(!evade_active||!backend_retro_get_memory_data)return;
     uint8_t *ram=backend_retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM);
     if(!ram)return;
-    som_evade_shield(ram);
-    if(frame_number-evade_started<evade_frames&&SOM_ACT(ram)[0x000]==1&&ram[0xE4]==1&&ram[0xE6]==0x0F)
-        return;
+    const int field=SOM_ACT(ram)[0x000]==1&&ram[0xE4]==1&&ram[0xE6]==0x0F&&
+                    ram[0xD0]==0&&ram[0x7D]!=1;
+    if(field){
+        som_evade_shield(ram);
+        if(frame_number-evade_started<evade_frames)return;
+    }
     som_evade_blink_end(ram);
     if(native_restore_facing>=0){SOM_ACT(ram)[0x010]=(uint8_t)native_restore_facing;native_restore_facing=-1;}
     som_ukemi_end(ram);
@@ -7259,8 +7333,8 @@ static int som_psi_pay(unsigned who,const uint8_t *ram,unsigned cost,const char 
     som_energy_take(e,SOM_DISC_PSIONICS,cost,0u);
     return 1;
 }
-static int som_mind_open(const uint8_t *ram,int x,int y,unsigned place){
-    return som_bun_spot_open(ram,x,y,place);
+static int som_mind_open(const uint8_t *ram,int x,int y,int tx,int ty,unsigned place){
+    return som_bun_path_open(ram,x,y,tx,ty,place);
 }
 static unsigned som_psi_damage(void){
     return 8u+disciplines.level[SOM_DISC_PSIONICS];
@@ -7324,8 +7398,8 @@ static void som_psi_land(uint8_t *ram,const SomBolt *b,unsigned slot){
         break;
     case SOM_MIND_SWAP:
         ok=som_mind_swap(&mind_state,ram,slot,som_psi_damage()+4u*mind_state.marks[slot],
-                         frame_number,familiar.slot)>=0;
-        said=ok?"^Swap Minds!":"^Swap Minds|no other mind";
+                         frame_number,familiar.slot,som_mind_open)>=0;
+        said=ok?"^Swap Minds!":"^Swap Minds|no reachable partner";
         break;
     case SOM_MIND_HOLD_MOVE:
         ok=som_mind_hold(&mind_state,ram,slot,frame_number,familiar.slot);
@@ -8723,7 +8797,8 @@ static int som_throw_start_raw(uint8_t *ram){
     int tx=hx,ty=hy;
     if(abs(mx-hx)>=abs(my-hy))tx=hx+(mx>=hx?-SOM_THROW_PX:SOM_THROW_PX);
     else ty=hy+(my>=hy?-SOM_THROW_PX:SOM_THROW_PX);
-    if(!som_bun_spot_open(ram,tx,ty,m[0x0B])){
+    if(!som_bun_spot_open(ram,tx,ty,m[0x0B])||
+       !som_move_event_free(ram,mx,my,tx,ty,m[0x0B])){
         fprintf(stderr,"[som-ai] THROW refused: no open ground behind\n");return 0;
     }
     throw_active=1;throw_slot=slot;throw_start=frame_number;
@@ -8736,12 +8811,17 @@ static int som_throw_start_raw(uint8_t *ram){
 }
 static void som_throw_frame(uint8_t *ram){
     if(!throw_active)return;
-    if(!ram||throw_slot<0||SOM_ACT(ram)[0x000]!=1||ram[0xE4]!=1||ram[0xE6]!=0x0F){throw_active=0;return;}
+    if(!ram||throw_slot<0||SOM_ACT(ram)[0x000]!=1||ram[0xE4]!=1||ram[0xE6]!=0x0F||ram[0xD0]){
+        throw_active=0;return;
+    }
     uint8_t *m=ram+SOM_BUN_MONSTER_BASE+SOM_BUN_OBJECT*(unsigned)throw_slot;
     if(!som_bun_monster_alive(m)){throw_active=0;return;}
     const unsigned long t=frame_number-throw_start;
     const long k=(long)(t>SOM_THROW_FRAMES?SOM_THROW_FRAMES:t),n=(long)SOM_THROW_FRAMES;
     const int x=throw_x0+(int)((throw_x1-throw_x0)*k/n),y=throw_y0+(int)((throw_y1-throw_y0)*k/n);
+    if(!som_move_event_free(ram,(int)som_word(m+2),(int)som_word(m+4),x,y,m[0x0B])){
+        throw_active=0;return;
+    }
     m[2]=(uint8_t)x;m[3]=(uint8_t)(x>>8);m[4]=(uint8_t)y;m[5]=(uint8_t)(y>>8);
     if(m[0x1ED]<SOM_THROW_DAZE)m[0x1ED]=SOM_THROW_DAZE;
     if(t>=SOM_THROW_FRAMES){
@@ -9293,6 +9373,7 @@ static int som_undo_spawn(void){
         fprintf(stderr,"[som-ai] UNDO refused: no spawn snapshot\n");return 0;
     }
     int ok=backend_retro_unserialize(undo_state,undo_size);
+    if(ok)native_move_handoff.frames=0;
     undo_ready=0;
     familiar.slot=familiar.target=-1;familiar_pending=0;   /* memory is pre-clone */
     familiar_carry.valid=0;
@@ -10305,7 +10386,7 @@ static void som_general_orders(uint8_t *ram){
             int dx=tx-x,dy=ty-y;
             if(abs(dx)+abs(dy)>24){
                 int nx=x+(dx>0?1:dx<0?-1:0),ny=y+(dy>0?1:dy<0?-1:0);
-                if(som_mind_open(ram,nx,ny,o[0x0B])){som_gen_put16(o+2,nx);som_gen_put16(o+4,ny);}
+                if(som_mind_open(ram,(int)som_word(o+2),(int)som_word(o+4),nx,ny,o[0x0B])){som_gen_put16(o+2,nx);som_gen_put16(o+4,ny);}
             }
             /* Share remembered player habits with the subordinate tactical AI. */
             SomTacFoe *f=&fight.foe[k];
@@ -12139,6 +12220,7 @@ static int som_enable_classes_ring(uint8_t *rom,size_t size){
     return 1;
 }
 RETRO_API bool retro_load_game(const struct retro_game_info *game){
+    native_move_handoff.frames=0;
     load_backend();
     som_sprite_open();
     memset(&sprite_creator,0,sizeof(sprite_creator));
@@ -12326,6 +12408,7 @@ RETRO_API bool retro_serialize(void *data,size_t size){
     return true;
 }
 RETRO_API bool retro_unserialize(const void *data,size_t size){
+    native_move_handoff.frames=0;
     if(som_flight.active)som_flight_end(som_live_wram());
     ally_order.until=0;
     som_prt_flush(&perk_rt);som_time_reset(&temporal);
@@ -12947,10 +13030,11 @@ static void som_combo_spacing_after(uint8_t *ram,unsigned map,const SomComboPosi
         const uint8_t *target=som_combo_locked_enemy(ram,who);
         if(!target)continue;
         int nx=(int)som_word(hero+2),ny=(int)som_word(hero+4);
+        /* Native contact owns a step already taken into an event marker. */
+        if(som_move_event_at(ram,nx,ny,som_hero_place(hero))>=SOM_MOVE_EVENT_TILE)continue;
         if(!som_combo_clamp_segment(p->x,p->y,(int)som_word(target+2),(int)som_word(target+4),
                                     som_combo_spacing(hero,who),&nx,&ny))continue;
-        if(!som_bun_spot_open(ram,nx,ny,som_hero_place(hero))||
-           !som_rescue_path_open(ram,p->x,p->y,nx,ny,som_hero_place(hero))){nx=p->x;ny=p->y;}
+        if(!som_bun_path_open(ram,p->x,p->y,nx,ny,som_hero_place(hero))){nx=p->x;ny=p->y;}
         som_put_word(hero+2,(uint16_t)nx);som_put_word(hero+4,(uint16_t)ny);
     }
 }
@@ -13487,6 +13571,7 @@ RETRO_API void retro_run(void){
     if(test_enabled&&on_turbo&&backend_retro_get_memory_data)
         som_flight_frame((uint8_t*)backend_retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM));
     backend_run();
+    som_native_move_after();
     if(test_enabled&&on_turbo&&backend_retro_get_memory_data)
         som_flight_frame((uint8_t*)backend_retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM));
     if(som_time_active(&temporal))som_bullet_world(som_live_wram());

@@ -15,6 +15,7 @@
  * Pure functions on WRAM; no I/O. */
 #ifndef FLXTR_SOM_BUNSHIN_H
 #define FLXTR_SOM_BUNSHIN_H
+#include "som_move_trigger.h"
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
@@ -55,12 +56,10 @@ static inline unsigned som_bun_u16(const uint8_t *p){return (unsigned)(p[0]|p[1]
 /* One map tile the hero can surely stand on. `place` is the hero's +0x0B
  * byte: bit 7 = second tile layer, bits 0-1 = floor height. */
 static inline int som_bun_tile_open(const uint8_t *ram,int x,int y,unsigned place){
-    if(x<0||y<0||x>=2048||y>=2048)return 0;
-    const int layer2=(place&0x80u)!=0;
+    unsigned id;
+    const uint8_t *a=som_move_tile(ram,x,y,place,&id);
+    if(!a)return 0;
     const unsigned floor=place&3u;
-    const unsigned index=(((unsigned)y>>4)&0x7Fu)*128u+(((unsigned)x>>4)&0x7Fu);
-    const unsigned id=ram[(layer2?0x14000u:0x10000u)+index];
-    const uint8_t *a=ram+(layer2?0x1BC00u:0x1B800u)+id*4u;
     const unsigned terrain=a[0]&7u,ground=a[2];
     if(a[0]&8u)return 0;                         /* layer switch */
     if(terrain==3u)return 0;                     /* wall */
@@ -80,14 +79,48 @@ static inline int som_bun_spot_open(const uint8_t *ram,int x,int y,unsigned plac
             if(!som_bun_tile_open(ram,x+dx,y+dy,place))return 0;
     return 1;
 }
-/* Require a connected, walkable corridor, not just an open landing tile. */
-static inline int som_bun_path_open(const uint8_t *ram,int x,int y,int tx,int ty,unsigned place){
+typedef struct {
+    int x,y;
+    enum SomMoveBoundary boundary;
+} SomMoveSweep;
+
+/* Step the actor center at pixel resolution, with the original collision
+ * footprint. Native region classification uses the center, not the box. */
+static inline SomMoveSweep som_move_sweep_mode(const uint8_t *ram,int x,int y,int tx,int ty,
+                                              unsigned place,int terrain){
+    SomMoveSweep result={x,y,som_move_event_at(ram,x,y,place)};
+    if(result.boundary!=SOM_MOVE_CLEAR)return result;
+    if(tx<-2048||ty<-2048||tx>=4096||ty>=4096){
+        result.boundary=SOM_MOVE_BLOCKED;
+        return result;
+    }
     const int dx=tx-x,dy=ty-y;
     const int steps=abs(dx)>abs(dy)?abs(dx):abs(dy);
-    if(!som_bun_spot_open(ram,tx,ty,place))return 0;
-    for(int i=1;i<steps;i++)
-        if(!som_bun_spot_open(ram,x+dx*i/steps,y+dy*i/steps,place))return 0;
-    return 1;
+    for(int i=1;i<=steps;i++){
+        const int px=x+dx*i/steps,py=y+dy*i/steps;
+        result.boundary=som_move_event_at(ram,px,py,place);
+        if(result.boundary!=SOM_MOVE_CLEAR)return result;
+        if(terrain&&!som_bun_spot_open(ram,px,py,place)){
+            result.boundary=SOM_MOVE_BLOCKED;
+            return result;
+        }
+        result.x=px;result.y=py;
+    }
+    if(terrain&&!steps&&!som_bun_spot_open(ram,x,y,place))result.boundary=SOM_MOVE_BLOCKED;
+    return result;
+}
+
+static inline SomMoveSweep som_move_sweep(const uint8_t *ram,int x,int y,int tx,int ty,
+                                         unsigned place){
+    return som_move_sweep_mode(ram,x,y,tx,ty,place,1);
+}
+
+static inline int som_move_event_free(const uint8_t *ram,int x,int y,int tx,int ty,unsigned place){
+    return som_move_sweep_mode(ram,x,y,tx,ty,place,0).boundary==SOM_MOVE_CLEAR;
+}
+
+static inline int som_bun_path_open(const uint8_t *ram,int x,int y,int tx,int ty,unsigned place){
+    return som_move_sweep(ram,x,y,tx,ty,place).boundary==SOM_MOVE_CLEAR;
 }
 static inline unsigned som_bun_alive(const SomBunshin *b){
     unsigned n=0;

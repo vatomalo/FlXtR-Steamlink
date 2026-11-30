@@ -140,21 +140,20 @@ class RomTables:
                 found.add(map_id)
         return found
 
-    def trigger_exit(self, map_id, tile_id):
-        """Direct transition started by standing on tile_id, or None.
-
-        The game indexes the event list without a bound (a short list reads
-        the next map's words); that is reproduced only within this map's own
-        list, anything beyond is reported as unknown.
-        """
+    def trigger_event(self, map_id, tile_id):
+        """A bounded event-list lookup. Unknown or relocated rows stay unknown."""
         info = self.maps.get(map_id)
         if info is None or tile_id < info["base"]:
             return None
-        index = tile_id - info["base"] + (1 if info["entry"] else 0)
+        index = tile_id - info["base"] + int(info["entry"])
         if index >= len(info["events"]):
             return None
-        event = info["events"][index]
-        if not 0x800 <= event < 0xC00:
+        return info["events"][index] & 0xFFF
+
+    def trigger_exit(self, map_id, tile_id):
+        """Direct transition started by standing on tile_id, or None."""
+        event = self.trigger_event(map_id, tile_id)
+        if event is None or not 0x800 <= event < 0xC00:
             return None
         target, x, y, layer2, flags = self.transitions[event - 0x800]
         return {"event": event, "transition": event - 0x800, "map_id": target,
@@ -173,33 +172,88 @@ class RomTables:
         return found
 
 
-def scan_exit_tiles(wram, map_id, tables):
-    """Exit tiles of the loaded work map: [{layer, x, y, tile_id, map_id, ...}].
+def event_region_kind(tile_id, attrs, base):
+    """Identify the loaded spatial marker without guessing its event."""
+    if attrs[1] & 0x10:
+        return "return_door"
+    if TRIGGER_LOWEST <= base <= TRIGGER_FIRST and tile_id >= base:
+        return "tile_event"
+    if attrs[0] & 8:
+        return "layer_switch"
+    return None
 
-    Reads the live tile buffers of both layers (any trigger id is a marker
-    clone or painted exit present under the current story flags).
+
+def scan_event_regions(wram, map_id, tables):
+    """Spatial candidates from current loaded geometry and bounded ROM tables.
+
+    Each row covers one tile on one native layer. Native motion and event
+    processing still decide activation and script prerequisites.
     """
-    width, height = wram.u16(0x7E00C0) // 16, wram.u16(0x7E00C2) // 16
-    if not (1 <= width <= 128 and 1 <= height <= 128):
+    width_px, height_px = wram.u16(0x7E00C0), wram.u16(0x7E00C2)
+    if not all(16 <= value <= 2048 and value % 16 == 0 for value in (width_px, height_px)):
         return []
+    width, height = width_px // 16, height_px // 16
     info = tables.maps.get(map_id) if tables is not None else None
-    if info is None:
-        return []
-    exits = []
+    live_base = wram.u8(0x7E004D)
+    base = live_base if TRIGGER_LOWEST <= live_base <= TRIGGER_FIRST else (
+        info["base"] if info else 256
+    )
+    verified_list = info is not None and base == info["base"]
+    regions = []
     for layer in (1, 2):
         for y in range(height):
             for x in range(width):
-                tile_id, _ = wram.tile(x, y, layer)
-                if tile_id < max(info["base"], TRIGGER_LOWEST):
+                tile_id, attrs = wram.tile(x, y, layer)
+                kind = event_region_kind(tile_id, attrs, base)
+                if kind is None:
                     continue
-                exit_ = tables.trigger_exit(map_id, tile_id)
-                if exit_ is None or exit_["map_id"] == map_id:
-                    continue
-                exits.append({"layer": layer, "x": x, "y": y, "tile_id": tile_id,
-                              "to_map": exit_["map_id"],
-                              "to_tile": [exit_["x"], exit_["y"]],
-                              "to_layer": exit_["layer"]})
-    return exits
+                row = {"layer": layer, "x": x, "y": y, "tile_id": tile_id, "kind": kind}
+                if kind == "tile_event":
+                    event = tables.trigger_event(map_id, tile_id) if verified_list else None
+                    row.update(kind="unresolved_tile_event", event=event)
+                    if event is not None and event < 0x800:
+                        row["kind"] = "script"
+                    elif event == 0xC00:
+                        row["kind"] = "local_warp"
+                    elif event is not None and 0x800 <= event < 0xC00:
+                        exit_ = tables.trigger_exit(map_id, tile_id)
+                        row.update(kind="transition", to_map=exit_["map_id"],
+                                   to_tile=[exit_["x"], exit_["y"]], to_layer=exit_["layer"],
+                                   exit_code=exit_["exit_code"])
+                regions.append(row)
+    return regions
+
+
+def region_exits(regions, map_id):
+    """Direct cross-map transitions for the existing planner and world grid."""
+    keys = ("layer", "x", "y", "tile_id", "to_map", "to_tile", "to_layer")
+    return [{key: row[key] for key in keys}
+            for row in regions if row["kind"] == "transition" and row["to_map"] != map_id]
+
+
+def scan_exit_tiles(wram, map_id, tables):
+    return region_exits(scan_event_regions(wram, map_id, tables), map_id)
+
+
+class EventRegionCache:
+    """Bounded to the current field snapshot's geometry and event state."""
+
+    def __init__(self):
+        self.key = None
+        self.regions = []
+
+    def refresh(self, wram, map_id, tables):
+        data = memoryview(wram.data)
+        digest = hashlib.blake2s(digest_size=16)
+        for start, end in ((0x4D, 0x4E), (0xB8, 0xB9), (0xC0, 0xC4), (0xCF00, 0xD000),
+                           (0x10000, 0x18000), (0x1B800, 0x1C000)):
+            digest.update(data[start:end])
+        key = (map_id, tables.digest, digest.digest())
+        if key == self.key:
+            return False
+        self.regions = scan_event_regions(wram, map_id, tables)
+        self.key = key
+        return True
 
 
 # Event scripts (cidwel/som-decomp docs/cutscene-engine.md sections 4, 6, 8):
@@ -326,3 +380,26 @@ def load_tables(fetch_rom, cache_path, fetch_digest=None):
     except OSError:
         pass
     return tables
+
+
+
+def main():
+    import argparse
+
+    from som_memory import WRAM
+
+    parser = argparse.ArgumentParser(description="Inspect spatial event regions in a stable field snapshot")
+    parser.add_argument("rom", type=Path)
+    parser.add_argument("wram", type=Path)
+    args = parser.parse_args()
+    snapshot = WRAM(args.wram.read_bytes())
+    if not snapshot.tile_context()["runtime_verified"]:
+        parser.error("the snapshot must be from stable field gameplay")
+    map_id = snapshot.u16(0x7E00DC) & 0x1FF
+    tables = RomTables.from_rom(args.rom.read_bytes())
+    print(json.dumps({"map_id": map_id, "rom_digest": tables.digest,
+                      "regions": scan_event_regions(snapshot, map_id, tables)}, indent=2))
+
+
+if __name__ == "__main__":
+    main()

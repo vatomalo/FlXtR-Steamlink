@@ -88,7 +88,32 @@ static void reset_proxy(void){
     switch_holding=switch_spoiled=0;
     menu_hold_until_release=menu_was_open=0;
 }
+static void test_combo_trigger_boundary(void){
+    uint8_t ram[SOM_WRAM_SIZE]={0};
+    uint8_t *hero=ram+0xE000, *enemy=ram+0xE600;
+    som_put_word(ram+0xC0,256);som_put_word(ram+0xC2,256);
+    ram[0xE4]=1;ram[0xE6]=0x0F;ram[0x4D]=0xC0;
+    ram[0x10000+6u*128u+7u]=0xC0;
+    hero[0]=enemy[0]=1;
+    hero[0x182]=hero[0x184]=enemy[0x182]=50;
+    hero[0x1C]=0x20;
+    som_put_word(hero+2,96);som_put_word(hero+4,100);
+    som_put_word(enemy+2,147);som_put_word(enemy+4,100);
+    lock_slot=0;lock_who=0;lock_map=0;lock_identity=enemy[0x180];
+    SomComboPosition before[SOM_PARTY_MEMBERS];
+    const unsigned map=som_combo_positions(ram,before);
+    som_put_word(hero+2,135);
+    som_combo_spacing_after(ram,map,before);
+    assert(som_word(hero+2)==96);     /* correction would pass over the marker */
+
+    som_put_word(enemy+2,124);
+    som_put_word(hero+2,116);
+    som_combo_spacing_after(ram,map,before);
+    assert(som_word(hero+2)==116);    /* native contact still owns this step */
+    som_lock_release("test complete");
+}
 int main(void){
+    test_combo_trigger_boundary();
     energy_free=1;              /* moves cost nothing here; the cost test turns it off */
     town_plain_enabled=0;       /* most maps here have $ED clear; the town test turns it on */
     char path[]="/tmp/flxtr-ai-test-XXXXXX";

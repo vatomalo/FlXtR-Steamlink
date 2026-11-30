@@ -11,6 +11,8 @@ from collections import deque
 import time
 from pathlib import Path
 
+from som_rom import event_region_kind
+
 BASE = 0x7E0000
 SIZE = 0x20000
 ENEMY_BASES = (0x7EE600, 0x7EE800, 0x7EEA00)
@@ -311,12 +313,18 @@ class WRAM:
             return result
 
         rows, tile_rows, attribute_rows, terrain_rows, special = [], [], [], [], []
+        regions = []
+        trigger_base = self.u8(0x7E004D)
         for dy in range(-radius, radius + 1):
             passability, ids, attribute_row, terrain_row = [], [], [], []
             for dx in range(-radius, radius + 1):
                 x = (center_x + dx) % width_tiles
                 y = (center_y + dy) % height_tiles
                 tile_id, attributes = self.tile(x, y, actor["layer"])
+                kind = event_region_kind(tile_id, attributes, trigger_base)
+                if kind is not None:
+                    regions.append({"x": x, "y": y, "layer": actor["layer"],
+                                    "tile_id": tile_id, "kind": kind})
                 classification, reasons = self.classify_tile(attributes, actor["floor_height"])
                 marker = {"open": ".", "blocked": "#", "conditional": "?"}[classification]
                 if dx == 0 and dy == 0:
@@ -344,6 +352,7 @@ class WRAM:
             "attribute_rows": attribute_rows,
             "terrain_rows": terrain_rows,
             "special_cells": special,
+            "event_regions": regions,
         })
         return result
 
@@ -1755,6 +1764,7 @@ class ObservationHistory:
                  item["to_map"], *item.get("to_tile", (None, None)),
                  item.get("to_layer"), now))
         self.connection.commit()
+        self._world_grid = None
         return len(exits)
 
     @property

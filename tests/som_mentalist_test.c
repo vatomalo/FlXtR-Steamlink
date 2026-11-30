@@ -10,7 +10,10 @@ static void put(unsigned k,uint8_t id,int x,int y){
     m[0]=1;m[0x180]=id;som_mind_put16(m+2,(unsigned)x);som_mind_put16(m+4,(unsigned)y);
     som_mind_put16(m+0x182,50);som_mind_put16(m+0x184,50);
 }
-static int walls_at_x(const uint8_t *r,int x,int y,unsigned place){(void)r;(void)y;(void)place;return x<300;}
+static int walls_at_x(const uint8_t *r,int x,int y,int tx,int ty,unsigned place){
+    (void)r;(void)x;(void)y;(void)ty;(void)place;
+    return tx<300;
+}
 
 int main(void){
     SomMind s;som_mind_reset(&s);
@@ -69,7 +72,7 @@ int main(void){
 
     /* Swap Minds: places traded, each turns on the other. */
     put(0,0x01,100,100);put(1,0x02,140,120);
-    assert(som_mind_swap(&s,ram,0,7,5000,-1)==1);
+    assert(som_mind_swap(&s,ram,0,7,5000,-1,NULL)==1);
     assert(som_mind_u16(mon(0)+2)==140&&som_mind_u16(mon(1)+2)==100);
     assert(s.effect[0]==SOM_MIND_BETRAY&&s.target[0]==1&&s.effect[1]==SOM_MIND_BETRAY&&s.target[1]==0);
 

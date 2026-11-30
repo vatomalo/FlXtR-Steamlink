@@ -5,7 +5,8 @@ from pathlib import Path
 
 from som_memory import MapLoadGuard, ObservationHistory, WRAM
 from som_planner import MemoryPlanner
-from som_rom import BANK_C8, RomLayoutError, RomTables, load_tables, scan_exit_tiles
+from som_rom import (BANK_C8, EventRegionCache, RomLayoutError, RomTables, load_tables,
+                     scan_exit_tiles)
 
 MAPS_WITH_HEADERS = 200
 
@@ -153,6 +154,31 @@ class TestRomTables(unittest.TestCase):
         exits = scan_exit_tiles(wram, 130, tables)
         self.assertEqual(sorted((e["x"], e["y"], e["to_map"]) for e in exits),
                          [(33, 11, 129), (33, 31, 131)])
+
+
+    def test_event_regions_refresh_from_live_tiles_and_story_state(self):
+        tables = RomTables({130: {"base": 0xBF, "entry": True,
+                                  "events": [0, 0x104, 0xC00]}}, [], "fixture")
+        raw = bytearray(wram_with_tiles(40, 48, {
+            (1, 1): 0xBF, (2, 1): 0xC0, (3, 1): 0xC1,
+            (4, 1): 0x20, (5, 1): 0x21,
+        }).data)
+        raw[0x4D] = 0xBF
+        raw[0x1B800 + 0x20 * 4 + 1] = 0x10
+        raw[0x1B800 + 0x21 * 4] = 8
+        cache = EventRegionCache()
+        self.assertTrue(cache.refresh(WRAM(raw), 130, tables))
+        self.assertEqual({row["x"]: row["kind"] for row in cache.regions}, {
+            1: "script", 2: "local_warp", 3: "unresolved_tile_event",
+            4: "return_door", 5: "layer_switch",
+        })
+        self.assertEqual(cache.regions[0]["event"], 0x104)
+        self.assertFalse(cache.refresh(WRAM(raw), 130, tables))
+        raw[0xCF10] = 1
+        raw[0x10000 + 128 + 1] = 0
+        self.assertTrue(cache.refresh(WRAM(raw), 130, tables))
+        self.assertNotIn(1, {row["x"] for row in cache.regions})
+        self.assertEqual(scan_exit_tiles(WRAM(raw), 130, tables), [])
 
 
 class TestMapLoadGuard(unittest.TestCase):

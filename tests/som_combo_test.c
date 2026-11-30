@@ -64,6 +64,29 @@ int main(void){
     assert(!som_bun_tile_open(ram,80,100,2));              /* hero on floor 2 */
     memset(ram+0x10000,0,0x10000);memset(ram+0x1B800,0,0x800);
 
+    /* Swept movement catches a painted exit with ordinary attributes. */
+    ram[0x4D]=0xBD;
+    const unsigned row=6u*128u;
+    ram[0x10000+row+7]=0xBD;
+    SomMoveSweep move=som_move_sweep(ram,96,100,142,100,0);
+    assert(move.boundary==SOM_MOVE_EVENT_TILE&&move.x==111&&move.y==100);
+    assert(!som_bun_path_open(ram,142,100,96,100,0));       /* swap back across exit */
+    assert(som_bun_path_open(ram,96,100,142,100,0x80));    /* different layer */
+    assert(!som_bun_path_open(ram,113,100,142,100,0));      /* starts on trigger */
+    ram[0x10000+row+7]=0x21;
+    ram[0x1B800+4*0x21+1]=0x10;                           /* native return door */
+    move=som_move_sweep(ram,96,100,142,100,0);
+    assert(move.boundary==SOM_MOVE_RETURN_DOOR&&move.x==111);
+    ram[0x1B800+4*0x21+1]=0;                              /* changed loaded geometry */
+    assert(som_bun_path_open(ram,96,100,142,100,0));
+    assert(!som_move_event_free(ram,112,100,4096,100,0));
+    ram[0x1B800+4*0x21]=0x03;
+    assert(!som_bun_path_open(ram,96,100,142,100,0));
+    assert(som_move_event_free(ram,96,100,142,100,0));   /* wall-bypassing travel */
+    ram[0x1B800+4*0x21]=0;
+    ram[0x4D]=0;
+    memset(ram+0x10000,0,0x8000);
+
     SomBunshin b;
     assert(som_bun_spawn(&b,ram,200,200,0x01,0,50)==2);    /* facing down */
     assert(b.x[0]==176&&b.y[0]==200&&b.x[1]==224&&b.until==50+SOM_BUN_FRAMES&&b.map==5);

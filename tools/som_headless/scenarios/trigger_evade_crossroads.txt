@@ -1,0 +1,18 @@
+# Requires a stable map 130 (Crossroads) save state.
+#! expect-log native movement handoff at 527,504 on map 130
+expect u16 00DC == 130
+expect u8 00D0 == 0
+cmd class_0
+poke E002 0x0C
+poke E003 0x02
+poke E004 0xF8
+poke E005 0x01
+poke 00A8 0x8C
+poke 00A9 0x01
+poke 00AA 0x88
+poke 00AB 0x01
+cmd evade_right
+frames 65
+expect u16 00DC == 131
+peek
+shot crossroads_exit

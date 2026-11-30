@@ -135,14 +135,20 @@ static inline int som_mind_panic(SomMind *s, const uint8_t *ram, unsigned slot, 
     s->from_x[slot] = from_x; s->from_y[slot] = from_y;
     return 1;
 }
+/* Check the whole movement segment for a controlled monster. */
+typedef int (*SomMindOpen)(const uint8_t *ram, int x, int y, int tx, int ty, unsigned place);
 /* Swap Minds: it and its nearest fellow trade places, then each strikes the
  * other once. Returns the partner slot, or -1. */
 static inline int som_mind_swap(SomMind *s, uint8_t *ram, unsigned slot, unsigned damage,
-                                unsigned long frame, int familiar) {
+                                unsigned long frame, int familiar, SomMindOpen open) {
     if (!som_mind_valid(ram, slot, familiar)) return -1;
     const int partner = som_mind_partner(ram, slot, familiar);
     if (partner < 0 || !som_mind_valid(ram, (unsigned)partner, familiar)) return -1;
     uint8_t *a = som_mind_obj(ram, slot), *b = som_mind_obj(ram, (unsigned)partner);
+    const int ax = som_mind_u16(a + 2), ay = som_mind_u16(a + 4);
+    const int bx = som_mind_u16(b + 2), by = som_mind_u16(b + 4);
+    if (open && (!open(ram, ax, ay, bx, by, a[0x0B]) ||
+                 !open(ram, bx, by, ax, ay, b[0x0B]))) return -1;
     uint8_t keep[4];
     memcpy(keep, a + 2, 4); memcpy(a + 2, b + 2, 4); memcpy(b + 2, keep, 4);
     som_mind_betray(s, ram, slot, 1u, damage, frame, familiar);
@@ -151,16 +157,16 @@ static inline int som_mind_swap(SomMind *s, uint8_t *ram, unsigned slot, unsigne
     s->target[partner] = (int8_t)slot;
     return partner;
 }
-/* Does the monster box fit there? `open` is the map check (walls). */
-typedef int (*SomMindOpen)(const uint8_t *ram, int x, int y, unsigned place);
 static inline void som_mind_step(uint8_t *ram, uint8_t *m, int dx, int dy, SomMindOpen open) {
     const int mx = (int)som_mind_u16(m + 2), my = (int)som_mind_u16(m + 4);
     int sx = dx > 0 ? SOM_MIND_SPEED : dx < 0 ? -SOM_MIND_SPEED : 0;
     int sy = dy > 0 ? SOM_MIND_SPEED : dy < 0 ? -SOM_MIND_SPEED : 0;
     if (abs(dx) < SOM_MIND_SPEED) sx = dx;
     if (abs(dy) < SOM_MIND_SPEED) sy = dy;
-    if (sx && (!open || open(ram, mx + sx, my, m[0x0B]))) som_mind_put16(m + 2, (unsigned)(mx + sx));
-    if (sy && (!open || open(ram, (int)som_mind_u16(m + 2), my + sy, m[0x0B])))
+    if (sx && (!open || open(ram, mx, my, mx + sx, my, m[0x0B])))
+        som_mind_put16(m + 2, (unsigned)(mx + sx));
+    const int x = (int)som_mind_u16(m + 2);
+    if (sy && (!open || open(ram, x, my, x, my + sy, m[0x0B])))
         som_mind_put16(m + 4, (unsigned)(my + sy));
 }
 /* One frame of every bent mind. Bit k of the result: monster k struck its

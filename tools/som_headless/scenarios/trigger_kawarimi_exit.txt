@@ -1,0 +1,31 @@
+# Requires a stable map 128 (Potos Falls) save state.
+#! expect-log KAWARIMI fired.*748,808 -> 751,808
+#! expect-no-log native movement handoff
+expect u16 00DC == 128
+expect u8 00D0 == 0
+expect u8 004D == 0xC0
+# Choose Roguecraft first so the test can unlock Ninjutsu at level 15.
+poke E181 15
+poke E188 30
+poke E189 30
+frames 30
+cmd class_9
+frames 60
+cmd class_2
+frames 5
+poke E002 0xEC
+poke E003 0x02
+poke E004 0x28
+poke E005 0x03
+poke 00A8 0x6C
+poke 00A9 0x02
+poke 00AA 0xB2
+poke 00AB 0x02
+poke E010 0x82
+cmd kawarimi
+poke E059 1
+frames 40
+expect u16 00DC == 128
+expect u16 E002 == 751
+peek
+shot kawarimi_exit

@@ -6,6 +6,7 @@ One run = warm-up, then SECONDS of sampling on the device while the game runs:
     /tmp/flxtr-som-perf-enable for the run and removes it again if it made it),
   * /proc/stat (busy/idle/iowait, context switches, forks) and per-process
     CPU from /proc/<pid>/stat at start and end,
+  * RetroArch's resident and peak resident memory from /proc/<pid>/status,
   * the game's own frame tick (WRAM 7E:00F4, one byte, sampled every 2 s from
     the proxy's snapshot), which works even with an older proxy.
 Nothing is changed on the device except that marker. `--ai off` stops the PC's
@@ -42,7 +43,17 @@ SAMPLER = r"""
 n=$1; marker=$2; made=0
 if [ "$marker" = 1 ] && [ ! -e %(marker)s ]; then : > %(marker)s; made=1; fi
 snap(){ echo "@stat"; head -1 /proc/stat; grep -E '^(ctxt|processes) ' /proc/stat
-        echo "@procs"; for p in /proc/[0-9]*; do read -r l < $p/stat 2>/dev/null && echo "$l"; done
+        echo "@procs"; for p in /proc/[0-9]*; do
+            read -r l < "$p/stat" 2>/dev/null || continue
+            echo "$l"
+            case "$l" in
+                *" (retroarch.exec) "*)
+                    awk -v pid="${p##*/}" '
+                        ($1 == "VmRSS:" || $1 == "VmHWM:") && $3 == "kB" {
+                            print "@mem", pid, $1, $2
+                        }' "$p/status" 2>/dev/null ;;
+            esac
+        done
         echo "@up"; cat /proc/uptime; }
 tick(){ dd if=/tmp/flxtr-som-wram.bin bs=1 skip=244 count=1 2>/dev/null | od -An -tu1; }
 echo "@begin"; snap
@@ -68,9 +79,14 @@ def ssh(host, command, timeout, stdin=None, config=None):
 
 
 def parse_snapshot(lines):
-    snap = {"cpu": None, "ctxt": None, "processes": None, "procs": {}, "uptime": None}
+    snap = {"cpu": None, "ctxt": None, "processes": None, "procs": {}, "uptime": None,
+            "memory": {}}
     section = None
     for line in lines:
+        if line.startswith("@mem "):
+            _, pid, key, value = line.split()
+            snap["memory"].setdefault(int(pid), {})[key] = int(value)
+            continue
         if line.startswith("@"):
             section = line[1:]
             continue
@@ -130,6 +146,11 @@ def tick_rate(ticks):
 def derive(begin, end, ticks, windows):
     result = {"seconds": None, "cpu": {}, "processes": [], "tick_fps": tick_rate(ticks),
               "proxy": None}
+    result["retroarch_memory"] = [
+        {"pid": pid, "rss_start_kib": begin["memory"].get(pid, {}).get("VmRSS:"),
+         "rss_end_kib": memory.get("VmRSS:"), "process_peak_rss_kib": memory.get("VmHWM:")}
+        for pid, memory in sorted(end["memory"].items()) if pid in begin["memory"]
+    ]
     if begin["cpu"] and end["cpu"]:
         delta = [b - a for a, b in zip(begin["cpu"], end["cpu"])]
         total = sum(delta) or 1
@@ -228,6 +249,10 @@ def summary(report):
                   f"{d['cpu'].get('forks_per_s', 'n/a')} per s",
                   "  Top processes: " + ", ".join(
                       f"{r['name']} {r['cpu_pct']:.1f}%" for r in d["processes"][:6]), ""]
+        for memory in d.get("retroarch_memory", []):
+            lines.append(f"  RetroArch PID {memory['pid']} RSS start / end / process peak: "
+                         + " / ".join(fmt(memory[key], " KiB", 0) for key in
+                                      ("rss_start_kib", "rss_end_kib", "process_peak_rss_kib")))
     return "\n".join(lines)
 
 

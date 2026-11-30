@@ -1,0 +1,18 @@
+SoM ARM Performance Report - scenario phase-d-installed-adhoc
+20261130T084729Z  host root@100.124.74.13  git 275cd3d
+note: Existing live session, scene unverified
+
+Run 1 (34.9 s)
+  Target game FPS (core):  59.923
+  Game FPS (WRAM tick):    43.16
+  Emulated FPS (proxy):    40.29 (worst 10 s window 40.29)
+  Frame interval P50/P95/P99: 23.50 / 40.25 / 45.00 ms
+  retro_run mean / P99:    24.14 / 44.25 ms
+  core / video / audio mean: 15.27 / 4.96 / 0.38 ms
+  Audio callback P99:      1.75 ms
+  Proxy overhead mean:     0.793 ms
+  Late frames / streak:    242 / 26
+  Music ring shortfall:    0 frames
+  CPU busy / idle:         98.1 % / 1.9 %
+  Context switches / forks: 2883.7 / 9.15 per s
+  Top processes: retroarch.exec 57.9%, PE_Single_CPU 10.7%, tailscaled 5.4%, ld-musl-armhf.s 2.7%, ld-musl-armhf.s 1.1%, ksdioirqd/mmc0 0.9%

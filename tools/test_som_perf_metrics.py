@@ -27,6 +27,7 @@ ctxt 5000
 processes 900
 @procs
 633 (retroarch.exec) R 1 2 3 4 5 6 7 8 9 10 400 100 0 0
+@mem 633 VmRSS: 12000
 1433 (tailscaled) S 1 2 3 4 5 6 7 8 9 10 50 10 0 0
 @up
 100.00 50.00
@@ -42,6 +43,8 @@ ctxt 7000
 processes 920
 @procs
 633 (retroarch.exec) R 1 2 3 4 5 6 7 8 9 10 650 150 0 0
+@mem 633 VmRSS: 13000
+@mem 633 VmHWM: 14500
 1433 (tailscaled) S 1 2 3 4 5 6 7 8 9 10 60 10 0 0
 @up
 105.00 50.00
@@ -63,6 +66,10 @@ class TestBenchmark(unittest.TestCase):
         self.assertEqual(d["proxy"]["late_frames"], 3)
         self.assertEqual(d["proxy"]["phases"]["interval"]["p99_ms_worst"], 31.0)
         self.assertEqual(d["proxy"]["fps_min_window"], 48.0)
+        self.assertEqual(d["retroarch_memory"], [
+            {"pid": 633, "rss_start_kib": 12000, "rss_end_kib": 13000,
+             "process_peak_rss_kib": 14500}
+        ])
 
     def test_old_proxy_without_timing_reports_not_measured(self):
         begin, end, ticks, _ = bench.parse_output(SAMPLE.replace("@perf", "@nope"))

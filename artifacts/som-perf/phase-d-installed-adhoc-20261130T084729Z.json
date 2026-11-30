@@ -1,0 +1,390 @@
+{
+ "scenario": "phase-d-installed-adhoc",
+ "note": "Existing live session, scene unverified",
+ "host": "root@100.124.74.13",
+ "git": "275cd3d",
+ "started_utc": "20261130T084729Z",
+ "seconds": 32,
+ "warmup": 0,
+ "ai": "keep",
+ "runs": [
+  {
+   "raw": {
+    "ticks": [
+     [
+      121258.39,
+      8
+     ],
+     [
+      121260.53,
+      116
+     ],
+     [
+      121262.67,
+      206
+     ],
+     [
+      121264.8,
+      52
+     ],
+     [
+      121266.95,
+      160
+     ],
+     [
+      121269.14,
+      226
+     ],
+     [
+      121271.33,
+      42
+     ],
+     [
+      121273.49,
+      138
+     ],
+     [
+      121275.65,
+      216
+     ],
+     [
+      121277.82,
+      44
+     ],
+     [
+      121279.94,
+      146
+     ],
+     [
+      121282.07,
+      242
+     ],
+     [
+      121284.22,
+      88
+     ],
+     [
+      121286.37,
+      190
+     ],
+     [
+      121288.48,
+      30
+     ],
+     [
+      121290.64,
+      120
+     ]
+    ],
+    "windows": [
+     {
+      "seq": 3,
+      "frames": 600,
+      "window_s": 14.893,
+      "fps": 40.287,
+      "nominal_fps": 59.923,
+      "late": 242,
+      "late_streak_max": 26,
+      "audio_frames": 320813,
+      "audio_rate": 21540.7,
+      "music_frames": 320813,
+      "music_short": 0,
+      "cpu_user_s": 7.082,
+      "cpu_sys_s": 1.02,
+      "minflt": 67,
+      "majflt": 0,
+      "nvcsw": 2504,
+      "nivcsw": 6189,
+      "phases": {
+       "interval": {
+        "n": 600,
+        "mean_ms": 24.822,
+        "p50_ms": 23.5,
+        "p95_ms": 40.25,
+        "p99_ms": 45.0,
+        "max_ms": 56.605,
+        "total_ms": 14893.2
+       },
+       "run": {
+        "n": 600,
+        "mean_ms": 24.141,
+        "p50_ms": 23.0,
+        "p95_ms": 38.75,
+        "p99_ms": 44.25,
+        "max_ms": 56.458,
+        "total_ms": 14484.7
+       },
+       "core": {
+        "n": 600,
+        "mean_ms": 15.27,
+        "p50_ms": 14.0,
+        "p95_ms": 25.75,
+        "p99_ms": 32.0,
+        "max_ms": 35.086,
+        "total_ms": 9162.0
+       },
+       "video": {
+        "n": 600,
+        "mean_ms": 4.964,
+        "p50_ms": 4.0,
+        "p95_ms": 10.0,
+        "p99_ms": 13.75,
+        "max_ms": 17.08,
+        "total_ms": 2978.4
+       },
+       "audio": {
+        "n": 600,
+        "mean_ms": 0.384,
+        "p50_ms": 0.5,
+        "p95_ms": 1.0,
+        "p99_ms": 1.75,
+        "max_ms": 7.897,
+        "total_ms": 230.6
+       },
+       "overlay": {
+        "n": 600,
+        "mean_ms": 2.674,
+        "p50_ms": 1.75,
+        "p95_ms": 6.25,
+        "p99_ms": 11.5,
+        "max_ms": 15.269,
+        "total_ms": 1604.6
+       },
+       "mix": {
+        "n": 600,
+        "mean_ms": 0.042,
+        "p50_ms": 0.25,
+        "p95_ms": 0.25,
+        "p99_ms": 0.5,
+        "max_ms": 1.085,
+        "total_ms": 25.2
+       },
+       "pump": {
+        "n": 600,
+        "mean_ms": 0.106,
+        "p50_ms": 0.25,
+        "p95_ms": 0.5,
+        "p99_ms": 1.25,
+        "max_ms": 6.894,
+        "total_ms": 63.7
+       },
+       "wram": {
+        "n": 100,
+        "mean_ms": 1.574,
+        "p50_ms": 1.25,
+        "p95_ms": 3.5,
+        "p99_ms": 5.0,
+        "max_ms": 6.855,
+        "total_ms": 157.4
+       },
+       "proxy": {
+        "n": 600,
+        "mean_ms": 0.793,
+        "p50_ms": 0.5,
+        "p95_ms": 3.25,
+        "p99_ms": 6.75,
+        "max_ms": 18.301,
+        "total_ms": 475.9
+       },
+       "tactics": {
+        "n": 0,
+        "mean_ms": 0.0,
+        "p50_ms": 0.0,
+        "p95_ms": 0.0,
+        "p99_ms": 0.0,
+        "max_ms": 0.0,
+        "total_ms": 0.0
+       }
+      }
+     }
+    ],
+    "cpu_begin": [
+     9984287,
+     11,
+     1466641,
+     534813,
+     22016,
+     0,
+     117862,
+     0,
+     0,
+     0
+    ],
+    "cpu_end": [
+     9987062,
+     11,
+     1467269,
+     534878,
+     22019,
+     0,
+     117879,
+     0,
+     0,
+     0
+    ]
+   },
+   "derived": {
+    "seconds": 34.88,
+    "cpu": {
+     "user": 79.56,
+     "nice": 0.0,
+     "system": 18.0,
+     "idle": 1.86,
+     "iowait": 0.09,
+     "irq": 0.0,
+     "softirq": 0.49,
+     "ctxt_per_s": 2883.7,
+     "forks_per_s": 9.15
+    },
+    "processes": [
+     {
+      "pid": 3096,
+      "name": "retroarch.exec",
+      "cpu_pct": 57.91
+     },
+     {
+      "pid": 1691,
+      "name": "PE_Single_CPU",
+      "cpu_pct": 10.67
+     },
+     {
+      "pid": 3008,
+      "name": "tailscaled",
+      "cpu_pct": 5.39
+     },
+     {
+      "pid": 2061,
+      "name": "ld-musl-armhf.s",
+      "cpu_pct": 2.72
+     },
+     {
+      "pid": 3106,
+      "name": "ld-musl-armhf.s",
+      "cpu_pct": 1.06
+     },
+     {
+      "pid": 1042,
+      "name": "ksdioirqd/mmc0",
+      "cpu_pct": 0.95
+     },
+     {
+      "pid": 1675,
+      "name": "galcore daemon ",
+      "cpu_pct": 0.66
+     },
+     {
+      "pid": 3114,
+      "name": "ld-musl-armhf.s",
+      "cpu_pct": 0.52
+     },
+     {
+      "pid": 3682,
+      "name": "kworker/u:1H",
+      "cpu_pct": 0.52
+     },
+     {
+      "pid": 3182,
+      "name": "sshd",
+      "cpu_pct": 0.49
+     },
+     {
+      "pid": 3610,
+      "name": "sh",
+      "cpu_pct": 0.34
+     }
+    ],
+    "tick_fps": 43.16279069767442,
+    "proxy": {
+     "windows": 1,
+     "fps_mean": 40.287,
+     "fps_min_window": 40.287,
+     "nominal_fps": 59.923,
+     "late_frames": 242,
+     "late_streak_max": 26,
+     "audio_rate": 21540.7,
+     "music_short_frames": 0,
+     "phases": {
+      "interval": {
+       "mean_ms": 24.822,
+       "p50_ms_median": 23.5,
+       "p95_ms_median": 40.25,
+       "p99_ms_worst": 45.0,
+       "max_ms": 56.605
+      },
+      "run": {
+       "mean_ms": 24.141,
+       "p50_ms_median": 23.0,
+       "p95_ms_median": 38.75,
+       "p99_ms_worst": 44.25,
+       "max_ms": 56.458
+      },
+      "core": {
+       "mean_ms": 15.27,
+       "p50_ms_median": 14.0,
+       "p95_ms_median": 25.75,
+       "p99_ms_worst": 32.0,
+       "max_ms": 35.086
+      },
+      "video": {
+       "mean_ms": 4.964,
+       "p50_ms_median": 4.0,
+       "p95_ms_median": 10.0,
+       "p99_ms_worst": 13.75,
+       "max_ms": 17.08
+      },
+      "audio": {
+       "mean_ms": 0.384,
+       "p50_ms_median": 0.5,
+       "p95_ms_median": 1.0,
+       "p99_ms_worst": 1.75,
+       "max_ms": 7.897
+      },
+      "overlay": {
+       "mean_ms": 2.674,
+       "p50_ms_median": 1.75,
+       "p95_ms_median": 6.25,
+       "p99_ms_worst": 11.5,
+       "max_ms": 15.269
+      },
+      "mix": {
+       "mean_ms": 0.042,
+       "p50_ms_median": 0.25,
+       "p95_ms_median": 0.25,
+       "p99_ms_worst": 0.5,
+       "max_ms": 1.085
+      },
+      "pump": {
+       "mean_ms": 0.106,
+       "p50_ms_median": 0.25,
+       "p95_ms_median": 0.5,
+       "p99_ms_worst": 1.25,
+       "max_ms": 6.894
+      },
+      "wram": {
+       "mean_ms": 1.574,
+       "p50_ms_median": 1.25,
+       "p95_ms_median": 3.5,
+       "p99_ms_worst": 5.0,
+       "max_ms": 6.855
+      },
+      "proxy": {
+       "mean_ms": 0.793,
+       "p50_ms_median": 0.5,
+       "p95_ms_median": 3.25,
+       "p99_ms_worst": 6.75,
+       "max_ms": 18.301
+      },
+      "tactics": {
+       "mean_ms": 0.0,
+       "p50_ms_median": 0.0,
+       "p95_ms_median": 0.0,
+       "p99_ms_worst": 0.0,
+       "max_ms": 0.0
+      }
+     }
+    },
+    "retroarch_memory": []
+   }
+  }
+ ]
+}

@@ -1,0 +1,509 @@
+{
+ "scenario": "phase-d-installed-adhoc",
+ "note": "Existing live session, scene unverified",
+ "host": "root@100.124.74.13",
+ "git": "275cd3d",
+ "started_utc": "20261130T084637Z",
+ "seconds": 32,
+ "warmup": 0,
+ "ai": "keep",
+ "runs": [
+  {
+   "raw": {
+    "ticks": [
+     [
+      121207.11,
+      240
+     ],
+     [
+      121209.22,
+      80
+     ],
+     [
+      121211.35,
+      182
+     ],
+     [
+      121213.47,
+      28
+     ],
+     [
+      121215.57,
+      124
+     ],
+     [
+      121217.71,
+      214
+     ],
+     [
+      121219.82,
+      60
+     ],
+     [
+      121221.94,
+      162
+     ],
+     [
+      121224.07,
+      252
+     ],
+     [
+      121226.21,
+      98
+     ],
+     [
+      121228.34,
+      200
+     ],
+     [
+      121230.49,
+      28
+     ],
+     [
+      121232.63,
+      130
+     ],
+     [
+      121234.77,
+      238
+     ],
+     [
+      121236.94,
+      66
+     ],
+     [
+      121239.1,
+      168
+     ]
+    ],
+    "windows": [
+     {
+      "seq": 1,
+      "frames": 600,
+      "window_s": 12.98,
+      "fps": 46.225,
+      "nominal_fps": 59.923,
+      "late": 139,
+      "late_streak_max": 17,
+      "audio_frames": 320813,
+      "audio_rate": 24715.9,
+      "music_frames": 320813,
+      "music_short": 0,
+      "cpu_user_s": 7.032,
+      "cpu_sys_s": 1.048,
+      "minflt": 63,
+      "majflt": 0,
+      "nvcsw": 2433,
+      "nivcsw": 5898,
+      "phases": {
+       "interval": {
+        "n": 600,
+        "mean_ms": 21.633,
+        "p50_ms": 20.5,
+        "p95_ms": 32.5,
+        "p99_ms": 38.25,
+        "max_ms": 50.894,
+        "total_ms": 12979.8
+       },
+       "run": {
+        "n": 600,
+        "mean_ms": 21.009,
+        "p50_ms": 20.0,
+        "p95_ms": 31.25,
+        "p99_ms": 38.25,
+        "max_ms": 49.546,
+        "total_ms": 12605.2
+       },
+       "core": {
+        "n": 600,
+        "mean_ms": 13.165,
+        "p50_ms": 12.25,
+        "p95_ms": 21.25,
+        "p99_ms": 26.0,
+        "max_ms": 34.736,
+        "total_ms": 7898.8
+       },
+       "video": {
+        "n": 600,
+        "mean_ms": 4.45,
+        "p50_ms": 3.75,
+        "p95_ms": 8.75,
+        "p99_ms": 11.25,
+        "max_ms": 13.972,
+        "total_ms": 2669.9
+       },
+       "audio": {
+        "n": 600,
+        "mean_ms": 0.396,
+        "p50_ms": 0.5,
+        "p95_ms": 1.25,
+        "p99_ms": 1.75,
+        "max_ms": 7.755,
+        "total_ms": 237.6
+       },
+       "overlay": {
+        "n": 600,
+        "mean_ms": 2.224,
+        "p50_ms": 1.75,
+        "p95_ms": 5.25,
+        "p99_ms": 7.75,
+        "max_ms": 9.576,
+        "total_ms": 1334.1
+       },
+       "mix": {
+        "n": 600,
+        "mean_ms": 0.046,
+        "p50_ms": 0.25,
+        "p95_ms": 0.25,
+        "p99_ms": 0.75,
+        "max_ms": 1.798,
+        "total_ms": 27.3
+       },
+       "pump": {
+        "n": 600,
+        "mean_ms": 0.087,
+        "p50_ms": 0.25,
+        "p95_ms": 0.25,
+        "p99_ms": 0.75,
+        "max_ms": 7.814,
+        "total_ms": 52.2
+       },
+       "wram": {
+        "n": 100,
+        "mean_ms": 1.624,
+        "p50_ms": 1.25,
+        "p95_ms": 3.25,
+        "p99_ms": 8.25,
+        "max_ms": 8.303,
+        "total_ms": 162.4
+       },
+       "proxy": {
+        "n": 600,
+        "mean_ms": 0.718,
+        "p50_ms": 0.5,
+        "p95_ms": 2.5,
+        "p99_ms": 5.5,
+        "max_ms": 19.26,
+        "total_ms": 431.0
+       },
+       "tactics": {
+        "n": 0,
+        "mean_ms": 0.0,
+        "p50_ms": 0.0,
+        "p95_ms": 0.0,
+        "p99_ms": 0.0,
+        "max_ms": 0.0,
+        "total_ms": 0.0
+       }
+      }
+     },
+     {
+      "seq": 2,
+      "frames": 600,
+      "window_s": 13.234,
+      "fps": 45.338,
+      "nominal_fps": 59.923,
+      "late": 153,
+      "late_streak_max": 13,
+      "audio_frames": 320813,
+      "audio_rate": 24241.5,
+      "music_frames": 320813,
+      "music_short": 0,
+      "cpu_user_s": 7.038,
+      "cpu_sys_s": 1.046,
+      "minflt": 62,
+      "majflt": 0,
+      "nvcsw": 2445,
+      "nivcsw": 6016,
+      "phases": {
+       "interval": {
+        "n": 600,
+        "mean_ms": 22.057,
+        "p50_ms": 21.0,
+        "p95_ms": 32.75,
+        "p99_ms": 39.25,
+        "max_ms": 50.262,
+        "total_ms": 13234.0
+       },
+       "run": {
+        "n": 600,
+        "mean_ms": 21.437,
+        "p50_ms": 20.25,
+        "p95_ms": 31.5,
+        "p99_ms": 39.0,
+        "max_ms": 49.783,
+        "total_ms": 12862.0
+       },
+       "core": {
+        "n": 600,
+        "mean_ms": 13.415,
+        "p50_ms": 12.5,
+        "p95_ms": 21.0,
+        "p99_ms": 29.0,
+        "max_ms": 35.24,
+        "total_ms": 8049.0
+       },
+       "video": {
+        "n": 600,
+        "mean_ms": 4.52,
+        "p50_ms": 3.75,
+        "p95_ms": 8.75,
+        "p99_ms": 11.25,
+        "max_ms": 12.983,
+        "total_ms": 2712.0
+       },
+       "audio": {
+        "n": 600,
+        "mean_ms": 0.418,
+        "p50_ms": 0.5,
+        "p95_ms": 1.25,
+        "p99_ms": 2.75,
+        "max_ms": 8.426,
+        "total_ms": 251.0
+       },
+       "overlay": {
+        "n": 600,
+        "mean_ms": 2.336,
+        "p50_ms": 1.75,
+        "p95_ms": 5.75,
+        "p99_ms": 8.25,
+        "max_ms": 11.733,
+        "total_ms": 1401.9
+       },
+       "mix": {
+        "n": 600,
+        "mean_ms": 0.061,
+        "p50_ms": 0.25,
+        "p95_ms": 0.25,
+        "p99_ms": 0.5,
+        "max_ms": 8.075,
+        "total_ms": 36.7
+       },
+       "pump": {
+        "n": 600,
+        "mean_ms": 0.088,
+        "p50_ms": 0.25,
+        "p95_ms": 0.25,
+        "p99_ms": 1.0,
+        "max_ms": 5.092,
+        "total_ms": 52.8
+       },
+       "wram": {
+        "n": 100,
+        "mean_ms": 1.365,
+        "p50_ms": 1.25,
+        "p95_ms": 3.25,
+        "p99_ms": 3.75,
+        "max_ms": 3.804,
+        "total_ms": 136.5
+       },
+       "proxy": {
+        "n": 600,
+        "mean_ms": 0.676,
+        "p50_ms": 0.5,
+        "p95_ms": 2.5,
+        "p99_ms": 5.75,
+        "max_ms": 9.843,
+        "total_ms": 405.8
+       },
+       "tactics": {
+        "n": 0,
+        "mean_ms": 0.0,
+        "p50_ms": 0.0,
+        "p95_ms": 0.0,
+        "p99_ms": 0.0,
+        "max_ms": 0.0,
+        "total_ms": 0.0
+       }
+      }
+     }
+    ],
+    "cpu_begin": [
+     9980288,
+     11,
+     1465684,
+     534672,
+     22013,
+     0,
+     117836,
+     0,
+     0,
+     0
+    ],
+    "cpu_end": [
+     9982989,
+     11,
+     1466330,
+     534768,
+     22016,
+     0,
+     117853,
+     0,
+     0,
+     0
+    ]
+   },
+   "derived": {
+    "seconds": 34.63,
+    "cpu": {
+     "user": 78.0,
+     "nice": 0.0,
+     "system": 18.65,
+     "idle": 2.77,
+     "iowait": 0.09,
+     "irq": 0.0,
+     "softirq": 0.49,
+     "ctxt_per_s": 2887.7,
+     "forks_per_s": 8.49
+    },
+    "processes": [
+     {
+      "pid": 3096,
+      "name": "retroarch.exec",
+      "cpu_pct": 61.51
+     },
+     {
+      "pid": 1691,
+      "name": "PE_Single_CPU",
+      "cpu_pct": 10.74
+     },
+     {
+      "pid": 3008,
+      "name": "tailscaled",
+      "cpu_pct": 5.49
+     },
+     {
+      "pid": 2061,
+      "name": "ld-musl-armhf.s",
+      "cpu_pct": 2.71
+     },
+     {
+      "pid": 1042,
+      "name": "ksdioirqd/mmc0",
+      "cpu_pct": 0.92
+     },
+     {
+      "pid": 3106,
+      "name": "ld-musl-armhf.s",
+      "cpu_pct": 0.92
+     },
+     {
+      "pid": 1675,
+      "name": "galcore daemon ",
+      "cpu_pct": 0.66
+     },
+     {
+      "pid": 3114,
+      "name": "ld-musl-armhf.s",
+      "cpu_pct": 0.52
+     },
+     {
+      "pid": 3182,
+      "name": "sshd",
+      "cpu_pct": 0.52
+     },
+     {
+      "pid": 3682,
+      "name": "kworker/u:1H",
+      "cpu_pct": 0.52
+     },
+     {
+      "pid": 3221,
+      "name": "sh",
+      "cpu_pct": 0.29
+     }
+    ],
+    "tick_fps": 45.76430134416256,
+    "proxy": {
+     "windows": 2,
+     "fps_mean": 45.782,
+     "fps_min_window": 45.338,
+     "nominal_fps": 59.923,
+     "late_frames": 292,
+     "late_streak_max": 17,
+     "audio_rate": 24478.7,
+     "music_short_frames": 0,
+     "phases": {
+      "interval": {
+       "mean_ms": 21.845,
+       "p50_ms_median": 20.75,
+       "p95_ms_median": 32.625,
+       "p99_ms_worst": 39.25,
+       "max_ms": 50.894
+      },
+      "run": {
+       "mean_ms": 21.223,
+       "p50_ms_median": 20.125,
+       "p95_ms_median": 31.375,
+       "p99_ms_worst": 39.0,
+       "max_ms": 49.783
+      },
+      "core": {
+       "mean_ms": 13.29,
+       "p50_ms_median": 12.375,
+       "p95_ms_median": 21.125,
+       "p99_ms_worst": 29.0,
+       "max_ms": 35.24
+      },
+      "video": {
+       "mean_ms": 4.485,
+       "p50_ms_median": 3.75,
+       "p95_ms_median": 8.75,
+       "p99_ms_worst": 11.25,
+       "max_ms": 13.972
+      },
+      "audio": {
+       "mean_ms": 0.407,
+       "p50_ms_median": 0.5,
+       "p95_ms_median": 1.25,
+       "p99_ms_worst": 2.75,
+       "max_ms": 8.426
+      },
+      "overlay": {
+       "mean_ms": 2.28,
+       "p50_ms_median": 1.75,
+       "p95_ms_median": 5.5,
+       "p99_ms_worst": 8.25,
+       "max_ms": 11.733
+      },
+      "mix": {
+       "mean_ms": 0.053,
+       "p50_ms_median": 0.25,
+       "p95_ms_median": 0.25,
+       "p99_ms_worst": 0.75,
+       "max_ms": 8.075
+      },
+      "pump": {
+       "mean_ms": 0.087,
+       "p50_ms_median": 0.25,
+       "p95_ms_median": 0.25,
+       "p99_ms_worst": 1.0,
+       "max_ms": 7.814
+      },
+      "wram": {
+       "mean_ms": 1.494,
+       "p50_ms_median": 1.25,
+       "p95_ms_median": 3.25,
+       "p99_ms_worst": 8.25,
+       "max_ms": 8.303
+      },
+      "proxy": {
+       "mean_ms": 0.697,
+       "p50_ms_median": 0.5,
+       "p95_ms_median": 2.5,
+       "p99_ms_worst": 5.75,
+       "max_ms": 19.26
+      },
+      "tactics": {
+       "mean_ms": 0.0,
+       "p50_ms_median": 0.0,
+       "p95_ms_median": 0.0,
+       "p99_ms_worst": 0.0,
+       "max_ms": 0.0
+      }
+     }
+    }
+   }
+  }
+ ]
+}

@@ -11641,9 +11641,12 @@ static void som_video_refresh_inner(const void *data,unsigned width,unsigned hei
        backend_retro_get_memory_size(RETRO_MEMORY_VIDEO_RAM)>=0x10000u){
         cam_ram=ring_owner_ram;
         cam_vram=(const uint8_t*)backend_retro_get_memory_data(RETRO_MEMORY_VIDEO_RAM);
-        const int shot=som_cam_frame(&camera,cam_ram,som_pad1_member_in(cam_ram),
+        const unsigned cam_lead=som_pad1_member_in(cam_ram);
+        const uint8_t *cam_target=som_combo_locked_enemy(cam_ram,cam_lead);
+        const int cam_slot=cam_target?(int)((cam_target-(cam_ram+0xE600u))/0x200):-1;
+        const int shot=som_cam_frame_target(&camera,cam_ram,cam_lead,
                                      menu||portals.count!=0,
-                                     !camera_govern.off);
+                                     !camera_govern.off,cam_slot);
         if(!camera_native){   /* the time since the last frame belongs to how that one was drawn */
             static int was_hd;
             static float was_ms;

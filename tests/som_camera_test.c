@@ -54,7 +54,25 @@ static void crisp_hd(const SomCamera *c){
         else{assert(edges++==0?run<=3:run==3);assert(big[y*512]==big[(y-1)*512]+256);run=1;}
     }
 }
+static void locked_camera(void){
+    SomCamera c={0};som_cam_reset(&c);
+    memset(ram,0,sizeof(ram));ram[0xE4]=1;ram[0xE6]=0x0F;
+    obj(0xE000,100,100);obj(0xE600,105,100);obj(0xE800,180,100);
+    ram[0xE780]=14;ram[0xE782]=9;ram[0xE980]=15;ram[0xE982]=9;
+    for(int i=0;i<300;i++)som_cam_frame_target(&c,ram,0,0,1,1);
+    assert(c.shot==SOM_DIR_LEAD&&c.zoom==1.5f&&c.cx>130.0f);
+    obj(0xE800,250,210);
+    som_cam_frame_target(&c,ram,0,0,1,1);
+    assert(c.zoom==1.0f);inside(&c);
+    obj(0xE800,180,100);
+    for(int i=0;i<300;i++)som_cam_frame_target(&c,ram,0,0,1,1);
+    assert(c.zoom==1.5f);
+    for(int i=0;i<40;i++)som_cam_frame_target(&c,ram,0,1,1,1);
+    assert(c.zoom==1.0f);
+    memset(ram,0,sizeof(ram));
+}
 int main(void){
+    locked_camera();
     hd_axis_matches_reference();
     SomCamera c;memset(&c,0,sizeof(c));som_cam_reset(&c);
     ram[0xE4]=1;ram[0xE6]=0x0F;ram[0xDC]=52;

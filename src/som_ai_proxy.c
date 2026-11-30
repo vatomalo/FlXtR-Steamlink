@@ -2821,13 +2821,14 @@ static void som_pad2_poll(void){
             else if(slot||equip==SOM_EQUIP_BUSY)pad2_wanted&=(uint16_t)~b;
             /* B: the class's string, with player 2's own place in it. */
             const unsigned sw=som_string_off(cls)?SOM_NO_WEAPON:som_string_weapon(cls);
-            if(!slot&&sw!=SOM_NO_WEAPON&&!special_suppress&&!(raw&(r2|l3))){
+            const int spear_string=slot&&cls==SOM_DISC_MARTIAL_ARTS;
+            if((!slot||spear_string)&&sw!=SOM_NO_WEAPON&&!special_suppress&&!(raw&(r2|l3))){
                 som_string_swap(0);
                 const int mid=som_monk_in_string(who);
-                if((hero[0x1E4]==sw||(som_blade_string(cls)&&mid))&&
+                if((hero[0x1E4]==(spear_string?3u:sw)||(som_blade_string(cls)&&mid))&&
                    (mid||!som_interact_ahead_by(ram,who))){
                     pad2_wanted&=(uint16_t)~b;
-                    if((pad2_pressed&b)||pad2_string_waits)
+                    if((pad2_pressed&(spear_string?y:b))||pad2_string_waits)
                         som_pad2_string(ram,who,(uint16_t)(raw&dpad),1);
                     pad2_string_waits=0;
                 }else if((pad2_pressed&b)&&!(pad2_wanted&b))pad2_string_waits=1;
@@ -2835,7 +2836,7 @@ static void som_pad2_poll(void){
             }
         }
     }
-    if(!(raw&b))pad2_string_waits=0;
+    if(!(raw&(b|y)))pad2_string_waits=0;
     if(raw&(l2|r2)){
         if(raw&l2)pad2_wanted&=(uint16_t)~b;
         pad2_x_tapped=0;return;
@@ -3346,6 +3347,15 @@ static void som_input_poll(void){
         else if((pressed&b_bit)&&string_weapon!=SOM_NO_WEAPON&&b_weapon_blocked)string_b_waits=1;
         if(!(current&b_bit))string_b_waits=0;
         if(!(current&b_bit))taijutsu_want=SOM_NO_WEAPON;
+        /* Monk Y uses the same directional string with native spear poses. */
+        if(attack_ram&&driver_cls==SOM_DISC_MARTIAL_ARTS&&!ring_ai_enabled&&
+           !som_manual_disciplines&&!retired_ring_chord&&!style_b_hidden&&!special_suppress&&
+           !(current&(l2_bit|r2|b_bit))&&(current&y_bit)&&
+           attack_ram[0xE000u+0x200u*driver+0x1E4u]==3u&&
+           (som_monk_in_string(driver)||!som_interact_ahead_by(attack_ram,driver))){
+            y_weapon_blocked=1;y_weapon_swap=0;
+            if(pressed&y_bit)som_monk_chain_press(attack_ram,driver,(uint16_t)(current&dpad));
+        }
         /* X/Triangle casts the selected spell; L2+X keeps the game's X. */
         const uint16_t x_bit=(uint16_t)(1u<<RETRO_DEVICE_ID_JOYPAD_X);
         if(!wram||som_pad1_member_in(wram)!=som_actor||
@@ -7527,7 +7537,9 @@ static int som_intercept_x(uint8_t *ram){
     return 1;
 }
 static int som_monk_ready(const uint8_t *ram,const uint8_t *o,unsigned who,int cancel){
-    if(o[0]!=1||o[0x1E4]!=som_string_weapon(som_disc_member_class(&disciplines,who))||
+    const unsigned cls=som_disc_member_class(&disciplines,who);
+    if(o[0]!=1||(o[0x1E4]!=som_string_weapon(cls)&&
+       !(cls==SOM_DISC_MARTIAL_ARTS&&o[0x1E4]==3u))||
        o[0x061]||o[0x060]||(o[0x191]&0x80u)||
        ram[0xE4]!=1||ram[0xE6]!=0x0F||ram[0xD0]!=0||ram[0x7D]==1)return 0;
     if(cancel)return monk_chain_active&&monk_chain_who==who&&(o[0x01C]==0x20u||o[0x01C]==0x80u);
@@ -7907,24 +7919,25 @@ static int som_monk_chain_start(uint8_t *ram,unsigned who,uint16_t held_dirs,uns
     if(cmd==SOM_CMD_AWAY_AWAY)cmd=0;                   /* the archer's command */
     uint8_t *o=ram+0xE000u+0x200u*who;
     if(!som_monk_ready(ram,o,who,cmd!=0u)&&!som_monk_ready(ram,o,who,0))return 0;
+    const int spear=som_disc_member_class(&disciplines,who)==SOM_DISC_MARTIAL_ARTS&&o[0x1E4]==3u;
     if(frame_number-monk_chain_end>SOM_MONK_CHAIN_RESET||monk_chain_who!=who)monk_chain_step=0;
     if(cmd){
         const int samurai=som_disc_member_class(&disciplines,who)==SOM_DISC_BUSHIDO;
-        som_monk_play(ram,o,cmd,0,3,cmd==7u?(samurai?"Tsubame Gaeshi":"Rising Chi"):
-                                         (samurai?"Hyakuretsu":"Fist Storm"));
+        som_monk_play(ram,o,cmd,0,3,cmd==7u?(samurai?"Tsubame Gaeshi":spear?"Dragon Thrust":"Rising Chi"):
+                                         (samurai?"Hyakuretsu":spear?"Spear Storm":"Fist Storm"));
         monk_chain_step=0;
         monk_dir_last=monk_dir_prev=0;
     }else if(monk_chain_step<SOM_MONK_STRIKES){
-        som_monk_play(ram,o,0,som_monk_strike_variant[monk_chain_step],0,"strike");
+        som_monk_play(ram,o,0,som_monk_strike_variant[monk_chain_step],0,spear?"Spear strike":"strike");
         monk_chain_step++;
     }else if(monk_chain_step==SOM_MONK_STRIKES){
         som_monk_play(ram,o,1,0,1,som_disc_member_class(&disciplines,who)==SOM_DISC_BUSHIDO?
-                      "Renzoku":"flurry");
+                      "Renzoku":spear?"Spear flurry":"flurry");
         monk_chain_step++;
     }else{
         const unsigned d=som_monk_dir_of(ram,o,held_dirs);
         const unsigned level=d==SOM_MONK_TOWARD?4u:d==SOM_MONK_AWAY?2u:d==SOM_MONK_SIDE?5u:3u;
-        som_monk_play(ram,o,level,0,2,"finisher");
+        som_monk_play(ram,o,level,0,2,spear?"Spear finisher":"finisher");
         monk_chain_step=0;
     }
     monk_chain_who=who;monk_chain_active=1;monk_chain_queued=0;monk_chain_queued_cmd=0;
@@ -13516,7 +13529,7 @@ RETRO_API void retro_run(void){
                            abs((int)som_word(m+4)-(int)som_word(o+4))<48)near=1;
                     }
                     if(near&&cls==SOM_DISC_MARTIAL_ARTS){
-                        if(som_equip_ally_weapon(ram,who,0u)==SOM_EQUIP_OK&&
+                        if(som_equip_ally_weapon(ram,who,o[0x1E4]==3u?3u:0u)==SOM_EQUIP_OK&&
                            som_monk_chain_press(ram,who,0))next[who]=frame_number+8ul;
                     }else if(near&&cls==SOM_DISC_WEAPON_FLOW){
                         const uint8_t *steps;const unsigned n=som_b_chain(cls,&steps);

@@ -1,0 +1,81 @@
+diff --git a/source/tile.c b/source/tile.c
+--- a/source/tile.c
++++ b/source/tile.c
+@@ -11,7 +11,7 @@
+ extern uint32_t HeadMask [4];
+ extern uint32_t TailMask [5];
+ 
+-static uint8_t ConvertTile(uint8_t* pCache, uint32_t TileAddr)
++static uint8_t ConvertTileNative(uint8_t* pCache, uint32_t TileAddr)
+ {
+    uint8_t* tp = &Memory.VRAM[TileAddr];
+    uint32_t* p = (uint32_t*) pCache;
+@@ -124,5 +124,68 @@
+    return non_zero ? 1 : BLANK_TILE;
+ }
+ 
++/* FlXtR: second-level content cache, consulted only on a native address
++ * cache miss. Exact comparison protects against hash collisions and DMA.
++ * Palette, priority, clipping and flipping are still handled by the renderer.
++ * Set FLXTR_SNES_TILE_CACHE=0 before launching to benchmark the old decoder. */
++#include <stdlib.h>
++#include <string.h>
++#define FLXTR_TILE_CACHE_SETS 256u
++typedef struct
++{
++   uint8_t depth, result;
++   uint8_t source[64], pixels[64];
++} FlxtrTileEntry;
++static FlxtrTileEntry flxtr_tiles[FLXTR_TILE_CACHE_SETS][2];
++static uint8_t flxtr_tile_next[FLXTR_TILE_CACHE_SETS];
++static int flxtr_tile_enabled = -1;
++
++static uint8_t ConvertTile(uint8_t* pCache, uint32_t TileAddr)
++{
++   const unsigned depth = BG.BitShift;
++   const unsigned size = depth * 8u;
++   const uint8_t* src;
++   uint32_t a, b, c, hash;
++   unsigned set, way;
++   FlxtrTileEntry* e;
++   uint8_t result;
++   if (flxtr_tile_enabled < 0)
++   {
++      const char* opt = getenv("FLXTR_SNES_TILE_CACHE");
++      flxtr_tile_enabled = !(opt && opt[0] == '0' && opt[1] == '\0');
++   }
++   if (!flxtr_tile_enabled || (depth != 2 && depth != 4 && depth != 8) ||
++       TileAddr > 0x10000u - size)
++      return ConvertTileNative(pCache, TileAddr);
++   src = &Memory.VRAM[TileAddr];
++   /* Sample the beginning, middle and end. Full memcmp, not the hash,
++    * decides a hit. memcpy keeps unaligned accesses portable. */
++   memcpy(&a, src, 4);
++   memcpy(&b, src + size / 2, 4);
++   memcpy(&c, src + size - 4, 4);
++   hash = a * 0x9e3779b1u ^ b * 0x85ebca6bu ^ c * 0xc2b2ae35u ^ depth;
++   hash ^= hash >> 16;
++   hash ^= hash >> 8;
++   set = hash & (FLXTR_TILE_CACHE_SETS - 1u);
++   for (way = 0; way < 2; way++)
++   {
++      e = &flxtr_tiles[set][way];
++      if (e->depth == depth && !memcmp(e->source, src, size))
++      {
++         memcpy(pCache, e->pixels, 64);
++         flxtr_tile_next[set] = (uint8_t)(way ^ 1u);
++         return e->result;
++      }
++   }
++   result = ConvertTileNative(pCache, TileAddr);
++   e = &flxtr_tiles[set][flxtr_tile_next[set]];
++   flxtr_tile_next[set] ^= 1u;
++   e->depth = (uint8_t)depth;
++   e->result = result;
++   memcpy(e->source, src, size);
++   memcpy(e->pixels, pCache, 64);
++   return result;
++}
++
+ #define PLOT_PIXEL(screen, pixel) (pixel)
+ 

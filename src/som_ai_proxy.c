@@ -32,6 +32,8 @@
 #include "som_songs.h"
 #include "som_combo.h"
 #include "som_bunshin.h"
+#include "som_combat_perception.h"
+static SomCombatPerception combat_perception;
 #include "som_telekinesis.h"
 #include "som_bunshin_draw.h"
 #include "som_depth_mask.h"
@@ -4807,7 +4809,7 @@ static void som_cleric_touch(uint8_t *ram,unsigned who,unsigned map){
     for(unsigned k=0;k<3u;k++){
         const uint8_t *m=ram+SOM_BUN_MONSTER_BASE+SOM_BUN_OBJECT*k;
         if((int)k==familiar.slot||!som_bun_monster_alive(m))continue;
-        const long d=labs((long)som_word(m+2)-x)+labs((long)som_word(m+4)-y);
+        const long d=som_combat_pair(&combat_perception,ram,who,k).manhattan;
         if(d<=SOM_JUDGE_REACH&&(slot<0||d<near)){slot=(int)k;near=d;}
     }
     if(slot>=0){
@@ -4863,7 +4865,7 @@ static void som_warlock_chain(uint8_t *ram,unsigned who,unsigned map){
     for(unsigned k=0;k<3u;k++){
         const uint8_t *m=ram+SOM_BUN_MONSTER_BASE+SOM_BUN_OBJECT*k;
         if((int)k==familiar.slot||!som_bun_monster_alive(m)||(m[0x0B]&0x80u)!=(me[0x0B]&0x80u))continue;
-        const long d=labs((long)som_word(m+2)-x)+labs((long)som_word(m+4)-y);
+        const long d=som_combat_pair(&combat_perception,ram,who,k).manhattan;
         if(d<=SOM_CHAIN_REACH&&(best<0||d<near)){best=(int)k;near=d;}
     }
     if(best<0)return;
@@ -4899,7 +4901,7 @@ static int som_caster_swing_idle(const uint8_t *ram,unsigned who,unsigned cls){
     for(unsigned k=0;k<3u;k++){
         const uint8_t *m=ram+SOM_BUN_MONSTER_BASE+SOM_BUN_OBJECT*k;
         if((int)k==familiar.slot||!som_bun_monster_alive(m))continue;
-        const long d=labs((long)som_word(m+2)-x)+labs((long)som_word(m+4)-y);
+        const long d=som_combat_pair(&combat_perception,ram,who,k).manhattan;
         if(cls==SOM_DISC_CLERIC&&som_undead(m[0x180])&&d<=SOM_TOUCH_REACH)return 0;
         if(cls==5u&&(m[0x0B]&0x80u)==(me[0x0B]&0x80u)&&d<=SOM_CHAIN_REACH)return 0;
     }
@@ -7224,11 +7226,10 @@ static unsigned som_monk_enemy(const uint8_t *ram,const uint8_t *o,int *ex,int *
         const uint8_t *m=ram+0xE600u+0x200u*k;
         if(!som_bun_monster_alive(m)||!som_word(m+0x182)||(int)k==familiar.slot||
            ((m[0x0B]^o[0x0B])&0x80u))continue;
-        const int dx=(int)som_word(m+2)-hx,dy=(int)som_word(m+4)-hy;
-        const unsigned cx=abs(dx)<26?1u:abs(dx)<42?2u:3u,cy=abs(dy)<24?1u:abs(dy)<40?2u:3u;
-        const unsigned c=cx>cy?cx:cy;
-        if(c<best)best=c;
-        const long d=labs((long)dx)+labs((long)dy);
+        const SomCombatPair pair=som_combat_pair(&combat_perception,ram,who,k);
+        const int dx=pair.dx,dy=pair.dy;
+        if(pair.range_class<best)best=pair.range_class;
+        const long d=pair.manhattan;
         if(d<=160&&(best_d<0||d<best_d)){
             best_d=d;
             if(abs(dx)>=abs(dy)){*ex=dx>=0?1:-1;*ey=0;}else{*ex=0;*ey=dy>=0?1:-1;}
@@ -7815,8 +7816,8 @@ static void som_chain_pull_step(uint8_t *ram,unsigned who){
         if((int)k==familiar.slot||!som_bun_monster_alive(m)||!som_word(m+0x182)||
            ((m[0x0B]^o[0x0B])&0x80u)||m[0x045]||m[0x060])continue;
         if(locked&&m!=locked)continue;
-        const int dx=(int)som_word(m+2)-hx,dy=(int)som_word(m+4)-hy;
-        const int d=abs(dx)+abs(dy);
+        const SomCombatPair pair=som_combat_pair(&combat_perception,ram,who,k);
+        const int dx=pair.dx,dy=pair.dy,d=pair.manhattan;
         if(d>=dist||d<=20)continue;
         if(!locked&&((o[0x010]==0x02u&&dx<=0)||(o[0x010]==0x82u&&dx>=0)||
            (o[0x010]==0x01u&&dy<=0)||(o[0x010]==0x00u&&dy>=0)))continue;
@@ -8563,7 +8564,7 @@ static void som_super_extended_pulse(uint8_t *ram,unsigned who,unsigned cls,int 
     for(unsigned k=0;k<3u;k++){
         uint8_t *m=ram+0xE600u+0x200u*k;
         if((int)k==familiar.slot||!som_bun_monster_alive(m)||!som_word(m+0x182)||((m[0x0B]^o[0x0B])&0x80u))continue;
-        int d=abs((int)som_word(m+2)-(int)som_word(o+2))+abs((int)som_word(m+4)-(int)som_word(o+4));
+        int d=som_combat_pair(&combat_perception,ram,who,k).manhattan;
         if(d>((cls==3u||cls==11u)?192:96))continue;
         unsigned damage=(final?35u:7u)+(final?3u:1u)*lv;
         if(cls==4u&&som_undead(m[0x180]))damage*=2u;
@@ -13610,8 +13611,7 @@ RETRO_API void retro_run(void){
                         const uint8_t *m=ram+0xE600u+0x200u*k;
                         if((int)k!=familiar.slot&&som_bun_monster_alive(m)&&
                            !((m[0x0B]^o[0x0B])&0x80u)&&
-                           abs((int)som_word(m+2)-(int)som_word(o+2))+
-                           abs((int)som_word(m+4)-(int)som_word(o+4))<48)near=1;
+                           som_combat_pair(&combat_perception,ram,who,k).manhattan<48)near=1;
                     }
                     if(near&&cls==SOM_DISC_MARTIAL_ARTS){
                         if(som_equip_ally_weapon(ram,who,o[0x1E4]==3u?3u:0u)==SOM_EQUIP_OK&&
@@ -14200,8 +14200,8 @@ static void som_auto_target_frame(uint8_t *ram){
                 const uint8_t *m=ram+SOM_BUN_MONSTER_BASE+SOM_BUN_OBJECT*i;
                 if((int)i==familiar.slot||!som_bun_monster_alive(m)||
                    (m[0x0B]&0x80u)!=(hero[0x0B]&0x80u))continue;
-                const int mx=(int)som_bun_u16(m+2)-hx,my=(int)som_bun_u16(m+4)-hy;
-                const int d=abs(mx)+abs(my);
+                const SomCombatPair pair=som_combat_pair(&combat_perception,ram,who,i);
+                const int mx=pair.dx,my=pair.dy,d=pair.manhattan;
                 if(som_lock_inside(mx,my,reach)&&d<best_d){best=(int)i;best_d=d;}
             }
             if(best>=0)som_lock_acquire_for(ram,(unsigned)best,who);

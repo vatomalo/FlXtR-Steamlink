@@ -5214,8 +5214,18 @@ static int som_bunshin_swap(uint8_t *ram,int flee,int fx,int fy,int dir_x,int di
     if(!ram)return 0;
     uint8_t *hero=ram+0xE000u+0x200u*bunshin_owner;
     const int hx=(int)som_bun_u16(hero+2),hy=(int)som_bun_u16(hero+4);
-    const int i=som_bun_pick(&bunshin,hx,hy,flee,fx,fy,dir_x,dir_y);
-    if(i<0)return 0;
+    if(bunshin.map!=som_bun_u16(ram+0xDC))return 0;
+    const unsigned place=som_hero_place(hero);
+    SomBunshin eligible=bunshin;
+    for(unsigned k=0;k<SOM_BUN_COUNT;k++){
+        if(!bunshin.alive[k])continue;
+        if(!som_bun_spot_open(ram,bunshin.x[k],bunshin.y[k],place)){
+            bunshin.alive[k]=0;eligible.alive[k]=0;
+        }else if(!som_bun_path_open(ram,hx,hy,bunshin.x[k],bunshin.y[k],place))
+            eligible.alive[k]=0;
+    }
+    const int i=som_bun_pick(&eligible,hx,hy,flee,fx,fy,dir_x,dir_y);
+    if(i<0)return 0; /* never write an unsafe destination to WRAM */
     const int nx=bunshin.x[i],ny=bunshin.y[i];
     hero[2]=(uint8_t)nx;hero[3]=(uint8_t)(nx>>8);
     hero[4]=(uint8_t)ny;hero[5]=(uint8_t)(ny>>8);

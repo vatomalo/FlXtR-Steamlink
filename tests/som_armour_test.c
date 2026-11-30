@@ -45,6 +45,18 @@ int main(void){
     int x0,y0,from;
     assert(som_armour_compose(oam,vram,0,img,&x0,&y0)&&x0==100&&y0==80);
     for(int y=0;y<32;y++)for(int x=0;x<16;x++)assert(img[y][x]==hexv(boy[y][x]));
+    /* Translation must reuse the same pose, but new DMA bytes must not. */
+    oam[8u*4u]+=7; oam[9u*4u]+=7;
+    assert(som_armour_compose(oam,vram,0,img,&x0,&y0)&&x0==107&&y0==80);
+    for(int y=0;y<32;y++)for(int x=0;x<16;x++)assert(img[y][x]==hexv(boy[y][x]));
+    uint8_t *first=vram+0xF800u;
+    first[0]^=0x80u;
+    assert(som_armour_compose(oam,vram,0,img,&x0,&y0));
+    assert(img[0][0]==(hexv(boy[0][0])^1u));
+    first[0]^=0x80u;
+    oam[8u*4u]-=7;oam[9u*4u]-=7;
+    assert(som_armour_compose(oam,vram,0,img,&x0,&y0)&&x0==100);
+    assert(img[0][0]==hexv(boy[0][0]));
     const unsigned n=som_armour_torso_mask(img,0,mask,&from);
     /* the neck is below the last hair row (12, the mouth uses 2) and the
      * 14-row head floor: row 14; eight rows of torso */

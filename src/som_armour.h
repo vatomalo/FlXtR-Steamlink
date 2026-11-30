@@ -85,6 +85,42 @@ static inline int som_armour_compose(const uint8_t *oam,const uint8_t *vram,unsi
         if(y+16>b)b=y+16;
     }
     if(r<=l||b<=t||r-l>SOM_ARMOUR_BOX||b-t>SOM_ARMOUR_BOX)return 0;
+    /* Exact pose cache: ordered relative piece geometry and all four live
+     * tiles per piece. Screen translation and palette changes do not
+     * invalidate an index image. Unusually complex poses bypass the cache.
+     * Keep four recent poses per actor (walking/idle frames often recur). */
+    enum { CACHE_PIECES=8, CACHE_WAYS=4, KEY_BYTES=132*CACHE_PIECES };
+    typedef struct {
+        unsigned count;
+        uint8_t key[KEY_BYTES],image[SOM_ARMOUR_BOX*SOM_ARMOUR_BOX];
+    } SomArmourPose;
+    static SomArmourPose poses[3][CACHE_WAYS];
+    static unsigned next[3];
+    uint8_t key[KEY_BYTES];
+    SomArmourPose *store=NULL;
+    if(who<3u&&count<=CACHE_PIECES){
+        uint8_t *k=key;
+        for(unsigned i=0;i<count;i++){
+            const unsigned j=pieces[i];
+            const uint8_t *e=oam+4u*j;
+            const unsigned hb=(oam[512u+j/4u]>>(2u*(j%4u)))&3u;
+            int x=e[0]+256*(int)(hb&1u);if(x>=256)x-=512;
+            const unsigned tile=e[2]|((unsigned)(e[3]&1u)<<8);
+            *k++=(uint8_t)(x-l);*k++=(uint8_t)(e[1]-t);
+            *k++=(uint8_t)(e[3]&0xC0u);*k++=0;
+            for(unsigned v=0;v<2;v++)for(unsigned u=0;u<2;u++){
+                memcpy(k,som_armour_row(vram,tile,u,v*8u),32);k+=32;
+            }
+        }
+        for(unsigned i=0;i<CACHE_WAYS;i++){
+            SomArmourPose *p=&poses[who][i];
+            if(p->count==count&&!memcmp(p->key,key,(size_t)(k-key))){
+                memcpy(img,p->image,sizeof(p->image));*x0=l;*y0=t;return 1;
+            }
+        }
+        store=&poses[who][next[who]++%CACHE_WAYS];
+        store->count=count;memcpy(store->key,key,(size_t)(k-key));
+    }
     memset(img,0,SOM_ARMOUR_BOX*SOM_ARMOUR_BOX);
     while(count){
         const unsigned j=pieces[--count];
@@ -102,6 +138,7 @@ static inline int som_armour_compose(const uint8_t *oam,const uint8_t *vram,unsi
             for(unsigned px=0;px<8u;px++)if(row[px])dst[px]=row[px];
         }
     }
+    if(store)memcpy(store->image,img,sizeof(store->image));
     *x0=l;*y0=t;
     return 1;
 }

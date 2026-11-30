@@ -1448,6 +1448,9 @@ static int som_psi_horizon(uint8_t *ram,unsigned who);
 typedef struct {unsigned long until,ready;unsigned map,mask,id[3],place;int x,y;} SomPsiHorizon;
 static SomPsiHorizon psi_horizon[3];
 static unsigned long psi_domino_ready[3];
+static unsigned long psi_fracture_ready[3],psi_precog_ready[3],psi_borrow_until[3],psi_borrow_ready[3];
+static int som_psi_fracture(uint8_t *ram,unsigned who);
+static int som_psi_borrow(uint8_t *ram,unsigned who);
 static unsigned som_psi_move(uint8_t *ram,unsigned who);
 static void som_psi_land(uint8_t *ram,const SomBolt *b,unsigned slot);
 static void som_psi_frame(uint8_t *ram);
@@ -2841,7 +2844,7 @@ static void som_pad2_poll(void){
         if(som_pad2_borrow(who)){
             if(cls==SOM_DISC_MARTIAL) (void)som_hundred_start(ram);
             else if(cls==SOM_DISC_BUSHIDO) (void)som_issen_start(ram);
-            else if(cls==SOM_DISC_PSIONICS){if(raw&(1u<<RETRO_DEVICE_ID_JOYPAD_UP))(void)som_psi_anchor_use(ram,who);else if(raw&(1u<<RETRO_DEVICE_ID_JOYPAD_DOWN))(void)som_psi_horizon(ram,who);else (void)som_telekinesis_cast(ram);}
+            else if(cls==SOM_DISC_PSIONICS){if(raw&(1u<<RETRO_DEVICE_ID_JOYPAD_UP))(void)som_psi_anchor_use(ram,who);else if(raw&(1u<<RETRO_DEVICE_ID_JOYPAD_DOWN))(void)som_psi_horizon(ram,who);else if(raw&(1u<<RETRO_DEVICE_ID_JOYPAD_LEFT))(void)som_psi_fracture(ram,who);else if(raw&(1u<<RETRO_DEVICE_ID_JOYPAD_RIGHT))(void)som_psi_borrow(ram,who);else (void)som_telekinesis_cast(ram);}
             else if(cls==SOM_DISC_NINJUTSU) (void)som_shunshin_start(ram);
             else if(who>0u)pad2_combo_actor=who;
         }
@@ -3631,7 +3634,7 @@ static void som_input_poll(void){
            som_actor_class()==SOM_DISC_PSIONICS&&
            (current&l2_bit)&&(current&x_bit)&&!(current&r2)&&!special_suppress){
             x_spell_blocked=1;
-            if(pressed&x_bit){if(current&(1u<<RETRO_DEVICE_ID_JOYPAD_UP))som_psi_anchor_use(xram,som_actor);else if(current&(1u<<RETRO_DEVICE_ID_JOYPAD_DOWN))som_psi_horizon(xram,som_actor);else som_telekinesis_cast(xram);}
+            if(pressed&x_bit){if(current&(1u<<RETRO_DEVICE_ID_JOYPAD_UP))som_psi_anchor_use(xram,som_actor);else if(current&(1u<<RETRO_DEVICE_ID_JOYPAD_DOWN))som_psi_horizon(xram,som_actor);else if(current&(1u<<RETRO_DEVICE_ID_JOYPAD_LEFT))som_psi_fracture(xram,som_actor);else if(current&(1u<<RETRO_DEVICE_ID_JOYPAD_RIGHT))som_psi_borrow(xram,som_actor);else som_telekinesis_cast(xram);}
         }
         /* L2+X: Hundred Fists for the monk. */
         if(xram&&!ring_ai_enabled&&!som_manual_disciplines&&
@@ -6949,8 +6952,12 @@ static int som_companion_skill(uint8_t *ram,unsigned who){
     }else if(cls==SOM_DISC_MARTIAL&&near<=32)used=som_hundred_start(ram);
     else if(cls==SOM_DISC_BUSHIDO&&near<=48)used=som_issen_start(ram);
     else if(cls==SOM_DISC_NECRO&&near<=96&&!reaper_on)used=som_class_move(ram);
-    else if(cls==SOM_DISC_PSIONICS&&near<=80&&familiar.slot<0&&!familiar_carry.valid&&mind_slot<0)
-        used=som_class_x(ram);
+    else if(cls==SOM_DISC_PSIONICS){
+        if(som_time_owned(&temporal,who))used=som_psi_fracture(ram,who);
+        if(!used&&crowd>=2u)used=som_psi_horizon(ram,who);
+        if(!used&&near<=80&&familiar.slot<0&&!familiar_carry.valid&&mind_slot<0)used=som_class_x(ram);
+        if(!used&&near<=64)used=som_psi_borrow(ram,who);
+    }
     if(!som_actor_busy())som_actor=keep;
     if(used)companion_skill_ready[who]=frame_number+240ul;
     return used;
@@ -7552,6 +7559,69 @@ static void som_psi_horizon_tick(uint8_t *ram,unsigned who){
         }
     }
 }
+/* Fracture consumes only the caster's own time layers. Other Mentalists
+ * and world bullet time remain intact. Damage is bounded per target. */
+static int som_psi_fracture(uint8_t *ram,unsigned who){
+    if(!ram||who>=3u||som_disc_member_class(&disciplines,who)!=SOM_DISC_PSIONICS||
+       som_perk_level(&disciplines,who,SOM_DISC_PSIONICS)<20u||!som_ally_idle(ram,who)||
+       frame_number<psi_fracture_ready[who])return 0;
+    const uint8_t *o=ram+0xE000u+0x200u*who;
+    unsigned mask=0;
+    for(unsigned k=0;k<3u;k++){
+        const uint8_t *m=ram+0xE600u+0x200u*k;
+        if((int)k==familiar.slot||!som_bun_monster_alive(m)||!som_word(m+0x182)||
+           ((m[0x0B]^o[0x0B])&0x80u)||temporal.slot[k].id!=m[0x180]||
+           !temporal.layer[k][who].frames||
+           som_combat_pair(&combat_perception,ram,who,k).manhattan>112)continue;
+        mask|=1u<<k;
+    }
+    if(!mask||!som_psi_pay(who,ram,20u,"Time Fracture"))return 0;
+    for(unsigned k=0;k<3u;k++)if(mask&(1u<<k)){
+        uint8_t *m=ram+0xE600u+0x200u*k;
+        SomTimeLayer layer=temporal.layer[k][who];
+        unsigned damage=12u+disciplines.level[SOM_DISC_PSIONICS]+(100u-layer.speed)/4u+
+            (layer.frames>180u?180u:layer.frames)/12u;
+        if(m[0x180]>=SOM_MIND_BOSS)damage/=2u;
+        som_queue_damage(m,damage);
+        som_time_clear_owner(&temporal,k,who,layer.speed);
+        monster_hit_frame[k]=frame_number;monster_hit_who[k]=who;
+        som_bun_boom(bunshin_booms,som_word(m+2),som_word(m+4),2,frame_number);
+    }
+    psi_fracture_ready[who]=frame_number+360ul;
+    som_overlay_say(&overlay,"^Time Fracture",SOM_MESSAGE_FRAMES/2u);return 1;
+}
+static int som_psi_borrow(uint8_t *ram,unsigned who){
+    if(!ram||who>=3u||som_disc_member_class(&disciplines,who)!=SOM_DISC_PSIONICS||
+       som_perk_level(&disciplines,who,SOM_DISC_PSIONICS)<18u||!som_ally_idle(ram,who)||
+       frame_number<psi_borrow_ready[who]||!som_psi_pay(who,ram,15u,"Borrowed Time"))return 0;
+    psi_borrow_until[who]=frame_number+180ul;psi_borrow_ready[who]=frame_number+600ul;
+    som_overlay_say(&overlay,"^Borrowed Time",SOM_MESSAGE_FRAMES/2u);return 1;
+}
+static void som_psi_recovery_tick(uint8_t *ram,unsigned who){
+    uint8_t *o=ram+0xE000u+0x200u*who;
+    if(som_disc_member_class(&disciplines,who)!=SOM_DISC_PSIONICS||!som_word(o+0x182)){
+        psi_borrow_until[who]=0;return;
+    }
+    if(psi_borrow_until[who]&&frame_number<psi_borrow_until[who]){
+        if(!o[0x1C]&&!o[0x60]&&o[0x1ED]&&frame_number%2u==0)o[0x1ED]--;
+    }else psi_borrow_until[who]=0;
+    /* Precognition reacts to a nearby enemy's attack wind-up, not damage
+     * after the fact. It arms the existing one-hit psychic Mirror. */
+    if(som_perk_level(&disciplines,who,SOM_DISC_PSIONICS)<16u||
+       frame_number<psi_precog_ready[who]||psi_mirror_until[who]||
+       frame_number%6u!=who*2u||som_status_locked(o))return;
+    for(unsigned k=0;k<3u;k++){
+        const uint8_t *m=ram+0xE600u+0x200u*k;
+        if((int)k==familiar.slot||!som_bun_monster_alive(m)||!som_word(m+0x182)||
+           ((m[0x0B]^o[0x0B])&0x80u)||!(m[0x1C]&0xA0u)||
+           som_combat_pair(&combat_perception,ram,who,k).manhattan>40)continue;
+        if(som_psi_pay(who,ram,8u,"Precognition")){
+            psi_mirror_until[who]=frame_number+45ul;psi_precog_ready[who]=frame_number+300ul;
+            som_overlay_say(&overlay,"^Precognition",SOM_MESSAGE_FRAMES/4u);
+        }
+        break;
+    }
+}
 static int som_mind_open(const uint8_t *ram,int x,int y,unsigned place){
     return som_bun_spot_open(ram,x,y,place);
 }
@@ -7681,6 +7751,7 @@ static void som_psi_frame(uint8_t *ram){
     }
     for(unsigned who=0;who<3u;who++){
         som_psi_horizon_tick(ram,who);
+        som_psi_recovery_tick(ram,who);
         SomPsiAnchor *a=&psi_anchor[who];SomPsiEcho *e=&psi_echo[who];
         const uint8_t *o=ram+0xE000u+0x200u*who;
         if(!som_word(o+0x182)||som_disc_member_class(&disciplines,who)!=SOM_DISC_PSIONICS||
@@ -12604,6 +12675,8 @@ RETRO_API bool retro_load_game(const struct retro_game_info *game){
     som_mind_reset(&mind_state);memset(psi_press_at,0,sizeof(psi_press_at));
     memset(psi_anchor,0,sizeof(psi_anchor));memset(psi_echo,0,sizeof(psi_echo));
     memset(psi_horizon,0,sizeof(psi_horizon));memset(psi_domino_ready,0,sizeof(psi_domino_ready));
+    memset(psi_fracture_ready,0,sizeof(psi_fracture_ready));memset(psi_precog_ready,0,sizeof(psi_precog_ready));
+    memset(psi_borrow_until,0,sizeof(psi_borrow_until));memset(psi_borrow_ready,0,sizeof(psi_borrow_ready));
     memset(psi_press_cmd,0,sizeof(psi_press_cmd));memset(psi_mirror_until,0,sizeof(psi_mirror_until));
     ally_order.until=0;ally_tech_ready=0;memset(revivals,0,sizeof(revivals));
     weapon_trace_on=0;som_weapon_trace_reset();

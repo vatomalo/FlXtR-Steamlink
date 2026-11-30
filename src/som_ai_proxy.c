@@ -1449,13 +1449,19 @@ static uint8_t mage_swing_prev[3];
 static unsigned long mage_ally_next[3];
 /* Kawarimi: the log left standing where the hero was (world px). */
 #define SOM_KAWARIMI_LOG_FRAMES 48ul
-static int kawarimi_log_x,kawarimi_log_y;
-static unsigned long kawarimi_log_start;
-static unsigned kawarimi_log_map;
+typedef struct {
+    unsigned long armed,guard,log;
+    unsigned map,hp;
+    int x,y;
+} SomKawarimi;
+static SomKawarimi kawarimi[3];
+static int som_kawarimi_visible(void){
+    return kawarimi[0].log||kawarimi[1].log||kawarimi[2].log;
+}
+static unsigned long pad2_down_last,pad2_down_prev;
 /* The AI's "kawarimi" arms it for SOM_KAWARIMI_ARM_FRAMES; it fires only
  * when a monster touches (or hits) the hero meanwhile. */
 #define SOM_KAWARIMI_ARM_FRAMES 180ul
-static unsigned long kawarimi_armed_until;
 static int som_kawarimi_check(uint8_t *ram);
 static int som_kawarimi_arm(uint8_t *ram);
 static int som_kawarimi_arm_raw(uint8_t *ram);
@@ -2761,9 +2767,14 @@ static void som_pad2_poll(void){
         (1u<<RETRO_DEVICE_ID_JOYPAD_LEFT)|(1u<<RETRO_DEVICE_ID_JOYPAD_RIGHT);
     /* A: the class's evade, as on pad 1 (its dash is hidden the same way). */
     const uint16_t a=1u<<RETRO_DEVICE_ID_JOYPAD_A;
+    if(pad2_pressed&(1u<<RETRO_DEVICE_ID_JOYPAD_DOWN)){pad2_down_prev=pad2_down_last;pad2_down_last=frame_number?frame_number:1u;}
     if(som_disc_has_dodge(cls)){
         pad2_wanted&=(uint16_t)~a;
         if((pad2_pressed&a)&&!(raw&(l2|r2|l3))&&som_pad2_borrow(who)){
+            if(cls==SOM_DISC_NINJUTSU&&pad2_down_prev&&pad2_down_last-pad2_down_prev<=SOM_DDA_FRAMES&&
+               frame_number-pad2_down_last<=SOM_DDA_FRAMES&&som_kawarimi_arm(ram)){
+                pad2_down_last=pad2_down_prev=0;return;
+            }
             evade_dir_x=(raw&(1u<<RETRO_DEVICE_ID_JOYPAD_RIGHT))?1:
                         (raw&(1u<<RETRO_DEVICE_ID_JOYPAD_LEFT))?-1:0;
             evade_dir_y=(raw&(1u<<RETRO_DEVICE_ID_JOYPAD_DOWN))?1:
@@ -5426,14 +5437,17 @@ static void som_bunshin_draw(uint8_t *pixels,unsigned width,unsigned height,size
                 som_bun_draw_copy_oam(pixels,width,height,pitch,pixel_format,ram,
                                       oam_shown_valid?oam_shown:ram+0x0800u,vram,bunshin_owner,
                                       bunshin.x[i]-hx,bunshin.y[i]-hy);
-    if(kawarimi_log_start){
-        const unsigned long age=frame_number-kawarimi_log_start;
-        if(age>=SOM_KAWARIMI_LOG_FRAMES||som_bun_u16(ram+0xDC)!=kawarimi_log_map){
-            if(som_bun_u16(ram+0xDC)==kawarimi_log_map)
-                som_bun_boom(bunshin_booms,kawarimi_log_x,kawarimi_log_y,1,frame_number);
-            kawarimi_log_start=0;
-        }else som_bun_draw_log(pixels,width,height,pitch,pixel_format,
-                               hero_x+(kawarimi_log_x-hx),hero_y+(kawarimi_log_y-hy));
+    for(unsigned who=0;who<3u;who++){
+        SomKawarimi *k=&kawarimi[who];
+        if(!k->log)continue;
+        const unsigned long age=frame_number-k->log;
+        if(age>=SOM_KAWARIMI_LOG_FRAMES||som_bun_u16(ram+0xDC)!=k->map)k->log=0;
+        else{
+            const uint8_t *o=ram+0xE000u+0x200u*who;
+            const unsigned cam=(o[0x0B]&0x80u)?0xACu:0xA8u;
+            som_bun_draw_log(pixels,width,height,pitch,pixel_format,
+                k->x-(int)som_word(ram+cam),k->y-(int)som_word(ram+cam+2));
+        }
     }
     for(unsigned i=0;i<SOM_BUN_BOOMS;i++){
         SomBoom *b=&bunshin_booms[i];
@@ -6292,13 +6306,14 @@ static int som_evade_start_raw(uint8_t *ram){
  * or hits him before the window closes. */
 static int som_kawarimi_arm_raw(uint8_t *ram){
     if(som_actor_locked(ram))return 0;              /* see SOM_STATUS_LOCKED */
-    if(!ram||evade_active||kawarimi_armed_until)return 0;
+    if(!ram||som_actor>=3u||evade_active||kawarimi[som_actor].armed||kawarimi[som_actor].guard)return 0;
     /* Kawarimi is a ninja skill (player's design, 2026-11-20). */
     if(som_actor_class()!=SOM_DISC_NINJUTSU)return 0;
     if(!som_jutsu_free(ram))return 0;
     const SomDodge dodge=som_disc_dodge(som_actor_class(),SOM_ACT(ram)[0x1E4]);
     if(!dodge.speed)return 0;
-    kawarimi_armed_until=frame_number+SOM_KAWARIMI_ARM_FRAMES;
+    kawarimi[som_actor].armed=frame_number+SOM_KAWARIMI_ARM_FRAMES;
+    kawarimi[som_actor].map=som_word(ram+0xDC);
     som_overlay_say(&overlay,"^" SOM_KAWARIMI_NAME "|ready",SOM_MESSAGE_FRAMES/2u);
     fprintf(stderr,"[som-ai] KAWARIMI armed as %s for %lu frames\n",
             som_discipline_names[som_actor_class()],SOM_KAWARIMI_ARM_FRAMES);
@@ -6318,20 +6333,34 @@ static int som_shunshin_start_raw(uint8_t *ram){
  * wall; the hit is dropped and a log stands where he was. He then stays
  * untouchable for the move plus SOM_DODGE_GRACE frames. Returns 1 when it
  * fired. */
-static int som_kawarimi_check(uint8_t *ram){
-    if(!kawarimi_armed_until||!ram)return 0;
-    uint8_t *hero=SOM_ACT(ram);
-    if(frame_number>kawarimi_armed_until||evade_active||som_actor_class()>=SOM_DISCIPLINE_COUNT){
-        kawarimi_armed_until=0;return 0;
+static int som_kawarimi_one(uint8_t *ram,unsigned who){
+    SomKawarimi *k=&kawarimi[who];
+    if(!k->armed&&!k->guard)return 0;
+    uint8_t *hero=ram+0xE000u+0x200u*who;
+    if(k->map!=som_word(ram+0xDC)||!som_word(hero+0x182)||hero[0]!=1||
+       som_disc_member_class(&disciplines,who)!=SOM_DISC_NINJUTSU){
+        memset(k,0,sizeof(*k));return 0;
     }
+    if(k->guard){
+        if(frame_number>=k->guard||k->guard-frame_number>300u)k->guard=0;
+        else if(ram[0xE4]==1&&ram[0xE6]==0x0F&&!ram[0xD0]){
+            hero[0x059]=0;hero[0x1F1]=hero[0x1F2]=0;
+            if(som_word(hero+0x182)<k->hp)som_put_word(hero+0x182,(uint16_t)k->hp);
+        }
+    }
+    if(!k->armed)return 0;
+    if(frame_number>=k->armed||k->armed-frame_number>SOM_KAWARIMI_ARM_FRAMES){
+        k->armed=0;return 0;
+    }
+    if(who==som_actor&&evade_active)return 0;
     if(hero[0]!=1||ram[0xE4]!=1||ram[0xE6]!=0x0F||ram[0xD0]!=0)return 0;
     const int x0=(int)som_bun_u16(hero+2),y0=(int)som_bun_u16(hero+4);
     const int toucher=som_bun_toucher(ram,x0,y0,SOM_BUN_HERO_TOUCH_X,SOM_BUN_HERO_TOUCH_Y,
                                       familiar.slot);
     const int hit=hero[0x059]||hero[0x1F1]||hero[0x1F2];
     if(toucher<0&&!hit)return 0;
-    const SomDodge dodge=som_disc_dodge(som_actor_class(),hero[0x1E4]);
-    if(!dodge.speed){kawarimi_armed_until=0;return 0;}
+    const SomDodge dodge=som_disc_dodge(SOM_DISC_NINJUTSU,hero[0x1E4]);
+    if(!dodge.speed){k->armed=0;return 0;}
     /* Away from the monster on its stronger axis, else back from the facing. */
     int dx=0,dy=0;
     if(toucher>=0){
@@ -6343,7 +6372,7 @@ static int som_kawarimi_check(uint8_t *ram){
         if(facing==0x02u)dx=-1;else if(facing==0x82u)dx=1;
         else if(facing==0x01u)dy=-1;else dy=1;
     }
-    const unsigned move=dodge.frames+(unsigned)som_perk(SOM_EFFECT_DODGE_FRAMES);
+    const unsigned move=dodge.frames+(unsigned)som_perk_of(who,SOM_EFFECT_DODGE_FRAMES);
     const unsigned place=som_hero_place(hero);
     int x=x0,y=y0;
     for(unsigned k=0;k<dodge.speed*move;k++){
@@ -6353,23 +6382,26 @@ static int som_kawarimi_check(uint8_t *ram){
     hero[0x059]=0;hero[0x1F1]=hero[0x1F2]=0;
     hero[2]=(uint8_t)x;hero[3]=(uint8_t)(x>>8);hero[4]=(uint8_t)y;hero[5]=(uint8_t)(y>>8);
     hero[0x006]=hero[0x007]=0;camera_catch_until=frame_number+60ul;
-    kawarimi_armed_until=0;
-    hop_dx=hop_dy=0;hop_frames_left=0;
-    evade_frames=move+SOM_DODGE_GRACE;
-    evade_hp=som_word(hero+0x182);
-    evade_active=1;evade_started=frame_number;evade_xp_given=1;
-    kawarimi_log_x=x0;kawarimi_log_y=y0;kawarimi_log_start=frame_number?frame_number:1u;
-    kawarimi_log_map=som_bun_u16(ram+0xDC);
+    k->armed=0;
+    k->guard=frame_number+move+SOM_DODGE_GRACE;
+    k->hp=som_word(hero+0x182);
+    k->x=x0;k->y=y0;k->log=frame_number?frame_number:1u;
     som_bun_boom(bunshin_booms,x0,y0,1,frame_number);
     if(x!=x0||y!=y0)som_bun_boom(bunshin_booms,x,y,1,frame_number);
     som_overlay_say(&overlay,"^" SOM_KAWARIMI_NAME "!",SOM_MESSAGE_FRAMES/2u);
     if(toucher>=0)
-        som_xp_give(som_actor_class(),SOM_XP_DODGE,
+        som_xp_give(SOM_DISC_NINJUTSU,SOM_XP_DODGE,
                     ram[SOM_BUN_MONSTER_BASE+SOM_BUN_OBJECT*(unsigned)toucher+0x180u],
                     SOM_XPK_DODGE,"kawarimi");
     fprintf(stderr,"[som-ai] KAWARIMI fired (%s): %d,%d -> %d,%d\n",
             toucher>=0?"touched":"hit",x0,y0,x,y);
     return 1;
+}
+static int som_kawarimi_check(uint8_t *ram){
+    if(!ram)return 0;
+    int fired=0;
+    for(unsigned who=0;who<3u;who++)fired|=som_kawarimi_one(ram,who);
+    return fired;
 }
 /* Before each frame: carry the dodging hero one step, per axis, onto open
  * ground only (src/som_bunshin.h); a wall ends the travel, not the guard.
@@ -6401,10 +6433,9 @@ static void som_hop_step(void){
         uint8_t *rr=backend_retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM);
         if(rr)som_reaper_frame(rr);
     }
-    if(kawarimi_armed_until){
-        uint8_t *armed=backend_retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM);
-        if(armed)som_kawarimi_check(armed);
-    }
+    if(kawarimi[0].armed||kawarimi[1].armed||kawarimi[2].armed||
+       kawarimi[0].guard||kawarimi[1].guard||kawarimi[2].guard)
+        som_kawarimi_check(som_live_wram());
     if(camera_catch_until)som_camera_catch_frame(backend_retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM));
     if(!evade_active)return;
     uint8_t *ram=backend_retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM);
@@ -6878,7 +6909,8 @@ static int som_companion_skill(uint8_t *ram,unsigned who){
     int used=0;
     if(cls==SOM_DISC_NINJUTSU){
         const unsigned pick=gear_throw[cls];
-        if(pick>=3u&&pick<=6u)used=som_ninja_jutsu(ram,who,pick);
+        if(near<=32&&!kawarimi[who].armed&&!kawarimi[who].guard)used=som_kawarimi_arm(ram);
+        else if(pick>=3u&&pick<=6u)used=som_ninja_jutsu(ram,who,pick);
         else if(crowd>=2u&&near<=48&&!som_bun_alive(&bunshin))used=som_shunshin_start(ram);
     }else if(cls==SOM_DISC_MARTIAL&&near<=32)used=som_hundred_start(ram);
     else if(cls==SOM_DISC_BUSHIDO&&near<=48)used=som_issen_start(ram);
@@ -11736,7 +11768,7 @@ static void som_video_refresh_inner(const void *data,unsigned width,unsigned hei
     char combo_text[24];som_combo_text_at(&combo,som_combo_effective_level(),combo_text);
     if(menu)combo_text[0]=0;
     const int clones=!menu&&(som_bun_alive(&bunshin)||som_bunshin_booming()||som_bolts_active(mage_bolts)||som_orbs_shown()||
-                             kawarimi_log_start||frame_number<=trail_until);
+                             som_kawarimi_visible()||frame_number<=trail_until);
     int hero_x=-1,hero_y=-1;
     const int hero_drawn=(combo_text[0]||clones)&&som_hero_screen(&hero_x,&hero_y);
     /* WRAM is one frame ahead of this picture: draw the blade picked last time. */
@@ -12369,7 +12401,7 @@ RETRO_API bool retro_load_game(const struct retro_game_info *game){
     som_tk_reset(&telekinesis);telekinesis_ready=0;memset(rescue_ready,0,sizeof(rescue_ready));
     memset(trail_frame,0,sizeof(trail_frame));seal_mode=0;seal_count=0;x_cycled=0;
     som_bun_clear(&bunshin);bunshin_shunshin=0;memset(bunshin_booms,0,sizeof(bunshin_booms));
-    memset(mage_bolts,0,sizeof(mage_bolts));memset(mage_swing_prev,0,sizeof(mage_swing_prev));memset(mage_ally_next,0,sizeof(mage_ally_next));kawarimi_log_start=0;kawarimi_armed_until=0;
+    memset(mage_bolts,0,sizeof(mage_bolts));memset(mage_swing_prev,0,sizeof(mage_swing_prev));memset(mage_ally_next,0,sizeof(mage_ally_next));memset(kawarimi,0,sizeof(kawarimi));pad2_down_last=pad2_down_prev=0;
     evade_dir_x=evade_dir_y=0;bash_stage=SOM_BASH_NONE;bash_started=0;
     hop_dx=hop_dy=0;hop_frames_left=0;
     special_chord=0;special_suppress=0;
@@ -14678,7 +14710,7 @@ static int som_portal_place(uint8_t *ram){
  * casts and swings already belong to their own actor objects. */
 static int som_actor_busy(void){
     return evade_active||flykick.active||blink_active||throw_active||special_stage||
-        hundred_until||issen_active||ukemi_draw.active||bash_stage||kawarimi_armed_until;
+        hundred_until||issen_active||ukemi_draw.active||bash_stage;
 }
 /* Player 2's evades and charge specials use the acting hero's code: pad 2
  * takes the role while nobody is mid-move, and som_actor_update hands it

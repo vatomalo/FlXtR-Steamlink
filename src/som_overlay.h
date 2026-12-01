@@ -62,6 +62,7 @@ static inline void som_overlay_fill(uint8_t *pixels,size_t pitch,int format,unsi
  * (256-wide), or negative when unknown. A speech bubble then sits with its
  * tail tip SOM_BUBBLE_HEAD_PX above that point and follows the hero. */
 #define SOM_BUBBLE_HEAD_PX 30
+static const uint16_t som_tiny_font[65];
 static inline void som_overlay_draw(uint8_t *pixels,unsigned width,unsigned height,
                                     size_t pitch,int format,const SomOverlay *overlay,
                                     int anchor_x,int anchor_y){
@@ -72,7 +73,18 @@ static inline void som_overlay_draw(uint8_t *pixels,unsigned width,unsigned heig
         if(length>longest)longest=length;
     }
     const unsigned sx=width>=512?2u:1u,sy=height>=400?2u:1u;
-    const unsigned box_w=(longest*6u+9u)*sx,box_h=(overlay->line_count*10u+7u)*sy;
+    /* Thought bubbles use the same compact 3x5 capitals as the party HUD.
+     * The older 5x7 text made long AI thoughts produce very wide bubbles that
+     * were clipped by nearby scenery and the screen edge. Modal/status text
+     * keeps its original larger font. */
+    const unsigned glyph_w=overlay->speech_bubble?3u:5u;
+    const unsigned glyph_h=overlay->speech_bubble?5u:7u;
+    const unsigned advance=overlay->speech_bubble?4u:6u;
+    const unsigned line_step=overlay->speech_bubble?7u:10u;
+    const unsigned text_left=overlay->speech_bubble?4u:5u;
+    const unsigned text_top=overlay->speech_bubble?3u:4u;
+    const unsigned box_w=(longest*advance+(overlay->speech_bubble?8u:9u))*sx;
+    const unsigned box_h=(overlay->line_count*line_step+7u)*sy;
     if(longest==0||box_w+4u>width||box_h+8u*sy>height)return;
     unsigned x0=(width-box_w)/2u;
     /* Speech bubbles follow the hero when its screen position is known,
@@ -117,13 +129,27 @@ static inline void som_overlay_draw(uint8_t *pixels,unsigned width,unsigned heig
     for(unsigned line=0;line<overlay->line_count;line++){
         const char *text=overlay->lines[line];
         for(unsigned i=0;text[i];i++){
-            const uint8_t *glyph=som_overlay_font[(unsigned char)text[i]-32u];
-            for(unsigned row=0;row<7u;row++)
-                for(unsigned col=0;col<5u;col++){
-                    if(!(glyph[row]&(0x10u>>col)))continue;
-                    unsigned px=x0+(5u+i*6u+col)*sx,py=y0+(4u+line*10u+row)*sy;
-                    som_overlay_fill(pixels,pitch,format,px,py,sx,sy,ink);
-                }
+            unsigned char c=(unsigned char)text[i];
+            if(overlay->speech_bubble){
+                if(c>='a'&&c<='z')c=(unsigned char)(c-'a'+'A');
+                if(c<32u||c>96u)c='?';
+                for(unsigned row=0;row<glyph_h;row++)
+                    for(unsigned col=0;col<glyph_w;col++){
+                        if(!(som_tiny_font[c-32u]>>(14u-(row*3u+col))&1u))continue;
+                        const unsigned px=x0+(text_left+i*advance+col)*sx;
+                        const unsigned py=y0+(text_top+line*line_step+row)*sy;
+                        som_overlay_fill(pixels,pitch,format,px,py,sx,sy,ink);
+                    }
+            }else{
+                const uint8_t *glyph=som_overlay_font[c-32u];
+                for(unsigned row=0;row<glyph_h;row++)
+                    for(unsigned col=0;col<glyph_w;col++){
+                        if(!(glyph[row]&(0x10u>>col)))continue;
+                        const unsigned px=x0+(text_left+i*advance+col)*sx;
+                        const unsigned py=y0+(text_top+line*line_step+row)*sy;
+                        som_overlay_fill(pixels,pitch,format,px,py,sx,sy,ink);
+                    }
+            }
         }
     }
 }

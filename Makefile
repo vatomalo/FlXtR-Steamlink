@@ -74,6 +74,13 @@ test-som-intercept:
 
 .PHONY: test-som-intercept
 
+test-som-overlay:
+	@mkdir -p build
+	$(CC) $(CFLAGS) tests/som_overlay_test.c -o build/som-overlay-test
+	./build/som-overlay-test
+
+.PHONY: test-som-overlay
+
 test-som-arena:
 	mkdir -p build
 	$(CC) $(CFLAGS) tests/som_arena_test.c -o build/som-arena-test

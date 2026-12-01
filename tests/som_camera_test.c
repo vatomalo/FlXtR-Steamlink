@@ -90,6 +90,10 @@ int main(void){
     assert(!som_cam_hud_mask_reusable(0,52,52,0));
     mask_lut_test();
     locked_camera();
+    assert(som_cam_hud_mask_reusable(1,52,52,0));
+    assert(!som_cam_hud_mask_reusable(1,52,53,0));
+    assert(!som_cam_hud_mask_reusable(1,52,52,1));
+    assert(!som_cam_hud_mask_reusable(0,52,52,0));
     hd_axis_matches_reference();
     SomCamera c;memset(&c,0,sizeof(c));som_cam_reset(&c);
     ram[0xE4]=1;ram[0xE6]=0x0F;ram[0xDC]=52;

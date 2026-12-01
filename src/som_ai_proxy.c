@@ -14,6 +14,8 @@
 #include "som_ai_actions.h"
 #include "som_overlay.h"
 #include "som_camera.h"
+#include "som_light.h"
+#include "som_stealth.h"
 #include "som_throw_skin.h"
 #include "som_ai_player2.h"
 #include "som_gambit.h"
@@ -885,6 +887,37 @@ static SomCamera camera;
 static int camera_off=-1,camera_shot;
 static int camera_native;
 static SomCamGovern camera_govern;
+/* Dynamic lighting (som_light.h). The marker turns it off; the maps file
+ * lists dark maps as "map percent", written by the light_here command. */
+#define SOM_LIGHT_OFF_FILE "/home/apps/retroarch/cores/experimental/som_ai_light_off"
+#define SOM_LIGHT_MAPS_FILE "/home/apps/retroarch/cores/experimental/som_light_maps.txt"
+static const char *light_off_file=SOM_LIGHT_OFF_FILE,*light_maps_file=SOM_LIGHT_MAPS_FILE;
+static SomLightScene light_scene={.ambient=SOM_LIGHT_ONE,.target=SOM_LIGHT_ONE};
+static SomLightMaps light_maps;
+static int light_off=-1,light_maps_loaded;
+static SomStealth stealth;
+static uint8_t stealth_hidden[3];      /* with hysteresis (som_stealth_frame) */
+static unsigned long uux_up_prev,uux_up_last;
+static uint8_t dark_x_latch;
+static void som_light_maps_load(void){
+    light_maps_loaded=1;light_maps.count=0;
+    som_light_maps_builtin(&light_maps);
+    FILE *f=fopen(light_maps_file,"r");
+    if(!f)return;
+    char line[64];
+    while(fgets(line,sizeof(line),f)){
+        unsigned map,percent;
+        if(line[0]!='#'&&sscanf(line,"%u %u",&map,&percent)==2)som_light_map_set(&light_maps,map,percent);
+    }
+    fclose(f);
+}
+static int som_light_maps_save(void){
+    FILE *f=fopen(light_maps_file,"w");
+    if(!f)return 0;
+    fputs("# map darkness-percent (som_light.h); light_here <percent> in game\n",f);
+    for(unsigned i=0;i<light_maps.count;i++)fprintf(f,"%u %u\n",light_maps.map[i],light_maps.percent[i]);
+    return fclose(f)==0;
+}
 static void load_backend(void); /* RetroArch may query core info before init. */
 static void som_auto_state_path_set(const char *rom);
 /* Every gameplay feature is gated on this: only the Turbo ROM by its file
@@ -1381,6 +1414,9 @@ static unsigned long energy_refused_at;
 static int som_clone_jutsu(uint8_t *ram,const char *jutsu);
 static int som_ninja_jutsu(uint8_t *ram,unsigned who,unsigned pick);
 static int som_energy_pay(unsigned e,unsigned ap,const char *what);
+static void som_shade_start(uint8_t *ram);
+static void som_snuff_toggle(uint8_t *ram);
+static void som_stealth_frame(void);
 static void som_energy_spend(unsigned e,unsigned ap);
 static int som_clone_jutsu_raw(uint8_t *ram,const char *jutsu);
 /* Ninjutsu, Ninja Storm style (player's design, 2026-11-20): a tapped X
@@ -3498,6 +3534,8 @@ static void som_input_poll(void){
             som_disc_has_dodge(som_actor_class());
         const uint16_t down_bit=(uint16_t)(1u<<RETRO_DEVICE_ID_JOYPAD_DOWN);
         if(pressed&down_bit){dda_down_prev=dda_down_last;dda_down_last=frame_number?frame_number:1u;}
+        {const uint16_t up_bit=(uint16_t)(1u<<RETRO_DEVICE_ID_JOYPAD_UP);
+         if(pressed&up_bit){uux_up_prev=uux_up_last;uux_up_last=frame_number?frame_number:1u;}}
         if(!(current&a_bit))a_running=0;
         if(evade_a_hidden&&(pressed&a_bit)){
             a_press_frame=frame_number;a_hold_done=0;a_running=0;
@@ -3592,7 +3630,21 @@ static void som_input_poll(void){
             som_disc_x_role(som_actor_class()):SOM_X_SPELLS;
         uint8_t *xram=wram&&som_pad1_member_in(wram)==som_actor?wram:NULL;
         if(!(current&x_bit))super_x_latch=0;
-        if(xram&&!ring_ai_enabled&&!som_manual_disciplines&&
+        /* Darkness classes: Down, Down + X casts darkness, Up, Up + X snuffs
+         * the lanterns (som_stealth.h); X stays theirs until let go. */
+        if(!(current&x_bit))dark_x_latch=0;
+        if(xram&&(pressed&x_bit)&&!ring_ai_enabled&&!som_manual_disciplines&&
+           !(current&(l2_bit|r2))&&!retired_ring_chord&&!special_suppress&&
+           som_stealth_class(som_actor_class())){
+            const int dd=dda_down_prev&&dda_down_last-dda_down_prev<=SOM_DDA_FRAMES&&
+                frame_number-dda_down_last<=SOM_DDA_FRAMES;
+            const int uu=uux_up_prev&&uux_up_last-uux_up_prev<=SOM_DDA_FRAMES&&
+                frame_number-uux_up_last<=SOM_DDA_FRAMES;
+            if(dd){dark_x_latch=1;dda_down_prev=dda_down_last=0;som_shade_start(xram);}
+            else if(uu){dark_x_latch=1;uux_up_prev=uux_up_last=0;som_snuff_toggle(xram);}
+        }
+        if(dark_x_latch){x_spell_blocked=1;x_tap_armed=0;}
+        else if(xram&&!ring_ai_enabled&&!som_manual_disciplines&&
            som_super_valid(som_actor_class())&&
            (current&x_bit)&&!(current&(l2_bit|r2))&&!retired_ring_chord&&!special_suppress&&
            ((pressed&x_bit)?som_super_x(xram,som_actor):super_x_latch)){
@@ -10222,6 +10274,32 @@ static int som_handle_command(const char *command){
         return 1;
     }
     if(!strcmp(command,"camera_on")){unlink(camera_off_file);camera_off=0;return 1;}
+    if(!strcmp(command,"light_on")){unlink(light_off_file);light_off=0;return 1;}
+    if(!strcmp(command,"light_off")){
+        FILE *off=fopen(light_off_file,"w");
+        if(off)fclose(off);
+        light_off=1;
+        return 1;
+    }
+    if(!strncmp(command,"light_here",10)&&(command[10]==' '||!command[10])){
+        /* light_here <0-90>: this map's darkness; 0 lights it fully again */
+        const uint8_t *ram=som_live_wram();
+        const long asked=command[10]?strtol(command+11,NULL,10):60L;
+        if(!ram)return 0;
+        if(asked<0||asked>90){   /* "-5" once became 90 % (2026-12-01) */
+            som_overlay_set(&overlay,"Lighting: darkness is 0-90",SOM_MESSAGE_FRAMES/2u);
+            return 0;
+        }
+        const unsigned percent=(unsigned)asked;
+        if(!light_maps_loaded)som_light_maps_load();
+        const unsigned map=som_bun_u16(ram+0xDCu);
+        som_light_map_set(&light_maps,map,percent);
+        fprintf(stderr,"[som-ai] LIGHT map %u darkness %u%%\n",map,som_light_map_percent(&light_maps,map));
+        char said[48];
+        snprintf(said,sizeof(said),"Lighting: map %u|darkness %u%%",map,som_light_map_percent(&light_maps,map));
+        som_overlay_set(&overlay,said,SOM_MESSAGE_FRAMES/2u);
+        return som_light_maps_save();
+    }
     if(!strcmp(command,"camera_off")){
         FILE *off=fopen(camera_off_file,"w");
         if(off)fclose(off);
@@ -11941,8 +12019,8 @@ static void som_panel_portrait(unsigned width,unsigned height,size_t pitch,int x
     }
 }
 static void som_party_panels(unsigned width,unsigned height,size_t pitch,const uint8_t *ram){
-    if(!ram)return;
-    const unsigned sx=width>=512u?2u:1u,sy=height>=400u?2u:1u;
+    if(!ram||(width!=256u&&width!=512u)||(height!=224u&&height!=448u))return;
+    const unsigned sx=width/256u,sy=height/224u;
     for(unsigned who=0;who<SOM_PARTY_MEMBERS;who++){
         const uint8_t *o=ram+0xE000u+0x200u*who;
         const unsigned maxhp=som_word(o+0x184u);
@@ -12338,6 +12416,101 @@ static void som_bushido_armour(uint8_t *pixels,unsigned width,unsigned height,si
     }
 }
 #undef SOM_IN_FRONT
+/* This frame's lights in base screen px (som_light.h); 1 when the picture
+ * needs the lighting pass. WRAM is a frame ahead of the picture, as for the
+ * bolts and blasts, which these follow. */
+static int som_light_gather(const uint8_t *ram,int menu){
+    som_light_begin(&light_scene);
+    for(unsigned who=0;who<3u;who++)stealth.exposure[who]=SOM_LIGHT_ONE;   /* seen unless measured */
+    if(light_off<0)light_off=access(light_off_file,F_OK)==0;
+    if(!light_maps_loaded)som_light_maps_load();
+    const int field=ram&&ram[0xE4]==1u&&ram[0xE6]==0x0Fu&&ram[0xE000]==1u;
+    if(light_off||menu||!field){
+        /* menus and map changes show the plain picture; fade back from it */
+        light_scene.ambient=light_scene.target=SOM_LIGHT_ONE;
+        return 0;
+    }
+    light_scene.target=som_light_ambient_for(som_light_map_percent(&light_maps,som_bun_u16(ram+0xDCu)));
+    int hx,hy;
+    if(!som_hero_screen(&hx,&hy)){som_light_step(&light_scene);return 0;}
+    const int ox=hx-(int)som_bun_u16(ram+0xE002u),oy=hy-(int)som_bun_u16(ram+0xE004u);
+    const unsigned map=som_bun_u16(ram+0xDCu);
+    const int dark=light_scene.target<SOM_LIGHT_ONE;
+    if(stealth.snuffed&&stealth.snuff_map!=map)stealth.snuffed=0;   /* relit on a new map */
+    int lantern[SOM_PARTY_MEMBERS]={-1,-1,-1};
+    if(dark&&!stealth.snuffed){
+        /* the heroes' lanterns: warm, a slow flicker, the player's widest;
+         * the darkness classes shade theirs to stay hidden */
+        const unsigned lead=som_pad1_member_in(ram);
+        for(unsigned who=0;who<SOM_PARTY_MEMBERS;who++){
+            const uint8_t *o=ram+0xE000u+0x200u*who;
+            if(o[0]!=1u||!som_word(o+0x182))continue;
+            const int flicker=(int)((frame_number/5ul+who*7ul)*2654435761ul>>29)&3;
+            const int shy=som_stealth_class(som_disc_member_class(&disciplines,who));
+            lantern[who]=(int)light_scene.count;
+            if(shy)som_light_add(&light_scene,ox+(int)som_bun_u16(o+2),oy+(int)som_bun_u16(o+4)-12,
+                                 30+flicker,120,95,60);
+            else som_light_add(&light_scene,ox+(int)som_bun_u16(o+2),oy+(int)som_bun_u16(o+4)-12,
+                               (who==lead?64:46)+flicker,230,190,120);
+        }
+    }
+    for(unsigned i=0;i<SOM_BOLTS;i++){                     /* bolts in their element's colour */
+        const SomBolt *b=&mage_bolts[i];
+        if(!b->active||b->kind==SOM_BOLT_STAR)continue;
+        const uint8_t *c=som_bolt_rgb[b->element%SOM_BOLT_ELEMENTS][0];
+        const unsigned long age=b->burst?frame_number-b->burst:0ul;
+        const int radius=b->burst?(int)(52ul-age*3ul):(b->big?40:30);
+        const unsigned k=dark?256u:150u;                  /* a glow by day, a light at night */
+        som_light_add(&light_scene,ox+b->x,oy+b->y-10,radius,c[0]*k>>8,c[1]*k>>8,c[2]*k>>8);
+    }
+    for(unsigned i=0;i<SOM_BUN_BOOMS;i++){                 /* Kage Bunshin blasts */
+        const SomBoom *b=&bunshin_booms[i];
+        if(!b->start||b->smoke==1)continue;
+        const unsigned long age=frame_number-b->start;
+        if(age>=SOM_BUN_BOOM_FRAMES)continue;
+        const unsigned heat=(unsigned)(SOM_BUN_BOOM_FRAMES-age);
+        if(b->smoke==2)som_light_add(&light_scene,ox+b->x,oy+b->y-8,18,heat*8u,heat*5u,heat*2u);
+        else som_light_add(&light_scene,ox+b->x,oy+b->y-8,24+(int)heat*2,heat*12u,heat*8u,heat*3u);
+    }
+    if(reaper_on){                                         /* the Reaper: violet, white when it strikes */
+        const int flash=reaper_flash&&frame_number-reaper_flash<6ul;
+        som_light_add(&light_scene,ox+reaper_x,oy+reaper_y-30,flash?96:40,
+                      flash?320u:90u,flash?320u:40u,flash?320u:150u);
+    }
+    for(unsigned i=0;i<SOM_SHADE_MAX;i++){                 /* cast darkness */
+        const SomShade *sh=&stealth.shade[i];
+        if(sh->map!=map)continue;
+        const unsigned w=som_shade_weight(sh,sh->x,sh->y,frame_number);
+        if(w)som_light_shade(&light_scene,ox+sh->x,oy+sh->y-8,SOM_SHADE_RADIUS,SOM_SHADE_DEPTH*w>>8);
+    }
+    /* each hero's exposure: the map's light and every light but their own
+     * lantern, dimmed by the pools (som_stealth.h reads it next frame) */
+    for(unsigned who=0;who<SOM_PARTY_MEMBERS;who++){
+        const uint8_t *o=ram+0xE000u+0x200u*who;
+        if(o[0]!=1u)continue;
+        const int px=ox+(int)som_bun_u16(o+2),py=oy+(int)som_bun_u16(o+4)-12;
+        unsigned e=light_scene.target;
+        for(unsigned i=0;i<light_scene.count;i++){
+            const SomLight *l=&light_scene.light[i];
+            if((int)i==lantern[who])continue;
+            const int dx=px-l->x,dy=py-l->y,r2=l->radius*l->radius,d2=dx*dx+dy*dy;
+            if(d2>=r2)continue;
+            const unsigned f=(unsigned)(((r2-d2)*256)/r2),w=f*f>>8;
+            e+=((l->r+l->g+l->b)/3u)*w>>8;
+        }
+        stealth.exposure[who]=som_shade_dim(e,som_shade_at(&stealth,map,(int)som_bun_u16(o+2),
+                                                           (int)som_bun_u16(o+4),frame_number));
+    }
+    if(dark)
+        for(unsigned who=0;who<SOM_PARTY_MEMBERS;who++){   /* a mage's orbs */
+            const uint8_t *o=ram+0xE000u+0x200u*who;
+            if(o[0]!=1u||!mage_orbs[who]||som_disc_member_class(&disciplines,who)!=3u)continue;
+            const uint8_t *c=som_bolt_rgb[som_spell_element(som_caster_spell(3u,0u))%SOM_BOLT_ELEMENTS][0];
+            som_light_add(&light_scene,ox+(int)som_bun_u16(o+2),oy+(int)som_bun_u16(o+4)-12,
+                          20+6*(int)mage_orbs[who],c[0]/2u,c[1]/2u,c[2]/2u);
+        }
+    return som_light_step(&light_scene);
+}
 static void som_video_refresh_inner(const void *data,unsigned width,unsigned height,size_t pitch){
     if(!frontend_video)return;
     som_status_scroll++;                     /* the menu background drifts */
@@ -12564,8 +12737,10 @@ static void som_video_refresh_inner(const void *data,unsigned width,unsigned hei
     }
     const int classes_icon=!menu&&on_turbo&&som_ring_on_classes(ring_owner_ram)&&
         ring_owner_ram[0x1808]==som_pad1_member_in(ring_owner_ram);
+    const int lit=game_loaded&&on_turbo&&test_enabled&&data&&native_scale&&ring_owner_ram&&
+        som_light_gather(ring_owner_ram,menu);
     if((!overlay.frames_left&&!menu&&!hero_drawn&&!class_title&&!worker&&!general_text[0]&&lock_x<0&&lock2_x<0&&!marks_shown&&
-        !classes_icon&&!cam_look&&!hud_mask_reuse&&!skins_shown)||(!data&&!draw_classes)||data==RETRO_HW_FRAME_BUFFER_VALID||
+        !classes_icon&&!cam_look&&!hud_mask_reuse&&!skins_shown&&!lit)||(!data&&!draw_classes)||data==RETRO_HW_FRAME_BUFFER_VALID||
        (pixel_format!=0&&pixel_format!=1&&pixel_format!=2)){
         som_frontend_video(data,width,height,pitch);
         return;
@@ -12782,10 +12957,16 @@ static void som_video_refresh_inner(const void *data,unsigned width,unsigned hei
         som_mask_behind_foreground_base(overlay_frame,mask_base,mask_base_row,width,height,pitch,cam_bytes,
                                     main_depth,depth_pitch,owner_depth);
     }
+    /* Lighting on the world picture only: the HUD was rubbed off above and
+     * is composed again, with the native text, after the camera. */
+    if(lit){
+        som_light_build(&light_scene);
+        som_light_apply(&light_scene,overlay_frame,width,height,pitch,pixel_format);
+    }
     if(cam_on){
         SOM_PROF_MARK(6);
         som_cam_clamp(&camera);
-        const int render_hd=camera.hd&&!camera_native&&!render_budget.tier;
+        const int render_hd=(camera.hd&&!camera_native&&!render_budget.tier)||native_scale==2u;
         const size_t hd_row=2u*SOM_CAM_W*cam_bytes,hd_size=hd_row*2u*SOM_CAM_H;
         uint8_t *hd=NULL;
         if(render_hd&&hd_size>overlay_frame_size){
@@ -13166,6 +13347,7 @@ RETRO_API bool retro_load_game(const struct retro_game_info *game){
     memset(trail_frame,0,sizeof(trail_frame));seal_mode=0;seal_count=0;x_cycled=0;
     som_bun_clear(&bunshin);bunshin_shunshin=0;memset(bunshin_booms,0,sizeof(bunshin_booms));
     memset(mage_bolts,0,sizeof(mage_bolts));memset(mage_swing_prev,0,sizeof(mage_swing_prev));memset(mage_ally_next,0,sizeof(mage_ally_next));memset(kawarimi,0,sizeof(kawarimi));pad2_down_last=pad2_down_prev=0;
+    memset(icpt_party,0,sizeof(icpt_party));memset(icpt_guard_until,0,sizeof(icpt_guard_until));memset(icpt_guard_hp,0,sizeof(icpt_guard_hp));
     evade_dir_x=evade_dir_y=0;bash_stage=SOM_BASH_NONE;bash_started=0;
     hop_dx=hop_dy=0;hop_frames_left=0;
     special_chord=0;special_suppress=0;
@@ -13815,6 +13997,88 @@ static unsigned som_fight_general_rank(const SomGeneral *g){
     if(g->nemesis>=0&&g->rank>=4u)return SOM_RANK_NEMESIS;
     return g->rank>=SOM_RANK_GENERAL?SOM_RANK_GENERAL:g->rank;
 }
+/* ---- Darkness classes (som_stealth.h) ---- */
+static void som_shade_start(uint8_t *ram){
+    if(!som_energy_pay(SOM_SHADE_ENERGY,0u,"darkness"))return;
+    const uint8_t *o=SOM_ACT(ram);
+    som_shade_cast(&stealth,som_bun_u16(ram+0xDCu),(int)som_bun_u16(o+2),(int)som_bun_u16(o+4),frame_number);
+    som_energy_spend(SOM_SHADE_ENERGY,0u);
+    som_overlay_set(&overlay,"Darkness",SOM_MESSAGE_FRAMES/3u);
+    fprintf(stderr,"[som-ai] DARKNESS cast by hero %u on map %u\n",som_actor,som_bun_u16(ram+0xDCu));
+}
+static void som_snuff_toggle(uint8_t *ram){
+    if(light_scene.target>=SOM_LIGHT_ONE){
+        som_overlay_set(&overlay,"No lanterns lit here",SOM_MESSAGE_FRAMES/3u);
+        return;
+    }
+    stealth.snuffed=!stealth.snuffed;stealth.snuff_map=som_bun_u16(ram+0xDCu);
+    som_overlay_set(&overlay,stealth.snuffed?"Lanterns out":"Lanterns lit",SOM_MESSAGE_FRAMES/3u);
+    fprintf(stderr,"[som-ai] LANTERNS %s\n",stealth.snuffed?"out":"lit");
+}
+/* Unaware monsters keep away from hidden heroes and hold their swing; the
+ * first hit on one from hiding doubles. Every hero, not only the boy. */
+static void som_stealth_frame(void){
+    uint8_t *ram=som_field_ram();
+    if(!ram||disciplines.open||som_manual_disciplines||light_off){
+        memset(stealth.unaware,0,sizeof(stealth.unaware));memset(stealth_hidden,0,sizeof(stealth_hidden));
+        return;
+    }
+    const unsigned map=som_bun_u16(ram+0xDCu);
+    int hidden[3];
+    for(unsigned h=0;h<3u;h++){
+        const uint8_t *o=ram+0xE000u+0x200u*h;
+        const unsigned cls=som_disc_member_class(&disciplines,h);
+        const int valid=o[0]==1u&&som_word(o+0x182);
+        /* hysteresis: hide under SOM_STEALTH_HIDE, show again 30 above it */
+        const int was=stealth_hidden[h];
+        int now=valid&&som_stealth_hidden(&stealth,h,cls,frame_number);
+        if(was&&valid&&som_stealth_class(cls)&&frame_number>=stealth.reveal_until[h]&&
+           stealth.exposure[h]<SOM_STEALTH_HIDE+30u)now=1;
+        if(now!=was){
+            stealth_hidden[h]=(uint8_t)now;
+            fprintf(stderr,"[som-ai] STEALTH hero %u %s (light %u)\n",h,now?"hidden":"seen",stealth.exposure[h]);
+            if(h==som_actor)som_overlay_set(&overlay,now?"Hidden":"Seen",SOM_MESSAGE_FRAMES/4u);
+        }
+        hidden[h]=now;
+    }
+    for(unsigned k=0;k<3u;k++){
+        uint8_t *m=ram+0xE600u+0x200u*k;
+        if(!som_tac_foe_ok(m)||(int)k==familiar.slot){stealth.foe_hp[k]=0;stealth.unaware[k]=0;continue;}
+        const unsigned hp=som_word(m+0x182);
+        const int fx=(int)som_word(m+2),fy=(int)som_word(m+4);
+        const int lost=stealth.foe_hp[k]&&hp<stealth.foe_hp[k];
+        int d[3],near_hidden=-1,best=0x7FFF;
+        for(unsigned h=0;h<3u;h++){
+            const uint8_t *o=ram+0xE000u+0x200u*h;
+            d[h]=-1;
+            if(o[0]!=1u||!som_word(o+0x182)||(o[0x0B]&0x80u)!=(m[0x0B]&0x80u))continue;
+            d[h]=som_tac_dist((int)som_word(o+2),(int)som_word(o+4),fx,fy);
+            if(hidden[h]&&d[h]<best){best=d[h];near_hidden=(int)h;}
+        }
+        if(lost&&stealth.unaware[k]&&near_hidden>=0&&best<=64){
+            const unsigned bonus=som_stealth_sneak_bonus(stealth.foe_hp[k]-hp);
+            som_queue_damage(m,bonus);
+            stealth.reveal_until[near_hidden]=frame_number+SOM_STEALTH_REVEAL;
+            if((unsigned)near_hidden==som_actor)som_overlay_set(&overlay,"Sneak attack!",SOM_MESSAGE_FRAMES/3u);
+            fprintf(stderr,"[som-ai] SNEAK ATTACK hero %d on monster %u +%u\n",near_hidden,k,bonus);
+        }
+        const int blind=som_shade_at(&stealth,map,fx,fy,frame_number)>128u;
+        if(som_stealth_foe(&stealth,k,hidden,d,blind,lost,frame_number)&&!m[0x1C]&&!m[0x1F1]){
+            if(m[0x1ED]<SOM_STEALTH_HOLD)m[0x1ED]=SOM_STEALTH_HOLD;      /* raised, never lowered */
+            int tgt=-1,tb=0x7FFF;
+            for(unsigned h=0;h<3u;h++)if(d[h]>=0&&d[h]<tb){tb=d[h];tgt=(int)h;}
+            if(tgt>=0&&(m[6]||m[7])){                                    /* stop only the way toward */
+                const uint8_t *o=ram+0xE000u+0x200u*(unsigned)tgt;
+                const int vx=(m[6]&0x80u)?-(int)(m[6]&0x7Fu):(int)(m[6]&0x7Fu);
+                const int vy=(m[7]&0x80u)?-(int)(m[7]&0x7Fu):(int)(m[7]&0x7Fu);
+                const int dx=(int)som_word(o+2)-fx,dy=(int)som_word(o+4)-fy;
+                if(vx&&((vx>0)==(dx>0)))m[6]=0;
+                if(vy&&((vy>0)==(dy>0)))m[7]=0;
+            }
+        }
+        stealth.foe_hp[k]=(uint16_t)hp;
+    }
+}
 static void som_enemy_fight_frame(void){
     if(fight.level==SOM_FIGHT_CLASSIC)return;
     uint8_t *ram=som_field_ram();
@@ -14446,7 +14710,7 @@ RETRO_API void retro_run(void){
     som_npc_work_frame();
     som_clone_tick();
     som_familiar_frame();
-    if(test_enabled&&on_turbo){som_enemy_scaling_frame();som_enemy_fight_frame();}
+    if(test_enabled&&on_turbo){som_enemy_scaling_frame();som_enemy_fight_frame();som_stealth_frame();}
     if(on_turbo){som_goblin_patrol_frame();som_goblin_appearance_frame();}
     som_generals_frame();
     /* No automatic hero VRAM caching: old monster-style snapshots garbled art. */

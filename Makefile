@@ -92,6 +92,13 @@ test-som-camera:
 
 .PHONY: test-som-camera
 
+test-som-light:
+	@mkdir -p build
+	$(CC) $(CFLAGS) tests/som_light_test.c -o build/som-light-test
+	./build/som-light-test
+
+.PHONY: test-som-light
+
 test-som-monk-rock:
 	@mkdir -p build
 	$(CC) $(CFLAGS) tests/som_monk_rock_test.c -o build/som-monk-rock-test

@@ -14,6 +14,7 @@
 #include "som_ai_actions.h"
 #include "som_overlay.h"
 #include "som_camera.h"
+#include "som_light.h"
 #include "som_throw_skin.h"
 #include "som_ai_player2.h"
 #include "som_gambit.h"
@@ -842,6 +843,32 @@ static SomCamera camera;
 static int camera_off=-1,camera_shot;
 static int camera_native;
 static SomCamGovern camera_govern;
+/* Dynamic lighting (som_light.h). The marker turns it off; the maps file
+ * lists dark maps as "map percent", written by the light_here command. */
+#define SOM_LIGHT_OFF_FILE "/home/apps/retroarch/cores/experimental/som_ai_light_off"
+#define SOM_LIGHT_MAPS_FILE "/home/apps/retroarch/cores/experimental/som_light_maps.txt"
+static const char *light_off_file=SOM_LIGHT_OFF_FILE,*light_maps_file=SOM_LIGHT_MAPS_FILE;
+static SomLightScene light_scene={.ambient=SOM_LIGHT_ONE,.target=SOM_LIGHT_ONE};
+static SomLightMaps light_maps;
+static int light_off=-1,light_maps_loaded;
+static void som_light_maps_load(void){
+    light_maps_loaded=1;light_maps.count=0;
+    FILE *f=fopen(light_maps_file,"r");
+    if(!f)return;
+    char line[64];
+    while(fgets(line,sizeof(line),f)){
+        unsigned map,percent;
+        if(line[0]!='#'&&sscanf(line,"%u %u",&map,&percent)==2)som_light_map_set(&light_maps,map,percent);
+    }
+    fclose(f);
+}
+static int som_light_maps_save(void){
+    FILE *f=fopen(light_maps_file,"w");
+    if(!f)return 0;
+    fputs("# map darkness-percent (som_light.h); light_here <percent> in game\n",f);
+    for(unsigned i=0;i<light_maps.count;i++)fprintf(f,"%u %u\n",light_maps.map[i],light_maps.percent[i]);
+    return fclose(f)==0;
+}
 static void load_backend(void); /* RetroArch may query core info before init. */
 static void som_auto_state_path_set(const char *rom);
 /* Every gameplay feature is gated on this: only the Turbo ROM by its file
@@ -9482,6 +9509,24 @@ static int som_handle_command(const char *command){
         return 1;
     }
     if(!strcmp(command,"camera_on")){unlink(camera_off_file);camera_off=0;return 1;}
+    if(!strcmp(command,"light_on")){unlink(light_off_file);light_off=0;return 1;}
+    if(!strcmp(command,"light_off")){
+        FILE *off=fopen(light_off_file,"w");
+        if(off)fclose(off);
+        light_off=1;
+        return 1;
+    }
+    if(!strncmp(command,"light_here",10)&&(command[10]==' '||!command[10])){
+        /* light_here <0-90>: this map's darkness; 0 lights it fully again */
+        const uint8_t *ram=som_live_wram();
+        const unsigned percent=command[10]?(unsigned)strtoul(command+11,NULL,10):60u;
+        if(!ram)return 0;
+        if(!light_maps_loaded)som_light_maps_load();
+        const unsigned map=som_bun_u16(ram+0xDCu);
+        som_light_map_set(&light_maps,map,percent);
+        fprintf(stderr,"[som-ai] LIGHT map %u darkness %u%%\n",map,som_light_map_percent(&light_maps,map));
+        return som_light_maps_save();
+    }
     if(!strcmp(command,"camera_off")){
         FILE *off=fopen(camera_off_file,"w");
         if(off)fclose(off);
@@ -11608,6 +11653,68 @@ static void som_bushido_armour(uint8_t *pixels,unsigned width,unsigned height,si
     }
 }
 #undef SOM_IN_FRONT
+/* This frame's lights in base screen px (som_light.h); 1 when the picture
+ * needs the lighting pass. WRAM is a frame ahead of the picture, as for the
+ * bolts and blasts, which these follow. */
+static int som_light_gather(const uint8_t *ram,int menu){
+    som_light_begin(&light_scene);
+    if(light_off<0)light_off=access(light_off_file,F_OK)==0;
+    if(!light_maps_loaded)som_light_maps_load();
+    const int field=ram&&ram[0xE4]==1u&&ram[0xE6]==0x0Fu&&ram[0xE000]==1u;
+    if(light_off||menu||!field){
+        /* menus and map changes show the plain picture; fade back from it */
+        light_scene.ambient=light_scene.target=SOM_LIGHT_ONE;
+        return 0;
+    }
+    light_scene.target=som_light_ambient_for(som_light_map_percent(&light_maps,som_bun_u16(ram+0xDCu)));
+    int hx,hy;
+    if(!som_hero_screen(&hx,&hy)){som_light_step(&light_scene);return 0;}
+    const int ox=hx-(int)som_bun_u16(ram+0xE002u),oy=hy-(int)som_bun_u16(ram+0xE004u);
+    const int dark=light_scene.target<SOM_LIGHT_ONE;
+    if(dark){
+        /* the heroes' lanterns: warm, a slow flicker, the player's widest */
+        const unsigned lead=som_pad1_member_in(ram);
+        for(unsigned who=0;who<SOM_PARTY_MEMBERS;who++){
+            const uint8_t *o=ram+0xE000u+0x200u*who;
+            if(o[0]!=1u||!som_word(o+0x182))continue;
+            const int flicker=(int)((frame_number/5ul+who*7ul)*2654435761ul>>29)&3;
+            som_light_add(&light_scene,ox+(int)som_bun_u16(o+2),oy+(int)som_bun_u16(o+4)-12,
+                          (who==lead?64:46)+flicker,230,190,120);
+        }
+    }
+    for(unsigned i=0;i<SOM_BOLTS;i++){                     /* bolts in their element's colour */
+        const SomBolt *b=&mage_bolts[i];
+        if(!b->active||b->kind==SOM_BOLT_STAR)continue;
+        const uint8_t *c=som_bolt_rgb[b->element%SOM_BOLT_ELEMENTS][0];
+        const unsigned long age=b->burst?frame_number-b->burst:0ul;
+        const int radius=b->burst?(int)(52ul-age*3ul):(b->big?40:30);
+        const unsigned k=dark?256u:150u;                  /* a glow by day, a light at night */
+        som_light_add(&light_scene,ox+b->x,oy+b->y-10,radius,c[0]*k>>8,c[1]*k>>8,c[2]*k>>8);
+    }
+    for(unsigned i=0;i<SOM_BUN_BOOMS;i++){                 /* Kage Bunshin blasts */
+        const SomBoom *b=&bunshin_booms[i];
+        if(!b->start||b->smoke==1)continue;
+        const unsigned long age=frame_number-b->start;
+        if(age>=SOM_BUN_BOOM_FRAMES)continue;
+        const unsigned heat=(unsigned)(SOM_BUN_BOOM_FRAMES-age);
+        if(b->smoke==2)som_light_add(&light_scene,ox+b->x,oy+b->y-8,18,heat*8u,heat*5u,heat*2u);
+        else som_light_add(&light_scene,ox+b->x,oy+b->y-8,24+(int)heat*2,heat*12u,heat*8u,heat*3u);
+    }
+    if(reaper_on){                                         /* the Reaper: violet, white when it strikes */
+        const int flash=reaper_flash&&frame_number-reaper_flash<6ul;
+        som_light_add(&light_scene,ox+reaper_x,oy+reaper_y-30,flash?96:40,
+                      flash?320u:90u,flash?320u:40u,flash?320u:150u);
+    }
+    if(dark)
+        for(unsigned who=0;who<SOM_PARTY_MEMBERS;who++){   /* a mage's orbs */
+            const uint8_t *o=ram+0xE000u+0x200u*who;
+            if(o[0]!=1u||!mage_orbs[who]||som_disc_member_class(&disciplines,who)!=3u)continue;
+            const uint8_t *c=som_bolt_rgb[som_spell_element(som_caster_spell(3u,0u))%SOM_BOLT_ELEMENTS][0];
+            som_light_add(&light_scene,ox+(int)som_bun_u16(o+2),oy+(int)som_bun_u16(o+4)-12,
+                          20+6*(int)mage_orbs[who],c[0]/2u,c[1]/2u,c[2]/2u);
+        }
+    return som_light_step(&light_scene);
+}
 static void som_video_refresh_inner(const void *data,unsigned width,unsigned height,size_t pitch){
     if(!frontend_video)return;
     som_status_scroll++;                     /* the menu background drifts */
@@ -11835,8 +11942,10 @@ static void som_video_refresh_inner(const void *data,unsigned width,unsigned hei
     }
     const int classes_icon=!menu&&on_turbo&&som_ring_on_classes(ring_owner_ram)&&
         ring_owner_ram[0x1808]==som_pad1_member_in(ring_owner_ram);
+    const int lit=game_loaded&&on_turbo&&test_enabled&&data&&native_scale&&ring_owner_ram&&
+        som_light_gather(ring_owner_ram,menu);
     if((!overlay.frames_left&&!menu&&!hero_drawn&&!class_title&&!worker&&!general_text[0]&&lock_x<0&&lock2_x<0&&!marks_shown&&
-        !classes_icon&&!cam_look&&!hud_mask_reuse&&!skins_shown)||(!data&&!draw_classes)||data==RETRO_HW_FRAME_BUFFER_VALID||
+        !classes_icon&&!cam_look&&!hud_mask_reuse&&!skins_shown&&!lit)||(!data&&!draw_classes)||data==RETRO_HW_FRAME_BUFFER_VALID||
        (pixel_format!=0&&pixel_format!=1&&pixel_format!=2)){
         som_frontend_video(data,width,height,pitch);
         return;
@@ -12032,6 +12141,12 @@ static void som_video_refresh_inner(const void *data,unsigned width,unsigned hei
         const unsigned owner_depth=som_owner_sprite_depth(oam_shown_valid?oam_shown:NULL,owner);
         som_mask_behind_foreground_base(overlay_frame,mask_base,mask_base_row,width,height,pitch,cam_bytes,
                                     main_depth,depth_pitch,owner_depth);
+    }
+    /* Lighting on the world picture only: the HUD was rubbed off above and
+     * is composed again, with the native text, after the camera. */
+    if(lit){
+        som_light_build(&light_scene);
+        som_light_apply(&light_scene,overlay_frame,width,height,pitch,pixel_format);
     }
     if(cam_on){
         SOM_PROF_MARK(6);

@@ -69,7 +69,13 @@ int main(void){
     som_light_map_set(&m,160u,95u);
     assert(som_light_map_percent(&m,160u)==90u&&m.count==2u);
     som_light_map_set(&m,160u,0u);
-    assert(som_light_map_percent(&m,160u)==0u&&som_light_map_percent(&m,30u)==40u&&m.count==1u);
+    assert(som_light_map_percent(&m,160u)==0u&&som_light_map_percent(&m,30u)==40u&&m.count==2u);
+    /* Gaia's Navel is dark out of the box; a file line can light it again */
+    memset(&m,0,sizeof(m));som_light_maps_builtin(&m);
+    assert(som_light_map_percent(&m,285u)==65u&&som_light_map_percent(&m,287u)==45u&&
+           som_light_map_percent(&m,131u)==0u);
+    som_light_map_set(&m,285u,0u);
+    assert(som_light_map_percent(&m,285u)==0u);
     puts("som_light_test: ok");
     return 0;
 }

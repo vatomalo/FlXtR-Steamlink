@@ -203,13 +203,24 @@ static inline unsigned som_light_map_percent(const SomLightMaps *m,unsigned map)
     return 0u;
 }
 
+/* 0 is kept as an entry: it overrides a built-in dark map. */
 static inline void som_light_map_set(SomLightMaps *m,unsigned map,unsigned percent){
     if(percent>90u)percent=90u;
-    for(unsigned i=0;i<m->count;i++)if(m->map[i]==map){
-        if(percent){m->percent[i]=percent;return;}
-        m->count--;m->map[i]=m->map[m->count];m->percent[i]=m->percent[m->count];
-        return;
-    }
-    if(percent&&m->count<SOM_LIGHT_MAPS){m->map[m->count]=map;m->percent[m->count++]=percent;}
+    for(unsigned i=0;i<m->count;i++)if(m->map[i]==map){m->percent[i]=percent;return;}
+    if(m->count<SOM_LIGHT_MAPS){m->map[m->count]=map;m->percent[m->count++]=percent;}
+}
+
+/* Built-in dark maps, from the ROM's door table (Turbo, 2026-12-01; the
+ * decomp names no maps). Gaia's Navel: entrance cave 73, caves 284-286,
+ * 288, 289, 291; the dwarf village 287 and its houses 292-297 (Watts'
+ * forge 294); Tropicallo's room 290, reached from the elder's house. A
+ * line in the maps file overrides any of these. */
+static const uint16_t som_light_builtin[][2]={
+    {73,65},{284,65},{285,65},{286,65},{288,65},{289,65},{291,65},
+    {287,45},{290,55},{292,35},{293,35},{294,35},{295,35},{296,35},{297,35},
+};
+static inline void som_light_maps_builtin(SomLightMaps *m){
+    for(unsigned i=0;i<sizeof(som_light_builtin)/sizeof(som_light_builtin[0]);i++)
+        som_light_map_set(m,som_light_builtin[i][0],som_light_builtin[i][1]);
 }
 #endif

@@ -853,6 +853,7 @@ static SomLightMaps light_maps;
 static int light_off=-1,light_maps_loaded;
 static void som_light_maps_load(void){
     light_maps_loaded=1;light_maps.count=0;
+    som_light_maps_builtin(&light_maps);
     FILE *f=fopen(light_maps_file,"r");
     if(!f)return;
     char line[64];
@@ -9519,8 +9520,13 @@ static int som_handle_command(const char *command){
     if(!strncmp(command,"light_here",10)&&(command[10]==' '||!command[10])){
         /* light_here <0-90>: this map's darkness; 0 lights it fully again */
         const uint8_t *ram=som_live_wram();
-        const unsigned percent=command[10]?(unsigned)strtoul(command+11,NULL,10):60u;
+        const long asked=command[10]?strtol(command+11,NULL,10):60L;
         if(!ram)return 0;
+        if(asked<0||asked>90){   /* "-5" once became 90 % (2026-12-01) */
+            som_overlay_set(&overlay,"Lighting: darkness is 0-90",SOM_MESSAGE_FRAMES/2u);
+            return 0;
+        }
+        const unsigned percent=(unsigned)asked;
         if(!light_maps_loaded)som_light_maps_load();
         const unsigned map=som_bun_u16(ram+0xDCu);
         som_light_map_set(&light_maps,map,percent);

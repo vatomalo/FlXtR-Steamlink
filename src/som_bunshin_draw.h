@@ -11,6 +11,7 @@
 #include <stddef.h>
 #include <stdint.h>
 #include "som_overlay.h"
+#include "som_planar_cache.h"
 
 #define SOM_BUN_VRAM_SIZE 0x10000u
 
@@ -58,15 +59,17 @@ static inline unsigned som_bun_draw_copy_oam(uint8_t *pixels,unsigned width,unsi
         const int y=(int)e[1]+1;                 /* sprites show one line low */
         const unsigned tile=e[2]|((unsigned)(e[3]&1u)<<8);
         const int hflip=(e[3]&0x40u)!=0,vflip=(e[3]&0x80u)!=0;
-        for(unsigned py=0;py<16u;py++)for(unsigned px=0;px<16u;px++){
-            const unsigned sxp=hflip?15u-px:px,syp=vflip?15u-py:py;
-            const unsigned t=(tile&0x100u)|((tile+(sxp>>3)+16u*(syp>>3))&0xFFu);
-            const unsigned colour=som_bun_tile_pixel(vram,t,sxp&7u,syp&7u);
-            if(!colour)continue;
-            const int ox=x+dx+(int)px,oy=y+dy+(int)py;
-            if(ox<0||oy<0||ox>=(int)base_w||oy>=(int)base_h)continue;
-            som_overlay_fill(pixels,pitch,format,(unsigned)ox*sx,(unsigned)oy*sy,sx,sy,
-                             colours[colour]);
+        for(unsigned py=0;py<16u;py++)for(unsigned half=0;half<2u;half++){
+            const unsigned syp=vflip?15u-py:py;
+            const unsigned t=(tile&0x100u)|((tile+(half^(unsigned)hflip)+16u*(syp>>3))&0xFFu);
+            const unsigned word=(t&0x100u?0x7000u:0x6000u)+(t&0xFFu)*16u;
+            const uint8_t *row=som_planar_row(vram+((word*2u)&0xFFFFu)+2u*(syp&7u),hflip);
+            for(unsigned px=0;px<8u;px++){
+                const unsigned colour=row[px];if(!colour)continue;
+                const int ox=x+dx+(int)(half*8u+px),oy=y+dy+(int)py;
+                if(ox<0||oy<0||ox>=(int)base_w||oy>=(int)base_h)continue;
+                som_overlay_fill(pixels,pitch,format,(unsigned)ox*sx,(unsigned)oy*sy,sx,sy,colours[colour]);
+            }
         }
         drawn++;
     }

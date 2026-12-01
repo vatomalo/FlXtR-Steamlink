@@ -64,6 +64,15 @@ int main(void){
     {uint8_t before[0x20000];memcpy(before,ram,sizeof(ram));
      for(unsigned i=0;i<200;i++,f++)som_tac_frame(&tac,ram,extra,-1,f);
      assert(!memcmp(before,ram,sizeof(ram))&&tac.writes==0&&!tac.foe[0].live);}
+    /* No event changes: learning skips rather than reprocessing all habits. */
+    clear();fresh(SOM_FIGHT_HARD);place_hero(0,100,100);place_foe(0,0x1F,140,100);
+    for(unsigned i=0;i<20;i++,f++)som_tac_frame(&tac,ram,extra,-1,f);
+    assert(tac.learning_skips>0&&tac.learning_hits==0&&tac.decision_reuses>0);
+    extra[0].guard=1;som_tac_frame(&tac,ram,extra,-1,f++);
+    const unsigned learned=tac.foe[0].habit[0][SOM_HABIT_BLOCK];
+    assert(learned>0&&tac.learning_hits==1);
+    som_tac_frame(&tac,ram,extra,-1,f++);
+    assert(tac.foe[0].habit[0][SOM_HABIT_BLOCK]==learned&&tac.learning_hits==1);
     /* 2. Unknown and boss species stay native. */
     clear();fresh(SOM_FIGHT_EXPERT);place_hero(0,100,100);place_foe(0,0x3F,130,100);place_foe(1,0x57,90,100);
     {uint8_t before[0x20000];memcpy(before,ram,sizeof(ram));

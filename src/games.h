@@ -184,6 +184,17 @@ static void game_scan(json_object *games,const char *path,int depth,int playlist
         }
     }closedir(d);
 }
+#ifdef FLXTR_DESKTOP
+/* The worker runs in the persistent FlXtR data directory. */
+static void games_ensure_local_roms(void){
+    static const char *const folders[]={"NES","SNES","GB","GBC","GBA","PlayStation","PSP","NeoGeo","Arcade","MegaDrive","N64","Dreamcast","ScummVM","Other"};
+    if(mkdir("roms",0700)&&errno!=EEXIST)return;
+    for(size_t i=0;i<sizeof(folders)/sizeof(folders[0]);i++){
+        char path[128];snprintf(path,sizeof(path),"roms/%s",folders[i]);
+        if(mkdir(path,0700)&&errno!=EEXIST)fprintf(stderr,"ROM folder unavailable: %s\n",path);
+    }
+}
+#endif
 static json_object *games_import(void){
     json_object *games=json_object_new_array();char path[PATH_MAX];game_visited=0;
     /* Preserve valid explicitly imported entries and their order during migration.
@@ -199,13 +210,18 @@ static json_object *games_import(void){
     }
     if(previous)json_object_put(previous);
 
+#ifdef FLXTR_DESKTOP
+    games_ensure_local_roms();
+    const char *custom=getenv("FLXTR_ROM_DIR");
+    if(custom&&game_absolute(custom))game_scan(games,custom,0,0);
+#endif
     snprintf(path,sizeof(path),"%s/.home/.config/retroarch",games_home());game_scan(games,path,0,1);
     snprintf(path,sizeof(path),"%s/roms",games_home());game_scan(games,path,0,0);
     game_scan(games,"/mnt/disk/roms",0,0);
     if(getcwd(path,sizeof(path))){size_t n=strlen(path);if(n+6<sizeof(path)){strcpy(path+n,"/roms");game_scan(games,path,0,0);}}
     FILE *f=fopen("games-paths.txt","r");if(f){while(fgets(path,sizeof(path),f)){path[strcspn(path,"\r\n")]=0;if(game_absolute(path))game_scan(games,path,0,0);}fclose(f);}
     if(!json_object_to_file("games.json.next",games))rename("games.json.next","games.json");
-    FILE *version=fopen("games-import-version","w");if(version){fputs("2\n",version);fclose(version);}
+    FILE *version=fopen("games-import-version","w");if(version){fputs("3\n",version);fclose(version);}
     return games;
 }
 #include "rom_core_category.h"
@@ -344,7 +360,7 @@ static int games_rename_rom(const char *key,const char *title){
 }
 static int games_list_filtered(int page,int refresh,int folder){
 
-    FILE *version=fopen("games-import-version","r");int imported=0;if(version){if(fscanf(version,"%d",&imported)!=1)imported=0;fclose(version);}if(imported!=2)refresh=1;
+    FILE *version=fopen("games-import-version","r");int imported=0;if(version){if(fscanf(version,"%d",&imported)!=1)imported=0;fclose(version);}if(imported!=3)refresh=1;
     if(!access("games-transfer-dirty",F_OK)){rename("games-transfer-dirty","games-transfer-scanning");refresh=1;}
     json_object *games=refresh?NULL:games_read("games.json");
     if(games&&!json_object_is_type(games,json_type_array)){json_object_put(games);games=NULL;}
@@ -1181,10 +1197,19 @@ static int zip_members(const char *path,int page,int extract_index){
         if(*p<32||*p==127||*p=='/'||*p=='\\')return -1;
     /* Save under the RetroArch ROM tree that the importer already scans. */
     char directory[PATH_MAX],dest[PATH_MAX],tmp[PATH_MAX];
+#ifdef FLXTR_DESKTOP
+    games_ensure_local_roms();
+    int n=snprintf(directory,sizeof(directory),"roms/%s",folder);
+#else
     int n=snprintf(directory,sizeof(directory),"%s/roms/%s",games_home(),folder);
+#endif
     if(n<0||n>=(int)sizeof(directory))return -1;
     char root[PATH_MAX];
+#ifdef FLXTR_DESKTOP
+    n=snprintf(root,sizeof(root),"roms");
+#else
     n=snprintf(root,sizeof(root),"%s/roms",games_home());
+#endif
     if(n<0||n>=(int)sizeof(root))return -1;
     if(mkdir(root,0700)&&errno!=EEXIST)return -1;
     if(mkdir(directory,0700)&&errno!=EEXIST)return -1;

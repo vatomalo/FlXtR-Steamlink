@@ -28,6 +28,17 @@ static void crisp(const SomCamera *c){
 }
 /* settled 1.5x: whole 3x3 blocks in 512x448 */
 static uint16_t big[512*448];
+static void hd_axis_matches_reference(void){
+    uint8_t cols[512];
+    for(unsigned divisor=256;divisor<=512;divisor++){
+        const int32_t start=-65536+512;
+        som_cam_hd_axis(cols,512,start,255,divisor);
+        for(unsigned x=0;x<512;x++){
+            const int32_t col=(start+(int32_t)(((int64_t)x*32768*256)/divisor))>>16;
+            assert(cols[x]==(col<0?0:col>255?255:col));
+        }
+    }
+}
 static void crisp_hd(const SomCamera *c){
     assert(c->hd&&c->zoom==1.5f);
     for(int i=0;i<256*224;i++)px[i]=(uint16_t)i;
@@ -43,7 +54,33 @@ static void crisp_hd(const SomCamera *c){
         else{assert(edges++==0?run<=3:run==3);assert(big[y*512]==big[(y-1)*512]+256);run=1;}
     }
 }
+static void locked_camera(void){
+    SomCamera c={0};som_cam_reset(&c);
+    memset(ram,0,sizeof(ram));ram[0xE4]=1;ram[0xE6]=0x0F;
+    obj(0xE000,100,100);obj(0xE600,105,100);obj(0xE800,180,100);
+    ram[0xE780]=14;ram[0xE782]=9;ram[0xE980]=15;ram[0xE982]=9;
+    for(int i=0;i<300;i++)som_cam_frame_target(&c,ram,0,0,1,1);
+    assert(c.shot==SOM_DIR_LEAD&&c.zoom==1.5f&&c.cx>130.0f);
+    obj(0xE800,250,210);
+    som_cam_frame_target(&c,ram,0,0,1,1);
+    assert(c.zoom==1.0f);inside(&c);
+    obj(0xE800,180,100);
+    for(int i=0;i<300;i++)som_cam_frame_target(&c,ram,0,0,1,1);
+    assert(c.zoom==1.5f);
+    for(int i=0;i<40;i++)som_cam_frame_target(&c,ram,0,1,1,1);
+    assert(c.zoom==1.0f);
+    memset(ram,0,sizeof(ram));
+}
+static void mask_lut_test(void){
+    for(unsigned f=0;f<2;f++)for(unsigned b=0;b<256;b++){
+        const uint64_t word=som_cam_mask_bits(b,f);uint8_t row[8];memcpy(row,&word,8);
+        for(unsigned k=0;k<8;k++)assert(row[k]==((b>>(f?k:7u-k))&1u));
+    }
+}
 int main(void){
+    mask_lut_test();
+    locked_camera();
+    hd_axis_matches_reference();
     SomCamera c;memset(&c,0,sizeof(c));som_cam_reset(&c);
     ram[0xE4]=1;ram[0xE6]=0x0F;ram[0xDC]=52;
     obj(0xE000,20,200);                              /* near a corner */

@@ -152,7 +152,7 @@ static inline int som_cam_spot(const uint8_t *ram,int wx,int wy,int layer,int *x
 /* One frame. `lead` = the hero being followed; `busy` = our own menus.
  * The director (som_director.h) picks the shot of each beat; this plays it:
  * the subjects of the shot, its zoom and how fast the view eases there. */
-static inline int som_cam_frame(SomCamera *c,const uint8_t *ram,unsigned lead,int busy,int allow_hd){
+static inline int som_cam_frame_target(SomCamera *c,const uint8_t *ram,unsigned lead,int busy,int allow_hd,int target_slot){
     const unsigned map=som_cam_u16(ram+0xDC);
     c->frames++;
     /* 8F = a palette fade; E4 2/4 = transitions and mode 7 */
@@ -189,6 +189,16 @@ static inline int som_cam_frame(SomCamera *c,const uint8_t *ram,unsigned lead,in
             som_cam_add(&all,x,y);foes++;
             const long d=(long)(x-hx)*(x-hx)+(long)(y-hy)*(y-hy);
             if(best<0||d<best){best=d;memset(&foe,0,sizeof(foe));som_cam_add(&foe,x,y);}
+        }
+    }
+    /* The proxy supplies a validated combat lock; never substitute a nearer foe. */
+    int locked=0;
+    if(seen&&ram[0xD0]==0&&target_slot>=0&&target_slot<3){
+        const unsigned base=0xE600u+0x200u*(unsigned)target_slot;
+        const uint8_t *m=ram+base;
+        if(m[0x180]<0x80u&&!(som_cam_u16(m+0x190)&0x8400u)&&som_cam_u16(m+0x182)&&
+           !((m[0x0B]^hero[0x0B])&0x80u)&&som_cam_object(ram,base,&x,&y)){
+            memset(&foe,0,sizeof(foe));som_cam_add(&foe,x,y);locked=1;
         }
     }
     if(foe.n){lead_foe=lead_box;som_cam_add(&lead_foe,foe.x0,foe.y0);}
@@ -294,6 +304,15 @@ static inline int som_cam_frame(SomCamera *c,const uint8_t *ram,unsigned lead,in
     case SOM_DIR_PULL:     aimed=1;c->want_zoom=1.0f;quick=c->ko?0.045f:0.22f;break;   /* K.O.: slow */
     default:break;
     }
+    /* A live lock is a two-subject shot, including during cinematic events.
+     * A target outside the source frame cannot be recovered by scaling it. */
+    const int lock_frame=seen&&target_slot>=0&&target_slot<3&&!busy&&!choice&&ram[0x7D]!=1&&ram[0xD0]==0;
+    if(lock_frame){
+        aimed=locked&&som_cam_aim(c,&lead_foe,allow_hd?1.5f:2.0f,18,4,SOM_CAM_HUD_TOP);
+        shot=aimed?SOM_DIR_LEAD:SOM_DIR_WIDE;
+        if(!aimed)c->want_zoom=1.0f;
+        quick=0.14f;
+    }
     c->finisher=0;
     if(shot!=SOM_DIR_PUNCH)c->crash=0;
     if(c->ko)c->ko--;
@@ -350,8 +369,22 @@ static inline int som_cam_frame(SomCamera *c,const uint8_t *ram,unsigned lead,in
     c->bars+=(bars-c->bars)*0.10f;
     if(c->bars<0.5f&&bars==0.0f)c->bars=0.0f;
     som_cam_clamp(c);
+    /* Safety beats easing: if a rapid lunge would crop either visible subject,
+     * pull back to the unmodified source frame. Never pan beyond source pixels. */
+    if(lock_frame&&c->zoom>1.0f){
+        const float left=c->cx-128.0f/c->zoom,right=c->cx+128.0f/c->zoom;
+        const float top=c->cy-112.0f/c->zoom,bottom=c->cy+112.0f/c->zoom;
+        if(!locked||lead_foe.x0-8<left||lead_foe.x1+8>right||
+           lead_foe.y0-8<top||lead_foe.y1+8>bottom){
+            c->zoom=1.0f;c->cx=128.0f;c->cy=112.0f;c->vz=0.0f;c->hd=0;
+        }
+    }
     c->shot=shot;
     return shot;
+}
+/* Compatibility entry point for callers without a combat lock. */
+static inline int som_cam_frame(SomCamera *c,const uint8_t *ram,unsigned lead,int busy,int allow_hd){
+    return som_cam_frame_target(c,ram,lead,busy,allow_hd,-1);
 }
 /* Letterbox rows now (whole rows of the 256x224 picture). */
 static inline unsigned som_cam_bars(const SomCamera *c){return (unsigned)(c->bars+0.5f);}
@@ -442,6 +475,19 @@ static inline void som_cam_box_draw(const uint8_t *ram,const uint8_t *vram,uint8
         }
     }
 }
+/* Expand one native tile row into eight mask bytes. The lookup key is
+ * the actual current VRAM row, so animated glyphs and DMA are safe. */
+static inline uint64_t som_cam_mask_bits(unsigned bits,int flipped){
+    static uint64_t lut[2][256];static int ready;
+    if(!ready){
+        for(unsigned f=0;f<2;f++)for(unsigned b=0;b<256;b++){
+            uint8_t row[8];for(unsigned k=0;k<8;k++)row[k]=(uint8_t)((b>>(f?k:7u-k))&1u);
+            memcpy(&lut[f][b],row,8);
+        }
+        ready=1;
+    }
+    return lut[!!flipped][bits&255u];
+}
 /* Save the BG3 pixels (and the HUD portraits) of a 256x224 picture.
  * BG3: 32x32 map at VRAM B000/B800 (7E:00E8 bit 0), 2bpp tiles at 8000,
  * vertical scroll 7E:0040, screen line y shows BG line y+1 (checked against
@@ -469,8 +515,10 @@ static inline unsigned som_cam_save(SomCamera *c,const uint8_t *ram,const uint8_
             const unsigned ty=(w&0x8000u)?7u-(v&7u):v&7u;
             const unsigned a=(0x8000u+(w&0x3FFu)*16u+ty*2u)&0xFFFFu;
             const unsigned bits=vram[a]|vram[a+1u];
-            for(unsigned k=0;bits&&k<8u;k++)
-                if(bits>>((w&0x4000u)?k:7u-k)&1u){mask[y*SOM_CAM_W+col*8u+k]=1;marked[y]=1;}
+            if(bits){
+                const uint64_t expanded=som_cam_mask_bits(bits,(w&0x4000u)!=0);
+                memcpy(mask+y*SOM_CAM_W+col*8u,&expanded,8);marked[y]=1;
+            }
         }
         /* a window's rows are kept whole, with its 8 px margins */
         unsigned filled=0;

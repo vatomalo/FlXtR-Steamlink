@@ -322,9 +322,14 @@ typedef struct {
     SomTacHero hero[SOM_TAC_HEROES];
     SomTacTrack track[SOM_TAC_HEROES];
     SomTacFoeView view[SOM_TAC_FOES];
+    int distance[SOM_TAC_FOES][SOM_TAC_HEROES]; /* current observation only */
     SomTacFoe foe[SOM_TAC_FOES];
     unsigned long last_frame;
     uint32_t evals, writes;                /* counters for tests and perf */
+    uint32_t learning_hits,learning_skips,decision_reuses;
+    uint16_t events[SOM_TAC_HEROES][SOM_HABITS];
+    unsigned long observation_frame;
+    uint8_t observation_valid;
 } SomTac;
 
 static inline unsigned som_tac_u16(const uint8_t *p){return (unsigned)(p[0]|p[1]<<8);}
@@ -378,6 +383,7 @@ static inline int som_tac_foe_ok(const uint8_t *o){
  * as a hit (not a whiff). */
 static inline void som_tac_observe(SomTac *t,const uint8_t *ram,const SomTacHeroExtra *extra,
                                    int familiar_slot,unsigned long frame){
+    t->observation_frame=frame;t->observation_valid=1;
     int hp_lost=0;
     for(unsigned s=0;s<SOM_TAC_FOES;s++){
         const uint8_t *o=ram+SOM_TAC_FOE_BASE+SOM_TAC_OBJECT*s;
@@ -401,14 +407,16 @@ static inline void som_tac_observe(SomTac *t,const uint8_t *ram,const SomTacHero
             static const uint8_t reach[8]={24,28,28,34,48,96,80,80};
             hero->reach=x&&x->reach?x->reach:reach[hero->weapon];
         }
-        if(!hero->valid){memset(tr,0,sizeof(*tr));hero->phase=SOM_COMBAT_UNKNOWN;continue;}
+        for(unsigned s=0;s<SOM_TAC_FOES;s++)
+            t->distance[s][h]=som_tac_dist(hero->x,hero->y,t->view[s].x,t->view[s].y);
+        if(!hero->valid){memset(tr,0,sizeof(*tr));memset(t->events[h],0,sizeof(t->events[h]));hero->phase=SOM_COMBAT_UNKNOWN;continue;}
         const unsigned state=o[0x1C];
         const int attacking=state==0x20u||state==0x80u;
         /* nearest live foe, for direction-dependent habits */
         int near=-1,nd=0x7FFF;
         for(unsigned s=0;s<SOM_TAC_FOES;s++){
             if(!t->view[s].live||t->view[s].layer!=hero->layer)continue;
-            const int d=som_tac_dist(hero->x,hero->y,t->view[s].x,t->view[s].y);
+            const int d=t->distance[s][h];
             if(d<nd){nd=d;near=(int)s;}
         }
         if(attacking&&!tr->attacking){
@@ -450,6 +458,9 @@ static inline void som_tac_observe(SomTac *t,const uint8_t *ram,const SomTacHero
         hero->phase=(uint8_t)som_tac_hero_phase(o,x,tr,frame);
         tr->phase=hero->phase;
         tr->last_x=hero->x;tr->last_y=hero->y;
+        const uint16_t ev[SOM_HABITS]={tr->block_seq,tr->rush_seq,tr->retreat_seq,tr->ranged_seq,
+            tr->evade_seq,tr->evade_seq,tr->clone_seq,tr->whiff_seq};
+        memcpy(t->events[h],ev,sizeof(ev));
     }
 }
 
@@ -556,10 +567,17 @@ static inline void som_tac_learn(SomTac *t,SomTacFoe *f,int fx,int fy,unsigned l
     for(unsigned h=0;h<SOM_TAC_HEROES;h++){
         const SomTacHero *hero=&t->hero[h];const SomTacTrack *tr=&t->track[h];
         uint16_t *seen=f->seen_seq[h];
-        const int visible=hero->valid&&hero->layer==f->layer&&
-                          som_tac_dist(hero->x,hero->y,fx,fy)<=SOM_TAC_SIGHT;
-        const uint16_t now[SOM_HABITS]={tr->block_seq,tr->rush_seq,tr->retreat_seq,tr->ranged_seq,
+        const uint16_t fallback[SOM_HABITS]={tr->block_seq,tr->rush_seq,tr->retreat_seq,tr->ranged_seq,
                                         tr->evade_seq,tr->evade_seq,tr->clone_seq,tr->whiff_seq};
+        const int observed=t->observation_valid&&t->observation_frame==frame;
+        const uint16_t *now=observed?t->events[h]:fallback;
+        /* No event changed: skip visibility and the entire habit loop.
+         * Even unseen events are consumed below, never learned retroactively. */
+        if(!memcmp(now,seen,sizeof(fallback))){t->learning_skips++;continue;}
+        t->learning_hits++;
+        const int visible=hero->valid&&hero->layer==f->layer&&
+                          (observed&&t->view[f->slot].x==fx&&t->view[f->slot].y==fy?
+                           t->distance[f->slot][h]:som_tac_dist(hero->x,hero->y,fx,fy))<=SOM_TAC_SIGHT;
         for(unsigned k=0;k<SOM_HABITS;k++){
             if(now[k]==seen[k])continue;
             seen[k]=now[k];
@@ -807,22 +825,29 @@ static inline unsigned som_tac_foe_frame(SomTac *t,unsigned slot,uint8_t *ram,un
     for(unsigned h=0;h<SOM_TAC_HEROES;h++){
         const SomTacHero *hero=&t->hero[h];
         if(!hero->valid||hero->layer!=f->layer)continue;
-        const int d=som_tac_dist(hero->x,hero->y,fx,fy);
+        const int d=t->observation_valid&&t->observation_frame==frame&&t->view[slot].x==fx&&t->view[slot].y==fy?
+            t->distance[slot][h]:som_tac_dist(hero->x,hero->y,fx,fy);
         if(d<best){best=d;target=(int)h;}
     }
     if(target<0||best>SOM_TAC_SIGHT){
         f->action=SOM_TA_NATIVE;f->target=0xFF;f->role=SOM_ROLE_NONE;f->token_until=0;
-        snprintf(f->reason,sizeof(f->reason),"no hero in sight");
+        if(strcmp(f->reason,"no hero in sight"))memcpy(f->reason,"no hero in sight",sizeof("no hero in sight"));
         return SOM_TA_NATIVE;
     }
-    if(f->target!=(unsigned)target){f->target=(uint8_t)target;f->token_until=0;}
+    if(f->target!=(unsigned)target){
+        const int had_target=f->target!=0xFFu;
+        f->target=(uint8_t)target;f->token_until=0;
+        if(had_target)f->next_eval=frame;
+    }
     const SomTacHero *hero=&t->hero[target];const SomTacTrack *tr=&t->track[target];
     /* never act through native attacks, hurt, casts or status */
     if(o[0x1C]||o[0x1F1]||(som_tac_u16(o+0x190)&0x00FFu)){f->last_x=fx;f->last_y=fy;return f->action;}
     int mn,op,mx;som_tac_band(f,hero,&mn,&op,&mx);
     const int dx=hero->x-fx,dy=hero->y-fy;
     /* decide */
-    if(frame>=f->next_eval||frame>=f->action_until){
+    const int whiff_due=tr->whiff_seq!=f->whiff_taken[target]&&
+        frame==tr->whiff_at+som_tac_react(t,f);
+    if(frame>=f->next_eval||(f->action!=SOM_TA_NATIVE&&frame>=f->action_until)||whiff_due){
         f->next_eval=frame+L->interval;
         t->evals++;
         SomTacSituation s;memset(&s,0,sizeof(s));
@@ -870,6 +895,7 @@ static inline unsigned som_tac_foe_frame(SomTac *t,unsigned slot,uint8_t *ram,un
         snprintf(f->reason,sizeof(f->reason),"%s at %d (%d-%d)",som_combat_phase_names[hero->phase],
                  best,mn,mx);
     }
+    else t->decision_reuses++;
     /* act */
     unsigned act=f->action;
     if(act==SOM_TA_BAIT){

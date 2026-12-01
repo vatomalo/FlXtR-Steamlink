@@ -23,6 +23,7 @@
  * separate from discipline and stats. Only the torso layer is drawn so far. */
 #include <stdint.h>
 #include <string.h>
+#include "som_planar_cache.h"
 
 #define SOM_ARMOUR_BOX 48
 enum { SOM_SLOT_TORSO, SOM_SLOT_COUNT };      /* head, arms, legs, ... later */
@@ -84,6 +85,42 @@ static inline int som_armour_compose(const uint8_t *oam,const uint8_t *vram,unsi
         if(y+16>b)b=y+16;
     }
     if(r<=l||b<=t||r-l>SOM_ARMOUR_BOX||b-t>SOM_ARMOUR_BOX)return 0;
+    /* Exact pose cache: ordered relative piece geometry and all four live
+     * tiles per piece. Screen translation and palette changes do not
+     * invalidate an index image. Unusually complex poses bypass the cache.
+     * Keep four recent poses per actor (walking/idle frames often recur). */
+    enum { CACHE_PIECES=8, CACHE_WAYS=4, KEY_BYTES=132*CACHE_PIECES };
+    typedef struct {
+        unsigned count;
+        uint8_t key[KEY_BYTES],image[SOM_ARMOUR_BOX*SOM_ARMOUR_BOX];
+    } SomArmourPose;
+    static SomArmourPose poses[3][CACHE_WAYS];
+    static unsigned next[3];
+    uint8_t key[KEY_BYTES];
+    SomArmourPose *store=NULL;
+    if(who<3u&&count<=CACHE_PIECES){
+        uint8_t *k=key;
+        for(unsigned i=0;i<count;i++){
+            const unsigned j=pieces[i];
+            const uint8_t *e=oam+4u*j;
+            const unsigned hb=(oam[512u+j/4u]>>(2u*(j%4u)))&3u;
+            int x=e[0]+256*(int)(hb&1u);if(x>=256)x-=512;
+            const unsigned tile=e[2]|((unsigned)(e[3]&1u)<<8);
+            *k++=(uint8_t)(x-l);*k++=(uint8_t)(e[1]-t);
+            *k++=(uint8_t)(e[3]&0xC0u);*k++=0;
+            for(unsigned v=0;v<2;v++)for(unsigned u=0;u<2;u++){
+                memcpy(k,som_armour_row(vram,tile,u,v*8u),32);k+=32;
+            }
+        }
+        for(unsigned i=0;i<CACHE_WAYS;i++){
+            SomArmourPose *p=&poses[who][i];
+            if(p->count==count&&!memcmp(p->key,key,(size_t)(k-key))){
+                memcpy(img,p->image,sizeof(p->image));*x0=l;*y0=t;return 1;
+            }
+        }
+        store=&poses[who][next[who]++%CACHE_WAYS];
+        store->count=count;memcpy(store->key,key,(size_t)(k-key));
+    }
     memset(img,0,SOM_ARMOUR_BOX*SOM_ARMOUR_BOX);
     while(count){
         const unsigned j=pieces[--count];
@@ -96,16 +133,12 @@ static inline int som_armour_compose(const uint8_t *oam,const uint8_t *vram,unsi
         for(unsigned py=0;py<16u;py++)for(unsigned half=0;half<2u;half++){
             const uint8_t *p=som_armour_row(vram,tile,half^flip,py^(vflip*15u));
             uint8_t *dst=img[y-t+(int)py]+(x-l)+8u*half;
-            const unsigned a=p[0],b0=p[1],c0=p[16],d=p[17];
-            if(!(a|b0|c0|d))continue;
-            for(unsigned px=0;px<8u;px++){
-                const unsigned bit=px^(flip?0u:7u);
-                const unsigned c=((a>>bit)&1u)|(((b0>>bit)&1u)<<1)|
-                                 (((c0>>bit)&1u)<<2)|(((d>>bit)&1u)<<3);
-                if(c)dst[px]=(uint8_t)c;
-            }
+            if(!(p[0]|p[1]|p[16]|p[17]))continue;
+            const uint8_t *row=som_planar_row(p,flip);
+            for(unsigned px=0;px<8u;px++)if(row[px])dst[px]=row[px];
         }
     }
+    if(store)memcpy(store->image,img,sizeof(store->image));
     *x0=l;*y0=t;
     return 1;
 }
@@ -223,6 +256,48 @@ static inline unsigned som_armour_sode(const uint8_t img[SOM_ARMOUR_BOX][SOM_ARM
         for(int x=0;x<SOM_ARMOUR_BOX;x++)
             if(img[y][x]&&(som_armour_sode_mask[who]>>img[y][x]&1u)&&!mask[y][x]){mask[y][x]=2;n++;}
     return n;
+}
+/* Cache geometry only, never final screen colours or occlusion. A pose
+ * can move, change palette, or pass behind another actor without invalidation.
+ * Exact image comparison also handles custom sprites and savestate loads. */
+typedef struct {
+    uint8_t valid,torso_valid;
+    int from,to,top,bottom;
+    int8_t left[SOM_ARMOUR_BOX],right[SOM_ARMOUR_BOX];
+    int8_t solid_left[SOM_ARMOUR_BOX],solid_right[SOM_ARMOUR_BOX];
+    uint8_t image[SOM_ARMOUR_BOX][SOM_ARMOUR_BOX];
+    uint8_t mask[SOM_ARMOUR_BOX][SOM_ARMOUR_BOX];
+    unsigned count;
+} SomArmourGeometry;
+
+static inline const SomArmourGeometry *som_armour_geometry(
+    const uint8_t img[SOM_ARMOUR_BOX][SOM_ARMOUR_BOX],unsigned who){
+    static SomArmourGeometry cache[3][4];
+    static unsigned next[3];
+    if(who>=3u)return NULL;
+    for(unsigned i=0;i<4u;i++){
+        SomArmourGeometry *g=&cache[who][i];
+        if(g->valid&&!memcmp(g->image,img,sizeof(g->image)))return g;
+    }
+    SomArmourGeometry *g=&cache[who][next[who]++&3u];
+    memset(g,0,sizeof(*g));g->valid=1;g->top=g->bottom=-1;
+    memcpy(g->image,img,sizeof(g->image));
+    for(int y=0;y<SOM_ARMOUR_BOX;y++){
+        int l=-1,r=-1,sl=-1,sr=-1;
+        for(int x=0;x<SOM_ARMOUR_BOX;x++){
+            if(img[y][x]){if(l<0)l=x;r=x;}
+            if(img[y][x]>1u){if(sl<0)sl=x;sr=x;}
+        }
+        g->left[y]=(int8_t)l;g->right[y]=(int8_t)r;
+        g->solid_left[y]=(int8_t)sl;g->solid_right[y]=(int8_t)sr;
+        if(l>=0){if(g->top<0)g->top=y;g->bottom=y;}
+    }
+    g->torso_valid=(uint8_t)som_armour_torso_rows(img,who,&g->from,&g->to);
+    if(g->torso_valid){
+        g->count=som_armour_torso_mask(img,who,g->mask,&g->from);
+        if(g->count)g->count+=som_armour_sode(img,who,g->from,g->mask);
+    }
+    return g;
 }
 /* Headgear (player, 2026-11-26: "might look better with a kabuto", then
  * "do more armors"): drawn art per class, front / back / side (left = the

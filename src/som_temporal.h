@@ -38,45 +38,73 @@ typedef struct {
     uint16_t acc;            /* speed accumulator for partial speeds */
 } SomTimeSlot;
 
+/* Independent owner layers, shared target clock and freeze immunity.
+ * The strongest active layer wins; weaker layers keep their own duration. */
+typedef struct {uint8_t speed;uint16_t frames;} SomTimeLayer;
 typedef struct {
-    unsigned world;          /* bullet time frames left (was bullet_frames) */
+    unsigned world;
     SomTimeSlot slot[SOM_TIME_SLOTS];
+    SomTimeLayer layer[SOM_TIME_SLOTS][4]; /* 3 heroes + unowned effects */
+    uint8_t identified[SOM_TIME_SLOTS];
 } SomTemporal;
 
 static inline void som_time_reset(SomTemporal *t){if(t)memset(t,0,sizeof(*t));}
-
-/* Bullet time. Extending never makes it longer than max_total frames. */
-static inline void som_time_world(SomTemporal *t,unsigned frames){if(t)t->world=frames;}
+static inline void som_time_world(SomTemporal *t,unsigned frames){if(t&&frames>t->world)t->world=frames;}
 static inline unsigned som_time_world_extend(SomTemporal *t,unsigned frames,unsigned max_total){
-    if(!t||!t->world)return 0;
-    const unsigned before=t->world;
-    t->world=t->world+frames>max_total?(t->world>max_total?t->world:max_total):t->world+frames;
-    return t->world-before;
+    if(!t||!t->world||t->world>=max_total)return 0;
+    unsigned add=frames<max_total-t->world?frames:max_total-t->world;
+    t->world+=add;return add;
 }
-
-/* Put an effect on a slot. Returns 1 if it took (or refreshed), 0 if a
- * stronger one already runs or the slot is immune to a freeze. */
+static inline void som_time_sync(SomTemporal *t,unsigned k,uint8_t id){
+    if(!t->identified[k]||t->slot[k].id!=id){
+        memset(&t->slot[k],0,sizeof(t->slot[k]));
+        memset(t->layer[k],0,sizeof(t->layer[k]));
+        t->slot[k].id=id;t->slot[k].speed=100;t->slot[k].owner=SOM_TIME_NO_OWNER;
+        t->identified[k]=1;
+    }
+}
+static inline void som_time_resolve(SomTemporal *t,unsigned k){
+    SomTimeSlot *s=&t->slot[k];
+    s->speed=100;s->frames=0;s->owner=SOM_TIME_NO_OWNER;
+    for(unsigned i=0;i<4;i++){
+        const SomTimeLayer *e=&t->layer[k][i];
+        if(e->frames&&(e->speed<s->speed||(e->speed==s->speed&&e->frames>s->frames))){
+            s->speed=e->speed;s->frames=e->frames;s->owner=i<3?i:SOM_TIME_NO_OWNER;
+        }
+    }
+}
 static inline int som_time_apply(SomTemporal *t,unsigned k,unsigned speed,unsigned frames,
                                  unsigned owner,uint8_t id,int boss){
     if(!t||k>=SOM_TIME_SLOTS||!frames||speed>=100u)return 0;
+    som_time_sync(t,k,id);
     SomTimeSlot *s=&t->slot[k];
-    if(s->frames&&s->id!=id)memset(s,0,sizeof(*s));
     if(!speed){
         if(s->immune)return 0;
-        if(boss&&frames>SOM_TIME_BOSS_FREEZE)frames=SOM_TIME_BOSS_FREEZE;
-        if(frames>SOM_TIME_FREEZE_MAX)frames=SOM_TIME_FREEZE_MAX;
+        unsigned cap=boss?SOM_TIME_BOSS_FREEZE:SOM_TIME_FREEZE_MAX;
+        if(s->frozen_run>=cap)return 0;
+        if(frames>cap-s->frozen_run)frames=cap-s->frozen_run;
     }
-    if(s->frames&&s->speed<speed)return 0;                 /* a slower one runs */
-    if(s->frames&&s->speed==speed&&s->frames>=frames)return 1;
-    s->speed=(uint8_t)speed;s->frames=(uint16_t)(frames>0xFFFFu?0xFFFFu:frames);
-    s->owner=(uint8_t)owner;s->id=id;
-    return 1;
+    SomTimeLayer *e=&t->layer[k][owner<3?owner:3];
+    if(e->frames&&e->speed<speed)return 0;
+    if(e->frames&&e->speed==speed&&e->frames>=frames)return 1;
+    e->speed=(uint8_t)speed;e->frames=(uint16_t)(frames>65535u?65535u:frames);
+    som_time_resolve(t,k);return 1;
+}
+static inline void som_time_clear_owner(SomTemporal *t,unsigned k,unsigned owner,unsigned speed){
+    if(!t||k>=SOM_TIME_SLOTS)return;
+    SomTimeLayer *e=&t->layer[k][owner<3?owner:3];
+    if(e->frames&&e->speed==speed){e->frames=0;som_time_resolve(t,k);}
 }
 static inline void som_time_clear(SomTemporal *t,unsigned k){
-    if(t&&k<SOM_TIME_SLOTS){const uint16_t imm=t->slot[k].immune;memset(&t->slot[k],0,sizeof(t->slot[k]));
-                            t->slot[k].immune=imm;}
+    if(!t||k>=SOM_TIME_SLOTS)return;
+    if(t->slot[k].speed==0)t->slot[k].immune=SOM_TIME_IMMUNE;
+    memset(t->layer[k],0,sizeof(t->layer[k]));som_time_resolve(t,k);
 }
-/* Speed of a slot right now (100 = normal). */
+static inline void som_time_forget(SomTemporal *t,unsigned k){
+    if(!t||k>=SOM_TIME_SLOTS)return;
+    memset(&t->slot[k],0,sizeof(t->slot[k]));memset(t->layer[k],0,sizeof(t->layer[k]));
+    t->identified[k]=0;
+}
 static inline unsigned som_time_speed(const SomTemporal *t,unsigned k,uint8_t id){
     if(!t||k>=SOM_TIME_SLOTS)return 100u;
     const SomTimeSlot *s=&t->slot[k];
@@ -84,28 +112,18 @@ static inline unsigned som_time_speed(const SomTemporal *t,unsigned k,uint8_t id
     if(t->world&&v>50u)v=50u;
     return v;
 }
-static inline int som_time_frozen(const SomTemporal *t,unsigned k,uint8_t id){
-    return som_time_speed(t,k,id)==0u;
-}
-/* Does slot k stay put this frame? Call once per slot per frame, before
- * som_time_tick. World time alone keeps bullet time's own rhythm (held on
- * odd frames left after the countdown), so the Monk feels exactly as it did. */
+static inline int som_time_frozen(const SomTemporal *t,unsigned k,uint8_t id){return som_time_speed(t,k,id)==0u;}
 static inline int som_time_hold(SomTemporal *t,unsigned k,uint8_t id){
     if(!t||k>=SOM_TIME_SLOTS)return 0;
+    som_time_sync(t,k,id);
     SomTimeSlot *s=&t->slot[k];
-    const int own=s->frames&&s->id==id;
-    if(!own){
-        if(!t->world)return 0;
-        return ((t->world-1u)&1u)!=0u;                     /* bullet time as before */
-    }
-    unsigned v=s->speed;
-    if(t->world&&v>50u)v=50u;
+    if(!s->frames)return t->world&&((t->world-1u)&1u);
+    unsigned v=som_time_speed(t,k,id);
     if(!v)return 1;
     s->acc=(uint16_t)(s->acc+v);
-    if(s->acc>=100u){s->acc=(uint16_t)(s->acc-100u);return 0;}
+    if(s->acc>=100u){s->acc-=100u;return 0;}
     return 1;
 }
-/* One frame passes. Returns a bit per slot whose effect just ended. */
 static inline unsigned som_time_tick(SomTemporal *t){
     if(!t)return 0;
     unsigned ended=0;
@@ -113,15 +131,16 @@ static inline unsigned som_time_tick(SomTemporal *t){
     for(unsigned k=0;k<SOM_TIME_SLOTS;k++){
         SomTimeSlot *s=&t->slot[k];
         if(s->immune)s->immune--;
-        if(!s->frames)continue;
-        if(!s->speed){
-            if(++s->frozen_run>=SOM_TIME_FREEZE_MAX){s->frames=1;}
-        }else s->frozen_run=0;
-        if(!--s->frames){
-            if(!s->speed)s->immune=SOM_TIME_IMMUNE;
-            s->frozen_run=0;s->acc=0;s->speed=100u;
-            ended|=1u<<k;
+        const int active=s->frames!=0,frozen=active&&s->speed==0;
+        if(frozen)s->frozen_run++;
+        for(unsigned i=0;i<4;i++){
+            SomTimeLayer *e=&t->layer[k][i];
+            if(e->frames)e->frames--;
+            if(e->speed==0&&s->frozen_run>=SOM_TIME_FREEZE_MAX)e->frames=0;
         }
+        som_time_resolve(t,k);
+        if(frozen&&s->speed!=0){s->immune=SOM_TIME_IMMUNE;s->frozen_run=0;}
+        if(active&&!s->frames){s->acc=0;ended|=1u<<k;}
     }
     return ended;
 }
@@ -131,11 +150,9 @@ static inline int som_time_active(const SomTemporal *t){
     for(unsigned k=0;k<SOM_TIME_SLOTS;k++)if(t->slot[k].frames||t->slot[k].immune)return 1;
     return 0;
 }
-/* Effects owned by a hero still running (Psychic Acceleration). */
 static inline int som_time_owned(const SomTemporal *t,unsigned owner){
     if(!t)return 0;
-    for(unsigned k=0;k<SOM_TIME_SLOTS;k++)
-        if(t->slot[k].frames&&t->slot[k].owner==owner)return 1;
+    for(unsigned k=0;k<SOM_TIME_SLOTS;k++)if(t->layer[k][owner<3?owner:3].frames)return 1;
     return 0;
 }
 #endif

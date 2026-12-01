@@ -19,6 +19,7 @@
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
+#include "som_move_trigger.h"
 
 #define SOM_BUN_COUNT 2u
 #define SOM_BUN_FRAMES 600ul        /* clones last 10 s */
@@ -60,23 +61,37 @@ static inline int som_bun_tile_open(const uint8_t *ram,int x,int y,unsigned plac
     const uint8_t *a=som_move_tile(ram,x,y,place,&id);
     if(!a)return 0;
     const unsigned floor=place&3u;
+    /* All collision inputs are live: the 8-bit attribute and ground byte,
+     * plus floor. Cache only classification, never stale map coordinates.
+     * Direct-mapped entries are tagged by the complete input. */
+    static uint32_t terrain_cache[256];
+    const unsigned key=(unsigned)a[0]|((unsigned)a[2]<<8)|(floor<<16);
+    const unsigned bucket=(key^(key>>8)^(key>>16)*73u)&255u;
+    const uint32_t entry=terrain_cache[bucket];
+    if((entry>>2)==key&&(entry&2u))return entry&1u;
     const unsigned terrain=a[0]&7u,ground=a[2];
-    if(a[0]&8u)return 0;                         /* layer switch */
-    if(terrain==3u)return 0;                     /* wall */
-    if((terrain==1u||terrain==2u)&&(floor==1u||floor==2u)&&terrain!=floor)
-        return 0;                                /* another floor height */
-    if((ground&0xF0u)==0x10u&&(ground&7u)>=4u)return 0;   /* half tile */
+    int open=1;
+    if((a[0]&8u)||terrain==3u)open=0;
+    if((terrain==1u||terrain==2u)&&(floor==1u||floor==2u)&&terrain!=floor)open=0;
+    if((ground&0xF0u)==0x10u&&(ground&7u)>=4u)open=0;
     if((ground>=0x30u&&ground<=0x3Fu&&ground!=0x31u&&ground!=0x32u)||
-       (ground>=0xD0u&&ground<=0xD2u))return 0;  /* moving / special ground */
-    return 1;
+       (ground>=0xD0u&&ground<=0xD2u))open=0;
+    terrain_cache[bucket]=(key<<2)|2u|(unsigned)open;
+    return open;
 }
 /* The hero's 13x9 box at (x, y) is on open tiles inside the map. */
 static inline int som_bun_spot_open(const uint8_t *ram,int x,int y,unsigned place){
     const int w=(int)som_bun_u16(ram+0xC0),h=(int)som_bun_u16(ram+0xC2);
     if(x<8||y<8||x>w-8||y>h-8)return 0;
-    for(int dy=-4;dy<=4;dy+=4)
-        for(int dx=-6;dx<=6;dx+=6)
-            if(!som_bun_tile_open(ram,x+dx,y+dy,place))return 0;
+    /* The predicate is constant within a 16x16 tile. This 13x9 box
+     * touches at most four tiles, not nine distinct sample points. */
+    const int x0=x-6,x1=x+6,y0=y-4,y1=y+4;
+    if(!som_bun_tile_open(ram,x0,y0,place))return 0;
+    if((x0>>4)!=(x1>>4)&&!som_bun_tile_open(ram,x1,y0,place))return 0;
+    if((y0>>4)!=(y1>>4)){
+        if(!som_bun_tile_open(ram,x0,y1,place))return 0;
+        if((x0>>4)!=(x1>>4)&&!som_bun_tile_open(ram,x1,y1,place))return 0;
+    }
     return 1;
 }
 typedef struct {

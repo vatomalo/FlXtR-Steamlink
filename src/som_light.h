@@ -32,15 +32,27 @@ typedef struct {
     unsigned r, g, b;               /* added gain at the centre, SOM_LIGHT_ONE = +1.0 */
 } SomLight;
 
+#define SOM_LIGHT_SHADES 4u
 typedef struct {
     SomLight light[SOM_LIGHT_MAX];
     unsigned count;
+    SomLight shade[SOM_LIGHT_SHADES];   /* r = 0-256: light swallowed at the centre */
+    unsigned shades;
     unsigned ambient;               /* gain of unlit pixels now (fades) */
     unsigned target;                /* the map's ambient */
     uint16_t gain[3][SOM_LIGHT_GH][SOM_LIGHT_GW];
 } SomLightScene;
 
-static inline void som_light_begin(SomLightScene *s){s->count=0;}
+static inline void som_light_begin(SomLightScene *s){s->count=0;s->shades=0;}
+
+/* A pool of darkness (cast darkness, som_stealth.h): multiplies the light
+ * down after every light is added, so lanterns inside it are swallowed too. */
+static inline void som_light_shade(SomLightScene *s,int x,int y,int radius,unsigned depth){
+    if(s->shades>=SOM_LIGHT_SHADES||radius<=0||!depth)return;
+    if(x<-radius||y<-radius||x>256+radius||y>224+radius)return;
+    SomLight *l=&s->shade[s->shades++];
+    l->x=x;l->y=y;l->radius=radius;l->r=depth>256u?256u:depth;l->g=l->b=0;
+}
 
 static inline void som_light_add(SomLightScene *s,int x,int y,int radius,
                                  unsigned r,unsigned g,unsigned b){
@@ -62,7 +74,7 @@ static inline int som_light_step(SomLightScene *s){
         s->ambient=s->target-s->ambient>SOM_LIGHT_FADE?s->ambient+SOM_LIGHT_FADE:s->target;
     else if(s->ambient>s->target)
         s->ambient=s->ambient-s->target>SOM_LIGHT_FADE?s->ambient-SOM_LIGHT_FADE:s->target;
-    return s->ambient!=SOM_LIGHT_ONE||s->count!=0;
+    return s->ambient!=SOM_LIGHT_ONE||s->count!=0||s->shades!=0;
 }
 
 /* Fills the corner gains. Falloff (1 - d^2/r^2)^2: soft, no visible rim. */
@@ -90,6 +102,25 @@ static inline void som_light_build(SomLightScene *s){
                 unsigned v=s->gain[c][gy][gx]+add[c];
                 s->gain[c][gy][gx]=(uint16_t)(v>SOM_LIGHT_MAX_GAIN?SOM_LIGHT_MAX_GAIN:v);
             }
+        }
+    }
+    for(unsigned i=0;i<s->shades;i++){
+        const SomLight *l=&s->shade[i];
+        const int r2=l->radius*l->radius;
+        int x0=(l->x-l->radius)/(int)SOM_LIGHT_CELL,x1=(l->x+l->radius)/(int)SOM_LIGHT_CELL+1;
+        int y0=(l->y-l->radius)/(int)SOM_LIGHT_CELL,y1=(l->y+l->radius)/(int)SOM_LIGHT_CELL+1;
+        if(x0<0)x0=0;
+        if(y0<0)y0=0;
+        if(x1>(int)SOM_LIGHT_GW-1)x1=(int)SOM_LIGHT_GW-1;
+        if(y1>(int)SOM_LIGHT_GH-1)y1=(int)SOM_LIGHT_GH-1;
+        for(int gy=y0;gy<=y1;gy++)for(int gx=x0;gx<=x1;gx++){
+            const int dx=gx*(int)SOM_LIGHT_CELL-l->x,dy=gy*(int)SOM_LIGHT_CELL-l->y;
+            const int d2=dx*dx+dy*dy;
+            if(d2>=r2)continue;
+            /* flat core to half the radius, then a soft rim */
+            const unsigned w=d2*4<r2?256u:(unsigned)(((r2-d2)*256)/(r2-r2/4));
+            const unsigned keep=256u-(l->r*(w>256u?256u:w)>>8);
+            for(unsigned c=0;c<3u;c++)s->gain[c][gy][gx]=(uint16_t)(s->gain[c][gy][gx]*keep>>8);
         }
     }
 }

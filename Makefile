@@ -99,6 +99,13 @@ test-som-light:
 
 .PHONY: test-som-light
 
+test-som-stealth:
+	@mkdir -p build
+	$(CC) $(CFLAGS) tests/som_stealth_test.c -o build/som-stealth-test
+	./build/som-stealth-test
+
+.PHONY: test-som-stealth
+
 test-som-monk-rock:
 	@mkdir -p build
 	$(CC) $(CFLAGS) tests/som_monk_rock_test.c -o build/som-monk-rock-test

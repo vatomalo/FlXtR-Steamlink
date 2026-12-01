@@ -48,6 +48,14 @@ int main(void){
     som_light_apply(&s,(uint8_t*)frame,256,224,512,2);
     assert(frame[112][128]==0xFFFFu);
 
+    /* a shade pool swallows light, even a lantern inside it */
+    s.ambient=s.target=SOM_LIGHT_ONE;som_light_begin(&s);
+    som_light_add(&s,128,112,40,200,200,200);
+    som_light_shade(&s,128,112,72,200u);
+    assert(som_light_step(&s));
+    som_light_build(&s);fill(grey);
+    som_light_apply(&s,(uint8_t*)frame,256,224,512,2);
+    assert((frame[112][128]>>11)<16u&&frame[8][8]==grey);
     /* lights off screen are dropped; the list never overflows */
     som_light_begin(&s);
     som_light_add(&s,-500,10,30,100,100,100);

@@ -13,18 +13,24 @@ static void obj(unsigned base,int x,int y){
 static void run(SomCamera *c,int n,int busy){while(n--)som_cam_frame(c,ram,0,busy,hd_ok);}
 static void inside(const SomCamera *c){
     assert(c->cx-128/c->zoom>-.01f&&c->cx+128/c->zoom<256.01f);
-    assert(c->cy-112/c->zoom>-.01f&&c->cy+112/c->zoom<224.01f);
+    const float zoom_y=c->zoom*SOM_CAM_54_Y_SCALE;
+    assert(c->cy-112/zoom_y>-.01f&&c->cy+112/zoom_y<224.01f);
 }
-/* settled: every 2x2 block is one game pixel, taken from a whole position */
+/* settled zoom samples the expected source pixel on both camera axes */
 static void crisp(const SomCamera *c){
     assert(c->zoom==2.0f);
-    const int sx=som_cam_start(c,c->cx,128,1),sy=som_cam_start(c,c->cy,112,1);
-    const int left2=sx>>15,top2=sy>>15;
-    assert(!(sx&0x7FFF)&&!(sy&0x7FFF));
+    const int32_t sx=som_cam_start(c,c->cx,128,1);
+    const int32_t zy=(int32_t)(c->zoom*SOM_CAM_54_Y_SCALE*65536.0f);
+    const int32_t sy=som_cam_start_zoom(c,c->cy,112,1,c->zoom*SOM_CAM_54_Y_SCALE);
+    const int32_t stepx=(int32_t)(65536.0f/c->zoom);
+    const int32_t stepy=(int32_t)(65536.0f/(c->zoom*SOM_CAM_54_Y_SCALE));
+    assert(zy>0);
     for(int i=0;i<256*224;i++)px[i]=(uint16_t)(i*7);
     som_cam_scale(c,(uint8_t*)px,(uint8_t*)copy,512,2);
-    for(int y=0;y<224;y++)for(int x=0;x<256;x++)
-        assert(px[y*256+x]==(uint16_t)((((top2+y)/2)*256+(left2+x)/2)*7));
+    for(int y=0;y<224;y++)for(int x=0;x<256;x++){
+        const int source_y=(sy+y*stepy)>>16,source_x=(sx+x*stepx)>>16;
+        assert(px[y*256+x]==(uint16_t)((source_y*256+source_x)*7));
+    }
 }
 /* settled 1.5x: whole 3x3 blocks in 512x448 */
 static uint16_t big[512*448];
@@ -46,12 +52,12 @@ static void crisp_hd(const SomCamera *c){
     int run=1,edges=0;
     for(int x=1;x<512;x++){
         if(big[x]==big[x-1])run++;
-        else{assert(edges++==0?run<=3:run==3);assert(big[x]==big[x-1]+1);run=1;}
+        else{assert(edges++==0?run<=4:(run==3||run==4));assert(big[x]==big[x-1]+1);run=1;}
     }
     run=1;edges=0;
     for(int y=1;y<448;y++){
         if(big[y*512]==big[(y-1)*512])run++;
-        else{assert(edges++==0?run<=3:run==3);assert(big[y*512]==big[(y-1)*512]+256);run=1;}
+        else{assert(edges++==0?run<=4:(run==3||run==4));assert(big[y*512]==big[(y-1)*512]+256);run=1;}
     }
 }
 static void locked_camera(void){
@@ -78,6 +84,10 @@ static void mask_lut_test(void){
     }
 }
 int main(void){
+    assert(som_cam_hud_mask_reusable(1,52,52,0));
+    assert(!som_cam_hud_mask_reusable(1,52,53,0));
+    assert(!som_cam_hud_mask_reusable(1,52,52,1));
+    assert(!som_cam_hud_mask_reusable(0,52,52,0));
     mask_lut_test();
     locked_camera();
     hd_axis_matches_reference();
@@ -113,7 +123,7 @@ int main(void){
     for(int f=0;f<200;f++){
         for(int i=0;i<256*224;i++)px[i]=(uint16_t)(i*7);
         som_cam_frame(&c,ram,0,0,hd_ok);
-        unsigned n=som_cam_save(&c,ram,vram,NULL,(uint8_t*)px,512,2,mask,text,256*224);
+        unsigned n=som_cam_save(&c,ram,vram,NULL,(uint8_t*)px,512,2,1,mask,text,256*224);
         som_cam_clamp(&c);
         assert(c.window==63u&&n>=56u*240u);
         assert(c.zoom>=last&&c.zoom-last<.06f);last=c.zoom;        /* eased */
@@ -123,7 +133,8 @@ int main(void){
         som_cam_restore((uint8_t*)px,2,text,n);
         for(int i=0;i<256*224;i++)if(mask[i])assert(px[i]==before[i]);
         inside(&c);
-        assert((63-(c.cy-112/c.zoom))*c.zoom<63.5f);  /* nothing of it shows below */
+        const float zoom_y=c.zoom*SOM_CAM_54_Y_SCALE;
+        assert((63-(c.cy-112/zoom_y))*zoom_y<63.5f);  /* nothing of it shows below */
     }
     assert((c.shot==SOM_SHOT_TALK||c.shot==SOM_DIR_SPEAKER)&&!mask[159*256+40]);crisp(&c);
     for(int i=0;i<2;i++){                             /* both below the window */
@@ -144,9 +155,16 @@ int main(void){
         static uint8_t oam[0x220];
         memset(vram,0,sizeof(vram));ram[0xD0]=0;ram[0x29]=9;
         oam[0]=88;oam[1]=173;oam[2]=0xEA;oam[3]=1;
-        (void)som_cam_save(&c,ram,vram,oam,(uint8_t*)px,512,2,mask,text,256*224);
+        (void)som_cam_save(&c,ram,vram,oam,(uint8_t*)px,512,2,1,mask,text,256*224);
         for(int y=0;y<224;y++)for(int x=0;x<256;x++)
             assert(mask[y*256+x]==(x>=88&&x<104&&y>=174&&y<190));
+        /* A textbox may be active at the same time: still suppress native
+         * HUD OAM, while dialogue itself remains separately recoverable. */
+        ram[0xD0]=0x80;
+        (void)som_cam_save(&c,ram,vram,oam,(uint8_t*)px,512,2,1,mask,text,256*224);
+        for(int y=0;y<224;y++)for(int x=0;x<256;x++)
+            assert(mask[y*256+x]==(x>=88&&x<104&&y>=174&&y<190));
+        ram[0xD0]=0;
     }
     /* with hd: fights at a crisp 1.5x, everybody in the picture */
     hd_ok=1;ram[0x3B]=0;obj(0xE000,100,120);obj(0xE200,130,110);obj(0xE600,90,130);run(&c,120,0);

@@ -896,13 +896,14 @@ int main(void){
     FILE *note=fopen(message_path,"w");
     assert(note!=NULL&&fputs("AI: using Candy|line two\n",note)>0&&fclose(note)==0);
     frame_number=SOM_MESSAGE_POLL_FRAMES*20u;som_check_message();
-    assert(access(message_path,F_OK)!=0&&!overlay.line_count); /* debug hidden by default */
+    assert(access(message_path,F_OK)!=0&&overlay.speech_bubble&&overlay.line_count==2);
+    assert(!strcmp(overlay.lines[0],"using Candy")); /* AI thought is independent of diagnostics */
     note=fopen(message_path,"w");
     assert(note!=NULL&&fputs("^Hello there!|speech remains\n",note)>0&&fclose(note)==0);
-    som_check_message();assert(!overlay.line_count);        /* bubbles: debug only */
+    som_check_message();assert(overlay.speech_bubble&&!strcmp(overlay.lines[0],"using Candy"));
     gambits.debug_messages=1;
-    som_overlay_say(&overlay,"^Hello there!|speech remains",60);
-    assert(overlay.speech_bubble&&overlay.line_count==2);
+    assert(!som_overlay_say(&overlay,"^Hello there!|speech remains",60));
+    assert(overlay.speech_bubble&&!strcmp(overlay.lines[0],"using Candy"));
     gambits.debug_messages=0;
     som_overlay_say(&overlay,"Plain box",60);assert(overlay.line_count==1&&!overlay.speech_bubble);
     overlay.frames_left=0;
@@ -910,7 +911,7 @@ int main(void){
     assert(note!=NULL&&fputs("AI: using Candy|line two\n",note)>0&&fclose(note)==0);
     gambits.debug_messages=1;som_check_message();
     assert(access(message_path,F_OK)!=0&&overlay.line_count==2);
-    assert(!strcmp(overlay.lines[0],"AI: using Candy"));
+    assert(overlay.speech_bubble&&!strcmp(overlay.lines[0],"using Candy"));
     som_video_refresh(core_frame,256,224,512);
     assert(shown_frame!=core_frame&&shown_frame==overlay_frame);
     size_t lit=0;
@@ -923,6 +924,11 @@ int main(void){
     /* Snes9x 2005's real pitch is 1024 bytes for 256 pixels: the decorated
      * copy is tightly packed (512-byte rows) and keeps every visible pixel. */
     {
+        /* This is a framebuffer-copy/pitch test. Keep the gameplay HUD out
+         * of its pixel comparison; the relocated party HUD is now an
+         * intentional additional composition layer during normal gameplay. */
+        const int keep_game_loaded=game_loaded;
+        game_loaded=0;
         static uint16_t wide[224][512];
         for(unsigned y=0;y<224;y++)for(unsigned x=0;x<512;x++)
             wide[y][x]=x<256?(uint16_t)(y*256+x+1):0u;
@@ -938,6 +944,7 @@ int main(void){
         som_video_refresh(wide,256,224,200);              /* pitch < row: untouched */
         assert(shown_frame==wide&&shown_pitch==200);
         overlay.frames_left=0;
+        game_loaded=keep_game_loaded;
     }
     unlink(message_path);
     /* Teaching records physical press edges as replayable action names. */
@@ -1960,7 +1967,7 @@ int main(void){
         ram[0xA8]=80;ram[0xA9]=0;ram[0xAA]=100;ram[0xAB]=0;             /* camera */
         ram[0xB0]=116;ram[0xB1]=0;ram[0xAC]=30;ram[0xAD]=0;ram[0xB4]=50;ram[0xB5]=1;
         mocked_buttons=r1a;som_input_poll();
-        assert(evade_active&&!kawarimi_armed_until&&!(hero[0x191]&0x04));
+        assert(evade_active&&!kawarimi[0].armed&&!(hero[0x191]&0x04));
         assert(som_input_state(0,RETRO_DEVICE_JOYPAD,0,RETRO_DEVICE_ID_JOYPAD_A)==0);
         mocked_buttons=0;som_input_poll();
         {
@@ -1975,7 +1982,7 @@ int main(void){
                 frame_number++;
             }
             assert(som_bun_u16(hero+2)==200-24&&som_bun_u16(hero+4)==200);
-            assert(!evade_active&&!kawarimi_log_start&&trail_until>=hop_start+12u);
+            assert(!evade_active&&!kawarimi[0].log&&trail_until>=hop_start+12u);
             /* Screen x 120 -> 96: inside the game's window, so no scroll. */
             assert(som_bun_u16(ram+0xA8)==80&&som_bun_u16(ram+0xB0)==116&&
                    som_bun_u16(ram+0xAC)==30&&som_bun_u16(ram+0xB4)==306&&
@@ -2068,7 +2075,7 @@ int main(void){
             mocked_buttons=a;som_input_poll();assert(evade_active);
             mocked_buttons=0;som_input_poll();
             for(unsigned f=0;f<40;f++){som_hop_step();som_evade_tick();frame_number++;som_input_poll();}
-            assert(!evade_active&&!kawarimi_armed_until&&!a_running);
+            assert(!evade_active&&!kawarimi[0].armed&&!a_running);
             for(unsigned cls=SOM_DISC_NINJUTSU,k=0;k<2;k++,cls=11u){     /* ninja, archer */
                 disciplines.selected=(uint8_t)cls;
                 hero[2]=200;hero[3]=0;hero[0x01C]=0;
@@ -2078,7 +2085,7 @@ int main(void){
                     som_hop_step();som_evade_tick();frame_number++;som_input_poll();
                     assert(a_running||som_input_state(0,RETRO_DEVICE_JOYPAD,0,RETRO_DEVICE_ID_JOYPAD_A)==0);
                 }
-                assert(a_running&&!evade_active&&!kawarimi_armed_until);
+                assert(a_running&&!evade_active&&!kawarimi[0].armed);
                 assert(som_input_state(0,RETRO_DEVICE_JOYPAD,0,RETRO_DEVICE_ID_JOYPAD_A)==1);
                 mocked_buttons=0;som_input_poll();
                 assert(!a_running&&som_input_state(0,RETRO_DEVICE_JOYPAD,0,RETRO_DEVICE_ID_JOYPAD_A)==0);
@@ -2091,14 +2098,14 @@ int main(void){
             mocked_buttons=0;som_input_poll();frame_number++;
             mocked_buttons=down;som_input_poll();frame_number++;
             mocked_buttons=(uint16_t)(down|a);som_input_poll();
-            assert(kawarimi_armed_until&&!evade_active);
-            mocked_buttons=0;som_input_poll();kawarimi_armed_until=0;
+            assert(kawarimi[0].armed&&!evade_active);
+            mocked_buttons=0;som_input_poll();kawarimi[0].armed=0;
             /* Too slow between the Downs: the plain evade. */
             mocked_buttons=down;som_input_poll();frame_number+=SOM_DDA_FRAMES+5u;
             mocked_buttons=0;som_input_poll();frame_number++;
             mocked_buttons=down;som_input_poll();frame_number++;
             mocked_buttons=(uint16_t)(down|a);som_input_poll();
-            assert(!kawarimi_armed_until&&evade_active);
+            assert(!kawarimi[0].armed&&evade_active);
             mocked_buttons=0;som_input_poll();
             for(unsigned f=0;f<40;f++){som_hop_step();som_evade_tick();frame_number++;}
             /* Any other class: Down, Down + A is the evade. */
@@ -2108,7 +2115,7 @@ int main(void){
             mocked_buttons=0;som_input_poll();frame_number++;
             mocked_buttons=down;som_input_poll();frame_number++;
             mocked_buttons=(uint16_t)(down|a);som_input_poll();
-            assert(!kawarimi_armed_until&&evade_active);
+            assert(!kawarimi[0].armed&&evade_active);
             mocked_buttons=0;som_input_poll();
             for(unsigned f=0;f<40;f++){som_hop_step();som_evade_tick();frame_number++;}
             hero[2]=200;hero[3]=0;hero[4]=200;hero[5]=0;hero[0x010]=0x02;hero[0x01C]=0;
@@ -2122,7 +2129,7 @@ int main(void){
                 mocked_buttons=0;som_input_poll();frame_number++;
                 mocked_buttons=down;som_input_poll();frame_number++;
                 mocked_buttons=(uint16_t)(down|a);som_input_poll();
-                assert(!evade_active&&!kawarimi_armed_until&&!evade_a_hidden);
+                assert(!evade_active&&!kawarimi[0].armed&&!evade_a_hidden);
                 assert(som_input_state(0,RETRO_DEVICE_JOYPAD,0,RETRO_DEVICE_ID_JOYPAD_A)==1);
                 assert(som_input_state(0,RETRO_DEVICE_JOYPAD,0,RETRO_DEVICE_ID_JOYPAD_DOWN)==1);
                 mocked_buttons=(uint16_t)(1u<<RETRO_DEVICE_ID_JOYPAD_B);som_input_poll();
@@ -2161,7 +2168,7 @@ int main(void){
             for(unsigned f=0;f<60&&!throw_active;f++){
                 som_hop_step();som_evade_tick();frame_number++;som_input_poll();
             }
-            assert(throw_active&&!kawarimi_armed_until);
+            assert(throw_active&&!kawarimi[0].armed);
             mocked_buttons=0;som_input_poll();
             for(unsigned f=0;f<90;f++){som_throw_frame(ram);frame_number++;}
             foe[0]=0;foe[0x1F1]=0;throw_active=0;
@@ -2594,31 +2601,30 @@ int main(void){
          * dropped, a log stands on his old spot, and he is untouchable for
          * the move plus the grace frames. */
         disciplines.selected=2;hero[2]=200;
-        assert(som_handle_command("kawarimi")&&!evade_active&&kawarimi_armed_until>frame_number);
+        assert(som_handle_command("kawarimi")&&!evade_active&&kawarimi[0].armed>frame_number);
         assert(!som_handle_command("kawarimi"));                     /* already armed */
         for(unsigned f=0;f<10;f++){som_hop_step();som_evade_tick();frame_number++;}
-        assert(som_bun_u16(hero+2)==200&&!evade_active&&kawarimi_armed_until);  /* untouched */
+        assert(som_bun_u16(hero+2)==200&&!evade_active&&kawarimi[0].armed);  /* untouched */
         foe[0]=1;foe[0x180]=7;foe[0x190]=foe[0x191]=0;foe[0x1F1]=0;
         foe[2]=210;foe[3]=0;foe[4]=200;foe[5]=0;              /* touches from the right */
         hero[0x182]=100;hero[0x183]=0;hero[0x059]=1;hero[0x1F1]=25;
         som_hop_step();
-        assert(evade_active&&!kawarimi_armed_until&&kawarimi_log_start);
+        assert(!evade_active&&!kawarimi[0].armed&&kawarimi[0].log&&
+               kawarimi[0].guard>frame_number);
         assert(som_bun_u16(hero+2)==200-28&&som_bun_u16(hero+4)==200);
-        assert(kawarimi_log_x==200&&kawarimi_log_y==200);
+        assert(kawarimi[0].x==200&&kawarimi[0].y==200);
         assert(!hero[0x059]&&!hero[0x1F1]);                   /* the hit is dropped */
         foe[0]=0;
         const unsigned long dodge_start=frame_number;
         for(unsigned f=0;f<40;f++){
             if(frame_number-dodge_start==10u){                /* a monster hits */
-                hero[0x059]=1;hero[0x1F1]=25;som_hop_step();
-                assert(!hero[0x059]&&!hero[0x1F1]);
-                hero[0x182]=80;som_evade_tick();
-                assert(hero[0x182]==100);                     /* HP put back */
+                hero[0x182]=80;hero[0x059]=1;hero[0x1F1]=25;som_hop_step();
+                assert(!hero[0x059]&&!hero[0x1F1]&&hero[0x182]==100);
             }else{som_hop_step();som_evade_tick();}
             frame_number++;
-            if(frame_number-dodge_start==20u)assert(evade_active);
+            if(frame_number-dodge_start==20u)assert(kawarimi[0].guard>frame_number);
         }
-        assert(!evade_active&&som_bun_u16(hero+2)==200-28);
+        assert(!evade_active&&!kawarimi[0].guard&&som_bun_u16(hero+2)==200-28);
         hero[0x1F1]=7;som_hop_step();som_evade_tick();
         assert(hero[0x1F1]==7);                               /* not after the dodge */
         hero[0x1F1]=0;
@@ -2627,12 +2633,12 @@ int main(void){
         assert(som_handle_command("kawarimi"));
         frame_number+=SOM_KAWARIMI_ARM_FRAMES+1u;
         foe[0]=1;foe[2]=210;som_hop_step();
-        assert(!evade_active&&!kawarimi_armed_until&&som_bun_u16(hero+2)==200);
+        assert(!evade_active&&!kawarimi[0].armed&&som_bun_u16(hero+2)==200);
         foe[0]=0;
         /* A hit with nobody touching fires it too: back from the facing. */
         assert(som_handle_command("kawarimi"));
         hero[0x1F1]=9;som_hop_step();
-        assert(evade_active&&!hero[0x1F1]&&som_bun_u16(hero+2)==200-28);
+        assert(!evade_active&&!hero[0x1F1]&&som_bun_u16(hero+2)==200-28);
         for(unsigned f=0;f<40;f++){som_hop_step();som_evade_tick();frame_number++;}
         /* Dodge Mastery (Ninjutsu 10: rank 2, +4 frames): 36 px; off: 28. */
         disciplines.level[2]=10;hero[2]=200;
@@ -2651,7 +2657,7 @@ int main(void){
         for(unsigned c=0;c<4u;c++){
             static const uint8_t others[4]={1,11,9,4};
             disciplines.selected=others[c];hero[2]=200;hero[4]=200;hero[0x1F1]=0;
-            assert(!som_handle_command("kawarimi")&&!kawarimi_armed_until);
+            assert(!som_handle_command("kawarimi")&&!kawarimi[0].armed);
         }
         /* Ninja with the sword: A is Ukemi, back with no direction (to the
          * side: a cartwheel, here the hop fallback, 26 px, facing kept); the AI's "shunshin"
@@ -2665,7 +2671,7 @@ int main(void){
         assert(!evade_active&&som_bun_u16(hero+2)==200-26&&hero[0x010]==0x02);
         hero[2]=200;hero[0x1E4]=6;assert(!som_handle_command("shunshin"));hero[0x1E4]=1;
         assert(som_handle_command("shunshin"));
-        assert(!evade_active&&!kawarimi_armed_until&&som_bun_alive(&bunshin)==2);
+        assert(!evade_active&&!kawarimi[0].armed&&som_bun_alive(&bunshin)==2);
         assert(som_bun_u16(hero+2)==200&&som_bun_u16(hero+4)==200);
         assert(bunshin.x[0]==200&&bunshin.y[0]==168&&bunshin.x[1]==200&&bunshin.y[1]==232);  /* 32 px above / below */
         assert(!som_handle_command("shunshin"));                     /* clones already out */
@@ -2784,7 +2790,7 @@ int main(void){
             som_combo_clear();
             /* X is Intercept since 2026-11-27: nothing coming is a whiff */
             mocked_buttons=xb;som_input_poll();
-            assert(bash_stage==SOM_BASH_NONE&&!flykick.active&&icpt.locked_until>frame_number);
+            assert(bash_stage==SOM_BASH_NONE&&!flykick.active&&icpt_party[0].locked_until>frame_number);
             assert(som_input_state(0,RETRO_DEVICE_JOYPAD,0,RETRO_DEVICE_ID_JOYPAD_X)==0);
             /* the flying kick itself stays (the AI's) */
             assert(som_flykick_start(ram));
@@ -2949,8 +2955,13 @@ int main(void){
                     static uint8_t keep_hero[0x200];memcpy(keep_hero,hero,sizeof(keep_hero));
                     disciplines.selected=SOM_DISC_SWORD;frame_number+=200;
                     const uint8_t keep_style=styles.selected[SOM_DISC_NINJUTSU];
-                    styles.selected[SOM_DISC_NINJUTSU]=2u;assert(som_string_off(SOM_DISC_NINJUTSU));
-                    styles.selected[SOM_DISC_NINJUTSU]=1u;assert(!som_string_off(SOM_DISC_NINJUTSU));
+                    /* Heavy Ninjutsu is now the Kusarigama's own string,
+                     * not a secondary weapon that suppresses the class
+                     * combo. Balanced Ninjutsu keeps its Ninjato string. */
+                    styles.selected[SOM_DISC_NINJUTSU]=SOM_STYLE_HEAVY;
+                    assert(!som_string_off(SOM_DISC_NINJUTSU));
+                    styles.selected[SOM_DISC_NINJUTSU]=SOM_STYLE_BALANCED;
+                    assert(!som_string_off(SOM_DISC_NINJUTSU));
                     styles.selected[SOM_DISC_NINJUTSU]=keep_style;
                     ram[0xCC56]=0xFF;                       /* no axe: the sword stands in */
                     som_put_word(hero+0x182,50);hero[0x1E4]=1;hero[0x010]=0x82;hero[0x01C]=0;hero[0x061]=0;
@@ -3498,6 +3509,8 @@ int main(void){
                      * Misdirection, then the finisher with no direction (Sleep
                      * Paralysis), then again from the start. */
                     som_mind_reset(&mind_state);
+                    psi_press_at[2]=0;psi_press_cmd[2]=0;
+                    const uint8_t keep_p2_ai=spr2[0x2C];spr2[0x2C]=1;
                     static const unsigned want[6]={SOM_MIND_WHISPER,SOM_MIND_WHISPER,SOM_MIND_WHISPER,
                         SOM_MIND_MISDIRECT,SOM_MIND_SLEEP,SOM_MIND_WHISPER};
                     for(unsigned i=0;i<6u;i++){
@@ -3507,6 +3520,7 @@ int main(void){
                         assert(mage_bolts[0].active&&mage_bolts[0].move==want[i]);
                         frame_number+=30u;
                     }
+                    spr2[0x2C]=keep_p2_ai;
                     /* Landing: a Whisper marks; Misdirection turns it on its fellow. */
                     uint8_t keep_m3[0x600];memcpy(keep_m3,ram+0xE600,sizeof(keep_m3));
                     uint8_t *a=ram+0xE600,*b=ram+0xE800;

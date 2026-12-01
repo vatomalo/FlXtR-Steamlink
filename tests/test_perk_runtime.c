@@ -362,6 +362,24 @@ static void test_slot_time(void){
     assert(som_time_world_extend(&t,30,100)==30&&som_time_world_extend(&t,30,100)==10&&t.world==100);
     assert(!som_time_world_extend(&(SomTemporal){0},30,100));
 }
+static void test_independent_temporal_owners(void){
+    SomTemporal t;som_time_reset(&t);
+    /* Three party members can maintain effects on separate enemy slots. */
+    assert(som_time_apply(&t,0,0,45,0,0x12,0));
+    assert(som_time_apply(&t,1,50,70,1,0x21,0));
+    assert(som_time_apply(&t,2,25,80,2,0x33,0));
+    for(unsigned who=0;who<3u;who++)assert(som_time_owned(&t,who));
+    assert(som_time_speed(&t,0,0x12)==0u);
+    assert(som_time_speed(&t,1,0x21)==50u);
+    assert(som_time_speed(&t,2,0x33)==25u);
+    /* A stronger same-target effect wins without extending the weaker
+     * controller's lifetime or replacing the winning owner. */
+    assert(!som_time_apply(&t,0,50,200,1,0x12,0));
+    assert(t.slot[0].owner==0u&&t.slot[0].frames==45u);
+    for(unsigned f=0;f<45u;f++)som_time_tick(&t);
+    assert(!som_time_owned(&t,0)&&som_time_owned(&t,1)&&som_time_owned(&t,2));
+    assert(som_time_speed(&t,0,0x12)==100u);
+}
 
 int main(void){
     test_registry();
@@ -374,6 +392,7 @@ int main(void){
     test_execute_never_on_bosses();
     test_bullet_time_unchanged();
     test_slot_time();
+    test_independent_temporal_owners();
     test_cases();
     printf("PASS: perk runtime, %u perks in the registry\n",SOM_PERK_DEF_COUNT);
     return 0;

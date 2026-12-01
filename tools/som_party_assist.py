@@ -4,7 +4,7 @@ The regular navigation planner still follows the boy. An assist switches to
 the girl or sprite, casts with that member, then returns control to the boy.
 Each Select press is checked against the game's pad binding before proceeding.
 """
-from som_class_director import ATTACK_MAGIC, HEALERS
+from som_class_director import ATTACK_MAGIC, HEALERS, MIN_SPELL_MP
 
 
 def lead_slot(observation):
@@ -40,7 +40,7 @@ class PartyAssist:
                       if party[who].get("availability_byte") == 1
                       and party[who].get("controller_binding") == 0
                       and (party[who].get("hp") or 0) > 0
-                      and (party[who].get("mp") or 0) >= 2]
+                      and (party[who].get("mp") or 0) >= MIN_SPELL_MP]
         fallen = any(p.get("max_hp") and p.get("hp") == 0 for p in party)
         if fallen:
             for who, _member, cls in candidates:

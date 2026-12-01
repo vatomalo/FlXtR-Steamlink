@@ -62,9 +62,16 @@ with tempfile.TemporaryDirectory(prefix='FlXtR Windows data ø ') as temp:
         assert not (home/'games.json').exists()
         cores=home/'cores';cores.mkdir(exist_ok=True)
         (cores/'fceumm_libretro.dll').write_bytes(b'fixture core, import-only test')
+        custom_root=home/'ROM library ø'
+        custom_snes=custom_root/'SNES';custom_snes.mkdir(parents=True)
+        custom_rom=custom_snes/'秘宝.sfc';custom_rom.write_bytes(b'SNES fixture')
+        env['FLXTR_ROM_DIR']=str(custom_root)
         run(package/'greenlink-catalog.exe','games','1','','0','0','0')
         games=json.loads((home/'games.json').read_text())
         assert any(g['rom'].endswith('/roms/phone/phone-test.nes') for g in games)
+        assert (home/'roms/SNES').is_dir() and (home/'roms/NES').is_dir()
+        assert any(g['rom']==custom_rom.as_posix() and g['core'].endswith('snes9x2005_libretro.dll')
+                   for g in games)
         assert phone('POST','',urlencode({'play':'fixture.mp4'}),True)[0]==200
         assert phone('POST','',urlencode({'play':'fixture.mp4'}),True)[0]==409
         assert phone('POST','',urlencode({'control':'s'}),True)[0]==200

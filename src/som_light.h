@@ -133,91 +133,86 @@ static inline int som_light_cell_plain(const SomLightScene *s,unsigned cx,unsign
 }
 
 #define SOM_LIGHT_SCALE(v,g,max) do{unsigned t_=((unsigned)(v)*(g))>>8;(v)=t_>(max)?(max):t_;}while(0)
+#define SOM_LIGHT_FRAC 5u            /* gains stepped in 1/32 units inside a cell */
 
 /* Lights a width x height frame (256 x 224, or 512 x 448 at scale 2) in
- * place. format: libretro 0 = 0RGB1555, 1 = XRGB8888, 2 = RGB565. */
+ * place. format: libretro 0 = 0RGB1555, 1 = XRGB8888, 2 = RGB565.
+ *
+ * Inside a cell each pixel column's gain starts at the top edge and steps
+ * down by a fixed amount per row (one add), the same integers on NEON and
+ * in C. Measured on the Steam Link (2026-12-01): divisions per cell row
+ * made a dark frame 4.3 ms; touching the frame at all costs ~0.9 ms. */
+#if defined(__GNUC__) && !defined(__clang__)
+__attribute__((optimize("O2")))
+#endif
 static inline void som_light_apply(const SomLightScene *s,uint8_t *pixels,unsigned width,
                                    unsigned height,size_t pitch,int format){
-    const unsigned scale=width>=512u?2u:1u,cell=SOM_LIGHT_CELL*scale;
+    const unsigned scale=width>=512u?2u:1u,cell=SOM_LIGHT_CELL*scale,shift=scale==2u?4u:3u;
+    const int unit=(int)(1u<<SOM_LIGHT_FRAC)>>shift;      /* 4 (8 px cells) or 2 (16 px) */
     const unsigned cw=width/cell,ch=height/cell;
     if(cw>SOM_LIGHT_GW-1u||ch>SOM_LIGHT_GH-1u||!cw||!ch)return;
     for(unsigned cy=0;cy<ch;cy++)for(unsigned cx=0;cx<cw;cx++){
         if(som_light_cell_plain(s,cx,cy))continue;
-        int tl[3],tr[3],bl[3],br[3];
+        /* per channel and column: top gain and per-row step, in 1/32 */
+        int16_t top[3][16],down[3][16];
         for(unsigned c=0;c<3u;c++){
-            tl[c]=s->gain[c][cy][cx];tr[c]=s->gain[c][cy][cx+1];
-            bl[c]=s->gain[c][cy+1][cx];br[c]=s->gain[c][cy+1][cx+1];
+            const int tl=s->gain[c][cy][cx],tr=s->gain[c][cy][cx+1];
+            const int bl=s->gain[c][cy+1][cx],br=s->gain[c][cy+1][cx+1];
+            for(unsigned i=0;i<cell;i++){
+                const int t=(tl<<SOM_LIGHT_FRAC)+(tr-tl)*(int)i*unit;
+                const int b=(bl<<SOM_LIGHT_FRAC)+(br-bl)*(int)i*unit;
+                top[c][i]=(int16_t)t;down[c][i]=(int16_t)((b-t)>>shift);
+            }
         }
-        for(unsigned py=0;py<cell;py++){
-            const unsigned y=cy*cell+py;
-            uint8_t *line=pixels+(size_t)y*pitch;
-            /* left and right edge gains of this row, 8.8; step across the cell */
-            int g[3],step[3];
-            for(unsigned c=0;c<3u;c++){
-                const int l=(tl[c]*(int)(cell-py)+bl[c]*(int)py)*256/(int)cell;
-                const int r=(tr[c]*(int)(cell-py)+br[c]*(int)py)*256/(int)cell;
-                g[c]=l;step[c]=(r-l)/(int)cell;
-            }
-            const unsigned x0=cx*cell;
+        uint8_t *row0=pixels+(size_t)(cy*cell)*pitch;
 #ifdef SOM_LIGHT_NEON
-            /* 8 pixels at a time, the same sums as the loops below: the
-             * gain of pixel i is (edge + step * i) >> 8 (Steam Link A9) */
-            if(format==2||format==0){
-                const int32x4_t lo={0,1,2,3},hi={4,5,6,7};
-                const uint16x8_t gmask=vdupq_n_u16(format==2?63u:31u),five=vdupq_n_u16(31u);
-                uint16_t *p=(uint16_t*)(void*)line+x0;
-                for(unsigned px=0;px<cell;px+=8u,p+=8){
-                    uint16x8_t gain[3];
-                    for(unsigned c=0;c<3u;c++){
-                        const int32x4_t base=vdupq_n_s32(g[c]+step[c]*(int)px);
-                        gain[c]=vcombine_u16(vqshrun_n_s32(vmlaq_n_s32(base,lo,step[c]),8),
-                                             vqshrun_n_s32(vmlaq_n_s32(base,hi,step[c]),8));
-                    }
+        if(format==2||format==0){
+            const uint16x8_t gmask=vdupq_n_u16(format==2?63u:31u),five=vdupq_n_u16(31u);
+            for(unsigned k=0;k<cell;k+=8u){
+                int16x8_t gr=vld1q_s16(&top[0][k]),gg=vld1q_s16(&top[1][k]),gb=vld1q_s16(&top[2][k]);
+                const int16x8_t dr=vld1q_s16(&down[0][k]),dg=vld1q_s16(&down[1][k]),db=vld1q_s16(&down[2][k]);
+                for(unsigned py=0;py<cell;py++){
+                    uint16_t *p=(uint16_t*)(void*)(row0+(size_t)py*pitch)+cx*cell+k;
                     const uint16x8_t v=vld1q_u16(p);
-                    uint16x8_t r,gg,b=vandq_u16(v,five);
-                    if(format==2){r=vshrq_n_u16(v,11);gg=vandq_u16(vshrq_n_u16(v,5),gmask);}
-                    else{r=vandq_u16(vshrq_n_u16(v,10),five);gg=vandq_u16(vshrq_n_u16(v,5),gmask);}
-                    r=vminq_u16(vshrq_n_u16(vmulq_u16(r,gain[0]),8),five);
-                    gg=vminq_u16(vshrq_n_u16(vmulq_u16(gg,gain[1]),8),gmask);
-                    b=vminq_u16(vshrq_n_u16(vmulq_u16(b,gain[2]),8),five);
-                    const uint16x8_t out=format==2?
-                        vorrq_u16(vorrq_u16(vshlq_n_u16(r,11),vshlq_n_u16(gg,5)),b):
-                        vorrq_u16(vorrq_u16(vshlq_n_u16(r,10),vshlq_n_u16(gg,5)),b);
-                    vst1q_u16(p,out);
+                    uint16x8_t r,g2,b=vandq_u16(v,five);
+                    if(format==2){r=vshrq_n_u16(v,11);g2=vandq_u16(vshrq_n_u16(v,5),gmask);}
+                    else{r=vandq_u16(vshrq_n_u16(v,10),five);g2=vandq_u16(vshrq_n_u16(v,5),gmask);}
+                    r=vminq_u16(vshrq_n_u16(vmulq_u16(r,vshrq_n_u16(vreinterpretq_u16_s16(gr),SOM_LIGHT_FRAC)),8),five);
+                    g2=vminq_u16(vshrq_n_u16(vmulq_u16(g2,vshrq_n_u16(vreinterpretq_u16_s16(gg),SOM_LIGHT_FRAC)),8),gmask);
+                    b=vminq_u16(vshrq_n_u16(vmulq_u16(b,vshrq_n_u16(vreinterpretq_u16_s16(gb),SOM_LIGHT_FRAC)),8),five);
+                    vst1q_u16(p,format==2?
+                        vorrq_u16(vorrq_u16(vshlq_n_u16(r,11),vshlq_n_u16(g2,5)),b):
+                        vorrq_u16(vorrq_u16(vshlq_n_u16(r,10),vshlq_n_u16(g2,5)),b));
+                    gr=vaddq_s16(gr,dr);gg=vaddq_s16(gg,dg);gb=vaddq_s16(gb,db);
                 }
-                continue;
             }
+            continue;
+        }
 #endif
-            if(format==2){
-                uint16_t *p=(uint16_t*)(void*)line+x0;
-                for(unsigned px=0;px<cell;px++){
-                    unsigned v=p[px],r=v>>11,gg=(v>>5)&63u,b=v&31u;
-                    SOM_LIGHT_SCALE(r,(unsigned)g[0]>>8,31u);
-                    SOM_LIGHT_SCALE(gg,(unsigned)g[1]>>8,63u);
-                    SOM_LIGHT_SCALE(b,(unsigned)g[2]>>8,31u);
-                    p[px]=(uint16_t)(r<<11|gg<<5|b);
-                    g[0]+=step[0];g[1]+=step[1];g[2]+=step[2];
+        for(unsigned py=0;py<cell;py++){
+            uint8_t *line=row0+(size_t)py*pitch;
+            for(unsigned i=0;i<cell;i++){
+                const unsigned x=cx*cell+i;
+                const unsigned g0=(uint16_t)top[0][i]>>SOM_LIGHT_FRAC,g1=(uint16_t)top[1][i]>>SOM_LIGHT_FRAC,
+                               g2=(uint16_t)top[2][i]>>SOM_LIGHT_FRAC;
+                if(format==2){
+                    uint16_t *p=(uint16_t*)(void*)line+x;
+                    unsigned v=*p,r=v>>11,gg=(v>>5)&63u,b=v&31u;
+                    SOM_LIGHT_SCALE(r,g0,31u);SOM_LIGHT_SCALE(gg,g1,63u);SOM_LIGHT_SCALE(b,g2,31u);
+                    *p=(uint16_t)(r<<11|gg<<5|b);
+                }else if(format==0){
+                    uint16_t *p=(uint16_t*)(void*)line+x;
+                    unsigned v=*p,r=(v>>10)&31u,gg=(v>>5)&31u,b=v&31u;
+                    SOM_LIGHT_SCALE(r,g0,31u);SOM_LIGHT_SCALE(gg,g1,31u);SOM_LIGHT_SCALE(b,g2,31u);
+                    *p=(uint16_t)(r<<10|gg<<5|b);
+                }else if(format==1){
+                    uint32_t *p=(uint32_t*)(void*)line+x;
+                    unsigned v=*p,r=(v>>16)&255u,gg=(v>>8)&255u,b=v&255u;
+                    SOM_LIGHT_SCALE(r,g0,255u);SOM_LIGHT_SCALE(gg,g1,255u);SOM_LIGHT_SCALE(b,g2,255u);
+                    *p=r<<16|gg<<8|b;
                 }
-            }else if(format==0){
-                uint16_t *p=(uint16_t*)(void*)line+x0;
-                for(unsigned px=0;px<cell;px++){
-                    unsigned v=p[px],r=(v>>10)&31u,gg=(v>>5)&31u,b=v&31u;
-                    SOM_LIGHT_SCALE(r,(unsigned)g[0]>>8,31u);
-                    SOM_LIGHT_SCALE(gg,(unsigned)g[1]>>8,31u);
-                    SOM_LIGHT_SCALE(b,(unsigned)g[2]>>8,31u);
-                    p[px]=(uint16_t)(r<<10|gg<<5|b);
-                    g[0]+=step[0];g[1]+=step[1];g[2]+=step[2];
-                }
-            }else if(format==1){
-                uint32_t *p=(uint32_t*)(void*)line+x0;
-                for(unsigned px=0;px<cell;px++){
-                    unsigned v=p[px],r=(v>>16)&255u,gg=(v>>8)&255u,b=v&255u;
-                    SOM_LIGHT_SCALE(r,(unsigned)g[0]>>8,255u);
-                    SOM_LIGHT_SCALE(gg,(unsigned)g[1]>>8,255u);
-                    SOM_LIGHT_SCALE(b,(unsigned)g[2]>>8,255u);
-                    p[px]=r<<16|gg<<8|b;
-                    g[0]+=step[0];g[1]+=step[1];g[2]+=step[2];
-                }
+                top[0][i]=(int16_t)(top[0][i]+down[0][i]);top[1][i]=(int16_t)(top[1][i]+down[1][i]);
+                top[2][i]=(int16_t)(top[2][i]+down[2][i]);
             }
         }
     }

@@ -14,6 +14,10 @@
  * native text are composed on top afterwards, so they are never dimmed. */
 #include <stddef.h>
 #include <stdint.h>
+#if defined(__ARM_NEON) && !defined(SOM_LIGHT_NO_NEON)
+#include <arm_neon.h>
+#define SOM_LIGHT_NEON 1
+#endif
 
 #define SOM_LIGHT_ONE 256u          /* gain 1.0 */
 #define SOM_LIGHT_MAX_GAIN 448u     /* 1.75: a hot core, not a white-out */
@@ -124,6 +128,35 @@ static inline void som_light_apply(const SomLightScene *s,uint8_t *pixels,unsign
                 g[c]=l;step[c]=(r-l)/(int)cell;
             }
             const unsigned x0=cx*cell;
+#ifdef SOM_LIGHT_NEON
+            /* 8 pixels at a time, the same sums as the loops below: the
+             * gain of pixel i is (edge + step * i) >> 8 (Steam Link A9) */
+            if(format==2||format==0){
+                const int32x4_t lo={0,1,2,3},hi={4,5,6,7};
+                const uint16x8_t gmask=vdupq_n_u16(format==2?63u:31u),five=vdupq_n_u16(31u);
+                uint16_t *p=(uint16_t*)(void*)line+x0;
+                for(unsigned px=0;px<cell;px+=8u,p+=8){
+                    uint16x8_t gain[3];
+                    for(unsigned c=0;c<3u;c++){
+                        const int32x4_t base=vdupq_n_s32(g[c]+step[c]*(int)px);
+                        gain[c]=vcombine_u16(vqshrun_n_s32(vmlaq_n_s32(base,lo,step[c]),8),
+                                             vqshrun_n_s32(vmlaq_n_s32(base,hi,step[c]),8));
+                    }
+                    const uint16x8_t v=vld1q_u16(p);
+                    uint16x8_t r,gg,b=vandq_u16(v,five);
+                    if(format==2){r=vshrq_n_u16(v,11);gg=vandq_u16(vshrq_n_u16(v,5),gmask);}
+                    else{r=vandq_u16(vshrq_n_u16(v,10),five);gg=vandq_u16(vshrq_n_u16(v,5),gmask);}
+                    r=vminq_u16(vshrq_n_u16(vmulq_u16(r,gain[0]),8),five);
+                    gg=vminq_u16(vshrq_n_u16(vmulq_u16(gg,gain[1]),8),gmask);
+                    b=vminq_u16(vshrq_n_u16(vmulq_u16(b,gain[2]),8),five);
+                    const uint16x8_t out=format==2?
+                        vorrq_u16(vorrq_u16(vshlq_n_u16(r,11),vshlq_n_u16(gg,5)),b):
+                        vorrq_u16(vorrq_u16(vshlq_n_u16(r,10),vshlq_n_u16(gg,5)),b);
+                    vst1q_u16(p,out);
+                }
+                continue;
+            }
+#endif
             if(format==2){
                 uint16_t *p=(uint16_t*)(void*)line+x0;
                 for(unsigned px=0;px<cell;px++){

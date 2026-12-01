@@ -1090,3 +1090,14 @@ A weapon mask frame without art shows the game's own for that frame only.
 
 **Whacked:** a critical hit (the game's "gets whacked!") that kills an enemy
 makes the camera punch in on it; AI menu, *Whacked camera*, turns it off.
+
+## Darkness classes (2026-12-01)
+
+Ninja, Rogue, Vampire Hunter and Necromancer use darkness (`src/som_stealth.h`):
+
+| Input | Effect |
+| --- | --- |
+| (stand where it is dark) | **Hidden**: their own lantern is shaded; where the light at them (map darkness, lights other than their own, cast darkness) is low they are hidden. Unalerted monsters do not come for a hidden hero and hold their swing. Brushing against one for ~0.75 s gives the hero away; a struck monster stays alert 5 s. |
+| first hit from hiding | **Sneak attack**: double damage; the attacker is seen for 2 s. |
+| **Down, Down + X** | **Darkness**: a pool of shadow (72 px, 10 s, 20 class energy) on any map. Heroes inside are hidden, monsters inside are blind until struck. Two pools at most. |
+| **Up, Up + X** | **Snuff**: the party's lanterns go out (again: back on) on a dark map; relit on the next map. |

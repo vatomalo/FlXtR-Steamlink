@@ -54,8 +54,9 @@ typedef struct {
     unsigned long until[3], last_strike[3];
     unsigned step[3];                  /* per hero: presses so far in the string */
     unsigned long step_at[3];
-    unsigned long mirror_until;
-    unsigned mirror_who;
+    /* Psychic mirrors are owned per character; one Mentalist must not
+     * replace or consume another character's armed reflection. */
+    unsigned long mirror_until[3];
 } SomMind;
 
 static inline unsigned som_mind_u16(const uint8_t *p) { return (unsigned)(p[0] | p[1] << 8); }
@@ -210,9 +211,9 @@ static inline unsigned som_mind_tick(SomMind *s, uint8_t *ram, unsigned long fra
 }
 /* Mirror: armed for hero `who`; som_mind_mirror_take spends it on a hit. */
 static inline void som_mind_mirror(SomMind *s, unsigned who, unsigned long frame) {
-    s->mirror_who = who; s->mirror_until = frame + SOM_MIND_MIRROR_FRAMES;
+    if (who < 3u) s->mirror_until[who] = frame + SOM_MIND_MIRROR_FRAMES;
 }
 static inline int som_mind_mirror_armed(const SomMind *s, unsigned who, unsigned long frame) {
-    return s->mirror_until && frame < s->mirror_until && s->mirror_who == who;
+    return who < 3u && s->mirror_until[who] && frame < s->mirror_until[who];
 }
 #endif

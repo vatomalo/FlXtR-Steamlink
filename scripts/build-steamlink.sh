@@ -12,6 +12,9 @@ $CC -Os -std=c99 -Wall -Wextra -Werror -DFLXTR_VERSION=\"$version\" $(pkg-config
 $STRIP build/greenlink-arm
 $CC -Os -std=c99 -Wall -Wextra -Werror -DFLXTR_VERSION=\"$version\" $(pkg-config --cflags sdl2) src/catalog.c -o build/greenlink-catalog-arm -lcurl -ljson-c -lcrypto -lSDL2_image $(pkg-config --libs sdl2)
 $STRIP build/greenlink-catalog-arm
+# Build the Secret of Mana Libretro proxy as part of every Steam Link package.
+# ROM-derived animation/mask packs remain local and are not shipped.
+bash scripts/build-som-ai-proxy.sh
 app=dist/steamlink/apps/greenlink
 if [ -x build/moonlight/moonlight ]; then
     mkdir -p "$app/moonlight" "$app/sources"
@@ -90,6 +93,9 @@ if [ -d "$app/cores" ]; then
         if [ -f "build/cores/$notice" ]; then cp "build/cores/$notice" "$app/cores/"; fi
     done
 fi
+mkdir -p "$app/cores/experimental" "$app/assets"
+cp build/som-ai/som_ai_proxy_libretro.so "$app/cores/experimental/"
+printf '1\n' > "$app/assets/som-ai-proxy-required-v1"
 if [ -f build/greenlink-audio-arm ]; then cp build/greenlink-audio-arm "$app/greenlink-audio"; fi
 if [ -f build/music-runtime.tgz ]; then
     mkdir -p "$app/music-runtime" "$app/tools" "$app/scripts"
@@ -123,7 +129,7 @@ chmod +x "$app/greenlink" "$app/greenlink.sh"
 printf '%s\n' "$version" > "$app/build-version.txt"
 git diff --quiet && git diff --cached --quiet && source_dirty=0 || source_dirty=1
 printf '%s\n' "$source_dirty" > "$app/build-source-dirty.txt"
-(cd "$app"; for part in moonlight-run.sh moonlight/moonlight moonlight/flxtr-audio-test moonlight/LICENSE moonlight/BUILD.txt moonlight/SHA256SUMS sources/moonlight-flxtr-source.tar.gz greenlink greenlink-catalog greenlink-player greenlink.sh power-activity.sh tools/usb_setup.py tools/usb_mount_template.sh greenlink-handoff-game tools/handoff.py tools/rom_transfer.py tools/tailscale_link.py tailscale-arm.json cores/gambatte_handoff_libretro.so cores/gambatte-handoff.json cores/GAMBATTE-COPYING.txt sources/gambatte-handoff-source.tar.gz cores/fceumm_handoff_libretro.so cores/fceumm-handoff.json cores/FCEUMM-COPYING.txt sources/fceumm-handoff-source.tar.gz; do
+(cd "$app"; for part in moonlight-run.sh moonlight/moonlight moonlight/flxtr-audio-test moonlight/LICENSE moonlight/BUILD.txt moonlight/SHA256SUMS sources/moonlight-flxtr-source.tar.gz greenlink greenlink-catalog greenlink-player greenlink.sh power-activity.sh tools/usb_setup.py tools/usb_mount_template.sh assets/som-ai-proxy-required-v1 greenlink-handoff-game tools/handoff.py tools/rom_transfer.py tools/tailscale_link.py tailscale-arm.json cores/experimental/som_ai_proxy_libretro.so cores/gambatte_handoff_libretro.so cores/gambatte-handoff.json cores/GAMBATTE-COPYING.txt sources/gambatte-handoff-source.tar.gz cores/fceumm_handoff_libretro.so cores/fceumm-handoff.json cores/FCEUMM-COPYING.txt sources/fceumm-handoff-source.tar.gz; do
     if [ -f "$part" ]; then sha256sum "$part"; fi
 done) > "$app/build-sha256.txt"
 tar -C dist/steamlink/apps -czf dist/greenlink.tgz greenlink

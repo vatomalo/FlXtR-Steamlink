@@ -67,6 +67,20 @@ test-som-net-pad:
 
 .PHONY: test-som-net-pad
 
+test-som-intercept:
+	@mkdir -p build
+	$(CC) $(CFLAGS) tests/som_intercept_test.c -o build/som-intercept-test
+	./build/som-intercept-test
+
+.PHONY: test-som-intercept
+
+test-som-overlay:
+	@mkdir -p build
+	$(CC) $(CFLAGS) tests/som_overlay_test.c -o build/som-overlay-test
+	./build/som-overlay-test
+
+.PHONY: test-som-overlay
+
 test-som-arena:
 	mkdir -p build
 	$(CC) $(CFLAGS) tests/som_arena_test.c -o build/som-arena-test
@@ -77,6 +91,27 @@ test-som-camera:
 	./build/som-camera-test
 
 .PHONY: test-som-camera
+
+test-som-light:
+	@mkdir -p build
+	$(CC) $(CFLAGS) tests/som_light_test.c -o build/som-light-test
+	./build/som-light-test
+
+.PHONY: test-som-light
+
+test-som-stealth:
+	@mkdir -p build
+	$(CC) $(CFLAGS) tests/som_stealth_test.c -o build/som-stealth-test
+	./build/som-stealth-test
+
+.PHONY: test-som-stealth
+
+test-som-monk-rock:
+	@mkdir -p build
+	$(CC) $(CFLAGS) tests/som_monk_rock_test.c -o build/som-monk-rock-test
+	./build/som-monk-rock-test
+
+.PHONY: test-som-monk-rock
 
 test-som-songs:
 	@mkdir -p build

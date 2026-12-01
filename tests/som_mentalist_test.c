@@ -84,6 +84,11 @@ int main(void){
     /* Mirror: armed for one hero only, for SOM_MIND_MIRROR_FRAMES. */
     som_mind_mirror(&s,2,7000);
     assert(som_mind_mirror_armed(&s,2,7001)&&!som_mind_mirror_armed(&s,0,7001));
+    som_mind_mirror(&s,0,7002);
+    assert(som_mind_mirror_armed(&s,0,7003)&&som_mind_mirror_armed(&s,2,7003));
+    som_mind_mirror(&s,1,7004);
+    assert(som_mind_mirror_armed(&s,0,7005)&&som_mind_mirror_armed(&s,1,7005)&&
+           som_mind_mirror_armed(&s,2,7005));
     assert(!som_mind_mirror_armed(&s,2,7000+SOM_MIND_MIRROR_FRAMES));
     puts("PASS: Mentalist marks, misdirection, betray, hold, panic, swap and mirror");
     return 0;

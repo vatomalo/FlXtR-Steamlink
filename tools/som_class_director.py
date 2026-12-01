@@ -61,6 +61,7 @@ ATTACK_MAGIC = (2, 3, 4, 5, 6, 7, 9, 11, 13, 15)  # classes with a hostile spell
 BUFF_CLASSES = (0, 1, 7)
 NO_MAGIC = (8, 10, 12, 14)        # Weapon Flow, Bushido, Hunter, Artificer: X is not a spell
 HEALERS = (4, 7)                              # Cure Water in their spell list
+MANA_CLASSES = (3, 4, 5, 6, 7, 13, 15)       # spell-first classes; avoid when underfunded
 
 # Build -> class bonus (som_build.classify names).
 BUILD_BONUS = {
@@ -286,13 +287,14 @@ def situation_tags(hp_fraction=1.0, enemies=0, nearest=None, toughest=0):
     return tags
 
 
-def score(index, build, levels, max_mp, tags=frozenset()):
+def score(index, build, levels, max_mp, tags=frozenset(), current_mp=None):
     """(score, strongest advantage reason or None) of a class right now."""
     b, y = WEAPONS[index]
     levels = levels or {}
     value = 2 * int(levels.get(b, 0) or 0) + int(levels.get(y, 0) or 0)
     value += BUILD_BONUS.get(build, BUILD_BONUS["balanced"]).get(index, 0)
-    magic = (max_mp or 0) >= MIN_SPELL_MP
+    available_mp = max_mp if current_mp is None else current_mp
+    magic = (max_mp or 0) >= MIN_SPELL_MP and (available_mp or 0) >= MIN_SPELL_MP
     best = (0, None)
     for tag, klass, bonus, needs_mp, why in ADVANTAGES:
         if klass == index and tag in tags and (magic or not needs_mp):
@@ -306,6 +308,7 @@ class ClassDirector:
         import time
         self.min_hold = min_hold
         self.unconfirmed = None      # class before a switch not yet seen in the game
+        self.switch_pending = False  # includes switches issued before a class was observed
         self.clock = clock or time.monotonic
         self.current = None          # what this director last asked for
         self.switched_at = None
@@ -348,15 +351,16 @@ class ClassDirector:
         self.wanted, self.wanted_fixed = classes, fixed
         return changed
 
-    def _score(self, index, build, levels, max_mp, tags):
-        value, why = score(index, build, levels, max_mp, tags)
+    def _score(self, index, build, levels, max_mp, tags, current_mp=None):
+        value, why = score(index, build, levels, max_mp, tags, current_mp)
         if index in self.wanted:
             value += PLAN_BONUS
         return value, why
 
-    def _training_pick(self, levels, need_cut):
+    def _training_pick(self, levels, need_cut, excluded=()):
         """(class, reason) to train while calm, or None to stay as is."""
-        wanted = [i for i in self.wanted if not need_cut or i in SWORD_CLASSES]
+        wanted = [i for i in self.wanted if i not in excluded and
+                  (not need_cut or i in SWORD_CLASSES)]
         if not wanted:
             return None
         pick = min(wanted, key=lambda i: (training_need(i, levels), i))
@@ -370,7 +374,8 @@ class ClassDirector:
         plan = ", ".join(NAMES[i] for i in self.wanted)
         return pick, f"training the {weakest} for the plan ({plan})"
 
-    def choose(self, build, levels, max_mp, need_cut=False, in_combat=False, **situation):
+    def choose(self, build, levels, max_mp, need_cut=False, in_combat=False,
+               current_mp=None, **situation):
         """(class index, reason) to switch to now, or None to stay.
 
         situation: hp_fraction, enemies, nearest (px or None), toughest (max HP).
@@ -380,37 +385,46 @@ class ClassDirector:
             return sister
         if self.pinned:
             return None
+        available_mp = max_mp if current_mp is None else current_mp
+        mana_ready = (max_mp or 0) >= MIN_SPELL_MP and (available_mp or 0) >= MIN_SPELL_MP
+        excluded = () if mana_ready else MANA_CLASSES
+        depleted_caster = self.current in MANA_CLASSES and not mana_ready
         tags = situation_tags(**situation)
         training = None
         if "calm" in tags and self.wanted:
-            training = self._training_pick(levels, need_cut)
-            if training is None and (self.current in self.wanted or
+            training = self._training_pick(levels, need_cut, excluded)
+            if training is None and (self.current in self.wanted and self.current not in excluded or
                                      (need_cut and self.current in SWORD_CLASSES)):
                 return None
         if training is not None:
             best, why = training
             best_value = None
         else:
-            candidates = SWORD_CLASSES if need_cut else range(len(NAMES))
+            candidates = (tuple(i for i in SWORD_CLASSES if i not in excluded) if need_cut else
+                          tuple(i for i in range(len(NAMES)) if i not in excluded))
+            if not candidates:
+                return None
             ranked = sorted(candidates,
-                            key=lambda i: (self._score(i, build, levels, max_mp, tags)[0], -i),
+                            key=lambda i: (self._score(i, build, levels, max_mp, tags, available_mp)[0], -i),
                             reverse=True)
             best = ranked[0]
-            best_value, why = self._score(best, build, levels, max_mp, tags)
+            best_value, why = self._score(best, build, levels, max_mp, tags, available_mp)
         if best == self.current:
             return None
+        if depleted_caster and not why:
+            why = f"{NAMES[self.current]} lacks usable MP; {NAMES[best]} is practical now"
         if self.current is not None:
-            if self.cooldown is None or in_combat:
+            if not depleted_caster and (self.cooldown is None or in_combat):
                 return None
             sword_needed = need_cut and self.current not in SWORD_CLASSES
             if not sword_needed:
-                if (self.switched_at is not None and
+                if (not depleted_caster and self.switched_at is not None and
                         self.clock() - self.switched_at < max(self.cooldown, self.min_hold)):
                     return None
                 if need_cut:         # already holds a sword: keep it
                     return None
-                if (best_value is not None and best_value <
-                        self._score(self.current, build, levels, max_mp, tags)[0] + SWITCH_MARGIN):
+                if (not depleted_caster and best_value is not None and best_value <
+                        self._score(self.current, build, levels, max_mp, tags, available_mp)[0] + SWITCH_MARGIN):
                     return None
         reason = ("grass ahead needs a sword" if need_cut else
                   why or f"fits a {build} hero best (score {best_value})")
@@ -421,21 +435,28 @@ class ClassDirector:
         this director asked for, the player picked it: the director takes it
         as current and stops switching. Returns True when that happened."""
         if selected is not None and selected == self.current:
-            self.unconfirmed = None
+            # A matching class confirms a switch only when there was a known
+            # prior class. With no prior observation, retain the settle guard
+            # so a lagging save or memory read cannot look like a manual pick.
+            if self.unconfirmed is not None:
+                self.unconfirmed = None
+                self.switch_pending = False
             return False
         if selected is None:
             return False
-        if (self.switched_at is not None and
+        if (self.switch_pending and self.switched_at is not None and
                 self.clock() - self.switched_at < ADOPT_SETTLE_S):
             return False
         if selected == self.unconfirmed:
             if self.clock() - self.switched_at < CONFIRM_S:
                 return False
             self.current, self.unconfirmed = selected, None   # it did not take
+            self.switch_pending = False
             self.home = None
             self.switched_at = self.clock()
             return False
         self.unconfirmed = self.home = None
+        self.switch_pending = False
         self.current, self.pinned, self.picked_at = selected, True, None
         self.switched_at = self.clock()
         return True
@@ -449,6 +470,7 @@ class ClassDirector:
         now = time.time() if now is None else now
         self.current = selected
         self.unconfirmed = None
+        self.switch_pending = False
         self.pinned = bool(
             selected is not None and isinstance(saved, dict) and
             saved.get("class") == selected and
@@ -470,6 +492,7 @@ class ClassDirector:
 
     def switched(self, index):
         self.unconfirmed = self.current if index != self.current else None
+        self.switch_pending = index != self.current
         self.current = index
         self.switched_at = self.clock()
 

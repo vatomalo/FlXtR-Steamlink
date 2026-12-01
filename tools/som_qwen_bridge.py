@@ -42,7 +42,7 @@ from som_build import classify as classify_build, profile as build_profile
 from som_wram_server import apply_block_delta
 from som_class_director import (COMPANION_HOLD_S, ClassDirector, HEALERS, NAMES as CLASS_NAMES, WEAPONS as CLASS_WEAPONS,
                                 ATTACK_MAGIC, DODGE_CLASSES, LINES as CLASS_LINES,
-                                CONTACT_PX as CLASS_CONTACT_PX, ClassRecord,
+                                CONTACT_PX as CLASS_CONTACT_PX, MIN_SPELL_MP, ClassRecord,
                                 parse_classes, plan_classes)
 from som_weapon_tactics import WeaponTactics, reach as weapon_reach
 from som_jutsu import JutsuTactics, NINJA, DODGE_CLASSES as JUTSU_DODGE
@@ -2390,6 +2390,7 @@ def main() -> int:
                     hero0 = (observation.get("party") or [{}])[0] or {}
                     # Infinite MP (test) refills above the maximum.
                     max_mp = max(hero0.get("max_mp") or 0, hero0.get("mp") or 0)
+                    current_mp = hero0.get("mp") or 0
                     try:
                         levels = wram_now.weapons(0).get("levels") or {}
                     except (ValueError, KeyError, IndexError):
@@ -2475,6 +2476,7 @@ def main() -> int:
                                     not discipline_initialized) else class_director.choose(
                         build, levels, max_mp, False,
                         enemy_within(observation, CLASS_CONTACT_PX) or grass_restore is not None,
+                        current_mp=current_mp,
                         hp_fraction=(hero0.get("hp") or 0) / max(1, hero0.get("max_hp") or 1),
                         enemies=len(foes), nearest=min(gaps) if gaps else None,
                         toughest=max((e.get("max_hp") or 0 for e in foes
@@ -2528,12 +2530,14 @@ def main() -> int:
                             member_hp = member.get("hp") or 0
                             member_max_hp = member.get("max_hp") or 0
                             member_max_mp = member.get("max_mp") or 0
+                            member_current_mp = member.get("mp") or 0
                             member_build = classify_build(member.get("stats"))
                             member_levels = (member.get("weapon") or {}).get("levels") or {}
                             member_director = party_class_directors[who]
                             member_pick = member_director.choose(
                                 member_build, member_levels, member_max_mp, False,
                                 False,  # companions can change roles during a fight
+                                current_mp=member_current_mp,
                                 hp_fraction=member_hp / max(1, member_max_hp),
                                 enemies=len(foes), nearest=min(gaps) if gaps else None,
                                 toughest=max((e.get("max_hp") or 0 for e in foes
@@ -2695,7 +2699,7 @@ def main() -> int:
                     now = time.monotonic()
                     command = None
                     if (class_director.current is not None and now >= spell_ready_at and
-                            style["magic"] > 0 and (hero0.get("mp") or 0) >= 2):
+                            style["magic"] > 0 and current_mp >= MIN_SPELL_MP):
                         party = observation.get("party") or []
                         if (class_director.current == 4 and any(
                                 member.get("max_hp", 0) and member.get("hp") == 0

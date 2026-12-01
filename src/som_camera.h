@@ -18,7 +18,15 @@
 #include "som_director.h"
 #define SOM_CAM_W 256
 #define SOM_CAM_H 224
+/* The camera's active world view is 5:4 (256x204.8 game pixels). It is
+ * resampled into the native 256x224 camera surface; the Steam Link's existing
+ * stretch viewport then fills its 16:9 panel. Keep UI pixels outside this
+ * transform so HUD and dialogue retain their native geometry. */
+#define SOM_CAM_54_Y_SCALE (35.0f/32.0f)
 #define SOM_CAM_HUD_TOP 160          /* field: subjects stay above the HUD */
+#define SOM_CAM_HUD_UI_TOP 150u      /* verified lower BG3 HUD/message band */
+#define SOM_CAM_HUD_OBJ_FIRST 0x1E0u /* live HUD OAM tile range, verified from portraits */
+#define SOM_CAM_HUD_OBJ_LAST  0x1FFu
 #define SOM_CAM_IDLE_FRAMES 600u
 #define SOM_CAM_FIGHT_WAIT 30u
 #define SOM_CAM_FIGHT_HOLD 120u
@@ -28,6 +36,12 @@
 #define SOM_CAM_MAX_ZOOM 0.02f       /* zoom a frame at most while gliding */
 #define SOM_CAM_TALK_HOLD 45u
 #define SOM_CAM_WRAM 0x20000u
+/* A cached HUD mask is safe only on the same native map and outside an active
+ * native event/window. Callers invalidate it on map changes and reset. */
+static inline int som_cam_hud_mask_reusable(int valid,unsigned cached_map,
+                                            unsigned current_map,int event_active){
+    return valid&&cached_map==current_map&&!event_active;
+}
 /* The shots are the director's (som_director.h); the old names stay. */
 #define SOM_SHOT_WIDE SOM_DIR_WIDE
 #define SOM_SHOT_TALK SOM_DIR_TWO
@@ -92,21 +106,23 @@ static inline void som_cam_add(SomCamBox *b,int x,int y){
 /* Aim at the box at zoom z if it fits with `margin` around it, inside
  * screen rows top..bottom of the zoomed picture; 0 if it does not. */
 static inline int som_cam_aim(SomCamera *c,const SomCamBox *b,float z,int margin,int top,int bottom){
+    const float zy=z*SOM_CAM_54_Y_SCALE;
     if((float)(b->x1-b->x0+2*margin)*z>(float)SOM_CAM_W||
-       (float)(b->y1-b->y0+2*margin)*z>(float)(bottom-top))return 0;
+       (float)(b->y1-b->y0+2*margin)*zy>(float)(bottom-top))return 0;
     c->want_zoom=z;
     c->want_cx=(float)(b->x0+b->x1)/2.0f;
-    c->want_cy=(float)(b->y0+b->y1)/2.0f-((float)(top+bottom)/2.0f-112.0f)/z;
+    c->want_cy=(float)(b->y0+b->y1)/2.0f-((float)(top+bottom)/2.0f-112.0f)/zy;
     return 1;
 }
 static inline void som_cam_clamp(SomCamera *c){
-    const float hw=128.0f/c->zoom,hh=112.0f/c->zoom;
+    const float zy=c->zoom*SOM_CAM_54_Y_SCALE;
+    const float hw=128.0f/c->zoom,hh=112.0f/zy;
     if(c->cx<hw)c->cx=hw;
     if(c->cx>256.0f-hw)c->cx=256.0f-hw;
     if(c->cy<hh)c->cy=hh;
     if(c->cy>224.0f-hh)c->cy=224.0f-hh;
     /* the world behind the window stays behind it */
-    const float low=(float)c->window*(1.0f-1.0f/c->zoom)+hh;
+    const float low=(float)c->window*(1.0f-1.0f/zy)+hh;
     if(c->window&&c->cy<low)c->cy=low;
 }
 /* A critical hit killed an enemy ("gets whacked!"): punch in on the spot. */
@@ -370,19 +386,22 @@ static inline int som_cam_govern(SomCamGovern *g,int hd,float ms){
 }
 /* First source column/row of the view, in 16.16: a settled shot starts on a
  * whole output pixel, so its blocks are all the same size. */
-static inline int32_t som_cam_start(const SomCamera *c,float centre,float half,float grid){
-    float at=centre-half/c->zoom;
+static inline int32_t som_cam_start_zoom(const SomCamera *c,float centre,float half,float grid,float zoom){
+    float at=centre-half/zoom;
     if(c->zoom==c->aim_zoom){
-        const float n=c->zoom*grid;       /* output pixels per game pixel */
+        const float n=zoom*grid;           /* output pixels per game pixel */
         at=(float)(int)(at*n+0.5f)/n;
     }
     return (int32_t)(at*65536.0f+0.5f);
+}
+static inline int32_t som_cam_start(const SomCamera *c,float centre,float half,float grid){
+    return som_cam_start_zoom(c,centre,half,grid,c->zoom);
 }
 /* Where an unzoomed screen point is now (speech bubbles follow the hero). */
 static inline void som_cam_point(const SomCamera *c,int *x,int *y){
     if(*x<0||*y<0)return;
     *x=(int)(((float)*x-c->cx)*c->zoom+128.0f);
-    *y=(int)(((float)*y-c->cy)*c->zoom+112.0f);
+    *y=(int)(((float)*y-c->cy)*c->zoom*SOM_CAM_54_Y_SCALE+112.0f);
     if(*x<0)*x=0;
     if(*x>255)*x=255;
     if(*y<0)*y=0;
@@ -442,13 +461,17 @@ static inline void som_cam_box_draw(const uint8_t *ram,const uint8_t *vram,uint8
         }
     }
 }
-/* Save the BG3 pixels (and the HUD portraits) of a 256x224 picture.
+/* Save native BG3 dialogue/menu pixels of a 256x224 picture. Keep the mask
+ * broader than the saved UI: its HUD entries are also used to erase the
+ * original HUD from the world image, but must not be restored at the old
+ * position. Dialogue windows are preserved from their native framebuffer
+ * pixels, including yes/no and shop/money prompts.
  * BG3: 32x32 map at VRAM B000/B800 (7E:00E8 bit 0), 2bpp tiles at 8000,
  * vertical scroll 7E:0040, screen line y shows BG line y+1 (checked against
  * the rendered HUD: every pixel matches). */
 static inline unsigned som_cam_save(SomCamera *c,const uint8_t *ram,const uint8_t *vram,const uint8_t *oam,
                                     const uint8_t *px,size_t pitch,unsigned bytes,
-                                    uint8_t *mask,SomCamPixel *out,unsigned cap){
+                                    unsigned scale,uint8_t *mask,SomCamPixel *out,unsigned cap){
     const unsigned tm=0xB000u+((ram[0xE8]&1u)?0x800u:0u),scroll=som_cam_u16(ram+0x40);
     unsigned n=0;
     c->window=0;
@@ -478,11 +501,15 @@ static inline unsigned som_cam_save(SomCamera *c,const uint8_t *ram,const uint8_
             for(unsigned x=0;x<SOM_CAM_W;x++)filled+=mask[y*SOM_CAM_W+x];
         if(filled>=160u){memset(mask+y*SOM_CAM_W,1,SOM_CAM_W);c->window=y+1u;marked[y]=1;}
     }
-    if(oam&&!(ram[0xD0]&0x80u))for(unsigned i=0;i<128u;i++){
+    /* Keep masking native HUD OAM while a text window is open. Dialogue
+     * glyphs are captured from BG3 above; skipping OAM here left the party
+     * portraits and HUD icons visible specifically during prompts. */
+    if(oam)for(unsigned i=0;i<128u;i++){
         const uint8_t *e=oam+4u*i;
         const unsigned tile=e[2]|(unsigned)(e[3]&1u)<<8;
         const unsigned hi=oam[0x200u+i/4u]>>(2u*(i%4u))&3u,size=(hi&2u)?32u:16u;   /* the game's sprite sizes */
-        if(tile<0x1E0u||e[1]<SOM_CAM_HUD_TOP||e[1]>=0xE0u||(hi&1u))continue;
+        if(tile<SOM_CAM_HUD_OBJ_FIRST||tile>SOM_CAM_HUD_OBJ_LAST||
+           e[1]<SOM_CAM_HUD_TOP||e[1]>=0xE0u||(hi&1u))continue;
         for(unsigned y=e[1]+1u;y<e[1]+1u+size&&y<SOM_CAM_H;y++){
             marked[y]=1;
             for(unsigned x=e[0];x<e[0]+size&&x<SOM_CAM_W;x++)mask[y*SOM_CAM_W+x]=1;
@@ -492,9 +519,15 @@ static inline unsigned som_cam_save(SomCamera *c,const uint8_t *ram,const uint8_
     for(unsigned y=0;y<SOM_CAM_H;y++){
         const uint8_t *m=mask+y*SOM_CAM_W;
         if(!memchr(m,1,SOM_CAM_W))continue;
+        /* Field HUD sprites and BG3 gauges occupy the bottom band. They are
+         * removed by som_cam_rub(), then represented by the relocated party
+         * HUD. While a native message is active, preserve only its verified
+         * upper-screen window pixels in the game's original font. */
+        if((ram[0xD0]&0x80u)?y>=80u:y>=SOM_CAM_HUD_UI_TOP)continue;
         for(unsigned x=0;x<SOM_CAM_W;x++)if(m[x]&&n<cap){
-            out[n].at=(uint32_t)(y*pitch+x*bytes);
-            out[n].ink=som_cam_get(px,out[n].at,bytes);n++;
+            const size_t source_at=(size_t)(y*scale)*pitch+(size_t)(x*scale)*bytes;
+            out[n].at=(uint32_t)((y*SOM_CAM_W+x)*bytes);
+            out[n].ink=som_cam_get(px,source_at,bytes);n++;
         }
     }
     return n;
@@ -503,22 +536,24 @@ static inline unsigned som_cam_save(SomCamera *c,const uint8_t *ram,const uint8_
  * exactly 2x2 and the view starts on a whole pixel (som_cam_frame). `copy` is scratch of the same layout. */
 static inline void som_cam_scale(const SomCamera *c,uint8_t *px,uint8_t *copy,size_t pitch,
                                  unsigned bytes){
-    const int32_t step=(int32_t)(65536.0f/c->zoom);
+    const float zoom_y=c->zoom*SOM_CAM_54_Y_SCALE;
+    const int32_t step_x=(int32_t)(65536.0f/c->zoom);
+    const int32_t step_y=(int32_t)(65536.0f/zoom_y);
     int32_t sx=som_cam_start(c,c->cx,128.0f,1.0f);
-    int32_t sy=som_cam_start(c,c->cy,112.0f,1.0f);
+    int32_t sy=som_cam_start_zoom(c,c->cy,112.0f,1.0f,zoom_y);
     uint8_t cols[SOM_CAM_W];
-    for(unsigned x=0;x<SOM_CAM_W;x++,sx+=step){
+    for(unsigned x=0;x<SOM_CAM_W;x++,sx+=step_x){
         const int32_t col=sx>>16;
         cols[x]=(uint8_t)(col<0?0:col>255?255:col);
     }
     {   /* only the source rows the view reads (half the frame at 2x) */
-        int r0=(int)(sy>>16),r1=(int)((sy+step*(int32_t)(SOM_CAM_H-1))>>16);
+        int r0=(int)(sy>>16),r1=(int)((sy+step_y*(int32_t)(SOM_CAM_H-1))>>16);
         if(r0<0)r0=0;
         if(r1>SOM_CAM_H-1)r1=SOM_CAM_H-1;
         if(r1>=r0)memcpy(copy+(size_t)r0*pitch,px+(size_t)r0*pitch,(size_t)(r1-r0+1)*pitch);
     }
     int last=-1;
-    for(unsigned y=0;y<SOM_CAM_H;y++,sy+=step){
+    for(unsigned y=0;y<SOM_CAM_H;y++,sy+=step_y){
         int row=(int)(sy>>16);
         if(row<0)row=0;
         if(row>SOM_CAM_H-1)row=SOM_CAM_H-1;
@@ -555,10 +590,12 @@ static inline void som_cam_hd_axis(uint8_t *map,unsigned count,
  * keeps thirds from falling just short of their game pixel. */
 static inline void som_cam_scale_hd(const SomCamera *c,const uint8_t *px,size_t pitch,
                                     uint8_t *out,unsigned bytes){
-    const unsigned divisor=(unsigned)(c->zoom*256.0f);
+    const unsigned divisor_x=(unsigned)(c->zoom*256.0f);
+    const unsigned divisor_y=(unsigned)(c->zoom*SOM_CAM_54_Y_SCALE*256.0f);
     uint8_t cols[2u*SOM_CAM_W],rows[2u*SOM_CAM_H];
-    som_cam_hd_axis(cols,2u*SOM_CAM_W,som_cam_start(c,c->cx,128.0f,2.0f)+512,SOM_CAM_W-1u,divisor);
-    som_cam_hd_axis(rows,2u*SOM_CAM_H,som_cam_start(c,c->cy,112.0f,2.0f)+512,SOM_CAM_H-1u,divisor);
+    som_cam_hd_axis(cols,2u*SOM_CAM_W,som_cam_start(c,c->cx,128.0f,2.0f)+512,SOM_CAM_W-1u,divisor_x);
+    som_cam_hd_axis(rows,2u*SOM_CAM_H,som_cam_start_zoom(c,c->cy,112.0f,2.0f,
+        c->zoom*SOM_CAM_54_Y_SCALE)+512,SOM_CAM_H-1u,divisor_y);
     int last=-1;
     const size_t line=2u*SOM_CAM_W*bytes;
     for(unsigned y=0;y<2u*SOM_CAM_H;y++){
@@ -576,6 +613,17 @@ static inline void som_cam_scale_hd(const SomCamera *c,const uint8_t *px,size_t 
             for(unsigned x=0;x<2u*SOM_CAM_W;x++)b[x]=a[cols[x]];
         }
     }
+}
+/* Reduce an already doubled SNES surface to the indexed 256x224 source used
+ * by som_cam_scale_hd. Sampling each native pixel's top-left keeps nearest
+ * neighbor art crisp; the resulting 512x448 image is then rebuilt uniformly. */
+static inline void som_cam_downsample_hd(const uint8_t *src,size_t src_pitch,
+                                         uint8_t *dst,unsigned bytes){
+    const size_t dst_pitch=(size_t)SOM_CAM_W*bytes;
+    for(unsigned y=0;y<SOM_CAM_H;y++)
+        for(unsigned x=0;x<SOM_CAM_W;x++)
+            memcpy(dst+(size_t)y*dst_pitch+(size_t)x*bytes,
+                   src+(size_t)(2u*y)*src_pitch+(size_t)(2u*x)*bytes,bytes);
 }
 static inline void som_cam_restore_hd(uint8_t *out,unsigned bytes,const SomCamPixel *in,unsigned n){
     /* The camera works on packed rows. Split each saved byte offset at the
@@ -597,6 +645,17 @@ static inline void som_cam_restore_hd(uint8_t *out,unsigned bytes,const SomCamPi
 /* Put the saved text back, exactly where the game drew it. */
 static inline void som_cam_restore(uint8_t *px,unsigned bytes,const SomCamPixel *in,unsigned n){
     for(unsigned i=0;i<n;i++)memcpy(px+in[i].at,&in[i].ink,bytes);
+}
+/* Composite the extracted native UI as a sparse transparent layer. The camera
+ * first restores it after scaling so the text stays at native size; the final
+ * presentation pass calls this again after world effects so actors, weapons
+ * and combat graphics cannot paint over HUD glyphs or dialogue pixels. */
+static inline void som_cam_composite_ui(uint8_t *px,unsigned bytes,
+                                        const SomCamPixel *ui,unsigned count,
+                                        int doubled){
+    if(!px||!ui||!count)return;
+    if(doubled)som_cam_restore_hd(px,bytes,ui,count);
+    else som_cam_restore(px,bytes,ui,count);
 }
 /* Before scaling: rub the text out of the world, or its scaled ghost shows
  * next to the real one. Each masked run takes the texture right beside
@@ -623,6 +682,41 @@ static inline void som_cam_rub(const uint8_t *mask,uint8_t *px,size_t pitch,unsi
                 if(2u*x>=k+1u&&x)from=2u*x-1u-k;
                 else if(x)from=x-1u-(k-x)%x;
                 memcpy(row+k*bytes,row+from*bytes,bytes);
+            }
+            x=end;
+        }
+    }
+}
+/* Apply the logical 256x224 HUD mask to a pre-scaled 512x448 output. Each
+ * logical pixel owns a 2x2 block; copy a neighboring unmasked block so the
+ * removed native HUD stays transparent over the scene. */
+static inline void som_cam_rub_hd(const uint8_t *mask,uint8_t *px,size_t pitch,unsigned bytes){
+    for(unsigned y=0;y<SOM_CAM_H;y++){
+        const uint8_t *m=mask+y*SOM_CAM_W;
+        if(!memchr(m,1,SOM_CAM_W))continue;
+        if(!memchr(m,0,SOM_CAM_W)){
+            unsigned from=y?y-1u:y+1u;
+            if(!y)while(from<SOM_CAM_H&&!memchr(mask+from*SOM_CAM_W,0,SOM_CAM_W))from++;
+            if(from<SOM_CAM_H){
+                const size_t src=(size_t)(from*2u)*pitch;
+                const size_t dst=(size_t)(y*2u)*pitch;
+                memcpy(px+dst,px+src,pitch*2u);
+            }
+            continue;
+        }
+        unsigned x=0;
+        while(x<SOM_CAM_W){
+            if(!m[x]){x++;continue;}
+            unsigned end=x;while(end<SOM_CAM_W&&m[end])end++;
+            for(unsigned k=x;k<end;k++){
+                unsigned from=end;
+                if(2u*x>=k+1u&&x)from=2u*x-1u-k;
+                else if(x)from=x-1u-(k-x)%x;
+                const size_t src=(size_t)(y*2u)*pitch+(size_t)(from*2u)*bytes;
+                const size_t dst=(size_t)(y*2u)*pitch+(size_t)(k*2u)*bytes;
+                for(unsigned dy=0;dy<2u;dy++){
+                    memcpy(px+dst+(size_t)dy*pitch,px+src+(size_t)dy*pitch,2u*bytes);
+                }
             }
             x=end;
         }

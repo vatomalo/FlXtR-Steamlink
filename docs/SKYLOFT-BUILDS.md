@@ -47,6 +47,15 @@ failure returns an error and leaves the built files available for inspection.
 Publishing requires SkyLoft's own `gh auth login`; access is checked before
 building. Rebuilding an already published Steam Link commit keeps its existing
 release rather than overwriting it.
+
+Every Steam Link package now cross-compiles `som_ai_proxy_libretro.so` from
+the selected commit and includes it in the verified package. The Link updater
+installs the proxy to `/home/apps/retroarch/cores/experimental/`, keeping a
+versioned backup and refusing to replace it while RetroArch has that proxy
+loaded. ROM-derived art packs remain local and are not distributed. An older
+installed updater may need one launch to receive the updater that understands
+the proxy payload; the following launch installs the core.
+
 Custom titles and change notes are applied to GitHub releases. Android `--arch`
 accepts `universal`, `arm64`, or `armv7`; Steam Link always uses ARMv7. Single-ABI
 Android builds publish to their own release download, leaving the universal

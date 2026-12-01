@@ -16,7 +16,8 @@ from pathlib import Path
 
 BINARIES = ("greenlink", "greenlink-catalog", "greenlink-player", "greenlink-handoff-game")
 MOONLIGHT_FILES = ("moonlight-run.sh", "moonlight/moonlight", "moonlight/flxtr-audio-test", "moonlight/LICENSE", "moonlight/BUILD.txt", "moonlight/SHA256SUMS", "sources/moonlight-flxtr-source.tar.gz")
-PAYLOAD_FILES = BINARIES + ("greenlink.sh", "power-activity.sh", "tools/usb_setup.py", "tools/usb_mount_template.sh", "tools/handoff.py", "tools/rom_transfer.py", "tools/tailscale_link.py", "tailscale-arm.json", "cores/gambatte_handoff_libretro.so", "cores/gambatte-handoff.json", "cores/GAMBATTE-COPYING.txt", "sources/gambatte-handoff-source.tar.gz", "cores/fceumm_handoff_libretro.so", "cores/fceumm-handoff.json", "cores/FCEUMM-COPYING.txt", "sources/fceumm-handoff-source.tar.gz")
+PAYLOAD_FILES = BINARIES + ("greenlink.sh", "power-activity.sh", "assets/som-ai-proxy-required-v1", "tools/usb_setup.py", "tools/usb_mount_template.sh", "tools/handoff.py", "tools/rom_transfer.py", "tools/tailscale_link.py", "tailscale-arm.json", "cores/gambatte_handoff_libretro.so", "cores/gambatte-handoff.json", "cores/GAMBATTE-COPYING.txt", "sources/gambatte-handoff-source.tar.gz", "cores/fceumm_handoff_libretro.so", "cores/fceumm-handoff.json", "cores/FCEUMM-COPYING.txt", "sources/fceumm-handoff-source.tar.gz")
+EXTERNAL_FILES = ("cores/experimental/som_ai_proxy_libretro.so",)
 
 
 def verified_payload(package, destination):
@@ -45,7 +46,7 @@ def verified_payload(package, destination):
         expected = {}
         for line in manifest.decode().splitlines():
             digest, name = line.split()
-            if name not in PAYLOAD_FILES + MOONLIGHT_FILES or name in expected or not re.fullmatch(r"[0-9a-f]{64}", digest):
+            if name not in PAYLOAD_FILES + EXTERNAL_FILES + MOONLIGHT_FILES or name in expected or not re.fullmatch(r"[0-9a-f]{64}", digest):
                 raise ValueError("Invalid binary manifest")
             expected[name] = digest
         optional = set(expected) & set(MOONLIGHT_FILES[1:])
@@ -55,7 +56,7 @@ def verified_payload(package, destination):
         for name, data in files.items():
             if hashlib.sha256(data).hexdigest() != expected[name]:
                 raise ValueError(f"Package hash mismatch: {name}")
-            if name in BINARIES + ("moonlight/moonlight", "moonlight/flxtr-audio-test") and (data[:5] != b"\x7fELF\x01" or int.from_bytes(data[18:20], "little") != 40):
+            if name in BINARIES + EXTERNAL_FILES + ("moonlight/moonlight", "moonlight/flxtr-audio-test") and (data[:5] != b"\x7fELF\x01" or int.from_bytes(data[18:20], "little") != 40):
                 raise ValueError(f"Not a 32-bit ARM ELF executable: {name}")
         files["build-version.txt"] = (version + "\n").encode()
         files["build-sha256.txt"] = manifest
@@ -68,7 +69,7 @@ def verified_payload(package, destination):
             for name, data in files.items():
                 info = tarfile.TarInfo(name)
                 info.size = len(data)
-                info.mode = 0o755 if name in PAYLOAD_FILES + MOONLIGHT_FILES else 0o644
+                info.mode = 0o755 if name in PAYLOAD_FILES + EXTERNAL_FILES + MOONLIGHT_FILES else 0o644
                 payload.addfile(info, io.BytesIO(data))
         return version
 
@@ -79,6 +80,8 @@ app=/home/apps/greenlink
 stage=/home/apps/.flxtr-stage-TOKEN
 backup=/home/apps/greenlink-backup-TOKEN
 upload=/home/apps/.flxtr-upload-TOKEN.tgz
+proxy_rel=cores/experimental/som_ai_proxy_libretro.so
+proxy_dest=/home/apps/retroarch/cores/experimental/som_ai_proxy_libretro.so
 test ! -d "$app/.update-lock"
 available=$(df -Pk "$app" | awk 'NR==2 {print $4}')
 test "$available" -ge REQUIRED_KB || { echo 'Insufficient space for staging, backup and atomic replacement' >&2; exit 1; }
@@ -90,6 +93,13 @@ for part in greenlink greenlink-catalog greenlink-player; do
     test "$(./$part --version)" = VERSION
 done
 ./greenlink --mtv-genres
+if test -f "$stage/$proxy_rel"; then
+    if ps | grep '[r]etroarch.exec' | grep -q 'som_ai_proxy_libretro.so'; then
+        echo 'Close RetroArch before replacing the SoM proxy.' >&2
+        exit 1
+    fi
+    test -d "$(dirname "$proxy_dest")" || { echo 'RetroArch experimental core directory is missing.' >&2; exit 1; }
+fi
 cd "$app"
 test -x ./greenlink.sh
 # Back up exactly the files being replaced, plus private configuration for recovery.
@@ -97,6 +107,10 @@ for part in DEPLOY_FILES .no-auto-update; do
     mkdir -p "$backup/$(dirname "$part")"
     if test -e "$part"; then cp -p "$part" "$backup/$part"; fi
 done
+if test -f "$stage/$proxy_rel" && test -f "$proxy_dest"; then
+    mkdir -p "$backup/retroarch/cores/experimental"
+    cp -p "$proxy_dest" "$backup/retroarch/cores/experimental/som_ai_proxy_libretro.so"
+fi
 for part in settings.cfg mtv-weights.tsv mtv-query.txt mtv-fusion-style.txt mtv-vga-subject.txt catalog.local.tsv favorites.tsv tv-progress.tsv; do
     if test -f "$part"; then cp -p "$part" "$backup/$part"; sha256sum "$part"; fi
 done > "$backup/private-state-sha256.txt"
@@ -110,6 +124,10 @@ rollback() {
                 mv -f "$app/$part.rollback" "$app/$part"
             else rm -f "$app/$part"; fi
         done
+        if test -f "$backup/retroarch/cores/experimental/som_ai_proxy_libretro.so"; then
+            cp -p "$backup/retroarch/cores/experimental/som_ai_proxy_libretro.so" "$proxy_dest.rollback"
+            mv -f "$proxy_dest.rollback" "$proxy_dest"
+        else rm -f "$proxy_dest"; fi
         echo "Deployment failed; previous files restored from $backup" >&2
     fi
 }
@@ -121,6 +139,12 @@ for part in DEPLOY_FILES; do
     cp -p "$stage/$part" "$part.deploy-new"
     mv -f "$part.deploy-new" "$part"
 done
+if test -f "$stage/$proxy_rel"; then
+    cp -p "$stage/$proxy_rel" "$proxy_dest.deploy-new"
+    chmod 755 "$proxy_dest.deploy-new"
+    mv -f "$proxy_dest.deploy-new" "$proxy_dest"
+    cmp -s "$stage/$proxy_rel" "$proxy_dest"
+fi
 sha256sum -c build-sha256.txt
 for part in greenlink greenlink-catalog greenlink-player; do
     test "$(./$part --version)" = VERSION
@@ -163,7 +187,8 @@ def main():
             subprocess.run(["ssh", *options, args.host, "cat > " + shlex.quote(remote)], stdin=source, check=True)
         script = REMOTE.replace("TOKEN", token).replace("VERSION", shlex.quote(version)).replace("REQUIRED_KB", str(required_kb))
         with tarfile.open(payload) as archive:
-            deployment_files = " ".join(shlex.quote(m.name) for m in archive if m.isfile())
+            deployment_files = " ".join(shlex.quote(m.name) for m in archive
+                                          if m.isfile() and m.name != "greenlink/" + EXTERNAL_FILES[0])
         script = script.replace("DEPLOY_FILES", deployment_files)
         subprocess.run(["ssh", *options, args.host, "sh -s"], input=script, text=True, check=True)
 

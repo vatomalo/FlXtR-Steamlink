@@ -6,6 +6,7 @@ import zlib
 from pathlib import Path
 
 import som_donor_dagger as donor
+import som_weapon_mask as masks
 import som_weapon_preview as preview
 
 
@@ -44,6 +45,9 @@ class WeaponPreviewTests(unittest.TestCase):
         self.assertEqual(records[(0xD4,14,10)][:5],(-5,-12,2,1,bytes((1,6))))
         self.assertEqual(preview.rgb555(0x001f),(255,0,0))
         self.assertEqual(preview.blend((0,0,0),(240,120,60),64),(60,30,15))
+
+    def test_validates_complete_pack_with_monk_staff_entries(self):
+        self.assertIn((masks.BO[2],14,10),preview.unpack(fake_pack(masks.BO[2])))
 
     def test_bad_pack_is_rejected_before_unsafe_preview(self):
         a=fake_pack()

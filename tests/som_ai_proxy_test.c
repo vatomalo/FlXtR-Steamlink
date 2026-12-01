@@ -837,13 +837,14 @@ int main(void){
     FILE *note=fopen(message_path,"w");
     assert(note!=NULL&&fputs("AI: using Candy|line two\n",note)>0&&fclose(note)==0);
     frame_number=SOM_MESSAGE_POLL_FRAMES*20u;som_check_message();
-    assert(access(message_path,F_OK)!=0&&!overlay.line_count); /* debug hidden by default */
+    assert(access(message_path,F_OK)!=0&&overlay.speech_bubble&&overlay.line_count==2);
+    assert(!strcmp(overlay.lines[0],"using Candy")); /* AI thought is independent of diagnostics */
     note=fopen(message_path,"w");
     assert(note!=NULL&&fputs("^Hello there!|speech remains\n",note)>0&&fclose(note)==0);
-    som_check_message();assert(!overlay.line_count);        /* bubbles: debug only */
+    som_check_message();assert(overlay.speech_bubble&&!strcmp(overlay.lines[0],"using Candy"));
     gambits.debug_messages=1;
-    som_overlay_say(&overlay,"^Hello there!|speech remains",60);
-    assert(overlay.speech_bubble&&overlay.line_count==2);
+    assert(!som_overlay_say(&overlay,"^Hello there!|speech remains",60));
+    assert(overlay.speech_bubble&&!strcmp(overlay.lines[0],"using Candy"));
     gambits.debug_messages=0;
     som_overlay_say(&overlay,"Plain box",60);assert(overlay.line_count==1&&!overlay.speech_bubble);
     overlay.frames_left=0;
@@ -851,7 +852,7 @@ int main(void){
     assert(note!=NULL&&fputs("AI: using Candy|line two\n",note)>0&&fclose(note)==0);
     gambits.debug_messages=1;som_check_message();
     assert(access(message_path,F_OK)!=0&&overlay.line_count==2);
-    assert(!strcmp(overlay.lines[0],"AI: using Candy"));
+    assert(overlay.speech_bubble&&!strcmp(overlay.lines[0],"using Candy"));
     som_video_refresh(core_frame,256,224,512);
     assert(shown_frame!=core_frame&&shown_frame==overlay_frame);
     size_t lit=0;
@@ -864,6 +865,11 @@ int main(void){
     /* Snes9x 2005's real pitch is 1024 bytes for 256 pixels: the decorated
      * copy is tightly packed (512-byte rows) and keeps every visible pixel. */
     {
+        /* This is a framebuffer-copy/pitch test. Keep the gameplay HUD out
+         * of its pixel comparison; the relocated party HUD is now an
+         * intentional additional composition layer during normal gameplay. */
+        const int keep_game_loaded=game_loaded;
+        game_loaded=0;
         static uint16_t wide[224][512];
         for(unsigned y=0;y<224;y++)for(unsigned x=0;x<512;x++)
             wide[y][x]=x<256?(uint16_t)(y*256+x+1):0u;
@@ -879,6 +885,7 @@ int main(void){
         som_video_refresh(wide,256,224,200);              /* pitch < row: untouched */
         assert(shown_frame==wide&&shown_pitch==200);
         overlay.frames_left=0;
+        game_loaded=keep_game_loaded;
     }
     unlink(message_path);
     /* Teaching records physical press edges as replayable action names. */
@@ -2725,7 +2732,7 @@ int main(void){
             som_combo_clear();
             /* X is Intercept since 2026-11-27: nothing coming is a whiff */
             mocked_buttons=xb;som_input_poll();
-            assert(bash_stage==SOM_BASH_NONE&&!flykick.active&&icpt.locked_until>frame_number);
+            assert(bash_stage==SOM_BASH_NONE&&!flykick.active&&icpt[0].locked_until>frame_number);
             assert(som_input_state(0,RETRO_DEVICE_JOYPAD,0,RETRO_DEVICE_ID_JOYPAD_X)==0);
             /* the flying kick itself stays (the AI's) */
             assert(som_flykick_start(ram));
@@ -2890,8 +2897,13 @@ int main(void){
                     static uint8_t keep_hero[0x200];memcpy(keep_hero,hero,sizeof(keep_hero));
                     disciplines.selected=SOM_DISC_SWORD;frame_number+=200;
                     const uint8_t keep_style=styles.selected[SOM_DISC_NINJUTSU];
-                    styles.selected[SOM_DISC_NINJUTSU]=2u;assert(som_string_off(SOM_DISC_NINJUTSU));
-                    styles.selected[SOM_DISC_NINJUTSU]=1u;assert(!som_string_off(SOM_DISC_NINJUTSU));
+                    /* Heavy Ninjutsu is now the Kusarigama's own string,
+                     * not a secondary weapon that suppresses the class
+                     * combo. Balanced Ninjutsu keeps its Ninjato string. */
+                    styles.selected[SOM_DISC_NINJUTSU]=SOM_STYLE_HEAVY;
+                    assert(!som_string_off(SOM_DISC_NINJUTSU));
+                    styles.selected[SOM_DISC_NINJUTSU]=SOM_STYLE_BALANCED;
+                    assert(!som_string_off(SOM_DISC_NINJUTSU));
                     styles.selected[SOM_DISC_NINJUTSU]=keep_style;
                     ram[0xCC56]=0xFF;                       /* no axe: the sword stands in */
                     som_put_word(hero+0x182,50);hero[0x1E4]=1;hero[0x010]=0x82;hero[0x01C]=0;hero[0x061]=0;

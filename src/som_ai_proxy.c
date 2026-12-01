@@ -9525,6 +9525,9 @@ static int som_handle_command(const char *command){
         const unsigned map=som_bun_u16(ram+0xDCu);
         som_light_map_set(&light_maps,map,percent);
         fprintf(stderr,"[som-ai] LIGHT map %u darkness %u%%\n",map,som_light_map_percent(&light_maps,map));
+        char said[48];
+        snprintf(said,sizeof(said),"Lighting: map %u|darkness %u%%",map,som_light_map_percent(&light_maps,map));
+        som_overlay_set(&overlay,said,SOM_MESSAGE_FRAMES/2u);
         return som_light_maps_save();
     }
     if(!strcmp(command,"camera_off")){

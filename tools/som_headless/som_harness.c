@@ -26,6 +26,10 @@
  *   mark                     remember the hero position for expect-moved
  *   poke ADDR V              write byte V to WRAM (7E/7F offset, hex)
  *   monster SLOT DX DY       move monster SLOT relative to the hero
+ *   rock CODE [WHO]          give the tile kinds under a right-facing fist jab
+ *                            of hero WHO (0) ground code CODE (0xC2: axe rock) and
+ *                            an unused replacement tile (Iron Fist checks)
+ *   expect-rock cut|intact   whether the game replaced any of those cells
  *
  * Exit status: 0 all expectations met, 1 an expectation failed, 2 usage or
  * load error. Every line of output starts with "[harness]" so the runner
@@ -142,6 +146,9 @@ static void *read_file(const char *path,size_t *size){
     return data;
 }
 static unsigned u16(const uint8_t *p){return (unsigned)(p[0]|p[1]<<8);}
+static uint32_t rock_cell[8];        /* cells painted by "rock" */
+static unsigned rock_cells;
+static uint8_t rock_repl;
 static int compare(unsigned long a,const char *op,unsigned long b){
     if(!strcmp(op,"=="))return a==b;
     if(!strcmp(op,"!="))return a!=b;
@@ -471,6 +478,43 @@ int main(int argc,char **argv){
             }
             ram[addr]=(uint8_t)v;
             fprintf(stderr,"[harness] poke 7E:%04lX = %02lX\n",addr,v);
+        }
+        else if(sscanf(line,"rock %li %lu",(long*)&v,&k)>=1&&v<=0xFFu){
+            const unsigned long who=sscanf(line,"rock %li %lu",(long*)&v,&k)==2&&k<3u?k:0u;
+            const uint8_t *h=ram+0xE000u+0x200u*who;
+            /* hero 0's tile kinds under a fist jab's weapon box to the
+             * right (12-16 px ahead, 15 up, +-8 probe corners) get ground
+             * code V and a replacement tile id not used near the hero */
+            const unsigned hx=u16(h+2),hy=u16(h+4);
+            const unsigned layer=(h[0x0B]&0x80u)?1u:0u;
+            const uint32_t tiles=0x10000u+layer*0x4000u,attrs=0x1B800u+layer*0x400u;
+            uint8_t near[256]={0};
+            for(int dy=-6;dy<=6;dy++)for(int dx=-6;dx<=6;dx++){
+                const int tx=(int)(hx>>4)+dx,ty=(int)(hy>>4)+dy;
+                if(tx>=0&&tx<128&&ty>=0&&ty<128)near[ram[tiles+(unsigned)ty*128u+(unsigned)tx]]=1;
+            }
+            unsigned repl=1;while(repl<256u&&near[repl])repl++;
+            rock_cells=0;rock_repl=(uint8_t)repl;
+            for(int bx=12;bx<=16;bx+=4)for(int cx=-8;cx<=8;cx+=16)for(int cy=-8;cy<=8;cy+=16){
+                const uint32_t cell=tiles+((hy-15u+(unsigned)cy)>>4)*128u+((hx+(unsigned)(bx+cx))>>4);
+                int seen=0;for(unsigned i=0;i<rock_cells;i++)seen|=rock_cell[i]==cell;
+                if(seen||rock_cells>=8u)continue;
+                rock_cell[rock_cells++]=cell;
+                if(rock_cells==1u&&repl<256u){   /* the replacement walks like this floor */
+                    ram[attrs+repl*4u]=ram[attrs+ram[cell]*4u];ram[attrs+repl*4u+1u]=ram[attrs+ram[cell]*4u+1u];
+                    ram[attrs+repl*4u+2u]=0;ram[attrs+repl*4u+3u]=0;
+                }
+                ram[attrs+ram[cell]*4u+2u]=(uint8_t)v;ram[attrs+ram[cell]*4u+3u]=rock_repl;
+            }
+            fprintf(stderr,"[harness] rock code %02lX ahead of hero %lu (weapon type %u) on %u cells, replacement %02X\n",
+                    v,who,h[0x68],rock_cells,repl);
+        }else if(sscanf(line,"expect-rock %199s",b)==1){
+            unsigned cut=0;
+            for(unsigned i=0;i<rock_cells;i++)cut+=ram[rock_cell[i]]==rock_repl;
+            const int want_cut=!strcmp(b,"cut"),ok=rock_cells&&(want_cut?cut>0u:cut==0u);
+            fprintf(stderr,"[harness] %s line %lu: rock %s (%u of %u cells replaced)\n",
+                    ok?"ok":"FAIL",line_no,cut?"cut":"intact",cut,rock_cells);
+            failures+=!ok;
         }
         else if(sscanf(line,"expect-moved %lu %lu",&k,&v)==2){
             const unsigned long moved=(unsigned long)(abs((int)u16(ram+0xE002)-mark_x)+

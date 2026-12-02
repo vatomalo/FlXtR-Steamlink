@@ -1,0 +1,17 @@
+# Iron Fist party ownership: the girl as a Monk, played on pad 1 after Select, breaks the rock; the boy is no Monk.
+# Start: any field save state with room to the right (e.g. rabites.state).
+frames 90
+cmd ally_class_1_01
+cmd class_none
+frames 30
+hold SELECT 2
+frames 90
+monster 0 -200 200
+monster 1 -200 -200
+monster 2 200 200
+hold RIGHT 2
+frames 20
+rock 0xC2 1
+hold B 2
+frames 60
+expect-rock cut

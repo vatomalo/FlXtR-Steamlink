@@ -1,0 +1,15 @@
+# Iron Fist (src/som_monk_rock.h): bushes (C8: sword and axe) fall to the Monk as to the axe.
+# Start: any field save state with room to the hero's right (e.g. rabites.state).
+frames 90
+cmd class_1
+cmd equip_glove
+frames 30
+monster 0 -200 200
+monster 1 -200 -200
+monster 2 200 200
+hold RIGHT 2
+frames 20
+rock 0xC8
+hold B 2
+frames 60
+expect-rock cut

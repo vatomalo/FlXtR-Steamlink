@@ -12904,6 +12904,7 @@ static void som_video_refresh_inner(const void *data,unsigned width,unsigned hei
     const int draw_classes=som_manual_disciplines&&
         (height==224u||height==448u)&&(width==256u||width==512u);
     const uint8_t *ring_owner_ram=som_live_wram();
+    som_hero_pal_update(ring_owner_ram);
     const uint8_t *cam_ram=NULL,*cam_vram=NULL;
     static uint8_t cam_mask[SOM_CAM_W*SOM_CAM_H];
     static uint32_t cam_copy[SOM_CAM_W*SOM_CAM_H];
@@ -15075,6 +15076,7 @@ RETRO_API void retro_run(void){
     uint8_t *pre_ram=turbo_test?som_live_wram():NULL;
     SomComboPosition combo_pos[SOM_PARTY_MEMBERS];
     const unsigned combo_map=som_combo_positions(pre_ram,combo_pos);
+    som_hero_pal_update(pre_ram);         /* which OBJ palette each hero uses on this map */
     if(sprite_atlas_loaded)som_sprite_prepare(pre_ram);
     som_heads_prepare();
     if(pre_ram){som_flight_frame(pre_ram);som_nimbus_party_frame(pre_ram);}

@@ -7,6 +7,7 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
+#include "som_hero_pal.h"
 #include "vendor/libretro.h"
 #include "som_overlay.h"
 #include "som_class_palette.h"
@@ -269,7 +270,7 @@ static inline int som_hud_member_portrait(const uint8_t *ram,unsigned who,int *x
     for(unsigned i=0;i<128u;i++){
         const uint8_t *e=ram+0x0800u+4u*i;
         const unsigned tile=e[2]|((unsigned)(e[3]&1u)<<8);
-        if(e[1]<160u||e[1]>=0xE0u||((e[3]>>1)&7u)!=who+1u||tile<0x1E8u||tile>0x1EFu)continue;
+        if(e[1]<160u||e[1]>=0xE0u||((e[3]>>1)&7u)!=som_hero_pal(who)||tile<0x1E8u||tile>0x1EFu)continue;
         const unsigned hb=(ram[0x0A00u+i/4u]>>(2u*(i%4u)))&3u;
         if(hb&2u)continue;
         int px=(int)(e[0]|((hb&1u)<<8));if(px>=256)px-=512;

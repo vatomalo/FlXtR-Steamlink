@@ -11,6 +11,7 @@
 #include <stddef.h>
 #include <stdint.h>
 #include "som_overlay.h"
+#include "som_hero_pal.h"
 #include "som_planar_cache.h"
 
 #define SOM_BUN_VRAM_SIZE 0x10000u
@@ -19,7 +20,7 @@ static inline int som_bun_hero_piece(const uint8_t *e,unsigned who){
     const unsigned tile=e[2]|((unsigned)(e[3]&1u)<<8);
     const unsigned row_tile=tile&~0x10u;
     return row_tile>=0x1C0u&&row_tile<0x1D0u&&(who||row_tile<0x1C8u)&&
-           ((e[3]>>1)&7u)==who+1u&&e[1]<0xE0u;
+           ((e[3]>>1)&7u)==som_hero_pal(who)&&e[1]<0xE0u;
 }
 /* Colour index (0..15) of pixel (px, py) of 8x8 4bpp tile `tile`. */
 static inline unsigned som_bun_tile_pixel(const uint8_t *vram,unsigned tile,unsigned px,unsigned py){
@@ -42,7 +43,7 @@ static inline unsigned som_bun_draw_copy_oam(uint8_t *pixels,unsigned width,unsi
     const unsigned sx=width>=512?2u:1u,sy=height>=400?2u:1u;
     const unsigned base_w=width/sx,base_h=height/sy;
     const uint8_t *high=oam+0x200u;
-    const uint8_t *palette=ram+0x0700u+32u*(who+1u);
+    const uint8_t *palette=ram+0x0700u+32u*som_hero_pal(who);
     uint32_t colours[16];
     for(unsigned i=1;i<16u;i++){
         const unsigned c=palette[2u*i]|((unsigned)palette[2u*i+1u]<<8);

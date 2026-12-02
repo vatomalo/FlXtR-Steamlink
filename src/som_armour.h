@@ -24,6 +24,7 @@
 #include <stdint.h>
 #include <string.h>
 #include "som_planar_cache.h"
+#include "som_hero_pal.h"
 
 #define SOM_ARMOUR_BOX 48
 enum { SOM_SLOT_TORSO, SOM_SLOT_COUNT };      /* head, arms, legs, ... later */
@@ -49,7 +50,7 @@ static const SomArmourBody som_armour_body[3]={
 static inline int som_armour_piece(const uint8_t *e,unsigned who){
     const unsigned tile=e[2]|((unsigned)(e[3]&1u)<<8),row=tile&~0x10u;
     const int body=(row>=0x1C0u&&row<0x1D0u&&(who||row<0x1C8u))||(row>=0x1E0u&&row<0x1E8u);
-    return body&&((e[3]>>1)&7u)==who+1u&&e[1]<0xC0u;
+    return body&&((e[3]>>1)&7u)==som_hero_pal(who)&&e[1]<0xC0u;
 }
 static inline unsigned som_armour_tile_pixel(const uint8_t *vram,unsigned tile,unsigned px,unsigned py){
     const unsigned word=(tile&0x100u?0x7000u:0x6000u)+(tile&0xFFu)*16u;

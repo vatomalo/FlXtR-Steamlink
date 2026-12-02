@@ -71,6 +71,7 @@ static int render_budget_enabled=-1;
 #include "som_world_objects.h"
 #include "som_destruction_fx.h"
 #include "som_object_actions.h"
+#include "som_population.h"
 #include "som_object_art.h"
 #include "som_temporal.h"
 #include "som_perk_runtime.h"
@@ -934,6 +935,7 @@ static SomFxPool world_fx;
 static SomObjArt barrel_art;
 static SomObjArt obj_art[SOM_OBJ_PLAYABLE_KINDS];     /* chest, placeholders (barrel: barrel_art) */
 static SomObjArt chest_open_art;                       /* the chest with its lid up */
+static SomObjArt candle_dark_art,lantern_dark_art;     /* light sources put out */
 static SomObjArt item_art[SOM_NATIVE_ITEMS];           /* the game's ring icons */
 static SomEnvSwings world_swings;
 static int world_loaded,world_debug,barrel_art_tried;
@@ -945,7 +947,7 @@ static void som_world_file_load(void){
     som_world_init(&world);
     FILE *f=fopen(world_file,"r");
     if(!f)return;
-    static char text[SOM_OBJ_MAX*160u+64u];
+    static char text[SOM_OBJ_MAX*160u+SOM_POP_KEYS*12u+64u];
     const size_t n=fread(text,1,sizeof(text)-1u,f);
     fclose(f);
     text[n]=0;
@@ -953,7 +955,7 @@ static void som_world_file_load(void){
         fprintf(stderr,"[som-ai] WORLD %s: unknown format, objects not loaded\n",world_file);
 }
 static void som_world_file_save(void){
-    static char text[SOM_OBJ_MAX*160u+64u];
+    static char text[SOM_OBJ_MAX*160u+SOM_POP_KEYS*12u+64u];
     const size_t n=som_world_save_text(&world,text,sizeof(text));
     world.dirty=0;
     if(!n)return;
@@ -9708,6 +9710,10 @@ static void som_world_art(void){
     }else fprintf(stderr,"[som-ai] WORLD item icons not found at %06X (another ROM?): items hidden\n",SOM_ICON_ROM);
     som_obj_art_placeholder(&obj_art[SOM_OBJ_KIND_STONE],SOM_OBJ_KIND_STONE);
     som_obj_art_placeholder(&obj_art[SOM_OBJ_KIND_CRATE],SOM_OBJ_KIND_CRATE);
+    som_obj_art_placeholder_lit(&obj_art[SOM_OBJ_KIND_CANDLE],SOM_OBJ_KIND_CANDLE,1);
+    som_obj_art_placeholder_lit(&candle_dark_art,SOM_OBJ_KIND_CANDLE,0);
+    som_obj_art_placeholder_lit(&obj_art[SOM_OBJ_KIND_LANTERN],SOM_OBJ_KIND_LANTERN,1);
+    som_obj_art_placeholder_lit(&lantern_dark_art,SOM_OBJ_KIND_LANTERN,0);
 }
 static const SomObjArt *som_world_art_of(const SomWorldObject *o){
     som_world_art();
@@ -9715,6 +9721,8 @@ static const SomObjArt *som_world_art_of(const SomWorldObject *o){
     case SOM_OBJ_KIND_BARREL:return &barrel_art;
     case SOM_OBJ_KIND_CHEST:return (o->flags&SOM_OBJF_OPEN)&&chest_open_art.ready?&chest_open_art:&obj_art[SOM_OBJ_KIND_CHEST];
     case SOM_OBJ_KIND_ITEM:return &item_art[o->item<SOM_NATIVE_ITEMS?o->item:0u];
+    case SOM_OBJ_KIND_CANDLE:return (o->flags&SOM_OBJF_LIT)?&obj_art[o->kind]:&candle_dark_art;
+    case SOM_OBJ_KIND_LANTERN:return (o->flags&SOM_OBJF_LIT)?&obj_art[o->kind]:&lantern_dark_art;
     default:return o->kind<SOM_OBJ_PLAYABLE_KINDS?&obj_art[o->kind]:&barrel_art;
     }
 }
@@ -9842,6 +9850,106 @@ static unsigned som_world_throw_damage(const uint8_t *ram,const SomWorldObject *
     const uint8_t *h=ram+0xE000u+0x200u*(who%3u);
     return 2u+som_obj_def(o->kind)->weight/20u+h[0x198]/4u;
 }
+/* ---- Semantic recognition and population (som_tile_semantics.h,
+ * som_population.h): once per map load, from the map the game holds. ---- */
+static SomSemIndex sem_index;
+static unsigned sem_map=0x10000u,sem_pop_map=0x10000u;
+static unsigned long sem_map_frame;
+static unsigned long sem_cost_us;                   /* last recognition + population, wall clock */
+#define SOM_POP_SEED 0x5EED0001u                    /* the same layout in every game */
+static unsigned som_sem_tileset(unsigned map){
+    const uint8_t *ptr=som_rom_at(0xC87000u+2u*(map&0x1FFu),2u);
+    if(!ptr)return 0xFFu;
+    const uint8_t *h=som_rom_at(0xC80000u+(unsigned)(ptr[0]|ptr[1]<<8),8u);
+    return h?h[2]&0x3Fu:0xFFu;
+}
+static int som_sem_view(const uint8_t *ram,SomSemMap *m){
+    memset(m,0,sizeof(*m));
+    m->map=som_word(ram+0xDC)&0x1FFu;
+    m->tileset=som_sem_tileset(m->map);
+    m->walk_layer=(ram[0xE00B]&0x80u)?2u:1u;
+    unsigned w=som_word(ram+0xC0),h=som_word(ram+0xC2);
+    if(som_word(ram+0xC4)>w)w=som_word(ram+0xC4);
+    if(som_word(ram+0xC6)>h)h=som_word(ram+0xC6);
+    m->w=w/16u>128u?128u:w/16u;m->h=h/16u>128u?128u:h/16u;
+    m->ids[0]=ram+0x10000u;m->ids[1]=ram+0x14000u;
+    m->attr[0]=ram+0x1B800u;m->attr[1]=ram+0x1BC00u;
+    return m->tileset!=0xFFu&&m->w&&m->h;
+}
+static void som_sem_actors(const uint8_t *ram,SomPopActors *act){
+    act->count=0;
+    for(unsigned k=0;k<SOM_OBJ_ACTORS&&act->count<16u;k++){
+        const uint8_t *a=ram+0xE000u+0x200u*k;
+        if(a[0]!=1u)continue;
+        act->x[act->count]=(int32_t)som_word(a+2);act->y[act->count]=(int32_t)som_word(a+4);act->count++;
+    }
+}
+/* Recognise the map once it has settled (45 frames: actors placed), again
+ * only when its pieces change (checked every 30 frames), and populate it. */
+static void som_world_semantics(uint8_t *ram,unsigned map){
+    if(map!=sem_map){sem_map=map;sem_map_frame=frame_number;return;}
+    if(frame_number-sem_map_frame<45ul)return;
+    SomSemMap m;
+    const int fresh=sem_index.map!=map||sem_pop_map!=map;
+    if(!fresh&&(frame_number%30ul))return;
+    if(!som_sem_view(ram,&m))return;
+    if(!fresh&&som_sem_checksum(&m)==sem_index.checksum)return;
+    struct timespec t0,t1;clock_gettime(CLOCK_MONOTONIC,&t0);
+    som_sem_build(&sem_index,&m);
+    SomPopActors actors;som_sem_actors(ram,&actors);
+    const unsigned profile=som_pop_profile_of(m.map);
+    SomPopReport rep;
+    som_population_run(&world,&m,&sem_index,profile,SOM_POP_SEED,&actors,&rep);
+    sem_pop_map=map;
+    clock_gettime(CLOCK_MONOTONIC,&t1);
+    sem_cost_us=(unsigned long)((t1.tv_sec-t0.tv_sec)*1000000L+(t1.tv_nsec-t0.tv_nsec)/1000L);
+    fprintf(stderr,"[som-ai] SEMANTIC map %u tileset %u walk layer %u: %u tables %u counters %u beds %u chairs %u wall feet"
+            " (%u anchors, scan %u)\n",m.map,m.tileset,m.walk_layer,som_sem_count(&sem_index,SOM_SEM_TABLE),
+            som_sem_count(&sem_index,SOM_SEM_COUNTER),som_sem_count(&sem_index,SOM_SEM_BED),
+            som_sem_count(&sem_index,SOM_SEM_CHAIR),som_sem_count(&sem_index,SOM_SEM_WALL_FOOT),
+            sem_index.count,sem_index.recognitions);
+    fprintf(stderr,"[som-ai] POPULATE map %u profile %s: made %u, kept %u, rolled out %u, refused for paths %u,"
+            " full %u (%lu us)\n",m.map,som_pop_names[profile<SOM_POP_COUNT?profile:0],rep.made,rep.kept,
+            rep.rolled_out,rep.refused_nav,rep.refused_full,sem_cost_us);
+}
+/* Burning objects and lit features as lights in the frame's one light scene
+ * (som_light.h): the picture and the stealth exposure both read it. The
+ * nearest to the lead hero first when there are more than slots left. */
+static void som_world_lights(const uint8_t *ram,int ox,int oy,unsigned map){
+    if(!world_loaded)return;
+    int lx[SOM_OBJ_MAX],ly[SOM_OBJ_MAX];long ld[SOM_OBJ_MAX];uint8_t lp[SOM_OBJ_MAX];unsigned n=0;
+    const uint8_t *lead=ram+0xE000u+0x200u*som_pad1_member_in(ram);
+    const int hx=(int)som_word(lead+2),hy=(int)som_word(lead+4);
+    for(unsigned i=0;i<SOM_OBJ_MAX&&n<SOM_OBJ_MAX;i++){
+        const SomWorldObject *o=&world.obj[i];
+        if(o->map!=map||!som_obj_shining(&world,o))continue;
+        int x=(int)o->x,y=(int)o->y-8;
+        if(o->where==SOM_AT_HELD){
+            const uint8_t *h=ram+0xE000u+0x200u*(o->holder%3u);
+            x=(int)som_word(h+2);y=(int)som_word(h+4)-30;
+        }else if(o->where==SOM_AT_FLYING)y-=(int)(o->fz>>4);
+        const SomLightPresetDef *p=&som_light_presets[som_obj_def(o->kind)->light];
+        const int sx=ox+x,sy=oy+y;
+        if(sx<-p->radius||sy<-p->radius||sx>256+p->radius||sy>224+p->radius)continue;   /* cannot reach the view */
+        lx[n]=sx;ly[n]=sy;lp[n]=som_obj_def(o->kind)->light;
+        ld[n]=(long)(x-hx)*(x-hx)+(long)(y-hy)*(y-hy)+(long)i;n++;
+    }
+    for(unsigned i=0;i<sem_index.count&&sem_index.map==map&&n<SOM_OBJ_MAX;i++){
+        const SomSemAnchor *a=&sem_index.a[i];
+        if(!a->light)continue;
+        const int x=(int)a->tx*16+(int)a->tw*8,y=(int)a->ty*16+(int)a->th*8;
+        lx[n]=ox+x;ly[n]=oy+y;lp[n]=a->light;ld[n]=(long)(x-hx)*(x-hx)+(long)(y-hy)*(y-hy);n++;
+    }
+    while(light_scene.count<SOM_LIGHT_MAX){
+        unsigned best=n;
+        for(unsigned i=0;i<n;i++)if(lp[i]&&(best==n||ld[i]<ld[best]))best=i;
+        if(best==n)break;
+        const SomLightPresetDef *p=&som_light_presets[lp[best]];
+        const int flicker=p->flicker?(int)((frame_number/4ul+best*13ul)*2654435761ul>>28)%(p->flicker+1):0;
+        som_light_add(&light_scene,lx[best],ly[best],p->radius+flicker,p->r,p->g,p->b);
+        lp[best]=0;
+    }
+}
 /* After the frame: the game's weapon boxes reach objects, objects block,
  * carried ones follow, thrown ones fly, contents are given, changes saved. */
 static void som_world_frame_after(void){
@@ -9854,6 +9962,7 @@ static void som_world_frame_after(void){
         const uint8_t *h=ram+0xE000u+0x200u*who;
         if(h[0]==1u)som_world_carry(&world,who,map,(h[0x0B]&0x80u)?1u:0u,(int32_t)som_word(h+2),(int32_t)som_word(h+4));
     }
+    som_world_semantics(ram,map);
     som_world_collide(&world,ram,map);
     for(unsigned who=0;who<SOM_PARTY_MEMBERS;who++){
         SomEnvAttack a;
@@ -9945,7 +10054,13 @@ static void som_world_draw(uint8_t *frame,unsigned width,unsigned height,size_t 
     if(!any)return;
     som_world_art();
     SomFxTarget t={frame,width,height,pitch,pixel_format,width>=512u?2u:1u,height>=400u?2u:1u,
-                   depth,depth_pitch,NULL,0};
+                   depth,depth_pitch,NULL,0,0};
+    /* the party HUD (portraits in OAM, som_disciplines.h): objects stop at
+     * its top row, as the game's own sprites do under the HUD */
+    for(unsigned who=0;who<SOM_PARTY_MEMBERS;who++){
+        int px,py;
+        if(som_hud_member_portrait(ram,who,&px,&py)&&(t.clip_y==0||py-2<t.clip_y))t.clip_y=py-2;
+    }
     const unsigned vw=width/t.sx,vh=height/t.sy;
     /* choose what to draw: on screen, held/flying first, then nearest the hero */
     uint8_t pick[SOM_OBJ_MAX];uint32_t key[SOM_OBJ_MAX];unsigned seen=0;
@@ -10003,7 +10118,12 @@ static void som_world_draw(uint8_t *frame,unsigned width,unsigned height,size_t 
                 front[fronts++]=(SomFxBox){ax-16,ay-44,ax+16,ay+8};
             }
             t.front=front;t.fronts=fronts;
+            /* on a table or counter: over the native furniture tiles (whose
+             * top may be drawn in front of sprites), behind actors only */
+            const uint8_t *keep_depth=t.depth;
+            if(o->flags&SOM_OBJF_SURFACE)t.depth=NULL;
             som_fx_draw_object(&t,art,o,fx,fy,frame_number);
+            t.depth=keep_depth;
             t.front=NULL;t.fronts=0;
         }
         if(world_debug)som_fx_draw_bounds(&t,o,fx,fy,frame_number);
@@ -10035,6 +10155,90 @@ static void som_world_list_line(const SomWorldObject *o){
             (unsigned)o->layer,(long)o->x,(long)o->y,(unsigned)o->state,(unsigned)o->durability,
             (unsigned)o->max_durability,(unsigned)o->contents,(unsigned)o->released,places[o->where%SOM_AT_PLACES],
             (unsigned)o->holder,(unsigned long)o->parent,(unsigned)o->flags,(unsigned long)o->owner);
+}
+/* Semantic and population commands (debug, authoring, tests). */
+static int som_sem_command(const char *command){
+    if(strncmp(command,"tile_",5)&&strncmp(command,"populate_",9))return -1;
+    uint8_t *ram=som_live_wram();
+    if(!ram)return 0;
+    if(!world_loaded)som_world_file_load();
+    SomSemMap m;
+    if(!som_sem_view(ram,&m)){fprintf(stderr,"[som-ai] TILE no map\n");return 0;}
+    if(sem_index.map!=m.map||som_sem_checksum(&m)!=sem_index.checksum)som_sem_build(&sem_index,&m);
+    if(!strncmp(command,"tile_inspect",12)){
+        const uint8_t *h=ram+0xE000u+0x200u*som_pad1_member_in(ram);
+        long x=(long)som_word(h+2),y=(long)som_word(h+4)-4;
+        long tx,ty;
+        if(sscanf(command+12," %ld %ld",&tx,&ty)==2){x=tx*16+8;y=ty*16+8;}
+        const unsigned cx=(unsigned)(x>>4)&127u,cy=(unsigned)(y>>4)&127u;
+        fprintf(stderr,"[som-ai] TILE map %u tileset %u walk layer %u cell %u,%u (px %ld,%ld): open %d trigger %d protected %d\n",
+                m.map,m.tileset,m.walk_layer,cx,cy,x,y,som_sem_open(&m,cx,cy),som_sem_trigger(&m,cx,cy),
+                som_sem_protected(&sem_index,cx,cy));
+        for(unsigned l=1;l<=2u;l++){
+            const unsigned id=som_sem_id(&m,l,cx,cy);
+            const uint8_t *a=m.attr[l-1u]+4u*id,*wd=ram+(l==1u?0x1C000u:0x1C800u)+8u*id;
+            char words[64];int k=0;
+            for(unsigned q=0;q<4u;q++){
+                const unsigned v=(unsigned)(wd[2*q]|wd[2*q+1]<<8);
+                k+=snprintf(words+k,sizeof(words)-(size_t)k,"%s%03X/p%u%s%s%s",q?" ":"",v&0x3FFu,(v>>10)&7u,
+                            (v&0x2000u)?"!":"",(v&0x4000u)?"h":"",(v&0x8000u)?"v":"");
+            }
+            fprintf(stderr,"[som-ai] TILE   layer %u id %02X attr %02X %02X %02X %02X chars %s\n",l,id,a[0],a[1],a[2],a[3],words);
+        }
+        const SomSemAnchor *an=som_sem_at(&sem_index,cx,cy);
+        if(an)fprintf(stderr,"[som-ai] TILE   semantic %s (%s) anchor %08lX at %u,%u size %ux%u flags %04X\n",
+                      som_sem_names[an->type],an->sig<SOM_SEM_SIGS?som_sem_sigs[an->sig].name:"generic",
+                      (unsigned long)an->id,an->tx,an->ty,an->tw,an->th,an->flags);
+        else fprintf(stderr,"[som-ai] TILE   semantic unknown (left to the game)\n");
+        return 1;
+    }
+    if(!strcmp(command,"tile_semantics_list")){
+        fprintf(stderr,"[som-ai] SEMANTIC map %u tileset %u: %u anchors (%u not kept: index full), scanned %u times\n",
+                m.map,m.tileset,sem_index.count,sem_index.dropped,sem_index.recognitions);
+        for(unsigned i=0;i<sem_index.count;i++){
+            const SomSemAnchor *a=&sem_index.a[i];
+            if(a->type==SOM_SEM_WALL_FOOT&&!world_debug)continue;
+            fprintf(stderr,"[som-ai] SEMANTIC   %08lX %s (%s) at %u,%u size %ux%u\n",(unsigned long)a->id,
+                    som_sem_names[a->type],a->sig<SOM_SEM_SIGS?som_sem_sigs[a->sig].name:"generic",a->tx,a->ty,a->tw,a->th);
+        }
+        fprintf(stderr,"[som-ai] SEMANTIC   %u wall feet%s\n",som_sem_count(&sem_index,SOM_SEM_WALL_FOOT),
+                world_debug?"":" (object_debug on lists them)");
+        return 1;
+    }
+    if(!strcmp(command,"populate_stats")){
+        unsigned gen=0,here=0,lit=0;
+        for(unsigned i=0;i<SOM_OBJ_MAX;i++){
+            const SomWorldObject *o=&world.obj[i];
+            if(o->state==SOM_OBJ_FREE)continue;
+            gen+=o->origin!=0;
+            if(o->map==m.map){here++;lit+=(o->flags&SOM_OBJF_LIT)!=0;}
+        }
+        const unsigned profile=som_pop_profile_of(m.map);
+        fprintf(stderr,"[som-ai] POPULATE stats: map %u profile %s, %u objects here (%u lit), %u generated in all,"
+                " %u placements remembered, last pass %lu us\n",m.map,som_pop_names[profile],here,lit,gen,
+                world.placed_count,sem_cost_us);
+        return 1;
+    }
+    char name[24];
+    if(!strncmp(command,"populate_map",12)){
+        unsigned profile=som_pop_profile_of(m.map);
+        if(sscanf(command+12," %23s",name)==1){
+            profile=som_pop_named(name);
+            if(profile>=SOM_POP_COUNT){fprintf(stderr,"[som-ai] POPULATE unknown profile %s\n",name);return 0;}
+        }
+        SomPopActors actors;som_sem_actors(ram,&actors);
+        SomPopReport rep;
+        som_population_run(&world,&m,&sem_index,profile,SOM_POP_SEED,&actors,&rep);
+        fprintf(stderr,"[som-ai] POPULATE map %u profile %s: made %u, kept %u, rolled out %u, refused for paths %u, full %u\n",
+                m.map,som_pop_names[profile],rep.made,rep.kept,rep.rolled_out,rep.refused_nav,rep.refused_full);
+        return 1;
+    }
+    if(!strcmp(command,"populate_clear_generated")){
+        const unsigned n=som_population_clear(&world,m.map,&sem_index);
+        fprintf(stderr,"[som-ai] POPULATE map %u: %u generated objects removed, placements forgotten\n",m.map,n);
+        return 1;
+    }
+    return 0;
 }
 /* The object commands (debug and AI; nothing is placed on a map by default). */
 static int som_world_command(const char *command){
@@ -10890,8 +11094,34 @@ static int som_handle_command(const char *command){
         return 1;
     }
     {const int r=som_world_command(command);if(r>=0)return r;}
+    {const int r=som_sem_command(command);if(r>=0)return r;}
+    {
+        /* "goto_map <map> [transition]": the game's own map change (an event
+         * script, as Watts' arena does), by the first transition into the map
+         * or the one given. Debug and headless tests only. */
+        unsigned want,via;
+        const int got=sscanf(command,"goto_map %u %u",&want,&via);
+        if(got>=1){
+            uint8_t *ram=som_live_wram();
+            const uint8_t *table=som_rom_at(0xC83000u,0x1000u);
+            if(!ram||!table||want>=0x200u)return 0;
+            const int t=got==2?(int)via:som_arena_transition_to(table,want,0x400u);
+            if(t<0||!som_arena_go(ram,(unsigned)t,0)){
+                fprintf(stderr,"[som-ai] GOTO map %u: no transition or not in idle field play\n",want);
+                return 0;
+            }
+            fprintf(stderr,"[som-ai] GOTO map %u by transition %03X\n",want,(unsigned)t);
+            return 1;
+        }
+    }
     if(!strcmp(command,"camera_on")){unlink(camera_off_file);camera_off=0;return 1;}
     if(!strcmp(command,"light_on")){unlink(light_off_file);light_off=0;return 1;}
+    if(!strcmp(command,"stealth_snuff")){         /* the darkness classes' Up, Up + X, for tests */
+        uint8_t *ram=som_field_ram();
+        if(!ram)return 0;
+        som_snuff_toggle(ram);
+        return 1;
+    }
     if(!strcmp(command,"light_off")){
         FILE *off=fopen(light_off_file,"w");
         if(off)fclose(off);
@@ -13042,11 +13272,13 @@ static int som_light_gather(const uint8_t *ram,int menu){
     if(light_off<0)light_off=access(light_off_file,F_OK)==0;
     if(!light_maps_loaded)som_light_maps_load();
     const int field=ram&&ram[0xE4]==1u&&ram[0xE6]==0x0Fu&&ram[0xE000]==1u;
-    if(light_off||menu||!field){
+    if(menu||!field){
         /* menus and map changes show the plain picture; fade back from it */
         light_scene.ambient=light_scene.target=SOM_LIGHT_ONE;
         return 0;
     }
+    /* light_off only hides the lighting: the scene is still built, so the
+     * stealth exposure (gameplay) is the same with and without it */
     light_scene.target=som_light_ambient_for(som_light_map_percent(&light_maps,som_bun_u16(ram+0xDCu)));
     int hx,hy;
     if(!som_hero_screen(&hx,&hy)){som_light_step(&light_scene);return 0;}
@@ -13089,6 +13321,7 @@ static int som_light_gather(const uint8_t *ram,int menu){
         if(b->smoke==2)som_light_add(&light_scene,ox+b->x,oy+b->y-8,18,heat*8u,heat*5u,heat*2u);
         else som_light_add(&light_scene,ox+b->x,oy+b->y-8,24+(int)heat*2,heat*12u,heat*8u,heat*3u);
     }
+    if(dark&&test_enabled&&on_turbo)som_world_lights(ram,ox,oy,map);   /* candles, lanterns, lit features */
     if(reaper_on){                                         /* the Reaper: violet, white when it strikes */
         const int flash=reaper_flash&&frame_number-reaper_flash<6ul;
         som_light_add(&light_scene,ox+reaper_x,oy+reaper_y-30,flash?96:40,
@@ -13126,7 +13359,7 @@ static int som_light_gather(const uint8_t *ram,int menu){
             som_light_add(&light_scene,ox+(int)som_bun_u16(o+2),oy+(int)som_bun_u16(o+4)-12,
                           20+6*(int)mage_orbs[who],c[0]/2u,c[1]/2u,c[2]/2u);
         }
-    return som_light_step(&light_scene);
+    {const int pass=som_light_step(&light_scene);return light_off?0:pass;}
 }
 static void som_video_refresh_inner(const void *data,unsigned width,unsigned height,size_t pitch){
     if(!frontend_video)return;
@@ -14634,8 +14867,14 @@ static void som_shade_start(uint8_t *ram){
     fprintf(stderr,"[som-ai] DARKNESS cast by hero %u on map %u\n",som_actor,som_bun_u16(ram+0xDCu));
 }
 static void som_snuff_toggle(uint8_t *ram){
+    /* the room's own candles and lanterns near the actor go out too, and stay
+     * out (world objects, saved); the party's lanterns can be lit again */
+    const uint8_t *act=SOM_ACT(ram);
+    const unsigned world_out=world_loaded&&!stealth.snuffed?
+        som_world_snuff(&world,som_bun_u16(ram+0xDCu),(int32_t)som_bun_u16(act+2),(int32_t)som_bun_u16(act+4),112):0u;
+    if(world_out)fprintf(stderr,"[som-ai] LIGHTS %u put out by hero %u\n",world_out,som_actor);
     if(light_scene.target>=SOM_LIGHT_ONE){
-        som_overlay_set(&overlay,"No lanterns lit here",SOM_MESSAGE_FRAMES/3u);
+        som_overlay_set(&overlay,world_out?"Lights out":"No lanterns lit here",SOM_MESSAGE_FRAMES/3u);
         return;
     }
     stealth.snuffed=!stealth.snuffed;stealth.snuff_map=som_bun_u16(ram+0xDCu);
@@ -14646,7 +14885,7 @@ static void som_snuff_toggle(uint8_t *ram){
  * first hit on one from hiding doubles. Every hero, not only the boy. */
 static void som_stealth_frame(void){
     uint8_t *ram=som_field_ram();
-    if(!ram||disciplines.open||som_manual_disciplines||light_off){
+    if(!ram||disciplines.open||som_manual_disciplines){   /* lighting shown or not: same gameplay */
         memset(stealth.unaware,0,sizeof(stealth.unaware));memset(stealth_hidden,0,sizeof(stealth_hidden));
         return;
     }

@@ -34,7 +34,7 @@ static double run(unsigned frames,unsigned objects,unsigned flying,unsigned shat
     uint32_t *frame=calloc(W*H,4);uint8_t *depth=calloc(256u*224u,1);
     for(unsigned i=0;i<256u*224u;i++)depth[i]=(uint8_t)(i%7u?42:46);
     SomFxBox front[2]={{90,100,120,140},{150,100,170,140}};
-    SomFxTarget t={(uint8_t*)frame,W,H,W*4u,1,hd?2u:1u,hd?2u:1u,depth,256,front,2};
+    SomFxTarget t={(uint8_t*)frame,W,H,W*4u,1,hd?2u:1u,hd?2u:1u,depth,256,front,2,0};
     SomFxPool pool;som_fx_clear(&pool);SomEnvSwings sw={0};
     const SomObjEnv env={NULL,open_at,monster_at};
     SomObjActor actor;memset(&actor,0,sizeof(actor));actor.map=52;actor.x=100;actor.y=130;actor.dx=1;actor.strength=220;

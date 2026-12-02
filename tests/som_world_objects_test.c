@@ -138,7 +138,7 @@ int main(void){
     static char text[4096];
     w.obj[0].released=1;
     const size_t n=som_world_save_text(&w,text,sizeof(text));
-    assert(n&&!strncmp(text,"SOMWORLD 2 ",11));
+    assert(n&&!strncmp(text,"SOMWORLD 3 ",11));
     SomWorld r;assert(som_world_load_text(&r,text));
     assert(r.next_id==w.next_id);
     for(unsigned i=0;i<SOM_OBJ_MAX;i++){
@@ -149,7 +149,7 @@ int main(void){
                q->y==o->y&&q->contents==o->contents&&q->released==o->released&&q->material==o->material);
         assert(!q->shake_until&&!q->last_attack[0]);
     }
-    assert(!som_world_load_text(&r,"SOMWORLD 3 5\n1 52 0 0 1 1 4 4 255 0 1 1\n"));   /* a later format */
+    assert(!som_world_load_text(&r,"SOMWORLD 4 5\n1 52 0 0 1 1 4 4 255 0 1 1\n"));   /* a later format */
     for(unsigned i=0;i<SOM_OBJ_MAX;i++)assert(r.obj[i].state==SOM_OBJ_FREE);
     assert(!som_world_load_text(&r,"garbage")&&!som_world_load_text(&r,NULL));
     assert(som_world_load_text(&r,"SOMWORLD 1 3\n7 52 0 9 1 1 4 4 255 0 1 1\n1 52 0 0 1 1 9 4 255 0 1 1\n2 52 0 0 1 3 0 4 0 1 5 6\n"));
@@ -197,7 +197,7 @@ int main(void){
     for(unsigned y=110;y<114;y++)for(unsigned x=120;x<124;x++)depth[y*W+x]=44;   /* sprite pixels */
     for(unsigned y=90;y<94;y++)for(unsigned x=130;x<134;x++)depth[y*W+x]=48;     /* sprite of one behind */
     SomFxBox front={110,105,130,130};
-    SomFxTarget t={(uint8_t*)frame,W,H,W*2,2 /* RGB565 */,1,1,depth,W,&front,1};
+    SomFxTarget t={(uint8_t*)frame,W,H,W*2,2 /* RGB565 */,1,1,depth,W,&front,1,0};
     SomWorldObject drawn=o;drawn.state=SOM_OBJ_INTACT;drawn.durability=drawn.max_durability=4;
     som_fx_draw_object(&t,&art,&drawn,124,120,0);       /* foot at (124,120): art spans 112..135, 88..119 */
     assert(frame[100*W+121]==0x1234);                    /* scenery in front kept */
@@ -214,7 +214,7 @@ int main(void){
         if(x<112||x>=136||y<88||y>119)assert(frame[y*W+x]==0x1234);
     /* 15. HD frame (512 wide): the same picture, pixel doubled, same place */
     static uint16_t hd[512*448];for(unsigned i=0;i<512u*448u;i++)hd[i]=0x1234;
-    SomFxTarget ht={(uint8_t*)hd,512,448,1024,2,2,2,NULL,0,NULL,0};
+    SomFxTarget ht={(uint8_t*)hd,512,448,1024,2,2,2,NULL,0,NULL,0,0};
     som_fx_draw_object(&ht,&art,&drawn,124,120,0);
     for(unsigned y=88;y<=119;y++)for(unsigned x=112;x<136;x++)
         assert(hd[(2*y)*512+2*x]==frame[y*W+x]&&hd[(2*y+1)*512+2*x+1]==frame[y*W+x]);

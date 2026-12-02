@@ -115,6 +115,7 @@ typedef struct {
     unsigned sx,sy;
     const uint8_t *depth;unsigned depth_pitch;
     const SomFxBox *front;unsigned fronts;
+    int clip_y;                      /* >0: nothing drawn from this native row down (the party HUD) */
 } SomFxTarget;
 
 static inline int som_fx_covered(const SomFxTarget *t,int x,int y){
@@ -129,6 +130,7 @@ static inline int som_fx_covered(const SomFxTarget *t,int x,int y){
 /* One native pixel (sx x sy frame pixels) of colour `ink` (frame format). */
 static inline void som_fx_put(const SomFxTarget *t,int x,int y,uint32_t ink,int occlude){
     if(x<0||y<0||x>=(int)(t->width/t->sx)||y>=(int)(t->height/t->sy))return;
+    if(t->clip_y>0&&y>=t->clip_y)return;
     if(occlude&&som_fx_covered(t,x,y))return;
     const unsigned fx=(unsigned)x*t->sx,fy=(unsigned)y*t->sy;
     for(unsigned r=0;r<t->sy;r++){
@@ -156,7 +158,8 @@ static inline void som_fx_draw_object(const SomFxTarget *t,const SomObjArt *art,
     const int vw=(int)(t->width/t->sx),vh=(int)(t->height/t->sy);
     int x0=left<0?-left:0,x1=left+SOM_OBJ_ART_W>vw?vw-left:SOM_OBJ_ART_W;
     int y0=top<0?-top:0;
-    const int y1=top+SOM_OBJ_ART_H>vh?vh-top:SOM_OBJ_ART_H;
+    int y1=top+SOM_OBJ_ART_H>vh?vh-top:SOM_OBJ_ART_H;
+    if(t->clip_y>0&&top+y1>t->clip_y)y1=t->clip_y-top;   /* never over the party HUD */
     if(x0<art->left)x0=art->left;                   /* only the picture's opaque box */
     if(x1>art->right+1)x1=art->right+1;
     if(y0<art->top)y0=art->top;

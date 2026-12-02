@@ -15,15 +15,17 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
+#include <stdlib.h>
 #include "som_env_interact.h"
 #include "som_materials.h"
 #include "som_object_catalogue.h"
 
-#define SOM_OBJ_MAX 64u                /* registry slots (all maps) */
+#define SOM_OBJ_MAX 192u               /* registry slots (all maps; generated objects included) */
 #define SOM_OBJ_ACTORS 12u             /* heroes E000-E400, objects E600-F600 */
 #define SOM_OBJ_SHAKE 8u               /* frames a hit object shakes */
 #define SOM_OBJ_NONE 0xFFu             /* no contents */
-#define SOM_OBJ_FORMAT 2u              /* persistence version (1 still loads) */
+#define SOM_OBJ_FORMAT 3u              /* persistence version (1 and 2 still load) */
+#define SOM_POP_KEYS 1024u             /* generated placements remembered (som_population.h) */
 
 enum {SOM_OBJ_FREE,SOM_OBJ_INTACT,SOM_OBJ_DAMAGED,SOM_OBJ_DESTROYED};
 /* Where an object is: exactly one of these at any time. */
@@ -34,7 +36,10 @@ enum {
     SOM_AT_FLYING,                   /* thrown, moving over its map */
     SOM_AT_PLACES
 };
-enum {SOM_OBJF_OPEN=1u,SOM_OBJF_LOCKED=2u};
+enum {SOM_OBJF_OPEN=1u,SOM_OBJF_LOCKED=2u,
+      SOM_OBJF_LIT=4u,                 /* a light source that is burning */
+      SOM_OBJF_SURFACE=8u};            /* resting on furniture: drawn over the native tiles */
+#define SOM_OBJF_ALL 15u
 typedef SomObjDef SomObjKind;        /* phase-1 name */
 
 typedef struct {
@@ -49,6 +54,7 @@ typedef struct {
     uint8_t flags;                   /* SOM_OBJF_* */
     uint32_t parent;                 /* container id when inside */
     uint32_t owner;                  /* 0 unowned; who it belongs to, not who has it */
+    uint32_t origin;                 /* 0 placed by hand; else the generated placement key */
     /* runtime only (not saved) */
     uint32_t last_attack[3];         /* per attacker: one hit per swing */
     unsigned long shake_until,broke_at;
@@ -63,7 +69,20 @@ typedef struct {
     int dirty;                       /* persistence needs a save */
     int32_t px[SOM_OBJ_ACTORS],py[SOM_OBJ_ACTORS];   /* actor positions before the frame */
     uint8_t pvalid[SOM_OBJ_ACTORS];
+    /* Generated placements already made, whatever became of the object since
+     * (eaten, broken, carried off): a key here is never generated again. */
+    uint32_t placed[SOM_POP_KEYS];
+    unsigned placed_count;
 } SomWorld;
+static inline int som_world_was_placed(const SomWorld *w,uint32_t key){
+    for(unsigned i=0;i<w->placed_count;i++)if(w->placed[i]==key)return 1;
+    return 0;
+}
+static inline int som_world_mark_placed(SomWorld *w,uint32_t key){
+    if(!key||som_world_was_placed(w,key))return 1;
+    if(w->placed_count>=SOM_POP_KEYS)return 0;
+    w->placed[w->placed_count++]=key;w->dirty=1;return 1;
+}
 
 static inline unsigned som_world_spill(SomWorld *w,SomWorldObject *box);
 static inline void som_world_init(SomWorld *w){memset(w,0,sizeof(*w));w->next_id=1u;}
@@ -338,6 +357,8 @@ static inline void som_world_repair(SomWorld *w){
  *   SOMWORLD <format> <next_id>
  *   <id> <map> <layer> <kind> <material> <state> <durability> <max> <contents> <released> <x> <y>
  *        <where> <holder> <item> <flags> <parent> <owner>          (format 2)
+ *        <origin>                                                  (format 3)
+ *   then "P <key> <key> ..." lines: the generated placements already made.
  * Format 1 lines (the first twelve numbers) still load: a phase-1 barrel on
  * the ground. Runtime fields (shake, last attack, flight) are not saved. */
 static inline size_t som_world_save_text(const SomWorld *w,char *out,size_t cap){
@@ -349,14 +370,26 @@ static inline size_t som_world_save_text(const SomWorld *w,char *out,size_t cap)
         const SomWorldObject *o=&w->obj[i];
         if(o->state==SOM_OBJ_FREE)continue;
         const unsigned where=o->where==SOM_AT_FLYING?SOM_AT_GROUND:o->where;
-        k=snprintf(out+n,cap-n,"%lu %u %u %u %u %u %u %u %u %u %ld %ld %u %u %u %u %lu %lu\n",(unsigned long)o->id,
+        k=snprintf(out+n,cap-n,"%lu %u %u %u %u %u %u %u %u %u %ld %ld %u %u %u %u %lu %lu %lu\n",(unsigned long)o->id,
                    (unsigned)o->map,(unsigned)o->layer,(unsigned)o->kind,(unsigned)o->material,
                    (unsigned)o->state,(unsigned)o->durability,(unsigned)o->max_durability,
                    (unsigned)o->contents,(unsigned)o->released,(long)o->x,(long)o->y,
                    where,(unsigned)o->holder,(unsigned)o->item,(unsigned)o->flags,
-                   (unsigned long)o->parent,(unsigned long)o->owner);
+                   (unsigned long)o->parent,(unsigned long)o->owner,(unsigned long)o->origin);
         if(k<0||(size_t)k>=cap-n)return 0;
         n+=(size_t)k;
+    }
+    for(unsigned i=0;i<w->placed_count;i+=16u){
+        k=snprintf(out+n,cap-n,"P");
+        if(k<0||(size_t)k>=cap-n)return 0;
+        n+=(size_t)k;
+        for(unsigned j=i;j<w->placed_count&&j<i+16u;j++){
+            k=snprintf(out+n,cap-n," %lu",(unsigned long)w->placed[j]);
+            if(k<0||(size_t)k>=cap-n)return 0;
+            n+=(size_t)k;
+        }
+        if(cap-n<2u)return 0;
+        out[n++]='\n';out[n]=0;
     }
     return n;
 }
@@ -369,18 +402,33 @@ static inline int som_world_load_text(SomWorld *w,const char *text){
     if(sscanf(text,"SOMWORLD %u %lu%n",&format,&next,&used)!=2||format<1u||format>SOM_OBJ_FORMAT)return 0;
     const char *p=text+used;
     unsigned slot=0;
-    while(*p&&slot<SOM_OBJ_MAX){
-        unsigned long id,parent=0,owner=0;unsigned map,layer,kind,mat,state,dur,max,cont,rel;long x,y;int len=0;
+    while(*p){
+        unsigned long id,parent=0,owner=0,origin=0;unsigned map,layer,kind,mat,state,dur,max,cont,rel;long x,y;int len=0;
         unsigned where=SOM_AT_GROUND,holder=0,item=SOM_OBJ_NONE,flags=0;
         while(*p=='\n'||*p=='\r')p++;
         if(!*p)break;
-        const int got=sscanf(p,"%lu %u %u %u %u %u %u %u %u %u %ld %ld %u %u %u %u %lu %lu%n",&id,&map,&layer,&kind,
-                             &mat,&state,&dur,&max,&cont,&rel,&x,&y,&where,&holder,&item,&flags,&parent,&owner,&len);
-        const int whole=got==12||(format>=2u&&got==18);
+        if(*p=='P'){                                      /* generated placements made */
+            p++;
+            for(;;){
+                while(*p==' ')p++;
+                if(*p<'0'||*p>'9')break;
+                const unsigned long key=strtoul(p,(char**)&p,10);
+                som_world_mark_placed(w,(uint32_t)key);
+            }
+            while(*p&&*p!='\n')p++;
+            continue;
+        }
+        char line[256];                                   /* one line: sscanf must not run on */
+        size_t ll=0;
+        while(p[ll]&&p[ll]!='\n'&&ll<sizeof(line)-1u){line[ll]=p[ll];ll++;}
+        line[ll]=0;
+        const int got=sscanf(line,"%lu %u %u %u %u %u %u %u %u %u %ld %ld %u %u %u %u %lu %lu %lu%n",&id,&map,&layer,&kind,
+                             &mat,&state,&dur,&max,&cont,&rel,&x,&y,&where,&holder,&item,&flags,&parent,&owner,&origin,&len);
+        const int whole=got==12||(format==2u&&got==18)||(format>=3u&&got==19);
         if(got==12){where=SOM_AT_GROUND;holder=0;item=SOM_OBJ_NONE;flags=0;parent=0;owner=0;}
-        if(whole&&id&&som_obj_kind_playable(kind)&&mat<SOM_MATERIAL_COUNT&&
+        if(slot<SOM_OBJ_MAX&&whole&&id&&som_obj_kind_playable(kind)&&mat<SOM_MATERIAL_COUNT&&
            state>=SOM_OBJ_INTACT&&state<=SOM_OBJ_DESTROYED&&map<0x400u&&dur<=max&&max<=255u&&
-           where<SOM_AT_PLACES&&holder<=2u&&(item==SOM_OBJ_NONE||item<SOM_NATIVE_ITEMS)&&flags<=3u&&
+           where<SOM_AT_PLACES&&holder<=2u&&(item==SOM_OBJ_NONE||item<SOM_NATIVE_ITEMS)&&flags<=SOM_OBJF_ALL&&
            (kind!=SOM_OBJ_KIND_ITEM||item<SOM_NATIVE_ITEMS)&&!som_world_find(w,(uint32_t)id)){
             SomWorldObject *o=&w->obj[slot++];
             memset(o,0,sizeof(*o));
@@ -389,7 +437,7 @@ static inline int som_world_load_text(SomWorld *w,const char *text){
             o->max_durability=(uint8_t)max;o->contents=(uint8_t)cont;o->released=(uint8_t)(rel?1u:0u);
             o->x=(int32_t)x;o->y=(int32_t)y;
             o->where=(uint8_t)where;o->holder=(uint8_t)holder;o->item=(uint8_t)item;o->flags=(uint8_t)flags;
-            o->parent=(uint32_t)parent;o->owner=(uint32_t)owner;
+            o->parent=(uint32_t)parent;o->owner=(uint32_t)owner;o->origin=(uint32_t)origin;
             if(o->id>=next)next=o->id+1ul;
         }
         while(*p&&*p!='\n')p++;

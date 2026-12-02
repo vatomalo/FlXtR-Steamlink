@@ -109,14 +109,34 @@ static inline int som_obj_art_icon(SomObjArt *art,const uint8_t *icons,const uin
     return 1;
 }
 /* Placeholders (no native picture exists): stone - a rounded lump;
- * crate - a plank box. Colours: the material's ramp plus a dark outline. */
-static inline void som_obj_art_placeholder(SomObjArt *art,unsigned kind){
+ * crate - a plank box; candle - a wax stick in a dish; lantern - a frame
+ * round a glass. Colours: the material's ramp plus a dark outline; the
+ * candle and lantern have a flame (colours 6, 7) only when lit. */
+static inline void som_obj_art_placeholder_lit(SomObjArt *art,unsigned kind,int lit);
+static inline void som_obj_art_placeholder(SomObjArt *art,unsigned kind){som_obj_art_placeholder_lit(art,kind,1);}
+static inline void som_obj_art_placeholder_lit(SomObjArt *art,unsigned kind,int lit){
     memset(art,0,sizeof(*art));
     const SomMaterialDef *m=som_material(som_obj_def(kind)->material);
     art->rgb[1][0]=24;art->rgb[1][1]=20;art->rgb[1][2]=16;
     for(unsigned i=0;i<4u;i++)memcpy(art->rgb[i+2u],m->ramp[i],3);
     const int B=SOM_OBJ_ART_H-1,cx=SOM_OBJ_ART_W/2;
-    if(kind==SOM_OBJ_KIND_STONE){
+    art->rgb[6][0]=255;art->rgb[6][1]=200;art->rgb[6][2]=80;     /* flame */
+    art->rgb[7][0]=255;art->rgb[7][1]=250;art->rgb[7][2]=210;    /* flame core */
+    if(kind==SOM_OBJ_KIND_CANDLE){
+        static const uint8_t wax[3]={236,226,200},wax2[3]={196,180,150};
+        memcpy(art->rgb[4],wax,3);memcpy(art->rgb[3],wax2,3);
+        for(int y=0;y<8;y++)for(int x=-1;x<=1;x++)art->px[B-10+y][cx+x]=(uint8_t)(x<0?3u:4u);
+        for(int x=-3;x<=3;x++){art->px[B-2][cx+x]=2u;art->px[B-1][cx+x]=(uint8_t)(x==-3||x==3?1u:2u);}
+        art->px[B-11][cx]=1u;                                    /* wick */
+        if(lit){art->px[B-12][cx]=6u;art->px[B-13][cx]=7u;art->px[B-13][cx-1]=6u;art->px[B-14][cx]=6u;}
+    }else if(kind==SOM_OBJ_KIND_LANTERN){
+        for(int y=0;y<12;y++)for(int x=-4;x<=4;x++){
+            const int frame=x==-4||x==4||y==0||y==11||y==1;
+            unsigned v=frame?(y<2?3u:2u):(lit?(y>=4&&y<=8&&x>=-1&&x<=1?7u:6u):1u);
+            art->px[B-11+y][cx+x]=(uint8_t)v;
+        }
+        art->px[B-13][cx]=2u;art->px[B-12][cx-1]=2u;art->px[B-12][cx+1]=2u;   /* handle */
+    }else if(kind==SOM_OBJ_KIND_STONE){
         for(int y=0;y<10;y++)for(int x=-7;x<=7;x++){
             const int dy=y-5,dx=x;
             const int d=dx*dx*36+dy*dy*49;           /* ellipse 7 x 5 (scaled) */

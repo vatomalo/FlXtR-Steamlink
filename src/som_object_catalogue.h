@@ -53,8 +53,22 @@ enum {
     SOM_OBJ_STACKABLE      = 1u << 20,
     SOM_OBJ_EXTINGUISHABLE = 1u << 21,
     SOM_OBJ_LIDDED         = 1u << 22,   /* a container that must be opened first */
-    SOM_OBJ_NATIVE_ITEM    = 1u << 23    /* is one of the game's own consumables */
+    SOM_OBJ_NATIVE_ITEM    = 1u << 23,   /* is one of the game's own consumables */
+    SOM_OBJ_IGNITABLE      = 1u << 24    /* can be lit (SOM_OBJF_LIT) */
 };
+
+/* Light presets: light-giving objects and recognised features
+ * (som_light.h units: radius in base px, colour 0-255 per channel). */
+typedef enum {SOM_LIGHT_P_NONE,SOM_LIGHT_P_CANDLE,SOM_LIGHT_P_LANTERN,SOM_LIGHT_P_TORCH,
+              SOM_LIGHT_P_FIREPLACE,SOM_LIGHT_P_FORGE,SOM_LIGHT_P_PRESETS} SomLightPreset;
+typedef struct {int radius;uint8_t r,g,b,flicker;} SomLightPresetDef;
+static const SomLightPresetDef som_light_presets[SOM_LIGHT_P_PRESETS]={
+    {0,0,0,0,0},
+    {34,240,180,100,3},          /* candle: small, warm */
+    {56,230,190,120,2},          /* lantern: portable amber */
+    {64,250,170,90,4},           /* torch */
+    {90,255,160,80,5},           /* fireplace */
+    {96,255,120,60,4}};          /* forge */
 
 enum {SOM_ART_NONE,SOM_ART_BARREL,SOM_ART_CHEST,SOM_ART_ICON,SOM_ART_PLACEHOLDER};
 enum {SOM_OBJ_PLANNED,SOM_OBJ_PLAYABLE};
@@ -66,6 +80,8 @@ enum {
     SOM_OBJ_KIND_ITEM,          /* a native consumable lying in the world */
     SOM_OBJ_KIND_STONE,
     SOM_OBJ_KIND_CRATE,
+    SOM_OBJ_KIND_CANDLE,        /* placeholder art; gives light while lit */
+    SOM_OBJ_KIND_LANTERN,       /* placeholder art; gives light while lit */
     SOM_OBJ_PLAYABLE_KINDS,
     /* planned (later waves): definitions only */
     SOM_OBJ_KIND_TABLE=SOM_OBJ_PLAYABLE_KINDS,
@@ -74,8 +90,6 @@ enum {
     SOM_OBJ_KIND_CUP,
     SOM_OBJ_KIND_PLATE,
     SOM_OBJ_KIND_TORCH,
-    SOM_OBJ_KIND_LANTERN,
-    SOM_OBJ_KIND_CANDLE,
     SOM_OBJ_KIND_BUCKET,
     SOM_OBJ_KIND_FIREWOOD,
     SOM_OBJ_KIND_CAMPFIRE,
@@ -93,6 +107,7 @@ typedef struct {
     int8_t body_w,body_h;            /* hurt / pick box: x +-body_w, y -body_h..0 */
     uint8_t durability;              /* 0: the material's */
     uint32_t caps;
+    uint8_t light;                   /* SomLightPreset while lit */
 } SomObjDef;
 
 
@@ -129,10 +144,12 @@ static const SomObjDef som_obj_defs[SOM_OBJ_KINDS]={
         SOM_OBJ_MOVABLE|SOM_OBJ_SURFACE|SOM_OBJ_THROWABLE|SOM_OBJ_DESTRUCTIBLE},
     [SOM_OBJ_KIND_TORCH]={"torch",SOM_MATERIAL_WOOD,SOM_ART_NONE,SOM_OBJ_PLANNED,15,0,0,0,0,4,16,0,
         SOM_OBJ_MOVABLE|SOM_OBJ_LIGHTSOURCE|SOM_OBJ_FLAMMABLE|SOM_OBJ_EXTINGUISHABLE|SOM_OBJ_THROWABLE},
-    [SOM_OBJ_KIND_LANTERN]={"lantern",SOM_MATERIAL_METAL,SOM_ART_NONE,SOM_OBJ_PLANNED,20,0,0,0,0,5,12,0,
-        SOM_OBJ_MOVABLE|SOM_OBJ_LIGHTSOURCE|SOM_OBJ_EXTINGUISHABLE|SOM_OBJ_FILLABLE},
-    [SOM_OBJ_KIND_CANDLE]={"candle",SOM_MATERIAL_CLOTH,SOM_ART_NONE,SOM_OBJ_PLANNED,3,0,0,0,0,3,8,0,
-        SOM_OBJ_MOVABLE|SOM_OBJ_LIGHTSOURCE|SOM_OBJ_FLAMMABLE|SOM_OBJ_EXTINGUISHABLE},
+    [SOM_OBJ_KIND_LANTERN]={"lantern",SOM_MATERIAL_METAL,SOM_ART_PLACEHOLDER,SOM_OBJ_PLAYABLE,20,0,0,0,0,5,12,0,
+        SOM_OBJ_MOVABLE|SOM_OBJ_LIGHTSOURCE|SOM_OBJ_EXTINGUISHABLE|SOM_OBJ_IGNITABLE|SOM_OBJ_THROWABLE,
+        SOM_LIGHT_P_LANTERN},
+    [SOM_OBJ_KIND_CANDLE]={"candle",SOM_MATERIAL_CLOTH,SOM_ART_PLACEHOLDER,SOM_OBJ_PLAYABLE,3,0,0,0,0,3,8,0,
+        SOM_OBJ_MOVABLE|SOM_OBJ_LIGHTSOURCE|SOM_OBJ_IGNITABLE|SOM_OBJ_EXTINGUISHABLE|SOM_OBJ_THROWABLE,
+        SOM_LIGHT_P_CANDLE},
     [SOM_OBJ_KIND_BUCKET]={"water bucket",SOM_MATERIAL_WOOD,SOM_ART_NONE,SOM_OBJ_PLANNED,40,0,0,0,0,6,10,0,
         SOM_OBJ_MOVABLE|SOM_OBJ_FILLABLE|SOM_OBJ_THROWABLE},
     [SOM_OBJ_KIND_FIREWOOD]={"firewood",SOM_MATERIAL_WOOD,SOM_ART_NONE,SOM_OBJ_PLANNED,30,0,0,0,0,7,6,0,

@@ -355,7 +355,53 @@ the context choice, collision for 12 actors, three swings, flights and shatters.
 - No eating straight from the world. A lying Candy goes to the ring and is used from there.
 - No pad-2 chord. AI companions do not choose object actions on their own yet; the query
   API is ready for that.
-- No lighting or fire reactions yet. No ownership events or theft; the `owner` field is
-  stored.
-- No map has default placements. Objects are placed by command.
+- No fire reactions yet. No ownership events or theft; the `owner` field is stored.
+- Only the maps listed in `som_pop_maps` have population profiles (see below).
 - No sound (see phase 1).
+
+## Semantic recognition and population
+
+`som_tile_semantics.h` reads what the tiles of the loaded map are, and `som_population.h`
+furnishes the map from that. The proxy runs both once per map load, 45 frames after the
+map settles. It runs them again only when the map's pieces change, which shows as a new
+layer checksum, checked every 30 frames.
+
+- **Source.** The map the game keeps in WRAM: tile ids at 7F:0000 (layer 1) and 7F:4000
+  (layer 2), 4 attribute bytes per id at 7F:B800 and 7F:BC00. The tile set is the map
+  header byte 2 & 0x3F. Nothing is read from the picture and no second map copy is kept.
+- **Furniture.** Signatures are (tile set, picture layer, ids). Collision is read from the
+  walking layer: in the houses the furniture is drawn on layer 2 while the party walks on
+  layer 1. Verified on tile set 10 (Gaia's Navel, Dwarf Village houses 292-297): table,
+  bed, counter (any width), left and right chairs.
+- **Wall feet.** Every third open cell under a wall is a storage or lantern anchor.
+- **Protected cells.** Triggers, doors and return tiles, and their 8 neighbours, never get
+  an object.
+- **Profiles.** Each map in `som_pop_maps` has a profile (inn, shop, blacksmith,
+  residential, cave). Clusters per profile and anchor type place a lit candle and native
+  consumables on tables and counters, and barrels, crates, stones and lanterns at wall
+  feet. Unlisted maps get only the everywhere clusters on recognised tables and counters.
+  The village square 287 and the Tropicallo room 290 are left alone.
+- **Stable keys.** Each placement has a key built from (anchor id, rule, slot). The anchor
+  id comes from map, type and tile, never from scan order. A key is stored in the world
+  file (format 3, `P` lines) once its placement is decided, made or rolled out, and is
+  never generated again. An eaten Candy, a broken barrel or a moved candle stay that way
+  after leaving the map, reloading or changing the rules. New rules add new keys.
+- **Navigation.** Solid objects go only on open cells, never on protected cells, never
+  within 32 px of an actor. They are also refused when a flood fill from the entries
+  would lose more than the object's own cell.
+- **Light.** Lit candles and lanterns, carried ones included, add lights to the frame's
+  light scene (`som_light.h`). The stealth exposure reads that scene too. A light inside
+  a container gives none. The darkness classes' snuff (Up, Up + X) puts out world lights
+  within 112 px, and they stay out.
+- **HUD.** Objects are clipped above the party HUD, which is found from the portraits in
+  OAM.
+- **Cost.** Recognition plus population is 44-102 µs on x86, once per map load. It has
+  not been measured on the A9.
+- **Commands.** `tile_inspect [x y]`, `tile_semantics_list`, `populate_stats`,
+  `populate_map [profile]`, `populate_clear_generated`. `goto_map <map> [transition]`
+  changes maps through the game's own event (debug and tests).
+- **Tests.** `make test-som-population` uses a synthetic map. The real-ROM check is
+  `tools/som_headless/scenarios/semantic_inn.txt`, which starts from a state inside
+  map 292.
+- **Placeholders.** Candle and lantern art is a labelled placeholder: SoM has no native
+  picture for either.

@@ -1,0 +1,49 @@
+# Phase E semantic population on the real ROM, Dwarf Village inn (map 292;
+# start: a state inside it, e.g. `goto_map 292` then `save`). The game's own
+# table, counter, beds and chairs are recognised from the map in WRAM; the
+# table and counter get a lit candle and native consumables; barrels go to
+# wall feet. Through the real pad: L2 + A takes a Candy off the table into
+# the ring and then lifts the candle (its light moves with it); L2 + A puts
+# it down; the Ninja's snuff (Up, Up + X; `stealth_snuff` here, because in
+# this state pad 1 is not the acting hero) puts it out. Leaving and coming back
+# changes nothing: the Candy stays eaten, the candle stays where it was put,
+# dark.
+#! expect-log SEMANTIC map 292 tileset 10 walk layer 1: 1 tables 1 counters 3 beds 2 chairs
+#! expect-log POPULATE map 292 profile inn: made 8
+#! expect-log pick up object 2 \(Candy\): done
+#! expect-log pick up object 1 \(candle \(placeholder\)\): done
+#! expect-log put down object 1 \(candle \(placeholder\)\): done
+#! expect-log LIGHTS 1 put out by hero 0
+#! expect-log GOTO map 292
+#! expect-log POPULATE map 292 profile inn: made 0, kept
+#! expect-log WORLD object 1 cloth candle \(placeholder\) map 292 layer 0 at 1[0-9][0-9],3[0-9][0-9] .* flags 0
+#! expect-no-log WORLD object 2 
+cmd camera_off
+frames 90
+hold UP 24
+hold LEFT 100
+hold DOWN 30
+frames 10
+hold L2,A 3
+frames 20
+hold L2,A 3
+frames 20
+shot i1
+hold UP 30
+frames 10
+hold L2,A 3
+frames 20
+shot i2
+cmd class_2
+frames 60
+cmd stealth_snuff
+frames 30
+shot i3
+cmd object_list
+cmd goto_map 287
+frames 200
+cmd goto_map 292
+frames 200
+cmd populate_stats
+cmd object_list
+shot i4

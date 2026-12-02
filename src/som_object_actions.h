@@ -25,10 +25,11 @@
 typedef enum {
     SOM_OBJACT_NONE,SOM_OBJACT_PICKUP,SOM_OBJACT_DROP,SOM_OBJACT_PUT_IN,SOM_OBJACT_TAKE_OUT,
     SOM_OBJACT_OPEN,SOM_OBJACT_CLOSE,SOM_OBJACT_THROW,SOM_OBJACT_LOCK,SOM_OBJACT_UNLOCK,SOM_OBJACT_INSPECT,
+    SOM_OBJACT_IGNITE,SOM_OBJACT_EXTINGUISH,
     SOM_OBJACTIONS
 } SomObjAction;
 static const char *const som_obj_action_names[SOM_OBJACTIONS]={"nothing","pick up","put down","put in",
-    "take out","open","close","throw","lock","unlock","inspect"};
+    "take out","open","close","throw","lock","unlock","inspect","light","put out"};
 
 typedef enum {
     SOM_OBJ_OK,SOM_OBJ_NO_OBJECT,SOM_OBJ_CANNOT,SOM_OBJ_TOO_HEAVY,SOM_OBJ_HANDS_FULL,
@@ -76,7 +77,8 @@ static inline long som_obj_reach2(const SomObjActor *a,const SomWorldObject *o){
 }
 static inline int som_obj_in_reach(const SomObjActor *a,const SomWorldObject *o){
     const SomObjDef *d=som_obj_def(o->kind);
-    const long r=SOM_OBJ_REACH+d->body_w;
+    /* across a table or counter: the furniture keeps the actor a tile off */
+    const long r=SOM_OBJ_REACH+d->body_w+((o->flags&SOM_OBJF_SURFACE)?10:0);
     return o->where==SOM_AT_GROUND&&som_obj_live(o)&&o->map==a->map&&o->layer==a->layer&&
            som_obj_reach2(a,o)<=r*r;
 }
@@ -151,6 +153,7 @@ static inline SomObjResult som_object_interact(SomWorld *w,const SomObjActor *a,
         if(d->weight>a->strength)return SOM_OBJ_TOO_HEAVY;
         if(som_world_children(w,o->id)&&d->weight+10u>a->strength)return SOM_OBJ_TOO_HEAVY;
         o->where=SOM_AT_HELD;o->holder=(uint8_t)a->who;o->parent=0;
+        o->flags&=(uint8_t)~SOM_OBJF_SURFACE;          /* off the table */
         o->map=(uint16_t)a->map;o->layer=(uint8_t)a->layer;o->x=a->x;o->y=a->y;
         w->dirty=1;
         return SOM_OBJ_OK;
@@ -209,8 +212,45 @@ static inline SomObjResult som_object_interact(SomWorld *w,const SomObjActor *a,
         w->dirty=1;
         return SOM_OBJ_OK;
     }
+    case SOM_OBJACT_IGNITE:case SOM_OBJACT_EXTINGUISH:{
+        const uint32_t need=action==SOM_OBJACT_IGNITE?SOM_OBJ_IGNITABLE:SOM_OBJ_EXTINGUISHABLE;
+        if(!(d->caps&need))return SOM_OBJ_CANNOT;
+        if(o!=held&&(o->where!=SOM_AT_GROUND||!som_obj_in_reach(a,o)))return SOM_OBJ_FAR;
+        if(action==SOM_OBJACT_IGNITE){
+            if(o->flags&SOM_OBJF_LIT)return SOM_OBJ_CANNOT;
+            o->flags|=SOM_OBJF_LIT;
+        }else{
+            if(!(o->flags&SOM_OBJF_LIT))return SOM_OBJ_CANNOT;
+            o->flags&=(uint8_t)~SOM_OBJF_LIT;
+        }
+        w->dirty=1;
+        return SOM_OBJ_OK;
+    }
     default:return SOM_OBJ_CANNOT;
     }
+}
+/* Put out every burning light within `radius` px of (x, y) on a map (a
+ * darkness class snuffing the lights, som_stealth.h). Returns how many. */
+static inline unsigned som_world_snuff(SomWorld *w,unsigned map,int32_t x,int32_t y,int radius){
+    unsigned n=0;
+    for(unsigned i=0;i<SOM_OBJ_MAX;i++){
+        SomWorldObject *o=&w->obj[i];
+        if(o->state==SOM_OBJ_FREE||!som_obj_live(o)||o->map!=map||!(o->flags&SOM_OBJF_LIT))continue;
+        if(o->where==SOM_AT_INSIDE)continue;
+        const int32_t dx=o->x-x,dy=o->y-y;
+        if(dx*dx+dy*dy>radius*radius)continue;
+        o->flags&=(uint8_t)~SOM_OBJF_LIT;n++;
+    }
+    if(n)w->dirty=1;
+    return n;
+}
+/* Is a light source burning where it can light the map: lit, live, and not
+ * shut away inside a container (an object in a box gives no light). */
+static inline int som_obj_shining(const SomWorld *w,const SomWorldObject *o){
+    (void)w;
+    if(o->state==SOM_OBJ_FREE||!som_obj_live(o)||!(o->flags&SOM_OBJF_LIT))return 0;
+    if(!som_obj_def(o->kind)->light)return 0;
+    return o->where!=SOM_AT_INSIDE;
 }
 
 /* What the one "interact" button does for this actor now (L2 + A):

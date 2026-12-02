@@ -11,7 +11,8 @@ frames 90
 monster 0 -200 200
 monster 1 -200 -200
 monster 2 200 200
-hold RIGHT 2
+hold RIGHT 8
+frames 10
 frames 20
 cmd object_debug on
 cmd object_spawn barrel

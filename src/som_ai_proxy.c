@@ -9789,7 +9789,7 @@ static int som_world_command(const char *command){
         const int got=sscanf(command+12," %15s %ld %ld %u",kind,&x,&y,&contents);
         if(got<1||strcmp(kind,"barrel")||!som_world_ram())return 0;
         const uint8_t *h=ram+0xE000u+0x200u*som_pad1_member_in(ram);
-        if(got<3){                                     /* 24 px ahead of the player */
+        if(got<3||(x<0&&y<0)){                         /* 24 px ahead of the player (-1 -1 too) */
             const int hx=(int)som_word(h+2),hy=(int)som_word(h+4);
             const unsigned f=h[0x10];
             x=hx+(f==0x02u?24:f==0x82u?-24:0);y=hy+(f==0x01u?24:f==0x00u?-24:0);

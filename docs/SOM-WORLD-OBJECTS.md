@@ -110,7 +110,7 @@ once:
 
 | command | effect |
 |---|---|
-| `object_spawn barrel [x y [item]]` | Default: 24 px in front of the pad-1 hero, on their layer. `item` is a consumable id: 0 Candy, 3 Faerie Walnut, and so on. |
+| `object_spawn barrel [x y [item]]` | Default (or `-1 -1`): 24 px in front of the pad-1 hero, on their layer. `item` is a consumable id: 0 Candy, 3 Faerie Walnut, and so on. |
 | `object_list`, `object_inspect <id>`, `object_remove <id>` | List, show or delete objects. |
 | `object_reset_map` | Everything on this map back to intact. |
 | `object_debug on/off` | Draws the collision box (green) and hurt box (yellow, red on a hit, grey once broken), and logs every hit with attacker, class, weapon type, material, result and durability. Off by default. |

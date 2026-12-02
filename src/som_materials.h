@@ -96,7 +96,7 @@ static inline unsigned som_material_damage(unsigned m,unsigned weapon_type,unsig
     const SomMaterialDef *d=som_material(m);
     if(weapon_type>7u)return 0;
     unsigned dmg=d->weapon[weapon_type];
-    if(d->favoured<SOM_ENV_ACTIONS&&(caps&SOM_ENV_BIT(d->favoured)))dmg*=2u;
+    if(d->favoured<SOM_ENV_ACTIONS&&(caps&SOM_CAP_BIT(d->favoured)))dmg*=2u;
     return dmg;
 }
 

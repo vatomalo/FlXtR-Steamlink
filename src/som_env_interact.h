@@ -40,7 +40,7 @@ enum {
     SOM_ENV_BREAK_FRAGILE,  /* world objects only: pottery, glass, ice */
     SOM_ENV_ACTIONS
 };
-#define SOM_ENV_BIT(a) (1u<<(a))
+#define SOM_CAP_BIT(a) (1u<<(a))
 #define SOM_ENV_NO_WEAPON 0xFFu
 #define SOM_ENV_GLOVE 0u
 
@@ -125,7 +125,7 @@ static inline unsigned som_env_probe(const uint8_t *ram,const uint8_t *hero,SomE
 static inline unsigned som_env_stand_in(const SomEnvProbe *p,unsigned own,unsigned caps,
                                         unsigned *action_out){
     for(unsigned a=0;a<SOM_ENV_ACTIONS;a++){
-        if(!(caps&SOM_ENV_BIT(a)))continue;
+        if(!(caps&SOM_CAP_BIT(a)))continue;
         const unsigned w=som_env_native_weapon(a);
         if(w==SOM_ENV_NO_WEAPON||w==own)continue;
         int gains=0,loses=0;
@@ -156,7 +156,7 @@ typedef struct {
     uint32_t attack_id;
     int32_t x,y;             /* box centre, world px */
     uint16_t w,h;            /* box size */
-    uint32_t capabilities;   /* SOM_ENV_BIT set of the attacker */
+    uint32_t capabilities;   /* SOM_CAP_BIT set of the attacker */
 } SomEnvAttack;
 
 /* Capabilities each class adds (som_disciplines.h ids; data, not branches):
@@ -165,13 +165,13 @@ typedef struct {
  * heavy weapons break wood; Mentalist will lift (not implemented). */
 #define SOM_ENV_CLASSES 16u
 static const uint32_t som_env_class_caps[SOM_ENV_CLASSES]={
-    [0]=SOM_ENV_BIT(SOM_ENV_CUT_GRASS)|SOM_ENV_BIT(SOM_ENV_BREAK_WOOD),     /* Swordmaster */
-    [1]=SOM_ENV_BIT(SOM_ENV_BREAK_STONE)|SOM_ENV_BIT(SOM_ENV_BREAK_WOOD),   /* Monk */
-    [2]=SOM_ENV_BIT(SOM_ENV_BREAK_FRAGILE),                                  /* Ninja */
-    [8]=SOM_ENV_BIT(SOM_ENV_BREAK_WOOD),                                     /* Weapon Flow */
-    [9]=SOM_ENV_BIT(SOM_ENV_BREAK_FRAGILE),                                  /* Rogue */
-    [10]=SOM_ENV_BIT(SOM_ENV_CUT_GRASS)|SOM_ENV_BIT(SOM_ENV_BREAK_WOOD),    /* Samurai */
-    [15]=SOM_ENV_BIT(SOM_ENV_MOVE_HEAVY),                                    /* Mentalist (reserved) */
+    [0]=SOM_CAP_BIT(SOM_ENV_CUT_GRASS)|SOM_CAP_BIT(SOM_ENV_BREAK_WOOD),     /* Swordmaster */
+    [1]=SOM_CAP_BIT(SOM_ENV_BREAK_STONE)|SOM_CAP_BIT(SOM_ENV_BREAK_WOOD),   /* Monk */
+    [2]=SOM_CAP_BIT(SOM_ENV_BREAK_FRAGILE),                                  /* Ninja */
+    [8]=SOM_CAP_BIT(SOM_ENV_BREAK_WOOD),                                     /* Weapon Flow */
+    [9]=SOM_CAP_BIT(SOM_ENV_BREAK_FRAGILE),                                  /* Rogue */
+    [10]=SOM_CAP_BIT(SOM_ENV_CUT_GRASS)|SOM_CAP_BIT(SOM_ENV_BREAK_WOOD),    /* Samurai */
+    [15]=SOM_CAP_BIT(SOM_ENV_MOVE_HEAVY),                                    /* Mentalist (reserved) */
 };
 static inline uint32_t som_env_caps_for(unsigned discipline){
     return discipline<SOM_ENV_CLASSES?som_env_class_caps[discipline]:0u;

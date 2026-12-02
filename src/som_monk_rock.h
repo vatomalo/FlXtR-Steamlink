@@ -26,7 +26,7 @@
 #include <string.h>
 #include "som_env_interact.h"
 
-#define SOM_IRON_FIST_CAPS SOM_ENV_BIT(SOM_ENV_BREAK_STONE)
+#define SOM_IRON_FIST_CAPS SOM_CAP_BIT(SOM_ENV_BREAK_STONE)
 
 typedef struct {
     uint8_t *hero[3];

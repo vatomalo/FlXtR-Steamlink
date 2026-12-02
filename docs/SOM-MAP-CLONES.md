@@ -14,7 +14,7 @@ key. Original transition routes remain unchanged; the guide uses a verified
 unused transition-table entry.
 
 With map clones enabled, a native Old Man actor (`0xBB`) stands at tile
-`(42,40)` on map 128, on the reachable eastern shoreline below the falls.
+`(49,34)` on map 128, on the dry southeast grass below the falls.
 Talking to him runs a native event script that changes maps through transition
 `0x3FE` to Mount Tai (map 497). The script uses unreferenced END-only event
 `0x7FC`, expanded by two bytes; the following event data and pointers are

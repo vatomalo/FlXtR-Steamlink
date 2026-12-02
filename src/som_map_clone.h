@@ -51,7 +51,7 @@ enum { SOM_GUIDE_MAP=128, SOM_GUIDE_TRANSITION=0x3fe,
 static inline unsigned som_clone_word(const uint8_t *p);
 static inline void som_clone_put(uint8_t *p,unsigned word);
 static const uint8_t som_mountain_guide_object[8]={
-    0x00,0x0f,0x2a,0x28,0x50,0xbb,0xfc,0x07
+    0x00,0x0f,0x31,0x22,0x50,0xbb,0xfc,0x07
 };
 static inline int som_clone_add_mountain_guide(uint8_t *rom,size_t size){
     static const uint8_t expected[32]={

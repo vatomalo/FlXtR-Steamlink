@@ -51,8 +51,8 @@ int main(void){
     assert(som_clone_word(patched+SOM_CLONE_HEADER_TABLE+2u*129u)==0xaeb8u);
     assert(som_clone_word(patched+SOM_CLONE_BANK+SOM_GUIDE_DATA_START+6u)==SOM_GUIDE_EVENT);
     assert(patched[SOM_CLONE_BANK+SOM_GUIDE_DATA_START+5u]==0xbbu);
-    assert(patched[SOM_CLONE_BANK+SOM_GUIDE_DATA_START+2u]==42u); /* reachable eastern shoreline */
-    assert(patched[SOM_CLONE_BANK+SOM_GUIDE_DATA_START+3u]==40u);
+    assert(patched[SOM_CLONE_BANK+SOM_GUIDE_DATA_START+2u]==49u); /* dry southeast grass */
+    assert(patched[SOM_CLONE_BANK+SOM_GUIDE_DATA_START+3u]==34u);
     assert(som_clone_word(patched+SOM_GUIDE_EVENT_BANK+2u*(SOM_GUIDE_EVENT&0x3ffu))==SOM_GUIDE_EVENT_START);
     assert(som_clone_word(patched+SOM_GUIDE_EVENT_BANK+2u*((SOM_GUIDE_EVENT+1u)&0x3ffu))==SOM_GUIDE_EVENT_NEXT+2u);
     assert(patched[SOM_GUIDE_EVENT_BANK+SOM_GUIDE_EVENT_START]==0x1bu);

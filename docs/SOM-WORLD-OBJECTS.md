@@ -138,10 +138,11 @@ depth occlusion, one shatter in flight, three swings and collision for 12 actors
 - The frame-level harness bench is too noisy here to see that.
 - Cost scales with objects on screen only: off-screen objects are culled, and nothing
   scans the map.
-- A9: not measured yet. The game was running on the Link, and nothing is benchmarked
-  there while it runs. To measure, with the game closed: copy
-  `build/som-world-bench-arm` and run `som-world-bench-arm 2000`. Expect ~0.2-0.3 ms
-  from the usual x86/A9 ratio.
+- **Steam Link A9** (2026-12-02, game closed, `build/som-world-bench-arm 2000`, two
+  runs): 142-145 µs a frame at 256 x 224, and 255-314 µs in HD. That is the worst case
+  above. With no object on the loaded map the frame work returns at once. The next lever
+  for HD is to write each chip and barrel row in one pass instead of pixel-doubling per
+  pixel.
 
 ## Not done (next phases)
 

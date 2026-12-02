@@ -1,0 +1,137 @@
+#ifndef FLXTR_SOM_OBJECT_ART_H
+#define FLXTR_SOM_OBJECT_ART_H
+/* Pictures of world objects (som_object_catalogue.h art sources), decoded
+ * once from the player's own ROM and checked by checksum; nothing stored
+ * or shipped. Each decoder fills a SomObjArt (24 x 32, foot at the bottom
+ * middle) and returns 0 when the ROM bytes are not the ones measured.
+ *
+ *  - Treasure chest: the chest a defeated monster leaves (object 0xEA).
+ *    Real-ROM run 2026-12-02 (map 52, a killed monster turned chest): OAM
+ *    tiles 0x68 / 0x6A (mirrored) / 0x6C / 0x6E (mirrored), palette 6. The
+ *    six characters it uses are stored plainly at D8:6540 (0x68, 0x69,
+ *    0x78, 0x79, 0x6C, 0x6D in that order), 192 bytes, FNV-1a 0xD5E9B399.
+ *    The picture is 24 x 24: columns c0 c1 mirror(c0), three rows. Its
+ *    colours are numbers 1-4, 8-10 and 15 of sprite palette 6 while the game
+ *    shows it, measured from CGRAM (eight numbers, not one ROM table).
+ *  - Native consumables: ring icon 157 + item id. Turbo's icon expansion
+ *    (D0:CA8B) reads 24 bytes a character from D2:8400: 16 bytes of
+ *    bitplanes 0/1 (two a row) and 8 bytes of bitplane 2; four characters
+ *    make the 16 x 16 icon (TL TR BL BR), value 7 is clear. Colours: row
+ *    133 + item id of the 10-byte table at D2:C900 (BGR555, values 1-5).
+ *    All 11 matched the live ring's VRAM pixel for pixel (2026-12-02).
+ *  - Placeholders: stone and crate have no native sprite. A plain shape in
+ *    the material's ramp, said to be a placeholder wherever it is listed. */
+#include <stdint.h>
+#include <string.h>
+#include "som_world_objects.h"
+
+#define SOM_CHEST_ROM 0xD86540u
+#define SOM_CHEST_BYTES 192u
+#define SOM_CHEST_FNV 0xD5E9B399u
+#define SOM_ICON_ROM 0xD28400u          /* 3bpp icons, 96 bytes each */
+#define SOM_ICON_COLOURS_ROM 0xD2C900u  /* 5 BGR555 colours a row */
+#define SOM_ICON_ITEM_FIRST 157u
+#define SOM_ICON_COLOUR_FIRST 133u
+#define SOM_ITEM_ICON_BYTES (96u*SOM_NATIVE_ITEMS)
+#define SOM_ICON_COLOUR_BYTES (10u*SOM_NATIVE_ITEMS)
+#define SOM_ICON_FNV 0x747D87A2u        /* the 11 consumable icons (Turbo, measured) */
+
+static inline void som_objart_rgb(SomObjArt *art,unsigned i,uint16_t bgr){
+    const unsigned r=bgr&31u,g=(bgr>>5)&31u,b=(bgr>>10)&31u;
+    art->rgb[i][0]=(uint8_t)(r<<3|r>>2);art->rgb[i][1]=(uint8_t)(g<<3|g>>2);art->rgb[i][2]=(uint8_t)(b<<3|b>>2);
+}
+static inline void som_objart_finish(SomObjArt *art){
+    som_obj_art_bounds(art);
+    art->ready=1;
+}
+/* Brightness ranks 1 (darkest) .. 5 of the colours used, for chips. */
+static inline void som_objart_rank(SomObjArt *art){
+    unsigned lum[16],used[16],n=0;
+    for(unsigned i=1;i<16u;i++){
+        int any=0;
+        for(int y=0;y<SOM_OBJ_ART_H&&!any;y++)for(int x=0;x<SOM_OBJ_ART_W;x++)if(art->px[y][x]==i){any=1;break;}
+        if(any){used[n++]=i;lum[i]=art->rgb[i][0]*3u+art->rgb[i][1]*6u+art->rgb[i][2];}
+    }
+    for(unsigned a=0;a<n;a++){
+        unsigned below=0;
+        for(unsigned b=0;b<n;b++)below+=lum[used[b]]<lum[used[a]];
+        art->shade[used[a]]=(uint8_t)(1u+(n>1u?below*4u/(n-1u):2u));
+    }
+}
+
+static inline unsigned som_objart_4bpp(const uint8_t *q,int x,int y){
+    const int bit=7-x;
+    return ((q[2*y]>>bit)&1u)|((q[2*y+1]>>bit)&1u)<<1|((q[16+2*y]>>bit)&1u)<<2|((q[17+2*y]>>bit)&1u)<<3;
+}
+/* chars: the 192 ROM bytes at D8:6540. */
+static const uint16_t som_chest_cgram[16]={0,0x18C4,0x08E1,0x0943,0x09C6,0,0,0,
+                                           0x08C9,0x096B,0x09CF,0,0,0,0,0x3DEF};
+static inline int som_obj_art_chest(SomObjArt *art,const uint8_t *chars,uint32_t expect){
+    memset(art,0,sizeof(*art));
+    if(!chars||(expect&&som_obj_fnv(chars,SOM_CHEST_BYTES)!=expect))return 0;
+    /* character number (into the six stored) per 8 x 8 cell, and mirror */
+    static const uint8_t layout[3][3][2]={{{0,0},{1,0},{0,1}},{{2,0},{3,0},{2,1}},{{4,0},{5,0},{4,1}}};
+    const int top=SOM_OBJ_ART_H-24;
+    for(int r=0;r<3;r++)for(int c=0;c<3;c++){
+        const uint8_t *q=chars+32u*layout[r][c][0];
+        for(int y=0;y<8;y++)for(int x=0;x<8;x++){
+            const unsigned v=som_objart_4bpp(q,x,y);
+            art->px[top+r*8+y][c*8+(layout[r][c][1]?7-x:x)]=(uint8_t)v;
+        }
+    }
+    for(unsigned i=1;i<16u;i++)som_objart_rgb(art,i,som_chest_cgram[i]);
+    som_objart_finish(art);
+    som_objart_rank(art);
+    return 1;
+}
+/* icons: the 11 consumable icons (96 bytes each, from icon 157);
+ * colours: their 11 colour rows (10 bytes each, from row 133). */
+static inline int som_obj_art_icon(SomObjArt *art,const uint8_t *icons,const uint8_t *colours,unsigned item){
+    memset(art,0,sizeof(*art));
+    if(!icons||!colours||item>=SOM_NATIVE_ITEMS)return 0;
+    const uint8_t *ic=icons+96u*item,*co=colours+10u*item;
+    const int left=(SOM_OBJ_ART_W-16)/2,top=SOM_OBJ_ART_H-16;
+    for(int t=0;t<4;t++){
+        const uint8_t *q=ic+24*t;
+        for(int y=0;y<8;y++){
+            const unsigned p0=q[2*y],p1=q[2*y+1],p2=q[16+y];
+            for(int x=0;x<8;x++){
+                const int bit=7-x;
+                const unsigned v=((p2>>bit)&1u)<<2|((p1>>bit)&1u)<<1|((p0>>bit)&1u);
+                if(v==7u||v==0u)continue;
+                art->px[top+(t/2)*8+y][left+(t%2)*8+x]=(uint8_t)v;
+            }
+        }
+    }
+    for(unsigned i=0;i<5u;i++)som_objart_rgb(art,i+1u,(uint16_t)(co[2*i]|co[2*i+1]<<8));
+    som_objart_finish(art);
+    som_objart_rank(art);
+    return 1;
+}
+/* Placeholders (no native picture exists): stone - a rounded lump;
+ * crate - a plank box. Colours: the material's ramp plus a dark outline. */
+static inline void som_obj_art_placeholder(SomObjArt *art,unsigned kind){
+    memset(art,0,sizeof(*art));
+    const SomMaterialDef *m=som_material(som_obj_def(kind)->material);
+    art->rgb[1][0]=24;art->rgb[1][1]=20;art->rgb[1][2]=16;
+    for(unsigned i=0;i<4u;i++)memcpy(art->rgb[i+2u],m->ramp[i],3);
+    const int B=SOM_OBJ_ART_H-1,cx=SOM_OBJ_ART_W/2;
+    if(kind==SOM_OBJ_KIND_STONE){
+        for(int y=0;y<10;y++)for(int x=-7;x<=7;x++){
+            const int dy=y-5,dx=x;
+            const int d=dx*dx*36+dy*dy*49;           /* ellipse 7 x 5 (scaled) */
+            if(d>49*36)continue;
+            unsigned v=d>40*36?1u:(dx+dy<-4?5u:dx+dy<0?4u:dx+dy<4?3u:2u);
+            art->px[B-9+y][cx+x]=(uint8_t)v;
+        }
+    }else{
+        for(int y=0;y<18;y++)for(int x=-10;x<=9;x++){
+            const int edge=y==0||y==17||x==-10||x==9;
+            unsigned v=edge?1u:(y<5?5u:(y%5==4?2u:((x+10)%7==0?3u:4u)));
+            art->px[B-17+y][cx+x]=(uint8_t)v;
+        }
+    }
+    som_objart_finish(art);
+    for(unsigned i=0;i<16u;i++)art->shade[i]=(uint8_t)(i<=5u?i:5u);
+}
+#endif

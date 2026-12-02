@@ -1,0 +1,54 @@
+# Phase E wave 1 through the real pad (start: any map-52 field state with room around
+# the hero, e.g. the monk_rock field.state). L2 + A opens the native-art chest, lifts a
+# stone, puts it in, takes it out; B throws it (it strikes the chest); L2 + A on a
+# Candy lying in the world puts it into the game's own item ring.
+#! expect-log WORLD spawned chest 1
+#! expect-log open object 1 \(chest\): done
+#! expect-log pick up object 2 \(stone \(placeholder\)\): done
+#! expect-log put in object 2 \(stone \(placeholder\)\) into 1: done
+#! expect-log take out object 2 \(stone \(placeholder\)\): done
+#! expect-log WORLD thrown object 2 struck object 1: damaged
+#! expect-log pick up object 3 \(Candy\): done
+#! expect-log where inside
+#! expect-no-log chest art not found
+#! expect-no-log item icons not found
+cmd camera_off
+frames 60
+cmd class_1
+frames 30
+monster 0 -200 200
+monster 1 -200 -200
+monster 2 200 -200
+hold RIGHT 8
+frames 10
+cmd object_spawn chest rel 24 0
+cmd object_spawn stone rel 0 18
+cmd object_spawn item candy rel 0 -22
+frames 4
+shot o1
+hold L2,A 3
+frames 20
+shot o2
+hold DOWN 2
+frames 4
+hold L2,A 3
+frames 20
+shot o3
+hold RIGHT 2
+frames 4
+hold L2,A 3
+frames 10
+cmd object_list
+hold L2,A 3
+frames 10
+shot o4
+hold B 2
+frames 4
+shot o5
+frames 40
+shot o6
+hold UP 2
+frames 4
+hold L2,A 3
+frames 20
+cmd object_list

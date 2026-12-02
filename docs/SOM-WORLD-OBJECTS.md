@@ -154,3 +154,203 @@ depth occlusion, one shatter in flight, three swings and collision for 12 actors
 - Mentalist lifting is reserved as the move-heavy capability.
 - Companions do not plan to break blocking objects. The queries exist
   (`som_world_blocks`, the registry) for that phase.
+
+# Phase E wave 1: a physical object foundation (2026-12-02)
+
+Wave 1 builds the shared foundation of the Ultima VII-style world on top of phase 1. There
+is one catalogue of object kinds and one action dispatcher used by every actor. Each object
+is always in exactly one place, containers work, the game's own consumables can lie in the
+world, objects can be thrown, and everything persists.
+
+## Files
+
+| file | role |
+|---|---|
+| `src/som_object_catalogue.h` | One data row per kind: material, capabilities (`SOM_OBJ_MOVABLE` ... `SOM_OBJ_EXTINGUISHABLE`, plus `LIDDED` and `NATIVE_ITEM`), weight, capacity, footprint, art source and status (`PLAYABLE` or `PLANNED`). |
+| `src/som_object_actions.h` | The dispatcher `som_object_interact(world, actor, object, action, target, bridge)`, the context choice for the one interact button, reach, planner queries, and thrown-object flight. Pure; no WRAM. |
+| `src/som_object_art.h` | Decoders for the chest, the item icons and the placeholders, run once from the player's ROM with checksums. |
+| `src/som_world_objects.h` | Registry (now 64 slots), places, containment, spill-on-break, repair after load, and the format-2 save. |
+
+Adding an object means adding a catalogue row and a picture. No rule names a kind: the code
+only asks about capabilities.
+
+## Objects
+
+| kind | status | art | what works |
+|---|---|---|---|
+| barrel | playable | **native**: the Barrel item sprite (phase 1) | breaks; holds 4 objects; the Monk lifts and throws it |
+| chest | playable | **native**: the chest a defeated monster leaves | opens and closes (the lid lifts), locks, holds 6, breaks, the Monk lifts it |
+| item | playable | **native**: the game's own ring icon | Candy, Chocolate, Royal Jam, Faerie Walnut, Medical Herb, Cup of Wishes, Magic Rope, Flammie Drum, Moogle Belt, Midge Mallet, Barrel lying in the world; picking one up moves it into the real item ring |
+| stone | playable | **placeholder** | lift, carry, throw (light, flies about 80 px) |
+| crate | playable | **placeholder** | holds 4, breaks, lift, throw |
+| table, chair, bag, cup, plate, torch, lantern, candle, water bucket, firewood, campfire | planned | none | catalogue rows only. `object_spawn` refuses them as "not supported yet". |
+| apple | planned | none | SoM has no apple. The native consumables are its food, so no fake apple is drawn. |
+
+Native art, measured on the Turbo ROM:
+
+- **Chest.**
+  - Defeated monsters under 8 RNG seeds dropped three chests (object `0xEA`, as in som-decomp
+    `rom-combat.md` §13). The chest uses OAM tiles `0x68/0x6A/0x6C/0x6E` in palette 6.
+  - Its six characters are stored plainly at **D8:6540** (192 bytes, FNV-1a `0xD5E9B399`).
+    The picture is 24 x 24, and the right column mirrors the left.
+  - Its colours are eight CGRAM numbers measured while the chest was on screen.
+  - An open chest is the same art with the lid row lifted 4 px over a dark inside. The game
+    has no open-chest frame of its own.
+- **Item icons.**
+  - Turbo's menu-icon expansion (`D0:CA8B`) reads **D2:8400**: 24 bytes per character
+    (planes 0/1 in 16 bytes, plane 2 in 8), four characters per 16 x 16 icon, value 7
+    clear. USA's interleave differs.
+  - Consumable *n* is icon 157 + *n*. Its colours are row 133 + *n* of **D2:C900** (5
+    BGR555 values).
+  - All seven icons the live ring showed matched VRAM pixel for pixel, at palette offsets
+    0/5/10. All 11 render correctly from the ROM.
+- **No stone, crate or apple art exists**. Every menu icon and the plain object characters
+  around the chest were checked. Stone and crate are drawn as plain shapes in their
+  material's colours. `object_catalogue` and `object_list` call them "placeholder", and so
+  does the on-screen name.
+
+## Places and identity
+
+Every object is in exactly one place:
+
+| place | meaning |
+|---|---|
+| `GROUND` | on its map at a position |
+| `HELD` | in one party member's hands |
+| `INSIDE` | inside a container, by its id |
+| `FLYING` | thrown and moving |
+
+- Ids are stable and never reused. Ownership (`owner`) is a separate field from possession.
+- Containers nest. Placing a container in itself or in something it holds is refused
+  ("would hold itself"), and so is placing a heavier object in a lighter container.
+- A broken container drops everything inside on the ground around it. Each child changes
+  place once, so nothing is released twice. A crate inside a broken chest keeps its own
+  contents.
+- Carried objects go wherever the carrier goes, map changes included. A flight that
+  outlives its map lands on the ground.
+- **Native items.** Picking up a lying Candy calls the item-ring bridge. On success the
+  world object ends, so the Candy exists only in the ring. If the ring is full (7 in the
+  stack), nothing changes and the Candy stays where it is. `object_drop_item candy` goes
+  the other way: it takes one from the ring and lays it down. If the registry is full, the
+  item goes back to the ring.
+- **Persistence.** The save is format 2: each line ends with
+  `where holder item flags parent owner`. Format-1 files still load, and later formats are
+  refused. Loading repairs a missing parent, a containment cycle or an interrupted flight by
+  putting the object on the ground. Nothing is ever lost.
+
+## Actions
+
+One dispatcher serves pad 1, pad 2, the AI companions and, later, villagers. Each action
+returns OK or a reason, and nothing changes unless it returns OK.
+
+| action | rule |
+|---|---|
+| pick up | Needs `MOVABLE`, weight ≤ strength and empty hands. Everyone has strength 120 (stones, crates, items); the **Monk 220** (barrels, chests). Native items go to the ring instead. |
+| put down | In front of the actor. |
+| put in / take out | The container must be in reach, open if lidded, and have room. |
+| open / close / lock / unlock | `LIDDED` / `LOCKABLE` only. A locked chest does not open, and an open one cannot be locked. |
+| throw | Needs `THROWABLE`. The object is released at chest height (12 px). Speed depends on weight (4, 3 or 2.25 px a frame). |
+
+**Thrown objects** are tested at every pixel of their path, so a wall 2 px thick still
+stops them. A thrown object:
+
+- **stops at walls**, read from the map's own tile kinds (`som_bun_tile_open`);
+- **strikes a monster** (never the familiar): pending damage at the game's own `+0x1F1`, as
+  the Samurai throw does, credited to the thrower. The damage is 2 + weight/20 +
+  power/4: 18 for a barrel, 14 for a stone in the real-ROM run. The monster's HP fell by the
+  pending amount once the game applied it.
+- **strikes a solid object** as a hit by the thrower. A heavy object (weight ≥ 100) hits
+  like an axe, a light one like a fist. A thrown barrel breaks a crate and spills it.
+- **is struck itself.** A destructible thrown object loses a point and can break.
+
+## Controls (pad 1)
+
+- **L2 + A** does whatever fits:
+  - **Carrying something**: puts it into an open container in reach if there is one,
+    otherwise puts it down.
+  - **Hands empty**: acts on the nearest object in reach:
+    - a lying item goes into the item ring;
+    - a shut chest opens;
+    - an open one gives its first content, or closes when it is empty;
+    - anything liftable is picked up.
+  - If the object is too heavy, the screen says so.
+  - With nothing in reach, A keeps its usual meaning.
+- **B while carrying** throws. Hands that are full never swing.
+- The buttons used are hidden from the game and from the other moves until released.
+- Pad 2 and the AI use the same dispatcher through `object_interact <who>` and
+  `object_throw <who>`. A pad-2 chord is not wired yet.
+
+## Commands
+
+`object_spawn <kind> [x y [item]]`, `object_spawn <kind> rel dx dy`,
+`object_spawn item <name|id> [x y | rel dx dy]`, `object_catalogue`, `object_list`,
+`object_inspect <id>`, `object_remove <id>` (contents fall out first),
+`object_interact [who]`, `object_throw [who]`,
+`object_do <who> <action> <id> [target]` (`pick_up`, `put_down`, `put_in`, `take_out`,
+`open`, `close`, `throw`, `lock`, `unlock`), `object_insert <id> <container>`,
+`object_drop_item <item> [who]`, `object_damage <id> <n>`, `object_destroy <id>`,
+`object_move <id> <x> <y>`, `object_reset_map`, `object_debug on|off`.
+
+## Checks
+
+- **Unit tests.** `make test-som-object-actions` covers:
+  - catalogue rows, and planned kinds refusing to spawn;
+  - stable ids;
+  - pick up, carry across a map change, and put down;
+  - weight: the Monk lifts and the boy cannot; hands full; out of reach;
+  - P1/P2/P3 each holding their own object;
+  - native item to the ring, with rollback when the ring is full;
+  - stack capacity;
+  - lids, locks, capacity, loops and nesting;
+  - take out, and native items taken out going straight to the ring;
+  - a broken chest spilling its contents once while a nested crate keeps its own;
+  - format-2 round trip, format-1 load, and repair;
+  - flight: landing, a 2-px wall, a single monster strike, a barrel breaking a crate, a map
+    change;
+  - queries; chest, icon and placeholder decoding.
+- **Phase-1 tests.** `make test-som-world-objects` still passes.
+- **Real ROM** (map 52 field state):
+  - `object_chest`: through the real pad, L2 + A opens the native chest, lifts the stone,
+    puts it in and takes it out. B throws the stone, which strikes the chest. L2 + A puts a
+    lying Candy into the ring.
+  - `object_throw`: the Swordsman is refused the barrel ("too heavy"). The Monk lifts it
+    and throws it, and the monster takes 18. Then a stone throw does 14.
+- **Regressions.** `barrel_monk`, `barrel_glove`, `barrel_contents`, `barrel_girl` and the
+  Iron Fist `monk_rock_monk/glove/axe/grass` scenarios all pass.
+
+## Cost (Steam Link A9, 2026-12-02, game closed, `build/som-object-bench-arm 400`, two runs)
+
+The bench is `tools/bench/som_object_bench.c`. It covers the drawing with depth occlusion,
+the context choice, collision for 12 actors, three swings, flights and shatters.
+
+| case | 256 x 224 | 512 x 448 HD |
+|---|---|---|
+| no object on the map | 3 µs | 10-14 µs |
+| 20 objects on screen | 0.59-0.61 ms | 1.21-1.26 ms |
+| 20 objects, 4 flying | 0.65-0.84 ms | 1.33-1.42 ms |
+| 20 objects, 4 shatters | 0.77-0.79 ms | 1.45-1.47 ms |
+| 50 objects on screen | 1.55-1.63 ms | 3.52-3.60 ms |
+| 64 objects on screen (registry max) | 2.0 ms | 4.45-4.57 ms |
+| 64 objects, 8 flying, 4 shatters | 2.37-2.41 ms | 4.73-4.83 ms |
+
+- Clipping to each picture's opaque box cut the 20-object case from 0.73 to 0.60 ms. A
+  realistic room holds a handful of objects, about 30 µs each, so the cost is affordable.
+  A full screen of 50+ is not.
+- The next levers are:
+  - colours converted once per picture and pixel format instead of once per object per
+    frame;
+  - opaque runs per row instead of per-pixel transparency tests;
+  - the actor-in-front test done once per row.
+- There are no 100-object measurements because the registry holds 64.
+
+## Not done yet (later waves)
+
+- Planned kinds have no art or rules yet: furniture, surfaces, light sources, food
+  preparation.
+- No eating straight from the world. A lying Candy goes to the ring and is used from there.
+- No pad-2 chord. AI companions do not choose object actions on their own yet; the query
+  API is ready for that.
+- No lighting or fire reactions yet. No ownership events or theft; the `owner` field is
+  stored.
+- No map has default placements. Objects are placed by command.
+- No sound (see phase 1).

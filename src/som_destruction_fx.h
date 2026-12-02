@@ -150,12 +150,16 @@ static inline void som_fx_draw_object(const SomFxTarget *t,const SomObjArt *art,
     if(frame<o->shake_until)shake=((frame&1ul)?1:-1)*(o->shake_until-frame>SOM_OBJ_SHAKE/2u?2:1);
     const int left=fx-SOM_OBJ_ART_W/2+shake,top=fy-art->bottom-1;
     const unsigned lost=o->max_durability>o->durability?(unsigned)(o->max_durability-o->durability):0u;
-    uint32_t ink[8];
-    for(unsigned i=0;i<8u;i++)ink[i]=som_overlay_color(t->format,art->rgb[i][0],art->rgb[i][1],art->rgb[i][2]);
+    uint32_t ink[16];
+    for(unsigned i=0;i<16u;i++)ink[i]=som_overlay_color(t->format,art->rgb[i][0],art->rgb[i][1],art->rgb[i][2]);
     /* clipped once; rows walked with pointers (the A9 pays for per-pixel checks) */
     const int vw=(int)(t->width/t->sx),vh=(int)(t->height/t->sy);
-    const int x0=left<0?-left:0,x1=left+SOM_OBJ_ART_W>vw?vw-left:SOM_OBJ_ART_W;
-    const int y0=top<0?-top:0,y1=top+SOM_OBJ_ART_H>vh?vh-top:SOM_OBJ_ART_H;
+    int x0=left<0?-left:0,x1=left+SOM_OBJ_ART_W>vw?vw-left:SOM_OBJ_ART_W;
+    int y0=top<0?-top:0;
+    const int y1=top+SOM_OBJ_ART_H>vh?vh-top:SOM_OBJ_ART_H;
+    if(x0<art->left)x0=art->left;                   /* only the picture's opaque box */
+    if(x1>art->right+1)x1=art->right+1;
+    if(y0<art->top)y0=art->top;
     for(int y=y0;y<y1;y++){
         const int sy=top+y;
         const uint8_t *d=t->depth?t->depth+(size_t)(unsigned)sy*t->depth_pitch:NULL;
@@ -178,7 +182,7 @@ static inline void som_fx_draw_object(const SomFxTarget *t,const SomObjArt *art,
                         if(hidden)continue;                           /* an actor in front */
                     }
                 }
-                if(lost&&v>1u&&((unsigned)(x*3+y*5)%11u)<lost)v=v>2u?v-2u:1u;   /* cracks */
+                if(lost&&art->shade[v]>1u&&((unsigned)(x*3+y*5)%11u)<lost)v=1u;  /* cracks: outline colour */
                 const unsigned fx=(unsigned)sx*t->sx;
                 if(t->format==1){uint32_t *p=(uint32_t*)(void*)line+fx;p[0]=ink[v];if(t->sx>1u)p[1]=ink[v];}
                 else{uint16_t *p=(uint16_t*)(void*)line+fx;p[0]=(uint16_t)ink[v];if(t->sx>1u)p[1]=(uint16_t)ink[v];}
@@ -199,7 +203,7 @@ static inline void som_fx_draw_shatter(const SomFxTarget *t,const SomObjArt *art
         const int x0=(int)(c->x>>4)-cam_x,y0=(int)(c->y>>4)-cam_y;
         for(int y=0;y<SOM_FX_CHIP;y++)for(int x=0;x<SOM_FX_CHIP;x++){
             const unsigned v=art->px[c->cy+y][c->cx+x];
-            if(v)som_fx_put(t,x0+x,y0+y,ink[v&7u],0);
+            if(v)som_fx_put(t,x0+x,y0+y,ink[art->shade[v&15u]&7u],0);
         }
     }
 }

@@ -70,6 +70,8 @@ static int render_budget_enabled=-1;
 #include "som_monk_rock.h"
 #include "som_world_objects.h"
 #include "som_destruction_fx.h"
+#include "som_object_actions.h"
+#include "som_object_art.h"
 #include "som_temporal.h"
 #include "som_perk_runtime.h"
 #include "som_perk_menu.h"
@@ -930,15 +932,20 @@ static const char *world_file=SOM_WORLD_FILE;
 static SomWorld world;
 static SomFxPool world_fx;
 static SomObjArt barrel_art;
+static SomObjArt obj_art[SOM_OBJ_PLAYABLE_KINDS];     /* chest, placeholders (barrel: barrel_art) */
+static SomObjArt chest_open_art;                       /* the chest with its lid up */
+static SomObjArt item_art[SOM_NATIVE_ITEMS];           /* the game's ring icons */
 static SomEnvSwings world_swings;
 static int world_loaded,world_debug,barrel_art_tried;
 static unsigned world_map=0x10000u;
+static uint16_t world_hidden_buttons,world_raw_last;   /* pad-1 buttons the object layer took */
+static uint16_t som_world_pad(uint16_t raw);
 static void som_world_file_load(void){
     world_loaded=1;
     som_world_init(&world);
     FILE *f=fopen(world_file,"r");
     if(!f)return;
-    static char text[SOM_OBJ_MAX*96u+64u];
+    static char text[SOM_OBJ_MAX*160u+64u];
     const size_t n=fread(text,1,sizeof(text)-1u,f);
     fclose(f);
     text[n]=0;
@@ -946,7 +953,7 @@ static void som_world_file_load(void){
         fprintf(stderr,"[som-ai] WORLD %s: unknown format, objects not loaded\n",world_file);
 }
 static void som_world_file_save(void){
-    static char text[SOM_OBJ_MAX*96u+64u];
+    static char text[SOM_OBJ_MAX*160u+64u];
     const size_t n=som_world_save_text(&world,text,sizeof(text));
     world.dirty=0;
     if(!n)return;
@@ -3148,6 +3155,10 @@ static int16_t som_input_state(unsigned port,unsigned device,unsigned index,unsi
         }
         return 0; /* consume held combo after automatic release */
     }
+    if(world_hidden_buttons&&port==0&&(device&RETRO_DEVICE_MASK)==RETRO_DEVICE_JOYPAD&&index==0){
+        if(bitmask)actual=(int16_t)(actual&~world_hidden_buttons);
+        else if(id<16u&&(world_hidden_buttons&(1u<<id)))actual=0;
+    }
     if((evade_a_hidden||evade_active)&&!(pad2_actor<SOM_PARTY_MEMBERS&&som_actor==pad2_actor)&&port==0&&
        (device&RETRO_DEVICE_MASK)==RETRO_DEVICE_JOYPAD&&index==0){
         /* While it plays the D-pad is hidden too: a held direction made the
@@ -3305,6 +3316,9 @@ static void som_input_poll(void){
         uint16_t current=0;
         for(unsigned key=0;key<16;key++)
             if(physical_state(0,RETRO_DEVICE_JOYPAD,0,key))current|=(uint16_t)(1u<<key);
+        /* World objects first: L2 + A interacts, B throws what is carried.
+         * What they take, no move below sees (and the game neither). */
+        if(test_enabled)current=som_world_pad(current);
         uint8_t *flight_ram=som_live_wram();
         const unsigned flight_who=som_pad1_member();
         const int flight_monk=flight_who<3u&&som_disc_member_class(&disciplines,flight_who)==SOM_DISC_MARTIAL_ARTS;
@@ -9660,19 +9674,128 @@ static int som_item_give(uint8_t *ram,unsigned id){
         if(ram[0xCC48u+slot]==0xFF){ram[0xCC48u+slot]=(uint8_t)(0x20u|id);return 1;}
     return 0;
 }
-static const char *const som_world_item_names[11]={"Candy","Chocolate","Royal Jam","Faerie Walnut",
-    "Medical Herb","Cup of Wishes","Magic Rope","Flammie Drum","Moogle Belt","Midge Mallet","Barrel"};
+#define som_world_item_names som_native_item_names
 /* Field play with the party's object active: objects live, hit and block. */
 static uint8_t *som_world_ram(void){
     uint8_t *ram=som_live_wram();
     return ram&&ram[0xE000]==1&&ram[0xE4]==1&&ram[0xE6]==0x0F&&ram[0xD0]==0&&ram[0x7D]!=1?ram:NULL;
 }
+/* Every picture, once, from the player's ROM (som_object_art.h). */
 static void som_world_art(void){
     if(barrel_art_tried)return;
     barrel_art_tried=1;
     if(!som_obj_art_barrel(&barrel_art,som_rom_at(SOM_BARREL_ROM,SOM_BARREL_BYTES),SOM_BARREL_FNV))
         fprintf(stderr,"[som-ai] WORLD barrel art not found at %06X (another ROM?): barrels hidden\n",
                 SOM_BARREL_ROM);
+    if(som_obj_art_chest(&obj_art[SOM_OBJ_KIND_CHEST],som_rom_at(SOM_CHEST_ROM,SOM_CHEST_BYTES),SOM_CHEST_FNV)){
+        /* open: the lid (top 8 rows) lifted 4 px over a dark inside */
+        chest_open_art=obj_art[SOM_OBJ_KIND_CHEST];
+        const int top=SOM_OBJ_ART_H-24;
+        memset(chest_open_art.px,0,sizeof(chest_open_art.px));
+        for(int y=0;y<24;y++)for(int x=0;x<SOM_OBJ_ART_W;x++){
+            const uint8_t v=obj_art[SOM_OBJ_KIND_CHEST].px[top+y][x];
+            if(y<8){if(v)chest_open_art.px[top+y-4][x]=v;}
+            else chest_open_art.px[top+y][x]=v;
+        }
+        for(int y=top+4;y<top+8;y++)for(int x=2;x<SOM_OBJ_ART_W-2;x++)
+            if(obj_art[SOM_OBJ_KIND_CHEST].px[top+8][x])chest_open_art.px[y][x]=1u;
+        som_objart_finish(&chest_open_art);
+    }else fprintf(stderr,"[som-ai] WORLD chest art not found at %06X (another ROM?): chests hidden\n",SOM_CHEST_ROM);
+    const uint8_t *icons=som_rom_at(SOM_ICON_ROM+96u*SOM_ICON_ITEM_FIRST,SOM_ITEM_ICON_BYTES);
+    const uint8_t *colours=som_rom_at(SOM_ICON_COLOURS_ROM+10u*SOM_ICON_COLOUR_FIRST,SOM_ICON_COLOUR_BYTES);
+    if(icons&&colours&&som_obj_fnv(icons,SOM_ITEM_ICON_BYTES)==SOM_ICON_FNV){
+        for(unsigned i=0;i<SOM_NATIVE_ITEMS;i++)som_obj_art_icon(&item_art[i],icons,colours,i);
+    }else fprintf(stderr,"[som-ai] WORLD item icons not found at %06X (another ROM?): items hidden\n",SOM_ICON_ROM);
+    som_obj_art_placeholder(&obj_art[SOM_OBJ_KIND_STONE],SOM_OBJ_KIND_STONE);
+    som_obj_art_placeholder(&obj_art[SOM_OBJ_KIND_CRATE],SOM_OBJ_KIND_CRATE);
+}
+static const SomObjArt *som_world_art_of(const SomWorldObject *o){
+    som_world_art();
+    switch(o->kind){
+    case SOM_OBJ_KIND_BARREL:return &barrel_art;
+    case SOM_OBJ_KIND_CHEST:return (o->flags&SOM_OBJF_OPEN)&&chest_open_art.ready?&chest_open_art:&obj_art[SOM_OBJ_KIND_CHEST];
+    case SOM_OBJ_KIND_ITEM:return &item_art[o->item<SOM_NATIVE_ITEMS?o->item:0u];
+    default:return o->kind<SOM_OBJ_PLAYABLE_KINDS?&obj_art[o->kind]:&barrel_art;
+    }
+}
+/* Display name: "Candy", "chest", "stone (placeholder)". */
+static const char *som_world_name(const SomWorldObject *o,char *buf,size_t cap){
+    if(o->kind==SOM_OBJ_KIND_ITEM&&o->item<SOM_NATIVE_ITEMS)return som_native_item_names[o->item];
+    const SomObjDef *d=som_obj_def(o->kind);
+    snprintf(buf,cap,"%s%s",d->name,d->art==SOM_ART_PLACEHOLDER?" (placeholder)":"");
+    return buf;
+}
+/* A party member as the dispatcher sees them: place, facing, strength.
+ * Everyone lifts up to 120 (stones, crates, items); the Monk up to 220
+ * (barrels, chests). */
+static SomObjActor som_world_actor_of(const uint8_t *ram,unsigned who){
+    const uint8_t *h=ram+0xE000u+0x200u*who;
+    SomObjActor a;memset(&a,0,sizeof(a));
+    a.who=who;a.map=som_word(ram+0xDC);a.layer=(h[0x0B]&0x80u)?1u:0u;
+    a.x=(int32_t)som_word(h+2);a.y=(int32_t)som_word(h+4);
+    const unsigned f=h[0x10];
+    a.dx=f==0x02u?1:f==0x82u?-1:0;a.dy=f==0x01u?1:f==0x00u?-1:0;
+    if(!a.dx&&!a.dy)a.dy=1;
+    a.strength=som_disc_member_class(&disciplines,who)==SOM_DISC_MARTIAL_ARTS?220u:120u;
+    return a;
+}
+static int som_world_give_item(void *ctx,unsigned item){return som_item_give((uint8_t*)ctx,item);}
+/* One action of member `who`, said on screen and in the log. */
+static SomObjResult som_world_do(uint8_t *ram,unsigned who,uint32_t id,SomObjAction act,uint32_t target){
+    const SomObjActor a=som_world_actor_of(ram,who);
+    const SomObjBridge bridge={ram,som_world_give_item};
+    SomWorldObject *o=som_world_find(&world,id);
+    char name[40]="?",buf[40];
+    if(o)snprintf(name,sizeof(name),"%s",som_world_name(o,buf,sizeof(buf)));
+    const SomObjResult r=som_object_interact(&world,&a,id,act,target,&bridge);
+    char text[80];
+    if(r==SOM_OBJ_OK)snprintf(text,sizeof(text),"^%s|%s",name,som_obj_action_names[act]);
+    else snprintf(text,sizeof(text),"^%s: %s|%s",name,som_obj_action_names[act],som_obj_result_names[r]);
+    if(act!=SOM_OBJACT_THROW||r!=SOM_OBJ_OK)som_overlay_say(&overlay,text,SOM_MESSAGE_FRAMES/2u);
+    char into[24]="";
+    if(target)snprintf(into,sizeof(into)," into %lu",(unsigned long)target);
+    fprintf(stderr,"[som-ai] WORLD %s %s object %lu (%s)%s: %s\n",som_party_names[who%3u],
+            som_obj_action_names[act],(unsigned long)id,name,into,som_obj_result_names[r]);
+    if(r==SOM_OBJ_OK)world.dirty=1;
+    return r;
+}
+/* The one interact button (L2 + A): whatever fits now (som_object_context). */
+static int som_world_interact(uint8_t *ram,unsigned who){
+    if(!ram||who>2u)return 0;
+    if(!world_loaded)som_world_file_load();
+    const SomObjActor a=som_world_actor_of(ram,who);
+    uint32_t id=0,target=0;
+    const SomObjAction act=som_object_context(&world,&a,&id,&target);
+    if(act==SOM_OBJACT_NONE){
+        SomWorldObject *near=som_world_reachable(&world,&a,0);
+        if(!near)return 0;
+        som_world_do(ram,who,near->id,SOM_OBJACT_PICKUP,0);   /* says why not (too heavy, ...) */
+        return 1;
+    }
+    som_world_do(ram,who,id,act,target);
+    return 1;
+}
+/* Pad 1 through the object layer: L2 + A interacts; B throws what the
+ * hero carries (and never swings while carrying). The buttons taken stay
+ * hidden from the game and the other moves until released. */
+static uint16_t som_world_pad(uint16_t raw){
+    const uint16_t a_bit=(uint16_t)(1u<<RETRO_DEVICE_ID_JOYPAD_A),b_bit=(uint16_t)(1u<<RETRO_DEVICE_ID_JOYPAD_B);
+    const uint16_t l2=(uint16_t)(1u<<RETRO_DEVICE_ID_JOYPAD_L2);
+    const uint16_t pressed=(uint16_t)(raw&~world_raw_last);
+    world_raw_last=raw;
+    world_hidden_buttons&=raw;                          /* released: the game gets them back */
+    uint8_t *ram=som_world_ram();
+    if(!ram||ring_ai_enabled)return (uint16_t)(raw&~world_hidden_buttons);
+    const unsigned who=som_pad1_member_in(ram);
+    if(who>2u)return (uint16_t)(raw&~world_hidden_buttons);
+    if(!world_loaded)som_world_file_load();
+    if((raw&l2)&&(pressed&a_bit)&&som_world_interact(ram,who))world_hidden_buttons|=a_bit;
+    SomWorldObject *held=som_world_held(&world,who);
+    if(held&&(raw&b_bit)){
+        world_hidden_buttons|=b_bit;
+        if(pressed&b_bit)som_world_do(ram,who,held->id,SOM_OBJACT_THROW,0);
+    }
+    return (uint16_t)(raw&~world_hidden_buttons);
 }
 /* Before the emulated frame: where every actor stood (for collision). */
 static void som_world_frame_before(void){
@@ -9694,19 +9817,49 @@ static void som_world_release(uint8_t *ram,SomWorldObject *o){
     som_overlay_say(&overlay,text,SOM_MESSAGE_FRAMES);
     fprintf(stderr,"[som-ai] WORLD object %lu gave %s\n",(unsigned long)o->id,som_world_item_names[o->contents%11u]);
 }
+/* The environment of a thrown object: walls from the map's own tile kinds,
+ * monsters from the game's monster slots (never the familiar). */
+static int som_world_env_open(void *ctx,int x,int y,unsigned layer){
+    const uint8_t *ram=(const uint8_t*)ctx;
+    const int w=(int)som_word(ram+0xC0),h=(int)som_word(ram+0xC2);
+    if(x<4||y<4||x>w-4||y>h-4)return 0;
+    return som_bun_tile_open(ram,x,y,layer?0x80u:0u);
+}
+static int som_world_env_monster(void *ctx,int x,int y,unsigned layer){
+    const uint8_t *ram=(const uint8_t*)ctx;
+    for(int slot=0;slot<3;slot++){
+        if(slot==familiar.slot)continue;
+        const uint8_t *m=ram+SOM_BUN_MONSTER_BASE+(unsigned)slot*SOM_BUN_OBJECT;
+        if(!som_bun_monster_alive(m)||((m[0x0B]&0x80u)?1u:0u)!=layer)continue;
+        const int mx=(int)som_word(m+2),my=(int)som_word(m+4);
+        if(abs(mx-x)<=12&&y>=my-24&&y<=my+6)return slot;
+    }
+    return -1;
+}
+/* Damage a thrown object does: its weight and the thrower's strength
+ * (power +0x198), like the Samurai's throw. */
+static unsigned som_world_throw_damage(const uint8_t *ram,const SomWorldObject *o,unsigned who){
+    const uint8_t *h=ram+0xE000u+0x200u*(who%3u);
+    return 2u+som_obj_def(o->kind)->weight/20u+h[0x198]/4u;
+}
 /* After the frame: the game's weapon boxes reach objects, objects block,
- * debris moves, contents are given, changes are saved. */
+ * carried ones follow, thrown ones fly, contents are given, changes saved. */
 static void som_world_frame_after(void){
     uint8_t *ram=som_world_ram();
     if(!ram){memset(world_swings.live,0,sizeof(world_swings.live));som_fx_step(&world_fx,frame_number);return;}
     if(!world_loaded)som_world_file_load();
     const unsigned map=som_word(ram+0xDC);
     if(map!=world_map){world_map=map;som_fx_clear(&world_fx);memset(world_swings.live,0,sizeof(world_swings.live));}
+    for(unsigned who=0;who<SOM_PARTY_MEMBERS;who++){
+        const uint8_t *h=ram+0xE000u+0x200u*who;
+        if(h[0]==1u)som_world_carry(&world,who,map,(h[0x0B]&0x80u)?1u:0u,(int32_t)som_word(h+2),(int32_t)som_word(h+4));
+    }
     som_world_collide(&world,ram,map);
     for(unsigned who=0;who<SOM_PARTY_MEMBERS;who++){
         SomEnvAttack a;
         const unsigned cls=som_disc_member_class(&disciplines,who);
         if(!som_env_attack_of(ram,who,cls,&world_swings,&a))continue;
+        if(som_world_held(&world,who))continue;          /* hands full: no swing reaches objects */
         SomWorldObject *hit[4];uint8_t result[4];
         const unsigned n=som_world_attack(&world,map,&a,frame_number,hit,result,4u);
         for(unsigned i=0;i<n&&i<4u;i++){
@@ -9721,10 +9874,52 @@ static void som_world_frame_after(void){
             if(result[i]==SOM_HIT_RESISTED)continue;
             som_bun_boom(bunshin_booms,(int)o->x,(int)o->y-14,2,frame_number);   /* the hit puff */
             if(result[i]==SOM_HIT_DESTROYED){
-                som_world_art();
-                if(barrel_art.ready)som_fx_shatter(&world_fx,o,&barrel_art,frame_number);
+                const SomObjArt *art=som_world_art_of(o);
+                if(art->ready)som_fx_shatter(&world_fx,o,art,frame_number);
                 som_cam_impact(&camera,40u,100u);
+                fprintf(stderr,"[som-ai] WORLD object %lu (%s) destroyed by %s\n",(unsigned long)o->id,
+                        som_obj_kind(o->kind)->name,som_party_names[who]);
             }
+        }
+    }
+    if(som_world_flying(&world,map)){
+        const SomObjEnv env={ram,som_world_env_open,som_world_env_monster};
+        SomFlightEvent ev[8];
+        const unsigned n=som_world_flight_step(&world,map,&env,frame_number,ev,8u);
+        for(unsigned i=0;i<n;i++){
+            SomWorldObject *o=som_world_find(&world,ev[i].object);
+            if(!o)continue;
+            const unsigned who=ev[i].thrower%3u;
+            if(ev[i].what&SOM_FLY_MONSTER){
+                uint8_t *m=ram+SOM_BUN_MONSTER_BASE+SOM_BUN_OBJECT*(unsigned)ev[i].monster;
+                const unsigned dmg=som_world_throw_damage(ram,o,who);
+                const unsigned pending=m[0x1F1]+dmg;
+                m[0x1F1]=(uint8_t)(pending>0xFFu?0xFFu:pending);
+                som_monster_hit((unsigned)ev[i].monster);
+                monster_hit_who[ev[i].monster]=who;           /* the thrower, not the acting hero */
+                som_bun_boom(bunshin_booms,(int)som_word(m+2),(int)som_word(m+4)-12,2,frame_number);
+                fprintf(stderr,"[som-ai] WORLD %s threw object %lu (%s) at monster %d: %u damage\n",
+                        som_party_names[who],(unsigned long)o->id,som_obj_kind(o->kind)->name,ev[i].monster,dmg);
+            }
+            if(ev[i].what&SOM_FLY_OBJECT){
+                SomWorldObject *t=som_world_find(&world,ev[i].struck);
+                fprintf(stderr,"[som-ai] WORLD thrown object %lu struck object %lu: %s\n",(unsigned long)o->id,
+                        (unsigned long)ev[i].struck,ev[i].struck_result==SOM_HIT_DESTROYED?"destroyed":
+                        ev[i].struck_result==SOM_HIT_DAMAGED?"damaged":"no effect");
+                if(t&&ev[i].struck_result==SOM_HIT_DESTROYED){
+                    const SomObjArt *art=som_world_art_of(t);
+                    if(art->ready)som_fx_shatter(&world_fx,t,art,frame_number);
+                }
+                if(t&&ev[i].struck_result!=SOM_HIT_NONE)som_bun_boom(bunshin_booms,(int)t->x,(int)t->y-12,2,frame_number);
+            }
+            if(ev[i].what&SOM_FLY_BROKE){
+                const SomObjArt *art=som_world_art_of(o);
+                if(art->ready)som_fx_shatter(&world_fx,o,art,frame_number);
+            }
+            if(ev[i].what&SOM_FLY_LANDED)
+                fprintf(stderr,"[som-ai] WORLD object %lu (%s) landed at %ld,%ld%s\n",(unsigned long)o->id,
+                        som_obj_kind(o->kind)->name,(long)o->x,(long)o->y,
+                        (ev[i].what&SOM_FLY_WALL)?" (wall)":"");
         }
     }
     for(unsigned i=0;i<SOM_OBJ_MAX;i++)
@@ -9739,7 +9934,8 @@ static void som_world_draw(uint8_t *frame,unsigned width,unsigned height,size_t 
     if(!ram||ram[0xE4]!=1u||ram[0xE6]!=0x0Fu||!world_loaded)return;
     const unsigned map=som_word(ram+0xDC);
     int any=som_fx_active(&world_fx)!=0;
-    for(unsigned i=0;i<SOM_OBJ_MAX&&!any;i++)any=world.obj[i].state!=SOM_OBJ_FREE&&world.obj[i].map==map;
+    for(unsigned i=0;i<SOM_OBJ_MAX&&!any;i++)
+        any=world.obj[i].state!=SOM_OBJ_FREE&&world.obj[i].map==map&&world.obj[i].where!=SOM_AT_INSIDE;
     if(!any)return;
     som_world_art();
     SomFxTarget t={frame,width,height,pitch,pixel_format,width>=512u?2u:1u,height>=400u?2u:1u,
@@ -9747,11 +9943,20 @@ static void som_world_draw(uint8_t *frame,unsigned width,unsigned height,size_t 
     const unsigned vw=width/t.sx,vh=height/t.sy;
     for(unsigned i=0;i<SOM_OBJ_MAX;i++){
         const SomWorldObject *o=&world.obj[i];
-        if(o->state==SOM_OBJ_FREE||o->map!=map)continue;
+        if(o->state==SOM_OBJ_FREE||o->map!=map||o->where==SOM_AT_INSIDE)continue;
         const unsigned cam=o->layer?0xACu:0xA8u;
-        const int fx=(int)(int16_t)(uint16_t)(o->x-(int32_t)som_word(ram+cam));
-        const int fy=(int)(int16_t)(uint16_t)(o->y-(int32_t)som_word(ram+cam+2u));
-        if(fx<-32||fy<-8||fx>(int)vw+32||fy>(int)vh+40)continue;     /* off screen */
+        int fx=(int)(int16_t)(uint16_t)(o->x-(int32_t)som_word(ram+cam));
+        int fy=(int)(int16_t)(uint16_t)(o->y-(int32_t)som_word(ram+cam+2u));
+        if(fx<-32||fy<-8||fx>(int)vw+32||fy>(int)vh+80)continue;     /* off screen */
+        const SomObjArt *art=som_world_art_of(o);
+        if(o->where==SOM_AT_HELD){                       /* over the carrier's head, in front of all */
+            if(som_obj_live(o))som_fx_draw_object(&t,art,o,fx,fy-26,frame_number);
+            continue;
+        }
+        if(o->where==SOM_AT_FLYING){
+            if(som_obj_live(o))som_fx_draw_object(&t,art,o,fx,fy-(int)(o->fz>>4),frame_number);
+            continue;
+        }
         if(som_obj_live(o)){
             /* actors whose feet are lower on screen stand in front of it */
             SomFxBox front[SOM_OBJ_ACTORS];unsigned fronts=0;
@@ -9765,7 +9970,7 @@ static void som_world_draw(uint8_t *frame,unsigned width,unsigned height,size_t 
                 front[fronts++]=(SomFxBox){ax-16,ay-44,ax+16,ay+8};
             }
             t.front=front;t.fronts=fronts;
-            som_fx_draw_object(&t,&barrel_art,o,fx,fy,frame_number);
+            som_fx_draw_object(&t,art,o,fx,fy,frame_number);
             t.front=NULL;t.fronts=0;
         }
         if(world_debug)som_fx_draw_bounds(&t,o,fx,fy,frame_number);
@@ -9774,37 +9979,91 @@ static void som_world_draw(uint8_t *frame,unsigned width,unsigned height,size_t 
         const SomFxShatter *f=&world_fx.fx[i];
         if(!f->active||f->map!=map)continue;
         const unsigned cam=f->layer?0xACu:0xA8u;
-        som_fx_draw_shatter(&t,&barrel_art,f,(int)som_word(ram+cam),(int)som_word(ram+cam+2u),frame_number);
+        const SomWorldObject *o=som_world_find(&world,f->object);
+        som_fx_draw_shatter(&t,o?som_world_art_of(o):&barrel_art,f,(int)som_word(ram+cam),(int)som_word(ram+cam+2u),frame_number);
     }
 }
-/* The object commands (debug; nothing is placed on a map by default). */
+/* Where a spawned object goes: "x y" when given (and not -1 -1), else 24 px
+ * ahead of the pad-1 hero. */
+static int som_world_spot(const uint8_t *ram,long *x,long *y,int given){
+    const uint8_t *h=ram+0xE000u+0x200u*som_pad1_member_in(ram);
+    if(!given||(*x<0&&*y<0)){
+        const int hx=(int)som_word(h+2),hy=(int)som_word(h+4);
+        const unsigned f=h[0x10];
+        *x=hx+(f==0x02u?24:f==0x82u?-24:0);*y=hy+(f==0x01u?24:f==0x00u?-24:0);
+    }
+    return *x>=0&&*y>=0&&*x<=0xFFFF&&*y<=0xFFFF;
+}
+static void som_world_list_line(const SomWorldObject *o){
+    static const char *const places[SOM_AT_PLACES]={"ground","held","inside","flying"};
+    char buf[40];
+    fprintf(stderr,"[som-ai] WORLD object %lu %s %s map %u layer %u at %ld,%ld state %u durability %u/%u contents %u released %u where %s holder %u parent %lu flags %u owner %lu\n",
+            (unsigned long)o->id,som_material(o->material)->name,som_world_name(o,buf,sizeof(buf)),(unsigned)o->map,
+            (unsigned)o->layer,(long)o->x,(long)o->y,(unsigned)o->state,(unsigned)o->durability,
+            (unsigned)o->max_durability,(unsigned)o->contents,(unsigned)o->released,places[o->where%SOM_AT_PLACES],
+            (unsigned)o->holder,(unsigned long)o->parent,(unsigned)o->flags,(unsigned long)o->owner);
+}
+/* The object commands (debug and AI; nothing is placed on a map by default). */
 static int som_world_command(const char *command){
     if(strncmp(command,"object_",7))return -1;
     if(!world_loaded)som_world_file_load();
     uint8_t *ram=som_live_wram();
     const unsigned map=ram?som_word(ram+0xDC):0u;
-    char text[96];
+    char text[96],buf[40];
     if(!strncmp(command,"object_spawn",12)){
-        char kind[16]={0};long x=-1,y=-1;unsigned contents=SOM_OBJ_NONE;
-        const int got=sscanf(command+12," %15s %ld %ld %u",kind,&x,&y,&contents);
-        if(got<1||strcmp(kind,"barrel")||!som_world_ram())return 0;
-        const uint8_t *h=ram+0xE000u+0x200u*som_pad1_member_in(ram);
-        if(got<3||(x<0&&y<0)){                         /* 24 px ahead of the player (-1 -1 too) */
-            const int hx=(int)som_word(h+2),hy=(int)som_word(h+4);
-            const unsigned f=h[0x10];
-            x=hx+(f==0x02u?24:f==0x82u?-24:0);y=hy+(f==0x01u?24:f==0x00u?-24:0);
+        /* object_spawn <kind> [x y [item]] | object_spawn item <name|id> [x y] */
+        char kind_name[24]={0},item_name[24]={0};long x=-1,y=-1;unsigned contents=SOM_OBJ_NONE,item=SOM_OBJ_NONE;
+        int got=sscanf(command+12," %23s",kind_name);
+        if(got<1||!som_world_ram())return 0;
+        const unsigned kind=som_obj_kind_named(kind_name);
+        if(kind>=SOM_OBJ_KINDS){fprintf(stderr,"[som-ai] WORLD no object called %s (object_catalogue lists them)\n",kind_name);return 0;}
+        if(!som_obj_kind_playable(kind)){
+            snprintf(text,sizeof(text),"^%s|not supported yet",som_obj_def(kind)->name);
+            som_overlay_say(&overlay,text,SOM_MESSAGE_FRAMES);
+            fprintf(stderr,"[som-ai] WORLD %s is planned, not supported yet\n",som_obj_def(kind)->name);
+            return 0;
         }
-        if(got==3)contents=SOM_OBJ_NONE;
-        if(x<0||y<0||x>0xFFFF||y>0xFFFF||(contents!=SOM_OBJ_NONE&&contents>10u))return 0;
-        SomWorldObject *o=som_world_spawn(&world,SOM_OBJ_KIND_BARREL,map,(h[0x0B]&0x80u)?1u:0u,
-                                          (int32_t)x,(int32_t)y,contents);
+        int given=0,rel=0;
+        if(kind==SOM_OBJ_KIND_ITEM){
+            got=sscanf(command+12," %*s %23s %ld %ld",item_name,&x,&y);
+            if(got==1&&sscanf(command+12," %*s %*s rel %ld %ld",&x,&y)==2){rel=1;got=3;}
+            if(got<1)return 0;
+            char *end=NULL;const unsigned long n=strtoul(item_name,&end,10);
+            item=end&&!*end?(unsigned)n:som_native_item_named(item_name);
+            if(item>=SOM_NATIVE_ITEMS)return 0;
+            given=got>=3;
+        }else{
+            got=sscanf(command+12," %*s %ld %ld %u",&x,&y,&contents);
+            if(got<=0&&sscanf(command+12," %*s rel %ld %ld %u",&x,&y,&contents)>=2){
+                rel=1;got=sscanf(command+12," %*s rel %ld %ld %u",&x,&y,&contents);
+            }
+            given=got>=2;
+            if(got<3)contents=SOM_OBJ_NONE;
+            if(contents!=SOM_OBJ_NONE&&contents>10u)return 0;
+        }
+        const uint8_t *h=ram+0xE000u+0x200u*som_pad1_member_in(ram);
+        if(rel){x+=(long)som_word(h+2);y+=(long)som_word(h+4);}    /* "rel dx dy": from the pad-1 hero */
+        if(!som_world_spot(ram,&x,&y,given))return 0;
+        SomWorldObject *o=som_world_spawn(&world,kind,map,(h[0x0B]&0x80u)?1u:0u,(int32_t)x,(int32_t)y,contents);
         if(!o){som_overlay_say(&overlay,"^Objects|registry full",SOM_MESSAGE_FRAMES);return 0;}
+        if(kind==SOM_OBJ_KIND_ITEM)o->item=(uint8_t)item;
         som_world_art();
         som_world_file_save();
-        snprintf(text,sizeof(text),"^Barrel %lu|map %u at %ld,%ld",(unsigned long)o->id,map,x,y);
+        snprintf(text,sizeof(text),"^%s %lu|map %u at %ld,%ld",som_world_name(o,buf,sizeof(buf)),(unsigned long)o->id,map,x,y);
         som_overlay_say(&overlay,text,SOM_MESSAGE_FRAMES);
-        fprintf(stderr,"[som-ai] WORLD spawned barrel %lu on map %u layer %u at %ld,%ld contents %u\n",
-                (unsigned long)o->id,map,(unsigned)o->layer,x,y,contents);
+        fprintf(stderr,"[som-ai] WORLD spawned %s %lu on map %u layer %u at %ld,%ld contents %u\n",
+                som_world_name(o,buf,sizeof(buf)),(unsigned long)o->id,map,(unsigned)o->layer,x,y,contents);
+        return 1;
+    }
+    if(!strcmp(command,"object_catalogue")){
+        static const char *const arts[5]={"none","native (Barrel item)","native (dropped chest)",
+                                          "native (ring icon)","placeholder"};
+        for(unsigned k=0;k<SOM_OBJ_KINDS;k++){
+            const SomObjDef *d=som_obj_def(k);
+            fprintf(stderr,"[som-ai] WORLD kind %u %s: %s, %s, weight %u, capacity %u, caps %06lX, art %s\n",k,d->name,
+                    d->status==SOM_OBJ_PLAYABLE?"playable":"planned (not supported yet)",som_material(d->material)->name,
+                    (unsigned)d->weight,(unsigned)d->capacity,(unsigned long)d->caps,arts[d->art%5u]);
+        }
         return 1;
     }
     if(!strcmp(command,"object_list")){
@@ -9813,10 +10072,7 @@ static int som_world_command(const char *command){
             const SomWorldObject *o=&world.obj[i];
             if(o->state==SOM_OBJ_FREE)continue;
             n++;
-            fprintf(stderr,"[som-ai] WORLD object %lu %s %s map %u layer %u at %ld,%ld state %u durability %u/%u contents %u released %u\n",
-                    (unsigned long)o->id,som_material(o->material)->name,som_obj_kind(o->kind)->name,(unsigned)o->map,
-                    (unsigned)o->layer,(long)o->x,(long)o->y,(unsigned)o->state,(unsigned)o->durability,
-                    (unsigned)o->max_durability,(unsigned)o->contents,(unsigned)o->released);
+            som_world_list_line(o);
         }
         snprintf(text,sizeof(text),"^Objects|%u in the world",n);
         som_overlay_say(&overlay,text,SOM_MESSAGE_FRAMES);
@@ -9829,10 +10085,14 @@ static int som_world_command(const char *command){
         if(!o)return 0;
         static const char *const states[4]={"free","intact","damaged","destroyed"};
         snprintf(text,sizeof(text),"^%s %s %lu|%s %u/%u map %u",som_material(o->material)->name,
-                 som_obj_kind(o->kind)->name,id,states[o->state&3u],(unsigned)o->durability,
+                 som_world_name(o,buf,sizeof(buf)),id,states[o->state&3u],(unsigned)o->durability,
                  (unsigned)o->max_durability,(unsigned)o->map);
-        if(!inspect){som_world_remove(&world,(uint32_t)id);som_world_file_save();
-                     snprintf(text,sizeof(text),"^Object %lu|removed",id);}
+        if(inspect)som_world_list_line(o);
+        else{
+            som_world_spill(&world,o);                    /* what it held stays in the world */
+            som_world_remove(&world,(uint32_t)id);som_world_file_save();
+            snprintf(text,sizeof(text),"^Object %lu|removed",id);
+        }
         som_overlay_say(&overlay,text,SOM_MESSAGE_FRAMES);
         fprintf(stderr,"[som-ai] WORLD %s\n",text+1);
         return 1;
@@ -9846,6 +10106,88 @@ static int som_world_command(const char *command){
     }
     if(!strcmp(command,"object_debug on")){world_debug=1;return 1;}
     if(!strcmp(command,"object_debug off")){world_debug=0;return 1;}
+    if(!ram||!som_world_ram())return 0;
+    /* object_interact [who]: the L2 + A action of a member (AI, pad 2, tests) */
+    if(!strncmp(command,"object_interact",15)){
+        unsigned who=som_pad1_member_in(ram);
+        sscanf(command+15," %u",&who);
+        return who<3u&&som_world_interact(ram,who);
+    }
+    /* object_do <who> <action> <id> [target]: any action by name */
+    if(!strncmp(command,"object_do ",10)){
+        unsigned who=0;char act_name[16]={0};unsigned long id=0,target=0;
+        if(sscanf(command+10,"%u %15s %lu %lu",&who,act_name,&id,&target)<3||who>2u)return 0;
+        for(unsigned i=0;act_name[i];i++)if(act_name[i]=='_')act_name[i]=' ';
+        for(unsigned act=1;act<SOM_OBJACTIONS;act++)
+            if(!strcmp(act_name,som_obj_action_names[act]))
+                return som_world_do(ram,who,(uint32_t)id,(SomObjAction)act,(uint32_t)target)==SOM_OBJ_OK;
+        return 0;
+    }
+    /* object_throw [who]: throw what they carry */
+    if(!strncmp(command,"object_throw",12)){
+        unsigned who=som_pad1_member_in(ram);
+        sscanf(command+12," %u",&who);
+        SomWorldObject *h=who<3u?som_world_held(&world,who):NULL;
+        return h&&som_world_do(ram,who,h->id,SOM_OBJACT_THROW,0)==SOM_OBJ_OK;
+    }
+    /* object_insert <id> <container>: debug placement (no reach check) */
+    if(!strncmp(command,"object_insert ",14)){
+        unsigned long id=0,box=0;
+        if(sscanf(command+14,"%lu %lu",&id,&box)!=2)return 0;
+        SomWorldObject *o=som_world_find(&world,(uint32_t)id),*b=som_world_find(&world,(uint32_t)box);
+        if(!o||!b||!(som_obj_caps(b)&SOM_OBJ_CONTAINER)||som_world_within(&world,b->id,o->id)||
+           som_world_children(&world,b->id)>=som_obj_def(b->kind)->capacity)return 0;
+        o->where=SOM_AT_INSIDE;o->parent=b->id;o->map=b->map;o->layer=b->layer;o->x=b->x;o->y=b->y;
+        som_world_file_save();
+        fprintf(stderr,"[som-ai] WORLD object %lu put inside %lu\n",id,box);
+        return 1;
+    }
+    /* object_drop_item <item> [who]: one of a ring item into the world */
+    if(!strncmp(command,"object_drop_item ",17)){
+        char item_name[24]={0};unsigned who=som_pad1_member_in(ram);
+        if(sscanf(command+17,"%23s %u",item_name,&who)<1||who>2u)return 0;
+        char *end=NULL;const unsigned long n=strtoul(item_name,&end,10);
+        const unsigned item=end&&!*end?(unsigned)n:som_native_item_named(item_name);
+        if(item>=SOM_NATIVE_ITEMS||som_item_take(ram,item)<0){
+            som_overlay_say(&overlay,"^Not in|the item ring",SOM_MESSAGE_FRAMES);return 0;
+        }
+        const SomObjActor a=som_world_actor_of(ram,who);
+        SomWorldObject *o=som_world_put_native(&world,&a,item);
+        if(!o){som_item_give(ram,item);som_overlay_say(&overlay,"^Objects|registry full",SOM_MESSAGE_FRAMES);return 0;}
+        som_world_file_save();
+        snprintf(text,sizeof(text),"^%s|put down",som_native_item_names[item]);
+        som_overlay_say(&overlay,text,SOM_MESSAGE_FRAMES);
+        fprintf(stderr,"[som-ai] WORLD %s put %s from the ring down as object %lu\n",som_party_names[who],
+                som_native_item_names[item],(unsigned long)o->id);
+        return 1;
+    }
+    /* object_damage <id> <n>, object_destroy <id>: as if struck */
+    if(!strncmp(command,"object_damage ",14)||!strncmp(command,"object_destroy ",15)){
+        const int destroy=command[7]=='d'&&command[8]=='e'&&command[9]=='s';
+        unsigned long id=0;unsigned n=255;
+        if(sscanf(command+(destroy?15:14),destroy?"%lu":"%lu %u",&id,&n)<1)return 0;
+        SomWorldObject *o=som_world_find(&world,(uint32_t)id);
+        if(!o||!som_obj_live(o))return 0;
+        if(n>=o->durability){
+            o->durability=0;o->state=SOM_OBJ_DESTROYED;o->broke_at=frame_number;
+            if(o->where==SOM_AT_HELD||o->where==SOM_AT_FLYING)o->where=SOM_AT_GROUND;
+            som_world_spill(&world,o);
+            const SomObjArt *art=som_world_art_of(o);
+            if(art->ready&&o->where==SOM_AT_GROUND)som_fx_shatter(&world_fx,o,art,frame_number);
+        }else{o->durability=(uint8_t)(o->durability-n);o->state=SOM_OBJ_DAMAGED;o->shake_until=frame_number+SOM_OBJ_SHAKE;}
+        world.dirty=1;som_world_file_save();
+        som_world_list_line(o);
+        return 1;
+    }
+    /* object_move <id> <x> <y>: debug relocation on this map */
+    if(!strncmp(command,"object_move ",12)){
+        unsigned long id=0;long x=0,y=0;
+        if(sscanf(command+12,"%lu %ld %ld",&id,&x,&y)!=3||x<0||y<0||x>0xFFFF||y>0xFFFF)return 0;
+        SomWorldObject *o=som_world_find(&world,(uint32_t)id);
+        if(!o||o->where!=SOM_AT_GROUND)return 0;
+        o->map=(uint16_t)map;o->x=(int32_t)x;o->y=(int32_t)y;som_world_file_save();
+        return 1;
+    }
     return 0;
 }
 #define SOM_ITEM_CANDY 0u

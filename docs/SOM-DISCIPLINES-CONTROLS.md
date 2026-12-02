@@ -13,6 +13,8 @@
 | **L3 held alone for 1 s, release** | Start AI mode. L2 and R2 holds never start it. |
 | **R3** | Open the native ring. From the settings ring, highlight **Classes** and press B to open the party class editor. |
 | **L2 + R1 / L2 + L1** | Next / previous class for the boy (all 16, wrapping). L1 alone still locks on. |
+| **L2 + A** | **Interact with a world object** (Phase E, `docs/SOM-WORLD-OBJECTS.md`): pick up, put down, open or close a chest, put the carried object in, take out, pick a lying Candy (etc.) into the item ring. Only when an object is in reach; otherwise A keeps its usual meaning. |
+| **B while carrying** | **Throw** the carried object (no swing while the hands are full). |
 
 Outside active field play, the base game's menu buttons remain unchanged.
 During the AI gambit menu, L1/R1 still turn pages and do not change styles.

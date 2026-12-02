@@ -138,7 +138,7 @@ int main(void){
     static char text[4096];
     w.obj[0].released=1;
     const size_t n=som_world_save_text(&w,text,sizeof(text));
-    assert(n&&!strncmp(text,"SOMWORLD 1 ",11));
+    assert(n&&!strncmp(text,"SOMWORLD 2 ",11));
     SomWorld r;assert(som_world_load_text(&r,text));
     assert(r.next_id==w.next_id);
     for(unsigned i=0;i<SOM_OBJ_MAX;i++){
@@ -149,7 +149,7 @@ int main(void){
                q->y==o->y&&q->contents==o->contents&&q->released==o->released&&q->material==o->material);
         assert(!q->shake_until&&!q->last_attack[0]);
     }
-    assert(!som_world_load_text(&r,"SOMWORLD 2 5\n1 52 0 0 1 1 4 4 255 0 1 1\n"));   /* a later format */
+    assert(!som_world_load_text(&r,"SOMWORLD 3 5\n1 52 0 0 1 1 4 4 255 0 1 1\n"));   /* a later format */
     for(unsigned i=0;i<SOM_OBJ_MAX;i++)assert(r.obj[i].state==SOM_OBJ_FREE);
     assert(!som_world_load_text(&r,"garbage")&&!som_world_load_text(&r,NULL));
     assert(som_world_load_text(&r,"SOMWORLD 1 3\n7 52 0 9 1 1 4 4 255 0 1 1\n1 52 0 0 1 1 9 4 255 0 1 1\n2 52 0 0 1 3 0 4 0 1 5 6\n"));

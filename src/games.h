@@ -912,6 +912,16 @@ static int games_run(void){
     /* The Steam Controller receiver adds phantom joysticks that push the real
      * pads off slots 0 and 1, so player 1 has no pad. */
     setenv("SDL_HIDAPI_IGNORE_DEVICES","0x2dc8/0x3106,0x28de/0x1142",1);
+    /* Read this from GreenLink's working directory before chdir(games_home())
+     * switches to RetroArch's separate data directory. */
+    int map_clones=-1;
+    FILE *clone_settings=fopen("settings.cfg","r");
+    if(clone_settings){
+        char line[96];
+        while(fgets(line,sizeof(line),clone_settings))
+            if(sscanf(line,"som_map_clones=%d",&map_clones)==1)break;
+        fclose(clone_settings);
+    }
     if(chdir(games_home()))return 2;
     setenv("HOME",home,1);
     /* Explicitly selecting the experimental core is the opt-in.
@@ -920,18 +930,8 @@ static int games_run(void){
     chosen_base=chosen_base?chosen_base+1:core;
     if(!strcmp(chosen_base,"som_ai_proxy_libretro" FLXTR_CORE_EXT)){
         setenv("FLXTR_SOM_AI_TEST","1",1);
-        /* The map-clone switch is a persistent per-install preference. Read
-         * it from settings.cfg so package updates to greenlink.sh cannot
-         * silently remove the environment needed by the proxy. An explicit
-         * inherited environment value remains usable when no setting exists. */
-        FILE *clone_settings=fopen("settings.cfg","r");
-        int map_clones=-1;
-        if(clone_settings){
-            char line[96];
-            while(fgets(line,sizeof(line),clone_settings))
-                if(sscanf(line,"som_map_clones=%d",&map_clones)==1)break;
-            fclose(clone_settings);
-        }
+        /* An explicit inherited environment value remains usable when the
+         * persistent preference has not been set. */
         if(map_clones==1)setenv("FLXTR_SOM_MAP_CLONES","1",1);
         else if(map_clones==0)unsetenv("FLXTR_SOM_MAP_CLONES");
         /* Avoid quadrupling the gameplay texture during HD camera shots. */

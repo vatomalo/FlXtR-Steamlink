@@ -920,6 +920,20 @@ static int games_run(void){
     chosen_base=chosen_base?chosen_base+1:core;
     if(!strcmp(chosen_base,"som_ai_proxy_libretro" FLXTR_CORE_EXT)){
         setenv("FLXTR_SOM_AI_TEST","1",1);
+        /* The map-clone switch is a persistent per-install preference. Read
+         * it from settings.cfg so package updates to greenlink.sh cannot
+         * silently remove the environment needed by the proxy. An explicit
+         * inherited environment value remains usable when no setting exists. */
+        FILE *clone_settings=fopen("settings.cfg","r");
+        int map_clones=-1;
+        if(clone_settings){
+            char line[96];
+            while(fgets(line,sizeof(line),clone_settings))
+                if(sscanf(line,"som_map_clones=%d",&map_clones)==1)break;
+            fclose(clone_settings);
+        }
+        if(map_clones==1)setenv("FLXTR_SOM_MAP_CLONES","1",1);
+        else if(map_clones==0)unsetenv("FLXTR_SOM_MAP_CLONES");
         /* Avoid quadrupling the gameplay texture during HD camera shots. */
         if(performance==0&&game_hw_scaler())setenv("FLXTR_SOM_CAMERA_NATIVE","1",1);
     }else unsetenv("FLXTR_SOM_AI_TEST");

@@ -61,6 +61,19 @@ with tempfile.TemporaryDirectory() as tmp:
         (root/'game-request').write_text('1 4 6\n')
         subprocess.run([str(worker),'--run-game'],cwd=root,env=env,check=True)
         return json.loads((home/'argv.json').read_text())
+    # The map-clone preference is read from durable settings, then passed only
+    # to the selected SoM proxy process (launcher updates cannot drop it).
+    saved_games=(root/'games.json').read_text()
+    proxy=home/'cores/som_ai_proxy_libretro.so';proxy.write_bytes(b'proxy fixture')
+    (root/'games.json').write_text(json.dumps([{'title':'SoM','rom':str(snes),'core':str(proxy)}]))
+    (root/'settings.cfg').write_text('som_map_clones=1\n')
+    launch()
+    assert json.loads((home/'runtime-env.json').read_text())['FLXTR_SOM_MAP_CLONES']=='1'
+    (root/'settings.cfg').write_text('som_map_clones=0\n')
+    launch()
+    assert 'FLXTR_SOM_MAP_CLONES' not in json.loads((home/'runtime-env.json').read_text())
+    (root/'games.json').write_text(saved_games)
+    (root/'settings.cfg').unlink()
     assert launch()[-2]==str(fast)
     assert 'video_fullscreen_x = "0"' in (root/'game-runtime.cfg').read_text()
     assert 'video_fullscreen_y = "0"' in (root/'game-runtime.cfg').read_text()

@@ -22,8 +22,10 @@ bank tail is shifted by eight bytes to make room, and affected map-header
 pointers are adjusted in memory. The guide only appears in the clone-enabled
 ROM image. The clone's native return mechanism returns to the saved origin.
 
-Enable `FLXTR_SOM_MAP_CLONES=1` for the audited headerless Turbo ROM. The
-debug commands are available through the usual SoM action channel and
+Enable `som_map_clones=1` in GreenLink's persistent `settings.cfg` for the
+audited headerless Turbo ROM. The game launcher passes this preference to the
+proxy as `FLXTR_SOM_MAP_CLONES=1`; an explicit `som_map_clones=0` disables it.
+The debug commands are available through the usual SoM action channel and
 headless harness.
 
 - `clone_map_list` lists the names, native IDs and template IDs.

@@ -1,12 +1,26 @@
 # Native map-clone prototype
 
 Mountain Monastery is native map **497** and shares the waterfall geometry
-of map **128**. The clone has its own header, object records and tile-event
+of map **128**. Its first authored dressing is a pair of the original game's
+full-size stone statue actors (object kind `0xEC`) at layer-1 tiles `(22,64)`
+and `(28,64)`, in the clearing checked against native tile attributes. They
+use the inert `0x7DF` event, so they do not inherit dialogue, story scripts or
+progression. The clone has its own header, object records and tile-event
 table. Template markers default to Turbo's verified END event. The map
 has no inherited NPCs, entry script, boss, cutscene or route back into the
 story. Collision, elevation, camera and graphics come from the native
 loader. The native map ID gives terrain snapshots and history a distinct
-key. The original transition records are unchanged.
+key. Original transition routes remain unchanged; the guide uses a verified
+unused transition-table entry.
+
+With map clones enabled, a native Old Man actor (`0xBB`) stands at tile
+`(38,32)` on map 128 and takes the party to Mount Tai (the Mountain Monastery
+clone, map 497) through native transition `0x3FE`. That slot was checked
+against decoded event and map-object references in the Turbo ROM. Map 128's
+three original object records are retained byte-for-byte. Its object-record
+bank tail is shifted by eight bytes to make room, and affected map-header
+pointers are adjusted in memory. The guide only appears in the clone-enabled
+ROM image. The clone's native return mechanism returns to the saved origin.
 
 Enable `FLXTR_SOM_MAP_CLONES=1` for the audited headerless Turbo ROM. The
 debug commands are available through the usual SoM action channel and

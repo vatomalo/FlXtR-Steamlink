@@ -23,10 +23,65 @@ typedef struct {
 
 /* Native map IDs in the unused tail of the audited Turbo table.
  * The pilot starts empty. Template NPCs and their events stay in map 128. */
+/* The native statue sprite (object kind 0xEC) is a 32x32 stone figure in
+ * the ROM's ordinary actor graphics table. These records place a pair in a
+ * verified flat clearing on the copied map. They use the verified one-byte
+ * no-op event 0x7DF so interacting with scenery cannot enter story scripts.
+ * Record layout: flag, min/max, tile x, tile y, facing/layer, kind, event. */
+static const uint8_t som_monastery_objects[]={
+    0x00,0x0f,0x16,0x40,0x00,0xec,0xdf,0x07, /* (22,64), statue */
+    0x00,0x0f,0x1c,0x40,0x00,0xec,0xdf,0x07  /* (28,64), statue */
+};
 static const SomCloneMap som_clone_maps[]={
-    {"Mountain Monastery",497,128,130,0xe068,0x2f40,NULL,NULL,0,0,-1,-1}
+    {"Mountain Monastery",497,128,130,0xe070,0x2f40,
+     som_monastery_objects,NULL,2,0,-1,-1}
 };
 enum { SOM_CLONE_COUNT=sizeof(som_clone_maps)/sizeof(som_clone_maps[0]) };
+
+/* Map 128 has no spare object-record room: its three opening records end
+ * exactly at map 129's header. Reserve one record by moving the remaining
+ * object/header bank tail eight bytes and advancing all pointers into it.
+ * The fourth object is the native old-man actor; 0xBFE is the direct native
+ * transition event for the verified unused transition slot 0x3FE. */
+enum { SOM_GUIDE_MAP=128, SOM_GUIDE_TRANSITION=0x3fe,
+       SOM_GUIDE_DATA_START=0xaeb0, SOM_GUIDE_DATA_END=0xe068,
+       SOM_GUIDE_NEW_END=0xe070 };
+static inline unsigned som_clone_word(const uint8_t *p);
+static inline void som_clone_put(uint8_t *p,unsigned word);
+static const uint8_t som_mountain_guide_object[8]={
+    0x00,0x0f,0x26,0x20,0x50,0xbb,0xfe,0x0b
+};
+static inline int som_clone_add_mountain_guide(uint8_t *rom,size_t size){
+    static const uint8_t expected[32]={
+        0xc2,0x9a,0x82,0x00,0x80,0x41,0x00,0xff,
+        0x10,0x00,0x9f,0xbb,0x27,0xd8,0x03,0x61,
+        0x10,0x00,0x9e,0x9b,0x20,0xdb,0x00,0x00,
+        0x0a,0x11,0x9f,0xbb,0x17,0xd7,0x00,0x00
+    };
+    if(!rom||size<0x237641u||
+       som_clone_word(rom+SOM_CLONE_HEADER_TABLE+2u*SOM_GUIDE_MAP)!=SOM_GUIDE_DATA_START-0x20u||
+       som_clone_word(rom+SOM_CLONE_HEADER_TABLE+2u*(SOM_GUIDE_MAP+1u))!=SOM_GUIDE_DATA_START||
+       memcmp(rom+SOM_CLONE_BANK+SOM_GUIDE_DATA_START-0x20u,expected,sizeof(expected)))return 0;
+    uint8_t *transition=rom+SOM_CLONE_TRANSITIONS+4u*SOM_GUIDE_TRANSITION;
+    if(transition[0]!=0xc3||transition[1]!=0x74||transition[2]!=0xb2||transition[3]!=0x80)return 0;
+
+    memmove(rom+SOM_CLONE_BANK+SOM_GUIDE_DATA_START+8u,
+            rom+SOM_CLONE_BANK+SOM_GUIDE_DATA_START,
+            SOM_GUIDE_DATA_END-SOM_GUIDE_DATA_START);
+    for(unsigned id=0;id<512u;id++){
+        uint8_t *entry=rom+SOM_CLONE_HEADER_TABLE+2u*id;
+        unsigned ptr=som_clone_word(entry);
+        if(ptr>=SOM_GUIDE_DATA_START&&ptr<SOM_GUIDE_DATA_END+1u)
+            som_clone_put(entry,ptr+8u);
+    }
+    memcpy(rom+SOM_CLONE_BANK+SOM_GUIDE_DATA_START,som_mountain_guide_object,8u);
+
+    /* Target map 497, tile (25,63), on its native layer-1 arrival. */
+    som_clone_put(transition,497u|(25u<<9));
+    transition[2]=(uint8_t)(63u<<1);
+    transition[3]=0;
+    return 1;
+}
 
 static inline unsigned som_clone_word(const uint8_t *p){
     return p[0]|((unsigned)p[1]<<8);
@@ -64,6 +119,7 @@ static inline int som_clone_patch(uint8_t *rom,size_t size,const SomCloneMap *ma
     }
     for(unsigned n=0;n<0x400u;n++){
         const unsigned target=som_clone_word(rom+SOM_CLONE_TRANSITIONS+4u*n)&0x1ffu;
+        if(n==SOM_GUIDE_TRANSITION&&target==id)continue;
         if(target>=id-1u&&target<=id+1u)return 0;
     }
     const unsigned noop=som_clone_word(rom+SOM_CLONE_NOOP_PTR)|

@@ -13676,8 +13676,11 @@ RETRO_API bool retro_load_game(const struct retro_game_info *game){
         memcpy(patched_rom,game->data,game->size);
         const char *clones=getenv("FLXTR_SOM_MAP_CLONES");
         if(clones&&!strcmp(clones,"1")&&prog_rom==SOM_TURBO_PROFILE_ROM){
-            som_clones_enabled=1;
+            som_clones_enabled=som_clone_add_mountain_guide(patched_rom,game->size);
+            if(!som_clones_enabled)
+                fprintf(stderr,"[som-ai] Mountain guide ROM layout verification failed\n");
             for(unsigned i=0;i<SOM_CLONE_COUNT;i++){
+                if(!som_clones_enabled)break;
                 if(som_clone_patch(patched_rom,game->size,&som_clone_maps[i]))continue;
                 memcpy(patched_rom,game->data,game->size);
                 som_clones_enabled=0;

@@ -1,80 +1,83 @@
 #ifndef FLXTR_SOM_MONK_ROCK_H
 #define FLXTR_SOM_MONK_ROCK_H
-
+/* Monk Iron Fist: a Monk's bare fists break what the axe breaks, by the
+ * game's own rock routine (som_env_interact.h has the native mechanism).
+ *
+ * The game decides cuts from the hero's +0x068 weapon type, read by the map
+ * probe $C1:D293 while the weapon box is live. For one emulated frame at a
+ * time, and only for a Monk party member whose fists (+0x068 = glove) are in
+ * a live weapon box over a cell the axe would break and the glove would not,
+ * +0x068 reads "axe"; the game then cuts, shakes, sounds and changes the
+ * collision itself. It is put back right after the frame.
+ *
+ * Why only +0x068 and only then: besides the probe, the one other reader of
+ * +0x068 in the recovered code is the attack-animation chooser $C1:E40E at
+ * swing start (D1:0480 + 40 * type + kind), and glove and axe rows of that
+ * table are the same for kinds 0-35. The weapon box only exists inside a
+ * swing, so the stand-in is never up when a swing is chosen from rest.
+ * Damage (+0x198 etc.), the row (+0x1E3/+0x1E4), the learned level
+ * (+0x19C), weapon experience and inventory are not touched.
+ *
+ * Before (7b92663, 2026-12-01): +0x1E4 was set to 2 during the swing. The probe
+ * never reads +0x1E4, so rocks did not break (real ROM: monk_rock_monk.txt
+ * INTACT with it), while the hero AI scripts and the proxy's own weapon
+ * checks did read the false axe. */
 #include <stdint.h>
 #include <string.h>
+#include "som_env_interact.h"
 
-/* Native cuttable ground signatures use attribute byte b2 = C1, C2, or C8
- * (tools/som_memory.py, CUT_GROUND_CODES). During a Monk glove swing adjacent
- * to one, alias E1E4 to the native axe type for the native attack frame. */
+#define SOM_IRON_FIST_CAPS SOM_ENV_BIT(SOM_ENV_BREAK_STONE)
+
 typedef struct {
     uint8_t *hero[3];
-    uint8_t previous[3];
+    uint8_t previous[3];      /* +0x068 before the frame */
+    uint8_t stand_in[3];      /* what it read during the frame */
+    uint8_t row[3];           /* +0x1E3: an equip change inside the frame wins */
+    SomEnvProbe probe[3];     /* cells before the frame, for the result */
 } SomMonkRockAlias;
 
-static inline uint16_t som_monk_rock_u16(const uint8_t *p){
-    return (uint16_t)(p[0]|((uint16_t)p[1]<<8));
-}
-
-static inline int som_monk_rock_in_front(const uint8_t *ram,const uint8_t *hero){
-    if(!ram||!hero||hero[0]!=1u)return 0;
-    int dx=0,dy=0;
-    switch(hero[0x10u]){
-    case 0x00u:dy=-1;break;
-    case 0x01u:dy=1;break;
-    case 0x02u:dx=1;break;
-    case 0x82u:dx=-1;break;
-    default:return 0;
-    }
-    const unsigned x=som_monk_rock_u16(hero+2u)>>4;
-    const unsigned y=som_monk_rock_u16(hero+4u)>>4;
-    const unsigned layer=(hero[0x0Bu]&0x80u)?1u:0u;
-    const unsigned tile_base=0x10000u+layer*0x4000u;
-    const unsigned attr_base=0x1B800u+layer*0x400u;
-    for(int ahead=1;ahead<=2;ahead++){
-        const int tx=(int)x+dx*ahead,ty=(int)y+dy*ahead;
-        if(tx<0||tx>=128||ty<0||ty>=128)continue;
-        const unsigned index=(unsigned)ty*128u+(unsigned)tx;
-        const unsigned tile=ram[tile_base+index];
-        const unsigned ground=ram[attr_base+tile*4u+2u];
-        if(ground==0xC1u||ground==0xC2u||ground==0xC8u)return 1;
-    }
-    return 0;
-}
-
-static inline int som_monk_rock_swinging(const uint8_t *hero){
-    return hero&&(hero[0x1Cu]==0x20u||hero[0x1Cu]==0x80u);
-}
-
-static inline unsigned som_monk_rock_alias_add(uint8_t *ram,uint8_t monk_slots,
-                                               int attack_start,SomMonkRockAlias *alias){
-    if(!alias||!ram)return 0;
+/* Arm the stand-in for every Monk slot (bit `who` of monk_slots) that needs
+ * it this frame. Returns the number armed. The caller checks plain field
+ * play (no event, menu or map load). */
+static inline unsigned som_monk_rock_alias_begin(uint8_t *ram,uint8_t monk_slots,
+                                                 SomMonkRockAlias *alias){
+    if(!alias)return 0;
+    memset(alias,0,sizeof(*alias));
+    if(!ram)return 0;
     unsigned count=0;
     for(unsigned who=0;who<3u;who++){
         uint8_t *hero=ram+0xE000u+0x200u*who;
-        if(!(monk_slots&(1u<<who))||alias->hero[who]||hero[0x1E4u]!=0u||
-           (!attack_start&&!som_monk_rock_swinging(hero))||!som_monk_rock_in_front(ram,hero))continue;
+        if(!(monk_slots&(1u<<who))||hero[0]!=1u||hero[0x068u]!=SOM_ENV_GLOVE)continue;
+        SomEnvProbe *p=&alias->probe[who];
+        if(!som_env_probe(ram,hero,p))continue;
+        const unsigned w=som_env_stand_in(p,hero[0x068u],SOM_IRON_FIST_CAPS,NULL);
+        if(w==SOM_ENV_NO_WEAPON){p->count=0;continue;}
         alias->hero[who]=hero;
-        alias->previous[who]=hero[0x1E4u];
-        hero[0x1E4u]=2u;
+        alias->previous[who]=hero[0x068u];
+        alias->stand_in[who]=(uint8_t)w;
+        alias->row[who]=hero[0x1E3u];
+        hero[0x068u]=(uint8_t)w;
         count++;
     }
     return count;
 }
 
-static inline void som_monk_rock_alias_begin(uint8_t *ram,uint8_t monk_slots,
-                                              SomMonkRockAlias *alias){
-    if(!alias)return;
-    memset(alias,0,sizeof(*alias));
-    som_monk_rock_alias_add(ram,monk_slots,0,alias);
-}
-
-static inline void som_monk_rock_alias_end(SomMonkRockAlias *alias){
-    if(!alias)return;
-    for(unsigned who=0;who<3u;who++)if(alias->hero[who]){
-        if(alias->hero[who][0x1E4u]==2u)alias->hero[who][0x1E4u]=alias->previous[who];
+/* Put +0x068 back. If the game re-equipped during the frame (row changed),
+ * its own new value stays. Returns a bit per slot whose probed cell changed
+ * (the game broke the rock). */
+static inline unsigned som_monk_rock_alias_end(const uint8_t *ram,SomMonkRockAlias *alias){
+    if(!alias)return 0;
+    unsigned broke=0;
+    for(unsigned who=0;who<3u;who++){
+        uint8_t *hero=alias->hero[who];
+        if(!hero)continue;
+        if(hero[0x068u]==alias->stand_in[who]&&hero[0x1E3u]==alias->row[who])
+            hero[0x068u]=alias->previous[who];
+        const SomEnvProbe *p=&alias->probe[who];
+        if(ram)for(unsigned i=0;i<p->count;i++)
+            if(ram[p->cell[i]]!=p->tile[i])broke|=1u<<who;
         alias->hero[who]=NULL;
     }
+    return broke;
 }
-
 #endif

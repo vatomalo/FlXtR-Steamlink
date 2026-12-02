@@ -3353,9 +3353,6 @@ static void som_input_poll(void){
          * owner can still be finishing a move on a different party member. */
         const unsigned driver=som_pad1_member_in(attack_ram);
         const unsigned driver_cls=som_disc_member_class(&disciplines,driver);
-        if(wram&&(current&b_bit)&&!(current&(l2_bit|r2))&&
-           driver_cls==SOM_DISC_MARTIAL_ARTS)
-            som_monk_rock_alias_add(wram,(uint8_t)(1u<<driver),1,&monk_rock_frame_alias);
         const int caster=attack_ram&&som_disc_caster(driver_cls)&&!retired_ring_chord;
         if(wram)som_monk_glove(wram);
         /* A Ninja whose GEAR Y is a jutsu: Y is that jutsu, never the
@@ -14276,6 +14273,35 @@ static int som_perk_rt_command(const char *command){
     }
     return -1;
 }
+/* Iron Fist diagnostics (FLXTR_SOM_ROCK_LOG=1): one line when a Monk's
+ * stand-in is armed for a new swing and one when the game broke the cell;
+ * at most SOM_ROCK_LOG_MAX lines a session. Off in normal play. */
+#define SOM_ROCK_LOG_MAX 64u
+static void som_iron_fist_log(const uint8_t *ram,const SomMonkRockAlias *armed,unsigned broke){
+    static int enabled=-1;
+    static unsigned lines;
+    static uint32_t last_cell[3];
+    if(enabled<0){const char *e=getenv("FLXTR_SOM_ROCK_LOG");enabled=e&&*e&&*e!='0';}
+    if(!enabled||!ram||lines>=SOM_ROCK_LOG_MAX)return;
+    for(unsigned who=0;who<3u;who++){
+        if(!armed->hero[who])continue;
+        const SomEnvProbe *p=&armed->probe[who];
+        const int done=(broke>>who)&1u;
+        unsigned code=0,cell=0;
+        for(unsigned i=0;i<p->count&&!cell;i++)
+            if(done?ram[p->cell[i]]!=p->tile[i]:
+               som_env_native_cuts(p->code[i],armed->stand_in[who])&&
+               !som_env_native_cuts(p->code[i],armed->previous[who])){code=p->code[i];cell=p->cell[i];}
+        if(!done&&cell==last_cell[who])continue;
+        last_cell[who]=done?0u:cell;
+        const uint8_t *hero=ram+0xE000u+0x200u*who;
+        fprintf(stderr,"[som-ai] ROCK %s %s: weapon type %u (row %u) needs %u for ground %02X at 7F:%04X -> %s\n",
+                som_party_names[who],som_discipline_names[som_disc_member_class(&disciplines,who)],
+                (unsigned)armed->previous[who],(unsigned)hero[0x1E3u],(unsigned)armed->stand_in[who],
+                code,(unsigned)(cell&0xFFFFu),done?"broken by the game":"armed");
+        if(++lines>=SOM_ROCK_LOG_MAX)return;
+    }
+}
 static void som_bullet_world(uint8_t *ram){
     static int x[3],y[3];
     static uint8_t id[3];
@@ -14403,6 +14429,7 @@ RETRO_API void retro_run(void){
     if(sprite_atlas_loaded)som_sprite_prepare(pre_ram);
     som_heads_prepare();
     if(pre_ram){som_flight_frame(pre_ram);som_nimbus_party_frame(pre_ram);}
+    uint8_t *rock_ram=NULL;
     memset(&monk_rock_frame_alias,0,sizeof(monk_rock_frame_alias));
     if(test_enabled&&on_turbo&&backend_retro_get_memory_data&&
        backend_retro_get_memory_size(RETRO_MEMORY_SYSTEM_RAM)==SOM_WRAM_SIZE){
@@ -14410,13 +14437,14 @@ RETRO_API void retro_run(void){
         for(unsigned who=0;who<SOM_PARTY_MEMBERS;who++)
             if(som_disc_member_class(&disciplines,who)==SOM_DISC_MARTIAL_ARTS)
                 monk_slots|=(uint8_t)(1u<<who);
-        uint8_t *rock_ram=(uint8_t*)backend_retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM);
-        if(rock_ram[0xE4]==1u&&rock_ram[0xE6]==0x0Fu&&rock_ram[0xD0]==0u&&
+        rock_ram=(uint8_t*)backend_retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM);
+        if(rock_ram&&rock_ram[0xE4]==1u&&rock_ram[0xE6]==0x0Fu&&rock_ram[0xD0]==0u&&
            rock_ram[0x7D]!=1u)
             som_monk_rock_alias_begin(rock_ram,monk_slots,&monk_rock_frame_alias);
     }
+    const SomMonkRockAlias rock_before=monk_rock_frame_alias;
     backend_run();
-    som_monk_rock_alias_end(&monk_rock_frame_alias);
+    som_iron_fist_log(rock_ram,&rock_before,som_monk_rock_alias_end(rock_ram,&monk_rock_frame_alias));
     uint8_t *post_ram=(on_turbo||som_time_active(&temporal))?som_live_wram():NULL;
     if(turbo_test&&post_ram){som_flight_frame(post_ram);som_nimbus_party_frame(post_ram);}
     if(som_time_active(&temporal))som_bullet_world(post_ram);

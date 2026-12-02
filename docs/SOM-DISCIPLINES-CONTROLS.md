@@ -246,6 +246,83 @@ early") and locks X for half a second. Damage: 14 + 2 x Martial Arts level.
 The AI's monk still uses the old flying kick. Headless check:
 `tools/som_headless/scenarios/monk_intercept.txt` (rabites.state).
 
+## Iron Fist: the Monk breaks the axe's rocks (Martial Arts, 2026-12-02)
+
+A Monk's bare fists break every map cell the axe breaks, with the game's own
+debris, sound, tile change and collision. It works for whichever party member
+is a Monk (boy, girl or sprite; pad 1, pad 2 or AI), judged by that member's
+class and that member's own weapon box.
+
+**The native mechanism** (`src/som_env_interact.h`, recovered sources
+`probe_map_cell_contact_and_update_live_tile.s` and
+`scan_active_map_contact_pool_for_one_hero.s`):
+
+- `$C1:CE14` calls the probe `$C1:D293` for every hero whose weapon box is live
+  (width `+0x0C2` != 0). The probe takes the box centre (`+0x0C0/+0x0C1`) plus
+  one corner of a 16 x 16 square chosen by the main-loop phase `$56`
+  (phase 3, the hero-step frame, probes nothing). It wraps the result on the
+  map extents `$C0/$C2` and reads ground byte b2 of the cell's tile kind
+  (7F:B800, or 7F:BC00 on the upper layer).
+- For b2 = 0xCn, `$C1:D3AB` compares n with the hero's **`+0x068`**, the
+  weapon type that the equip refresh `$C0:EA41` stores:
+
+  | n | cut by |
+  |---|---|
+  | below 8 | type n (C1 = grass: sword, C2 = rock: axe) |
+  | 8 | sword or axe (bushes) |
+  | 9 | spear or whip |
+  | A | bow and up |
+  | B | glove, sword or axe |
+
+  On a match, `$C1:D3F4` writes b3 into the live cell and `$C1:D285` queues
+  effect D8+n.
+- The probe has no weapon-level check and no story check. Story gates are
+  separate events, and they are untouched.
+
+**What the proxy does** (`src/som_monk_rock.h`): it acts only before an
+emulated frame, only for a Monk slot whose `+0x068` is the glove (0), and only
+while that member's weapon box is live over a cell that the axe cuts and the
+glove does not. In that case `+0x068` reads 2 (axe) for that one frame. The
+game then runs its own probe and break, and the proxy puts the value back
+right after the frame (an equip change made during the frame is kept).
+
+The stand-in is never used when it would take a cut away: if a glove-only C0
+cell is in the same box, the glove stays. The only other reader of `+0x068`
+in the recovered code is the swing animation chooser `$C1:E40E`, and its glove
+and axe rows match for kinds 0-35.
+
+Real-ROM comparison of a Monk jab that breaks a rock against the same jab on
+grass: pose, animation, position, damage fields and `+0x068` are identical on
+every frame for all three heroes. The only difference is the terrain cache
+(`+0x048..+0x04D`) of the cells that changed. Save states are taken between
+frames, so they never contain the stand-in.
+
+**Why the first version (7b92663) did not work:** it set the weapon row byte
+`+0x1E4` to the axe. The probe never reads that byte, so the rock stayed
+intact on the real ROM. The hero AI scripts and the proxy's own weapon checks
+do read `+0x1E4`, so they saw a false axe. The first version is removed.
+
+**Reusable interface:** `som_env_interact.h` holds capability bits (cut grass,
+break stone, break wood, ignite, move heavy). For each bit it names the native
+weapon type that performs it, if any, and it provides the native gate
+`som_env_native_cuts` and the probe geometry. The Monk holds
+`SOM_IRON_FIST_CAPS` = break stone. The three bits without a native pathway
+do nothing yet.
+
+**Diagnostics:** set `FLXTR_SOM_ROCK_LOG=1` to log `[som-ai] ROCK` lines: the
+member, class, weapon type and row, the type needed, the ground code and cell,
+and whether the stand-in was armed or the game broke the cell. Each swing logs
+once, with at most 64 lines per session; it is off by default.
+
+**Checks:**
+- `make test-som-monk-rock`.
+- Real ROM, from any field state: `tools/som_headless/scenarios/monk_rock_*.txt`
+  (monk, axe, bush cut; glove, sword, grass, spear intact; girl and sprite as
+  Monks cut; a Cleric girl's fists intact). The harness commands `rock CODE
+  [WHO]` and `expect-rock cut|intact` paint and check the cells.
+- Not yet done: companions do not seek out rocks that block their path. An AI
+  Monk breaks one only when its swing happens to cover it.
+
 ## Flying kick (Martial Arts, X/Triangle until 2026-11-27)
 
 Replaced on the player's X by Intercept (above); the AI still uses it.

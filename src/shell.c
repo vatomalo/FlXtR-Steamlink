@@ -258,7 +258,7 @@ static int tv_active,tv_attempts,tv_schedule_on,tv_row,tv_column,tv_quality_retr
 #include "game_scaling.h"
 static int game_output=GAME_OUTPUT_DEFAULT,game_view=GAME_FIT,game_performance=1;
 static const char *const game_performance_names[]={"PERFORMANCE","BALANCED","LOW LATENCY"};
-static int game_autostate,tv_breaks=1,tv_break_due,tv_in_break,tv_prepared,filters_on,filter_row,filter_original_genre,filter_original_order;
+static int game_autostate,som_map_clones,tv_breaks=1,tv_break_due,tv_in_break,tv_prepared,filters_on,filter_row,filter_original_genre,filter_original_order;
 static Uint32 tv_next_at;
 static void tv_candidate(void);
 static void tv_tick(void);
@@ -331,7 +331,7 @@ static void save_settings(void){
     for(int i=0;i<3;i++)fprintf(f,"%s_genre=%d\n%s_order=%d\n",library_filter_names[i],library_genre[i],library_filter_names[i],library_order[i]);
     fprintf(f,"quality=%d\nbuffer=%d\ndisk=%d\ncoverflow=%d\nsubtitles=%d\nscale=%d\ndelay=%d\n",quality_setting,buffer_setting,disk_setting,coverflow,subtitle_setting,subtitle_scale,subtitle_delay);
     fprintf(f,"game_output=%d\ngame_view=%d\ngame_performance=%d\nmusic_autoplay=%d\n",game_output,game_view,game_performance,music_autoplay);
-    fprintf(f,"tv_breaks=%d\nmenu_monochrome=%d\ngame_autostate=%d\n",tv_breaks,monochrome_menu,game_autostate);
+    fprintf(f,"tv_breaks=%d\nmenu_monochrome=%d\ngame_autostate=%d\nsom_map_clones=%d\n",tv_breaks,monochrome_menu,game_autostate,som_map_clones);
     fprintf(f,"menu_theme=%d\nambient_effect=%d\nambient_density=%d\nambient_speed=%d\n",menu_theme,ambient_effect,ambient_density,ambient_speed);
     fprintf(f,"tv_rating=%d\ntv_popularity=%d\ntv_variety=%d\n",tv_rating_weight,tv_popularity_weight,tv_variety_weight);
     FILE *g=fopen("tv-gambits.cfg.next","w");
@@ -374,6 +374,7 @@ static void load_settings(void){
         else if(!strcmp(key,"game_output")&&game_output_valid(value))game_output=value;
         else if(!strcmp(key,"music_autoplay")&&(value==0||value==1))music_autoplay=value;
         else if(!strcmp(key,"game_autostate")&&(value==0||value==1))game_autostate=value;
+        else if(!strcmp(key,"som_map_clones")&&(value==0||value==1))som_map_clones=value;
         else if(!strcmp(key,"tv_breaks")&&(value==0||value==1))tv_breaks=value;
         else if(!strcmp(key,"menu_monochrome")&&(value==0||value==1))monochrome_menu=value;
         else if(!strcmp(key,"menu_theme")&&value>=0&&value<MENU_THEMES){menu_theme=value;theme_found=1;}

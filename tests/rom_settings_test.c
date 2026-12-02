@@ -11,6 +11,7 @@ int main(void){
     game_performance=1;action(SDLK_LEFT);assert(game_performance==0);
     action(SDLK_LEFT);assert(game_performance==2);
     save_settings();game_performance=1;load_settings();assert(game_performance==2);
+    som_map_clones=1;save_settings();som_map_clones=0;load_settings();assert(som_map_clones==1);
     settings_row=5;assert(settings_id()==27);action(SDLK_RIGHT);assert(!platform_core_menu);
     action(SDLK_RETURN);assert(platform_core_menu&&!platform_core_selecting);
     for(int i=0;i<6;i++)action(SDLK_DOWN);

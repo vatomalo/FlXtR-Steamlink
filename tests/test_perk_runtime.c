@@ -340,11 +340,16 @@ static void test_slot_time(void){
     unsigned held=0;for(unsigned f=0;f<100u;f++){held+=(unsigned)som_time_hold(&t,1,9);som_time_tick(&t);}
     assert(held==50);                                         /* half speed: every other frame */
     assert(!som_time_hold(&t,1,9));                           /* over */
-    /* the slowest wins, a weaker one does not cut it short */
+    /* the slowest wins, a weaker one does not cut it short; since 4891e69
+     * each hero has its own layer, so the weaker one waits in its layer and
+     * takes over when the freeze ends */
     som_time_reset(&t);
     assert(som_time_apply(&t,0,0,60,1,9,0));
-    assert(!som_time_apply(&t,0,50,200,0,9,0));
-    assert(som_time_frozen(&t,0,9)&&som_time_owned(&t,1)&&!som_time_owned(&t,0));
+    assert(som_time_apply(&t,0,50,200,0,9,0));
+    assert(som_time_frozen(&t,0,9)&&som_time_owned(&t,1)&&som_time_owned(&t,0));
+    for(unsigned f=0;f<60u;f++)som_time_tick(&t);
+    assert(!som_time_frozen(&t,0,9)&&som_time_speed(&t,0,9)==50u);
+    assert(!som_time_owned(&t,1)&&som_time_owned(&t,0));
     /* a freeze is capped, then the monster cannot be frozen for a while */
     som_time_reset(&t);
     assert(som_time_apply(&t,2,0,1000,0,9,0)&&t.slot[2].frames==SOM_TIME_FREEZE_MAX);
@@ -372,13 +377,14 @@ static void test_independent_temporal_owners(void){
     assert(som_time_speed(&t,0,0x12)==0u);
     assert(som_time_speed(&t,1,0x21)==50u);
     assert(som_time_speed(&t,2,0x33)==25u);
-    /* A stronger same-target effect wins without extending the weaker
-     * controller's lifetime or replacing the winning owner. */
-    assert(!som_time_apply(&t,0,50,200,1,0x12,0));
-    assert(t.slot[0].owner==0u&&t.slot[0].frames==45u);
+    /* A stronger same-target effect wins without its lifetime being
+     * extended or its owner replaced. Since 4891e69 (per-hero layers) the
+     * weaker effect waits in its own layer and takes over afterwards. */
+    assert(som_time_apply(&t,0,50,200,1,0x12,0));
+    assert(t.slot[0].owner==0u&&t.slot[0].frames==45u&&som_time_speed(&t,0,0x12)==0u);
     for(unsigned f=0;f<45u;f++)som_time_tick(&t);
     assert(!som_time_owned(&t,0)&&som_time_owned(&t,1)&&som_time_owned(&t,2));
-    assert(som_time_speed(&t,0,0x12)==100u);
+    assert(som_time_speed(&t,0,0x12)==50u&&t.slot[0].owner==1u&&t.slot[0].frames==155u);
 }
 
 int main(void){

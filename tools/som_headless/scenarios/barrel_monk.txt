@@ -10,12 +10,14 @@ frames 30
 monster 0 -200 200
 monster 1 -200 -200
 monster 2 200 200
-hold RIGHT 2
+hold RIGHT 8
+frames 10
 frames 20
 cmd object_debug on
 cmd object_spawn barrel
+mark
 hold RIGHT 30
-expect u16 E002 < 203
+expect-moved 0 14
 shot barrel_blocked
 hold B 2
 frames 30
@@ -23,6 +25,7 @@ hold B 2
 frames 8
 shot barrel_shatter
 frames 40
+mark
 hold RIGHT 30
-expect u16 E002 > 230
+expect-moved 30 120
 cmd object_list

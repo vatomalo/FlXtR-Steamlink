@@ -49,10 +49,15 @@ int main(void){
     assert(!memcmp(patched+SOM_CLONE_BANK+SOM_GUIDE_DATA_START,
                    som_mountain_guide_object,8u));
     assert(som_clone_word(patched+SOM_CLONE_HEADER_TABLE+2u*129u)==0xaeb8u);
-    assert(som_clone_word(patched+SOM_CLONE_BANK+SOM_GUIDE_DATA_START+6u)==0x0bfeu);
+    assert(som_clone_word(patched+SOM_CLONE_BANK+SOM_GUIDE_DATA_START+6u)==SOM_GUIDE_EVENT);
     assert(patched[SOM_CLONE_BANK+SOM_GUIDE_DATA_START+5u]==0xbbu);
     assert(patched[SOM_CLONE_BANK+SOM_GUIDE_DATA_START+2u]==42u); /* reachable eastern shoreline */
     assert(patched[SOM_CLONE_BANK+SOM_GUIDE_DATA_START+3u]==40u);
+    assert(som_clone_word(patched+SOM_GUIDE_EVENT_BANK+2u*(SOM_GUIDE_EVENT&0x3ffu))==SOM_GUIDE_EVENT_START);
+    assert(som_clone_word(patched+SOM_GUIDE_EVENT_BANK+2u*((SOM_GUIDE_EVENT+1u)&0x3ffu))==SOM_GUIDE_EVENT_NEXT+2u);
+    assert(patched[SOM_GUIDE_EVENT_BANK+SOM_GUIDE_EVENT_START]==0x1bu);
+    assert(patched[SOM_GUIDE_EVENT_BANK+SOM_GUIDE_EVENT_START+1u]==(uint8_t)SOM_GUIDE_TRANSITION);
+    assert(patched[SOM_GUIDE_EVENT_BANK+SOM_GUIDE_EVENT_START+2u]==0x00u);
     for(unsigned n=0;n<2u;n++)assert(
         som_clone_word(patched+SOM_CLONE_PIECE_TABLE+(map->id+n)*2u)==
         som_clone_word(original+SOM_CLONE_PIECE_TABLE+(map->template_id+n)*2u));
@@ -79,6 +84,15 @@ int main(void){
         if(off>=SOM_CLONE_BANK+SOM_GUIDE_DATA_START&&off<SOM_CLONE_BANK+SOM_GUIDE_DATA_END){
             assert(patched[off]==original[off]);continue;
         }
+        if(off>=SOM_GUIDE_EVENT_BANK+SOM_GUIDE_EVENT_START&&
+           off<SOM_GUIDE_EVENT_BANK+SOM_GUIDE_EVENT_START+3u){
+            const uint8_t expected[]={0x1b,(uint8_t)SOM_GUIDE_TRANSITION,0x00};
+            assert(patched[off]==expected[off-(SOM_GUIDE_EVENT_BANK+SOM_GUIDE_EVENT_START)]);continue;
+        }
+        if(off>=SOM_GUIDE_EVENT_BANK+SOM_GUIDE_EVENT_START+3u&&
+           off<SOM_GUIDE_EVENT_BANK+0x10000u){
+            assert(patched[off]==original[off-2u]);continue;
+        }
         int pointer=0;
         for(unsigned t=0;t<3u;t++){
             const unsigned start=tables[t]+2u*map->id;
@@ -91,6 +105,8 @@ int main(void){
         }
         if(off>=SOM_CLONE_TRANSITIONS+4u*SOM_GUIDE_TRANSITION&&
            off<SOM_CLONE_TRANSITIONS+4u*(SOM_GUIDE_TRANSITION+1u))pointer=1;
+        if(off>=SOM_GUIDE_EVENT_BANK+2u*((SOM_GUIDE_EVENT+1u)&0x3ffu)&&
+           off<SOM_GUIDE_EVENT_BANK+0x800u)pointer=1;
         if(!pointer)assert(patched[off]==original[off]);
     }
     assert(!som_clone_patch(patched,(size_t)bytes,map));  /* never replace an occupied slot */

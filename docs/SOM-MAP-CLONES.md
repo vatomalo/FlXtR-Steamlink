@@ -14,13 +14,16 @@ key. Original transition routes remain unchanged; the guide uses a verified
 unused transition-table entry.
 
 With map clones enabled, a native Old Man actor (`0xBB`) stands at tile
-`(42,40)` on map 128 and takes the party to Mount Tai (the Mountain Monastery
-clone, map 497) through native transition `0x3FE`. That slot was checked
-against decoded event and map-object references in the Turbo ROM. Map 128's
-three original object records are retained byte-for-byte. Its object-record
-bank tail is shifted by eight bytes to make room, and affected map-header
-pointers are adjusted in memory. The guide only appears in the clone-enabled
-ROM image. The clone's native return mechanism returns to the saved origin.
+`(42,40)` on map 128, on the reachable eastern shoreline below the falls.
+Talking to him runs a native event script that changes maps through transition
+`0x3FE` to Mount Tai (map 497). The script uses unreferenced END-only event
+`0x7FC`, expanded by two bytes; the following event data and pointers are
+relocated intact. Transition `0x3FE` was checked against decoded event and
+map-object references in the Turbo ROM. Map 128's three original object
+records are retained byte-for-byte. Its object-record bank tail is shifted by
+eight bytes to make room, and affected map-header pointers are adjusted in
+memory. The guide only appears in the clone-enabled ROM image. The clone's
+native return mechanism returns to the saved origin.
 
 Enable `som_map_clones=1` in GreenLink's persistent `settings.cfg` for the
 audited headerless Turbo ROM. The game launcher passes this preference to the

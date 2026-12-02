@@ -45,11 +45,13 @@ enum { SOM_CLONE_COUNT=sizeof(som_clone_maps)/sizeof(som_clone_maps[0]) };
  * transition event for the verified unused transition slot 0x3FE. */
 enum { SOM_GUIDE_MAP=128, SOM_GUIDE_TRANSITION=0x3fe,
        SOM_GUIDE_DATA_START=0xaeb0, SOM_GUIDE_DATA_END=0xe068,
-       SOM_GUIDE_NEW_END=0xe070 };
+       SOM_GUIDE_NEW_END=0xe070,
+       SOM_GUIDE_EVENT=0x7fc, SOM_GUIDE_EVENT_START=0x97ae,
+       SOM_GUIDE_EVENT_NEXT=0x97af, SOM_GUIDE_EVENT_BANK=0x0a0000 };
 static inline unsigned som_clone_word(const uint8_t *p);
 static inline void som_clone_put(uint8_t *p,unsigned word);
 static const uint8_t som_mountain_guide_object[8]={
-    0x00,0x0f,0x2a,0x28,0x50,0xbb,0xfe,0x0b
+    0x00,0x0f,0x2a,0x28,0x50,0xbb,0xfc,0x07
 };
 static inline int som_clone_add_mountain_guide(uint8_t *rom,size_t size){
     static const uint8_t expected[32]={
@@ -65,6 +67,16 @@ static inline int som_clone_add_mountain_guide(uint8_t *rom,size_t size){
     uint8_t *transition=rom+SOM_CLONE_TRANSITIONS+4u*SOM_GUIDE_TRANSITION;
     if(transition[0]!=0xc3||transition[1]!=0x74||transition[2]!=0xb2||transition[3]!=0x80)return 0;
 
+    /* NPC contact/talk fields dispatch an event script ID, not a transition
+     * table index. Event 7FC is a verified unreferenced END-only slot. Grow
+     * it by two bytes, shift the bank tail, and relocate the following event
+     * pointers so its native script can perform MAP_CHANGE 3FE then END. */
+    uint8_t *event_ptr=rom+SOM_GUIDE_EVENT_BANK+2u*(SOM_GUIDE_EVENT&0x3ffu);
+    uint8_t *next_event_ptr=event_ptr+2u;
+    if(som_clone_word(event_ptr)!=SOM_GUIDE_EVENT_START||
+       som_clone_word(next_event_ptr)!=SOM_GUIDE_EVENT_NEXT||
+       rom[SOM_GUIDE_EVENT_BANK+SOM_GUIDE_EVENT_START]!=0x00u)return 0;
+
     memmove(rom+SOM_CLONE_BANK+SOM_GUIDE_DATA_START+8u,
             rom+SOM_CLONE_BANK+SOM_GUIDE_DATA_START,
             SOM_GUIDE_DATA_END-SOM_GUIDE_DATA_START);
@@ -75,6 +87,17 @@ static inline int som_clone_add_mountain_guide(uint8_t *rom,size_t size){
             som_clone_put(entry,ptr+8u);
     }
     memcpy(rom+SOM_CLONE_BANK+SOM_GUIDE_DATA_START,som_mountain_guide_object,8u);
+
+    memmove(rom+SOM_GUIDE_EVENT_BANK+SOM_GUIDE_EVENT_NEXT+2u,
+            rom+SOM_GUIDE_EVENT_BANK+SOM_GUIDE_EVENT_NEXT,
+            0x10000u-SOM_GUIDE_EVENT_NEXT-2u);
+    for(unsigned id=SOM_GUIDE_EVENT+1u;id<0x800u;id++){
+        uint8_t *entry=rom+SOM_GUIDE_EVENT_BANK+2u*(id&0x3ffu);
+        som_clone_put(entry,som_clone_word(entry)+2u);
+    }
+    rom[SOM_GUIDE_EVENT_BANK+SOM_GUIDE_EVENT_START]=0x1bu; /* MAP_CHANGE 3FE */
+    rom[SOM_GUIDE_EVENT_BANK+SOM_GUIDE_EVENT_START+1u]=(uint8_t)SOM_GUIDE_TRANSITION;
+    rom[SOM_GUIDE_EVENT_BANK+SOM_GUIDE_EVENT_START+2u]=0x00u; /* END */
 
     /* Target map 497, tile (25,63), on its native layer-1 arrival. */
     som_clone_put(transition,497u|(25u<<9));

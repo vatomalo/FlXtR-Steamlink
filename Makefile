@@ -111,7 +111,12 @@ test-som-monk-rock:
 	$(CC) $(CFLAGS) tests/som_monk_rock_test.c -o build/som-monk-rock-test
 	./build/som-monk-rock-test
 
-.PHONY: test-som-monk-rock
+test-som-world-objects:
+	@mkdir -p build
+	$(CC) $(CFLAGS) tests/som_world_objects_test.c -o build/som-world-objects-test
+	./build/som-world-objects-test
+
+.PHONY: test-som-monk-rock test-som-world-objects
 
 test-som-songs:
 	@mkdir -p build

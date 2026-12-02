@@ -36,15 +36,16 @@ enum {
     SOM_ENV_BREAK_STONE,    /* native: axe */
     SOM_ENV_BREAK_WOOD,     /* not native yet */
     SOM_ENV_IGNITE,         /* not native yet */
-    SOM_ENV_MOVE_HEAVY,     /* not native yet */
+    SOM_ENV_MOVE_HEAVY,     /* not native yet (Mentalist lifting, later) */
+    SOM_ENV_BREAK_FRAGILE,  /* world objects only: pottery, glass, ice */
     SOM_ENV_ACTIONS
 };
-#define SOM_ENV_BIT(a) (1u<<(a))
+#define SOM_CAP_BIT(a) (1u<<(a))
 #define SOM_ENV_NO_WEAPON 0xFFu
 #define SOM_ENV_GLOVE 0u
 
 static const char *const som_env_action_names[SOM_ENV_ACTIONS]={
-    "cut grass","break stone","break wood","ignite","move heavy"
+    "cut grass","break stone","break wood","ignite","move heavy","break fragile"
 };
 
 /* The native weapon type that performs an action, or SOM_ENV_NO_WEAPON
@@ -124,7 +125,7 @@ static inline unsigned som_env_probe(const uint8_t *ram,const uint8_t *hero,SomE
 static inline unsigned som_env_stand_in(const SomEnvProbe *p,unsigned own,unsigned caps,
                                         unsigned *action_out){
     for(unsigned a=0;a<SOM_ENV_ACTIONS;a++){
-        if(!(caps&SOM_ENV_BIT(a)))continue;
+        if(!(caps&SOM_CAP_BIT(a)))continue;
         const unsigned w=som_env_native_weapon(a);
         if(w==SOM_ENV_NO_WEAPON||w==own)continue;
         int gains=0,loses=0;
@@ -139,5 +140,72 @@ static inline unsigned som_env_stand_in(const SomEnvProbe *p,unsigned own,unsign
         }
     }
     return SOM_ENV_NO_WEAPON;
+}
+
+/* ---- Attacks on world objects (som_world_objects.h) ----
+ * One record per live weapon box: the game's own box, so whatever the game
+ * swings (any class, any controller, AI or pad) reaches objects the way it
+ * reaches monsters. attack_id changes once per swing, so an object takes
+ * one hit per swing however many frames the box overlaps it. */
+typedef struct {
+    uint8_t attacker;        /* party slot 0-2 (the box's owner, not pad 1) */
+    uint8_t discipline;      /* that member's class (SOM_DISCIPLINE_NONE: none) */
+    uint8_t weapon_type;     /* +0x068 */
+    uint8_t element;         /* SOM_ELEMENT_* (physical: 0) */
+    uint8_t layer;           /* +0x00B bit 7 */
+    uint32_t attack_id;
+    int32_t x,y;             /* box centre, world px */
+    uint16_t w,h;            /* box size */
+    uint32_t capabilities;   /* SOM_CAP_BIT set of the attacker */
+} SomEnvAttack;
+
+/* Capabilities each class adds (som_disciplines.h ids; data, not branches):
+ * Monk fists break stone (natively, som_monk_rock.h) and wood; swordsmen
+ * cut grass and wood; Ninja and Rogue break fragile things; Weapon Flow's
+ * heavy weapons break wood; Mentalist will lift (not implemented). */
+#define SOM_ENV_CLASSES 16u
+static const uint32_t som_env_class_caps[SOM_ENV_CLASSES]={
+    [0]=SOM_CAP_BIT(SOM_ENV_CUT_GRASS)|SOM_CAP_BIT(SOM_ENV_BREAK_WOOD),     /* Swordmaster */
+    [1]=SOM_CAP_BIT(SOM_ENV_BREAK_STONE)|SOM_CAP_BIT(SOM_ENV_BREAK_WOOD),   /* Monk */
+    [2]=SOM_CAP_BIT(SOM_ENV_BREAK_FRAGILE),                                  /* Ninja */
+    [8]=SOM_CAP_BIT(SOM_ENV_BREAK_WOOD),                                     /* Weapon Flow */
+    [9]=SOM_CAP_BIT(SOM_ENV_BREAK_FRAGILE),                                  /* Rogue */
+    [10]=SOM_CAP_BIT(SOM_ENV_CUT_GRASS)|SOM_CAP_BIT(SOM_ENV_BREAK_WOOD),    /* Samurai */
+    [15]=SOM_CAP_BIT(SOM_ENV_MOVE_HEAVY),                                    /* Mentalist (reserved) */
+};
+static inline uint32_t som_env_caps_for(unsigned discipline){
+    return discipline<SOM_ENV_CLASSES?som_env_class_caps[discipline]:0u;
+}
+
+/* Per-member swing tracking for attack ids. */
+typedef struct {
+    uint32_t seq[3];
+    uint8_t live[3],variant[3],state[3];
+} SomEnvSwings;
+
+/* The attack hero `who` makes this frame, from the game's weapon box after
+ * the frame. Returns 0 when the box is empty. A new id starts when the box
+ * comes up, or when the game starts another attack (+0x011 variant or
+ * +0x01C state change) while it is up. */
+static inline int som_env_attack_of(const uint8_t *ram,unsigned who,unsigned discipline,
+                                    SomEnvSwings *sw,SomEnvAttack *a){
+    if(!ram||who>2u||!sw)return 0;
+    const uint8_t *h=ram+0xE000u+0x200u*who;
+    const int live=h[0]==1u&&h[0x0C2u]!=0u&&h[0x0C3u]!=0u;
+    if(!live){sw->live[who]=0;return 0;}
+    if(!sw->live[who]||sw->variant[who]!=h[0x011u]||sw->state[who]!=h[0x01Cu])sw->seq[who]++;
+    sw->live[who]=1;sw->variant[who]=h[0x011u];sw->state[who]=h[0x01Cu];
+    if(!a)return 1;
+    a->attacker=(uint8_t)who;
+    a->discipline=(uint8_t)discipline;
+    a->weapon_type=h[0x068u];
+    a->element=0;
+    a->layer=(h[0x00Bu]&0x80u)?1u:0u;
+    a->attack_id=(uint32_t)who<<28|(sw->seq[who]&0x0FFFFFFFu);
+    a->x=(int32_t)som_env_u16(h+2u)+(int8_t)h[0x0C0u];
+    a->y=(int32_t)som_env_u16(h+4u)+(int8_t)h[0x0C1u];
+    a->w=h[0x0C2u];a->h=h[0x0C3u];
+    a->capabilities=som_env_caps_for(discipline);
+    return 1;
 }
 #endif

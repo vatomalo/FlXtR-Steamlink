@@ -1,0 +1,22 @@
+# World objects: a non-Monk's fists dent the barrel (1 a hit) but two punches do not break it.
+# Start: any field save state with room to the hero's right (e.g. rabites.state).
+#! expect-log hit object 1 \(wood barrel\): damaged, durability 3/4
+#! expect-log hit object 1 \(wood barrel\): damaged, durability 2/4
+#! expect-no-log hit object 1 .*destroyed
+frames 90
+cmd class_none
+cmd equip_glove
+frames 30
+monster 0 -200 200
+monster 1 -200 -200
+monster 2 200 200
+hold RIGHT 2
+frames 20
+cmd object_debug on
+cmd object_spawn barrel
+hold B 2
+frames 30
+hold B 2
+frames 40
+hold RIGHT 30
+expect u16 E002 < 203

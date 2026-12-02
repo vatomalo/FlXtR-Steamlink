@@ -1,0 +1,45 @@
+# The draw cap: 30 objects on screen, only the nearest 16 drawn; the one carried is always drawn.
+#! expect-log drawing the nearest 16
+#! expect-log pick up object 1 \(stone \(placeholder\)\): done
+cmd camera_off
+frames 60
+monster 0 -200 200
+monster 1 -200 -200
+monster 2 200 -200
+cmd object_spawn stone rel 0 18
+cmd object_spawn stone rel -90 -70
+cmd object_spawn stone rel -70 -70
+cmd object_spawn stone rel -50 -70
+cmd object_spawn stone rel -30 -70
+cmd object_spawn stone rel -10 -70
+cmd object_spawn stone rel 10 -70
+cmd object_spawn stone rel 30 -70
+cmd object_spawn stone rel 50 -70
+cmd object_spawn stone rel 70 -70
+cmd object_spawn stone rel 90 -70
+cmd object_spawn stone rel -90 -46
+cmd object_spawn stone rel -70 -46
+cmd object_spawn stone rel -50 -46
+cmd object_spawn stone rel -30 -46
+cmd object_spawn stone rel -10 -46
+cmd object_spawn stone rel 10 -46
+cmd object_spawn stone rel 30 -46
+cmd object_spawn stone rel 50 -46
+cmd object_spawn stone rel 70 -46
+cmd object_spawn stone rel 90 -46
+cmd object_spawn stone rel -90 -22
+cmd object_spawn stone rel -70 -22
+cmd object_spawn stone rel -50 -22
+cmd object_spawn stone rel -30 -22
+cmd object_spawn stone rel -10 -22
+cmd object_spawn stone rel 10 -22
+cmd object_spawn stone rel 30 -22
+cmd object_spawn stone rel 50 -22
+cmd object_spawn stone rel 70 -22
+frames 4
+shot d1
+hold DOWN 2
+frames 4
+hold L2,A 3
+frames 10
+shot d2

@@ -342,6 +342,11 @@ the context choice, collision for 12 actors, three swings, flights and shatters.
   - opaque runs per row instead of per-pixel transparency tests;
   - the actor-in-front test done once per row.
 - There are no 100-object measurements because the registry holds 64.
+- **Draw cap.** At most 16 objects are drawn a frame (`SOM_OBJ_DRAW_MAX`). Carried and
+  flying objects are always drawn, then those nearest the pad-1 hero. Undrawn objects still
+  collide and can be hit, but they are the farthest away. The log says
+  `WORLD N objects on screen: drawing the nearest 16`. Worst case on the A9: about 0.5 ms,
+  or 1 ms in HD (scenario `object_draw_cap`).
 
 ## Not done yet (later waves)
 

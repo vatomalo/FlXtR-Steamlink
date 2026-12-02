@@ -9928,6 +9928,12 @@ static void som_world_frame_after(void){
     if(world.dirty)som_world_file_save();
 }
 /* Draw this map's objects and debris into the native-space frame. */
+/* At most this many objects are drawn a frame: carried and flying ones
+ * always, then those on the ground nearest the pad-1 hero. A9 cost of 16:
+ * about 0.5 ms (1 ms HD) against 2 ms (4.5 ms HD) for all 64. Objects not
+ * drawn still collide and can be hit; they are the farthest ones. */
+#define SOM_OBJ_DRAW_MAX 16u
+static unsigned world_culled_logged;
 static void som_world_draw(uint8_t *frame,unsigned width,unsigned height,size_t pitch,
                            const uint8_t *depth,unsigned depth_pitch){
     const uint8_t *ram=som_live_wram();
@@ -9941,13 +9947,40 @@ static void som_world_draw(uint8_t *frame,unsigned width,unsigned height,size_t 
     SomFxTarget t={frame,width,height,pitch,pixel_format,width>=512u?2u:1u,height>=400u?2u:1u,
                    depth,depth_pitch,NULL,0};
     const unsigned vw=width/t.sx,vh=height/t.sy;
+    /* choose what to draw: on screen, held/flying first, then nearest the hero */
+    uint8_t pick[SOM_OBJ_MAX];uint32_t key[SOM_OBJ_MAX];unsigned seen=0;
+    const uint8_t *hero=ram+0xE000u+0x200u*som_pad1_member_in(ram);
+    const int hx=(int)som_word(hero+2),hy=(int)som_word(hero+4);
     for(unsigned i=0;i<SOM_OBJ_MAX;i++){
         const SomWorldObject *o=&world.obj[i];
+        pick[i]=0;
         if(o->state==SOM_OBJ_FREE||o->map!=map||o->where==SOM_AT_INSIDE)continue;
+        const unsigned cam=o->layer?0xACu:0xA8u;
+        const int fx=(int)(int16_t)(uint16_t)(o->x-(int32_t)som_word(ram+cam));
+        const int fy=(int)(int16_t)(uint16_t)(o->y-(int32_t)som_word(ram+cam+2u));
+        if(fx<-32||fy<-8||fx>(int)vw+32||fy>(int)vh+80)continue;     /* off screen */
+        const int dx=(int)o->x-hx,dy=(int)o->y-hy;
+        const uint32_t d=(uint32_t)(dx*dx+dy*dy);
+        key[i]=(o->where==SOM_AT_HELD||o->where==SOM_AT_FLYING)?0u:1u+(d>0xFFFFFFF0u?0xFFFFFFF0u:d);
+        pick[i]=1;seen++;
+    }
+    if(seen>SOM_OBJ_DRAW_MAX){                           /* drop the farthest until the cap */
+        for(unsigned drop=seen-SOM_OBJ_DRAW_MAX;drop;drop--){
+            unsigned far=SOM_OBJ_MAX;
+            for(unsigned i=0;i<SOM_OBJ_MAX;i++)if(pick[i]&&(far==SOM_OBJ_MAX||key[i]>key[far]))far=i;
+            pick[far]=0;
+        }
+        if(world_culled_logged!=seen){
+            world_culled_logged=seen;
+            fprintf(stderr,"[som-ai] WORLD %u objects on screen: drawing the nearest %u\n",seen,SOM_OBJ_DRAW_MAX);
+        }
+    }
+    for(unsigned i=0;i<SOM_OBJ_MAX;i++){
+        if(!pick[i])continue;
+        const SomWorldObject *o=&world.obj[i];
         const unsigned cam=o->layer?0xACu:0xA8u;
         int fx=(int)(int16_t)(uint16_t)(o->x-(int32_t)som_word(ram+cam));
         int fy=(int)(int16_t)(uint16_t)(o->y-(int32_t)som_word(ram+cam+2u));
-        if(fx<-32||fy<-8||fx>(int)vw+32||fy>(int)vh+80)continue;     /* off screen */
         const SomObjArt *art=som_world_art_of(o);
         if(o->where==SOM_AT_HELD){                       /* over the carrier's head, in front of all */
             if(som_obj_live(o))som_fx_draw_object(&t,art,o,fx,fy-26,frame_number);

@@ -1,0 +1,315 @@
+# Wild Kingdom slice A-D on the real ROM: the goblin woodland camp of map 23.
+# Start: an .srm whose first file is in the field (bench_field's boot), e.g.
+# a backup of the live save; the boy alone is enough. No debug command
+# makes the camp: at ROM load four ordinary monster records of map 23 are
+# moved into the clearing west of the bridge and become a Ma Goblin general
+# with three Chobin Hood archers (src/som_ecology.h); the game spawns them.
+# The party walks in, the camp's supplies appear (keyed world objects), the
+# general is named and elected; the boy kills it with his sword (kept alive
+# by HP pokes, the general held next to him by `monster`, as the archers
+# would win otherwise). Leaving and coming back: supplies kept, the general
+# stays dead; the next visit names a successor with another name.
+#! expect-log ECOLOGY on: 1 encounter\(s\) placed, 0 skipped
+#! expect-log ECOLOGY map 23: goblin woodland camp, goblin camp supplies: made 8, kept 0, refused 0; general \S+ .*\(alive, generation 0\)
+#! expect-log GENERAL \S+ .*\(goblin Shaman, generation 0\) ELECTED in slot \d on map 23: species 0E
+#! expect-log GENERAL \S+ DEFEATED: .*nemesis sword.*DEAD
+#! expect-log ECOLOGY map 23: .*made 0, kept 8, refused 0; general .*\(dead, generation 0\)
+#! expect-log ECOLOGY map 23: .*made 0, kept 8, refused 0; general .*\(alive, generation 1\): a SUCCESSOR took the camp
+#! expect-log GENERAL \S+ .*generation 1\) ELECTED in slot \d on map 23
+frames 900
+hold B 4
+frames 200
+hold B 4
+frames 200
+hold B 4
+frames 200
+hold B 4
+frames 300
+cmd goto_map 23
+frames 300
+hold LEFT 230
+frames 5
+poke E182 0x62
+monster 0 -90 -60
+monster 2 90 -60
+monster 1 -22 0
+hold B 2
+frames 28
+poke E182 0x62
+monster 0 -90 -60
+monster 2 90 -60
+monster 1 -22 0
+hold B 2
+frames 28
+poke E182 0x62
+monster 0 -90 -60
+monster 2 90 -60
+monster 1 -22 0
+hold B 2
+frames 28
+poke E182 0x62
+monster 0 -90 -60
+monster 2 90 -60
+monster 1 -22 0
+hold B 2
+frames 28
+poke E182 0x62
+monster 0 -90 -60
+monster 2 90 -60
+monster 1 -22 0
+hold B 2
+frames 28
+poke E182 0x62
+monster 0 -90 -60
+monster 2 90 -60
+monster 1 -22 0
+hold B 2
+frames 28
+poke E182 0x62
+monster 0 -90 -60
+monster 2 90 -60
+monster 1 -22 0
+hold B 2
+frames 28
+poke E182 0x62
+monster 0 -90 -60
+monster 2 90 -60
+monster 1 -22 0
+hold B 2
+frames 28
+poke E182 0x62
+monster 0 -90 -60
+monster 2 90 -60
+monster 1 -22 0
+hold B 2
+frames 28
+poke E182 0x62
+monster 0 -90 -60
+monster 2 90 -60
+monster 1 -22 0
+hold B 2
+frames 28
+poke E182 0x62
+monster 0 -90 -60
+monster 2 90 -60
+monster 1 -22 0
+hold B 2
+frames 28
+poke E182 0x62
+monster 0 -90 -60
+monster 2 90 -60
+monster 1 -22 0
+hold B 2
+frames 28
+poke E182 0x62
+monster 0 -90 -60
+monster 2 90 -60
+monster 1 -22 0
+hold B 2
+frames 28
+poke E182 0x62
+monster 0 -90 -60
+monster 2 90 -60
+monster 1 -22 0
+hold B 2
+frames 28
+poke E182 0x62
+monster 0 -90 -60
+monster 2 90 -60
+monster 1 -22 0
+hold B 2
+frames 28
+poke E182 0x62
+monster 0 -90 -60
+monster 2 90 -60
+monster 1 -22 0
+hold B 2
+frames 28
+poke E182 0x62
+monster 0 -90 -60
+monster 2 90 -60
+monster 1 -22 0
+hold B 2
+frames 28
+poke E182 0x62
+monster 0 -90 -60
+monster 2 90 -60
+monster 1 -22 0
+hold B 2
+frames 28
+poke E182 0x62
+monster 0 -90 -60
+monster 2 90 -60
+monster 1 -22 0
+hold B 2
+frames 28
+poke E182 0x62
+monster 0 -90 -60
+monster 2 90 -60
+monster 1 -22 0
+hold B 2
+frames 28
+poke E182 0x62
+monster 0 -90 -60
+monster 2 90 -60
+monster 1 -22 0
+hold B 2
+frames 28
+poke E182 0x62
+monster 0 -90 -60
+monster 2 90 -60
+monster 1 -22 0
+hold B 2
+frames 28
+poke E182 0x62
+monster 0 -90 -60
+monster 2 90 -60
+monster 1 -22 0
+hold B 2
+frames 28
+poke E182 0x62
+monster 0 -90 -60
+monster 2 90 -60
+monster 1 -22 0
+hold B 2
+frames 28
+poke E182 0x62
+monster 0 -90 -60
+monster 2 90 -60
+monster 1 -22 0
+hold B 2
+frames 28
+poke E182 0x62
+monster 0 -90 -60
+monster 2 90 -60
+monster 1 -22 0
+hold B 2
+frames 28
+poke E182 0x62
+monster 0 -90 -60
+monster 2 90 -60
+monster 1 -22 0
+hold B 2
+frames 28
+poke E182 0x62
+monster 0 -90 -60
+monster 2 90 -60
+monster 1 -22 0
+hold B 2
+frames 28
+poke E182 0x62
+monster 0 -90 -60
+monster 2 90 -60
+monster 1 -22 0
+hold B 2
+frames 28
+poke E182 0x62
+monster 0 -90 -60
+monster 2 90 -60
+monster 1 -22 0
+hold B 2
+frames 28
+poke E182 0x62
+monster 0 -90 -60
+monster 2 90 -60
+monster 1 -22 0
+hold B 2
+frames 28
+poke E182 0x62
+monster 0 -90 -60
+monster 2 90 -60
+monster 1 -22 0
+hold B 2
+frames 28
+poke E182 0x62
+monster 0 -90 -60
+monster 2 90 -60
+monster 1 -22 0
+hold B 2
+frames 28
+poke E182 0x62
+monster 0 -90 -60
+monster 2 90 -60
+monster 1 -22 0
+hold B 2
+frames 28
+poke E182 0x62
+monster 0 -90 -60
+monster 2 90 -60
+monster 1 -22 0
+hold B 2
+frames 28
+poke E182 0x62
+monster 0 -90 -60
+monster 2 90 -60
+monster 1 -22 0
+hold B 2
+frames 28
+poke E182 0x62
+monster 0 -90 -60
+monster 2 90 -60
+monster 1 -22 0
+hold B 2
+frames 28
+poke E182 0x62
+monster 0 -90 -60
+monster 2 90 -60
+monster 1 -22 0
+hold B 2
+frames 28
+poke E182 0x62
+monster 0 -90 -60
+monster 2 90 -60
+monster 1 -22 0
+hold B 2
+frames 28
+poke E182 0x62
+monster 0 -90 -60
+monster 2 90 -60
+monster 1 -22 0
+hold B 2
+frames 28
+poke E182 0x62
+monster 0 -90 -60
+monster 2 90 -60
+monster 1 -22 0
+hold B 2
+frames 28
+poke E182 0x62
+monster 0 -90 -60
+monster 2 90 -60
+monster 1 -22 0
+hold B 2
+frames 28
+poke E182 0x62
+monster 0 -90 -60
+monster 2 90 -60
+monster 1 -22 0
+hold B 2
+frames 28
+poke E182 0x62
+monster 0 -90 -60
+monster 2 90 -60
+monster 1 -22 0
+hold B 2
+frames 28
+poke E182 0x62
+monster 0 -90 -60
+monster 2 90 -60
+monster 1 -22 0
+hold B 2
+frames 28
+frames 60
+shot camp_after_fight
+cmd goto_map 16
+frames 300
+cmd goto_map 23
+frames 300
+shot camp_revisit
+cmd goto_map 16
+frames 300
+cmd goto_map 23
+frames 400
+hold LEFT 230
+frames 30
+shot camp_successor

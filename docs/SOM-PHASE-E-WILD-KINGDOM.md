@@ -3,15 +3,37 @@
 Branch `feature/som-phase-e2-wild-kingdom`, from main `0562f3a`. "Real ROM" means the
 headless harness on the Turbo ROM (x86 snes9x2005). Nothing here has been played live.
 
-## Status (2026-12-02)
+## Status (2026-12-02, second pass)
 
 | Item | Status |
 | --- | --- |
-| Native actor budget | Verified: 3 monster slots (7E:E600/E800/EA00) |
-| Spawning other species | Verified method: patch the map's object records at ROM load. Runtime re-skin is rejected (garbles art) |
-| Combat flag of a map | Verified: header byte 7 = 0xFF |
-| Goblin village (map 133) as a camp | Blocked: camp goblins get no AI commands; map has no exits |
-| Generals, factions, camps, items, persistence | Planned (existing generals and E0 world objects to be reused) |
+| Native actor budget | Verified: 3 monster slots (7E:E600/E800/EA00). No 4th combat slot: a cohort is 1 general + 3 visible members, the rest stay ordinary records |
+| Spawning other species | Verified: patch the map's object records at ROM load (`src/som_ecology.h`). Runtime re-skin rejected (garbles art) |
+| Which humanoids fight | Measured, see below. Kid Goblin is passive and never used as a fighter |
+| **Goblin woodland camp, map 23** | **Works on the real ROM in ordinary play**: named general, 3 archers, 8 camp supplies, kill, persistence, successor (`wild_camp` scenario) |
+| Encounter generals | `som_general.h` v3: persistent id, faction, class, status (alive/dead), generation, title; per-save |
+| Imperial patrol, werewolf pack, undead crypt | Not started (see Plan) |
+| Goblin village 133 | Left as the story's scene room |
+| Raids | Still off (red-screen regression not investigated in this pass) |
+
+What is real-ROM verified (x86 headless, Turbo ROM, booted from a save, no debug command makes the camp):
+
+1. At ROM load four ordinary records of map 23 become a Ma Goblin (0x0E) general and three Chobin
+   Hood (0x03) archers in the clearing west of the bridge (tiles 62-68, 88-92). Every record is
+   checked byte for byte first; another ROM skips the encounter (`ECOLOGY ... skipped`).
+2. Walking in: the game spawns, draws and runs them itself. The archers shoot the boy; the general
+   walks to him and hits. The camp's 8 supplies appear (lantern, 2 barrels, crate, chest, Candy,
+   Medical Herb, stone) as keyed world objects.
+3. The general is named (deterministic per encounter and generation, e.g. "MOGG THE FIREBRAND"),
+   elected into its slot, tinted, HP x (2 + rank) / 2, and labelled above its head.
+4. Camp members are held to party level + 2 (general + 4): HP and strength scaled down from the
+   species' ROM level, once per spawn; the general enemy scaling skips them.
+5. The boy's sword kills it: `DEFEATED ... nemesis sword ... DEAD`.
+6. Leaving and returning: supplies kept (`made 0, kept 8`), the general stays dead and is not
+   elected. One more visit: a successor, another name, generation 1, is elected.
+
+Screenshots of these runs are listed in the commit message of this change; they are real frames
+from the harness, not mockups. Not played live on the Steam Link or Android yet.
 
 ## Verified native facts
 
@@ -51,7 +73,22 @@ spawn with stats (level 7, HP 128), and the boy's swings damage and kill them.
 Kid Goblin records are the capture scene's actors (flag 0x0A, range 1-2). It has no event list
 and no exits, and is entered only by script 0x4E8 from map 16 (flag 0x11 >= 11, flag 0x2E = 0).
 
-**Open problem.** On 133, even as a combat map with records rewritten to the ordinary form
+**Which humanoids fight** (each spawned from patched records on map 130, the level-5 boy next to
+one for 300 frames, enemy tactics on "classic", 2026-12-02):
+
+| Species | Moved | Hurt the boy |
+| --- | --- | --- |
+| Kid Goblin 0x06 | no | no (+0x1C stays 0x40) |
+| Goblin 0x0B | yes | yes (98 -> 47) |
+| Ma Goblin 0x0E | yes | yes (98 -> 0) |
+| Chess Knight 0x19 | yes | yes (98 -> 39) |
+| Chobin Hood 0x03 | yes | yes, arrows (98 -> 56) |
+| Werewolf 0x1F | yes | yes (98 -> 0) |
+
+`som_eco_species_caps` holds exactly these facts. `+0x1ED` is the bite cooldown of the Rabite only,
+so the generals code now touches it for the Rabite only (`SOM_SPC_BITE_GAUGE`).
+
+**Open problem (133 only).** On 133, even as a combat map with records rewritten to the ordinary form
 (`40 .. 01 C0`) and header byte 4 = 0x80, the goblins' AI command area (+0x140..+0x153) stays
 zero: they never act. Kid Goblins patched onto map 130 do run AI (+0x140 = 40 04, later C1 05)
 but stay passive (+0x1C = 0x40) and did not hurt the boy in 10 s of contact. Native Kid Goblins
@@ -62,12 +99,43 @@ Werewolf 9, Goblin 12, Chess Knight 12, Zombie 13, Specter 27, Armored Man 34, D
 Dark Knight 40. Imperial-looking soldiers are mid-game only, so an early Imperial patrol would
 break balance.
 
+## Design of this pass
+
+- **Encounters** (`som_ecology.h`, pure, `make test-som-ecology`): authored per verified map: map,
+  faction, general class, camp centre, level band, member record changes (index, expected x/y/kind,
+  new x/y/kind, role) and camp props. Applied to the ROM copy before the core loads it; nothing per
+  frame writes an actor slot. Marker `som_ai_ecology_off` turns it off.
+- **Generals v3** (`som_general.h`, file tag `SOMGENERALS 3`; v1/v2 still load): id, faction, class,
+  status, generation, title. Legacy generals (id 0: the Rabbite Elite, the cohort captains) behave as
+  before and stay behind `som_ai_generals_enable`; encounter generals need no marker.
+- **Lifecycle**: a killed encounter general is DEAD and is never elected again; after
+  `SOM_GEN_SUCCESSOR_VISITS` (2) visits to its map the camp names a successor (new generation, new
+  name, rank 1, no memory). A win or escape keeps it alive (rank up on a win, as before).
+- **Victory**: the general wins only when the whole party is down, not when the boy alone falls.
+- **Attribution**: damage is credited to the boy's weapon only while he is the only hero up;
+  otherwise it is counted as "unknown source" (logged), never guessed.
+- **Persistence**: camp supplies are world objects with keys derived from the encounter id, so a
+  broken barrel or a taken item stays gone (E0 rules). Encounter generals are written next to the
+  save's world snapshot (`som_world/<save>.generals`) when the game saves and restored when that
+  save loads; a new game starts with none.
+
+## Known limitations
+
+- Save **states** do not carry encounter generals yet (the world section does carry the camp
+  supplies): loading an older state after killing a general leaves it dead.
+- Only one encounter (map 23). Imperial soldiers are mid-game species (level 34+) and need a
+  mid-game map; werewolves (level 9) are the next early faction.
+- The fight in `wild_camp` keeps the boy alive with HP pokes and holds the general next to him with
+  `monster`: a lone level-5 boy loses to the camp otherwise.
+- Breaking a camp barrel and collecting a camp item were not run as a camp scenario; they use the
+  same world-object code that `world_generated_break` and `barrel_contents` verify.
+- General orders (`som_general_orders`) steer subordinates of any species, unchanged in this pass.
+- Steam Link A9 frame cost not measured for the camp (the Link was asleep); the per-frame work
+  added is three slot checks while on an encounter map.
+
 ## Plan
 
-1. Find why camp goblins issue no AI commands; then confirm Kid Goblins fight back.
-2. Make the camp reachable with the map-clone method of the Mount Tai guide: a copy of 133
-   with an exit, header byte 7 = 0xFF and its own ordinary goblin records. The story room 133
-   stays untouched. The entrance is to be decided with the user.
-3. A named general (existing generals system), camp objects around the totem (E0 world objects),
-   then persistence across leaving and returning.
-4. Factions on other maps by patching records within each map's level band.
+1. Werewolf pack (Werewolf 0x1F, level 9) on an early forest map; then an undead crypt.
+2. Encounter generals in save states (a section like the world's).
+3. Imperial patrol on a mid-game map.
+4. A camp scenario that breaks a barrel and collects an item; A9 bench of the camp.

@@ -11,7 +11,7 @@ static void field(unsigned map){
     memset(ram,0,sizeof(ram));
     ram[0xE000]=1;ram[0x00E4]=1;ram[0x00E6]=0x0F;put16(0xDC,map);
     put16(0xC0,1024);put16(0xC2,1024);                 /* map size; tiles 0 = open */
-    put16(0xE182,40);put16(0xE002,200);put16(0xE004,200);/* boy */
+    put16(0xE182,40);put16(0xE184,40);put16(0xE002,200);put16(0xE004,200);/* boy */
     for(int s=0;s<3;s++){                               /* three Rabites, 20 HP */
         const unsigned o=0xE600u+0x200u*(unsigned)s;
         ram[o]=1;ram[o+0x180]=0x00;put16(o+0x182,20);put16(o+0x184,20);
@@ -31,11 +31,11 @@ int main(void){
     assert(som_gen_parse(text,back,SOM_GEN_MAX)==1);
     assert(!strcmp(back[0].name,"RABBITE ELITE")&&back[0].damage[2]==17&&back[0].nemesis==2&&
            back[0].wins==1&&back[0].rank==1&&back[0].home_map==130&&back[0].species==0);
-    assert(som_gen_parse("SOMGENERALS 3\n0 130 1 0 0 0 0 0 0 0 0 0 0 0 0 -1 X\n",back,8)==0); /* future */
+    assert(som_gen_parse("SOMGENERALS 4\n0 130 1 0 0 0 0 0 0 0 0 0 0 0 0 -1 X\n",back,8)==0); /* future */
     /* v2 keeps the habits per hero; v1 files still load, with none. */
     g[0].habit[1][3]=0xC8;g[0].habit[2][7]=0x05;
     som_gen_format(g,1,text,sizeof(text));
-    assert(!strncmp(text,"SOMGENERALS 2\n",14)&&strstr(text," h00"));
+    assert(!strncmp(text,"SOMGENERALS 3\n",14)&&strstr(text," h00"));
     memset(back,0xEE,sizeof(back));
     assert(som_gen_parse(text,back,SOM_GEN_MAX)==1&&back[0].habit[1][3]==0xC8&&back[0].habit[2][7]==5&&
            back[0].habit[0][0]==0&&!strcmp(back[0].name,"RABBITE ELITE"));
@@ -133,6 +133,43 @@ int main(void){
     g[0].rank=SOM_GEN_MAX_RANK;SomGeneralLive c;som_gen_reset_live(&c);c.slot=0;
     som_gen_conclude(&g[0],&c,SOM_GEN_DEFEATED);assert(g[0].rank==SOM_GEN_MAX_RANK);
     char label[32];som_gen_label(&g[0],label,sizeof(label));assert(!strcmp(label,"RABBITE ELITE R5"));
+    /* The whole party: the boy down while the girl stands is not a win. */
+    {   field(130);ram[0xE200]=1;put16(0xE382,30);put16(0xE384,30);put16(0xE182,0);put16(0xE184,40);
+        assert(!som_gen_party_down(ram));
+        put16(0xE382,0);assert(som_gen_party_down(ram));
+        /* with the girl up, damage is not credited to the boy's weapon */
+        put16(0xE382,30);put16(0xE182,40);
+        SomGeneral v;som_gen_defaults(&v);SomGeneralLive vl;som_gen_reset_live(&vl);
+        assert(som_gen_elect(&v,&vl,ram,500,-1)==SOM_GEN_ELECTED);
+        ram[0xE1E4]=1;put16(0xE782+0x200u*(unsigned)vl.slot,10);som_gen_tick(&v,&vl,ram,501);
+        assert(vl.damage[1]==0&&vl.unknown_damage==30);
+        put16(0xE182,0);assert(som_gen_tick(&v,&vl,ram,502)==SOM_GEN_NONE);    /* girl still up */
+    }
+    /* Encounter generals: identity, death is final, a successor is another. */
+    {   const SomEcoEncounter *e=som_eco_for_map(23);assert(e);
+        SomGeneral r[4];unsigned n=0;
+        const int i=som_gen_for_encounter(r,&n,4,e,1234u);
+        assert(i==0&&n==1&&r[0].id==e->id&&r[0].species==0x0E&&r[0].home_map==23&&r[0].name[0]);
+        assert(som_gen_for_encounter(r,&n,4,e,1234u)==0&&n==1);
+        char first[32];snprintf(first,sizeof(first),"%s",r[0].name);
+        char text[1024];som_gen_format(r,n,text,sizeof(text));
+        SomGeneral b[4];assert(som_gen_parse(text,b,4)==1&&b[0].id==e->id&&!strcmp(b[0].name,first)&&
+                               !strcmp(b[0].title,r[0].title)&&b[0].faction==SOM_FAC_GOBLIN);
+        SomGeneralLive gl;som_gen_reset_live(&gl);gl.slot=0;
+        som_gen_conclude(&r[0],&gl,SOM_GEN_DEFEATED);
+        assert(r[0].status==SOM_GEN_DEAD&&r[0].rank==1);
+        field(23);ram[0xE780]=0x0E;som_gen_reset_live(&gl);
+        assert(som_gen_elect(&r[0],&gl,ram,10,-1)==SOM_GEN_NONE);     /* the dead stay dead */
+        assert(!som_gen_visit(&r[0],e,1234u)&&r[0].status==SOM_GEN_DEAD);
+        assert(som_gen_visit(&r[0],e,1234u)&&r[0].status==SOM_GEN_ALIVE&&r[0].gen==1&&
+               r[0].id==e->id&&strcmp(r[0].name,first)&&!r[0].defeats);
+        som_gen_format(r,n,text,sizeof(text));
+        assert(som_gen_parse(text,b,4)==1&&b[0].gen==1&&b[0].status==SOM_GEN_ALIVE);
+        /* a non-Rabite general's +0x1ED is never touched */
+        som_gen_reset_live(&gl);assert(som_gen_elect(&r[0],&gl,ram,20,-1)==SOM_GEN_ELECTED);
+        ram[0xE600u+0x200u*(unsigned)gl.slot+0x1ED]=99;som_gen_tick(&r[0],&gl,ram,21);
+        assert(ram[0xE600u+0x200u*(unsigned)gl.slot+0x1ED]==99);
+    }
     puts("som general: ok");
     return 0;
 }

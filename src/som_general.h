@@ -29,15 +29,17 @@
 #include <string.h>
 #include "som_bunshin.h"
 #include "som_class_palette.h"
+#include "som_ecology.h"
 
-#define SOM_GEN_MAX 8u
+#define SOM_GEN_MAX 32u
 #define SOM_GEN_MAX_RANK 5u
 #define SOM_GEN_MONSTER_BASE 0xE600u
 #define SOM_GEN_OBJECT 0x200u
 #define SOM_GEN_PALETTE 0xDFA0u
 #define SOM_GEN_KEEP_AWAY 40          /* px (Manhattan) it keeps from a nemesis weapon */
 #define SOM_GEN_RETINT_FRAMES 60ul
-#define SOM_GEN_FILE_TAG "SOMGENERALS 2"
+#define SOM_GEN_FILE_TAG "SOMGENERALS 3"
+#define SOM_GEN_FILE_TAG_V2 "SOMGENERALS 2"
 #define SOM_GEN_FILE_TAG_V1 "SOMGENERALS 1"
 #define SOM_GEN_HEROES 3u
 #define SOM_GEN_HABITS 8u                  /* = SOM_HABITS of som_enemy_tactics.h */
@@ -49,13 +51,24 @@ typedef struct {
     unsigned damage[8];               /* lifetime damage taken per weapon type */
     int nemesis;                      /* weapon type, -1 = none yet */
     uint8_t habit[SOM_GEN_HEROES][SOM_GEN_HABITS];  /* habits seen per hero (v2) */
+    /* v3: identity of an encounter general (Wild Kingdom). id 0 = a legacy
+     * general (the Rabbite Elite): defeats raise its rank and it returns.
+     * An encounter general (id != 0) that is killed stays dead; its camp
+     * names a successor (gen + 1, another name) after SOM_GEN_SUCCESSOR_VISITS
+     * visits to the map. */
+    uint32_t id;
+    unsigned faction,gclass,status,gen,visits_dead;
+    char title[32];
 } SomGeneral;
+enum {SOM_GEN_ALIVE=0,SOM_GEN_DEAD=1};
+#define SOM_GEN_SUCCESSOR_VISITS 2u
 
 typedef struct {
     int slot;                         /* monster slot 0-2, -1 = not on the field */
     unsigned map;
     unsigned prev_hp;
-    unsigned damage[8];               /* this encounter */
+    unsigned damage[8];               /* this encounter, by the boy's weapon */
+    unsigned unknown_damage;          /* this encounter, source not verifiable */
     int done;                         /* fell or won this visit: no new election */
     int hero_was_down;
     int backing;                      /* currently backing away (for the log) */
@@ -105,10 +118,44 @@ static inline unsigned som_gen_defaults(SomGeneral *g){
     return 1;
 }
 
+/* Encounter generals (Wild Kingdom, src/som_ecology.h). */
+static inline void som_gen_upper(char *s){for(;*s;s++)if(*s>='a'&&*s<='z')*s=(char)(*s-32);}
+static inline void som_gen_name_generation(SomGeneral *g,const SomEcoEncounter *e,uint32_t seed){
+    som_eco_general_name(e->faction,e->id,g->gen,seed,g->name,sizeof(g->name),g->title,sizeof(g->title));
+    som_gen_upper(g->name);som_gen_upper(g->title);
+}
+/* The roster index of encounter `e`'s general, created (generation 0) when
+ * missing; -1 when the roster is full. */
+static inline int som_gen_for_encounter(SomGeneral *g,unsigned *count,unsigned max,const SomEcoEncounter *e,
+                                        uint32_t seed){
+    for(unsigned i=0;i<*count;i++)if(g[i].id==e->id)return (int)i;
+    if(*count>=max)return -1;
+    SomGeneral *n=&g[*count];memset(n,0,sizeof(*n));
+    n->id=e->id;n->species=som_eco_general_species(e);n->home_map=e->map;n->rank=1;n->nemesis=-1;
+    n->faction=e->faction;n->gclass=e->gclass;n->status=SOM_GEN_ALIVE;
+    som_gen_name_generation(n,e,seed);
+    return (int)(*count)++;
+}
+/* The party entered the general's home map. A dead general's camp names a
+ * successor after SOM_GEN_SUCCESSOR_VISITS visits: a new generation with
+ * another name, rank 1 and no memory of the party. Returns 1 then. */
+static inline int som_gen_visit(SomGeneral *g,const SomEcoEncounter *e,uint32_t seed){
+    if(!g->id||g->status!=SOM_GEN_DEAD)return 0;
+    if(++g->visits_dead<SOM_GEN_SUCCESSOR_VISITS)return 0;
+    const uint32_t id=g->id;const unsigned gen=g->gen+1u;
+    const unsigned species=g->species,map=g->home_map,faction=g->faction,gclass=g->gclass;
+    memset(g,0,sizeof(*g));
+    g->id=id;g->gen=gen;g->species=species;g->home_map=map;g->faction=faction;g->gclass=gclass;
+    g->rank=1;g->nemesis=-1;g->status=SOM_GEN_ALIVE;
+    som_gen_name_generation(g,e,seed);
+    return 1;
+}
+
 /* Text: the tag line, then one general per line:
  * species map rank encounters defeats wins escapes d0..d7 nemesis
- *   h<24 hex bytes: 3 heroes x 8 habits> name                     (v2)
- * Version 1 files (no habit field) still load, with no habits. */
+ *   h<24 hex bytes: 3 heroes x 8 habits>                          (v2)
+ *   e<id hex>.<faction>.<class>.<status>.<gen>.<visits> name|title (v3)
+ * Version 1 and 2 files still load (no habits / no identity: legacy). */
 static inline size_t som_gen_format(const SomGeneral *g,unsigned count,char *out,size_t size){
     size_t n=(size_t)snprintf(out,size,"%s\n",SOM_GEN_FILE_TAG);
     for(unsigned i=0;i<count&&n<size;i++){
@@ -116,17 +163,19 @@ static inline size_t som_gen_format(const SomGeneral *g,unsigned count,char *out
         char habits[2u*SOM_GEN_HEROES*SOM_GEN_HABITS+1u];
         for(unsigned k=0;k<SOM_GEN_HEROES*SOM_GEN_HABITS;k++)
             snprintf(habits+2u*k,3,"%02X",e->habit[k/SOM_GEN_HABITS][k%SOM_GEN_HABITS]);
-        n+=(size_t)snprintf(out+n,size-n,"%u %u %u %u %u %u %u %u %u %u %u %u %u %u %u %d h%s %s\n",
+        n+=(size_t)snprintf(out+n,size-n,"%u %u %u %u %u %u %u %u %u %u %u %u %u %u %u %d h%s e%08X.%u.%u.%u.%u.%u %s|%s\n",
             e->species,e->home_map,e->rank,e->encounters,e->defeats,e->wins,e->escapes,
             e->damage[0],e->damage[1],e->damage[2],e->damage[3],e->damage[4],e->damage[5],
-            e->damage[6],e->damage[7],e->nemesis,habits,e->name);
+            e->damage[6],e->damage[7],e->nemesis,habits,(unsigned)e->id,e->faction,e->gclass,e->status,
+            e->gen,e->visits_dead,e->name,e->title);
     }
     return n<size?n:size;
 }
 /* Number of generals read (0 on a bad tag or no valid line). */
 static inline unsigned som_gen_parse(const char *text,SomGeneral *g,unsigned max){
     if(!text)return 0;
-    const int v2=strncmp(text,SOM_GEN_FILE_TAG "\n",sizeof(SOM_GEN_FILE_TAG))==0;
+    const int v3=strncmp(text,SOM_GEN_FILE_TAG "\n",sizeof(SOM_GEN_FILE_TAG))==0;
+    const int v2=v3||strncmp(text,SOM_GEN_FILE_TAG_V2 "\n",sizeof(SOM_GEN_FILE_TAG_V2))==0;
     if(!v2&&strncmp(text,SOM_GEN_FILE_TAG_V1 "\n",sizeof(SOM_GEN_FILE_TAG_V1))!=0)return 0;
     const char *line=strchr(text,'\n');
     unsigned count=0;
@@ -155,9 +204,21 @@ static inline unsigned som_gen_parse(const char *text,SomGeneral *g,unsigned max
                 }
                 while(*p==' ')p++;
             }
+            if(v3&&*p=='e'){
+                unsigned id=0,f=0,c=0,st=0,gen=0,vis=0;int got=0;
+                if(sscanf(p,"e%8X.%u.%u.%u.%u.%u %n",&id,&f,&c,&st,&gen,&vis,&got)==6&&got>0&&
+                   f<SOM_FAC_COUNT&&c<SOM_GCLASS_COUNT&&st<=SOM_GEN_DEAD){
+                    e.id=id;e.faction=f;e.gclass=c;e.status=st;e.gen=gen;e.visits_dead=vis;p+=got;
+                }
+            }
             size_t k=0;
-            for(;*p&&*p!='\n'&&k+1<sizeof(e.name);p++)e.name[k++]=*p;
+            for(;*p&&*p!='\n'&&*p!='|'&&k+1<sizeof(e.name);p++)e.name[k++]=*p;
             e.name[k]=0;
+            if(*p=='|'){
+                size_t t=0;
+                for(p++;*p&&*p!='\n'&&t+1<sizeof(e.title);p++)e.title[t++]=*p;
+                e.title[t]=0;
+            }
             if(e.species<0x80u&&e.home_map<0x200u&&e.rank>=1u&&e.rank<=SOM_GEN_MAX_RANK&&
                e.nemesis>=-1&&e.nemesis<8&&k)g[count++]=e;
         }
@@ -175,17 +236,43 @@ static inline int som_gen_heaviest(const unsigned damage[8]){
     return best;
 }
 
+#define SOM_GEN_SOURCE_UNKNOWN 8u
+/* Only the boy is up and fighting (the girl and the sprite absent or down). */
+static inline int som_gen_boy_alone(const uint8_t *ram){
+    for(unsigned h=1;h<SOM_GEN_HEROES;h++){
+        const uint8_t *o=ram+0xE000u+0x200u*h;
+        if(o[0]==1u&&som_gen_u16(o+0x184)&&som_gen_u16(o+0x182))return 0;
+    }
+    return 1;
+}
+static inline void som_gen_credit(SomGeneralLive *l,unsigned source,unsigned amount){
+    if(source<8u)l->damage[source]+=amount;else l->unknown_damage+=amount;
+}
+/* The whole party is down: every hero present has 0 HP (the boy alone
+ * falling is not a win while the girl or the sprite still fights). */
+static inline int som_gen_party_down(const uint8_t *ram){
+    unsigned present=0;
+    for(unsigned h=0;h<SOM_GEN_HEROES;h++){
+        const uint8_t *o=ram+0xE000u+0x200u*h;
+        if(o[0]!=1u||!som_gen_u16(o+0x184))continue;
+        present++;
+        if(som_gen_u16(o+0x182))return 0;
+    }
+    return present>0u;
+}
 /* Elects and boosts the general if it is not on the field yet; `skip` is a
  * monster slot that must not be chosen (the familiar), -1 for none. */
 static inline int som_gen_elect(const SomGeneral *g,SomGeneralLive *l,uint8_t *ram,unsigned long frame,
                                 int skip){
     const unsigned map=som_gen_map(ram);
     if(l->map!=map){som_gen_reset_live(l);l->map=map;}
-    if(l->slot>=0||l->done||map!=g->home_map||!som_gen_field(ram))return SOM_GEN_NONE;
+    if(l->slot>=0||l->done||map!=g->home_map||g->status!=SOM_GEN_ALIVE||!som_gen_field(ram))return SOM_GEN_NONE;
     for(int slot=0;slot<3;slot++){
         uint8_t *o=som_gen_object(ram,slot);
         if(slot==skip||!som_gen_alive(o)||o[0x180]!=g->species)continue;
-        unsigned hp=som_gen_u16(o+0x184)*(1u+g->rank);
+        /* legacy: HP x (1 + rank); an encounter general (a stronger
+         * species to begin with): x (2 + rank) / 2 */
+        unsigned hp=g->id?som_gen_u16(o+0x184)*(2u+g->rank)/2u:som_gen_u16(o+0x184)*(1u+g->rank);
         if(hp>999u)hp=999u;
         som_gen_put16(o+0x184,hp);som_gen_put16(o+0x182,hp);
         uint8_t *pal=ram+SOM_GEN_PALETTE+(unsigned)slot*0x20u;
@@ -193,7 +280,7 @@ static inline int som_gen_elect(const SomGeneral *g,SomGeneralLive *l,uint8_t *r
         memcpy(l->tinted,pal,32);
         l->slot=slot;l->prev_hp=hp;l->last_tint=frame;l->elected_at=frame;l->max_hp=hp;
         memset(l->damage,0,sizeof(l->damage));
-        l->hero_was_down=som_gen_u16(ram+0xE182)==0u;
+        l->hero_was_down=som_gen_party_down(ram);
         return SOM_GEN_ELECTED;
     }
     return SOM_GEN_NONE;
@@ -209,7 +296,8 @@ static inline void som_gen_conclude(SomGeneral *g,SomGeneralLive *l,int outcome)
         if(heaviest>=0)g->nemesis=heaviest;
     }else if(outcome==SOM_GEN_WON)g->wins++;
     else if(outcome==SOM_GEN_ESCAPED)g->escapes++;
-    if((outcome==SOM_GEN_DEFEATED||outcome==SOM_GEN_WON)&&g->rank<SOM_GEN_MAX_RANK)g->rank++;
+    if(outcome==SOM_GEN_DEFEATED&&g->id){g->status=SOM_GEN_DEAD;g->visits_dead=0;}   /* killed: stays dead */
+    else if((outcome==SOM_GEN_DEFEATED||outcome==SOM_GEN_WON)&&g->rank<SOM_GEN_MAX_RANK)g->rank++;
     l->slot=-1;l->done=1;
 }
 
@@ -220,13 +308,16 @@ static inline int som_gen_tick(SomGeneral *g,SomGeneralLive *l,uint8_t *ram,unsi
     if(som_gen_map(ram)!=l->map){som_gen_conclude(g,l,SOM_GEN_ESCAPED);return SOM_GEN_ESCAPED;}
     if(!som_gen_field(ram))return SOM_GEN_NONE;      /* menu, event, transition: wait */
     uint8_t *o=som_gen_object(ram,l->slot);
-    const unsigned weapon=ram[0xE1E4]&7u;
+    /* Damage is credited to the boy's weapon only while he fights alone:
+     * with the girl or the sprite up, the hit could be theirs (or magic),
+     * so it goes to the unknown-source count instead of a guess. */
+    const unsigned weapon=som_gen_boy_alone(ram)?(ram[0xE1E4]&7u):SOM_GEN_SOURCE_UNKNOWN;
     if(!som_gen_alive(o)||o[0x180]!=g->species){
         if(!som_gen_killed(o,l->prev_hp)){           /* gone without a fight: no record */
             l->slot=-1;l->done=1;
             return SOM_GEN_VANISHED;
         }
-        if(l->prev_hp)l->damage[weapon]+=l->prev_hp;   /* the killing blow */
+        if(l->prev_hp)som_gen_credit(l,weapon,l->prev_hp);   /* the killing blow */
         som_gen_conclude(g,l,SOM_GEN_DEFEATED);
         return SOM_GEN_DEFEATED;
     }
@@ -237,16 +328,18 @@ static inline int som_gen_tick(SomGeneral *g,SomGeneralLive *l,uint8_t *ram,unsi
         som_gen_put16(o+0x184,l->max_hp);
     }
     const unsigned hp=som_gen_u16(o+0x182);
-    if(hp<l->prev_hp)l->damage[weapon]+=l->prev_hp-hp;
+    if(hp<l->prev_hp)som_gen_credit(l,weapon,l->prev_hp-hp);
     l->prev_hp=hp;
-    const int hero_down=som_gen_u16(ram+0xE182)==0u;
+    const int hero_down=som_gen_party_down(ram);
     if(hero_down&&!l->hero_was_down){
         som_gen_conclude(g,l,SOM_GEN_WON);
         return SOM_GEN_WON;
     }
     l->hero_was_down=hero_down;
+    /* +0x1ED is the bite cooldown of the Rabite only (verified); other
+     * species use it for other things, so it is left alone for them. */
     const unsigned cap=som_gen_cooldown_cap(g->rank);
-    if(o[0x1ED]>cap)o[0x1ED]=(uint8_t)cap;
+    if((som_eco_species_caps(g->species)&SOM_SPC_BITE_GAUGE)&&o[0x1ED]>cap)o[0x1ED]=(uint8_t)cap;
     if(!l->away&&frame-l->last_tint>=SOM_GEN_RETINT_FRAMES){
         uint8_t *pal=ram+SOM_GEN_PALETTE+(unsigned)l->slot*0x20u;
         if(memcmp(pal,l->tinted,32)!=0){             /* the game reloaded it */
@@ -257,7 +350,8 @@ static inline int som_gen_tick(SomGeneral *g,SomGeneralLive *l,uint8_t *ram,unsi
     }
     /* Adaptation: back away from its nemesis weapon while the bite recharges. */
     int back=0;
-    if(g->nemesis>=0&&weapon==(unsigned)g->nemesis&&o[0x1ED]>20u&&o[0x1C]!=0x40u){
+    if(g->nemesis>=0&&weapon==(unsigned)g->nemesis&&(som_eco_species_caps(g->species)&SOM_SPC_BITE_GAUGE)&&
+       o[0x1ED]>20u&&o[0x1C]!=0x40u){
         const int mx=(int)som_gen_u16(o+2),my=(int)som_gen_u16(o+4);
         const int hx=(int)som_gen_u16(ram+0xE002),hy=(int)som_gen_u16(ram+0xE004);
         const int dx=mx-hx,dy=my-hy;
@@ -276,7 +370,14 @@ static inline int som_gen_tick(SomGeneral *g,SomGeneralLive *l,uint8_t *ram,unsi
 
 /* "RABBITE ELITE R2" */
 static inline void som_gen_label(const SomGeneral *g,char *out,size_t size){
-    snprintf(out,size,"%s R%u",g->name,g->rank);
+    if(!size)return;
+    if(g->id&&g->title[0]){                    /* "GRUK KEEPER OF THE HOLLOW", cut to fit */
+        size_t n=0;
+        for(const char *p=g->name;*p&&n+1<size;p++)out[n++]=*p;
+        if(n+1<size)out[n++]=' ';
+        for(const char *p=g->title;*p&&n+1<size;p++)out[n++]=*p;
+        out[n]=0;
+    }else snprintf(out,size,"%s R%u",g->name,g->rank);
 }
 
 #endif

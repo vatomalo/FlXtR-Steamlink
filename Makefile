@@ -205,6 +205,13 @@ test-som-npc-work:
 
 .PHONY: test-som-npc-work
 
+test-som-ecology:
+	@mkdir -p build
+	$(CC) $(CFLAGS) tests/som_ecology_test.c -o build/som-ecology-test
+	./build/som-ecology-test
+
+.PHONY: test-som-ecology
+
 test-som-general:
 	@mkdir -p build
 	$(CC) $(CFLAGS) tests/som_general_test.c -o build/som-general-test

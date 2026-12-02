@@ -14,7 +14,7 @@ key. Original transition routes remain unchanged; the guide uses a verified
 unused transition-table entry.
 
 With map clones enabled, a native Old Man actor (`0xBB`) stands at tile
-`(38,32)` on map 128 and takes the party to Mount Tai (the Mountain Monastery
+`(42,40)` on map 128 and takes the party to Mount Tai (the Mountain Monastery
 clone, map 497) through native transition `0x3FE`. That slot was checked
 against decoded event and map-object references in the Turbo ROM. Map 128's
 three original object records are retained byte-for-byte. Its object-record

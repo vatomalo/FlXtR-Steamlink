@@ -51,6 +51,8 @@ int main(void){
     assert(som_clone_word(patched+SOM_CLONE_HEADER_TABLE+2u*129u)==0xaeb8u);
     assert(som_clone_word(patched+SOM_CLONE_BANK+SOM_GUIDE_DATA_START+6u)==0x0bfeu);
     assert(patched[SOM_CLONE_BANK+SOM_GUIDE_DATA_START+5u]==0xbbu);
+    assert(patched[SOM_CLONE_BANK+SOM_GUIDE_DATA_START+2u]==42u); /* reachable eastern shoreline */
+    assert(patched[SOM_CLONE_BANK+SOM_GUIDE_DATA_START+3u]==40u);
     for(unsigned n=0;n<2u;n++)assert(
         som_clone_word(patched+SOM_CLONE_PIECE_TABLE+(map->id+n)*2u)==
         som_clone_word(original+SOM_CLONE_PIECE_TABLE+(map->template_id+n)*2u));

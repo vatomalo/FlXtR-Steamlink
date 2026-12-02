@@ -153,6 +153,30 @@ decides anything. The vertical slice on the real ROM (`world_generated_break`):
   `world_generated_break`, `field_load`, `title_start`.
 - `PYTHONPATH=tools python3 -m unittest tools/test_som_headless.py` passes.
 
+### Steam Link (A9, 2026-12-02, game closed)
+
+Harness on the Link (`run.py --host`), proxy built from this branch, booted
+from a save into map 259, 600-frame benches (`bench_world.txt`; same body
+booted from an .srm on the Link, since the x86 state is from another core):
+
+| Scene | ms/frame |
+| --- | --- |
+| no objects (two runs: the noise between runs) | 13.63, 13.94 |
+| + 16 barrels, crates, chests, stones (all drawn) | 14.34 |
+| + 4 lanterns and candles (lights; 16 of 20 drawn) | 14.43 |
+| first run: 21 objects, hero walked into them | 15.46 against 13.91 |
+
+So about 0.5-0.8 ms for the 16 drawn objects and about 0.1 ms for their
+lights, as measured before E0. The frame stays under 16.7 ms. The first run is
+higher because the hero moved the camera into a busier part of the map, so
+read it as an upper bound. Other A9 figures:
+
+- `live.txt` write with fsync: 0.49-0.97 ms. It happens at most every 5 s,
+  on map changes and on exit, never on every change.
+- World section in a save state: 2,816 bytes for 21 objects
+  (535,776 bytes against 532,960 without it).
+- Population on map entry: 141 µs (profile none, map 259).
+
 ### Acceptance items covered so far
 
 | # | Item | Evidence |
@@ -171,15 +195,11 @@ decides anything. The vertical slice on the real ROM (`world_generated_break`):
 
 Not yet covered: 5-6 (wall and layer placement checks beyond the current open-floor
 rule on more tile sets), 11 (physical pickups when the ring is full: E2), 12-13
-beyond melee, 15 (cutscenes with objects present), 17-21 (E5/E6), 23-25 (Steam
-Link and Android).
+beyond melee, 15 (cutscenes with objects present), 17-21 (E5/E6), 24-25
+(Android; playing it live). 23 (Steam Link frame cost) is measured above.
 
 ## 5. Remaining work
 
-- **Steam Link measurement (E9)**: not done in this pass. The Link has one
-  core, and benches must not run while the game runs. Still to measure on
-  the A9: `world_generated_break`, the population pass (44-102 µs on x86), and
-  the save-state write with a world section.
 - **Android**: the proxy compiles with gcc `-Werror`. The NDK build was not run.
   The world directory uses the same fixed path as every other proxy file.
 - **Known older problem, found while testing**: a console reset (RetroArch

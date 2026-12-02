@@ -1,0 +1,42 @@
+# CPU benchmark of the Phase E world layer (start: the map-52 field state of
+# the barrel scenarios). bench A: no objects. Then the map is populated (inn
+# rules) and 20 more objects stand around the hero (16 drawn, the cap);
+# bench B: the same 600 frames with them, the hero walking into them. The
+# world is written once and a save state with the world section is taken;
+# world_stats reports the write time.
+#! expect-log POPULATE map 52 profile inn: made
+#! expect-log WORLD validate: ok
+frames 90
+monster 0 -200 200
+monster 1 -200 -200
+monster 2 200 200
+frames 30
+bench 600
+cmd populate_map inn
+cmd object_spawn barrel rel 30 0
+cmd object_spawn crate rel -30 0
+cmd object_spawn chest rel 0 30
+cmd object_spawn stone rel 0 -30
+cmd object_spawn barrel rel 50 20
+cmd object_spawn crate rel -50 20
+cmd object_spawn barrel rel 50 -20
+cmd object_spawn crate rel -50 -20
+cmd object_spawn stone rel 70 0
+cmd object_spawn stone rel -70 0
+cmd object_spawn lantern rel 20 50
+cmd object_spawn lantern rel -20 50
+cmd object_spawn candle rel 20 -50
+cmd object_spawn candle rel -20 -50
+cmd object_spawn barrel rel 90 40
+cmd object_spawn crate rel -90 40
+cmd object_spawn chest rel 90 -40
+cmd object_spawn barrel rel -90 -40
+cmd object_spawn stone rel 110 0
+cmd object_spawn stone rel -110 0
+frames 30
+hold RIGHT 20
+bench 600
+cmd world_save
+cmd world_stats
+cmd world_validate
+save bench_world.state

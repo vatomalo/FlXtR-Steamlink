@@ -77,6 +77,40 @@ static void locked_camera(void){
     assert(c.zoom==1.0f);
     memset(ram,0,sizeof(ram));
 }
+/* Foe memory: a blink is not a K.O., a death is; the framed foe is kept. */
+static void foe_memory(void){
+    SomCamera c={0};som_cam_reset(&c);
+    memset(ram,0,sizeof(ram));ram[0xE4]=1;ram[0xE6]=0x0F;
+    obj(0xE000,100,100);obj(0xE600,140,100);ram[0xE780]=14;ram[0xE782]=9;
+    run(&c,200,0);
+    assert(c.foes==1&&c.focus==1&&c.fight_hold);
+    ram[0xE791]=0x04;                                /* no-hit flag for a few frames */
+    for(int i=0;i<10;i++){run(&c,1,0);assert(c.foes==1&&!c.ko&&c.fight_hold==SOM_CAM_FIGHT_HOLD);}
+    ram[0xE791]=0;run(&c,1,0);assert(c.foes==1&&c.foe_track[0].lost==0);
+    obj(0xE800,60,100);ram[0xE980]=15;ram[0xE982]=9;  /* as near as the first */
+    run(&c,50,0);assert(c.foes==2&&c.focus==1);      /* no jump to the newcomer */
+    obj(0xE800,90,100);run(&c,1,0);assert(c.focus==2);   /* clearly nearer: switch */
+    ram[0xE982]=0;run(&c,1,0);                       /* HP 0: gone at once */
+    assert(c.foes==1&&c.focus==1&&!c.foe_track[1].live);
+    ram[0xE791]=0x04;run(&c,SOM_CAM_FOE_GRACE+1,0);  /* missing too long: gone */
+    assert(c.foes==0&&c.focus==0);
+    memset(ram,0,sizeof(ram));
+}
+/* Look room: with a wall west of the hero, the hero shot leans east. */
+static void open_ground(void){
+    SomCamera c={0};som_cam_reset(&c);
+    memset(ram,0,sizeof(ram));ram[0xE4]=1;ram[0xE6]=0x0F;
+    ram[0xC1]=0x04;ram[0xC3]=0x04;                   /* a 1024 x 1024 px map */
+    ram[0x1B800+4]=3;                                /* tile id 1 = solid */
+    for(int ty=0;ty<64;ty++)for(int tx=0;tx<8;tx++)ram[0x10000+ty*128+tx]=1;   /* wall: x < 128 */
+    obj(0xE000,140,100);                             /* screen = world here (scroll 0) */
+    float lx,ly;som_cam_open_ground(ram,ram+0xE000,&lx,&ly);
+    assert(lx>0.9f&&ly>-0.01f&&ly<0.01f);
+    run(&c,1200,0);
+    assert(c.shot==SOM_SHOT_IDLE&&c.cx>140.0f+8.0f);  /* hero left of centre, room east */
+    inside(&c);
+    memset(ram,0,sizeof(ram));
+}
 static void mask_lut_test(void){
     for(unsigned f=0;f<2;f++)for(unsigned b=0;b<256;b++){
         const uint64_t word=som_cam_mask_bits(b,f);uint8_t row[8];memcpy(row,&word,8);
@@ -90,6 +124,8 @@ int main(void){
     assert(!som_cam_hud_mask_reusable(0,52,52,0));
     mask_lut_test();
     locked_camera();
+    foe_memory();
+    open_ground();
     assert(som_cam_hud_mask_reusable(1,52,52,0));
     assert(!som_cam_hud_mask_reusable(1,52,53,0));
     assert(!som_cam_hud_mask_reusable(1,52,52,1));

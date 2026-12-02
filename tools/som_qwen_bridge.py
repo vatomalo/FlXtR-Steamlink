@@ -63,6 +63,7 @@ from som_boss import BossRecorder
 from som_movement import MovementAck
 from som_rom import EventRegionCache, RomLayoutError, load_tables, region_exits
 from som_combat import ChargeFailed, ChargeMacro
+from som_context import EnemyKnowledge, situation
 from som_goals import (TRAVEL_TIMEOUT, build_goal_prompt, goal_plan, is_travel,
                        memory_summary, offered_goals, parse_goal)
 
@@ -1511,6 +1512,10 @@ def main() -> int:
     if not 1 <= args.start_timeout <= 3600:
         parser.error("start-timeout must be 1..3600 seconds")
     history = ObservationHistory(args.history_db) if args.history_db else None
+    # Learned tiles and enemy records, summarised for each goal request.
+    enemy_knowledge = EnemyKnowledge(history.connection) if history is not None else None
+    if enemy_knowledge is not None:
+        enemy_knowledge.refresh()        # the one slow full sum (~1.5 s), before play
     planner = MemoryPlanner(history)
     # Train only from live, takeover-guarded input. Offline dumps and sessions
     # without the physical-input marker cannot establish action attribution.
@@ -2178,7 +2183,15 @@ def main() -> int:
                         (directive_turns <= 0 or current_map != directive_map)):
                     # Qwen can take tens of seconds on CPU. Never freeze the
                     # controller; the goal arrives through a thread-safe queue.
-                    request = (current_map, dict(summary), list(offered), goal, args.model)
+                    facts = dict(summary)
+                    try:
+                        facts["situation"] = situation(
+                            history, observation, enemy_knowledge,
+                            set(summary.get("avoided_enemies") or ()))
+                    except Exception as exc:  # thin or odd memory never blocks a goal
+                        print(f"[qwen-director] no situation: {type(exc).__name__}: {exc}",
+                              flush=True)
+                    request = (current_map, facts, list(offered), goal, args.model)
                     def direct_in_background(request_data=request):
                         requested_map, facts, choices, current, selected_model = request_data
                         started = time.monotonic()

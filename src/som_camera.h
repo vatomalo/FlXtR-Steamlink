@@ -35,6 +35,21 @@
 #define SOM_CAM_MAX_PAN 2.5f         /* px a frame at most while gliding */
 #define SOM_CAM_MAX_ZOOM 0.02f       /* zoom a frame at most while gliding */
 #define SOM_CAM_TALK_HOLD 45u
+/* Foe memory (player, 2026-12-02: the camera "does not know of the enemy
+ * cache"; make the WFC camera more stable). A monster missing for a frame
+ * or two (hit flash, no-hit flag, a step off screen) stays a foe this many
+ * frames at its last map spot, so the foe count, the fight and the K.O.
+ * and kill events do not flicker. A real death (HP 0, dead bit) drops at
+ * once. The foe the camera frames is kept until another is clearly nearer. */
+#define SOM_CAM_FOE_GRACE 20u
+#define SOM_CAM_FOE_SLOTS 3u
+typedef struct {int wx,wy,layer;unsigned lost;uint8_t live;} SomCamFoe;
+/* Look room from the map (player, 2026-12-02: "add the tile part too"):
+ * a shot on the hero alone leans toward open ground, away from walls,
+ * read from the live collision map (7F:0000 tile ids, 7F:B800 attributes,
+ * the same tables som_env_interact.h probes). Read once a beat. */
+#define SOM_CAM_LOOK_REACH 5         /* tiles looked at on each side */
+#define SOM_CAM_LOOK_SHARE 0.5f      /* of a sixth of the view, at most */
 #define SOM_CAM_WRAM 0x20000u
 /* A cached HUD mask is safe only on the same native map and outside an active
  * native event/window. Callers invalidate it on map changes and reset. */
@@ -75,6 +90,10 @@ typedef struct {
     unsigned ko;                     /* frames of the K.O. pull-out left */
     unsigned bullet;                 /* game frames of bullet time left; bullet_ev: it began */
     int bullet_ev;
+    SomCamFoe foe_track[SOM_CAM_FOE_SLOTS];   /* the foe memory; cleared with the map */
+    int focus;                       /* framed foe slot + 1, 0 none */
+    float look_x,look_y;             /* open-ground lean, -1..1 each way */
+    unsigned long look_at;           /* frame the lean was read */
 } SomCamera;
 typedef struct {uint32_t at,ink;} SomCamPixel;
 
@@ -165,6 +184,28 @@ static inline int som_cam_spot(const uint8_t *ram,int wx,int wy,int layer,int *x
     *x=(int16_t)(wx-(int)som_cam_u16(ram+cam));*y=(int16_t)(wy-(int)som_cam_u16(ram+cam+2u));
     return *x>=0&&*x<SOM_CAM_W&&*y>=0&&*y<SOM_CAM_H;
 }
+/* Is the map tile at world pixel (x,y) one a walker can stand on? Outside
+ * the map counts as wall. Attribute byte 0 type 3 = solid. */
+static inline int som_cam_tile_open(const uint8_t *ram,int x,int y,int layer2){
+    const unsigned w=som_cam_u16(ram+0xC0),h=som_cam_u16(ram+0xC2);
+    if(x<0||y<0||(unsigned)x>=w||(unsigned)y>=h||x>=2048||y>=2048)return 0;
+    const unsigned id=ram[(layer2?0x14000u:0x10000u)+((unsigned)y>>4)*128u+((unsigned)x>>4)];
+    return (ram[(layer2?0x1BC00u:0x1B800u)+id*4u]&7u)!=3u;
+}
+/* Lean toward open ground: open share east minus west, south minus north,
+ * over SOM_CAM_LOOK_REACH tiles each way in a 5-tile-wide strip. */
+static inline void som_cam_open_ground(const uint8_t *ram,const uint8_t *hero,float *lx,float *ly){
+    const int wx=(int)som_cam_u16(hero+2),wy=(int)som_cam_u16(hero+4)-8,l2=(hero[0x0B]&0x80u)!=0;
+    int n[4]={0,0,0,0};                               /* east west south north */
+    for(int d=1;d<=SOM_CAM_LOOK_REACH;d++)for(int k=-2;k<=2;k++){
+        n[0]+=som_cam_tile_open(ram,wx+16*d,wy+16*k,l2);
+        n[1]+=som_cam_tile_open(ram,wx-16*d,wy+16*k,l2);
+        n[2]+=som_cam_tile_open(ram,wx+16*k,wy+16*d,l2);
+        n[3]+=som_cam_tile_open(ram,wx+16*k,wy-16*d,l2);
+    }
+    const float all=(float)(5*SOM_CAM_LOOK_REACH);
+    *lx=(float)(n[0]-n[1])/all;*ly=(float)(n[2]-n[3])/all;
+}
 /* One frame. `lead` = the hero being followed; `busy` = our own menus.
  * The director (som_director.h) picks the shot of each beat; this plays it:
  * the subjects of the shot, its zoom and how fast the view eases there. */
@@ -198,15 +239,35 @@ static inline int som_cam_frame_target(SomCamera *c,const uint8_t *ram,unsigned 
         }
     }
     unsigned foes=0;long best=-1;
-    if(ram[0xD0]==0)for(unsigned i=0;i<3u;i++){
+    int fx[SOM_CAM_FOE_SLOTS],fy[SOM_CAM_FOE_SLOTS];long fd[SOM_CAM_FOE_SLOTS];
+    int pick=-1;
+    for(unsigned i=0;i<SOM_CAM_FOE_SLOTS;i++){
+        SomCamFoe *t=&c->foe_track[i];
         const uint8_t *m=ram+0xE600u+0x200u*i;
-        if(m[0x180]<0x80u&&!(som_cam_u16(m+0x190)&0x8400u)&&som_cam_u16(m+0x182)&&
+        const unsigned st=som_cam_u16(m+0x190);
+        fd[i]=-1;
+        if(ram[0xD0]!=0){t->live=0;continue;}         /* events: no fight to frame */
+        if(m[0x180]<0x80u&&!(st&0x8400u)&&som_cam_u16(m+0x182)&&
            som_cam_object(ram,0xE600u+0x200u*i,&x,&y)){
-            som_cam_add(&all,x,y);foes++;
-            const long d=(long)(x-hx)*(x-hx)+(long)(y-hy)*(y-hy);
-            if(best<0||d<best){best=d;memset(&foe,0,sizeof(foe));som_cam_add(&foe,x,y);}
+            t->wx=(int)som_cam_u16(m+2);t->wy=(int)som_cam_u16(m+4)-12;
+            t->layer=(m[0x0B]&0x80u)!=0;t->lost=0;t->live=1;
+        }else if(t->live&&(m[0]!=1||m[0x180]>=0x80u||(st&0x8000u)||!som_cam_u16(m+0x182)||
+                           ++t->lost>SOM_CAM_FOE_GRACE)){
+            t->live=0;                                 /* gone for real, or for too long */
+        }else if(!t->live||!som_cam_spot(ram,t->wx,t->wy,t->layer,&x,&y)){
+            if(t->live)foes++;                         /* still a foe, just not framed */
+            continue;
         }
+        if(!t->live)continue;
+        foes++;
+        som_cam_add(&all,x,y);
+        fx[i]=x;fy[i]=y;fd[i]=(long)(x-hx)*(x-hx)+(long)(y-hy)*(y-hy);
+        if(best<0||fd[i]<best){best=fd[i];pick=(int)i;}
     }
+    /* Keep the framed foe while it is within 1.5x the nearest one's distance. */
+    if(c->focus&&fd[c->focus-1]>=0&&fd[c->focus-1]*4l<=best*9l)pick=c->focus-1;
+    c->focus=pick+1;
+    if(pick>=0){best=fd[pick];som_cam_add(&foe,fx[pick],fy[pick]);}
     /* The proxy supplies a validated combat lock; never substitute a nearer foe. */
     int locked=0;
     if(seen&&ram[0xD0]==0&&target_slot>=0&&target_slot<3){
@@ -288,6 +349,9 @@ static inline int som_cam_frame_target(SomCamera *c,const uint8_t *ram,unsigned 
         }
     }
     if(c->whack)c->whack--;
+    if(seen&&(c->look_at==0||c->frames-c->look_at>=SOM_DIR_BEAT)){
+        som_cam_open_ground(ram,hero,&c->look_x,&c->look_y);c->look_at=c->frames;
+    }
     int shot=(int)som_dir_frame(&c->dir,&sc,c->frames);
     /* ---- play the shot: its subject, its zoom ---- */
     c->want_zoom=1.0f;
@@ -328,6 +392,11 @@ static inline int som_cam_frame_target(SomCamera *c,const uint8_t *ram,unsigned 
         shot=aimed?SOM_DIR_LEAD:SOM_DIR_WIDE;
         if(!aimed)c->want_zoom=1.0f;
         quick=0.14f;
+    }
+    if(aimed&&(shot==SOM_DIR_CLOSE||shot==SOM_DIR_IDLE||
+               (shot==SOM_DIR_LEAD&&!foe.n))){        /* the hero alone: room toward open ground */
+        const float room=SOM_CAM_W/(6.0f*c->want_zoom)*SOM_CAM_LOOK_SHARE;
+        c->want_cx+=c->look_x*room;c->want_cy+=c->look_y*room*0.6f;
     }
     c->finisher=0;
     if(shot!=SOM_DIR_PUNCH)c->crash=0;

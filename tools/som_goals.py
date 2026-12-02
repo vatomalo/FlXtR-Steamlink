@@ -136,6 +136,7 @@ def build_goal_prompt(objective, summary, offered, current, coach=None):
         f"status {', '.join(summary.get('status') or []) or 'normal'}. "
         + (f"Native AI companions: {ally_health}. Consider their health when choosing a fight. "
            if allies else "")
+        + situation_text(summary.get("situation"))
         + f"Inn on map {summary.get('inn_map')}, shop on map {summary.get('shop_map')}. "
         f"Known maps {summary.get('known_maps')}. Score per map: {rewards}. "
         f"NPC hearsay (unverified, possibly partial): "
@@ -147,6 +148,25 @@ def build_goal_prompt(objective, summary, offered, current, coach=None):
         + (f"Your coach watched your last minute of play and says: {coach} " if coach else "")
         + "Reply with exactly one goal from the list."
     )
+
+
+def situation_text(situation):
+    """Ground and foe lines from som_context.situation, or nothing."""
+    if not isinstance(situation, dict):
+        return ""
+    parts = []
+    ground = situation.get("ground")
+    if ground:
+        parts.append("Mapped ground (frontier = known walkable tiles next to unknown; "
+                     "nearest in tiles; exits = map ids): "
+                     + json.dumps(ground, separators=(",", ":")) + ". ")
+    foes = situation.get("foes")
+    if foes:
+        parts.append("Foes now (type id, hp_pct, distance in tiles, direction; seen = "
+                     "past fights with this type: damage dealt/taken, trade = dealt per "
+                     "point taken, gp_each, verdict): "
+                     + json.dumps(foes, separators=(",", ":")) + ". ")
+    return "".join(parts)
 
 
 def parse_goal(raw, offered):

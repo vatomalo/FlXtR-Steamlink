@@ -3,7 +3,7 @@
 frames 90
 cmd ally_class_2_01
 cmd class_none
-frames 30
+frames 90
 hold SELECT 2
 frames 30
 hold SELECT 2

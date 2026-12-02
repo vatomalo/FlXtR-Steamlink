@@ -3130,7 +3130,9 @@ def main() -> int:
                                sent_action if actual is not None else None)
             previous = actual if actual is not None else "wait"
             if not args.dry_run and observation is not None:
-                critic.offer(observation, previous)
+                critic.offer(observation, previous, context=lambda: situation(
+                    history, observation, enemy_knowledge,
+                    history.unprofitable_enemies() if history is not None else ()))
             if args.steps == 0 or step < args.steps:
                 time.sleep(args.interval)
         except (OSError, ValueError, subprocess.SubprocessError) as exc:

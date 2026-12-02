@@ -47,7 +47,9 @@ class Critic:
             "verified_tiles": bool(tiles.get("runtime_verified")),
         }
 
-    def offer(self, observation, action, now=None):
+    def offer(self, observation, action, now=None, context=None):
+        """context: optional callable giving the learned situation (tiles, foes;
+        som_context.situation); called only when the critic really judges."""
         if not self.enabled or self._pending or not isinstance(observation, dict):
             return False
         now = time.monotonic() if now is None else now
@@ -55,6 +57,14 @@ class Critic:
             return False
         self._pending, self._last = True, now
         snapshot = self.evidence(observation, action)
+        if context is not None:
+            try:
+                situation = context()
+            except Exception as exc:  # memory trouble never stops the critic
+                print(f"[critic] no situation: {type(exc).__name__}: {exc}", flush=True)
+                situation = None
+            if situation:
+                snapshot["situation"] = situation
         threading.Thread(target=self._judge, args=(snapshot,), daemon=True,
                          name="som-critic").start()
         return True
@@ -74,7 +84,7 @@ class Critic:
             request = _request(self.url, "/api/generate", {
                 "model": self.model, "prompt": prompt, "stream": False,
                 "think": False, "keep_alive": "30s",
-                "options": {"temperature": 0.1, "num_predict": 40, "num_ctx": 512}})
+                "options": {"temperature": 0.1, "num_predict": 40, "num_ctx": 1024}})
             with urllib.request.urlopen(request, timeout=60) as response:
                 raw = json.load(response).get("response", "")
             note = re.sub(r"<think>.*?(</think>|$)", "", str(raw), flags=re.S | re.I)

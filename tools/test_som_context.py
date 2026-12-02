@@ -61,6 +61,23 @@ class ContextTest(unittest.TestCase):
         self.assertIn('[{"type":4,"tiles":2.0}]', prompt)
         self.assertNotIn("Mapped ground", build_goal_prompt("x", {}, ["hunt_here"], "hunt_here"))
 
+    def test_critic_gets_situation_only_when_judging(self):
+        from som_critic import Critic
+        critic = Critic("http://unused", journal="/dev/null")
+        critic.enabled = True
+        judged, calls = [], []
+        critic._judge = lambda facts: judged.append(facts)
+        def context():
+            calls.append(1)
+            return {"foes": [{"type": 4}]}
+        self.assertTrue(critic.offer(observation(), "wait", now=100.0, context=context))
+        critic._pending = False
+        self.assertFalse(critic.offer(observation(), "wait", now=101.0, context=context))
+        self.assertEqual(len(calls), 1)               # not asked between judgements
+        import time
+        time.sleep(0.05)
+        self.assertEqual(judged[0]["situation"], {"foes": [{"type": 4}]})
+
 
 if __name__ == "__main__":
     unittest.main()

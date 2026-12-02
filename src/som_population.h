@@ -208,7 +208,7 @@ static inline unsigned som_population_run(SomWorld *w,const SomSemMap *m,const S
                     if(after+1u<reach){blocked[bit>>3]&=(uint8_t)~(1u<<(bit&7u));rep->refused_nav++;continue;}
                     reach=after;
                 }
-                SomWorldObject *o=som_world_spawn(w,sl->kind,m->map,layer,x,y,SOM_OBJ_NONE);
+                SomWorldObject *o=som_world_spawn_keyed(w,sl->kind,m->map,layer,x,y,SOM_OBJ_NONE,key);
                 if(!o){rep->refused_full++;continue;}            /* registry full: not marked, tried again */
                 if(sl->kind==SOM_OBJ_KIND_ITEM)o->item=sl->item;
                 if(sl->flags&SOM_SLOT_LIT)o->flags|=SOM_OBJF_LIT;
@@ -237,16 +237,11 @@ static inline unsigned som_population_clear(SomWorld *w,unsigned map,const SomSe
         memset(o,0,sizeof(*o));n++;
     }
     /* drop the keys of this map's anchors */
-    unsigned k=0;
-    for(unsigned i=0;i<w->placed_count;i++){
-        int mine=0;
-        for(unsigned a=0;a<ix->count&&!mine;a++)
-            for(unsigned r=0;r<SOM_POP_CLUSTERS&&!mine;r++)
-                for(unsigned s=0;s<som_pop_clusters[r].slots&&!mine;s++)
-                    mine=w->placed[i]==som_pop_key(ix->a[a].id,r,s);
-        if(!mine)w->placed[k++]=w->placed[i];
-    }
-    w->placed_count=k;w->dirty=1;
+    for(unsigned a=0;a<ix->count;a++)
+        for(unsigned r=0;r<SOM_POP_CLUSTERS;r++)
+            for(unsigned s=0;s<som_pop_clusters[r].slots;s++)
+                som_world_forget_key(w,som_pop_key(ix->a[a].id,r,s));
+    som_world_touch(w);
     return n;
 }
 #endif

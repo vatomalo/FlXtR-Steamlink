@@ -153,7 +153,7 @@ int main(void){
 
     /* persistence (format 3): objects, origins and the placement keys survive */
     static char text[SOM_OBJ_MAX*160u+SOM_POP_KEYS*12u+64u];
-    assert(som_world_save_text(&w,text,sizeof(text))&&!strncmp(text,"SOMWORLD 3 ",11));
+    assert(som_world_save_text(&w,text,sizeof(text))&&!strncmp(text,"SOMWORLD 4 ",11));
     static SomWorld r;
     assert(som_world_load_text(&r,text));
     assert(r.placed_count==w.placed_count&&som_world_was_placed(&r,eaten));

@@ -146,7 +146,7 @@ static inline SomObjResult som_object_interact(SomWorld *w,const SomObjActor *a,
             if(o->item>=SOM_NATIVE_ITEMS)return SOM_OBJ_CANNOT;
             if(!bridge||!bridge->give_item||!bridge->give_item(bridge->ctx,o->item))return SOM_OBJ_RING_FULL;
             memset(o,0,sizeof(*o));                    /* its identity ends in the ring */
-            w->dirty=1;
+            som_world_touch(w);
             return SOM_OBJ_OK;
         }
         if(held)return SOM_OBJ_HANDS_FULL;
@@ -155,7 +155,7 @@ static inline SomObjResult som_object_interact(SomWorld *w,const SomObjActor *a,
         o->where=SOM_AT_HELD;o->holder=(uint8_t)a->who;o->parent=0;
         o->flags&=(uint8_t)~SOM_OBJF_SURFACE;          /* off the table */
         o->map=(uint16_t)a->map;o->layer=(uint8_t)a->layer;o->x=a->x;o->y=a->y;
-        w->dirty=1;
+        som_world_touch(w);
         return SOM_OBJ_OK;
     case SOM_OBJACT_TAKE_OUT:
         if(o->where!=SOM_AT_INSIDE)return SOM_OBJ_CANNOT;
@@ -165,7 +165,7 @@ static inline SomObjResult som_object_interact(SomWorld *w,const SomObjActor *a,
         o->where=SOM_AT_GROUND;
         o->map=(uint16_t)a->map;o->layer=(uint8_t)a->layer;
         o->x=a->x+a->dx*(10+d->body_w);o->y=a->y+a->dy*(6+d->foot_up)+(a->dy?0:2);
-        w->dirty=1;
+        som_world_touch(w);
         return SOM_OBJ_OK;
     }
     case SOM_OBJACT_PUT_IN:{
@@ -179,7 +179,7 @@ static inline SomObjResult som_object_interact(SomWorld *w,const SomObjActor *a,
         if(som_world_children(w,box->id)>=bd->capacity)return SOM_OBJ_FULL;
         if(d->weight>=bd->weight)return SOM_OBJ_TOO_HEAVY;           /* a barrel does not go in a crate */
         o->where=SOM_AT_INSIDE;o->parent=box->id;o->map=box->map;o->layer=box->layer;o->x=box->x;o->y=box->y;
-        w->dirty=1;
+        som_world_touch(w);
         return SOM_OBJ_OK;
     }
     case SOM_OBJACT_OPEN:case SOM_OBJACT_CLOSE:
@@ -189,7 +189,7 @@ static inline SomObjResult som_object_interact(SomWorld *w,const SomObjActor *a,
             if(o->flags&SOM_OBJF_LOCKED)return SOM_OBJ_LOCKED;
             o->flags|=SOM_OBJF_OPEN;
         }else o->flags&=(uint8_t)~SOM_OBJF_OPEN;
-        w->dirty=1;
+        som_world_touch(w);
         return SOM_OBJ_OK;
     case SOM_OBJACT_LOCK:case SOM_OBJACT_UNLOCK:
         if(!(d->caps&SOM_OBJ_LOCKABLE))return SOM_OBJ_CANNOT;
@@ -197,7 +197,7 @@ static inline SomObjResult som_object_interact(SomWorld *w,const SomObjActor *a,
             if(o->flags&SOM_OBJF_OPEN)return SOM_OBJ_CANNOT;
             o->flags|=SOM_OBJF_LOCKED;
         }else o->flags&=(uint8_t)~SOM_OBJF_LOCKED;
-        w->dirty=1;
+        som_world_touch(w);
         return SOM_OBJ_OK;
     case SOM_OBJACT_THROW:{
         if(o!=held)return SOM_OBJ_NOT_HELD;
@@ -209,7 +209,7 @@ static inline SomObjResult som_object_interact(SomWorld *w,const SomObjActor *a,
         o->fx=a->x*16;o->fy=a->y*16;o->fz=SOM_OBJ_THROW_Z*16;   /* let go at chest height */
         o->vx=a->dx*speed;o->vy=a->dy*speed;o->vz=d->weight<=60u?20:12;
         o->x=a->x;o->y=a->y;
-        w->dirty=1;
+        som_world_touch(w);
         return SOM_OBJ_OK;
     }
     case SOM_OBJACT_IGNITE:case SOM_OBJACT_EXTINGUISH:{
@@ -223,7 +223,7 @@ static inline SomObjResult som_object_interact(SomWorld *w,const SomObjActor *a,
             if(!(o->flags&SOM_OBJF_LIT))return SOM_OBJ_CANNOT;
             o->flags&=(uint8_t)~SOM_OBJF_LIT;
         }
-        w->dirty=1;
+        som_world_touch(w);
         return SOM_OBJ_OK;
     }
     default:return SOM_OBJ_CANNOT;
@@ -241,7 +241,7 @@ static inline unsigned som_world_snuff(SomWorld *w,unsigned map,int32_t x,int32_
         if(dx*dx+dy*dy>radius*radius)continue;
         o->flags&=(uint8_t)~SOM_OBJF_LIT;n++;
     }
-    if(n)w->dirty=1;
+    if(n)som_world_touch(w);
     return n;
 }
 /* Is a light source burning where it can light the map: lit, live, and not
@@ -344,9 +344,12 @@ static inline unsigned som_world_flight_step(SomWorld *w,unsigned map,const SomO
                 const int m=env->monster(env->ctx,nx,ny,o->layer);
                 if(m>=0){e.what|=SOM_FLY_MONSTER;e.monster=(int8_t)m;break;}
             }
-            /* another object on the ground in the way (not the thrower's own box) */
-            for(unsigned k=0;k<SOM_OBJ_MAX;k++){
-                SomWorldObject *t=&w->obj[k];
+            /* another object on the ground in the way (spatial index: only those near) */
+            SomWorldObject *near[SOM_WORLD_NEAR_MAX];
+            unsigned cand=som_world_gather(w,map,nx,ny,nx,ny,near,SOM_WORLD_NEAR_MAX);
+            if(cand>SOM_WORLD_NEAR_MAX)cand=SOM_WORLD_NEAR_MAX;
+            for(unsigned k=0;k<cand;k++){
+                SomWorldObject *t=near[k];
                 if(t==o||!som_obj_on_ground(t)||t->map!=map||t->layer!=o->layer||
                    !(som_obj_caps(t)&SOM_OBJ_SOLID))continue;
                 const SomObjDef *td=som_obj_def(t->kind);
@@ -378,7 +381,7 @@ static inline unsigned som_world_flight_step(SomWorld *w,unsigned map,const SomO
             o->fz=0;o->vx=o->vy=o->vz=0;
             if(o->where==SOM_AT_FLYING)o->where=SOM_AT_GROUND;
             e.what|=SOM_FLY_LANDED;
-            w->dirty=1;
+            som_world_touch(w);
         }
         if(e.what&&n<max)ev[n++]=e;
     }
@@ -394,7 +397,7 @@ static inline int som_world_flying(const SomWorld *w,unsigned map){
 static inline void som_world_carry(SomWorld *w,unsigned who,unsigned map,unsigned layer,int32_t x,int32_t y){
     SomWorldObject *o=som_world_held(w,who);
     if(!o)return;
-    if(o->map!=map)w->dirty=1;
+    if(o->map!=map)som_world_touch(w);
     o->map=(uint16_t)map;o->layer=(uint8_t)layer;o->x=x;o->y=y;
 }
 /* A native item from the ring put into the world (the ring has already

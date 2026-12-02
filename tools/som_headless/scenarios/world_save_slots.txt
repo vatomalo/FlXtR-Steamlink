@@ -1,0 +1,46 @@
+# Phase E0: every save has its own world, restored when the game loads it.
+# Start: a battery SRAM copy (.srm) with a save in slot 1. Title -> Continue
+# loads slot 1 (the load is the game's own: a load screen, 7E:00E4 = 0, then
+# field play); a save with no world snapshot starts a fresh one. A barrel is
+# put down and the world is snapshot as an in-game save does (world_snapshot;
+# a real save needs an inn). After the snapshot a second barrel is put down
+# and the first is broken. The save is loaded again through the file
+# screen: the snapshot comes back (barrel 1 whole, barrel 2 never made),
+# so the world and the inventory are from the same moment. A save
+# state carries the world in its trailer and restores it.
+# The second load starts from a save state taken on the file screen (a
+# console reset freezes on the publisher logo with the proxy: a separate,
+# older problem), so the load itself is still the game's own.
+#! expect-log WORLD save with no world: a fresh world
+#! expect-log WORLD spawned barrel 1
+#! expect-log WORLD saved with the game \([0-9a-f]{16}\)
+#! expect-log WORLD spawned barrel 2
+#! expect-log WORLD save [0-9a-f]{16} loaded: its world restored \(1 objects\)
+#! expect-log WORLD object 1 wood barrel map [0-9]+ layer [01] at [0-9]+,[0-9]+ state 1 durability 4/4
+#! expect-no-log WORLD object 2 wood barrel
+#! expect-log WORLD validate: ok
+#! expect-log WORLD restored from the save state: 1 objects
+frames 900
+hold B 4
+frames 200
+hold B 4
+frames 200
+save title.state
+hold B 4
+frames 200
+hold B 4
+frames 300
+cmd object_spawn barrel rel 40 0
+cmd world_snapshot
+cmd object_spawn barrel rel -40 0
+cmd object_destroy 1
+frames 60
+load title.state
+hold B 4
+frames 200
+hold B 4
+frames 300
+expect u8 00E4 == 1
+cmd object_list
+cmd world_validate
+save world.state

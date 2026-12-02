@@ -1,0 +1,53 @@
+# Phase E0 + E1 vertical slice on the real ROM (start: the map-52 field
+# state of the barrel scenarios; monster slot 0 there is the Neko NPC and is
+# moved away, not killed). The map is populated by the generator through
+# a profile (wall feet recognised from the map in WRAM; paths checked
+# by flood fill), here with the inn's rules (barrels at wall feet).
+# Every generated object has an id derived from its placement key, the
+# same every run. The first generated barrel (2571659359) is moved next to the Monk
+# (object_move, debug: identity and key unchanged) and punched apart through
+# the game's own weapon box. Its debris settles and it is compacted to its
+# key. Leaving the map archives the rest; coming back brings them back and
+# does not bring the barrel back; a second populate pass makes nothing.
+#! expect-log POPULATE map 52 profile inn: made 2
+#! expect-log WORLD object 2571659359 wood barrel map 52
+#! expect-log WORLD BOY \(Martial Arts, weapon type 0\) hit object 2571659359 \(wood barrel\): damaged
+#! expect-log WORLD object 2571659359 \(barrel\) destroyed by BOY
+#! expect-log cmd object_inspect 2571659359 -> 0
+#! expect-log WORLD map 52: 0 objects archived, [1-9][0-9]* brought back
+#! expect-log POPULATE map 52 profile inn: made 0, kept 2
+#! expect-log WORLD stats: map 52, .* 1 compacted to keys
+#! expect-log WORLD validate: ok
+frames 90
+cmd world_debug on
+cmd populate_map inn
+cmd class_1
+cmd equip_glove
+frames 30
+monster 0 -200 200
+monster 1 -200 -200
+monster 2 200 200
+hold RIGHT 8
+frames 30
+cmd object_list
+cmd object_move 2571659359 rel 24 0
+frames 4
+shot generated_barrel
+hold B 2
+frames 30
+hold B 2
+frames 30
+hold B 2
+frames 30
+shot broken
+frames 90
+cmd goto_map 287
+frames 200
+cmd goto_map 52
+frames 200
+cmd populate_map inn
+cmd object_list
+cmd object_inspect 2571659359
+cmd world_stats
+cmd world_validate
+shot back

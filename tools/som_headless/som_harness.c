@@ -15,7 +15,9 @@
  *   peek                     print hero, monster slots and HUD fields
  *   oam                      print OAM entries in the bottom HUD band
  *   save FILE                serialize, write FILE, check it reloads
+ *   load FILE                unserialize FILE (a state written by `save` earlier in the run)
  *   unload                   retro_unload_game (exit-time hooks)
+ *   reset                    retro_reset (the console's reset: back to the title)
  *   dump NAME                write OUTDIR/NAME.wram (128 KiB), NAME.sram and NAME.vram
  *   bench N                  run N frames and print the time per frame
  *   audio NAME               from now on record the audio output (raw stereo
@@ -375,6 +377,7 @@ int main(int argc,char **argv){
     void(*init)(void)=need(h,"retro_init");
     bool(*load_game)(const struct retro_game_info*)=need(h,"retro_load_game");
     void(*unload_game)(void)=need(h,"retro_unload_game");
+    void(*reset)(void)=need(h,"retro_reset");
     void(*run)(void)=need(h,"retro_run");
     bool(*serialize)(void*,size_t)=need(h,"retro_serialize");
     bool(*unserialize)(const void*,size_t)=need(h,"retro_unserialize");
@@ -454,6 +457,16 @@ int main(int argc,char **argv){
             fprintf(stderr,"[harness] save %s %zu bytes serialize %d reload %d\n",b,z,ok,back);
             if(!ok||!back||!o)failures++;
             free(buf);
+        }else if(sscanf(line,"load %199s",b)==1){
+            FILE *in=fopen(b,"rb");
+            long z=-1;void *buf=NULL;
+            if(in&&!fseek(in,0,SEEK_END)&&(z=ftell(in))>0&&!fseek(in,0,SEEK_SET)&&(buf=malloc((size_t)z))&&
+               fread(buf,1,(size_t)z,in)!=(size_t)z)z=-1;
+            if(in)fclose(in);
+            const int ok=z>0&&buf&&unserialize(buf,(size_t)z);
+            fprintf(stderr,"[harness] load %s %ld bytes %s\n",b,z,ok?"ok":"FAILED");
+            if(!ok)failures++;
+            free(buf);
         }else if(sscanf(line,"audio %199s",b)==1){
             char path[512];snprintf(path,sizeof(path),"%s/%s.raw",outdir,b);
             if(audio_out)fclose(audio_out);
@@ -471,6 +484,7 @@ int main(int argc,char **argv){
                 fprintf(stderr,"[harness] dump %s %zu bytes\n",path,mem_size(ids[i]));
             }
         }else if(!strcmp(line,"unload")){unload_game();fputs("[harness] unloaded\n",stderr);break;}
+        else if(!strcmp(line,"reset")){reset();fputs("[harness] reset\n",stderr);}
         else if(!strcmp(line,"mark")){mark_x=(int)u16(ram+0xE002);mark_y=(int)u16(ram+0xE004);}
         else if(sscanf(line,"poke %lx %li",&addr,(long*)&v)==2){
             if(addr>=0x20000u||v>0xFFu){

@@ -183,7 +183,7 @@ int main(void){
     crate->owner=77;crate->flags=0;
     SomWorldObject *walnut2=som_world_put_native(&w,&c,3);
     static char text[16384];
-    assert(som_world_save_text(&w,text,sizeof(text))&&!strncmp(text,"SOMWORLD 3 ",11));
+    assert(som_world_save_text(&w,text,sizeof(text))&&!strncmp(text,"SOMWORLD 4 ",11));
     SomWorld r;assert(som_world_load_text(&r,text));
     for(unsigned i=0;i<SOM_OBJ_MAX;i++){
         const SomWorldObject *o=&w.obj[i];

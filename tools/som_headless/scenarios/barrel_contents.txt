@@ -1,7 +1,12 @@
 # World objects: contents are given once (a Faerie Walnut into the item ring), not again on the remains.
+# Once the debris has settled and the contents are given, the broken barrel
+# leaves the active slots (Phase E0 compaction): it is no longer listed, and
+# world_stats counts it as compacted.
 # Start: any field save state with room to the hero's right (e.g. rabites.state).
 #! expect-log WORLD object 1 gave Faerie Walnut
-#! expect-log state 3 durability 0/4 contents 3 released 1
+#! expect-no-log WORLD object 1 wood barrel
+#! expect-log WORLD stats: .* 1 compacted to keys
+#! expect-log WORLD validate: ok
 frames 90
 cmd class_1
 cmd equip_glove
@@ -22,3 +27,6 @@ frames 30
 hold B 2
 frames 30
 cmd object_list
+frames 90
+cmd world_stats
+cmd world_validate

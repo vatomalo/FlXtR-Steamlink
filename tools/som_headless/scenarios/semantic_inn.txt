@@ -7,17 +7,20 @@
 # it down; the Ninja's snuff (Up, Up + X; `stealth_snuff` here, because in
 # this state pad 1 is not the acting hero) puts it out. Leaving and coming back
 # changes nothing: the Candy stays eaten, the candle stays where it was put,
-# dark.
+# dark. Generated objects carry ids derived from their placement keys (the
+# same every run); after the round trip the world passes world_validate.
 #! expect-log SEMANTIC map 292 tileset 10 walk layer 1: 1 tables 1 counters 3 beds 2 chairs
 #! expect-log POPULATE map 292 profile inn: made 8
-#! expect-log pick up object 2 \(Candy\): done
-#! expect-log pick up object 1 \(candle \(placeholder\)\): done
-#! expect-log put down object 1 \(candle \(placeholder\)\): done
+#! expect-log pick up object 2359920744 \(Candy\): done
+#! expect-log pick up object 4210034470 \(candle \(placeholder\)\): done
+#! expect-log put down object 4210034470 \(candle \(placeholder\)\): done
 #! expect-log LIGHTS 1 put out by hero 0
 #! expect-log GOTO map 292
 #! expect-log POPULATE map 292 profile inn: made 0, kept
-#! expect-log WORLD object 1 cloth candle \(placeholder\) map 292 layer 0 at 1[0-9][0-9],3[0-9][0-9] .* flags 0
-#! expect-no-log WORLD object 2 
+#! expect-log WORLD object 4210034470 cloth candle \(placeholder\) map 292 layer 0 at 1[0-9][0-9],3[0-9][0-9] .* flags 0
+#! expect-no-log WORLD object 2359920744 
+#! expect-log WORLD validate: ok
+#! expect-log WORLD stats: map 292, 7\/192 active
 cmd camera_off
 frames 90
 hold UP 24
@@ -47,3 +50,5 @@ frames 200
 cmd populate_stats
 cmd object_list
 shot i4
+cmd world_validate
+cmd world_stats

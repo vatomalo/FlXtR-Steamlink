@@ -19,13 +19,20 @@
 #include "som_env_interact.h"
 #include "som_materials.h"
 #include "som_object_catalogue.h"
+#include "som_world_space.h"
 
-#define SOM_OBJ_MAX 192u               /* registry slots (all maps; generated objects included) */
+#define SOM_OBJ_MAX 192u               /* active slots: the loaded map, plus what the party carries */
 #define SOM_OBJ_ACTORS 12u             /* heroes E000-E400, objects E600-F600 */
 #define SOM_OBJ_SHAKE 8u               /* frames a hit object shakes */
 #define SOM_OBJ_NONE 0xFFu             /* no contents */
-#define SOM_OBJ_FORMAT 3u              /* persistence version (1 and 2 still load) */
-#define SOM_POP_KEYS 1024u             /* generated placements remembered (som_population.h) */
+#define SOM_OBJ_FORMAT 4u              /* persistence version (1-3 still load: som_world_store.h) */
+#define SOM_POP_KEYS 8192u             /* placement-key set capacity (open addressing) */
+#define SOM_POP_KEYS_FULL 6144u        /* refuse new keys beyond this (75 % load) */
+#define SOM_WORLD_RECORDS 4096u        /* archived objects of every other map */
+#define SOM_OBJ_GEN_ID 0x80000000u     /* ids >= this: generated (derived from the placement key) */
+#define SOM_OBJ_REMAINS 40ul           /* frames a destroyed object stays for its debris (>= SOM_FX_FRAMES) */
+#define SOM_OBJ_COORD_MAX 0x3FFF       /* largest valid world coordinate (maps are <= 2048 px) */
+#define SOM_POP_SEED_DEFAULT 0x5EED0001u
 
 enum {SOM_OBJ_FREE,SOM_OBJ_INTACT,SOM_OBJ_DAMAGED,SOM_OBJ_DESTROYED};
 /* Where an object is: exactly one of these at any time. */
@@ -43,7 +50,7 @@ enum {SOM_OBJF_OPEN=1u,SOM_OBJF_LOCKED=2u,
 typedef SomObjDef SomObjKind;        /* phase-1 name */
 
 typedef struct {
-    uint32_t id;                     /* stable, never reused */
+    uint32_t id;                     /* stable, never reused (manual < SOM_OBJ_GEN_ID <= generated) */
     uint16_t map;
     uint8_t layer,kind,material,state;
     uint8_t durability,max_durability;
@@ -63,29 +70,88 @@ typedef struct {
     uint8_t thrower;                 /* party member who threw it */
 } SomWorldObject;
 
+/* An object of a map that is not loaded: only what persists, 32 bytes.
+ * Archived objects cost nothing per frame; they come back to active slots
+ * when their map loads (som_world_enter_map). Invariant: `map` is the map
+ * of the object's outermost container, so a map's records are found by
+ * `map` alone. */
+typedef struct {
+    uint32_t id,parent,owner,origin;
+    uint16_t map;
+    int16_t x,y;
+    uint8_t layer,kind,material,state,durability,max_durability,contents,released;
+    uint8_t where,item,flags,pad;
+} SomWorldRecord;
+
 typedef struct {
     SomWorldObject obj[SOM_OBJ_MAX];
-    uint32_t next_id;
+    uint32_t next_id;                /* next manual id (< SOM_OBJ_GEN_ID) */
     int dirty;                       /* persistence needs a save */
+    uint32_t gen;                    /* bumped on every change (som_world_touch): index, saves */
     int32_t px[SOM_OBJ_ACTORS],py[SOM_OBJ_ACTORS];   /* actor positions before the frame */
     uint8_t pvalid[SOM_OBJ_ACTORS];
-    /* Generated placements already made, whatever became of the object since
-     * (eaten, broken, carried off): a key here is never generated again. */
+    /* Generated placements already decided (made or rolled out), whatever
+     * became of the object since (eaten, broken, carried off): a key here is
+     * never generated again. This is also the compact record of a destroyed
+     * generated object: its slot is freed, its key stays. Open addressing,
+     * 0 = empty (keys are odd). */
     uint32_t placed[SOM_POP_KEYS];
     unsigned placed_count;
+    /* Objects of maps that are not loaded. */
+    SomWorldRecord archive[SOM_WORLD_RECORDS];
+    unsigned archived;
+    unsigned active_map;             /* map whose objects hold the active slots (0xFFFF none) */
+    /* Identity of the world: which ROM, which population seed, which save
+     * it belongs to (0 before the first save: a new game). */
+    uint64_t rom,owner;
+    uint32_t seed;
+    unsigned long compacted;         /* destroyed objects reduced to their key (stats) */
+    SomWorldSpace space;
 } SomWorld;
+static inline void som_world_touch(SomWorld *w){w->dirty=1;w->gen++;}
+static inline unsigned som_world_key_slot(uint32_t key){
+    uint32_t h=key*0x9E3779B1u;
+    return (h^(h>>15))&(SOM_POP_KEYS-1u);
+}
 static inline int som_world_was_placed(const SomWorld *w,uint32_t key){
-    for(unsigned i=0;i<w->placed_count;i++)if(w->placed[i]==key)return 1;
+    if(!key)return 0;
+    for(unsigned i=som_world_key_slot(key),n=0;n<SOM_POP_KEYS;n++,i=(i+1u)&(SOM_POP_KEYS-1u)){
+        if(w->placed[i]==key)return 1;
+        if(!w->placed[i])return 0;
+    }
     return 0;
 }
 static inline int som_world_mark_placed(SomWorld *w,uint32_t key){
-    if(!key||som_world_was_placed(w,key))return 1;
-    if(w->placed_count>=SOM_POP_KEYS)return 0;
-    w->placed[w->placed_count++]=key;w->dirty=1;return 1;
+    if(!key)return 1;
+    for(unsigned i=som_world_key_slot(key),n=0;n<SOM_POP_KEYS;n++,i=(i+1u)&(SOM_POP_KEYS-1u)){
+        if(w->placed[i]==key)return 1;
+        if(!w->placed[i]){
+            if(w->placed_count>=SOM_POP_KEYS_FULL)return 0;
+            w->placed[i]=key;w->placed_count++;som_world_touch(w);return 1;
+        }
+    }
+    return 0;
+}
+/* Every key, in slot order (persistence, tests): calls fn for each. */
+#define SOM_WORLD_EACH_KEY(w,k) for(unsigned k##_i=0;k##_i<SOM_POP_KEYS;k##_i++)if(((k)=(w)->placed[k##_i])!=0u)
+static inline void som_world_forget_key(SomWorld *w,uint32_t key){
+    /* remove and re-insert the rest of the probe run */
+    unsigned i=som_world_key_slot(key),n=0;
+    for(;n<SOM_POP_KEYS&&w->placed[i]!=key;n++,i=(i+1u)&(SOM_POP_KEYS-1u))if(!w->placed[i])return;
+    if(n>=SOM_POP_KEYS)return;
+    w->placed[i]=0;w->placed_count--;
+    for(unsigned j=(i+1u)&(SOM_POP_KEYS-1u);w->placed[j];j=(j+1u)&(SOM_POP_KEYS-1u)){
+        const uint32_t k=w->placed[j];w->placed[j]=0;w->placed_count--;
+        som_world_mark_placed(w,k);
+    }
+    som_world_touch(w);
 }
 
 static inline unsigned som_world_spill(SomWorld *w,SomWorldObject *box);
-static inline void som_world_init(SomWorld *w){memset(w,0,sizeof(*w));w->next_id=1u;}
+static inline void som_world_init(SomWorld *w){
+    memset(w,0,sizeof(*w));w->next_id=1u;w->active_map=0xFFFFu;w->seed=SOM_POP_SEED_DEFAULT;
+    som_space_reset(&w->space);
+}
 static inline const SomObjKind *som_obj_kind(unsigned k){return som_obj_def(k);}
 static inline int som_obj_live(const SomWorldObject *o){
     return o->state==SOM_OBJ_INTACT||o->state==SOM_OBJ_DAMAGED;
@@ -96,35 +162,69 @@ static inline int som_obj_on_ground(const SomWorldObject *o){
 }
 static inline uint32_t som_obj_caps(const SomWorldObject *o){return som_obj_def(o->kind)->caps;}
 
+/* An active object by id (the loaded map and what the party carries). */
 static inline SomWorldObject *som_world_find(SomWorld *w,uint32_t id){
+    if(!id)return NULL;
     for(unsigned i=0;i<SOM_OBJ_MAX;i++)if(w->obj[i].state!=SOM_OBJ_FREE&&w->obj[i].id==id)return &w->obj[i];
     return NULL;
 }
+static inline SomWorldRecord *som_world_find_record(SomWorld *w,uint32_t id){
+    if(!id)return NULL;
+    for(unsigned i=0;i<w->archived;i++)if(w->archive[i].id==id)return &w->archive[i];
+    return NULL;
+}
+static inline int som_world_id_used(SomWorld *w,uint32_t id){
+    return som_world_find(w,id)||som_world_find_record(w,id);
+}
+static inline unsigned som_world_active_count(const SomWorld *w){
+    unsigned n=0;
+    for(unsigned i=0;i<SOM_OBJ_MAX;i++)n+=w->obj[i].state!=SOM_OBJ_FREE;
+    return n;
+}
 
-/* A new object; NULL when the registry is full or the kind is only planned. */
-static inline SomWorldObject *som_world_spawn(SomWorld *w,unsigned kind,unsigned map,unsigned layer,
-                                              int32_t x,int32_t y,unsigned contents){
+/* A new object; NULL when the active slots are full or the kind is only
+ * planned. `key` 0: placed by hand, id from the manual counter; else a
+ * generated placement key, and the id is derived from it (the same key
+ * gives the same id in every run; a clash with an existing id, about one in
+ * two billion, takes the next free one). */
+static inline SomWorldObject *som_world_spawn_keyed(SomWorld *w,unsigned kind,unsigned map,unsigned layer,
+                                                    int32_t x,int32_t y,unsigned contents,uint32_t key){
     if(!som_obj_kind_playable(kind))return NULL;
+    if(x<0||y<0||x>SOM_OBJ_COORD_MAX||y>SOM_OBJ_COORD_MAX)return NULL;
+    if(!key&&w->next_id>=SOM_OBJ_GEN_ID)return NULL;              /* manual ids used up */
     for(unsigned i=0;i<SOM_OBJ_MAX;i++){
         SomWorldObject *o=&w->obj[i];
         if(o->state!=SOM_OBJ_FREE)continue;
+        uint32_t id;
+        if(key){
+            id=SOM_OBJ_GEN_ID|(key>>1);
+            for(unsigned probe=0;som_world_id_used(w,id)&&probe<64u;probe++)
+                id=SOM_OBJ_GEN_ID|((id+1u)&~SOM_OBJ_GEN_ID);
+            if(som_world_id_used(w,id))return NULL;
+        }else id=w->next_id++;
         memset(o,0,sizeof(*o));
         const SomObjKind *k=som_obj_kind(kind);
-        o->id=w->next_id++;o->map=(uint16_t)map;o->layer=(uint8_t)(layer?1u:0u);o->kind=(uint8_t)kind;
+        o->id=id;o->map=(uint16_t)map;o->layer=(uint8_t)(layer?1u:0u);o->kind=(uint8_t)kind;
         o->material=k->material;o->state=SOM_OBJ_INTACT;
         o->durability=o->max_durability=k->durability?k->durability:som_material(k->material)->durability;
         if(!o->durability)o->durability=o->max_durability=1u;
         o->contents=(uint8_t)contents;o->x=x;o->y=y;
-        o->where=SOM_AT_GROUND;o->item=SOM_OBJ_NONE;
-        w->dirty=1;
+        o->where=SOM_AT_GROUND;o->item=SOM_OBJ_NONE;o->origin=key;
+        som_world_touch(w);
         return o;
     }
     return NULL;
 }
+static inline SomWorldObject *som_world_spawn(SomWorld *w,unsigned kind,unsigned map,unsigned layer,
+                                              int32_t x,int32_t y,unsigned contents){
+    return som_world_spawn_keyed(w,kind,map,layer,x,y,contents,0u);
+}
 static inline int som_world_remove(SomWorld *w,uint32_t id){
     SomWorldObject *o=som_world_find(w,id);
-    if(!o)return 0;
-    memset(o,0,sizeof(*o));w->dirty=1;
+    if(o){memset(o,0,sizeof(*o));som_world_touch(w);return 1;}
+    SomWorldRecord *r=som_world_find_record(w,id);
+    if(!r)return 0;
+    *r=w->archive[--w->archived];som_world_touch(w);
     return 1;
 }
 /* Every object of one map back to new (debug: object_reset_map). */
@@ -138,8 +238,49 @@ static inline unsigned som_world_reset_map(SomWorld *w,unsigned map){
         memset(o->last_attack,0,sizeof(o->last_attack));o->shake_until=o->broke_at=0;
         n++;
     }
-    if(n)w->dirty=1;
+    if(n)som_world_touch(w);
     return n;
+}
+
+/* ---- the spatial index (som_world_space.h) ---- */
+static inline void som_world_index(SomWorld *w,unsigned map){
+    SomWorldSpace *s=&w->space;
+    if(s->valid&&s->gen==w->gen&&s->map==map)return;
+    som_space_clear(s);
+    for(unsigned i=0;i<SOM_OBJ_MAX;i++){
+        const SomWorldObject *o=&w->obj[i];
+        if(o->state==SOM_OBJ_FREE||o->where!=SOM_AT_GROUND||o->map!=map)continue;
+        som_space_file(s,i,o->x,o->y);
+    }
+    s->map=map;s->gen=w->gen;s->valid=1;s->builds++;
+}
+/* Visit the ground objects of `map` whose foot point lies within the box
+ * (x0,y0)-(x1,y1) widened by SOM_SPACE_REACH. fn returns nonzero to stop. */
+typedef int (*SomWorldVisit)(void *ctx,SomWorldObject *o);
+static inline int som_world_near(SomWorld *w,unsigned map,int32_t x0,int32_t y0,int32_t x1,int32_t y1,
+                                 SomWorldVisit fn,void *ctx){
+    som_world_index(w,map);
+    w->space.queries++;
+    const SomSpaceRange r=som_space_range(x0,y0,x1,y1);
+    for(unsigned cy=r.y0;cy<=r.y1;cy++)for(unsigned cx=r.x0;cx<=r.x1;cx++)
+        for(int16_t k=w->space.head[cy*SOM_SPACE_DIM+cx];k!=SOM_SPACE_NIL;k=w->space.next[k])
+            if(fn(ctx,&w->obj[k]))return 1;
+    return 0;
+}
+/* Collect into ids (nearest first is up to the caller): up to max slots. */
+typedef struct {SomWorldObject **out;unsigned n,max;} SomWorldList;
+static inline int som_world_list_add(void *ctx,SomWorldObject *o){
+    SomWorldList *l=(SomWorldList*)ctx;
+    if(l->n<l->max)l->out[l->n]=o;
+    l->n++;
+    return 0;
+}
+/* Ground objects of `map` near a box: fills `out` (up to max), returns how many there are. */
+static inline unsigned som_world_gather(SomWorld *w,unsigned map,int32_t x0,int32_t y0,int32_t x1,int32_t y1,
+                                        SomWorldObject **out,unsigned max){
+    SomWorldList l={out,0,max};
+    som_world_near(w,map,x0,y0,x1,y1,som_world_list_add,&l);
+    return l.n;
 }
 
 /* ---- hits ---- */
@@ -151,15 +292,22 @@ static inline int som_obj_hurt_overlap(const SomWorldObject *o,const SomEnvAttac
     return ax0<o->x+k->body_w&&ax1>o->x-k->body_w&&ay0<o->y&&ay1>o->y-k->body_h;
 }
 enum {SOM_HIT_NONE,SOM_HIT_DAMAGED,SOM_HIT_DESTROYED,SOM_HIT_RESISTED};
+#define SOM_WORLD_NEAR_MAX 64u
 /* Apply one attack to every live object of the map it overlaps (one hit
  * per attack id per object). `hits`: optional list of the objects hit,
- * `result` per hit; returns the count. */
+ * `result` per hit; returns the count. Only objects near the box are
+ * tested (spatial index). */
 static inline unsigned som_world_attack(SomWorld *w,unsigned map,const SomEnvAttack *a,unsigned long frame,
                                         SomWorldObject **hits,uint8_t *result,unsigned max){
     unsigned n=0;
     if(!a||a->attacker>2u)return 0;
-    for(unsigned i=0;i<SOM_OBJ_MAX;i++){
-        SomWorldObject *o=&w->obj[i];
+    SomWorldObject *near[SOM_WORLD_NEAR_MAX];
+    const int32_t hw=(int32_t)a->w/2+1,hh=(int32_t)a->h/2+1;
+    unsigned cand=som_world_gather(w,map,a->x-hw,a->y-hh,a->x+hw,a->y+hh,near,SOM_WORLD_NEAR_MAX);
+    if(cand>SOM_WORLD_NEAR_MAX)cand=SOM_WORLD_NEAR_MAX;
+    int changed=0;
+    for(unsigned i=0;i<cand;i++){
+        SomWorldObject *o=near[i];
         if(!som_obj_on_ground(o)||o->map!=map||!(som_obj_caps(o)&SOM_OBJ_DESTRUCTIBLE)||
            !som_obj_hurt_overlap(o,a))continue;
         if(o->last_attack[a->attacker]==a->attack_id)continue;
@@ -174,11 +322,12 @@ static inline unsigned som_world_attack(SomWorld *w,unsigned map,const SomEnvAtt
                 o->durability=0;o->state=SOM_OBJ_DESTROYED;o->broke_at=frame;r=SOM_HIT_DESTROYED;
                 som_world_spill(w,o);
             }else{o->durability=(uint8_t)(o->durability-dmg);o->state=SOM_OBJ_DAMAGED;r=SOM_HIT_DAMAGED;}
-            w->dirty=1;
+            changed=1;
         }
         if(n<max){if(hits)hits[n]=o;if(result)result[n]=r;}
         n++;
     }
+    if(changed)som_world_touch(w);
     return n;
 }
 
@@ -198,34 +347,65 @@ static inline void som_world_before(SomWorld *w,const uint8_t *ram){
         w->px[k]=(int32_t)som_env_u16(o+2u);w->py[k]=(int32_t)som_env_u16(o+4u);
     }
 }
-static inline int som_world_blocks(const SomWorld *w,unsigned map,unsigned layer,int32_t x,int32_t y){
-    for(unsigned i=0;i<SOM_OBJ_MAX;i++){
-        const SomWorldObject *o=&w->obj[i];
-        if(som_obj_on_ground(o)&&(som_obj_caps(o)&SOM_OBJ_SOLID)&&o->map==map&&o->layer==layer&&
-           som_obj_foot_inside(o,x,y))return 1;
+typedef struct {unsigned layer;int32_t x,y;} SomWorldPoint;
+static inline int som_world_blocks_visit(void *ctx,SomWorldObject *o){
+    const SomWorldPoint *p=(const SomWorldPoint*)ctx;
+    return som_obj_live(o)&&(som_obj_caps(o)&SOM_OBJ_SOLID)&&o->layer==p->layer&&som_obj_foot_inside(o,p->x,p->y);
+}
+static inline int som_world_blocks(SomWorld *w,unsigned map,unsigned layer,int32_t x,int32_t y){
+    SomWorldPoint p={layer,x,y};
+    return som_world_near(w,map,x,y,x,y,som_world_blocks_visit,&p);
+}
+/* Any solid object across the segment (x0,y0)-(x1,y1), tested at every
+ * pixel (swept: a fast actor cannot pass through an object between frames).
+ * *bx,*by: the last free point before it (the start when the start is
+ * already blocked). */
+static inline int som_world_sweep(SomWorld *w,unsigned map,unsigned layer,int32_t x0,int32_t y0,
+                                  int32_t x1,int32_t y1,int32_t *bx,int32_t *by){
+    const int32_t dx=x1-x0,dy=y1-y0;
+    const int32_t steps=(dx<0?-dx:dx)>(dy<0?-dy:dy)?(dx<0?-dx:dx):(dy<0?-dy:dy);
+    int32_t lx=x0,ly=y0;
+    for(int32_t i=1;i<=steps;i++){
+        const int32_t x=x0+dx*i/steps,y=y0+dy*i/steps;
+        if(som_world_blocks(w,map,layer,x,y)){if(bx)*bx=lx;if(by)*by=ly;return 1;}
+        lx=x;ly=y;
     }
+    if(bx)*bx=x1;
+    if(by)*by=y1;
     return 0;
 }
-/* After the frame: an actor whose feet moved into a live object goes back
- * along the blocked axis only, so it slides along the object like a wall.
- * Returns the number of actors held. */
+/* After the frame: an actor whose feet moved into (or through) a live
+ * object goes back along the blocked axis only, so it slides along the
+ * object like a wall. The path is swept, so a dash, a knockback or a
+ * Kawarimi that jumps across an object is caught too. Returns the number
+ * of actors held. */
+#define SOM_WORLD_SWEEP_MAX 96      /* longer moves are teleports (map changes, warps): not swept */
 static inline unsigned som_world_collide(SomWorld *w,uint8_t *ram,unsigned map){
     unsigned held=0;
-    int any=0;
-    for(unsigned i=0;i<SOM_OBJ_MAX&&!any;i++)
-        any=som_obj_on_ground(&w->obj[i])&&(som_obj_caps(&w->obj[i])&SOM_OBJ_SOLID)&&w->obj[i].map==map;
-    if(!any)return 0;
+    som_world_index(w,map);
+    if(!w->space.filed)return 0;
     for(unsigned k=0;k<SOM_OBJ_ACTORS;k++){
         uint8_t *o=som_obj_actor(ram,k);
         if(o[0]!=1u||!w->pvalid[k])continue;
         const unsigned layer=(o[0x00Bu]&0x80u)?1u:0u;
         const int32_t x=(int32_t)som_env_u16(o+2u),y=(int32_t)som_env_u16(o+4u);
-        if(!som_world_blocks(w,map,layer,x,y))continue;
         const int32_t ox=w->px[k],oy=w->py[k];
+        const int32_t mdx=x-ox,mdy=y-oy;
+        const int far=(mdx<0?-mdx:mdx)+(mdy<0?-mdy:mdy)>SOM_WORLD_SWEEP_MAX;
+        {   /* nothing solid anywhere near the move: nothing to test */
+            const int32_t bx0=ox<x?ox:x,bx1=ox<x?x:ox,by0=oy<y?oy:y,by1=oy<y?y:oy;
+            SomWorldObject *any[1];
+            if(!som_world_gather(w,map,bx0,by0,bx1,by1,any,1))continue;
+        }
         if(som_world_blocks(w,map,layer,ox,oy))continue;     /* was inside already: let it walk out */
+        /* far: a warp, only the end point counts; near: every pixel of the path */
+#define SOM_WORLD_PATH_BLOCKED(x1,y1) (far?som_world_blocks(w,map,layer,(x1),(y1)):\
+                                       som_world_sweep(w,map,layer,ox,oy,(x1),(y1),NULL,NULL))
+        if(!SOM_WORLD_PATH_BLOCKED(x,y))continue;
         int32_t nx=ox,ny=oy;
-        if(!som_world_blocks(w,map,layer,x,oy))nx=x;          /* keep the free axis */
-        else if(!som_world_blocks(w,map,layer,ox,y))ny=y;
+        if(!SOM_WORLD_PATH_BLOCKED(x,oy))nx=x;               /* keep the free axis */
+        else if(!SOM_WORLD_PATH_BLOCKED(ox,y))ny=y;
+#undef SOM_WORLD_PATH_BLOCKED
         o[2]=(uint8_t)nx;o[3]=(uint8_t)(nx>>8);o[4]=(uint8_t)ny;o[5]=(uint8_t)(ny>>8);
         held++;
     }
@@ -296,6 +476,29 @@ static inline int som_obj_art_barrel(SomObjArt *art,const uint8_t *chars,uint32_
     return 1;
 }
 
+static inline void som_world_pack(const SomWorldObject *o,SomWorldRecord *r){
+    memset(r,0,sizeof(*r));
+    r->id=o->id;r->parent=o->parent;r->owner=o->owner;r->origin=o->origin;
+    r->map=o->map;r->x=(int16_t)o->x;r->y=(int16_t)o->y;
+    r->layer=o->layer;r->kind=o->kind;r->material=o->material;r->state=o->state;
+    r->durability=o->durability;r->max_durability=o->max_durability;r->contents=o->contents;r->released=o->released;
+    r->where=(uint8_t)(o->where==SOM_AT_FLYING?SOM_AT_GROUND:o->where);r->item=o->item;r->flags=o->flags;
+}
+static inline void som_world_unpack(const SomWorldRecord *r,SomWorldObject *o){
+    memset(o,0,sizeof(*o));
+    o->id=r->id;o->parent=r->parent;o->owner=r->owner;o->origin=r->origin;
+    o->map=r->map;o->x=r->x;o->y=r->y;
+    o->layer=r->layer;o->kind=r->kind;o->material=r->material;o->state=r->state;
+    o->durability=r->durability;o->max_durability=r->max_durability;o->contents=r->contents;o->released=r->released;
+    o->where=r->where;o->item=r->item;o->flags=r->flags;
+}
+static inline int som_world_lookup(SomWorld *w,uint32_t id,SomWorldObject *out){
+    const SomWorldObject *o=som_world_find(w,id);
+    if(o){*out=*o;return 1;}
+    const SomWorldRecord *r=som_world_find_record(w,id);
+    if(r){som_world_unpack(r,out);return 1;}
+    return 0;
+}
 /* ---- containment ---- */
 /* Whether `inner` is `outer` or (transitively) inside it. Bounded: a chain
  * longer than the registry is a cycle and counts as inside. */
@@ -330,120 +533,178 @@ static inline unsigned som_world_spill(SomWorld *w,SomWorldObject *box){
         o->x=box->x+ox[n%6u];o->y=box->y+oy[n%6u];
         n++;
     }
-    if(n)w->dirty=1;
+    if(n)som_world_touch(w);
     return n;
 }
+/* Any object, active or archived, by id: a copy in *out. */
+static inline int som_world_lookup(SomWorld *w,uint32_t id,SomWorldObject *out);
 /* After loading: fix whatever no longer holds together (a parent gone, a
- * cycle, a flight interrupted). Never drops an object. */
-static inline void som_world_repair(SomWorld *w){
-    for(unsigned i=0;i<SOM_OBJ_MAX;i++){
-        SomWorldObject *o=&w->obj[i];
-        if(o->state==SOM_OBJ_FREE)continue;
-        if(o->where==SOM_AT_FLYING)o->where=SOM_AT_GROUND;
-        if(o->where==SOM_AT_HELD&&o->holder>2u)o->where=SOM_AT_GROUND;
-        if(o->where==SOM_AT_INSIDE){
-            const SomWorldObject *p=som_world_find(w,o->parent);
-            if(!p||p->id==o->id||!(som_obj_caps(p)&SOM_OBJ_CONTAINER)||som_world_within(w,p->id,o->id)||
-               p->state==SOM_OBJ_DESTROYED){
-                o->where=SOM_AT_GROUND;o->parent=0;
-                if(p){o->map=p->map;o->layer=p->layer;o->x=p->x;o->y=p->y+6;}
+ * cycle, a flight interrupted), in the active slots and the archive alike.
+ * Never drops an object. */
+static inline void som_world_repair_one(SomWorld *w,SomWorldObject *o){
+    if(o->where==SOM_AT_FLYING)o->where=SOM_AT_GROUND;
+    if(o->where==SOM_AT_HELD&&o->holder>2u)o->where=SOM_AT_GROUND;
+    if(o->where==SOM_AT_INSIDE){
+        SomWorldObject p;
+        const int have=som_world_lookup(w,o->parent,&p);
+        int cycle=0;
+        if(have){                                   /* walk up: meeting o again is a cycle */
+            SomWorldObject q=p;unsigned depth=0;
+            while(q.where==SOM_AT_INSIDE){
+                if(q.parent==o->id||++depth>SOM_OBJ_MAX+SOM_WORLD_RECORDS){cycle=1;break;}
+                if(!som_world_lookup(w,q.parent,&q))break;
             }
         }
-        if(o->where!=SOM_AT_INSIDE)o->parent=0;
+        if(!have||p.id==o->id||!(som_obj_caps(&p)&SOM_OBJ_CONTAINER)||cycle||p.state==SOM_OBJ_DESTROYED){
+            o->where=SOM_AT_GROUND;o->parent=0;
+            if(have){o->map=p.map;o->layer=p.layer;o->x=p.x;o->y=p.y+6;}
+        }
     }
+    if(o->where!=SOM_AT_INSIDE)o->parent=0;
+}
+static inline void som_world_repair(SomWorld *w){
+    for(unsigned i=0;i<SOM_OBJ_MAX;i++)
+        if(w->obj[i].state!=SOM_OBJ_FREE)som_world_repair_one(w,&w->obj[i]);
+    for(unsigned i=0;i<w->archived;i++){
+        SomWorldObject o;som_world_unpack(&w->archive[i],&o);
+        som_world_repair_one(w,&o);
+        som_world_pack(&o,&w->archive[i]);
+    }
+    w->gen++;
 }
 
-/* ---- persistence: text, versioned, one line per object ----
- *   SOMWORLD <format> <next_id>
- *   <id> <map> <layer> <kind> <material> <state> <durability> <max> <contents> <released> <x> <y>
- *        <where> <holder> <item> <flags> <parent> <owner>          (format 2)
- *        <origin>                                                  (format 3)
- *   then "P <key> <key> ..." lines: the generated placements already made.
- * Format 1 lines (the first twelve numbers) still load: a phase-1 barrel on
- * the ground. Runtime fields (shake, last attack, flight) are not saved. */
-static inline size_t som_world_save_text(const SomWorld *w,char *out,size_t cap){
-    size_t n=0;
-    int k=snprintf(out,cap,"SOMWORLD %u %lu\n",SOM_OBJ_FORMAT,(unsigned long)w->next_id);
-    if(k<0||(size_t)k>=cap)return 0;
-    n=(size_t)k;
-    for(unsigned i=0;i<SOM_OBJ_MAX;i++){
-        const SomWorldObject *o=&w->obj[i];
-        if(o->state==SOM_OBJ_FREE)continue;
-        const unsigned where=o->where==SOM_AT_FLYING?SOM_AT_GROUND:o->where;
-        k=snprintf(out+n,cap-n,"%lu %u %u %u %u %u %u %u %u %u %ld %ld %u %u %u %u %lu %lu %lu\n",(unsigned long)o->id,
-                   (unsigned)o->map,(unsigned)o->layer,(unsigned)o->kind,(unsigned)o->material,
-                   (unsigned)o->state,(unsigned)o->durability,(unsigned)o->max_durability,
-                   (unsigned)o->contents,(unsigned)o->released,(long)o->x,(long)o->y,
-                   where,(unsigned)o->holder,(unsigned)o->item,(unsigned)o->flags,
-                   (unsigned long)o->parent,(unsigned long)o->owner,(unsigned long)o->origin);
-        if(k<0||(size_t)k>=cap-n)return 0;
-        n+=(size_t)k;
+/* ---- active slots and the archive (Phase E0) ----
+ * Active slots hold the loaded map's objects and whatever the party
+ * carries (with everything inside it). Every other object is a compact
+ * record in the archive. Entering a map swaps them: nothing of an unloaded
+ * map is ever looked at per frame. */
+/* The outermost container of an active object (itself when not inside). */
+static inline SomWorldObject *som_world_root(SomWorld *w,SomWorldObject *o){
+    for(unsigned depth=0;o&&o->where==SOM_AT_INSIDE&&depth<SOM_OBJ_MAX;depth++){
+        SomWorldObject *p=som_world_find(w,o->parent);
+        if(!p)break;
+        o=p;
     }
-    for(unsigned i=0;i<w->placed_count;i+=16u){
-        k=snprintf(out+n,cap-n,"P");
-        if(k<0||(size_t)k>=cap-n)return 0;
-        n+=(size_t)k;
-        for(unsigned j=i;j<w->placed_count&&j<i+16u;j++){
-            k=snprintf(out+n,cap-n," %lu",(unsigned long)w->placed[j]);
-            if(k<0||(size_t)k>=cap-n)return 0;
-            n+=(size_t)k;
-        }
-        if(cap-n<2u)return 0;
-        out[n++]='\n';out[n]=0;
-    }
-    return n;
+    return o;
 }
-/* Returns 1 on a readable file (unknown later formats are refused: 0, and
- * the registry is left empty rather than half-read). */
-static inline int som_world_load_text(SomWorld *w,const char *text){
-    som_world_init(w);
-    if(!text)return 0;
-    unsigned format=0;unsigned long next=0;int used=0;
-    if(sscanf(text,"SOMWORLD %u %lu%n",&format,&next,&used)!=2||format<1u||format>SOM_OBJ_FORMAT)return 0;
-    const char *p=text+used;
-    unsigned slot=0;
-    while(*p){
-        unsigned long id,parent=0,owner=0,origin=0;unsigned map,layer,kind,mat,state,dur,max,cont,rel;long x,y;int len=0;
-        unsigned where=SOM_AT_GROUND,holder=0,item=SOM_OBJ_NONE,flags=0;
-        while(*p=='\n'||*p=='\r')p++;
-        if(!*p)break;
-        if(*p=='P'){                                      /* generated placements made */
-            p++;
-            for(;;){
-                while(*p==' ')p++;
-                if(*p<'0'||*p>'9')break;
-                const unsigned long key=strtoul(p,(char**)&p,10);
-                som_world_mark_placed(w,(uint32_t)key);
-            }
-            while(*p&&*p!='\n')p++;
+/* Keeps its slot when the party leaves the map: carried, or inside something carried. */
+static inline int som_world_travels(SomWorld *w,SomWorldObject *o){
+    const SomWorldObject *r=som_world_root(w,o);
+    return r&&r->where==SOM_AT_HELD;
+}
+typedef struct {unsigned out,in,left;} SomWorldPaging;
+/* The party is now on `map`: archive the objects of other maps and bring
+ * this map's back. When the active slots cannot take them all, the rest
+ * stay archived (counted in `left`) and nothing is lost. */
+static inline SomWorldPaging som_world_enter_map(SomWorld *w,unsigned map){
+    SomWorldPaging pg={0,0,0};
+    /* out: every object not on this map and not travelling with the party;
+     * its map becomes its root's, so the archive invariant holds. The
+     * destinations are decided first: archiving a container must not
+     * strand what is inside it. */
+    uint16_t dest[SOM_OBJ_MAX];
+    for(unsigned i=0;i<SOM_OBJ_MAX;i++){
+        SomWorldObject *o=&w->obj[i];
+        dest[i]=0xFFFFu;
+        if(o->state==SOM_OBJ_FREE||som_world_travels(w,o))continue;
+        const SomWorldObject *root=som_world_root(w,o);
+        dest[i]=(uint16_t)(root?root->map:o->map);
+    }
+    for(unsigned i=0;i<SOM_OBJ_MAX;i++){
+        SomWorldObject *o=&w->obj[i];
+        if(dest[i]==0xFFFFu||dest[i]==map)continue;
+        if(w->archived>=SOM_WORLD_RECORDS){pg.left++;continue;}   /* archive full: stays active */
+        o->map=dest[i];
+        som_world_pack(o,&w->archive[w->archived++]);
+        memset(o,0,sizeof(*o));pg.out++;
+    }
+    /* in: records of this map */
+    for(unsigned i=0;i<w->archived;){
+        if(w->archive[i].map!=map){i++;continue;}
+        unsigned slot=SOM_OBJ_MAX;
+        for(unsigned k=0;k<SOM_OBJ_MAX;k++)if(w->obj[k].state==SOM_OBJ_FREE){slot=k;break;}
+        if(slot==SOM_OBJ_MAX){pg.left++;i++;continue;}
+        som_world_unpack(&w->archive[i],&w->obj[slot]);
+        w->archive[i]=w->archive[--w->archived];pg.in++;
+    }
+    w->active_map=map;
+    if(pg.out||pg.in)w->gen++;                       /* positions changed: index stale (not a save) */
+    return pg;
+}
+/* Destroyed objects whose debris has settled and whose contents are given
+ * (or that had none) leave the active slots. A generated one keeps only its
+ * placement key (already in `placed`, so it never comes back); a hand-placed
+ * one keeps nothing (its id is never reused). Returns how many went. */
+static inline unsigned som_world_compact(SomWorld *w,unsigned long frame){
+    unsigned n=0;
+    for(unsigned i=0;i<SOM_OBJ_MAX;i++){
+        SomWorldObject *o=&w->obj[i];
+        if(o->state!=SOM_OBJ_DESTROYED||o->where==SOM_AT_FLYING)continue;
+        if(!o->released&&o->contents!=SOM_OBJ_NONE)continue;          /* contents still owed */
+        if(frame<o->broke_at+SOM_OBJ_REMAINS&&frame>=o->broke_at)continue;   /* debris still flying */
+        if(som_world_children(w,o->id))continue;                     /* spill first */
+        if(o->origin)som_world_mark_placed(w,o->origin);
+        memset(o,0,sizeof(*o));n++;
+    }
+    for(unsigned i=0;i<w->archived;){
+        SomWorldRecord *r=&w->archive[i];
+        if(r->state==SOM_OBJ_DESTROYED&&(r->released||r->contents==SOM_OBJ_NONE)){
+            if(r->origin)som_world_mark_placed(w,r->origin);
+            *r=w->archive[--w->archived];n++;
             continue;
         }
-        char line[256];                                   /* one line: sscanf must not run on */
-        size_t ll=0;
-        while(p[ll]&&p[ll]!='\n'&&ll<sizeof(line)-1u){line[ll]=p[ll];ll++;}
-        line[ll]=0;
-        const int got=sscanf(line,"%lu %u %u %u %u %u %u %u %u %u %ld %ld %u %u %u %u %lu %lu %lu%n",&id,&map,&layer,&kind,
-                             &mat,&state,&dur,&max,&cont,&rel,&x,&y,&where,&holder,&item,&flags,&parent,&owner,&origin,&len);
-        const int whole=got==12||(format==2u&&got==18)||(format>=3u&&got==19);
-        if(got==12){where=SOM_AT_GROUND;holder=0;item=SOM_OBJ_NONE;flags=0;parent=0;owner=0;}
-        if(slot<SOM_OBJ_MAX&&whole&&id&&som_obj_kind_playable(kind)&&mat<SOM_MATERIAL_COUNT&&
-           state>=SOM_OBJ_INTACT&&state<=SOM_OBJ_DESTROYED&&map<0x400u&&dur<=max&&max<=255u&&
-           where<SOM_AT_PLACES&&holder<=2u&&(item==SOM_OBJ_NONE||item<SOM_NATIVE_ITEMS)&&flags<=SOM_OBJF_ALL&&
-           (kind!=SOM_OBJ_KIND_ITEM||item<SOM_NATIVE_ITEMS)&&!som_world_find(w,(uint32_t)id)){
-            SomWorldObject *o=&w->obj[slot++];
-            memset(o,0,sizeof(*o));
-            o->id=(uint32_t)id;o->map=(uint16_t)map;o->layer=(uint8_t)(layer?1u:0u);o->kind=(uint8_t)kind;
-            o->material=(uint8_t)mat;o->state=(uint8_t)state;o->durability=(uint8_t)dur;
-            o->max_durability=(uint8_t)max;o->contents=(uint8_t)cont;o->released=(uint8_t)(rel?1u:0u);
-            o->x=(int32_t)x;o->y=(int32_t)y;
-            o->where=(uint8_t)where;o->holder=(uint8_t)holder;o->item=(uint8_t)item;o->flags=(uint8_t)flags;
-            o->parent=(uint32_t)parent;o->owner=(uint32_t)owner;o->origin=(uint32_t)origin;
-            if(o->id>=next)next=o->id+1ul;
-        }
-        while(*p&&*p!='\n')p++;
+        i++;
     }
-    w->next_id=(uint32_t)(next?next:1ul);
-    som_world_repair(w);
-    return 1;
+    if(n){w->compacted+=n;som_world_touch(w);}
+    return n;
 }
+/* Consistency check (world_validate, tests): 0 when sound, else a code
+ * naming the first problem. Checks: unique non-zero ids, coordinates in
+ * range, known kinds/materials/states, durability <= max, the archive
+ * invariant (no archived object of the active map), parents that exist,
+ * manual ids below next_id, and that the spatial index (when valid) files
+ * exactly the active ground objects of its map. */
+enum {SOM_WV_OK,SOM_WV_ID,SOM_WV_DUP,SOM_WV_COORD,SOM_WV_KIND,SOM_WV_DUR,SOM_WV_ARCHIVE,
+      SOM_WV_PARENT,SOM_WV_NEXT,SOM_WV_INDEX,SOM_WV_KEYS};
+static const char *const som_wv_names[]={"ok","zero id","duplicate id","coordinate out of range",
+    "unknown kind/material/state","durability above max","archived object of the loaded map",
+    "missing parent","manual id not below next_id","spatial index out of step","placement keys miscounted"};
+static inline int som_world_validate(SomWorld *w){
+    for(unsigned i=0;i<SOM_OBJ_MAX+w->archived;i++){
+        SomWorldObject tmp;const SomWorldObject *o;
+        if(i<SOM_OBJ_MAX){o=&w->obj[i];if(o->state==SOM_OBJ_FREE)continue;}
+        else{som_world_unpack(&w->archive[i-SOM_OBJ_MAX],&tmp);o=&tmp;
+             if(w->active_map!=0xFFFFu&&tmp.map==w->active_map)return SOM_WV_ARCHIVE;}
+        if(!o->id)return SOM_WV_ID;
+        if(o->id<SOM_OBJ_GEN_ID&&o->id>=w->next_id)return SOM_WV_NEXT;
+        if(o->x<0||o->y<0||o->x>SOM_OBJ_COORD_MAX||o->y>SOM_OBJ_COORD_MAX)return SOM_WV_COORD;
+        if(!som_obj_kind_playable(o->kind)||o->material>=SOM_MATERIAL_COUNT||o->state<SOM_OBJ_INTACT||
+           o->state>SOM_OBJ_DESTROYED||o->where>=SOM_AT_PLACES)return SOM_WV_KIND;
+        if(o->durability>o->max_durability)return SOM_WV_DUR;
+        for(unsigned j=i+1u;j<SOM_OBJ_MAX+w->archived;j++){
+            const uint32_t id=j<SOM_OBJ_MAX?(w->obj[j].state!=SOM_OBJ_FREE?w->obj[j].id:0u):w->archive[j-SOM_OBJ_MAX].id;
+            if(id==o->id)return SOM_WV_DUP;
+        }
+        if(o->where==SOM_AT_INSIDE&&!som_world_id_used(w,o->parent))return SOM_WV_PARENT;
+    }
+    unsigned keys=0;
+    for(unsigned i=0;i<SOM_POP_KEYS;i++)keys+=w->placed[i]!=0u;
+    if(keys!=w->placed_count)return SOM_WV_KEYS;
+    if(w->space.valid&&w->space.gen==w->gen){
+        unsigned filed=0;
+        for(unsigned c=0;c<SOM_SPACE_CELLS;c++)
+            for(int16_t k=w->space.head[c];k!=SOM_SPACE_NIL;k=w->space.next[k]){
+                const SomWorldObject *o=&w->obj[k];
+                if(o->state==SOM_OBJ_FREE||o->where!=SOM_AT_GROUND||o->map!=w->space.map||
+                   som_space_cell(o->x,o->y)!=c)return SOM_WV_INDEX;
+                filed++;
+            }
+        unsigned want=0;
+        for(unsigned i=0;i<SOM_OBJ_MAX;i++)
+            want+=w->obj[i].state!=SOM_OBJ_FREE&&w->obj[i].where==SOM_AT_GROUND&&w->obj[i].map==w->space.map;
+        if(filed!=want)return SOM_WV_INDEX;
+    }
+    return SOM_WV_OK;
+}
+#include "som_world_store.h"
 #endif

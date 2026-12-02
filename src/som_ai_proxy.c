@@ -925,11 +925,32 @@ static int som_light_maps_save(void){
 }
 /* World objects (som_world_objects.h): barrels and later other things
  * that stand on maps, take the game's own weapon hits, block the way and
- * remember being broken. Saved as text in the file below on every change;
- * world-wide (save states and save slots share it), so nothing broken comes
- * back and nothing inside is given twice. */
+ * remember being broken.
+ *
+ * Which world is in play (Phase E0, docs/SOM-PHASE-E-MANA-VIVA.md):
+ *   - every save has its own world: when the game writes a save slot, the
+ *     world is snapshot as <dir>/<save fingerprint>.world; when a save is
+ *     loaded (title Continue, or the reload after a game over), its snapshot
+ *     replaces the world, so the inventory and the world always come from the
+ *     same moment. A save with no snapshot starts a fresh world; a new game
+ *     starts a fresh world;
+ *   - a save state carries the world in its trailer, so loading it restores
+ *     both together; an older state without one leaves the world as it is
+ *     (logged);
+ *   - <dir>/live.txt is the world in play, written at most every 5 s while
+ *     it changes, on map changes and on exit (temp, fsync, rename, .prev);
+ *   - the old device-wide file (formats 1-3) is migrated once: it becomes the
+ *     live world marked as unclaimed, and the first save loaded or written
+ *     claims it. The old file is kept as .migrated.
+ * World files of another ROM are refused. */
 #define SOM_WORLD_FILE "/home/apps/retroarch/cores/experimental/som_world_objects.txt"
-static const char *world_file=SOM_WORLD_FILE;
+#ifndef SOM_WORLD_DIR
+#define SOM_WORLD_DIR "/home/apps/retroarch/cores/experimental/som_world"
+#endif
+#define SOM_WORLD_UNCLAIMED 0xFFFFFFFFFFFFFFFFull       /* owner of the migrated device-wide world */
+#define SOM_WORLD_SAVE_FRAMES 300ul                     /* live file at most every 5 s */
+static const char *world_file=SOM_WORLD_FILE,*world_dir=SOM_WORLD_DIR;
+static uint64_t prog_rom;
 static SomWorld world;
 static SomFxPool world_fx;
 static SomObjArt barrel_art;
@@ -940,32 +961,126 @@ static SomObjArt item_art[SOM_NATIVE_ITEMS];           /* the game's ring icons 
 static SomEnvSwings world_swings;
 static int world_loaded,world_debug,barrel_art_tried;
 static unsigned world_map=0x10000u;
+static unsigned long world_saved_frame,world_writes,world_write_us;
 static uint16_t world_hidden_buttons,world_raw_last;   /* pad-1 buttons the object layer took */
 static uint16_t som_world_pad(uint16_t raw);
+static char *world_text;                               /* one buffer for every write */
+static size_t world_text_cap;
+static char *som_world_text_buf(size_t need){
+    if(need>world_text_cap){
+        char *n=(char*)realloc(world_text,need);
+        if(!n)return NULL;
+        world_text=n;world_text_cap=need;
+    }
+    return world_text;
+}
+static void som_world_path(const char *name,const char *suffix,char *out,size_t cap){
+    snprintf(out,cap,"%s/%s%s",world_dir,name,suffix);
+}
+/* Read and check a world file into `world` (left untouched on failure). */
+static int som_world_read(const char *path,int *why){
+    FILE *f=fopen(path,"r");
+    if(!f){if(why)*why=SOM_WL_EMPTY;return 0;}
+    fseek(f,0,SEEK_END);const long size=ftell(f);fseek(f,0,SEEK_SET);
+    char *text=size>=0&&size<(64l<<20)?som_world_text_buf((size_t)size+1u):NULL;
+    const size_t n=text?fread(text,1,(size_t)size,f):0;
+    fclose(f);
+    if(!text){if(why)*why=SOM_WL_CORRUPT;return 0;}
+    text[n]=0;
+    return som_world_load_text_ex(&world,text,prog_rom,why);
+}
+/* A file and its previous generation: the first that is sound. */
+static int som_world_read_gen(const char *name){
+    char path[400];int why=0;
+    for(int gen=0;gen<2;gen++){
+        som_world_path(name,gen?".prev":"",path,sizeof(path));
+        if(som_world_read(path,&why))return 1;
+        if(why!=SOM_WL_EMPTY)fprintf(stderr,"[som-ai] WORLD %s: %s, not loaded\n",path,som_wl_names[why]);
+    }
+    return 0;
+}
+/* Atomic write: temp, fsync, keep the old one as .prev, rename. */
+static int som_world_write(const char *name){
+    struct timespec t0,t1;clock_gettime(CLOCK_MONOTONIC,&t0);
+    world.rom=prog_rom?prog_rom:world.rom;
+    char *text=som_world_text_buf(som_world_text_bound(&world));
+    const size_t n=text?som_world_save_text(&world,text,world_text_cap):0;
+    if(!n){fprintf(stderr,"[som-ai] WORLD %s: could not be written (no memory)\n",name);return 0;}
+    char path[400],prev[400],tmp[400];
+    som_world_path(name,"",path,sizeof(path));som_world_path(name,".prev",prev,sizeof(prev));
+    som_world_path(name,".tmp",tmp,sizeof(tmp));
+    mkdir(world_dir,0755);
+    FILE *f=fopen(tmp,"w");
+    int ok=f&&fwrite(text,1,n,f)==n;
+    if(f){ok=fflush(f)==0&&ok;if(ok)fsync(fileno(f));ok=fclose(f)==0&&ok;}
+    if(!ok){unlink(tmp);fprintf(stderr,"[som-ai] WORLD write failed: %s\n",path);return 0;}
+    if(access(path,F_OK)==0)rename(path,prev);
+    rename(tmp,path);
+    clock_gettime(CLOCK_MONOTONIC,&t1);
+    world_write_us=(unsigned long)((t1.tv_sec-t0.tv_sec)*1000000L+(t1.tv_nsec-t0.tv_nsec)/1000L);
+    world_writes++;
+    return 1;
+}
+static int world_repopulate,world_seen_load_screen;
+static void som_world_reset_runtime(void){
+    world_map=0x10000u;world_repopulate=1;
+    som_fx_clear(&world_fx);
+    memset(world_swings.live,0,sizeof(world_swings.live));
+}
 static void som_world_file_load(void){
     world_loaded=1;
-    som_world_init(&world);
-    FILE *f=fopen(world_file,"r");
-    if(!f)return;
-    static char text[SOM_OBJ_MAX*160u+SOM_POP_KEYS*12u+64u];
-    const size_t n=fread(text,1,sizeof(text)-1u,f);
-    fclose(f);
-    text[n]=0;
-    if(!som_world_load_text(&world,text))
-        fprintf(stderr,"[som-ai] WORLD %s: unknown format, objects not loaded\n",world_file);
-}
-static void som_world_file_save(void){
-    static char text[SOM_OBJ_MAX*160u+SOM_POP_KEYS*12u+64u];
-    const size_t n=som_world_save_text(&world,text,sizeof(text));
+    som_world_init(&world);world.rom=prog_rom;
+    if(som_world_read_gen("live.txt")){
+        fprintf(stderr,"[som-ai] WORLD live world loaded: %u objects, %u placements (owner %016llx)\n",
+                som_world_active_count(&world)+world.archived,world.placed_count,(unsigned long long)world.owner);
+    }else{
+        int why=0;
+        if(som_world_read(world_file,&why)){            /* migration of the device-wide file */
+            world.owner=SOM_WORLD_UNCLAIMED;
+            char done[400];snprintf(done,sizeof(done),"%s.migrated",world_file);
+            if(som_world_write("live.txt")&&rename(world_file,done)==0)
+                fprintf(stderr,"[som-ai] WORLD migrated %s (%u objects): the first save loaded claims it\n",
+                        world_file,som_world_active_count(&world)+world.archived);
+        }else if(why!=SOM_WL_EMPTY)fprintf(stderr,"[som-ai] WORLD %s: %s, not migrated\n",world_file,som_wl_names[why]);
+    }
     world.dirty=0;
-    if(!n)return;
-    char tmp[512];
-    snprintf(tmp,sizeof(tmp),"%s.tmp",world_file);
-    FILE *f=fopen(tmp,"w");
-    if(!f)return;
-    const int ok=fwrite(text,1,n,f)==n;
-    if(fclose(f)==0&&ok)rename(tmp,world_file);
-    else remove(tmp);
+    som_world_reset_runtime();
+}
+/* Write the live world when it changed and the last write is old enough
+ * (or now, `force`). Never from inside a frame more than every 5 s. */
+static void som_world_file_save_due(int force){
+    if(!world_loaded||!world.dirty)return;
+    if(!force&&frame_number-world_saved_frame<SOM_WORLD_SAVE_FRAMES&&frame_number>=world_saved_frame)return;
+    world.dirty=0;world_saved_frame=frame_number;
+    som_world_write("live.txt");
+}
+static void som_world_file_save(void){som_world_file_save_due(1);}
+/* The game wrote save slot `fp`: the world belongs to that save now. */
+static void som_world_on_save(uint64_t fp){
+    if(!world_loaded)som_world_file_load();
+    world.owner=fp;
+    char name[40];snprintf(name,sizeof(name),"%016llx.world",(unsigned long long)fp);
+    const int ok=som_world_write(name);
+    som_world_touch(&world);som_world_file_save();
+    fprintf(stderr,"[som-ai] WORLD saved with the game (%016llx)%s\n",(unsigned long long)fp,ok?"":": write failed");
+}
+/* The game loaded a save (`fp`, 0: a new game): its world replaces this one. */
+static void som_world_on_load(uint64_t fp){
+    if(!world_loaded)som_world_file_load();
+    char name[40];snprintf(name,sizeof(name),"%016llx.world",(unsigned long long)fp);
+    if(fp&&som_world_read_gen(name)){
+        fprintf(stderr,"[som-ai] WORLD save %016llx loaded: its world restored (%u objects)\n",
+                (unsigned long long)fp,som_world_active_count(&world)+world.archived);
+    }else if(fp&&world.owner==SOM_WORLD_UNCLAIMED){
+        world.owner=fp;som_world_write(name);
+        fprintf(stderr,"[som-ai] WORLD save %016llx loaded: claims the migrated world\n",(unsigned long long)fp);
+    }else{
+        const uint32_t seed=world.seed;
+        som_world_init(&world);world.rom=prog_rom;world.owner=fp;world.seed=seed?seed:SOM_POP_SEED_DEFAULT;
+        fprintf(stderr,"[som-ai] WORLD %s: a fresh world\n",fp?"save with no world":"new game");
+    }
+    som_world_touch(&world);som_world_file_save();
+    som_world_reset_runtime();
 }
 static void load_backend(void); /* RetroArch may query core info before init. */
 static void som_auto_state_path_set(const char *rom);
@@ -1151,6 +1266,7 @@ static void som_prog_frame(void){
             fprintf(stderr,"[som-ai] PROGRESS saved with slot %u (%016llx)%s\n",k+1u,
                     (unsigned long long)fp,ok?"":": write failed");
             som_ammo_fill();                       /* a save (an inn): every pouch full */
+            som_world_on_save(fp);                 /* the world belongs to this save now */
         }
         prog_seen[k]=fp;
     }
@@ -9764,7 +9880,7 @@ static SomObjResult som_world_do(uint8_t *ram,unsigned who,uint32_t id,SomObjAct
     if(target)snprintf(into,sizeof(into)," into %lu",(unsigned long)target);
     fprintf(stderr,"[som-ai] WORLD %s %s object %lu (%s)%s: %s\n",som_party_names[who%3u],
             som_obj_action_names[act],(unsigned long)id,name,into,som_obj_result_names[r]);
-    if(r==SOM_OBJ_OK)world.dirty=1;
+    if(r==SOM_OBJ_OK)som_world_touch(&world);
     return r;
 }
 /* The one interact button (L2 + A): whatever fits now (som_object_context). */
@@ -9819,7 +9935,7 @@ static void som_world_release(uint8_t *ram,SomWorldObject *o){
         if(frame_number-o->broke_at==1ul)som_overlay_say(&overlay,"^No room|in the item ring",SOM_MESSAGE_FRAMES);
         return;
     }
-    o->released=1;world.dirty=1;
+    o->released=1;som_world_touch(&world);
     char text[48];
     snprintf(text,sizeof(text),"^Found|%s",som_world_item_names[o->contents%11u]);
     som_overlay_say(&overlay,text,SOM_MESSAGE_FRAMES);
@@ -9856,7 +9972,6 @@ static SomSemIndex sem_index;
 static unsigned sem_map=0x10000u,sem_pop_map=0x10000u;
 static unsigned long sem_map_frame;
 static unsigned long sem_cost_us;                   /* last recognition + population, wall clock */
-#define SOM_POP_SEED 0x5EED0001u                    /* the same layout in every game */
 static unsigned som_sem_tileset(unsigned map){
     const uint8_t *ptr=som_rom_at(0xC87000u+2u*(map&0x1FFu),2u);
     if(!ptr)return 0xFFu;
@@ -9887,6 +10002,7 @@ static void som_sem_actors(const uint8_t *ram,SomPopActors *act){
 /* Recognise the map once it has settled (45 frames: actors placed), again
  * only when its pieces change (checked every 30 frames), and populate it. */
 static void som_world_semantics(uint8_t *ram,unsigned map){
+    if(world_repopulate){world_repopulate=0;sem_pop_map=0x10000u;}
     if(map!=sem_map){sem_map=map;sem_map_frame=frame_number;return;}
     if(frame_number-sem_map_frame<45ul)return;
     SomSemMap m;
@@ -9899,7 +10015,7 @@ static void som_world_semantics(uint8_t *ram,unsigned map){
     SomPopActors actors;som_sem_actors(ram,&actors);
     const unsigned profile=som_pop_profile_of(m.map);
     SomPopReport rep;
-    som_population_run(&world,&m,&sem_index,profile,SOM_POP_SEED,&actors,&rep);
+    som_population_run(&world,&m,&sem_index,profile,world.seed,&actors,&rep);
     sem_pop_map=map;
     clock_gettime(CLOCK_MONOTONIC,&t1);
     sem_cost_us=(unsigned long)((t1.tv_sec-t0.tv_sec)*1000000L+(t1.tv_nsec-t0.tv_nsec)/1000L);
@@ -9950,14 +10066,38 @@ static void som_world_lights(const uint8_t *ram,int ox,int oy,unsigned map){
         lp[best]=0;
     }
 }
+/* A save loaded: the game passes a load screen (7E:00E4 = 0: the title,
+ * the file select, the reload after a game over) and then reaches field
+ * play. A map change never sets E4 to 0 (it runs modes 3 and 4, measured
+ * 2026-12-02), so this fires once per load and never on a door. */
+static void som_world_load_watch(void){
+    const uint8_t *ram=som_live_wram();
+    if(!ram)return;
+    if(ram[0xE4]==0u){world_seen_load_screen=1;return;}
+    if(!world_seen_load_screen||ram[0xE000]!=1u||ram[0xE4]!=1u||ram[0xE6]!=0x0Fu||ram[0xD0]!=0u)return;
+    world_seen_load_screen=0;
+    const uint8_t *sram=backend_retro_get_memory_data?(const uint8_t*)backend_retro_get_memory_data(RETRO_MEMORY_SAVE_RAM):NULL;
+    const size_t sram_size=backend_retro_get_memory_size?backend_retro_get_memory_size(RETRO_MEMORY_SAVE_RAM):0;
+    const int slot=som_prog_slot_in_play(ram,sram,sram_size);
+    som_world_on_load(slot>=0?som_prog_slot_fingerprint(sram,(unsigned)slot):0u);
+}
 /* After the frame: the game's weapon boxes reach objects, objects block,
  * carried ones follow, thrown ones fly, contents are given, changes saved. */
 static void som_world_frame_after(void){
+    som_world_load_watch();
     uint8_t *ram=som_world_ram();
     if(!ram){memset(world_swings.live,0,sizeof(world_swings.live));som_fx_step(&world_fx,frame_number);return;}
     if(!world_loaded)som_world_file_load();
     const unsigned map=som_word(ram+0xDC);
-    if(map!=world_map){world_map=map;som_fx_clear(&world_fx);memset(world_swings.live,0,sizeof(world_swings.live));}
+    if(map!=world_map){
+        world_map=map;som_fx_clear(&world_fx);memset(world_swings.live,0,sizeof(world_swings.live));
+        som_world_compact(&world,frame_number);
+        const SomWorldPaging pg=som_world_enter_map(&world,map);
+        if(world_debug||pg.left)
+            fprintf(stderr,"[som-ai] WORLD map %u: %u objects archived, %u brought back%s (%u active, %u archived)\n",
+                    map,pg.out,pg.in,pg.left?", some left archived: slots full":"",som_world_active_count(&world),world.archived);
+        som_world_file_save_due(1);
+    }else if(frame_number%60ul==0ul)som_world_compact(&world,frame_number);
     for(unsigned who=0;who<SOM_PARTY_MEMBERS;who++){
         const uint8_t *h=ram+0xE000u+0x200u*who;
         if(h[0]==1u)som_world_carry(&world,who,map,(h[0x0B]&0x80u)?1u:0u,(int32_t)som_word(h+2),(int32_t)som_word(h+4));
@@ -10034,7 +10174,7 @@ static void som_world_frame_after(void){
     for(unsigned i=0;i<SOM_OBJ_MAX;i++)
         if(world.obj[i].map==map)som_world_release(ram,&world.obj[i]);
     som_fx_step(&world_fx,frame_number);
-    if(world.dirty)som_world_file_save();
+    som_world_file_save_due(0);
 }
 /* Draw this map's objects and debris into the native-space frame. */
 /* At most this many objects are drawn a frame: carried and flying ones
@@ -10156,6 +10296,66 @@ static void som_world_list_line(const SomWorldObject *o){
             (unsigned)o->max_durability,(unsigned)o->contents,(unsigned)o->released,places[o->where%SOM_AT_PLACES],
             (unsigned)o->holder,(unsigned long)o->parent,(unsigned)o->flags,(unsigned long)o->owner);
 }
+/* World-level commands (Phase E0): world_stats, world_validate,
+ * world_inspect [map], world_seed [hex], world_save, world_debug on|off. */
+static int som_world_info_command(const char *command){
+    if(strncmp(command,"world_",6))return -1;
+    if(!world_loaded)som_world_file_load();
+    if(!strcmp(command,"world_stats")||!strcmp(command,"world_perf")){
+        unsigned here=0,gen=0,destroyed=0;
+        for(unsigned i=0;i<SOM_OBJ_MAX;i++){
+            const SomWorldObject *o=&world.obj[i];
+            if(o->state==SOM_OBJ_FREE)continue;
+            here++;gen+=o->origin!=0;destroyed+=o->state==SOM_OBJ_DESTROYED;
+        }
+        fprintf(stderr,"[som-ai] WORLD stats: map %u, %u/%u active (%u generated, %u destroyed awaiting compaction), "
+                "%u/%u archived, %u/%u placement keys, %lu compacted to keys; index: %u filed, %lu builds, %lu queries; "
+                "%lu writes (last %lu us); owner %016llx seed %08lx rom %016llx\n",
+                world.active_map,here,SOM_OBJ_MAX,gen,destroyed,world.archived,SOM_WORLD_RECORDS,world.placed_count,
+                SOM_POP_KEYS_FULL,world.compacted,world.space.filed,world.space.builds,world.space.queries,
+                world_writes,world_write_us,(unsigned long long)world.owner,(unsigned long)world.seed,
+                (unsigned long long)world.rom);
+        return 1;
+    }
+    if(!strcmp(command,"world_validate")){
+        const int v=som_world_validate(&world);
+        fprintf(stderr,"[som-ai] WORLD validate: %s\n",som_wv_names[v]);
+        return v==SOM_WV_OK;
+    }
+    if(!strncmp(command,"world_inspect",13)){
+        unsigned map=world.active_map;
+        sscanf(command+13," %u",&map);
+        unsigned active=0,archived=0;
+        for(unsigned i=0;i<SOM_OBJ_MAX;i++)active+=world.obj[i].state!=SOM_OBJ_FREE&&world.obj[i].map==map;
+        for(unsigned i=0;i<world.archived;i++)archived+=world.archive[i].map==map;
+        fprintf(stderr,"[som-ai] WORLD map %u: %u active, %u archived%s\n",map,active,archived,
+                map==world.active_map?" (loaded)":"");
+        return 1;
+    }
+    if(!strncmp(command,"world_seed",10)){
+        unsigned long seed=0;
+        if(sscanf(command+10," %lx",&seed)==1&&seed){
+            world.seed=(uint32_t)seed;som_world_touch(&world);
+            fprintf(stderr,"[som-ai] WORLD seed %08lx: maps not yet populated use it\n",seed);
+        }else fprintf(stderr,"[som-ai] WORLD seed %08lx\n",(unsigned long)world.seed);
+        return 1;
+    }
+    if(!strcmp(command,"world_save")){world.dirty=1;som_world_file_save();return 1;}
+    /* world_snapshot: what a save to the slot in play does to the world
+     * (tests: the save itself needs an inn) */
+    if(!strcmp(command,"world_snapshot")){
+        const uint8_t *ram=som_live_wram();
+        const uint8_t *sram=backend_retro_get_memory_data?(const uint8_t*)backend_retro_get_memory_data(RETRO_MEMORY_SAVE_RAM):NULL;
+        const size_t sram_size=backend_retro_get_memory_size?backend_retro_get_memory_size(RETRO_MEMORY_SAVE_RAM):0;
+        const int slot=som_prog_slot_in_play(ram,sram,sram_size);
+        if(slot<0){fprintf(stderr,"[som-ai] WORLD snapshot refused: no save in play\n");return 0;}
+        som_world_on_save(som_prog_slot_fingerprint(sram,(unsigned)slot));
+        return 1;
+    }
+    if(!strcmp(command,"world_debug on")){world_debug=1;return 1;}
+    if(!strcmp(command,"world_debug off")){world_debug=0;return 1;}
+    return 0;
+}
 /* Semantic and population commands (debug, authoring, tests). */
 static int som_sem_command(const char *command){
     if(strncmp(command,"tile_",5)&&strncmp(command,"populate_",9))return -1;
@@ -10228,7 +10428,7 @@ static int som_sem_command(const char *command){
         }
         SomPopActors actors;som_sem_actors(ram,&actors);
         SomPopReport rep;
-        som_population_run(&world,&m,&sem_index,profile,SOM_POP_SEED,&actors,&rep);
+        som_population_run(&world,&m,&sem_index,profile,world.seed,&actors,&rep);
         fprintf(stderr,"[som-ai] POPULATE map %u profile %s: made %u, kept %u, rolled out %u, refused for paths %u, full %u\n",
                 m.map,som_pop_names[profile],rep.made,rep.kept,rep.rolled_out,rep.refused_nav,rep.refused_full);
         return 1;
@@ -10285,7 +10485,6 @@ static int som_world_command(const char *command){
         if(!o){som_overlay_say(&overlay,"^Objects|registry full",SOM_MESSAGE_FRAMES);return 0;}
         if(kind==SOM_OBJ_KIND_ITEM)o->item=(uint8_t)item;
         som_world_art();
-        som_world_file_save();
         snprintf(text,sizeof(text),"^%s %lu|map %u at %ld,%ld",som_world_name(o,buf,sizeof(buf)),(unsigned long)o->id,map,x,y);
         som_overlay_say(&overlay,text,SOM_MESSAGE_FRAMES);
         fprintf(stderr,"[som-ai] WORLD spawned %s %lu on map %u layer %u at %ld,%ld contents %u\n",
@@ -10311,6 +10510,13 @@ static int som_world_command(const char *command){
             n++;
             som_world_list_line(o);
         }
+        for(unsigned i=0;i<world.archived;i++){
+            SomWorldObject o;som_world_unpack(&world.archive[i],&o);
+            n++;
+            if(world_debug)som_world_list_line(&o);
+        }
+        if(world.archived&&!world_debug)
+            fprintf(stderr,"[som-ai] WORLD %u more archived on other maps (world_debug on lists them)\n",world.archived);
         snprintf(text,sizeof(text),"^Objects|%u in the world",n);
         som_overlay_say(&overlay,text,SOM_MESSAGE_FRAMES);
         return 1;
@@ -10319,6 +10525,12 @@ static int som_world_command(const char *command){
         const int inspect=command[7]=='i';
         const unsigned long id=strtoul(command+(inspect?15:14),NULL,10);
         SomWorldObject *o=som_world_find(&world,(uint32_t)id);
+        if(!o&&inspect){
+            SomWorldObject a;
+            if(!som_world_lookup(&world,(uint32_t)id,&a))return 0;
+            fprintf(stderr,"[som-ai] WORLD (archived)\n");som_world_list_line(&a);
+            return 1;
+        }
         if(!o)return 0;
         static const char *const states[4]={"free","intact","damaged","destroyed"};
         snprintf(text,sizeof(text),"^%s %s %lu|%s %u/%u map %u",som_material(o->material)->name,
@@ -10327,7 +10539,7 @@ static int som_world_command(const char *command){
         if(inspect)som_world_list_line(o);
         else{
             som_world_spill(&world,o);                    /* what it held stays in the world */
-            som_world_remove(&world,(uint32_t)id);som_world_file_save();
+            som_world_remove(&world,(uint32_t)id);
             snprintf(text,sizeof(text),"^Object %lu|removed",id);
         }
         som_overlay_say(&overlay,text,SOM_MESSAGE_FRAMES);
@@ -10336,7 +10548,6 @@ static int som_world_command(const char *command){
     }
     if(!strcmp(command,"object_reset_map")){
         const unsigned n=som_world_reset_map(&world,map);
-        som_world_file_save();
         snprintf(text,sizeof(text),"^Objects reset|%u on map %u",n,map);
         som_overlay_say(&overlay,text,SOM_MESSAGE_FRAMES);
         return 1;
@@ -10375,7 +10586,7 @@ static int som_world_command(const char *command){
         if(!o||!b||!(som_obj_caps(b)&SOM_OBJ_CONTAINER)||som_world_within(&world,b->id,o->id)||
            som_world_children(&world,b->id)>=som_obj_def(b->kind)->capacity)return 0;
         o->where=SOM_AT_INSIDE;o->parent=b->id;o->map=b->map;o->layer=b->layer;o->x=b->x;o->y=b->y;
-        som_world_file_save();
+        som_world_touch(&world);
         fprintf(stderr,"[som-ai] WORLD object %lu put inside %lu\n",id,box);
         return 1;
     }
@@ -10391,7 +10602,6 @@ static int som_world_command(const char *command){
         const SomObjActor a=som_world_actor_of(ram,who);
         SomWorldObject *o=som_world_put_native(&world,&a,item);
         if(!o){som_item_give(ram,item);som_overlay_say(&overlay,"^Objects|registry full",SOM_MESSAGE_FRAMES);return 0;}
-        som_world_file_save();
         snprintf(text,sizeof(text),"^%s|put down",som_native_item_names[item]);
         som_overlay_say(&overlay,text,SOM_MESSAGE_FRAMES);
         fprintf(stderr,"[som-ai] WORLD %s put %s from the ring down as object %lu\n",som_party_names[who],
@@ -10412,17 +10622,22 @@ static int som_world_command(const char *command){
             const SomObjArt *art=som_world_art_of(o);
             if(art->ready&&o->where==SOM_AT_GROUND)som_fx_shatter(&world_fx,o,art,frame_number);
         }else{o->durability=(uint8_t)(o->durability-n);o->state=SOM_OBJ_DAMAGED;o->shake_until=frame_number+SOM_OBJ_SHAKE;}
-        world.dirty=1;som_world_file_save();
+        som_world_touch(&world);
         som_world_list_line(o);
         return 1;
     }
-    /* object_move <id> <x> <y>: debug relocation on this map */
+    /* object_move <id> <x> <y> | object_move <id> rel <dx> <dy> (from the
+     * pad-1 hero): debug relocation on this map */
     if(!strncmp(command,"object_move ",12)){
         unsigned long id=0;long x=0,y=0;
-        if(sscanf(command+12,"%lu %ld %ld",&id,&x,&y)!=3||x<0||y<0||x>0xFFFF||y>0xFFFF)return 0;
+        if(sscanf(command+12,"%lu rel %ld %ld",&id,&x,&y)==3){
+            const uint8_t *h=ram+0xE000u+0x200u*som_pad1_member_in(ram);
+            x+=(long)som_word(h+2);y+=(long)som_word(h+4);
+        }else if(sscanf(command+12,"%lu %ld %ld",&id,&x,&y)!=3)return 0;
+        if(x<0||y<0||x>SOM_OBJ_COORD_MAX||y>SOM_OBJ_COORD_MAX)return 0;
         SomWorldObject *o=som_world_find(&world,(uint32_t)id);
         if(!o||o->where!=SOM_AT_GROUND)return 0;
-        o->map=(uint16_t)map;o->x=(int32_t)x;o->y=(int32_t)y;som_world_file_save();
+        o->map=(uint16_t)map;o->x=(int32_t)x;o->y=(int32_t)y;som_world_touch(&world);
         return 1;
     }
     return 0;
@@ -10742,6 +10957,7 @@ static void som_familiar_dismiss(void);
 static uint8_t *undo_state;
 static size_t undo_size;
 static int undo_ready;
+static char *undo_world;                 /* the world at the snapshot (Phase E0: one moment) */
 static int som_monster_live(const uint8_t *object){
     uint16_t status=(uint16_t)(object[0x190]|object[0x191]<<8);
     return object[0]==1&&object[0x180]<0x80&&!(status&0x8000u);
@@ -10759,6 +10975,12 @@ static int som_take_undo(void){
         fprintf(stderr,"[som-ai] SPAWN refused: undo snapshot failed\n");return 0;
     }
     undo_ready=1;
+    free(undo_world);undo_world=NULL;
+    if(world_loaded){
+        const size_t cap=som_world_text_bound(&world);
+        undo_world=(char*)malloc(cap);
+        if(undo_world&&!som_world_save_text(&world,undo_world,cap)){free(undo_world);undo_world=NULL;}
+    }
     return 1;
 }
 static int som_clone_enemy(void){
@@ -10951,6 +11173,10 @@ static int som_undo_spawn(void){
     }
     int ok=backend_retro_unserialize(undo_state,undo_size);
     if(ok){native_move_handoff.frames=0;som_environment_clear();}
+    if(ok&&undo_world&&som_world_load_text_ex(&world,undo_world,prog_rom,NULL)){
+        som_world_reset_runtime();som_world_touch(&world);
+    }
+    free(undo_world);undo_world=NULL;
     undo_ready=0;
     familiar.slot=familiar.target=-1;familiar_pending=0;   /* memory is pre-clone */
     familiar_carry.valid=0;
@@ -11094,6 +11320,7 @@ static int som_handle_command(const char *command){
         return 1;
     }
     {const int r=som_world_command(command);if(r>=0)return r;}
+    {const int r=som_world_info_command(command);if(r>=0)return r;}
     {const int r=som_sem_command(command);if(r>=0)return r;}
     {
         /* "goto_map <map> [transition]": the game's own map change (an event
@@ -14365,10 +14592,54 @@ RETRO_API bool retro_load_game(const struct retro_game_info *game){
 /* retro_serialize*: the core's state, then the progression trailer. A state
  * of exactly the core's size (older states) loads as before and keeps the
  * progression in memory. */
+/* The world section of a save state (Phase E0): "SOMWRLD4", the text's
+ * length (4 bytes, little-endian), the world as text (som_world_store.h),
+ * zero padding to a multiple of 256. It follows the progression trailer and
+ * the environment section. Its size follows the world, so a state is only
+ * as big as the world in it. */
+#define SOM_WORLD_STATE_MAGIC "SOMWRLD4"
+static size_t som_world_state_size(void){
+    if(!game_loaded||!on_turbo||!test_enabled)return 0;
+    if(!world_loaded)som_world_file_load();
+    return (12u+som_world_text_bound(&world)+255u)&~(size_t)255u;
+}
+static int som_world_state_write(uint8_t *out,size_t cap){
+    if(cap<12u)return 0;
+    memset(out,0,cap);
+    world.rom=prog_rom?prog_rom:world.rom;
+    const size_t n=som_world_save_text(&world,(char*)out+12,cap-12u);
+    if(!n)return 0;
+    memcpy(out,SOM_WORLD_STATE_MAGIC,8);
+    out[8]=(uint8_t)n;out[9]=(uint8_t)(n>>8);out[10]=(uint8_t)(n>>16);out[11]=(uint8_t)(n>>24);
+    return 1;
+}
+static int som_world_state_at(const uint8_t *p,size_t cap){
+    return cap>=12u&&!memcmp(p,SOM_WORLD_STATE_MAGIC,8);
+}
+/* 1: the state's world is in play now; 0: refused (the world is unchanged). */
+static int som_world_state_read(const uint8_t *in,size_t cap){
+    if(!som_world_state_at(in,cap))return 0;
+    const size_t n=(size_t)in[8]|(size_t)in[9]<<8|(size_t)in[10]<<16|(size_t)in[11]<<24;
+    if(n>cap-12u)return 0;
+    char *text=som_world_text_buf(n+1u);
+    if(!text)return 0;
+    memcpy(text,in+12,n);text[n]=0;
+    if(!world_loaded)som_world_file_load();
+    int why=0;
+    if(!som_world_load_text_ex(&world,text,prog_rom,&why)){
+        fprintf(stderr,"[som-ai] WORLD the save state's world is %s: world kept as it was\n",som_wl_names[why]);
+        return 0;
+    }
+    som_world_reset_runtime();
+    som_world_touch(&world);som_world_file_save();
+    fprintf(stderr,"[som-ai] WORLD restored from the save state: %u objects, %u placements\n",
+            som_world_active_count(&world)+world.archived,world.placed_count);
+    return 1;
+}
 RETRO_API size_t retro_serialize_size(void){
     load_backend();
     const size_t core=backend_retro_serialize_size?backend_retro_serialize_size():0;
-    return core?core+SOM_PROG_TRAILER_SIZE+(environment_enabled?SOM_ENV_SAVE_SIZE:0u):0;
+    return core?core+SOM_PROG_TRAILER_SIZE+(environment_enabled?SOM_ENV_SAVE_SIZE:0u)+som_world_state_size():0;
 }
 RETRO_API bool retro_serialize(void *data,size_t size){
     if(som_clone_pending)return false;
@@ -14381,9 +14652,13 @@ RETRO_API bool retro_serialize(void *data,size_t size){
     if(size>=core+SOM_PROG_TRAILER_SIZE){
         som_prog_from_disc(&prog,&disciplines);som_perk_prog_store(&prog);som_look_store(&prog);
         som_prog_trailer_write(&prog,(uint8_t*)data+core);
-        if(environment_enabled&&size>=core+SOM_PROG_TRAILER_SIZE+SOM_ENV_SAVE_SIZE)
-            som_env_save(&environment,prog_rom,(uint32_t)frame_number,
-                         (uint8_t*)data+core+SOM_PROG_TRAILER_SIZE);
+        size_t at=core+SOM_PROG_TRAILER_SIZE;
+        if(environment_enabled&&size>=core+SOM_PROG_TRAILER_SIZE+SOM_ENV_SAVE_SIZE){
+            som_env_save(&environment,prog_rom,(uint32_t)frame_number,(uint8_t*)data+at);
+            at+=SOM_ENV_SAVE_SIZE;
+        }
+        if(size>at&&!som_world_state_write((uint8_t*)data+at,size-at))
+            fprintf(stderr,"[som-ai] WORLD did not fit in the save state\n");
     }
     return true;
 }
@@ -14398,8 +14673,17 @@ RETRO_API bool retro_unserialize(const void *data,size_t size){
     memset(rescue_ready,0,sizeof(rescue_ready));
     load_backend();
     const size_t core=backend_retro_serialize_size?backend_retro_serialize_size():0;
-    const int have_environment=size==core+SOM_PROG_TRAILER_SIZE+SOM_ENV_SAVE_SIZE;
-    if(core&&data&&(size==core+SOM_PROG_TRAILER_SIZE||have_environment)){
+    /* after the progression trailer: [environment] [world], each optional */
+    const size_t base=core+SOM_PROG_TRAILER_SIZE;
+    const uint8_t *bytes=(const uint8_t*)data;
+    size_t world_at=0;
+    if(core&&data&&size>base){
+        if(som_world_state_at(bytes+base,size-base))world_at=base;
+        else if(size>base+SOM_ENV_SAVE_SIZE&&som_world_state_at(bytes+base+SOM_ENV_SAVE_SIZE,size-base-SOM_ENV_SAVE_SIZE))
+            world_at=base+SOM_ENV_SAVE_SIZE;
+    }
+    const int have_environment=size==base+SOM_ENV_SAVE_SIZE||world_at==base+SOM_ENV_SAVE_SIZE;
+    if(core&&data&&(size==base||have_environment||world_at)){
         if(!backend_retro_unserialize(data,core))return false;
         som_environment_clear();
         const uint8_t *ram=environment_enabled&&have_environment?som_live_wram():NULL;
@@ -14415,6 +14699,13 @@ RETRO_API bool retro_unserialize(const void *data,size_t size){
             fprintf(stderr,"[som-ai] PROGRESS restored from the save state (slot %u)\n",
                     prog.slot<SOM_PROG_SLOTS?prog.slot+1u:0u);
         }else fprintf(stderr,"[som-ai] PROGRESS trailer of the save state unreadable\n");
+        if(world_at)som_world_state_read(bytes+world_at,size-world_at);
+        else if(on_turbo&&test_enabled)
+            fprintf(stderr,"[som-ai] WORLD this save state has no world: world kept as it was\n");
+        {   /* restored on a load screen: its end is a load */
+            const uint8_t *ram=som_live_wram();
+            world_seen_load_screen=ram&&ram[0xE4]==0u;
+        }
         return true;
     }
     const bool loaded=backend_retro_unserialize&&backend_retro_unserialize(data,size);
@@ -14478,6 +14769,7 @@ RETRO_API void retro_unload_game(void){
         som_npc_work_end(&npc_work,ram&&ram_size==SOM_WRAM_SIZE?ram:NULL);
     }
     som_save_auto_state();
+    som_world_file_save_due(1);
     som_xp_flush(1);
     som_net_pad_close(&net_pad);net_pad_was_active=0;
     armed=0;autonomous_mode=0;game_loaded=0;

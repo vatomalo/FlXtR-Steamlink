@@ -91,6 +91,12 @@ covers the hero when he is behind. In the tall petals of map 52, the petal layer
 priority) covers the barrel's top as it covers the heroes' feet; it hides those pixels
 outright instead of blending over them.
 
+> **Superseded in part by Phase E0 (2026-12-02).** Registry, persistence and
+> save-slot rules below describe phases 1 to E-wave 1. Now: 192 active slots
+> for the loaded map plus a 4096-record archive, a spatial index, compaction
+> of destroyed objects, format 4 with a checksum, one world per save, and the
+> world inside save states. See `docs/SOM-PHASE-E-MANA-VIVA.md`.
+
 **Lifecycle and persistence.** The states run intact → damaged (shown as cracks) →
 destroyed. A destroyed object stays in the registry as a record and gives its contents
 once:

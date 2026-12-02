@@ -610,15 +610,35 @@ int main(void){
         /* Save states carry the progression; older states without it load. */
         backend_retro_serialize_size=fake_serialize_size;backend_retro_serialize=fake_serialize;
         backend_retro_unserialize=fake_unserialize;backend=(void*)1;
-        assert(retro_serialize_size()==16+SOM_PROG_TRAILER_SIZE);
-        static uint8_t state[16+SOM_PROG_TRAILER_SIZE];
+        /* ... and the world (Phase E0): the state's world comes back with it */
+        char wdir[300];snprintf(wdir,sizeof(wdir),"%s/world",dir);world_dir=wdir;
+        char wlegacy[300];snprintf(wlegacy,sizeof(wlegacy),"%s/legacy_world.txt",dir);world_file=wlegacy;
+        world_loaded=0;som_world_file_load();
+        SomWorldObject *kept=som_world_spawn(&world,SOM_OBJ_KIND_BARREL,52,0,100,100,SOM_OBJ_NONE);
+        const uint32_t kept_id=kept->id;
+        const size_t world_part=som_world_state_size();
+        assert(world_part>=256u&&!(world_part%256u));
+        assert(retro_serialize_size()==16+SOM_PROG_TRAILER_SIZE+world_part);
+        static uint8_t state[16+SOM_PROG_TRAILER_SIZE+65536];
+        const size_t state_size=retro_serialize_size();
         disciplines.level[3]=7;fake_core_state[0]=42;
-        assert(retro_serialize(state,sizeof(state)));
+        assert(retro_serialize(state,state_size));
+        assert(!memcmp(state+16+SOM_PROG_TRAILER_SIZE,"SOMWRLD4",8));
         disciplines.level[3]=1;fake_core_state[0]=0;
-        assert(retro_unserialize(state,sizeof(state))&&fake_core_state[0]==42&&disciplines.level[3]==7);
+        som_world_remove(&world,kept_id);                                     /* broken after the state */
+        som_world_spawn(&world,SOM_OBJ_KIND_STONE,52,0,140,100,SOM_OBJ_NONE);
+        assert(retro_unserialize(state,state_size)&&fake_core_state[0]==42&&disciplines.level[3]==7);
+        assert(som_world_find(&world,kept_id)&&som_world_active_count(&world)==1u);   /* the state's world */
+        som_world_spawn(&world,SOM_OBJ_KIND_STONE,52,0,140,100,SOM_OBJ_NONE);
+        assert(retro_unserialize(state,16+SOM_PROG_TRAILER_SIZE));          /* no world section: kept */
+        assert(som_world_active_count(&world)==2u);
+        state[16+SOM_PROG_TRAILER_SIZE+40]^=1;                                 /* damaged world: kept */
+        assert(retro_unserialize(state,state_size)&&som_world_active_count(&world)==2u);
+        state[16+SOM_PROG_TRAILER_SIZE+40]^=1;
         assert(retro_unserialize(state,16)&&disciplines.level[3]==7);        /* old state */
-        state[16+20]^=1;assert(retro_unserialize(state,sizeof(state)));      /* bad trailer */
+        state[16+20]^=1;assert(retro_unserialize(state,state_size));         /* bad trailer */
         assert(disciplines.level[3]==7);
+        world_dir=SOM_WORLD_DIR;world_file=SOM_WORLD_FILE;world_loaded=0;som_world_init(&world);
         backend_retro_serialize_size=NULL;backend_retro_serialize=NULL;backend_retro_unserialize=NULL;
         backend=NULL;
         /* Old device-wide levels: kept, applied only on request. */

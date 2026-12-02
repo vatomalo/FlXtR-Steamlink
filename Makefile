@@ -126,7 +126,12 @@ test-som-population:
 	$(CC) $(CFLAGS) tests/som_population_test.c -o build/som-population-test
 	./build/som-population-test
 
-.PHONY: test-som-monk-rock test-som-world-objects test-som-object-actions test-som-population
+test-som-world-e0:
+	@mkdir -p build
+	$(CC) $(CFLAGS) tests/som_world_e0_test.c -o build/som-world-e0-test
+	./build/som-world-e0-test
+
+.PHONY: test-som-monk-rock test-som-world-objects test-som-object-actions test-som-population test-som-world-e0
 
 test-som-songs:
 	@mkdir -p build

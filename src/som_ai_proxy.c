@@ -10131,10 +10131,18 @@ static void som_world_load_watch(void){
 /* Idle AI companions pick up native items lying beside them (loot,
  * population items) into the ring, twice a second at most. */
 #define SOM_GATHER_RADIUS 24
-static uint32_t gather_refused[SOM_PARTY_MEMBERS];           /* not tried again (ring full...) */
+#define SOM_GATHER_REFUSED 16
+static uint32_t gather_refused[SOM_GATHER_REFUSED];   /* not tried again on this map (ring full...) */
+static unsigned gather_refused_map=0xFFFFu;
+static int som_gather_was_refused(uint32_t id){
+    for(unsigned i=0;i<SOM_GATHER_REFUSED;i++)if(gather_refused[i]==id)return 1;
+    return 0;
+}
 static void som_world_gather_frame(uint8_t *ram){
     if(ring_ai_enabled||frame_number%30ul!=0ul||ram[0xE000]!=1||ram[0xE4]!=1||ram[0xE6]!=0x0F||
        ram[0xD0]!=0||ram[0x7D]==1)return;
+    const unsigned map=som_word(ram+0xDC);
+    if(map!=gather_refused_map){memset(gather_refused,0,sizeof(gather_refused));gather_refused_map=map;}
     for(unsigned who=1;who<SOM_PARTY_MEMBERS;who++){
         /* AI-owned and standing: joined, alive, no swing, no hit reaction, no status
          * lock (+0x000 is 1 only for the hero a pad drives, so som_ally_idle does not fit) */
@@ -10144,7 +10152,7 @@ static void som_world_gather_frame(uint8_t *ram){
         const SomObjActor a=som_world_actor_of(ram,who);
         SomObjActor t;
         const uint32_t id=som_obj_gather_pick(&world,&a,SOM_GATHER_RADIUS,&t);
-        if(!id||id==gather_refused[who])continue;
+        if(!id||som_gather_was_refused(id))continue;
         SomWorldObject *o=som_world_find(&world,id);
         char buf[40];const char *name=o?som_world_name(o,buf,sizeof(buf)):"?";
         char keep[40];snprintf(keep,sizeof(keep),"%s",name);
@@ -10152,7 +10160,10 @@ static void som_world_gather_frame(uint8_t *ram){
         const SomObjResult r=som_object_interact(&world,&t,id,SOM_OBJACT_PICKUP,0,&bridge);
         fprintf(stderr,"[som-ai] WORLD %s gathers object %lu (%s): %s\n",som_party_names[who],
                 (unsigned long)id,keep,som_obj_result_names[r]);
-        if(r!=SOM_OBJ_OK)gather_refused[who]=id;
+        if(r!=SOM_OBJ_OK){                              /* once a map; the oldest goes when full */
+            memmove(gather_refused+1,gather_refused,sizeof(gather_refused)-sizeof(gather_refused[0]));
+            gather_refused[0]=id;
+        }
         if(r==SOM_OBJ_OK){
             char text[64];snprintf(text,sizeof(text),"^%s|picked up %s",som_party_names[who],keep);
             som_overlay_say(&overlay,text,SOM_MESSAGE_FRAMES/3u);
@@ -12473,6 +12484,13 @@ static void som_general_cohort(uint8_t *ram){
         uint8_t *o=som_gen_object(ram,k);
         unsigned id=o[0x180];
         if(k==familiar.slot||!som_gen_alive(o)||!som_gen_u16(o+0x182)||id>=0x54u){seen[k]=0;continue;}
+        /* a camp's monster belongs to its encounter (its general is elected by
+         * record, a dead one stays dead): never a cohort's captain. Live
+         * 2026-12-04: a dead encounter general was promoted again here. */
+        if(ecology_applied){
+            const SomEcoEncounter *e=NULL;
+            if(som_eco_member_of(now&0x1FFu,som_eco_actor_record(ram,(unsigned)k),ecology_live,&e)){seen[k]=0;continue;}
+        }
         unsigned cam=(o[0x0B]&0x80u)?0xACu:0xA8u;
         int x=(int16_t)(som_gen_u16(o+2)-som_gen_u16(ram+cam));
         int y=(int16_t)(som_gen_u16(o+4)-som_gen_u16(ram+cam+2));
@@ -12487,7 +12505,7 @@ static void som_general_cohort(uint8_t *ram){
     if(count<4u||candidate<0)return;
     for(unsigned i=0;i<general_count;i++)if(generals_live[i].slot>=0)return;
     unsigned id=kind[candidate],i;
-    for(i=0;i<general_count;i++)if(generals[i].species==id&&generals[i].home_map==now)break;
+    for(i=0;i<general_count;i++)if(!generals[i].id&&generals[i].species==id&&generals[i].home_map==now)break;
     if(i==general_count){
         if(i>=SOM_GEN_MAX)return;
         SomGeneral *g=&generals[i];memset(g,0,sizeof(*g));

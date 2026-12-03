@@ -281,8 +281,24 @@ Authored code, checked headless on the real ROM (x86). Not played live, not meas
   `.srm`): reset from the field, back in the field from the save after 1621 frames of pass-through,
   HUD drawn again. Not tried in RetroArch on the Link yet.
 
+- **First live play (Link, 2026-12-04, game.log, build 7ad7062c from 1221dff).** Live, not
+  headless: camps on maps 129, 286 (war band) and 285 (generated) appeared with all supplies
+  (made 6, refused 0); generals RAKKA and BRUGG were elected and killed; loot fell (Medical Herb
+  on 286, Candy on 285). Two faults, fixed after reading that log (headless scenarios pass; not
+  yet played again):
+  - BRUGG was "DEFEATED" a second time after it had died. The older cohort routine
+    (`som_general_cohort`, a captain when 4 monsters come on screen) looked up generals by
+    species and map only and re-attached the dead encounter general. It now skips camp
+    members (record ownership) and never reuses an encounter general's entry.
+  - With a full ring, the girl and the sprite retried the same items every 30 frames ("item ring
+    full"), because only one refused item per companion was remembered. Now up to 16 refused
+    items per map are skipped; the list is cleared on a map change.
+- Cost (x86 only; the Link was in use): the gather scans for two companions, a telekinesis pick
+  and a pull step with 64 objects take 1.2 µs a frame (`tools/bench/som_object_bench.c`, new last
+  line). The gather runs once every 30 frames.
+
 Not done in Wave C yet: outdoor population beyond camps, enemies using objects, companions walking
-to items, A9 benchmarks of the new art (the Link was offline), balance.
+to items, A9 benchmarks (the Link was offline, then in use), balance.
 
 ## Known limitations and next steps
 

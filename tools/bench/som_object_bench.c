@@ -73,6 +73,31 @@ static double run(unsigned frames,unsigned objects,unsigned flying,unsigned shat
     free(frame);free(depth);
     return us;
 }
+/* Wave C per-frame additions with 64 objects on the map: the companion
+ * gather scan (2 companions; the proxy does it once every 30 frames) and
+ * one telekinesis pull step (every frame while pulling). */
+static double run_wave_c(unsigned frames){
+    SomWorld w;som_world_init(&w);
+    for(unsigned i=0;i<SOM_OBJ_MAX;i++){
+        SomWorldObject *o=som_world_spawn(&w,(i%3u)?SOM_OBJ_KIND_BAG:SOM_OBJ_KIND_ITEM,52,0,
+                                         (int32_t)(16+(i%10u)*24u),(int32_t)(40+(i/10u)*26u),SOM_OBJ_NONE);
+        if(o&&o->kind==SOM_OBJ_KIND_ITEM)o->item=0;
+    }
+    const SomObjEnv env={NULL,open_at,NULL};
+    SomObjActor a;memset(&a,0,sizeof(a));a.map=52;a.x=300;a.y=300;a.dy=1;a.strength=120;
+    const uint32_t pull=w.obj[63].id;volatile uint32_t sink=0;
+    const double t0=now_us();
+    for(unsigned f=0;f<frames;f++){
+        SomObjActor t;
+        a.who=1;sink+=som_obj_gather_pick(&w,&a,24,&t);
+        a.who=2;sink+=som_obj_gather_pick(&w,&a,24,&t);
+        sink+=som_obj_tk_pick(&w,52,0,120,120,160,6);
+        SomWorldObject *o=som_world_find(&w,pull);
+        if(som_obj_tk_step(&w,pull,52,0,120,120,3,6,&env)!=1&&o){o->x=230;o->y=200;}
+    }
+    (void)sink;
+    return (now_us()-t0)/frames;
+}
 int main(int argc,char **argv){
     const unsigned frames=argc>1?(unsigned)atoi(argv[1]):1000u;
     static const unsigned cases[][3]={{0,0,0},{20,0,0},{50,0,0},{64,0,0},{20,4,0},{20,0,4},{64,8,4}};
@@ -82,5 +107,7 @@ int main(int argc,char **argv){
         printf("%2u objects on screen, %u flying, %u shatters: %7.1f us (256x224)  %7.1f us (512x448 HD)\n",
                cases[c][0],cases[c][1],cases[c][2],a,b);
     }
+    printf("Wave C, 64 objects: 2 gather scans + telekinesis pick + pull step: %7.2f us a frame\n",
+           run_wave_c(frames*10u));
     return 0;
 }

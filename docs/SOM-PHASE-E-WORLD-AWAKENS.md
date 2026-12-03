@@ -297,7 +297,17 @@ Authored code, checked headless on the real ROM (x86). Not played live, not meas
   and a pull step with 64 objects take 1.2 µs a frame (`tools/bench/som_object_bench.c`, new last
   line). The gather runs once every 30 frames.
 
-Not done in Wave C yet: outdoor population beyond camps, enemies using objects, companions walking
+- **Outdoor population.** Combat maps (ROM header byte 7 = 0xFF) on tile set 1 (woodland: 16, 23,
+  27, 39-41, 49, 52-54, 60) or 2 (fields round Potos: 25, 109, 128-130) get the `forest` profile
+  when no authored profile names them (`som_pop_profile_auto`; map list from som.sqlite
+  `map_header`). At the foot of cliffs and trees: up to 3 stones, 2 firewood, 1 Medical Herb,
+  sparse, and nothing solid, so no path can be cut. Same keyed, persistent placements as indoors.
+  Rules appended, so the keys of the older rules do not move. Unit test (profile choice, nothing
+  solid); scenario `outdoor_population` (`rabites.state`): map 130 made 6 (3 stones, 2 firewood, a
+  herb), map 129 made 6, back on 130 made 0, kept 6. 34-77 µs a pass on x86. The objects were not
+  in the screenshots' view (they lie across the river and to the north); not seen on screen yet.
+
+Not done in Wave C yet: enemies using objects, companions walking
 to items, A9 benchmarks (the Link was offline, then in use), balance.
 
 ## Known limitations and next steps

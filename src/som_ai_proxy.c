@@ -10057,7 +10057,7 @@ static void som_world_semantics(uint8_t *ram,unsigned map){
     struct timespec t0,t1;clock_gettime(CLOCK_MONOTONIC,&t0);
     som_sem_build(&sem_index,&m);
     SomPopActors actors;som_sem_actors(ram,&actors);
-    const unsigned profile=som_pop_profile_of(m.map);
+    const unsigned profile=som_pop_profile_auto(m.map,m.tileset,som_rom&&som_eco_combat_map(som_rom,som_rom_size,m.map));
     SomPopReport rep;
     som_population_run(&world,&m,&sem_index,profile,world.seed,&actors,&rep);
     if(fresh)som_eco_map_entered(map,&m);
@@ -10506,7 +10506,7 @@ static int som_sem_command(const char *command){
             gen+=o->origin!=0;
             if(o->map==m.map){here++;lit+=(o->flags&SOM_OBJF_LIT)!=0;}
         }
-        const unsigned profile=som_pop_profile_of(m.map);
+        const unsigned profile=som_pop_profile_auto(m.map,m.tileset,som_rom&&som_eco_combat_map(som_rom,som_rom_size,m.map));
         fprintf(stderr,"[som-ai] POPULATE stats: map %u profile %s, %u objects here (%u lit), %u generated in all,"
                 " %u placements remembered, last pass %lu us\n",m.map,som_pop_names[profile],here,lit,gen,
                 world.placed_count,sem_cost_us);
@@ -10514,7 +10514,7 @@ static int som_sem_command(const char *command){
     }
     char name[24];
     if(!strncmp(command,"populate_map",12)){
-        unsigned profile=som_pop_profile_of(m.map);
+        unsigned profile=som_pop_profile_auto(m.map,m.tileset,som_rom&&som_eco_combat_map(som_rom,som_rom_size,m.map));
         if(sscanf(command+12," %23s",name)==1){
             profile=som_pop_named(name);
             if(profile>=SOM_POP_COUNT){fprintf(stderr,"[som-ai] POPULATE unknown profile %s\n",name);return 0;}

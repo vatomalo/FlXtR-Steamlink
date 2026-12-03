@@ -1,0 +1,16 @@
+# World Awakens Wave C: outdoor population. Map 130 (tile set 2, a combat map)
+# has no authored profile and gets "forest": stones, firewood, now and then a
+# Medical Herb at the foot of cliffs and trees, nothing solid. Leaving and coming
+# back makes nothing new (kept). Start: rabites.state.
+#! expect-log POPULATE map 130 profile forest: made [1-9]\d*, kept 0
+#! expect-log POPULATE map 130 profile forest: made 0, kept [1-9]
+expect u16 00DC == 130
+cmd camera_off
+frames 120
+shot populated
+cmd object_list
+cmd goto_map 129
+frames 300
+cmd goto_map 130
+frames 300
+shot back

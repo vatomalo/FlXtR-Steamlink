@@ -101,11 +101,30 @@ static const SomPopCluster som_pop_clusters[]={
     {SOM_POP_CAVE,SOM_SEM_WALL_FOOT,3,5,30,1,{{K(BARREL),8,10,100,SOM_SLOT_SOLID}}},
     {SOM_POP_CAVE,SOM_SEM_WALL_FOOT,2,5,25,1,{{K(CRATE),8,10,100,SOM_SLOT_SOLID}}},
     {SOM_POP_CAVE,SOM_SEM_WALL_FOOT,4,3,30,1,{{K(STONE),8,10,100,0}}},
+    /* outdoors (World Awakens Wave C, 2026-12-03): the foot of cliffs and
+     * trees on woodland and field combat maps. Nothing solid, so no path can
+     * be cut; sparse: a few stones, some firewood, now and then a herb.
+     * Appended: the keys of the rules above (their index) do not move. */
+    {SOM_POP_FOREST,SOM_SEM_WALL_FOOT,3,8,35,1,{{K(STONE),8,10,100,0}}},
+    {SOM_POP_FOREST,SOM_SEM_WALL_FOOT,2,10,25,1,{{K(FIREWOOD),8,10,100,0}}},
+    {SOM_POP_FOREST,SOM_SEM_WALL_FOOT,1,12,20,1,{{I(4),8,10,100,0}}},
 };
 #undef I
 #undef K
 #define SOM_POP_CLUSTERS (sizeof(som_pop_clusters)/sizeof(som_pop_clusters[0]))
 
+/* Outdoor maps by what they are, not by a list: combat maps (ROM header
+ * byte 7 = 0xFF) on tile set 1 (woodland: maps 16, 23, 27, 39-41, 49, 52-54,
+ * 60) or 2 (the fields round Potos: 25, 109, 128-130) get the forest profile
+ * when no authored profile names them (Turbo ROM headers, som.sqlite
+ * map_header, 2026-12-03; 23, 52, 129, 130 seen live). */
+#define SOM_POP_OUTDOOR_TILESET(t) ((t)==1u||(t)==2u)
+static inline unsigned som_pop_profile_of(unsigned map);
+static inline unsigned som_pop_profile_auto(unsigned map,unsigned tileset,int combat){
+    const unsigned p=som_pop_profile_of(map);
+    if(p!=SOM_POP_NONE)return p;
+    return combat&&SOM_POP_OUTDOOR_TILESET(tileset)?SOM_POP_FOREST:SOM_POP_NONE;
+}
 static inline unsigned som_pop_profile_of(unsigned map){
     for(unsigned i=0;i<sizeof(som_pop_maps)/sizeof(som_pop_maps[0]);i++)
         if(som_pop_maps[i].map==map)return som_pop_maps[i].profile;

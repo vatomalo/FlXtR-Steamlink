@@ -225,6 +225,17 @@ int main(void){
     }
     assert(refused>0);
 
+    /* outdoors: woodland/field combat maps get the forest profile unless authored; nothing solid */
+    assert(som_pop_profile_auto(130,2,1)==SOM_POP_FOREST&&som_pop_profile_auto(23,1,1)==SOM_POP_FOREST);
+    assert(som_pop_profile_auto(130,2,0)==SOM_POP_NONE&&som_pop_profile_auto(500,10,1)==SOM_POP_NONE);
+    assert(som_pop_profile_auto(285,10,1)==SOM_POP_CAVE&&som_pop_profile_auto(292,1,1)==SOM_POP_INN);
+    for(unsigned r=0;r<SOM_POP_CLUSTERS;r++){
+        if(som_pop_clusters[r].profile!=SOM_POP_FOREST)continue;
+        for(unsigned k=0;k<som_pop_clusters[r].slots;k++){
+            const SomPopSlot *sl=&som_pop_clusters[r].slot[k];
+            assert(!(sl->flags&SOM_SLOT_SOLID)&&!(som_obj_def(sl->kind)->caps&SOM_OBJ_SOLID)&&som_obj_kind_playable(sl->kind));
+        }
+    }
     printf("PASS: semantic recognition (table, counter, bed, chairs, wall feet, protected cells), "
            "population (deterministic, idempotent, persistent, navigation-safe)\n");
     return 0;

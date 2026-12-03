@@ -23,6 +23,9 @@ static void build(void){
         r[0]=0;r[1]=0x0F;r[2]=xy[i][0];r[3]=xy[i][1];r[4]=0x40;r[5]=xy[i][2];r[6]=0x01;r[7]=0xC0;
     }
 }
+/* a test map: open everywhere except column x = 66 and the tile (60, 88) */
+static int test_open(const void *ctx,unsigned tx,unsigned ty){(void)ctx;return tx!=66u&&!(tx==60u&&ty==88u);}
+static int none_open(const void *ctx,unsigned tx,unsigned ty){(void)ctx;(void)tx;(void)ty;return 0;}
 int main(void){
     build();
     const SomEcoEncounter *e=som_eco_for_map(23);
@@ -32,18 +35,18 @@ int main(void){
     /* every member a verified fighter; the passive Kid Goblin never is */
     for(unsigned i=0;i<e->members;i++)assert(som_eco_species_caps(e->m[i].to_kind)&SOM_SPC_FIGHTS);
     assert(!(som_eco_species_caps(0x06)&SOM_SPC_FIGHTS)&&(som_eco_species_caps(0x00)&SOM_SPC_BITE_GAUGE));
-    unsigned skipped=9;uint8_t live[SOM_ECO_ENCOUNTERS];
+    unsigned skipped=9;uint8_t live[SOM_ECO_MAX];
     static uint8_t before[ROM_SIZE];memcpy(before,rom,ROM_SIZE);
     /* only map 23 exists in this ROM: the others are skipped */
-    assert(som_eco_apply(rom,ROM_SIZE,&skipped,live)==1&&skipped==SOM_ECO_ENCOUNTERS-1u&&live[0]==1u);
-    for(unsigned i=1;i<SOM_ECO_ENCOUNTERS;i++)assert(!live[i]);
+    assert(som_eco_apply(rom,ROM_SIZE,&skipped,live)==1&&skipped==SOM_ECO_AUTHORED-1u&&live[0]==1u);
+    for(unsigned i=1;i<SOM_ECO_AUTHORED;i++)assert(!live[i]);
     const uint8_t *g=rom+som_eco_record(rom,ROM_SIZE,23,8);
     assert(g[2]==65&&g[3]==88&&g[5]==0x0E&&g[0]==0&&g[1]==0x0F&&g[4]==0x40&&g[6]==1&&g[7]==0xC0);
     unsigned changed=0;for(size_t i=0;i<ROM_SIZE;i++)changed+=rom[i]!=before[i];
     assert(changed==12);                           /* x, y and kind of four records */
     /* applied twice: the records no longer match, nothing changes */
     memcpy(before,rom,ROM_SIZE);
-    assert(som_eco_apply(rom,ROM_SIZE,&skipped,live)==0&&skipped==SOM_ECO_ENCOUNTERS&&!live[0]&&!memcmp(before,rom,ROM_SIZE));
+    assert(som_eco_apply(rom,ROM_SIZE,&skipped,live)==0&&skipped==SOM_ECO_AUTHORED&&!live[0]&&!memcmp(before,rom,ROM_SIZE));
     /* another ROM (a record differs) or a non-combat map: skipped whole */
     build();rom[SOM_ECO_BANK+0x9390u+8u+8u*16u+6u]=0x02;
     assert(!som_eco_matches(rom,ROM_SIZE,e));
@@ -62,13 +65,13 @@ int main(void){
     for(unsigned i=0;i<e->props;i++){assert(som_eco_prop_key(e,i));for(unsigned k=0;k<i;k++)assert(som_eco_prop_key(e,i)!=som_eco_prop_key(e,k));}
     /* the table: ids distinct, every member a verified fighter, exactly one
      * general, no record shared by two encounters of a map */
-    for(unsigned i=0;i<SOM_ECO_ENCOUNTERS;i++){
+    for(unsigned i=0;i<som_eco_n();i++){
         const SomEcoEncounter *x=&som_eco_encounters[i];unsigned generals=0;
         assert(som_eco_by_id(x->id)==x&&x->members<=SOM_ECO_MEMBERS&&x->props<=SOM_ECO_PROPS);
         for(unsigned k=0;k<x->members;k++){
             assert(som_eco_species_caps(x->m[k].to_kind)&SOM_SPC_FIGHTS);
             generals+=x->m[k].role==SOM_ROLE_GENERAL;
-            for(unsigned j=0;j<SOM_ECO_ENCOUNTERS;j++)for(unsigned q=0;q<som_eco_encounters[j].members;q++)
+            for(unsigned j=0;j<som_eco_n();j++)for(unsigned q=0;q<som_eco_encounters[j].members;q++)
                 assert((j==i&&q==k)||som_eco_encounters[j].map!=x->map||som_eco_encounters[j].m[q].index!=x->m[k].index);
         }
         assert(generals==1&&som_eco_general_record(x)>=0);
@@ -92,20 +95,75 @@ int main(void){
         const SomEcoMember *m=som_eco_member_of(23,8,NULL,&who);
         assert(m&&who==e&&m->role==SOM_ROLE_GENERAL&&m->to_kind==0x0E);
         assert(!som_eco_member_of(23,5,NULL,NULL)&&!som_eco_member_of(24,8,NULL,NULL)&&!som_eco_member_of(23,-1,NULL,NULL));
-        uint8_t none[SOM_ECO_ENCOUNTERS];memset(none,0,sizeof(none));
+        uint8_t none[SOM_ECO_MAX];memset(none,0,sizeof(none));
         assert(!som_eco_member_of(23,8,none,NULL));                   /* not applied: not a member */
         const SomEcoEncounter *w=som_eco_by_id(0xEC031001u);
         assert(w&&som_eco_member_of(31,6,NULL,NULL)&&som_eco_general_record(w)==2&&!som_eco_next_for_map(31,w));
     }
-    /* the real ROM, when given: every encounter matches it */
+    /* stage B: a supply on its spot, moved off a wall, never onto a member
+     * or another supply, refused when nothing is open */
+    {   int32_t x=0,y=0,x2=0,y2=0;uint8_t taken[4]={0,0,0,0};
+        /* the Candy (dx -30, dy 28) at tile (63, 92): open, no member there */
+        assert(som_eco_place_prop(e,5,test_open,NULL,taken,0,&x,&y)==1&&x==65*16+8-30&&y==90*16+8+28);
+        /* taken by an earlier supply: the next free tile */
+        taken[0]=(uint8_t)(x>>4);taken[1]=(uint8_t)(y>>4);
+        assert(som_eco_place_prop(e,5,test_open,NULL,taken,1,&x2,&y2)==2&&((x2>>4)!=(x>>4)||(y2>>4)!=(y>>4)));
+        /* the lantern (dx -8, dy -26) falls on the general's spawn tile (65, 88): moved, not onto x 66 */
+        assert(som_eco_place_prop(e,0,test_open,NULL,taken,0,&x,&y)==2);
+        assert(!((x>>4)==65&&(y>>4)==88)&&(x>>4)!=66);
+        assert(som_eco_place_prop(e,0,none_open,NULL,taken,0,&x,&y)==0);
+    }
+    /* the compiler on the synthetic ROM: map 23 holds an authored camp
+     * and there are no transitions, so nothing is generated */
+    {   build();unsigned maps=9;
+        assert(som_eco_compile(rom,ROM_SIZE,0,&maps)==0&&maps==0&&som_eco_n()==SOM_ECO_AUTHORED);
+        assert(som_eco_map_refusal(rom,ROM_SIZE,23,NULL,NULL));    /* refused (fewer transitions, authored) */
+        assert(som_eco_map_refusal(rom,ROM_SIZE,24,NULL,NULL));   /* no header */
+    }
+    /* the real ROM, when given: every encounter matches it; the compiler is
+     * deterministic, respects its constraints, and a seed changes it */
     const char *path=getenv("SOM_ROM");
     FILE *f=path?fopen(path,"rb"):NULL;
     if(f){
-        static uint8_t real[0x400000];
+        static uint8_t real[0x400000],copy[0x400000];
         const size_t n=fread(real,1,sizeof(real),f);fclose(f);
         assert(n==sizeof(real));
-        assert(som_eco_apply(real,n,&skipped,live)==SOM_ECO_ENCOUNTERS&&skipped==0);
-        puts("som ecology: real ROM: every encounter applied");
+        memcpy(copy,real,n);
+        som_eco_reset();
+        assert(som_eco_apply(copy,n,&skipped,live)==SOM_ECO_AUTHORED&&skipped==0);
+        unsigned maps=0;
+        const unsigned made=som_eco_compile(real,n,0,&maps);
+        assert(made>=20u&&maps>=10u&&som_eco_n()==SOM_ECO_AUTHORED+made);
+        static SomEcoEncounter first[SOM_ECO_MAX];memcpy(first,som_eco_encounters,sizeof(first));
+        assert(som_eco_compile(real,n,0,NULL)==made&&!memcmp(first,som_eco_encounters,sizeof(first)));
+        for(unsigned i=SOM_ECO_AUTHORED;i<som_eco_n();i++){
+            const SomEcoEncounter *x=&som_eco_encounters[i];
+            unsigned ord=0,lv=0;
+            assert(x->generated&&!som_eco_map_refusal(real,n,x->map,&ord,&lv)&&ord>=6u&&lv>=4u);
+            assert(x->members>=3u&&x->members<=4u&&x->m[0].role==SOM_ROLE_GENERAL&&(x->id>>28)==0xDu);
+            for(unsigned k=0;k<x->members;k++){
+                assert(som_eco_species_caps(x->m[k].to_kind)&SOM_SPC_FIGHTS);
+                assert(x->m[k].to_x==x->m[k].from_x&&x->m[k].to_y==x->m[k].from_y);    /* records keep their tiles */
+                assert(!k||x->m[k].index>x->m[0].index);                               /* the general comes first */
+                assert(abs(x->m[k].to_x-x->camp_tx)+abs(x->m[k].to_y-x->camp_ty)<=10);
+            }
+            for(unsigned j=0;j<SOM_ECO_AUTHORED;j++)assert(som_eco_encounters[j].map!=x->map);
+        }
+        /* no boss, scripted or tiny map ever gets one */
+        for(unsigned i=SOM_ECO_AUTHORED;i<som_eco_n();i++){
+            size_t at=0;const unsigned cnt=som_eco_records(real,n,som_eco_encounters[i].map,&at);
+            for(unsigned k=0;k<cnt;k++){const uint8_t *r=real+at+8u*k;
+                assert(!(r[5]>=0x57u&&r[5]<0x80u)&&!(r[5]<0x57u&&!som_eco_ordinary(r)));}
+        }
+        assert(som_eco_apply(real,n,&skipped,live)==som_eco_n()&&skipped==0);
+        /* another seed: another layout (ids differ), same constraints */
+        som_eco_compile(real,n,7,NULL);
+        unsigned same=0;
+        for(unsigned i=SOM_ECO_AUTHORED;i<som_eco_n();i++)
+            for(unsigned j=SOM_ECO_AUTHORED;j<SOM_ECO_AUTHORED+made;j++)same+=som_eco_encounters[i].id==first[j].id;
+        assert(same==0u&&som_eco_n()>SOM_ECO_AUTHORED);
+        printf("som ecology: real ROM: %u generated on %u maps, every encounter applied\n",made,maps);
+        som_eco_reset();
     }
     puts("som ecology: ok");
     return 0;

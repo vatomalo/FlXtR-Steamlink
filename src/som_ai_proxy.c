@@ -598,6 +598,7 @@ static void som_p2ai_switched(void);
 static int act_ai;                     /* the ring menu's AI page is open */
 static void som_gambit_result(int result);
 static int som_handle_command(const char *command);
+static void som_eco_scan_log(void);
 static int som_actor_busy(void);
 static unsigned pad2_actor=SOM_PARTY_MEMBERS,pad2_combo_actor=SOM_PARTY_MEMBERS;
 static unsigned pad2_spell_cursor,pad2_spell_class=SOM_DISCIPLINE_NONE;
@@ -11329,6 +11330,20 @@ static int som_handle_command(const char *command){
     {const int r=som_world_command(command);if(r>=0)return r;}
     {const int r=som_world_info_command(command);if(r>=0)return r;}
     {const int r=som_sem_command(command);if(r>=0)return r;}
+    if(!strcmp(command,"ecology_scan")){som_eco_scan_log();return 1;}   /* the encounter table */
+    {   /* "ecology_visit <n>": the map of encounter n by the transition whose
+         * spawn window holds its general (or the first into the map) */
+        unsigned want;
+        if(sscanf(command,"ecology_visit %u",&want)==1){
+            if(want>=som_eco_n())return 0;
+            const SomEcoEncounter *e=&som_eco_encounters[want];
+            char go[48];
+            if(e->entry!=0xFFFFu)snprintf(go,sizeof(go),"goto_map %u %u",e->map,e->entry);
+            else snprintf(go,sizeof(go),"goto_map %u",e->map);
+            fprintf(stderr,"[som-ai] ECOLOGY visit #%u: %s\n",want,go);
+            return som_handle_command(go);
+        }
+    }
     {
         /* "goto_map <map> [transition]": the game's own map change (an event
          * script, as Watts' arena does), by the first transition into the map
@@ -12074,9 +12089,39 @@ static int raids_on;
 /* Wild Kingdom (src/som_ecology.h): on unless this marker exists. */
 #define SOM_ECOLOGY_OFF_FILE "/home/apps/retroarch/cores/experimental/som_ai_ecology_off"
 static const char *ecology_off_file=SOM_ECOLOGY_OFF_FILE;
+/* Wave B: the generated encounters. Off with this marker; the layout seed
+ * (decimal or 0x hex, default 0) is per installation: the compiler runs at
+ * ROM load, before a save file is chosen. FLXTR_SOM_ECO_SEED overrides. */
+#define SOM_ECOLOGY_GENERATED_OFF_FILE "/home/apps/retroarch/cores/experimental/som_ai_ecology_generated_off"
+#define SOM_ECOLOGY_SEED_FILE "/home/apps/retroarch/cores/experimental/som_ai_ecology_seed"
+static const char *ecology_generated_off_file=SOM_ECOLOGY_GENERATED_OFF_FILE;
+static const char *ecology_seed_file=SOM_ECOLOGY_SEED_FILE;
+static uint32_t som_eco_seed_read(void){
+    const char *env=getenv("FLXTR_SOM_ECO_SEED");
+    char text[32]={0};
+    if(env)snprintf(text,sizeof(text),"%s",env);
+    else{FILE *f=fopen(ecology_seed_file,"r");if(f){if(!fgets(text,sizeof(text),f))text[0]=0;fclose(f);}}
+    return (uint32_t)strtoul(text,NULL,0);
+}
 static int ecology_on;                  /* switched on for this ROM load */
 static unsigned ecology_applied;        /* encounters whose records were patched */
-static uint8_t ecology_live[SOM_ECO_ENCOUNTERS];   /* which ones (index in som_eco_encounters) */
+static uint8_t ecology_live[SOM_ECO_MAX];   /* which ones (index in som_eco_encounters) */
+static unsigned ecology_generated;      /* made by the compiler at this ROM load */
+static uint32_t ecology_seed;
+static void som_eco_scan_log(void){                 /* the encounter table, one line each */
+    for(unsigned i=0;i<som_eco_n();i++){
+        const SomEcoEncounter *e=&som_eco_encounters[i];
+        char line[256];int n=snprintf(line,sizeof(line),"[som-ai] ECOLOGY #%u %08lX %s map %u %s (%s %s) at %u,%u entry %03X%s:",
+            i,(unsigned long)e->id,e->generated?"generated":"authored",e->map,e->what,som_fac_names[e->faction],
+            som_gclass_names[e->gclass],e->camp_tx,e->camp_ty,e->entry,ecology_live[i]?"":" NOT APPLIED");
+        for(unsigned k=0;k<e->members&&n>0&&(size_t)n<sizeof(line);k++)
+            n+=snprintf(line+n,sizeof(line)-(size_t)n," %u:%02X>%02X%s",e->m[k].index,e->m[k].from_kind,
+                        e->m[k].to_kind,e->m[k].role==SOM_ROLE_GENERAL?"*":"");
+        fprintf(stderr,"%s\n",line);
+    }
+    fprintf(stderr,"[som-ai] ECOLOGY scan: %u encounter(s), %u generated, %u applied, seed %lu\n",
+            som_eco_n(),ecology_generated,ecology_applied,(unsigned long)ecology_seed);
+}
 static SomGeneral generals[SOM_GEN_MAX];
 static SomGeneralLive generals_live[SOM_GEN_MAX];
 static unsigned general_count;
@@ -12184,7 +12229,7 @@ static void som_raid_frame(uint8_t *ram){
     fprintf(stderr,"[som-ai] RAID %s R%u attacks map %u with %u raider(s): slots %d/%d, palettes %u/%u; combat on (ED %02X)\n",
             g->name,g->rank,map,placed,raid.slot[0],raid.slot[1],raid.palette[0],raid.palette[1],ram[0xED]);
 }
-#define SOM_GEN_TEXT 8192u
+#define SOM_GEN_TEXT 24576u          /* up to SOM_GEN_MAX generals of ~250 bytes */
 static unsigned som_generals_read(const char *path,SomGeneral *out){
     static char text[SOM_GEN_TEXT];text[0]=0;
     FILE *f=fopen(path,"r");
@@ -12236,29 +12281,33 @@ static void som_generals_on_save(const char *path){
 /* The party entered `map` (first population pass of the visit): an
  * encounter camp gets its supplies (once: keyed world objects, so a broken
  * barrel or a taken item stays gone), and its general an identity. */
+static int som_eco_sem_open(const void *ctx,unsigned tx,unsigned ty){return som_sem_open((const SomSemMap*)ctx,tx,ty);}
 static void som_eco_encounter_entered(unsigned map,const SomSemMap *m,const SomEcoEncounter *e){
     const unsigned layer=m->walk_layer>=2u?1u:0u;
-    unsigned made=0,kept=0,refused=0;
+    unsigned made=0,kept=0,refused=0,moved=0,ntaken=0;
+    uint8_t taken[2*SOM_ECO_PROPS];
     for(unsigned i=0;i<e->props;i++){
         const SomEcoProp *p=&e->p[i];
         const uint32_t key=som_eco_prop_key(e,i);
         if(som_world_was_placed(&world,key)){kept++;continue;}
-        const int32_t x=(int32_t)e->camp_tx*16+8+p->dx,y=(int32_t)e->camp_ty*16+8+p->dy;
-        if(x<0||y<0||!som_sem_open(m,(unsigned)x>>4,(unsigned)y>>4)){refused++;continue;}
+        int32_t x=0,y=0;
+        const int where=som_eco_place_prop(e,i,som_eco_sem_open,m,taken,ntaken,&x,&y);
+        if(!where){refused++;continue;}
         const unsigned contents=p->kind==SOM_OBJ_KIND_ITEM?SOM_OBJ_NONE:p->item;
         SomWorldObject *o=som_world_spawn_keyed(&world,p->kind,map,layer,x,y,contents,key);
         if(!o){refused++;continue;}
         if(p->kind==SOM_OBJ_KIND_ITEM)o->item=p->item;
         if(p->flags&SOM_ECO_PROP_LIT)o->flags|=SOM_OBJF_LIT;
-        o->origin=key;som_world_mark_placed(&world,key);made++;
+        o->origin=key;som_world_mark_placed(&world,key);made++;moved+=where==2;
+        taken[2*ntaken]=(uint8_t)(x>>4);taken[2*ntaken+1]=(uint8_t)(y>>4);ntaken++;
     }
     const int i=som_gen_for_encounter(generals,&general_count,SOM_GEN_MAX,e,world.seed);
     int successor=0;
     if(i>=0){successor=som_gen_visit(&generals[i],e,world.seed);som_generals_save();}
-    fprintf(stderr,"[som-ai] ECOLOGY map %u: %s, %s camp supplies: made %u, kept %u, refused %u;"
-            " general %s %s (%s, generation %u)%s\n",map,e->what,som_fac_names[e->faction],made,kept,refused,
+    fprintf(stderr,"[som-ai] ECOLOGY map %u: %s, %s camp supplies: made %u, kept %u, refused %u (moved %u);"
+            " general %s %s (%s, generation %u)%s%s\n",map,e->what,som_fac_names[e->faction],made,kept,refused,moved,
             i>=0?generals[i].name:"-",i>=0?generals[i].title:"",i>=0&&generals[i].status==SOM_GEN_DEAD?"dead":"alive",
-            i>=0?generals[i].gen:0u,successor?": a SUCCESSOR took the camp":"");
+            i>=0?generals[i].gen:0u,successor?": a SUCCESSOR took the camp":"",e->generated?" [generated]":"");
 }
 static void som_eco_map_entered(unsigned map,const SomSemMap *m){
     if(!ecology_applied)return;
@@ -14716,6 +14765,14 @@ RETRO_API bool retro_load_game(const struct retro_game_info *game){
         }
         const size_t map_patches=som_apply_rom_patches(patched_rom,game->size);
         {   const size_t hdr=game->size%0x8000u==512u?512u:0u;unsigned skipped=0;
+            som_eco_reset();ecology_generated=0;
+            if(ecology_on&&access(ecology_generated_off_file,F_OK)!=0){
+                unsigned maps=0;ecology_seed=som_eco_seed_read();
+                ecology_generated=som_eco_compile(patched_rom+hdr,game->size-hdr,ecology_seed,&maps);
+                fprintf(stderr,"[som-ai] ECOLOGY compiled %u encounter(s) on %u map(s), seed %lu, layout %08lX"
+                        " (fixed per installation at ROM load)\n",ecology_generated,maps,(unsigned long)ecology_seed,
+                        (unsigned long)som_eco_layout(patched_rom+hdr,game->size-hdr,ecology_seed));
+            }
             ecology_applied=ecology_on?som_eco_apply(patched_rom+hdr,game->size-hdr,&skipped,ecology_live):0u;
             fprintf(stderr,"[som-ai] ECOLOGY %s: %u encounter(s) placed, %u skipped (records differ)\n",
                     ecology_on?"on":"off (marker)",ecology_applied,skipped);

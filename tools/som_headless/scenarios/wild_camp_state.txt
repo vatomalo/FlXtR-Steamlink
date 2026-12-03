@@ -10,10 +10,10 @@
 # The fight runs before any state is loaded: right after a reload the
 # scripted fight plays out differently (also without this change) and the
 # HP pokes no longer win it.
-#! expect-log ECOLOGY map 23: goblin woodland camp, goblin camp supplies: made 8, kept 0, refused 0; general \S+ .*\(alive, generation 0\)
+#! expect-log ECOLOGY map 23: goblin woodland camp, goblin camp supplies: made 8, kept 0, refused 0 \(moved \d+\); general \S+ .*\(alive, generation 0\)
 #! expect-log harness\] snapshot camp_live.state \d+ bytes serialize 1
 #! expect-log GENERAL \S+ DEFEATED: .*nemesis sword.*DEAD
-#! expect-log ECOLOGY map 23: .*made 0, kept 8, refused 0; general .*\(dead, generation 0\)
+#! expect-log ECOLOGY map 23: .*made 0, kept 8, refused 0 \(moved \d+\); general .*\(dead, generation 0\)
 #! expect-log GENERAL .+ re-attached in slot \d from the save state: HP 369/369
 #! expect-log GENERALS restored from the save state: 1 encounter general\(s\), 1 alive \(0 before\), 1 encounter\(s\) in progress
 #! expect-log harness\] load camp_live.state \d+ bytes ok

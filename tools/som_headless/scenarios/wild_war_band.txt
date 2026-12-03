@@ -4,8 +4,8 @@
 # party enters by transition 0x04E (the nearest start tile), the supplies are
 # placed and the general (record identity) is named and elected.
 # No HP pokes and no debug spawning: presence only (who fights: wild_camp.txt).
-#! expect-log ECOLOGY on: 5 encounter\(s\) placed, 0 skipped
-#! expect-log ECOLOGY map 286: goblin war band, goblin camp supplies: made [1-9]\d*, kept 0, refused \d+; general \S+ .*\(alive, generation 0\)
+#! expect-log ECOLOGY on: \d+ encounter\(s\) placed, 0 skipped
+#! expect-log ECOLOGY map 286: goblin war band, goblin camp supplies: made [1-9]\d*, kept 0, refused \d+ \(moved \d+\); general \S+ .*\(alive, generation 0\)
 #! expect-log GENERAL \S+ .*\(goblin Warlord, generation 0\) ELECTED in slot \d on map 286: species 0B
 frames 900
 hold B 4

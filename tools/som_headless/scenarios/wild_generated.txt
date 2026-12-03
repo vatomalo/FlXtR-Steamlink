@@ -1,0 +1,58 @@
+# Wild Kingdom Wave B on the real ROM: generated encounters (seed 0).
+# Start: an .srm whose first file is in the field (bench_field's boot). At
+# ROM load the compiler (src/som_ecology.h, som_eco_compile) makes camps from
+# the map records; `ecology_scan` lists them and `ecology_visit N` takes the
+# game's own transition to encounter N's map (debug command). On each map the
+# game spawns the camp, its supplies are placed and its general is elected
+# from its own record. Presence only: no HP pokes, no debug spawns. The boy
+# (level 5) does not fight, and these camps are mid-game: each visit starts
+# from the same field state (`snapshot` after boot, `load` before a visit;
+# a whole-state restore, not an HP poke).
+# The numbers below are the seed-0 layout of the Turbo ROM (ecology_scan).
+#! expect-log ECOLOGY compiled 45 encounter\(s\) on 31 map\(s\), seed 0
+#! expect-log ECOLOGY on: 50 encounter\(s\) placed, 0 skipped
+#! expect-log ECOLOGY #17 \S+ generated map 68 goblin hunting party
+#! expect-log ECOLOGY map 20: restless barrow, undead camp supplies: made [1-9].*\[generated\]
+#! expect-log ECOLOGY map 20: werewolf pack, wolf camp supplies: made [1-9].*\[generated\]
+#! expect-log ELECTED in slot \d on map 20: species (35|1F)
+#! expect-log ECOLOGY map 68: goblin hunting party, goblin camp .*\[generated\]
+#! expect-log ELECTED in slot \d on map 68: species 0E
+#! expect-log ECOLOGY map 85: goblin camp, goblin camp .*\[generated\]
+#! expect-log ELECTED in slot \d on map 85: species 0B
+#! expect-log ECOLOGY map 61: restless barrow, undead camp .*\[generated\]
+#! expect-log ELECTED in slot \d on map 61: species 35
+frames 900
+hold B 4
+frames 200
+hold B 4
+frames 200
+hold B 4
+frames 200
+hold B 4
+frames 300
+cmd ecology_scan
+snapshot field.state
+load field.state
+frames 30
+cmd ecology_visit 6
+frames 300
+peek
+shot generated_20
+load field.state
+frames 30
+cmd ecology_visit 25
+frames 300
+peek
+shot generated_85
+load field.state
+frames 30
+cmd ecology_visit 13
+frames 300
+peek
+shot generated_61
+load field.state
+frames 30
+cmd ecology_visit 17
+frames 300
+peek
+shot generated_68

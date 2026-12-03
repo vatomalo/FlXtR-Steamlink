@@ -31,7 +31,7 @@
 #include "som_class_palette.h"
 #include "som_ecology.h"
 
-#define SOM_GEN_MAX 32u
+#define SOM_GEN_MAX 64u
 #define SOM_GEN_MAX_RANK 5u
 #define SOM_GEN_MONSTER_BASE 0xE600u
 #define SOM_GEN_OBJECT 0x200u
@@ -270,6 +270,7 @@ static inline int som_gen_elect(const SomGeneral *g,SomGeneralLive *l,uint8_t *r
     /* an encounter general is the actor made from its own record (record
      * identity, som_ecology.h): a pack of one species still has one leader */
     const SomEcoEncounter *e=g->id?som_eco_by_id(g->id):NULL;
+    if(g->id&&!e)return SOM_GEN_NONE;     /* its camp is not in this layout (another seed or ROM) */
     const int record=e?som_eco_general_record(e):-1;
     for(int slot=0;slot<3;slot++){
         uint8_t *o=som_gen_object(ram,slot);

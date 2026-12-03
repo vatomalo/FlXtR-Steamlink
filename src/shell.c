@@ -451,9 +451,8 @@ static void launch_player(const Title *t);
 static void play(void);
 static void auto_next(void);
 static const char *local_catalog="catalog.tsv";
-enum { NINEANIME_MODE=39,NINEANIME_EPISODES_MODE,ANIMEKAI_MODE,ANIMEKAI_EPISODES_MODE,HIANIME_MODE,HIANIME_EPISODES_MODE };
-static const char *const browse_labels[]={"LOCAL","MOVIES","SERIES","SEASONS","EPISODES","SERVERS","QUALITY","ANIME","ANIME EPISODES","INTERNET ARCHIVE","VIDEO FILES","TV MODE","TV PICK","COMMERCIAL BREAK","GAMES","GET GAMES","IMPORTING GAME","ARCHIVE TITLES","ROM FILES","DOWNLOADING ROM","VERIFIED HOMEBREW","ROM FOLDERS","CONSOLE GAMES","BIOS ARCHIVE SEARCH","BIOS FILES","FAVORITES","ZIP CONTENTS","EXTRACTING ROM","DOWNLOADS","DELETING ZIP","ARCHIVE FOLDERS","ARCHIVE COLLECTION","ROMSGAMES PLATFORMS","ROMSGAMES TITLES","NEXT EPISODE","LIBRETRO CORES","INSTALLING CORE","OFFLINE DOWNLOADS","RECENTS","9ANIME","9ANIME EPISODES","ANIMEKAI","ANIMEKAI EPISODES","HIANIME","HIANIME EPISODES"};
-static const char *const browse_kinds[]={"","movie","tv","season","episode","source","quality","kiss","kiss-episodes","archive","archive-files","","tv-pick","tv-break","games","games-platforms","games-download","games-archive-search","games-archive-files","games-file-download","games-archive","games-folders","games-system","games-bios-search","games-bios-files","favorites","games-zip-list","games-zip-extract","games-downloads-list","games-downloads-delete","archive-folders","archive-category","romsgames-platforms","romsgames","series-adjacent","core-list","core-install","","","nineanime","nine-episodes","animekai","kai-episodes","hianime","hi-episodes"};
+static const char *const browse_labels[]={"LOCAL","MOVIES","SERIES","SEASONS","EPISODES","SERVERS","QUALITY","ANIME","ANIME EPISODES","INTERNET ARCHIVE","VIDEO FILES","TV MODE","TV PICK","COMMERCIAL BREAK","GAMES","GET GAMES","IMPORTING GAME","ARCHIVE TITLES","ROM FILES","DOWNLOADING ROM","VERIFIED HOMEBREW","ROM FOLDERS","CONSOLE GAMES","BIOS ARCHIVE SEARCH","BIOS FILES","FAVORITES","ZIP CONTENTS","EXTRACTING ROM","DOWNLOADS","DELETING ZIP","ARCHIVE FOLDERS","ARCHIVE COLLECTION","ROMSGAMES PLATFORMS","ROMSGAMES TITLES","NEXT EPISODE","LIBRETRO CORES","INSTALLING CORE","OFFLINE DOWNLOADS","RECENTS"};
+static const char *const browse_kinds[]={"","movie","tv","season","episode","source","quality","kiss","kiss-episodes","archive","archive-files","","tv-pick","tv-break","games","games-platforms","games-download","games-archive-search","games-archive-files","games-file-download","games-archive","games-folders","games-system","games-bios-search","games-bios-files","favorites","games-zip-list","games-zip-extract","games-downloads-list","games-downloads-delete","archive-folders","archive-category","romsgames-platforms","romsgames","series-adjacent","core-list","core-install","",""};
 static int search_on,search_key;
 static int gamez_rename_on,gamez_rename_pending;
 static int rom_rename_on,rom_rename_pending;
@@ -889,9 +888,7 @@ static int read_catalog(const char *path) {
         int rom_key=nf>=8&&(!strcmp(fields[4],"game")||!strcmp(fields[4],"game-zip"))&&!strncmp(fields[3],"romid:",6)&&rom_key_valid(fields[3]+6);
         int offline=nf>=8&&!strcmp(fields[4],"offline")&&phone_local_media(fields[3]);
         int gamez=nf>=8&&!strcmp(fields[4],"moonlight-game")&&!strncmp(fields[3],"gamez:",6)&&gamez_valid_id(fields[3]+6);
-        int anime_slug=nf>=8&&(!strcmp(fields[4],"animekai")||!strcmp(fields[4],"kai-episode")||
-            !strcmp(fields[4],"hianime")||!strcmp(fields[4],"hi-episode"))&&strlen(fields[3])<=200;
-        if(fields[3][0]&&!rom_key&&!offline&&!gamez&&!anime_slug&&strncmp(fields[3],"https://",8)&&strncmp(fields[3],"http://",7))continue;
+        if(fields[3][0]&&!rom_key&&!offline&&!gamez&&strncmp(fields[3],"https://",8)&&strncmp(fields[3],"http://",7))continue;
         strcpy(t->title,fields[0]);strcpy(t->meta,fields[1]);strcpy(t->poster,fields[2]);strcpy(t->url,fields[3]);count++;
         if(nf>=8){snprintf(t->kind,sizeof(t->kind),"%s",fields[4]);t->id=atoi(fields[5]);t->season=atoi(fields[6]);t->episode=atoi(fields[7]);}
         if(nf>=9){t->height=atoi(fields[8]);if(t->height<0||t->height>1080)t->height=0;}
@@ -1247,12 +1244,9 @@ static void request_catalog(Browse next,int push,int pop){
     char pg[16],id[16],sn[16],ep[16];
     snprintf(pg,sizeof(pg),"%d",next.page);snprintf(id,sizeof(id),"%d",next.id);
     snprintf(sn,sizeof(sn),"%d",next.season);snprintf(ep,sizeof(ep),"%d",next.episode);
-    int kai_lookup=auto_active&&!strcmp(auto_title.kind,"kai-episode");
-    int hi_lookup=auto_active&&!strcmp(auto_title.kind,"hi-episode");
-    const char *args[]={"greenlink-catalog",hi_lookup?(next.mode==5?"hi-source":"hi-quality"):kai_lookup?(next.mode==5?"kai-source":"kai-quality"):auto_active&&!strcmp(auto_title.kind,"kiss-episode")?
-        (next.mode==5?"kiss-source":"kiss-quality"):auto_active&&!strcmp(auto_title.kind,"nine-episode")?
-        (next.mode==5?"nine-source":"nine-quality"):browse_kinds[next.mode],
-        pg,(kai_lookup||hi_lookup)?auto_title.url:next.query,id,sn,ep,next.mode==6?next.query:"",NULL};
+    const char *args[]={"greenlink-catalog",auto_active&&!strcmp(auto_title.kind,"kiss-episode")?
+        (next.mode==5?"kiss-source":"kiss-quality"):browse_kinds[next.mode],
+        pg,next.query,id,sn,ep,next.mode==6?next.query:"",NULL};
     catalog_pid=shell_spawn("./greenlink-catalog",args,(next.mode==16||next.mode==19)?"catalog-cache/download-result.tsv":"catalog-cache/result.tsv","catalog.log");
     if(catalog_pid<0){catalog_pid=0;snprintf(status,sizeof(status),"COULD NOT LOAD CATALOG");}
     else snprintf(status,sizeof(status),"LOADING %s - X SKIP / B CANCEL",browse_labels[next.mode]);
@@ -1837,7 +1831,7 @@ static void draw(Uint32 tick) {
     }
     char num[64];snprintf(num,sizeof(num),browse.mode==7?"%d+ TITLES":"%d TITLES",browse.mode?listing_total:total);text(30,310,num,1,white,20);
     if(total&&video_download_offer(&titles[visible[selection]]))text(30,357,ui_hint("[L1] DOWNLOAD TO LOCAL","D DOWNLOAD TO LOCAL"),1,green,24);
-    text(30,379,ui_hint("[SELECT] SETTINGS","F10 SETTINGS / F1 HELP"),1,dim,22);text(30,402,ui_hint("[X] LIBRARY","F2 LIBRARY"),1,dim,22);text(30,421,browse.mode==22&&browse.id==11?ui_hint("[Y] GAME OPTIONS","F6 GAME OPTIONS"):browse.mode==7?ui_hint("[Y] ANIME SOURCES","F6 ANIME SOURCES"):browse.mode==1||browse.mode==2?ui_hint("[Y] GENRE / SECTION","F6 GENRE / SECTION"):browse.mode==14?ui_hint("[L2] ROM FOLDERS","F8 ROM FOLDERS"):total&&(!strcmp(titles[visible[selection]].kind,"game")||!strcmp(titles[visible[selection]].kind,"game-zip"))?"[Y] RENAME ROM / START OPTIONS":browse.mode==28?"[Y] DELETE ZIP":browse.mode==OFFLINE_MODE?"[Y] DELETE / CANCEL":total&&video_download_supported(&titles[visible[selection]])?"[Y] DOWNLOAD TO LOCAL":browse.mode==21?"[A] OPEN FOLDER":background?"WHITE METAL":"[Y] STARS",1,dim,22);text(30,440,browse.mode==22&&browse.id==11?ui_hint("[START] GAME OPTIONS","F3 GAME OPTIONS"):browse.mode==1||browse.mode==2||browse.mode==7||browse.mode==NINEANIME_MODE||browse.mode==ANIMEKAI_MODE||browse.mode==HIANIME_MODE||browse.mode==9||browse.mode==17||browse.mode==31?ui_hint("[START] SEARCH","F3 SEARCH"):browse.mode==14?ui_hint("[START] GET GAMES","F3 GET GAMES"):browse.mode==21?ui_hint("[START] GET GAMES","F3 GET GAMES"):ui_hint("[START] ABOUT","F1 HELP / I ABOUT"),1,dim,22);text(30,459,browse.mode==14||browse.mode==21||browse.mode==22||browse.mode==26||browse.mode==28?"B BACK / L2 REFRESH FOLDERS":ui_hint("B BACK / L3 FAVORITE","ESC BACK / F FAVORITE"),1,dim,22);
+    text(30,379,ui_hint("[SELECT] SETTINGS","F10 SETTINGS / F1 HELP"),1,dim,22);text(30,402,ui_hint("[X] LIBRARY","F2 LIBRARY"),1,dim,22);text(30,421,browse.mode==22&&browse.id==11?ui_hint("[Y] GAME OPTIONS","F6 GAME OPTIONS"):browse.mode==1||browse.mode==2||browse.mode==7?ui_hint("[Y] GENRE / SECTION","F6 GENRE / SECTION"):browse.mode==14?ui_hint("[L2] ROM FOLDERS","F8 ROM FOLDERS"):total&&(!strcmp(titles[visible[selection]].kind,"game")||!strcmp(titles[visible[selection]].kind,"game-zip"))?"[Y] RENAME ROM / START OPTIONS":browse.mode==28?"[Y] DELETE ZIP":browse.mode==OFFLINE_MODE?"[Y] DELETE / CANCEL":total&&video_download_supported(&titles[visible[selection]])?"[Y] DOWNLOAD TO LOCAL":browse.mode==21?"[A] OPEN FOLDER":background?"WHITE METAL":"[Y] STARS",1,dim,22);text(30,440,browse.mode==22&&browse.id==11?ui_hint("[START] GAME OPTIONS","F3 GAME OPTIONS"):browse.mode==1||browse.mode==2||browse.mode==7||browse.mode==9||browse.mode==17||browse.mode==31?ui_hint("[START] SEARCH","F3 SEARCH"):browse.mode==14?ui_hint("[START] GET GAMES","F3 GET GAMES"):browse.mode==21?ui_hint("[START] GET GAMES","F3 GET GAMES"):ui_hint("[START] ABOUT","F1 HELP / I ABOUT"),1,dim,22);text(30,459,browse.mode==14||browse.mode==21||browse.mode==22||browse.mode==26||browse.mode==28?"B BACK / L2 REFRESH FOLDERS":ui_hint("B BACK / L3 FAVORITE","ESC BACK / F FAVORITE"),1,dim,22);
     if(accounts_on){
         rect(184,80,746,410,(SDL_Color){12,20,14,255},1);
 text(204,96,party_entry==4?"TAILSCALE":party_entry==3?"CONTINUE ON TV":party_entry==2?"ROMSGAMES / PHONE IMPORT":phone_party.phase||party_entry?"POCKET QUIZ":"PHONE / API ACCOUNTS",3,(SDL_Color){140,240,150,255},40);
@@ -1934,12 +1928,7 @@ text(204,96,party_entry==4?"TAILSCALE":party_entry==3?"CONTINUE ON TV":party_ent
         const char *genre=pc?gamez_genres[browse.episode]:browse.mode==7&&browse.id==11?"KIDS":browse_genres[browse.id];
         text(204,180,filter_row==0?"> GENRE":"  GENRE",2,green,30);text(500,180,genre,2,white,30);
         text(204,240,filter_row==1?"> SECTION":"  SECTION",2,green,30);text(500,240,pc?gamez_orders[browse.season]:browse_orders[browse.season],2,white,30);
-        if(browse.mode==7){
-            text(204,280,filter_row==2?"> OPEN 9ANIME":"  OPEN 9ANIME",2,green,35);
-            text(204,305,filter_row==3?"> OPEN ANIMEKAI":"  OPEN ANIMEKAI",2,green,35);
-            text(204,330,filter_row==4?"> OPEN HIANIME":"  OPEN HIANIME",2,green,35);
-        }
-        text(194,365,"UP/DOWN ROW / LEFT/RIGHT CHANGE",2,green,60);
+        text(194,350,"UP/DOWN ROW / LEFT/RIGHT CHANGE",2,green,60);
         text(194,400,"A APPLY / B OR X SKIP",2,green,60);
     }else if(tv_schedule_on||(browse.mode==11&&!settings_on&&!about)){
         text(194,94,tv_schedule_on?"EDIT TV SCHEDULE":mtv_override?"MTV / MUSIC VIDEOS":"TV MODE / OSLO TIME",2,green,55);
@@ -2080,7 +2069,7 @@ char values[43][40];if(quality_setting==3)snprintf(values[0],40,"AUTO / %dP",ada
             } else placeholder(dst.x,dst.y,dst.w,dst.h,visible[index]);
             download_draw_progress(t,dst.x,dst.y,dst.w,dst.h);
             text(x,y+162,t->title,1,index==selection?green:white,22);
-            const char *label=!strcmp(t->kind,"core-manager")?"A OPEN CORE DOWNLOADER":!strcmp(t->kind,"core-download")?"A INSTALL MISSING CORE":!strcmp(t->kind,"rg-game")?"A PHONE DOWNLOAD / QR":!strcmp(t->kind,"rg-source")||!strcmp(t->kind,"rg-platform")?"A BROWSE ROMSGAMES":!strcmp(t->kind,"archive")?"BROWSE VIDEO FILES":(!strcmp(t->kind,"kiss")||!strcmp(t->kind,"nineanime")||!strcmp(t->kind,"animekai")||!strcmp(t->kind,"hianime"))?"BROWSE EPISODES":!strcmp(t->kind,"tv")?"BROWSE SEASONS":!strcmp(t->kind,"season")?"BROWSE EPISODES":!strcmp(t->kind,"archive-game")?"A DOWNLOAD GAME":!strcmp(t->kind,"download-zip")?"A BROWSE ZIP / Y DELETE":!strcmp(t->kind,"game-zip")?"A BROWSE ZIP":!strcmp(t->kind,"zip-member")?"A EXTRACT ROM":!strcmp(t->kind,"game")?"A ROM OPTIONS":!strcmp(t->kind,"offline")?"A PLAY OFFLINE / Y DELETE":video_download_supported(t)?"A PLAY / Y DOWNLOAD TO LOCAL":"A PLAY / AUTO SERVER";
+            const char *label=!strcmp(t->kind,"core-manager")?"A OPEN CORE DOWNLOADER":!strcmp(t->kind,"core-download")?"A INSTALL MISSING CORE":!strcmp(t->kind,"rg-game")?"A PHONE DOWNLOAD / QR":!strcmp(t->kind,"rg-source")||!strcmp(t->kind,"rg-platform")?"A BROWSE ROMSGAMES":!strcmp(t->kind,"archive")?"BROWSE VIDEO FILES":!strcmp(t->kind,"kiss")?"BROWSE EPISODES":!strcmp(t->kind,"tv")?"BROWSE SEASONS":!strcmp(t->kind,"season")?"BROWSE EPISODES":!strcmp(t->kind,"archive-game")?"A DOWNLOAD GAME":!strcmp(t->kind,"download-zip")?"A BROWSE ZIP / Y DELETE":!strcmp(t->kind,"game-zip")?"A BROWSE ZIP":!strcmp(t->kind,"zip-member")?"A EXTRACT ROM":!strcmp(t->kind,"game")?"A ROM OPTIONS":!strcmp(t->kind,"offline")?"A PLAY OFFLINE / Y DELETE":t->url[0]?"A PLAY / Y DOWNLOAD TO LOCAL":"A PLAY / AUTO SERVER";
             text(x,y+177,label,1,dim,22);
         }
         Title *t=&titles[visible[selection]];
@@ -2353,15 +2342,9 @@ static void play(void) {
     if(browse.mode==14||browse.mode==21||browse.mode==22||browse.mode==26||browse.mode==28){
         snprintf(status,sizeof(status),"UNKNOWN ROM ITEM / REFRESH LIBRARY");return;
     }
-    if(!strcmp(t->kind,"animekai")||!strcmp(t->kind,"hianime")){
-        Browse next={!strcmp(t->kind,"hianime")?HIANIME_EPISODES_MODE:ANIMEKAI_EPISODES_MODE,1,t->id,0,0,0,"",""};
-        snprintf(next.query,sizeof(next.query),"%.200s",t->url);
-        snprintf(next.name,sizeof(next.name),"%s",t->title);
-        request_catalog(next,1,0);return;
-    }
-    if((!t->url[0]&&t->kind[0])||!strcmp(t->kind,"kai-episode")||!strcmp(t->kind,"hi-episode")){
+    if(!t->url[0]&&t->kind[0]){
         Browse next={0,1,t->id,t->season,t->episode,0,"",""};snprintf(next.name,sizeof(next.name),"%s",t->title);
-        next.mode=!strcmp(t->kind,"nineanime")?NINEANIME_EPISODES_MODE:!strcmp(t->kind,"kiss")?8:!strcmp(t->kind,"tv")?3:!strcmp(t->kind,"season")?4:!strcmp(t->kind,"server")?6:5;
+        next.mode=!strcmp(t->kind,"kiss")?8:!strcmp(t->kind,"tv")?3:!strcmp(t->kind,"season")?4:!strcmp(t->kind,"server")?6:5;
         if(next.mode==6){snprintf(next.query,sizeof(next.query),"%.31s",t->title);snprintf(next.name,sizeof(next.name),"%s",browse.name);}
         if(next.mode==5){
             if(access("./greenlink-player",X_OK)){snprintf(status,sizeof(status),"PLAYER NOT INSTALLED");return;}
@@ -2590,9 +2573,8 @@ static void launch_player(const Title *t) {
         info_text[strcspn(info_text,"\r\n")]=0;
         setenv("FLXTR_VIDEO_SYNOPSIS",info_text,1);
         setenv("FLXTR_BOOKMARK_KEY",bookmark_key,1);
-        if(!strcmp(t->kind,"kai-episode")||!strcmp(t->kind,"nine-episode")||!strcmp(t->kind,"kiss-episode")||(!strcmp(t->kind,"handoff")&&!strcmp(t->meta,"MEGAPLAY / HANDOFF")))setenv("FLXTR_MEDIA_PROVIDER","megaplay",1);
-        else if(!strcmp(t->kind,"hi-episode"))setenv("FLXTR_MEDIA_PROVIDER","hianime",1);
-        else if(*source_provider(t->meta))setenv("FLXTR_MEDIA_PROVIDER",source_provider(t->meta),1);
+        if(*source_provider(t->meta))setenv("FLXTR_MEDIA_PROVIDER",source_provider(t->meta),1);
+        else if(!strcmp(t->kind,"kiss-episode")||(!strcmp(t->kind,"handoff")&&!strcmp(t->meta,"MEGAPLAY / HANDOFF")))setenv("FLXTR_MEDIA_PROVIDER","megaplay",1);
         else unsetenv("FLXTR_MEDIA_PROVIDER");
         char height[16],buffer[16],disk[16],scale[16],delay[16],control[32],start[32];
         int requested_height=quality_setting==3?adaptive_height:(t->height?t->height:qualities[quality_setting]);
@@ -2628,7 +2610,7 @@ static void launch_player(const Title *t) {
 #ifndef FLXTR_DESKTOP
         if(quality_setting==3)args[n++]="--adaptive";
 #endif
-        if(tv_preloading){args[n++]=(char*)gate_option;args[n++]=gate_arg;}if(tv_in_break)args[n++]="120";if(tv_active||!strcmp(t->kind,"episode")||!strcmp(t->kind,"kiss-episode")||!strcmp(t->kind,"nine-episode")||!strcmp(t->kind,"kai-episode")||!strcmp(t->kind,"hi-episode"))args[n++]="--episodes";if(auto_active)args[n++]="--servers";
+        if(tv_preloading){args[n++]=(char*)gate_option;args[n++]=gate_arg;}if(tv_in_break)args[n++]="120";if(tv_active||!strcmp(t->kind,"episode")||!strcmp(t->kind,"kiss-episode"))args[n++]="--episodes";if(auto_active)args[n++]="--servers";
 #ifdef FLXTR_APP_TEST
         args[n++]="--headless";
 #endif
@@ -2669,10 +2651,7 @@ static void series_advance(int direction){
         Browse next={34,1,playing_title.id,playing_title.season,playing_title.episode,0,"",""};
         strcpy(next.query,direction<0?"previous":"next");play_after_load=1;request_catalog(next,0,0);return;
     }
-    if((!strcmp(playing_title.kind,"kiss-episode")&&browse.mode==8)||
-       (!strcmp(playing_title.kind,"nine-episode")&&browse.mode==NINEANIME_EPISODES_MODE)||
-       (!strcmp(playing_title.kind,"kai-episode")&&browse.mode==ANIMEKAI_EPISODES_MODE)||
-       (!strcmp(playing_title.kind,"hi-episode")&&browse.mode==HIANIME_EPISODES_MODE)){
+    if(!strcmp(playing_title.kind,"kiss-episode")&&browse.mode==8){
         int next=selection+direction;
         if(next>=0&&next<total){selection=next;play();return;}
         int page=browse.page+direction;
@@ -2853,7 +2832,7 @@ static void finish_player(int code){
     if(auto_active&&!cancelled&&(!WIFEXITED(code)||WEXITSTATUS(code))){auto_player_failed(WIFEXITED(code)&&WEXITSTATUS(code)==48);return;}
     auto_active=0;
     if(series_autoplay&&!tv_active&&!cancelled&&WIFEXITED(code)&&!WEXITSTATUS(code)&&
-       (!strcmp(playing_title.kind,"episode")||!strcmp(playing_title.kind,"kiss-episode")||!strcmp(playing_title.kind,"nine-episode")||!strcmp(playing_title.kind,"kai-episode")||!strcmp(playing_title.kind,"hi-episode"))){series_advance(1);return;}
+       (!strcmp(playing_title.kind,"episode")||!strcmp(playing_title.kind,"kiss-episode"))){series_advance(1);return;}
     if(tv_active&&!cancelled&&WIFEXITED(code)&&!WEXITSTATUS(code)){
         tv_last_title=auto_title;TvAiring aired;if(tv_airing_read(&aired))tv_last_block=aired.block;
         tv_progress_save(auto_title.id,auto_title.season,auto_title.episode);unlink("tv-resume.tsv");tv_attempts=0;tv_next_at=0;tv_break_due=tv_breaks;
@@ -3214,21 +3193,14 @@ if(party_entry==3&&(key==SDLK_x||key==SDLK_F2)){FILE *last=fopen("handoff/last",
     }
     if(filters_on){
         int pc=browse.mode==22&&browse.id==11;
-        int rows=browse.mode==7?5:2;
-        if(key==SDLK_UP||key==SDLK_DOWN)filter_row=(filter_row+(key==SDLK_UP?rows-1:1))%rows;
-        if(filter_row<2&&(key==SDLK_LEFT||key==SDLK_RIGHT)){int step=key==SDLK_LEFT?-1:1;
+        if(key==SDLK_UP||key==SDLK_DOWN)filter_row=!filter_row;
+        if(key==SDLK_LEFT||key==SDLK_RIGHT){int step=key==SDLK_LEFT?-1:1;
             if(filter_row)browse.season=(browse.season+step+BROWSE_ORDERS)%BROWSE_ORDERS;
             else if(pc)browse.episode=(browse.episode+step+GAMEZ_GENRES)%GAMEZ_GENRES;
             else do {browse.id=(browse.id+step+BROWSE_GENRES)%BROWSE_GENRES;}while(browse.mode==2&&series_genres[browse.id]<0);
         }
         if(key==SDLK_ESCAPE||key==SDLK_BACKSPACE||key==SDLK_F2){filters_on=0;if(pc)browse.episode=filter_original_genre;else browse.id=filter_original_genre;browse.season=filter_original_order;return;}
         if(key==SDLK_RETURN){
-            if(browse.mode==7&&filter_row>=2){
-                browse.id=filter_original_genre;browse.season=filter_original_order;filters_on=0;
-                const int sources[]={NINEANIME_MODE,ANIMEKAI_MODE,HIANIME_MODE};
-                Browse next={sources[filter_row-2],1,0,0,0,0,"",""};
-                request_catalog(next,1,0);return;
-            }
             int slot=library_filter_slot(browse.mode);
             if(pc){gamez_genre=browse.episode;gamez_order=browse.season;save_settings();}
             if(slot>=0){library_genre[slot]=browse.id;library_order[slot]=browse.season;save_settings();}
@@ -3433,7 +3405,7 @@ if(party_entry==3&&(key==SDLK_x||key==SDLK_F2)){FILE *last=fopen("handoff/last",
             library_tabs_focused=0;
         return;
     }
-    else if((key==SDLK_F3||key==SDLK_SLASH)&&(browse.mode==1||browse.mode==2||browse.mode==7||browse.mode==NINEANIME_MODE||browse.mode==ANIMEKAI_MODE||browse.mode==HIANIME_MODE||browse.mode==9||browse.mode==17||browse.mode==23||browse.mode==31)){search_on=1;search_key=0;strcpy(search_text,browse.query);search_cursor=strlen(search_text);SDL_StartTextInput();}
+    else if((key==SDLK_F3||key==SDLK_SLASH)&&(browse.mode==1||browse.mode==2||browse.mode==7||browse.mode==9||browse.mode==17||browse.mode==23||browse.mode==31)){search_on=1;search_key=0;strcpy(search_text,browse.query);search_cursor=strlen(search_text);SDL_StartTextInput();}
     else if(key==SDLK_F3)about=!about;
     else if(key==SDLK_i)about=!about;
     else if(key==SDLK_y)stars_on=!stars_on;

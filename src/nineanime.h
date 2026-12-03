@@ -44,31 +44,25 @@ static json_object *nineanime_json(const char *url){
     return root;
 }
 
-static int nineanime_episodes(int id,int page){
+static int nineanime_episode_id(int id,int episode){
     char url[160];
     snprintf(url,sizeof(url),NINEANIME_SITE "/wp-json/9animetv/v1/episodes/%d?active=0",id);
     json_object *root=nineanime_json(url);
-    if(!root)return -1;
-    const char *html=string(root,"pages");
-    const char *tag=html;
+    if(!root)return 0;
+    const char *tag=string(root,"pages");
+    int result=0;
     while((tag=strstr(tag,"<a "))){
         char cls[128],id_text[32],number_text[32];
-        int id_value,episode;
         if(kiss_attr(tag,"class",cls,sizeof(cls))&&strstr(cls,"ep-item")&&
-           kiss_attr(tag,"data-id",id_text,sizeof(id_text))&&(id_value=positive(id_text,0))>0&&
-           kiss_attr(tag,"data-number",number_text,sizeof(number_text))&&(episode=positive(number_text,1))>=0&&
-           total++>=(page-1)*PAGE_SIZE&&used<PAGE_SIZE){
-            Entry *entry=&entries[used++];
-            entry->id=id_value;
-            entry->episode=episode;
-            snprintf(entry->title,sizeof(entry->title),"EPISODE %d",episode);
-            strcpy(entry->kind,"nine-episode");
-            strcpy(entry->meta,"9ANIME / AUTOMATIC SOURCE");
+           kiss_attr(tag,"data-number",number_text,sizeof(number_text))&&positive(number_text,1)==episode&&
+           kiss_attr(tag,"data-id",id_text,sizeof(id_text))){
+            int candidate=positive(id_text,0);
+            if(candidate>0){result=candidate;break;}
         }
         tag+=3;
     }
     json_object_put(root);
-    return 0;
+    return result;
 }
 
 static int anime_embed(const char *embed,const char *referer,int id,int episode,const char *type,const char *server){

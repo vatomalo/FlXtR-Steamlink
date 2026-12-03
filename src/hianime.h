@@ -56,33 +56,30 @@ static int hianime_list(int page,const char *query){
     return 0;
 }
 
-static int hianime_episodes(const char *slug,int id,int page){
+static int hianime_episode_slug(const char *slug,int episode,char *result,size_t capacity){
     json_object *root=hianime_object("anime",slug);
-    if(!root)return -1;
+    if(!root)return 0;
     const char *key=string(field(root,"anime"),"_id");
     char url[192];
-    int start=(page-1)*PAGE_SIZE+1;
     int valid=strlen(key)==24&&strspn(key,"0123456789abcdef")==24;
-    snprintf(url,sizeof(url),HIANIME_API "/episodes/%.24s?start=%d&end=%d",key,start,start+PAGE_SIZE-1);
+    snprintf(url,sizeof(url),HIANIME_API "/episodes/%.24s?start=%d&end=%d",key,episode,episode);
     json_object_put(root);
-    if(!valid||(root=nineanime_json(url))==NULL)return -1;
+    if(!valid||(root=nineanime_json(url))==NULL)return 0;
     json_object *items=field(root,"episodes");
-    total=number(root,"total");
+    int found=0;
     if(items&&json_object_is_type(items,json_type_array))
-        for(size_t i=0;i<(size_t)json_object_array_length(items)&&used<PAGE_SIZE;i++){
+        for(size_t i=0;i<(size_t)json_object_array_length(items);i++){
             json_object *item=json_object_array_get_idx(items,i);
-            const char *episode_slug=hianime_slug(item);
-            int num=number(item,"episodeNumber");
-            if(num<=0||!*episode_slug||strlen(episode_slug)>200||strpbrk(episode_slug,"\r\n\t"))continue;
-            Entry *e=&entries[used++];
-            e->id=id;e->episode=num;
-            snprintf(e->title,sizeof(e->title),"EPISODE %d",num);
-            strcpy(e->kind,"hi-episode");
-            strcpy(e->meta,"HIANIME / AUTOMATIC SOURCE");
-            strcpy(e->url,episode_slug);
+            const char *candidate=hianime_slug(item);
+            if(number(item,"episodeNumber")==episode&&*candidate&&strlen(candidate)<capacity&&
+               !strpbrk(candidate,"\r\n\t")){
+                strcpy(result,candidate);
+                found=1;
+                break;
+            }
         }
     json_object_put(root);
-    return 0;
+    return found;
 }
 
 static int hianime_stream(const char *embed,Entry *entry){
@@ -115,7 +112,9 @@ static int hianime_stream(const char *embed,Entry *entry){
 static int hianime_source(const char *slug,int id,int episode,const char *server){
     json_object *root=hianime_object("episode",slug);
     if(!root)return -1;
-    json_object *links=field(field(root,"episode"),"link");
+    json_object *item=field(root,"episode");
+    if(number(item,"episodeNumber")!=episode){json_object_put(root);return -1;}
+    json_object *links=field(item,"link");
     const char *types[]={"sub","dub"};
     for(int i=0;i<2;i++){
         if(*server&&strcasecmp(server,types[i]))continue;

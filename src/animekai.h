@@ -40,42 +40,14 @@ static int animekai_list(int page,const char *query){
     return 0;
 }
 
-static int animekai_episodes(const char *slug,int page){
-    if(!animekai_slug(slug))return -1;
-    char url[128],prefix[128];
-    snprintf(url,sizeof(url),ANIMEKAI_WATCH "%s",slug);
-    snprintf(prefix,sizeof(prefix),ANIMEKAI_WATCH "%s/ep-",slug);
-    char *html=kiss_fetch(url);
-    if(!html)return -1;
-    const char *tag=strstr(html,"class=\"eplist ");
-    const char *end=tag?strstr(tag,"</section>"):NULL;
-    if(!end){free(html);return -1;}
-    while((tag=strstr(tag,"<a "))&&tag<end){
-        char href[256],num[32];
-        int episode;
-        if(kiss_attr(tag,"href",href,sizeof(href))&&!strncmp(href,prefix,strlen(prefix))&&
-           kiss_attr(tag,"num",num,sizeof(num))&&(episode=positive(num,1))>=0&&
-           !strcmp(href+strlen(prefix),num)&&total++>=(page-1)*PAGE_SIZE&&used<PAGE_SIZE){
-            Entry *entry=&entries[used++];
-            entry->episode=episode;
-            snprintf(entry->title,sizeof(entry->title),"EPISODE %d",episode);
-            strcpy(entry->kind,"kai-episode");
-            strcpy(entry->meta,"ANIMEKAI / AUTOMATIC SOURCE");
-            strcpy(entry->url,slug);
-        }
-        tag+=3;
-    }
-    free(html);
-    return 0;
-}
-
 static int animekai_source(const char *slug,int episode,const char *server){
     if(!animekai_slug(slug))return -1;
     char url[160],referer[160];
-    snprintf(url,sizeof(url),ANIMEKAI_WATCH "%s/ep/%d/sources",slug,episode);
-    snprintf(referer,sizeof(referer),ANIMEKAI_WATCH "%s/ep-%d",slug,episode);
+    snprintf(url,sizeof(url),ANIMEKAI_WATCH "%.64s/ep/%d/sources",slug,episode);
+    snprintf(referer,sizeof(referer),ANIMEKAI_WATCH "%.64s/ep-%d",slug,episode);
     json_object *root=nineanime_json(url);
     if(!root)return -1;
+    if(number(field(root,"episode"),"number")!=episode){json_object_put(root);return -1;}
     json_object *sources=field(root,"sources");
     const char *types[]={"sub","dub"};
     for(int i=0;i<2;i++){

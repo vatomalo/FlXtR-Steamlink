@@ -254,7 +254,10 @@ Authored code, checked headless on the real ROM (x86). Not played live, not meas
   `som_object_actions_test.c` (pick rules, delivery, wall, other map); scenario
   `mentalist_tk_object` (field state): pulled, delivered, picked up.
 - Found while testing: `mentalist_rabites` fails from `rabites.state` on this branch, before and
-  after this change (no "MIND" lines at all). Not investigated yet.
+  after this change (no "MIND" lines at all). Cause: after that state loads, the weapon art check
+  (`som_weapon_gfx_matches`) never passes, so choosing the class never equips bare hands; the boy
+  keeps the sword (7E:E1E4 = 1) and the Mentalist's B stays a sword swing. 7E:00ED = 128, so it is
+  not the town rule. Not fixed; live play (no state load) is not known to be affected.
 
 Not done in Wave C yet: outdoor population beyond camps, enemy and companion use of objects,
 the reset freeze, A9 benchmarks of the new art, balance.

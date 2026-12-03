@@ -9,7 +9,7 @@
 # by HP pokes, the general held next to him by `monster`, as the archers
 # would win otherwise). Leaving and coming back: supplies kept, the general
 # stays dead; the next visit names a successor with another name.
-#! expect-log ECOLOGY on: 1 encounter\(s\) placed, 0 skipped
+#! expect-log ECOLOGY on: 5 encounter\(s\) placed, 0 skipped
 #! expect-log ECOLOGY map 23: goblin woodland camp, goblin camp supplies: made 8, kept 0, refused 0; general \S+ .*\(alive, generation 0\)
 #! expect-log GENERAL \S+ .*\(goblin Shaman, generation 0\) ELECTED in slot \d on map 23: species 0E
 #! expect-log GENERAL \S+ DEFEATED: .*nemesis sword.*DEAD

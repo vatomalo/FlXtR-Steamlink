@@ -267,9 +267,14 @@ static inline int som_gen_elect(const SomGeneral *g,SomGeneralLive *l,uint8_t *r
     const unsigned map=som_gen_map(ram);
     if(l->map!=map){som_gen_reset_live(l);l->map=map;}
     if(l->slot>=0||l->done||map!=g->home_map||g->status!=SOM_GEN_ALIVE||!som_gen_field(ram))return SOM_GEN_NONE;
+    /* an encounter general is the actor made from its own record (record
+     * identity, som_ecology.h): a pack of one species still has one leader */
+    const SomEcoEncounter *e=g->id?som_eco_by_id(g->id):NULL;
+    const int record=e?som_eco_general_record(e):-1;
     for(int slot=0;slot<3;slot++){
         uint8_t *o=som_gen_object(ram,slot);
         if(slot==skip||!som_gen_alive(o)||o[0x180]!=g->species)continue;
+        if(record>=0&&som_eco_actor_record(ram,(unsigned)slot)!=record)continue;
         /* legacy: HP x (1 + rank); an encounter general (a stronger
          * species to begin with): x (2 + rank) / 2 */
         unsigned hp=g->id?som_gen_u16(o+0x184)*(2u+g->rank)/2u:som_gen_u16(o+0x184)*(1u+g->rank);

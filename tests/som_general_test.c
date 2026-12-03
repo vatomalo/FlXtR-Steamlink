@@ -166,6 +166,12 @@ int main(void){
         som_gen_format(r,n,text,sizeof(text));
         assert(som_gen_parse(text,b,4)==1&&b[0].gen==1&&b[0].status==SOM_GEN_ALIVE);
         /* a non-Rabite general's +0x1ED is never touched */
+        /* record identity: a Ma Goblin from another record is not the general */
+        ram[0xE634]=0x90;ram[0xE635]=0;ram[0xC890]=0x81;ram[0xC892]=0;ram[0xC893]=0x06;
+        som_gen_reset_live(&gl);assert(som_gen_elect(&r[0],&gl,ram,20,-1)==SOM_GEN_NONE);
+        ram[0xE634]=0x80;                                           /* record 8: the general's */
+        som_gen_reset_live(&gl);assert(som_gen_elect(&r[0],&gl,ram,20,-1)==SOM_GEN_NONE);   /* cache 8 not bound */
+        ram[0xC880]=0x81;ram[0xC882]=0;ram[0xC883]=0x06;
         som_gen_reset_live(&gl);assert(som_gen_elect(&r[0],&gl,ram,20,-1)==SOM_GEN_ELECTED);
         ram[0xE600u+0x200u*(unsigned)gl.slot+0x1ED]=99;som_gen_tick(&r[0],&gl,ram,21);
         assert(ram[0xE600u+0x200u*(unsigned)gl.slot+0x1ED]==99);

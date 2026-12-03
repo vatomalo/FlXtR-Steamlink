@@ -12076,7 +12076,7 @@ static int raids_on;
 static const char *ecology_off_file=SOM_ECOLOGY_OFF_FILE;
 static int ecology_on;                  /* switched on for this ROM load */
 static unsigned ecology_applied;        /* encounters whose records were patched */
-static uint32_t ecology_mask;           /* which ones (bit = index in som_eco_encounters) */
+static uint8_t ecology_live[SOM_ECO_ENCOUNTERS];   /* which ones (index in som_eco_encounters) */
 static SomGeneral generals[SOM_GEN_MAX];
 static SomGeneralLive generals_live[SOM_GEN_MAX];
 static unsigned general_count;
@@ -12236,9 +12236,7 @@ static void som_generals_on_save(const char *path){
 /* The party entered `map` (first population pass of the visit): an
  * encounter camp gets its supplies (once: keyed world objects, so a broken
  * barrel or a taken item stays gone), and its general an identity. */
-static void som_eco_map_entered(unsigned map,const SomSemMap *m){
-    const SomEcoEncounter *e=ecology_applied?som_eco_for_map(map):NULL;
-    if(!e||!(ecology_mask&(1u<<som_eco_index(e))))return;
+static void som_eco_encounter_entered(unsigned map,const SomSemMap *m,const SomEcoEncounter *e){
     const unsigned layer=m->walk_layer>=2u?1u:0u;
     unsigned made=0,kept=0,refused=0;
     for(unsigned i=0;i<e->props;i++){
@@ -12261,6 +12259,11 @@ static void som_eco_map_entered(unsigned map,const SomSemMap *m){
             " general %s %s (%s, generation %u)%s\n",map,e->what,som_fac_names[e->faction],made,kept,refused,
             i>=0?generals[i].name:"-",i>=0?generals[i].title:"",i>=0&&generals[i].status==SOM_GEN_DEAD?"dead":"alive",
             i>=0?generals[i].gen:0u,successor?": a SUCCESSOR took the camp":"");
+}
+static void som_eco_map_entered(unsigned map,const SomSemMap *m){
+    if(!ecology_applied)return;
+    for(const SomEcoEncounter *e=som_eco_for_map(map);e;e=som_eco_next_for_map(map,e))
+        if(ecology_live[som_eco_index(e)])som_eco_encounter_entered(map,m,e);
 }
 /* The encounter generals of this save become `own` (legacy generals stay). */
 static void som_generals_replace_own(const SomGeneral *own,unsigned got){
@@ -12490,22 +12493,22 @@ static void som_general_orders(uint8_t *ram){
  * from the held value. */
 static void som_eco_hold_levels(uint8_t *ram){
     const unsigned map=som_word(ram+0xDC)&0x1FFu;
-    const SomEcoEncounter *e=ecology_applied?som_eco_for_map(map):NULL;
-    if(!e||!(ecology_mask&(1u<<som_eco_index(e)))||!som_rom)return;
+    if(!ecology_applied||!som_eco_for_map(map)||!som_rom)return;
     unsigned party=1;
     for(unsigned who=0;who<SOM_PARTY_MEMBERS;who++){
         const uint8_t *h=ram+0xE000u+0x200u*who;
         if(h[0]==1u&&som_word(h+0x184)&&h[0x181]<=98u&&h[0x181]>party)party=h[0x181];
     }
-    const unsigned general=som_eco_general_species(e);
     for(unsigned k=0;k<3u;k++){
         uint8_t *o=ram+0xE600u+0x200u*k;
-        const unsigned sp=o[0x180];
-        if((int)k==familiar.slot||o[0]!=1u||!som_word(o+0x184)||!som_eco_member_species(e,sp))continue;
+        const SomEcoEncounter *e=NULL;
+        const SomEcoMember *mem=(int)k==familiar.slot||o[0]!=1u||!som_word(o+0x184)?NULL:
+            som_eco_member_of(map,som_eco_actor_record(ram,k),ecology_live,&e);
+        if(!mem||o[0x180]!=mem->to_kind)continue;
         int elected=0;
         for(unsigned i=0;i<general_count;i++)if(generals_live[i].slot==(int)k)elected=1;
         if(elected)continue;
-        const unsigned cap=som_eco_level_cap(e,party,sp==general);
+        const unsigned cap=som_eco_level_cap(e,party,mem->role==SOM_ROLE_GENERAL);
         const unsigned level=o[0x181];
         if(!level||level<=cap)continue;
         const unsigned max=som_word(o+0x184),hp=som_word(o+0x182);
@@ -14713,7 +14716,7 @@ RETRO_API bool retro_load_game(const struct retro_game_info *game){
         }
         const size_t map_patches=som_apply_rom_patches(patched_rom,game->size);
         {   const size_t hdr=game->size%0x8000u==512u?512u:0u;unsigned skipped=0;
-            ecology_applied=ecology_on?som_eco_apply(patched_rom+hdr,game->size-hdr,&skipped,&ecology_mask):0u;
+            ecology_applied=ecology_on?som_eco_apply(patched_rom+hdr,game->size-hdr,&skipped,ecology_live):0u;
             fprintf(stderr,"[som-ai] ECOLOGY %s: %u encounter(s) placed, %u skipped (records differ)\n",
                     ecology_on?"on":"off (marker)",ecology_applied,skipped);
         }
@@ -15358,8 +15361,9 @@ static void som_enemy_scaling_frame(void){
                generals_live[i].map==(som_word(ram+0xDC)&0x1FFu))general=1;
         if(general)continue;
         {   /* camp members are held by som_eco_hold_levels instead */
-            const SomEcoEncounter *e=ecology_applied?som_eco_for_map(som_word(ram+0xDC)&0x1FFu):NULL;
-            if(e&&(ecology_mask&(1u<<som_eco_index(e)))&&som_eco_member_species(e,species))continue;
+            const SomEcoMember *mem=ecology_applied?som_eco_member_of(som_word(ram+0xDC)&0x1FFu,
+                som_eco_actor_record(ram,slot),ecology_live,NULL):NULL;
+            if(mem&&mem->to_kind==species)continue;
         }
         const uint8_t *base=som_rom_at(0xD01C00u+29u*species,29u);
         if(base&&som_word(base+1)&&base[0]<=98u)som_enemy_scale(enemy,base,party_level);

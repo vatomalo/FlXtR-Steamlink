@@ -134,8 +134,8 @@ break balance.
 - Right after a state reload the headless scripted fight plays out differently (also without
   the generals section) and its HP pokes no longer win it; `wild_camp_state` therefore takes
   its state with `snapshot` (no reload) and fights before loading anything.
-- Only one encounter (map 23). Imperial soldiers are mid-game species (level 34+) and need a
-  mid-game map; werewolves (level 9) are the next early faction.
+- Wave A added four encounters (werewolf den 31, barrow 28, goblin war band 286, imperial
+  patrol 42): see `docs/SOM-PHASE-E-WORLD-AWAKENS.md`.
 - The fight in `wild_camp` keeps the boy alive with HP pokes and holds the general next to him with
   `monster`: a lone level-5 boy loses to the camp otherwise.
 - Breaking a camp barrel and collecting a camp item were not run as a camp scenario; they use the
@@ -146,7 +146,7 @@ break balance.
 
 ## Plan
 
-1. Werewolf pack (Werewolf 0x1F, level 9) on an early forest map; then an undead crypt.
+1. ~~Werewolf pack; undead crypt~~ done (Wave A, `docs/SOM-PHASE-E-WORLD-AWAKENS.md`).
 2. ~~Encounter generals in save states~~ done (`wild_camp_state`).
-3. Imperial patrol on a mid-game map.
+3. ~~Imperial patrol on a mid-game map~~ done (map 42).
 4. A camp scenario that breaks a barrel and collects an item; A9 bench of the camp.

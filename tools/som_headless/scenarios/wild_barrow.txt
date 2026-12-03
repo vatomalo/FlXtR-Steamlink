@@ -1,0 +1,25 @@
+# Wild Kingdom Wave A on the real ROM: the barrow of the restless of map 28 (src/som_ecology.h).
+# Start: an .srm whose first file is in the field (bench_field's boot). The
+# records are patched at ROM load; the game itself spawns the camp. The
+# party enters by transition 0x0A8 (the nearest start tile), the supplies are
+# placed and the general (record identity) is named and elected.
+# No HP pokes and no debug spawning: presence only (who fights: wild_camp.txt).
+#! expect-log ECOLOGY on: 5 encounter\(s\) placed, 0 skipped
+#! expect-log ECOLOGY map 28: barrow of the restless, undead camp supplies: made [1-9]\d*, kept 0, refused \d+; general \S+ .*\(alive, generation 0\)
+#! expect-log GENERAL \S+ .*\(undead Shaman, generation 0\) ELECTED in slot \d on map 28: species 35
+frames 900
+hold B 4
+frames 200
+hold B 4
+frames 200
+hold B 4
+frames 200
+hold B 4
+frames 300
+cmd goto_map 28 168
+frames 400
+peek
+shot barrow_camp
+frames 600
+peek
+shot barrow_camp_later

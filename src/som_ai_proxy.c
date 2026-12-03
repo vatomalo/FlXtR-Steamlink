@@ -1115,7 +1115,31 @@ FORWARD_VOID(retro_set_audio_sample,(retro_audio_sample_t cb),(cb))
 static void (*backend_retro_set_audio_sample_batch)(retro_audio_sample_batch_t cb);
 FORWARD_VOID(retro_set_controller_port_device,(unsigned port,unsigned device),(port,device))
 static void (*backend_retro_reset)(void);
+/* After a console reset WRAM keeps the old field values through the
+ * publisher logo, intro and title (7E:00E4/00E6/00DC/E000 unchanged; bare
+ * core, 2026-12-03), so the proxy took the intro for the field and acted on
+ * it: the game froze on the logo. Until the game is back in the field the
+ * proxy now only passes frames, picture, sound and pads through. The sign:
+ * the IRQ jump the game keeps at 7E:0104 is JML $80:C1CF in the field and
+ * JML $7E:A266 from 150 frames after the reset through the intro and title
+ * (7E:0100 holds RTI there). Awake when it has changed and then come back. */
+static const uint8_t som_field_irq[4]={0x5C,0xCF,0xC1,0x80};
+static int reset_sleep,reset_left_field;static unsigned long reset_sleep_frames;
+#define SOM_RESET_SLEEP_GIVE_UP 3600ul   /* never changed in a minute: wake anyway */
+static void som_reset_sleep_check(void){
+    const uint8_t *ram=som_live_wram();
+    reset_sleep_frames++;
+    const int field=ram&&!memcmp(ram+0x104,som_field_irq,4);
+    if(ram&&!field)reset_left_field=1;
+    if((reset_left_field&&field)||(!reset_left_field&&reset_sleep_frames>=SOM_RESET_SLEEP_GIVE_UP)){
+        reset_sleep=0;
+        fprintf(stderr,"[som-ai] RESET over after %lu frames: %s\n",reset_sleep_frames,
+                reset_left_field?"the game is in the field again":"no intro seen, awake anyway");
+    }
+}
 RETRO_API void retro_reset(void){
+    if(on_turbo){reset_sleep=1;reset_left_field=0;reset_sleep_frames=0;
+                 fprintf(stderr,"[som-ai] RESET: passing through until the game is in the field again\n");}
     som_clone_pending=NULL;som_clone_shown=0xffffu;
     native_move_handoff.frames=0;
     som_environment_clear();
@@ -3223,6 +3247,7 @@ static void som_lead_update(void){
     fprintf(stderr,"[som-ai] LEAD pad %d\n",want?2:1);
 }
 static int16_t som_input_state(unsigned port,unsigned device,unsigned index,unsigned id){
+    if(reset_sleep)return physical_state?physical_state(port,device,index,id):0;
     if(sprite_creator_captures&&(device&RETRO_DEVICE_MASK)==RETRO_DEVICE_JOYPAD)return 0;
     if(lead_swapped&&port<2u)port=1u-port;
     int16_t actual=physical_state?physical_state(port,device,index,id):0;
@@ -12029,6 +12054,7 @@ static char music_path[512];
 static unsigned long music_check_frame;
 static size_t som_audio_batch(const int16_t *data,size_t frames){
     if(!frontend_audio_batch)return frames;
+    if(reset_sleep)return frontend_audio_batch(data,frames);
     const uint64_t t0=PERF_NOW();
 #ifndef SOM_PERF_DISABLED
     if(t0){
@@ -13895,6 +13921,7 @@ static int som_light_gather(const uint8_t *ram,int menu){
 }
 static void som_video_refresh_inner(const void *data,unsigned width,unsigned height,size_t pitch){
     if(!frontend_video)return;
+    if(reset_sleep){frontend_video(data,width,height,pitch);return;}
     som_status_scroll++;                     /* the menu background drifts */
     /* The naming page after the creator: the chosen game head on the name
      * sprite (base 143, 16, eyes on its row 13). */
@@ -14724,7 +14751,7 @@ RETRO_API bool retro_load_game(const struct retro_game_info *game){
     sprite_creator_enabled=!disable_creator||strcmp(disable_creator,"1")!=0;
     const char *native_camera=getenv("FLXTR_SOM_CAMERA_NATIVE");
     camera_native=native_camera&&strcmp(native_camera,"1")==0;
-    frame_number=0;classes_ring_enabled=0;ring_hidden=0;start_ring_held=0;start_ring_until=0;cancelled=0;completed=0;armed=0;on_turbo=0;som_cam_valid=0;
+    frame_number=0;classes_ring_enabled=0;ring_hidden=0;start_ring_held=0;start_ring_until=0;cancelled=0;completed=0;armed=0;on_turbo=0;som_cam_valid=0;reset_sleep=0;
     active_action=SOM_ACT_NONE;action_frames=0;som_have_previous_menu=0;
     autonomous_mode=0;auto_step=0;auto_deadline=0;
     lead_swapped=0;pad2_raw=pad2_pressed=pad2_wanted=0;pad2_start_block=0;pad2_actor=pad2_combo_actor=SOM_PARTY_MEMBERS;
@@ -15051,6 +15078,7 @@ RETRO_API bool retro_serialize(void *data,size_t size){
     return true;
 }
 RETRO_API bool retro_unserialize(const void *data,size_t size){
+    reset_sleep=0;
     som_clone_pending=NULL;som_clone_shown=0xffffu;
     native_move_handoff.frames=0;
     if(som_flight.active)som_flight_end(som_live_wram());
@@ -16279,6 +16307,10 @@ static void som_bullet_world(uint8_t *ram){
 }
 RETRO_API void retro_run(void){
     if(!backend_run)load_backend();
+    if(reset_sleep){
+        som_reset_sleep_check();
+        if(reset_sleep){backend_run();return;}
+    }
     if(render_budget_enabled<0){
         const char *e=getenv("FLXTR_SOM_ADAPTIVE_RENDER");
         render_budget_enabled=!(e&&!strcmp(e,"0"));

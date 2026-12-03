@@ -270,8 +270,19 @@ Authored code, checked headless on the real ROM (x86). Not played live, not meas
   (`rabites.state`, the girl at 568,506): the Candy beside her is gathered, the one 40 px away
   stays. Companions do not walk to items yet.
 
+- **Reset freeze fixed.** A console reset (RetroArch Reset) froze on the publisher logo with the
+  proxy loaded (older bug, also on main). Measured with the bare core: after a reset WRAM keeps the
+  field values (7E:00E4 = 1, 00E6 = 15, E000 = 1, the map in 00DC) through the logo, intro and title,
+  so the proxy acted on the intro as if it were the field. The game's IRQ jump at 7E:0104 tells
+  them apart: `5C CF C1 80` (JML $80:C1CF) in the field before and after, `5C 66 A2 7E` from 150
+  frames after the reset through the title (7E:0100 is RTI there). After a reset the proxy now only
+  passes frames, picture, sound and pads through until that jump has changed and come back (or
+  3600 frames without a change; loading a state wakes it at once). Scenario `reset_title` (boot
+  `.srm`): reset from the field, back in the field from the save after 1621 frames of pass-through,
+  HUD drawn again. Not tried in RetroArch on the Link yet.
+
 Not done in Wave C yet: outdoor population beyond camps, enemies using objects, companions walking
-to items, the reset freeze, A9 benchmarks of the new art, balance.
+to items, A9 benchmarks of the new art (the Link was offline), balance.
 
 ## Known limitations and next steps
 
@@ -289,6 +300,6 @@ to items, the reset freeze, A9 benchmarks of the new art, balance.
 
 ## Next
 
-- The rest of Wave C (outdoor population, enemy/companion object use, reset
-  freeze, A9 bench), then
+- The rest of Wave C (outdoor population, enemies using objects, companions walking to items,
+  A9 bench), then
   Wave D (enemy disciplines) and Wave E (persistent ecology: world time, recruitment, territory).

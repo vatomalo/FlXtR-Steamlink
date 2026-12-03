@@ -1,0 +1,32 @@
+# Console reset from the field (RetroArch Reset) with the proxy loaded: the game
+# must get past the publisher logo and back into the field from the save. Before
+# the fix the proxy took the intro for the field (WRAM keeps the old field
+# values) and the game froze on the logo. Start: the boot .srm (bench_field).
+#! expect-log RESET: passing through
+#! expect-log RESET over after \d+ frames: the game is in the field again
+#! expect-no-log no intro seen
+frames 900
+hold B 4
+frames 200
+hold B 4
+frames 200
+hold B 4
+frames 200
+hold B 4
+frames 300
+shot field_before
+reset
+frames 300
+shot intro
+frames 900
+hold B 4
+frames 200
+hold B 4
+frames 200
+hold B 4
+frames 200
+hold B 4
+frames 300
+shot field_after
+expect u8 00E4 == 1
+expect u8 00E6 == 15

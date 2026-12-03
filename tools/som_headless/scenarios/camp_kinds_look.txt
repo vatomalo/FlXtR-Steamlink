@@ -1,0 +1,20 @@
+# Wave C camp kinds (placeholder art): torch, campfire, firewood, bag, lit and
+# unlit, next to the boy. Start: a field state (e.g. to_rabites' rabites.state).
+#! expect-log light object 1 \(torch \(placeholder\)\): done
+#! expect-log light object 2 \(campfire \(placeholder\)\): done
+cmd camera_off
+frames 60
+monster 0 -200 200
+monster 1 -200 -200
+monster 2 200 -200
+cmd object_spawn torch rel -18 -4
+cmd object_spawn campfire rel 0 -22
+cmd object_spawn firewood rel 40 -30
+cmd object_spawn bag rel 70 -10 1
+cmd object_spawn torch rel -70 -10
+frames 4
+shot unlit
+cmd object_do 0 light 1
+cmd object_do 0 light 2
+frames 30
+shot lit

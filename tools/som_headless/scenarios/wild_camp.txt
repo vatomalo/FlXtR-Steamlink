@@ -13,6 +13,7 @@
 #! expect-log ECOLOGY map 23: goblin woodland camp, goblin camp supplies: made 8, kept 0, refused 0 \(moved \d+\); general \S+ .*\(alive, generation 0\)
 #! expect-log GENERAL \S+ .*\(goblin Shaman, generation 0\) ELECTED in slot \d on map 23: species 0E
 #! expect-log GENERAL \S+ DEFEATED: .*nemesis sword.*DEAD
+#! expect-log LOOT \S+ dropped (Chocolate|Candy|Medical Herb) on map 23
 #! expect-log ECOLOGY map 23: .*made 0, kept 8, refused 0 \(moved \d+\); general .*\(dead, generation 0\)
 #! expect-log ECOLOGY map 23: .*made 0, kept 8, refused 0 \(moved \d+\); general .*\(alive, generation 1\): a SUCCESSOR took the camp
 #! expect-log GENERAL \S+ .*generation 1\) ELECTED in slot \d on map 23

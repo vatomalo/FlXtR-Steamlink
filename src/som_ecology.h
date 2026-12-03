@@ -429,26 +429,39 @@ typedef struct {
     uint8_t faction,gclass,general,member[3],min_level,max_level;
     const char *what;
     uint8_t props;
-    SomEcoProp p[4];
+    SomEcoProp p[6];
 } SomEcoTemplate;
 static const SomEcoTemplate som_eco_templates[]={
-    {SOM_FAC_GOBLIN,SOM_GCLASS_WARLORD,0x0B,{0x0E,0x03,0x03},4,24,"goblin camp",4,
-     {{SOM_OBJ_KIND_LANTERN,0xFF,0,-28,SOM_ECO_PROP_LIT},{SOM_OBJ_KIND_BARREL,0,-40,8,SOM_ECO_PROP_SOLID},
-      {SOM_OBJ_KIND_CRATE,0xFF,40,8,SOM_ECO_PROP_SOLID},{SOM_OBJ_KIND_ITEM,4,24,28,0}}},
-    {SOM_FAC_GOBLIN,SOM_GCLASS_SHAMAN,0x0E,{0x03,0x03,0x0E},4,24,"goblin hunting party",4,
-     {{SOM_OBJ_KIND_LANTERN,0xFF,0,-28,SOM_ECO_PROP_LIT},{SOM_OBJ_KIND_CRATE,0xFF,-40,8,SOM_ECO_PROP_SOLID},
-      {SOM_OBJ_KIND_ITEM,0,32,20,0},{SOM_OBJ_KIND_STONE,0xFF,-24,30,0}}},
-    {SOM_FAC_WOLF,SOM_GCLASS_HUNTER,0x1F,{0x1F,0x1F,0x1F},5,34,"werewolf pack",3,
-     {{SOM_OBJ_KIND_STONE,0xFF,-32,-12,0},{SOM_OBJ_KIND_STONE,0xFF,36,10,0},{SOM_OBJ_KIND_ITEM,0,-20,24,0}}},
-    {SOM_FAC_UNDEAD,SOM_GCLASS_SHAMAN,0x35,{0x36,0x36,0x36},10,99,"restless barrow",4,
+    {SOM_FAC_GOBLIN,SOM_GCLASS_WARLORD,0x0B,{0x0E,0x03,0x03},4,24,"goblin camp",6,
+     {{SOM_OBJ_KIND_CAMPFIRE,0xFF,0,-28,SOM_ECO_PROP_LIT|SOM_ECO_PROP_SOLID},
+      {SOM_OBJ_KIND_FIREWOOD,0xFF,-34,-22,0},
+      {SOM_OBJ_KIND_BARREL,0,-40,10,SOM_ECO_PROP_SOLID},            /* Candy inside */
+      {SOM_OBJ_KIND_CRATE,0xFF,40,8,SOM_ECO_PROP_SOLID},
+      {SOM_OBJ_KIND_ITEM,4,24,28,0},
+      {SOM_OBJ_KIND_TORCH,0xFF,-20,34,SOM_ECO_PROP_LIT}}},
+    {SOM_FAC_GOBLIN,SOM_GCLASS_SHAMAN,0x0E,{0x03,0x03,0x0E},4,24,"goblin hunting party",5,
+     {{SOM_OBJ_KIND_CAMPFIRE,0xFF,0,-28,SOM_ECO_PROP_LIT|SOM_ECO_PROP_SOLID},
+      {SOM_OBJ_KIND_FIREWOOD,0xFF,30,-22,0},
+      {SOM_OBJ_KIND_BAG,0,-36,8,0},                                  /* Candy inside */
+      {SOM_OBJ_KIND_ITEM,0,32,20,0},
+      {SOM_OBJ_KIND_STONE,0xFF,-24,30,0}}},
+    {SOM_FAC_WOLF,SOM_GCLASS_HUNTER,0x1F,{0x1F,0x1F,0x1F},5,34,"werewolf pack",4,
+     {{SOM_OBJ_KIND_STONE,0xFF,-32,-12,0},{SOM_OBJ_KIND_STONE,0xFF,36,10,0},
+      {SOM_OBJ_KIND_ITEM,0,-20,24,0},
+      {SOM_OBJ_KIND_BAG,4,30,-26,0}}},                               /* a traveller's: Medical Herb */
+    {SOM_FAC_UNDEAD,SOM_GCLASS_SHAMAN,0x35,{0x36,0x36,0x36},10,99,"restless barrow",5,
      {{SOM_OBJ_KIND_CANDLE,0xFF,-28,-16,SOM_ECO_PROP_LIT},{SOM_OBJ_KIND_CANDLE,0xFF,28,-16,SOM_ECO_PROP_LIT},
-      {SOM_OBJ_KIND_STONE,0xFF,0,-32,0},{SOM_OBJ_KIND_ITEM,4,0,28,0}}},
-    {SOM_FAC_KNIGHT,SOM_GCLASS_KNIGHT,0x4E,{0x3E,0x3E,0x3E},30,99,"imperial outpost",4,
-     {{SOM_OBJ_KIND_CRATE,0xFF,-36,24,SOM_ECO_PROP_SOLID},{SOM_OBJ_KIND_CRATE,0xFF,36,24,SOM_ECO_PROP_SOLID},
-      {SOM_OBJ_KIND_LANTERN,0xFF,0,32,SOM_ECO_PROP_LIT},{SOM_OBJ_KIND_CHEST,4,-64,24,SOM_ECO_PROP_SOLID}}},
-    {SOM_FAC_NINJA,SOM_GCLASS_SHADOW,0x48,{0x48,0x48,0x48},30,99,"ninja hideout",3,
+      {SOM_OBJ_KIND_STONE,0xFF,0,-32,0},{SOM_OBJ_KIND_ITEM,4,0,28,0},
+      {SOM_OBJ_KIND_BAG,3,-40,20,0}}},                               /* grave goods: Faerie Walnut */
+    {SOM_FAC_KNIGHT,SOM_GCLASS_KNIGHT,0x4E,{0x3E,0x3E,0x3E},30,99,"imperial outpost",6,
+     {{SOM_OBJ_KIND_TORCH,0xFF,-52,-8,SOM_ECO_PROP_LIT},{SOM_OBJ_KIND_TORCH,0xFF,52,-8,SOM_ECO_PROP_LIT},
+      {SOM_OBJ_KIND_CRATE,0xFF,-36,24,SOM_ECO_PROP_SOLID},{SOM_OBJ_KIND_CRATE,0xFF,36,24,SOM_ECO_PROP_SOLID},
+      {SOM_OBJ_KIND_CHEST,2,-64,24,SOM_ECO_PROP_SOLID},             /* Royal Jam: officers' stores */
+      {SOM_OBJ_KIND_FIREWOOD,0xFF,64,24,0}}},
+    {SOM_FAC_NINJA,SOM_GCLASS_SHADOW,0x48,{0x48,0x48,0x48},30,99,"ninja hideout",4,
      {{SOM_OBJ_KIND_CANDLE,0xFF,0,-24,SOM_ECO_PROP_LIT},{SOM_OBJ_KIND_STONE,0xFF,-30,10,0},
-      {SOM_OBJ_KIND_ITEM,0,30,10,0}}},
+      {SOM_OBJ_KIND_ITEM,0,30,10,0},
+      {SOM_OBJ_KIND_BAG,1,-20,-30,0}}},                              /* Chocolate */
 };
 #define SOM_ECO_TEMPLATES (sizeof(som_eco_templates)/sizeof(som_eco_templates[0]))
 
@@ -578,6 +591,30 @@ static inline int som_eco_place_prop(const SomEcoEncounter *e,unsigned i,int (*o
         return r?2:1;
     }
     return 0;
+}
+
+/* Loot: what a defeated encounter general leaves where it fell (native
+ * consumables, ring ids). One item; a second from rank 3. Deterministic
+ * from the encounter and the generation. Returns the count (0-2). */
+static inline unsigned som_eco_loot(const SomEcoEncounter *e,unsigned gen,unsigned rank,uint8_t out[2]){
+    static const uint8_t table[SOM_FAC_COUNT][3]={
+        {0,4,1},     /* natural: Candy, Medical Herb, Chocolate */
+        {1,0,4},     /* goblin: Chocolate, Candy, Medical Herb */
+        {4,0,3},     /* wolf: Medical Herb, Candy, Faerie Walnut */
+        {3,4,5},     /* undead: Faerie Walnut, Medical Herb, Cup of Wishes */
+        {1,3,2},     /* ninja: Chocolate, Faerie Walnut, Royal Jam */
+        {2,4,3},     /* imperial: Royal Jam, Medical Herb, Faerie Walnut */
+    };
+    const unsigned f=e->faction<SOM_FAC_COUNT?e->faction:SOM_FAC_NATURAL;
+    const uint32_t h=som_eco_mix(e->id,0x100Bu+gen);
+    out[0]=table[f][h%3u];
+    if(rank<3u)return 1;
+    out[1]=table[f][(h/3u+1u)%3u];
+    return 2;
+}
+/* World-object key of loot item `i` of generation `gen` (never 0, odd). */
+static inline uint32_t som_eco_loot_key(const SomEcoEncounter *e,unsigned gen,unsigned i){
+    return som_eco_mix(e->id,0x1007A000u|(gen<<4)|i)|1u;
 }
 
 /* Deterministic names: one per (faction, generation). A successor (the

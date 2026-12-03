@@ -113,6 +113,21 @@ int main(void){
         assert(!((x>>4)==65&&(y>>4)==88)&&(x>>4)!=66);
         assert(som_eco_place_prop(e,0,none_open,NULL,taken,0,&x,&y)==0);
     }
+    /* loot: deterministic, one item below rank 3, two from it, keys distinct per generation */
+    {   uint8_t a[2],b[2];
+        assert(som_eco_loot(e,0,1,a)==1&&som_eco_loot(e,0,1,b)==1&&a[0]==b[0]&&a[0]<SOM_NATIVE_ITEMS);
+        assert(som_eco_loot(e,0,3,a)==2&&a[1]<SOM_NATIVE_ITEMS);
+        assert(som_eco_loot_key(e,0,0)!=som_eco_loot_key(e,1,0)&&som_eco_loot_key(e,0,0)!=som_eco_loot_key(e,0,1));
+        assert((som_eco_loot_key(e,0,0)&1u)&&som_eco_loot_key(e,0,0)!=som_eco_prop_key(e,0));
+    }
+    /* camp kinds are playable now, with placeholder art */
+    {   const unsigned k[4]={SOM_OBJ_KIND_TORCH,SOM_OBJ_KIND_CAMPFIRE,SOM_OBJ_KIND_FIREWOOD,SOM_OBJ_KIND_BAG};
+        for(unsigned i=0;i<4;i++)assert(som_obj_kind_playable(k[i])&&som_obj_def(k[i])->art==SOM_ART_PLACEHOLDER);
+        assert(som_obj_def(SOM_OBJ_KIND_TORCH)->light&&som_obj_def(SOM_OBJ_KIND_CAMPFIRE)->light&&
+               (som_obj_def(SOM_OBJ_KIND_CAMPFIRE)->caps&SOM_OBJ_SOLID)&&(som_obj_def(SOM_OBJ_KIND_BAG)->caps&SOM_OBJ_CONTAINER));
+        for(unsigned t=0;t<SOM_ECO_TEMPLATES;t++)for(unsigned i=0;i<som_eco_templates[t].props;i++)
+            assert(som_obj_kind_playable(som_eco_templates[t].p[i].kind));
+    }
     /* the compiler on the synthetic ROM: map 23 holds an authored camp
      * and there are no transitions, so nothing is generated */
     {   build();unsigned maps=9;

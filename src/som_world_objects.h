@@ -68,6 +68,7 @@ typedef struct {
     uint8_t hit_by;                  /* last attacker slot */
     int32_t fx,fy,fz,vx,vy,vz;       /* flight, 1/16 px; z is height above the ground */
     uint8_t thrower;                 /* party member who threw it */
+    uint8_t undrawn;                 /* on screen but past the draw cap last frame: does not block */
 } SomWorldObject;
 
 /* An object of a map that is not loaded: only what persists, 32 bytes.
@@ -350,7 +351,8 @@ static inline void som_world_before(SomWorld *w,const uint8_t *ram){
 typedef struct {unsigned layer;int32_t x,y;} SomWorldPoint;
 static inline int som_world_blocks_visit(void *ctx,SomWorldObject *o){
     const SomWorldPoint *p=(const SomWorldPoint*)ctx;
-    return som_obj_live(o)&&(som_obj_caps(o)&SOM_OBJ_SOLID)&&o->layer==p->layer&&som_obj_foot_inside(o,p->x,p->y);
+    return som_obj_live(o)&&!o->undrawn&&(som_obj_caps(o)&SOM_OBJ_SOLID)&&o->layer==p->layer&&
+           som_obj_foot_inside(o,p->x,p->y);
 }
 static inline int som_world_blocks(SomWorld *w,unsigned map,unsigned layer,int32_t x,int32_t y){
     SomWorldPoint p={layer,x,y};

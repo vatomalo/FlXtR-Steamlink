@@ -211,6 +211,42 @@ its lowest record.
 - Scenarios: `wild_wolf_den`, `wild_barrow`, `wild_war_band`, `wild_imperial`, all headless and
   passing. `wild_camp` and `wild_camp_state` still pass.
 
+## Wave C status (2026-12-03): the physical world, first part
+
+Authored code, checked headless on the real ROM (x86). Not played live, not measured on the A9.
+
+- **Invisible walls past the draw cap: fixed.** At most 16 objects are drawn a frame. Solid ones
+  now come first (after carried and flying ones), and an on-screen object still left undrawn is
+  marked `undrawn` and does not block. It can still be hit and picked up. Unit test in
+  `tests/som_world_objects_test.c`; scenario `object_draw_cap` passes from a field state
+  (`to_rabites`' `rabites.state`; from the boot `.srm` the spawns fail, no field yet).
+- **Four camp kinds are playable**, placeholder art (no native sprite exists), drawn from code:
+  - torch: movable, throwable, lights and goes out, light preset "torch";
+  - campfire: solid, not movable, lights and goes out, light preset "fireplace";
+  - firewood: movable, stackable, throwable;
+  - bag: a small cloth container.
+  They were "planned" kinds; planned kinds are never saved, so renumbering them is safe. The
+  playable numbers before them did not change. Scenario `camp_kinds_look` (field state) spawns
+  them, lights a torch and the campfire, and takes shots.
+- **Camp props per faction** (generated camps, Wave B templates, now up to 6 props):
+  - goblin camp: campfire, firewood, barrel (Candy), crate, Medical Herb, torch;
+  - goblin hunting party: campfire, firewood, bag (Candy), Candy, stone;
+  - werewolf pack: two stones, Candy, a traveller's bag (Medical Herb);
+  - restless barrow: two lit candles, stone, Medical Herb, bag of grave goods (Faerie Walnut);
+  - imperial outpost: two lit torches, two crates, chest (Royal Jam), firewood;
+  - ninja hideout: lit candle, stone, Candy, bag (Chocolate).
+  Stage B still moves a blocked prop to a free tile; in `wild_generated` all supplies were made,
+  0 refused.
+- **General loot.** When an encounter general is defeated it leaves native consumables where it
+  last stood: one item, two from rank 3, chosen by faction (`som_eco_loot`) and fixed per
+  encounter and generation. They are keyed world objects (`som_eco_loot_key`), saved with the
+  world and never dropped twice. `wild_camp`: "LOOT MOGG dropped Chocolate on map 23".
+- All 7 `wild_*` scenarios pass; unit tests for ecology, world objects, E0, population and object
+  actions pass.
+
+Not done in Wave C yet: outdoor population beyond camps, enemy and companion use of objects,
+Mentalist telekinesis, the reset freeze, A9 benchmarks of the new art, balance.
+
 ## Known limitations and next steps
 
 - Balance, measured but only once: in `wild_war_band` the idle level-5 boy fell to the war band
@@ -227,5 +263,6 @@ its lowest record.
 
 ## Next
 
-- Wave C (physical world: item catalogue, population, loot, per-faction camp props), then
+- The rest of Wave C (outdoor population, enemy/companion object use, telekinesis, reset
+  freeze, A9 bench), then
   Wave D (enemy disciplines) and Wave E (persistent ecology: world time, recruitment, territory).

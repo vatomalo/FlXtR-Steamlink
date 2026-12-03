@@ -110,7 +110,9 @@ static inline int som_obj_art_icon(SomObjArt *art,const uint8_t *icons,const uin
 }
 /* Placeholders (no native picture exists): stone - a rounded lump;
  * crate - a plank box; candle - a wax stick in a dish; lantern - a frame
- * round a glass. Colours: the material's ramp plus a dark outline; the
+ * round a glass; torch - a stick with a wrapped head; campfire - crossed
+ * logs in a ring of stones; firewood - three stacked logs; bag - a tied
+ * sack. Colours: the material's ramp plus a dark outline; the
  * candle and lantern have a flame (colours 6, 7) only when lit. */
 static inline void som_obj_art_placeholder_lit(SomObjArt *art,unsigned kind,int lit);
 static inline void som_obj_art_placeholder(SomObjArt *art,unsigned kind){som_obj_art_placeholder_lit(art,kind,1);}
@@ -144,6 +146,48 @@ static inline void som_obj_art_placeholder_lit(SomObjArt *art,unsigned kind,int 
             unsigned v=d>40*36?1u:(dx+dy<-4?5u:dx+dy<0?4u:dx+dy<4?3u:2u);
             art->px[B-9+y][cx+x]=(uint8_t)v;
         }
+    }else if(kind==SOM_OBJ_KIND_TORCH){
+        for(int y=0;y<14;y++){art->px[B-13+y][cx]=(uint8_t)(y<4?5u:3u);art->px[B-13+y][cx+1]=(uint8_t)(y<4?4u:2u);}
+        art->px[B][cx-1]=1u;art->px[B][cx+2]=1u;
+        if(lit)for(int y=0;y<6;y++)for(int x=-1;x<=2;x++){
+            const int edge=x==-1||x==2||y==0;
+            if(edge&&((x+y)&1))continue;                         /* ragged flame */
+            art->px[B-19+y][cx+x]=(uint8_t)(y>=2&&x>=0&&x<=1?7u:6u);
+        }
+    }else if(kind==SOM_OBJ_KIND_CAMPFIRE){
+        static const uint8_t stone[3]={120,116,110};
+        memcpy(art->rgb[5],stone,3);
+        for(int x=-10;x<=10;x++){                                /* ring of stones */
+            const int y=B-1-((x*x)/40);
+            art->px[y][cx+x]=(uint8_t)((x&3)?5u:1u);art->px[y+1>B?B:y+1][cx+x]=1u;
+        }
+        for(int i=-7;i<=7;i++){                                  /* crossed logs */
+            art->px[B-4+i/3][cx+i]=(uint8_t)(i&1?2u:3u);
+            art->px[B-4-i/3][cx+i]=(uint8_t)(i&1?3u:4u);
+        }
+        if(lit)for(int y=0;y<10;y++){
+            const int w=y<3?1:y<6?3:4;
+            for(int x=-w;x<=w;x++){
+                if(y<3&&x&&((y+x)&1))continue;
+                art->px[B-15+y][cx+x]=(uint8_t)(y>=5&&x>=-1&&x<=1?7u:6u);
+            }
+        }
+    }else if(kind==SOM_OBJ_KIND_FIREWOOD){
+        static const int8_t logs[3][2]={{-5,0},{5,0},{0,-5}};
+        for(unsigned l=0;l<3u;l++)for(int y=0;y<5;y++)for(int x=-5;x<=5;x++){
+            const int end=x==5;                                 /* the cut end shows rings */
+            unsigned v=y==0||y==4||x==-5?1u:end?(y==2?2u:4u):(y==1?5u:3u);
+            art->px[B-4+logs[l][1]+y][cx+logs[l][0]+x]=(uint8_t)v;
+        }
+    }else if(kind==SOM_OBJ_KIND_BAG){
+        for(int y=0;y<14;y++){
+            const int w=y<3?2:y<5?3:(y<12?6:5);
+            for(int x=-w;x<=w;x++){
+                const int edge=x==-w||x==w||y==13;
+                art->px[B-13+y][cx+x]=(uint8_t)(edge?1u:(y==4?2u:(x<-2?3u:x>2?5u:4u)));
+            }
+        }
+        art->px[B-14][cx-1]=1u;art->px[B-14][cx+1]=1u;          /* tied neck */
     }else{
         for(int y=0;y<18;y++)for(int x=-10;x<=9;x++){
             const int edge=y==0||y==17||x==-10||x==9;

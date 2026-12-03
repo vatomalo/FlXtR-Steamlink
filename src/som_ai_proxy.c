@@ -957,7 +957,7 @@ static SomFxPool world_fx;
 static SomObjArt barrel_art;
 static SomObjArt obj_art[SOM_OBJ_PLAYABLE_KINDS];     /* chest, placeholders (barrel: barrel_art) */
 static SomObjArt chest_open_art;                       /* the chest with its lid up */
-static SomObjArt candle_dark_art,lantern_dark_art;     /* light sources put out */
+static SomObjArt candle_dark_art,lantern_dark_art,torch_dark_art,campfire_dark_art;   /* light sources put out */
 static SomObjArt item_art[SOM_NATIVE_ITEMS];           /* the game's ring icons */
 static SomEnvSwings world_swings;
 static int world_loaded,world_debug,barrel_art_tried;
@@ -9836,6 +9836,12 @@ static void som_world_art(void){
     som_obj_art_placeholder_lit(&candle_dark_art,SOM_OBJ_KIND_CANDLE,0);
     som_obj_art_placeholder_lit(&obj_art[SOM_OBJ_KIND_LANTERN],SOM_OBJ_KIND_LANTERN,1);
     som_obj_art_placeholder_lit(&lantern_dark_art,SOM_OBJ_KIND_LANTERN,0);
+    som_obj_art_placeholder_lit(&obj_art[SOM_OBJ_KIND_TORCH],SOM_OBJ_KIND_TORCH,1);
+    som_obj_art_placeholder_lit(&torch_dark_art,SOM_OBJ_KIND_TORCH,0);
+    som_obj_art_placeholder_lit(&obj_art[SOM_OBJ_KIND_CAMPFIRE],SOM_OBJ_KIND_CAMPFIRE,1);
+    som_obj_art_placeholder_lit(&campfire_dark_art,SOM_OBJ_KIND_CAMPFIRE,0);
+    som_obj_art_placeholder(&obj_art[SOM_OBJ_KIND_FIREWOOD],SOM_OBJ_KIND_FIREWOOD);
+    som_obj_art_placeholder(&obj_art[SOM_OBJ_KIND_BAG],SOM_OBJ_KIND_BAG);
 }
 static const SomObjArt *som_world_art_of(const SomWorldObject *o){
     som_world_art();
@@ -9845,6 +9851,8 @@ static const SomObjArt *som_world_art_of(const SomWorldObject *o){
     case SOM_OBJ_KIND_ITEM:return &item_art[o->item<SOM_NATIVE_ITEMS?o->item:0u];
     case SOM_OBJ_KIND_CANDLE:return (o->flags&SOM_OBJF_LIT)?&obj_art[o->kind]:&candle_dark_art;
     case SOM_OBJ_KIND_LANTERN:return (o->flags&SOM_OBJF_LIT)?&obj_art[o->kind]:&lantern_dark_art;
+    case SOM_OBJ_KIND_TORCH:return (o->flags&SOM_OBJF_LIT)?&obj_art[o->kind]:&torch_dark_art;
+    case SOM_OBJ_KIND_CAMPFIRE:return (o->flags&SOM_OBJF_LIT)?&obj_art[o->kind]:&campfire_dark_art;
     default:return o->kind<SOM_OBJ_PLAYABLE_KINDS?&obj_art[o->kind]:&barrel_art;
     }
 }
@@ -10186,9 +10194,10 @@ static void som_world_frame_after(void){
 }
 /* Draw this map's objects and debris into the native-space frame. */
 /* At most this many objects are drawn a frame: carried and flying ones
- * always, then those on the ground nearest the pad-1 hero. A9 cost of 16:
- * about 0.5 ms (1 ms HD) against 2 ms (4.5 ms HD) for all 64. Objects not
- * drawn still collide and can be hit; they are the farthest ones. */
+ * always, then solid ones nearest the pad-1 hero, then the rest nearest
+ * him. A9 cost of 16: about 0.5 ms (1 ms HD) against 2 ms (4.5 ms HD) for
+ * all 64. An on-screen object left undrawn is marked `undrawn` and does not
+ * block (no invisible walls); it can still be hit and picked up. */
 #define SOM_OBJ_DRAW_MAX 16u
 static unsigned world_culled_logged;
 static void som_world_draw(uint8_t *frame,unsigned width,unsigned height,size_t pitch,
@@ -10215,8 +10224,8 @@ static void som_world_draw(uint8_t *frame,unsigned width,unsigned height,size_t 
     const uint8_t *hero=ram+0xE000u+0x200u*som_pad1_member_in(ram);
     const int hx=(int)som_word(hero+2),hy=(int)som_word(hero+4);
     for(unsigned i=0;i<SOM_OBJ_MAX;i++){
-        const SomWorldObject *o=&world.obj[i];
-        pick[i]=0;
+        SomWorldObject *o=&world.obj[i];
+        pick[i]=0;o->undrawn=0;
         if(o->state==SOM_OBJ_FREE||o->map!=map||o->where==SOM_AT_INSIDE)continue;
         const unsigned cam=o->layer?0xACu:0xA8u;
         const int fx=(int)(int16_t)(uint16_t)(o->x-(int32_t)som_word(ram+cam));
@@ -10224,14 +10233,16 @@ static void som_world_draw(uint8_t *frame,unsigned width,unsigned height,size_t 
         if(fx<-32||fy<-8||fx>(int)vw+32||fy>(int)vh+80)continue;     /* off screen */
         const int dx=(int)o->x-hx,dy=(int)o->y-hy;
         const uint32_t d=(uint32_t)(dx*dx+dy*dy);
-        key[i]=(o->where==SOM_AT_HELD||o->where==SOM_AT_FLYING)?0u:1u+(d>0xFFFFFFF0u?0xFFFFFFF0u:d);
+        const uint32_t near=d>0x7FFFFFF0u?0x7FFFFFF0u:d;
+        key[i]=(o->where==SOM_AT_HELD||o->where==SOM_AT_FLYING)?0u:
+               1u+near+((som_obj_caps(o)&SOM_OBJ_SOLID)?0u:0x80000000u);      /* solid ones first */
         pick[i]=1;seen++;
     }
     if(seen>SOM_OBJ_DRAW_MAX){                           /* drop the farthest until the cap */
         for(unsigned drop=seen-SOM_OBJ_DRAW_MAX;drop;drop--){
             unsigned far=SOM_OBJ_MAX;
             for(unsigned i=0;i<SOM_OBJ_MAX;i++)if(pick[i]&&(far==SOM_OBJ_MAX||key[i]>key[far]))far=i;
-            pick[far]=0;
+            pick[far]=0;world.obj[far].undrawn=1u;
         }
         if(world_culled_logged!=seen){
             world_culled_logged=seen;
@@ -12568,18 +12579,46 @@ static void som_eco_hold_levels(uint8_t *ram){
         o[0x181]=(uint8_t)cap;
     }
 }
+/* A defeated encounter general leaves its loot where it fell (keyed world
+ * items: once per generation, kept like any other world object). */
+static void som_eco_drop_loot(const SomGeneral *g,const SomGeneralLive *l,unsigned gen,unsigned rank,
+                              int32_t x,int32_t y,unsigned layer){
+    const SomEcoEncounter *e=som_eco_by_id(g->id);
+    if(!e||x<=0||y<=0)return;
+    uint8_t items[2];
+    const unsigned n=som_eco_loot(e,gen,rank,items);
+    for(unsigned k=0;k<n;k++){
+        const uint32_t key=som_eco_loot_key(e,gen,k);
+        if(som_world_was_placed(&world,key))continue;
+        SomWorldObject *o=som_world_spawn_keyed(&world,SOM_OBJ_KIND_ITEM,l->map,layer,x+(k?14:0),y+(k?6:0),
+                                                SOM_OBJ_NONE,key);
+        if(!o)continue;
+        o->item=items[k];o->origin=key;som_world_mark_placed(&world,key);
+        fprintf(stderr,"[som-ai] LOOT %s dropped %s on map %u at %ld,%ld\n",g->name,
+                som_native_item_names[items[k]<SOM_NATIVE_ITEMS?items[k]:0],l->map,(long)o->x,(long)o->y);
+    }
+}
 static void som_generals_frame(void){
     if((!generals_on&&!ecology_applied)||!game_loaded||!on_turbo||!backend_retro_get_memory_data||
        backend_retro_get_memory_size(RETRO_MEMORY_SYSTEM_RAM)!=SOM_WRAM_SIZE)return;
     uint8_t *ram=(uint8_t*)backend_retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM);
     if(ecology_applied&&som_gen_field(ram))som_eco_hold_levels(ram);
+    static int32_t fell_x[SOM_GEN_MAX],fell_y[SOM_GEN_MAX];static uint8_t fell_layer[SOM_GEN_MAX];
     for(unsigned i=0;i<general_count;i++){
         SomGeneral *g=&generals[i];SomGeneralLive *l=&generals_live[i];
+        if(l->slot>=0){                                   /* where it stands: its loot falls there */
+            const uint8_t *o=ram+SOM_GEN_MONSTER_BASE+(unsigned)l->slot*SOM_GEN_OBJECT;
+            if(o[0]==1u){fell_x[i]=(int32_t)som_word(o+2);fell_y[i]=(int32_t)som_word(o+4);
+                         fell_layer[i]=(uint8_t)((o[0x0B]&0x80u)?1u:0u);}
+        }
+        const unsigned gen_before=g->gen,rank_before=g->rank;
         int event=(i==0&&!g->id)||g->id?som_gen_elect(g,l,ram,frame_number,familiar.slot):SOM_GEN_NONE;
         if(event==SOM_GEN_ELECTED)som_fight_general_elected(i);
         if(event==SOM_GEN_NONE)event=som_gen_tick(g,l,ram,frame_number);
         if(event==SOM_GEN_DEFEATED||event==SOM_GEN_WON||event==SOM_GEN_ESCAPED)
             som_fight_general_concluded(i);
+        if(event==SOM_GEN_DEFEATED&&g->id&&world_loaded)som_eco_drop_loot(g,l,gen_before,rank_before,
+                                                                         fell_x[i],fell_y[i],fell_layer[i]);
         if(event==SOM_GEN_NONE)continue;
         static const char *const weapons[8]={"glove","sword","axe","spear","whip","bow",
             "boomerang","javelin"};

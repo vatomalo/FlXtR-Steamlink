@@ -41,6 +41,10 @@ int main(void){
     assert(b&&b->id==1u&&b->map==52u&&b->material==SOM_MATERIAL_WOOD&&b->durability==4u&&b->state==SOM_OBJ_INTACT);
     assert(som_world_spawn(&w,SOM_OBJ_KIND_BARREL,52,0,300,410,SOM_OBJ_NONE)->id==2u);
     assert(!som_world_spawn(&w,SOM_OBJ_KINDS,52,0,0,0,0));
+    /* past the draw cap (undrawn): a solid barrel does not block, no invisible wall */
+    assert(som_world_blocks(&w,52,0,212,410));
+    b->undrawn=1;assert(!som_world_blocks(&w,52,0,212,410));
+    b->undrawn=0;assert(som_world_blocks(&w,52,0,212,410));
 
     /* materials: data, not branches */
     assert(som_material_damage(SOM_MATERIAL_WOOD,0,0)==1u);                                   /* fists */
@@ -156,7 +160,7 @@ int main(void){
     assert(!som_world_load_text_ex(&r,"SOMWORLD 5 5\n1 52 0 0 1 1 4 4 255 0 1 1\n",0,&why)&&why==SOM_WL_FORMAT);
     assert(r.next_id==kept_next&&som_world_active_count(&r)==kept);
     assert(!som_world_load_text(&r,"garbage")&&!som_world_load_text(&r,NULL));
-    assert(som_world_load_text(&r,"SOMWORLD 1 3\n7 52 0 9 1 1 4 4 255 0 1 1\n1 52 0 0 1 1 9 4 255 0 1 1\n2 52 0 0 1 3 0 4 0 1 5 6\n"));
+    assert(som_world_load_text(&r,"SOMWORLD 1 3\n7 52 0 30 1 1 4 4 255 0 1 1\n1 52 0 0 1 1 9 4 255 0 1 1\n2 52 0 0 1 3 0 4 0 1 5 6\n"));
     assert(!som_world_find(&r,7)&&!som_world_find(&r,1)&&som_world_find(&r,2)&&r.next_id==3u);  /* bad rows dropped */
     assert(som_world_load_text(&r,"SOMWORLD 1 1\n9 52 0 0 1 1 4 4 255 0 1 1\n")&&r.next_id==10u);  /* ids never reused */
 

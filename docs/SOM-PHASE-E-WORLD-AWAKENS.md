@@ -244,8 +244,20 @@ Authored code, checked headless on the real ROM (x86). Not played live, not meas
 - All 7 `wild_*` scenarios pass; unit tests for ecology, world objects, E0, population and object
   actions pass.
 
+- **Mentalist telekinesis reaches world objects.** L2+X (or `cmd telekinesis`) still tries the
+  ally rescue first, then a native dropped chest. With neither, it pulls the nearest movable world
+  object on the same map and floor (bag, barrel, crate, torch, item...; weight does not matter)
+  from up to 160 px to the spot 14 px in front of the caster, where it can be picked up. 3 px a
+  frame, every pixel checked against the map's tiles; a wall stops it, never a teleport. At most
+  90 frames, same 4 s cooldown and 10 energy. Not movable (campfire) is never picked.
+  `som_obj_tk_pick` / `som_obj_tk_step` in `som_object_actions.h`, unit test in
+  `som_object_actions_test.c` (pick rules, delivery, wall, other map); scenario
+  `mentalist_tk_object` (field state): pulled, delivered, picked up.
+- Found while testing: `mentalist_rabites` fails from `rabites.state` on this branch, before and
+  after this change (no "MIND" lines at all). Not investigated yet.
+
 Not done in Wave C yet: outdoor population beyond camps, enemy and companion use of objects,
-Mentalist telekinesis, the reset freeze, A9 benchmarks of the new art, balance.
+the reset freeze, A9 benchmarks of the new art, balance.
 
 ## Known limitations and next steps
 
@@ -263,6 +275,6 @@ Mentalist telekinesis, the reset freeze, A9 benchmarks of the new art, balance.
 
 ## Next
 
-- The rest of Wave C (outdoor population, enemy/companion object use, telekinesis, reset
+- The rest of Wave C (outdoor population, enemy/companion object use, reset
   freeze, A9 bench), then
   Wave D (enemy disciplines) and Wave E (persistent ecology: world time, recruitment, territory).

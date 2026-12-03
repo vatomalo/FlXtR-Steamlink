@@ -393,6 +393,50 @@ static inline int som_world_flying(const SomWorld *w,unsigned map){
         if(w->obj[i].state!=SOM_OBJ_FREE&&w->obj[i].where==SOM_AT_FLYING&&w->obj[i].map==map)return 1;
     return 0;
 }
+/* Telekinesis on world objects (Mentalist L2+X when no native chest is in
+ * reach). The nearest live, movable object on the ground of this map and
+ * floor, farther than `stop` and at most `range` px away (Manhattan).
+ * Weight does not matter: the mind lifts what hands cannot. 0 if none. */
+static inline uint32_t som_obj_tk_pick(const SomWorld *w,unsigned map,unsigned layer,int hx,int hy,
+                                       int range,int stop){
+    uint32_t best=0;int nearest=range+1;
+    for(unsigned i=0;i<SOM_OBJ_MAX;i++){
+        const SomWorldObject *o=&w->obj[i];
+        if(o->state==SOM_OBJ_FREE||!som_obj_on_ground(o)||o->map!=map||o->layer!=layer||
+           !(som_obj_caps(o)&SOM_OBJ_MOVABLE))continue;
+        const int d=abs((int)o->x-hx)+abs((int)o->y-hy);
+        if(d>stop&&d<nearest){nearest=d;best=o->id;}
+    }
+    return best;
+}
+/* One frame of the pull: up to `speed` px toward (hx,hy), the longer axis
+ * first, every pixel tested against the tiles (env->open); a blocked path
+ * never becomes a teleport. 1 moving, 2 delivered (within `stop`),
+ * -1 stopped (gone, picked up, other map or floor, wall both ways). */
+static inline int som_obj_tk_step(SomWorld *w,uint32_t id,unsigned map,unsigned layer,int hx,int hy,
+                                  int speed,int stop,const SomObjEnv *env){
+    SomWorldObject *o=som_world_find(w,id);
+    if(!o||!som_obj_on_ground(o)||o->map!=map||o->layer!=layer)return -1;
+    const int dx=hx-(int)o->x,dy=hy-(int)o->y;
+    if(abs(dx)+abs(dy)<=stop)return 2;
+    for(unsigned axis=0;axis<2u;axis++){
+        const int use_x=(abs(dx)>=abs(dy))==(axis==0u);
+        const int delta=use_x?dx:dy;
+        const int step=delta>0?(delta<speed?delta:speed):delta<0?(delta>-speed?delta:-speed):0;
+        if(!step)continue;
+        const int sgn=step>0?1:-1;int ok=1;
+        for(int k=1;k<=abs(step)&&ok;k++){
+            const int nx=(int)o->x+(use_x?sgn*k:0),ny=(int)o->y+(use_x?0:sgn*k);
+            if(env&&env->open&&!env->open(env->ctx,nx,ny,o->layer))ok=0;
+        }
+        if(!ok)continue;
+        if(use_x)o->x+=step;else o->y+=step;
+        o->fx=o->x<<4;o->fy=o->y<<4;
+        som_world_touch(w);
+        return 1;
+    }
+    return -1;
+}
 /* Carried objects go where their carrier goes (map changes too). */
 static inline void som_world_carry(SomWorld *w,unsigned who,unsigned map,unsigned layer,int32_t x,int32_t y){
     SomWorldObject *o=som_world_held(w,who);

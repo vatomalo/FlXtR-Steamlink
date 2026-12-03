@@ -1,0 +1,25 @@
+# Mentalist telekinesis on world objects (start: rabites.state from to_rabites.txt).
+# No native chest on the map: L2+X (command telekinesis) pulls the nearest movable
+# world object, a bag 100 px to the right, into pickup range; the campfire (not
+# movable) is skipped. A wall stopping the pull is covered by som_object_actions_test.
+#! expect-log TELEKINESIS pulling object 2 \(bag \(placeholder\)\), map 130
+#! expect-log TELEKINESIS object 2 delivered to pickup range
+#! expect-log pick up object 2 \(bag \(placeholder\)\): done
+expect u16 00DC == 130
+cmd class_15
+cmd camera_off
+frames 120
+monster 0 -200 200
+monster 1 -200 -200
+monster 2 200 -200
+cmd object_spawn campfire rel -60 0
+cmd object_spawn bag rel 100 0
+frames 2
+shot before
+cmd telekinesis
+frames 20
+shot pulling
+frames 40
+shot delivered
+cmd object_do 0 pick_up 2
+frames 10

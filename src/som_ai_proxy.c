@@ -1830,6 +1830,10 @@ static int mine_x[SOM_MINES],mine_y[SOM_MINES];static unsigned mine_map[SOM_MINE
 static uint8_t mine_live[SOM_MINES];
 static uint8_t mind_palette[32];static int mind_slot=-1;
 static SomTelekinesis telekinesis={.slot=-1};
+#define SOM_TK_OBJ_AHEAD 14   /* a world object is pulled to this point ahead of the caster */
+#define SOM_TK_OBJ_STOP 6
+static void som_ahead(const uint8_t *hero,int distance,int *x,int *y);
+static uint32_t tk_object;static unsigned long tk_object_start;static unsigned tk_object_source;  /* world object pulled */
 static unsigned long telekinesis_ready,rescue_ready[SOM_PARTY_MEMBERS];
 static int som_telekinesis_cast(uint8_t *ram);
 static int som_telekinesis_cast_raw(uint8_t *ram);
@@ -6890,7 +6894,7 @@ static void som_hop_step(void){
         uint8_t *art=backend_retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM);
         if(art)som_weapon_mask_frame(art);
     }
-    if(holy_until||bomb_at||mind_until||telekinesis.slot>=0||
+    if(holy_until||bomb_at||mind_until||telekinesis.slot>=0||tk_object||
        mine_live[0]||mine_live[1]||mine_live[2]){
         uint8_t *gear=backend_retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM);
         if(gear)som_class_x_frame(gear);
@@ -14704,7 +14708,7 @@ RETRO_API bool retro_load_game(const struct retro_game_info *game){
     memset(&ukemi_draw,0,sizeof(ukemi_draw));ukemi_hid=0;ukemi_map=0;
     som_energy_init(&energy);
     memset(&portals,0,sizeof(portals));portal_x_used=0;monk_glove_raised=-1;
-    som_tk_reset(&telekinesis);telekinesis_ready=0;memset(rescue_ready,0,sizeof(rescue_ready));
+    som_tk_reset(&telekinesis);telekinesis_ready=0;memset(rescue_ready,0,sizeof(rescue_ready));tk_object=0;
     memset(trail_frame,0,sizeof(trail_frame));seal_mode=0;seal_count=0;x_cycled=0;
     som_bun_clear(&bunshin);bunshin_shunshin=0;memset(bunshin_booms,0,sizeof(bunshin_booms));
     memset(mage_bolts,0,sizeof(mage_bolts));memset(mage_swing_prev,0,sizeof(mage_swing_prev));memset(mage_ally_next,0,sizeof(mage_ally_next));memset(kawarimi,0,sizeof(kawarimi));pad2_down_last=pad2_down_prev=0;
@@ -15134,7 +15138,7 @@ RETRO_API void retro_unload_game(void){
     unlink(wram_file);unlink(wram_temp_file);unlink(hot_file);unlink(ring_ai_file);unlink(message_file);
     unlink(familiar_file);familiar.slot=familiar.target=-1;familiar_pending=0;
     familiar_carry.valid=0;familiar_undead=0;last_kill_species=-1;
-    som_tk_reset(&telekinesis);telekinesis_ready=0;memset(rescue_ready,0,sizeof(rescue_ready));
+    som_tk_reset(&telekinesis);telekinesis_ready=0;memset(rescue_ready,0,sizeof(rescue_ready));tk_object=0;
     weapon_trace_on=0;som_weapon_trace_reset();
     unlink(npc_command_file);
     memset(&overlay,0,sizeof(overlay));
@@ -16479,9 +16483,28 @@ static int som_telekinesis_cast_raw(uint8_t *ram){
         som_overlay_say(&overlay,"^Telekinesis|recharging",SOM_MESSAGE_FRAMES/3u);
         return 0;
     }
-    if(!som_tk_begin_by(&telekinesis,ram,frame_number,som_actor)){
-        som_overlay_say(&overlay,"^Telekinesis|no reachable chest",SOM_MESSAGE_FRAMES/2u);
+    if(tk_object){
+        som_overlay_say(&overlay,"^Telekinesis|already pulling",SOM_MESSAGE_FRAMES/3u);
         return 0;
+    }
+    if(!som_tk_begin_by(&telekinesis,ram,frame_number,som_actor)){
+        /* no native chest: the nearest movable world object */
+        const uint8_t *hero=ram+0xE000u+0x200u*som_actor;
+        const unsigned map=som_bun_u16(ram+0xDC),layer=(hero[0x0B]&0x80u)?1u:0u;
+        int ax=0,ay=0;som_ahead(hero,SOM_TK_OBJ_AHEAD,&ax,&ay);     /* delivered in front: in pickup reach */
+        const uint32_t id=world_loaded?som_obj_tk_pick(&world,map,layer,ax,ay,SOM_TK_RANGE,SOM_TK_OBJ_STOP):0u;
+        SomWorldObject *o=id?som_world_find(&world,id):NULL;
+        if(!o){
+            som_overlay_say(&overlay,"^Telekinesis|nothing in reach",SOM_MESSAGE_FRAMES/2u);
+            return 0;
+        }
+        tk_object=id;tk_object_start=frame_number;tk_object_source=som_actor;
+        telekinesis_ready=frame_number+SOM_TK_COOLDOWN;
+        som_bun_boom(bunshin_booms,(int)o->x,(int)o->y,1,frame_number);
+        char name[48];som_world_name(o,name,sizeof(name));
+        som_overlay_say(&overlay,"^Telekinesis!|pulling",SOM_MESSAGE_FRAMES/2u);
+        fprintf(stderr,"[som-ai] TELEKINESIS pulling object %lu (%s), map %u\n",(unsigned long)id,name,map);
+        return 1;
     }
     telekinesis_ready=frame_number+SOM_TK_COOLDOWN;
     const uint8_t *chest=ram+0xE000u+0x200u*(unsigned)telekinesis.slot;
@@ -16603,6 +16626,22 @@ static int som_class_x_raw(uint8_t *ram){
     return 0;
 }
 static void som_class_x_frame(uint8_t *ram){
+    if(tk_object){
+        const uint8_t *hero=ram+0xE000u+0x200u*(tk_object_source%3u);
+        const SomObjEnv env={ram,som_world_env_open,NULL};
+        int ax=0,ay=0;som_ahead(hero,SOM_TK_OBJ_AHEAD,&ax,&ay);
+        const int result=!som_tk_field(ram)||hero[0]!=1u||frame_number-tk_object_start>SOM_TK_MAX_FRAMES?-1:
+            som_obj_tk_step(&world,tk_object,som_bun_u16(ram+0xDC),(hero[0x0B]&0x80u)?1u:0u,
+                            ax,ay,SOM_TK_SPEED,SOM_TK_OBJ_STOP,&env);
+        const SomWorldObject *o=som_world_find(&world,tk_object);
+        if(result==1&&o&&frame_number%10u==0u)som_bun_boom(bunshin_booms,(int)o->x,(int)o->y,1,frame_number);
+        if(result==2){
+            som_overlay_say(&overlay,"^In reach",SOM_MESSAGE_FRAMES/2u);
+            fprintf(stderr,"[som-ai] TELEKINESIS object %lu delivered to pickup range\n",(unsigned long)tk_object);
+        }else if(result<0)fprintf(stderr,"[som-ai] TELEKINESIS object %lu stopped (wall, event or gone)\n",
+                                  (unsigned long)tk_object);
+        if(result!=1)tk_object=0;
+    }
     if(telekinesis.slot>=0){
         const int slot=telekinesis.slot;
         const int result=som_tk_step(&telekinesis,ram,frame_number);

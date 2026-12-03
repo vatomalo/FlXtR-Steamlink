@@ -28,6 +28,7 @@ static SomObjActor actor(unsigned who,int32_t x,int32_t y,int dx,int dy,unsigned
     a.who=who;a.map=52;a.layer=0;a.x=x;a.y=y;a.dx=dx;a.dy=dy;a.strength=strength;return a;
 }
 
+static int test_open_tk(void *ctx,int x,int y,unsigned layer){(void)ctx;(void)y;(void)layer;return x<300||x>302;}
 int main(void){
     Ring ring;memset(&ring,0,sizeof(ring));
     const SomObjBridge bridge={&ring,ring_give};
@@ -306,6 +307,22 @@ int main(void){
     SomWorld big;som_world_init(&big);
     for(unsigned i=0;i<SOM_OBJ_MAX;i++)som_world_spawn(&big,SOM_OBJ_KIND_STONE,52,0,(int32_t)(40+i*9),300,SOM_OBJ_NONE);
     SomObjActor b=actor(0,100,300,1,0,120);
+    /* telekinesis on world objects: nearest movable, not too near; pulled pixel by pixel, a wall stops it */
+    {   SomWorld tw;som_world_init(&tw);
+        SomWorldObject *near=som_world_spawn(&tw,SOM_OBJ_KIND_BAG,52,0,110,100,SOM_OBJ_NONE);
+        SomWorldObject *bag=som_world_spawn(&tw,SOM_OBJ_KIND_BAG,52,0,200,100,SOM_OBJ_NONE);
+        som_world_spawn(&tw,SOM_OBJ_KIND_CAMPFIRE,52,0,150,100,SOM_OBJ_NONE);   /* not movable */
+        som_world_spawn(&tw,SOM_OBJ_KIND_BAG,52,1,140,100,SOM_OBJ_NONE);        /* other floor */
+        assert(som_obj_tk_pick(&tw,52,0,100,100,160,28)==bag->id&&near);          /* 10 px: already in reach */
+        assert(!som_obj_tk_pick(&tw,52,0,100,100,60,28)&&!som_obj_tk_pick(&tw,53,0,100,100,160,28));
+        const SomObjEnv env={NULL,test_open_tk,NULL};
+        int r=0,frames=0;
+        while((r=som_obj_tk_step(&tw,bag->id,52,0,100,100,3,28,&env))==1)frames++;
+        assert(r==2&&bag->x<=128&&bag->x>=126&&bag->y==100&&frames<30);
+        bag->x=200;assert(som_obj_tk_step(&tw,bag->id,52,0,100,100,3,28,&env)==1);
+        bag->x=304;assert(som_obj_tk_step(&tw,bag->id,52,0,100,100,3,28,&env)==-1);  /* x 302 is a wall, y already lined up: blocked */
+        assert(som_obj_tk_step(&tw,bag->id,53,0,100,100,3,28,&env)==-1);          /* other map */
+    }
     const clock_t c0=clock();
     for(unsigned i=0;i<20000u;i++){uint32_t o2,t2;(void)som_object_context(&big,&b,&o2,&t2);
                                    (void)som_world_flight_step(&big,52,&env,i,ev,8);}

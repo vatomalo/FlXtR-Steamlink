@@ -12262,15 +12262,74 @@ static void som_eco_map_entered(unsigned map,const SomSemMap *m){
             i>=0?generals[i].name:"-",i>=0?generals[i].title:"",i>=0&&generals[i].status==SOM_GEN_DEAD?"dead":"alive",
             i>=0?generals[i].gen:0u,successor?": a SUCCESSOR took the camp":"");
 }
-static void som_generals_on_load(const char *path){
-    SomGeneral own[SOM_GEN_MAX];
-    const unsigned got=path?som_generals_read(path,own):0u;
+/* The encounter generals of this save become `own` (legacy generals stay). */
+static void som_generals_replace_own(const SomGeneral *own,unsigned got){
     unsigned n=0;
     for(unsigned i=0;i<general_count;i++)if(!generals[i].id){generals[n]=generals[i];generals_live[n]=generals_live[i];n++;}
     for(unsigned i=0;i<got&&n<SOM_GEN_MAX;i++)if(own[i].id){generals[n]=own[i];som_gen_reset_live(&generals_live[n]);n++;}
     general_count=n;
     som_generals_save();
+}
+static void som_generals_on_load(const char *path){
+    SomGeneral own[SOM_GEN_MAX];
+    const unsigned got=path?som_generals_read(path,own):0u;
+    som_generals_replace_own(own,got);
     fprintf(stderr,"[som-ai] GENERALS of the loaded save: %u encounter general(s)\n",got);
+}
+/* The encounter generals as text (som_general.h), for a save state, then
+ * the encounters in progress after a "--live" line, one per general:
+ *   <id hex> <slot> <map> <done> <max hp> d0..d7 <unknown>
+ * The state's RAM holds the general already boosted and tinted: a load
+ * re-attaches it from these lines instead of electing (boosting) again. */
+#define SOM_GEN_LIVE_MARK "--live\n"
+static size_t som_generals_own_text(char *text,size_t cap){
+    SomGeneral own[SOM_GEN_MAX];unsigned n=0;
+    for(unsigned i=0;i<general_count;i++)if(generals[i].id)own[n++]=generals[i];
+    size_t len=som_gen_format(own,n,text,cap);
+    if(len+sizeof(SOM_GEN_LIVE_MARK)>cap)return len;
+    memcpy(text+len,SOM_GEN_LIVE_MARK,sizeof(SOM_GEN_LIVE_MARK)-1u);len+=sizeof(SOM_GEN_LIVE_MARK)-1u;
+    for(unsigned i=0;i<general_count&&len<cap;i++){
+        const SomGeneralLive *l=&generals_live[i];
+        if(!generals[i].id||(l->slot<0&&!l->done))continue;
+        const int w=snprintf(text+len,cap-len,"%08X %d %u %d %u %u %u %u %u %u %u %u %u %u\n",
+            (unsigned)generals[i].id,l->slot,l->map,l->done,l->max_hp,l->damage[0],l->damage[1],l->damage[2],
+            l->damage[3],l->damage[4],l->damage[5],l->damage[6],l->damage[7],l->unknown_damage);
+        if(w<0||(size_t)w>=cap-len)break;
+        len+=(size_t)w;
+    }
+    return len;
+}
+/* Re-attach the encounters in progress of a save state (lines after "--live"). */
+static unsigned som_generals_live_restore(const char *live){
+    uint8_t *ram=som_live_wram();
+    unsigned got=0;
+    for(const char *line=live;line&&*line;line=strchr(line,'\n'),line=line?line+1:NULL){
+        unsigned id,map,max,d[8],unknown;int slot,done;
+        if(sscanf(line,"%x %d %u %d %u %u %u %u %u %u %u %u %u %u",&id,&slot,&map,&done,&max,
+                  &d[0],&d[1],&d[2],&d[3],&d[4],&d[5],&d[6],&d[7],&unknown)!=14)continue;
+        for(unsigned i=0;i<general_count;i++){
+            if(generals[i].id!=id)continue;
+            SomGeneralLive *l=&generals_live[i];
+            som_gen_reset_live(l);
+            l->map=map;l->done=done;
+            if(slot>=0&&slot<3&&ram&&som_gen_map(ram)==map){
+                const uint8_t *o=som_gen_object(ram,slot);
+                if(som_gen_alive(o)&&o[0x180]==generals[i].species){
+                    l->slot=slot;l->max_hp=max;l->prev_hp=som_gen_u16(o+0x182);
+                    memcpy(l->damage,d,sizeof(l->damage));l->unknown_damage=unknown;
+                    l->elected_at=l->last_tint=frame_number;
+                    memcpy(l->tinted,ram+SOM_GEN_PALETTE+(unsigned)slot*0x20u,32);
+                    l->hero_was_down=som_gen_party_down(ram);
+                    som_fight_general_elected(i);
+                    fprintf(stderr,"[som-ai] GENERAL %s re-attached in slot %d from the save state: HP %u/%u\n",
+                            generals[i].name,slot,l->prev_hp,max);
+                }
+            }
+            got++;
+            break;
+        }
+    }
+    return got;
 }
 /* Cohorts count distinct native enemies entering the local screen, not frames.
  * Native species promotion avoids mismatched AI scripts and graphics. */
@@ -14768,10 +14827,66 @@ static int som_world_state_read(const uint8_t *in,size_t cap){
             som_world_active_count(&world)+world.archived,world.placed_count);
     return 1;
 }
+/* The generals section of a save state (Wild Kingdom): "SOMGENS3", the
+ * text's length (4 bytes, little-endian), the encounter generals as text
+ * (som_general.h), zero padding to a multiple of 256. It is the last
+ * section, after the world, and starts on a 256-byte boundary from the
+ * world's start. Written whenever the world is (an empty list is a tag
+ * line), so a state without it is an older state: the generals are kept. */
+#define SOM_GEN_STATE_MAGIC "SOMGENS3"
+static size_t som_generals_state_size(void){
+    if(!som_world_state_size()||(!ecology_on&&!generals_on))return 0;
+    static char text[SOM_GEN_TEXT];
+    return (12u+som_generals_own_text(text,sizeof(text))+255u)&~(size_t)255u;
+}
+static int som_generals_state_write(uint8_t *out,size_t cap){
+    static char text[SOM_GEN_TEXT];
+    const size_t n=som_generals_own_text(text,sizeof(text));
+    if(cap<12u+n)return 0;
+    memset(out,0,cap);
+    memcpy(out,SOM_GEN_STATE_MAGIC,8);
+    out[8]=(uint8_t)n;out[9]=(uint8_t)(n>>8);out[10]=(uint8_t)(n>>16);out[11]=(uint8_t)(n>>24);
+    memcpy(out+12,text,n);
+    return 1;
+}
+/* The generals section after the world section at `world` (0: none). */
+static size_t som_generals_state_find(const uint8_t *bytes,size_t size,size_t world){
+    if(!world||size-world<12u)return 0;
+    const uint8_t *w=bytes+world;
+    const size_t n=(size_t)w[8]|(size_t)w[9]<<8|(size_t)w[10]<<16|(size_t)w[11]<<24;
+    if(n>size-world-12u)return 0;
+    for(size_t at=world+((12u+n+255u)&~(size_t)255u);at+12u<=size;at+=256u)
+        if(!memcmp(bytes+at,SOM_GEN_STATE_MAGIC,8))return at;
+    return 0;
+}
+static void som_generals_state_read(const uint8_t *in,size_t cap){
+    const size_t n=(size_t)in[8]|(size_t)in[9]<<8|(size_t)in[10]<<16|(size_t)in[11]<<24;
+    if(n>cap-12u||n>=SOM_GEN_TEXT){
+        fprintf(stderr,"[som-ai] GENERALS of the save state unreadable: generals kept\n");
+        return;
+    }
+    static char text[SOM_GEN_TEXT];
+    memcpy(text,in+12,n);text[n]=0;
+    char *live=strstr(text,"\n" SOM_GEN_LIVE_MARK);
+    if(live){live[1]=0;live+=sizeof(SOM_GEN_LIVE_MARK);}
+    SomGeneral own[SOM_GEN_MAX];
+    const unsigned got=som_gen_parse(text,own,SOM_GEN_MAX);
+    if(!got&&strncmp(text,SOM_GEN_FILE_TAG "\n",sizeof(SOM_GEN_FILE_TAG))){
+        fprintf(stderr,"[som-ai] GENERALS of the save state unreadable: generals kept\n");
+        return;
+    }
+    unsigned alive_before=0,alive=0;
+    for(unsigned i=0;i<general_count;i++)if(generals[i].id&&generals[i].status==SOM_GEN_ALIVE)alive_before++;
+    for(unsigned i=0;i<got;i++)if(own[i].id&&own[i].status==SOM_GEN_ALIVE)alive++;
+    som_generals_replace_own(own,got);
+    const unsigned attached=live?som_generals_live_restore(live):0u;
+    fprintf(stderr,"[som-ai] GENERALS restored from the save state: %u encounter general(s), %u alive (%u before), %u encounter(s) in progress\n",
+            got,alive,alive_before,attached);
+}
 RETRO_API size_t retro_serialize_size(void){
     load_backend();
     const size_t core=backend_retro_serialize_size?backend_retro_serialize_size():0;
-    return core?core+SOM_PROG_TRAILER_SIZE+(environment_enabled?SOM_ENV_SAVE_SIZE:0u)+som_world_state_size():0;
+    return core?core+SOM_PROG_TRAILER_SIZE+(environment_enabled?SOM_ENV_SAVE_SIZE:0u)+som_world_state_size()+som_generals_state_size():0;
 }
 RETRO_API bool retro_serialize(void *data,size_t size){
     if(som_clone_pending)return false;
@@ -14789,8 +14904,12 @@ RETRO_API bool retro_serialize(void *data,size_t size){
             som_env_save(&environment,prog_rom,(uint32_t)frame_number,(uint8_t*)data+at);
             at+=SOM_ENV_SAVE_SIZE;
         }
-        if(size>at&&!som_world_state_write((uint8_t*)data+at,size-at))
+        size_t gens=som_generals_state_size();
+        if(gens>=size-at)gens=0;
+        if(size>at&&!som_world_state_write((uint8_t*)data+at,size-at-gens))
             fprintf(stderr,"[som-ai] WORLD did not fit in the save state\n");
+        else if(gens&&!som_generals_state_write((uint8_t*)data+size-gens,gens))
+            fprintf(stderr,"[som-ai] GENERALS did not fit in the save state\n");
     }
     return true;
 }
@@ -14831,7 +14950,13 @@ RETRO_API bool retro_unserialize(const void *data,size_t size){
             fprintf(stderr,"[som-ai] PROGRESS restored from the save state (slot %u)\n",
                     prog.slot<SOM_PROG_SLOTS?prog.slot+1u:0u);
         }else fprintf(stderr,"[som-ai] PROGRESS trailer of the save state unreadable\n");
-        if(world_at)som_world_state_read(bytes+world_at,size-world_at);
+        if(world_at){
+            const size_t gens_at=som_generals_state_find(bytes,size,world_at);
+            som_world_state_read(bytes+world_at,(gens_at?gens_at:size)-world_at);
+            if(gens_at)som_generals_state_read(bytes+gens_at,size-gens_at);
+            else if(ecology_on||generals_on)
+                fprintf(stderr,"[som-ai] GENERALS this save state has none: generals kept\n");
+        }
         else if(on_turbo&&test_enabled)
             fprintf(stderr,"[som-ai] WORLD this save state has no world: world kept as it was\n");
         {   /* restored on a load screen: its end is a load */

@@ -15,6 +15,7 @@
  *   peek                     print hero, monster slots and HUD fields
  *   oam                      print OAM entries in the bottom HUD band
  *   save FILE                serialize, write FILE, check it reloads
+ *   snapshot FILE            serialize and write FILE only (play goes on undisturbed)
  *   load FILE                unserialize FILE (a state written by `save` earlier in the run)
  *   unload                   retro_unload_game (exit-time hooks)
  *   reset                    retro_reset (the console's reset: back to the title)
@@ -448,7 +449,16 @@ int main(int argc,char **argv){
             if(!command){fputs("[harness] FAIL core is not the AI proxy\n",stderr);return 2;}
             fprintf(stderr,"[harness] cmd %s -> %d\n",line+4,command(line+4));
         }else if(sscanf(line,"shot %199s",b)==1){if(!shot(b))failures++;}
-        else if(sscanf(line,"save %199s",b)==1){
+        else if(sscanf(line,"snapshot %199s",b)==1){
+            const size_t z=serialize_size();void *buf=calloc(1,z?z:1);
+            const int ok=z&&serialize(buf,z);
+            FILE *o=ok?fopen(b,"wb"):NULL;
+            const int wrote=o&&fwrite(buf,1,z,o)==z;
+            if(o)fclose(o);
+            fprintf(stderr,"[harness] snapshot %s %zu bytes serialize %d\n",b,z,ok);
+            if(!ok||!wrote)failures++;
+            free(buf);
+        }else if(sscanf(line,"save %199s",b)==1){
             const size_t z=serialize_size();void *buf=calloc(1,z?z:1);
             const int ok=z&&serialize(buf,z);
             FILE *o=ok?fopen(b,"wb"):NULL;

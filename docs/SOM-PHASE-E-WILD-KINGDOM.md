@@ -114,6 +114,12 @@ break balance.
 - **Victory**: the general wins only when the whole party is down, not when the boy alone falls.
 - **Attribution**: damage is credited to the boy's weapon only while he is the only hero up;
   otherwise it is counted as "unknown source" (logged), never guessed.
+- **Save states** (`wild_camp_state`): a "SOMGENS3" section after the world section carries
+  the encounter generals (the same text as the `.generals` file) and, after a `--live` line,
+  each encounter in progress (slot, map, boosted max HP, damage so far). Loading a state
+  replaces the encounter generals with the state's, so a general killed after the state was
+  taken is alive again; an encounter in progress is re-attached to the general already
+  boosted and tinted in the state's RAM, never elected (boosted) a second time.
 - **Persistence**: camp supplies are world objects with keys derived from the encounter id, so a
   broken barrel or a taken item stays gone (E0 rules). Encounter generals are written next to the
   save's world snapshot (`som_world/<save>.generals`) when the game saves and restored when that
@@ -121,8 +127,13 @@ break balance.
 
 ## Known limitations
 
-- Save **states** do not carry encounter generals yet (the world section does carry the camp
-  supplies): loading an older state after killing a general leaves it dead.
+- States written before the generals section existed load as before (world restored,
+  "GENERALS this save state has none: generals kept").
+- A dead general's camp counts a successor visit each time a state taken on its map is loaded
+  (the population pass runs again after any state load, as for the world).
+- Right after a state reload the headless scripted fight plays out differently (also without
+  the generals section) and its HP pokes no longer win it; `wild_camp_state` therefore takes
+  its state with `snapshot` (no reload) and fights before loading anything.
 - Only one encounter (map 23). Imperial soldiers are mid-game species (level 34+) and need a
   mid-game map; werewolves (level 9) are the next early faction.
 - The fight in `wild_camp` keeps the boy alive with HP pokes and holds the general next to him with
@@ -136,6 +147,6 @@ break balance.
 ## Plan
 
 1. Werewolf pack (Werewolf 0x1F, level 9) on an early forest map; then an undead crypt.
-2. Encounter generals in save states (a section like the world's).
+2. ~~Encounter generals in save states~~ done (`wild_camp_state`).
 3. Imperial patrol on a mid-game map.
 4. A camp scenario that breaks a barrel and collects an item; A9 bench of the camp.

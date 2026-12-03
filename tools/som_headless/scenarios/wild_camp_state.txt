@@ -1,0 +1,320 @@
+# Wild Kingdom: encounter generals travel in save states. Same boot, camp
+# and scripted fight as wild_camp.
+# 1. During the first encounter (the general elected, boosted and tinted
+#    in RAM) a state is written without reloading it (`snapshot`).
+# 2. The boy kills the general: DEAD; the next visit finds it dead.
+# 3. Loading the state brings it back alive (1 alive, 0 before), and its
+#    encounter in progress is re-attached from the state's "--live" line:
+#    never elected (boosted) a second time, so its HP stays 369.
+# 4. The next visit elects generation 0 again, from its own HP.
+# The fight runs before any state is loaded: right after a reload the
+# scripted fight plays out differently (also without this change) and the
+# HP pokes no longer win it.
+#! expect-log ECOLOGY map 23: goblin woodland camp, goblin camp supplies: made 8, kept 0, refused 0; general \S+ .*\(alive, generation 0\)
+#! expect-log harness\] snapshot camp_live.state \d+ bytes serialize 1
+#! expect-log GENERAL \S+ DEFEATED: .*nemesis sword.*DEAD
+#! expect-log ECOLOGY map 23: .*made 0, kept 8, refused 0; general .*\(dead, generation 0\)
+#! expect-log GENERAL .+ re-attached in slot \d from the save state: HP 369/369
+#! expect-log GENERALS restored from the save state: 1 encounter general\(s\), 1 alive \(0 before\), 1 encounter\(s\) in progress
+#! expect-log harness\] load camp_live.state \d+ bytes ok
+#! expect-no-log ELECTED in slot \d on map 23: species 0E, HP (?!369\b)
+#! expect-no-log GENERALS did not fit in the save state
+#! expect-no-log GENERALS of the save state unreadable
+#! expect-no-log GENERALS this save state has none
+frames 900
+hold B 4
+frames 200
+hold B 4
+frames 200
+hold B 4
+frames 200
+hold B 4
+frames 300
+cmd goto_map 23
+frames 300
+hold LEFT 230
+frames 5
+snapshot camp_live.state
+poke E182 0x62
+monster 0 -90 -60
+monster 2 90 -60
+monster 1 -22 0
+hold B 2
+frames 28
+poke E182 0x62
+monster 0 -90 -60
+monster 2 90 -60
+monster 1 -22 0
+hold B 2
+frames 28
+poke E182 0x62
+monster 0 -90 -60
+monster 2 90 -60
+monster 1 -22 0
+hold B 2
+frames 28
+poke E182 0x62
+monster 0 -90 -60
+monster 2 90 -60
+monster 1 -22 0
+hold B 2
+frames 28
+poke E182 0x62
+monster 0 -90 -60
+monster 2 90 -60
+monster 1 -22 0
+hold B 2
+frames 28
+poke E182 0x62
+monster 0 -90 -60
+monster 2 90 -60
+monster 1 -22 0
+hold B 2
+frames 28
+poke E182 0x62
+monster 0 -90 -60
+monster 2 90 -60
+monster 1 -22 0
+hold B 2
+frames 28
+poke E182 0x62
+monster 0 -90 -60
+monster 2 90 -60
+monster 1 -22 0
+hold B 2
+frames 28
+poke E182 0x62
+monster 0 -90 -60
+monster 2 90 -60
+monster 1 -22 0
+hold B 2
+frames 28
+poke E182 0x62
+monster 0 -90 -60
+monster 2 90 -60
+monster 1 -22 0
+hold B 2
+frames 28
+poke E182 0x62
+monster 0 -90 -60
+monster 2 90 -60
+monster 1 -22 0
+hold B 2
+frames 28
+poke E182 0x62
+monster 0 -90 -60
+monster 2 90 -60
+monster 1 -22 0
+hold B 2
+frames 28
+poke E182 0x62
+monster 0 -90 -60
+monster 2 90 -60
+monster 1 -22 0
+hold B 2
+frames 28
+poke E182 0x62
+monster 0 -90 -60
+monster 2 90 -60
+monster 1 -22 0
+hold B 2
+frames 28
+poke E182 0x62
+monster 0 -90 -60
+monster 2 90 -60
+monster 1 -22 0
+hold B 2
+frames 28
+poke E182 0x62
+monster 0 -90 -60
+monster 2 90 -60
+monster 1 -22 0
+hold B 2
+frames 28
+poke E182 0x62
+monster 0 -90 -60
+monster 2 90 -60
+monster 1 -22 0
+hold B 2
+frames 28
+poke E182 0x62
+monster 0 -90 -60
+monster 2 90 -60
+monster 1 -22 0
+hold B 2
+frames 28
+poke E182 0x62
+monster 0 -90 -60
+monster 2 90 -60
+monster 1 -22 0
+hold B 2
+frames 28
+poke E182 0x62
+monster 0 -90 -60
+monster 2 90 -60
+monster 1 -22 0
+hold B 2
+frames 28
+poke E182 0x62
+monster 0 -90 -60
+monster 2 90 -60
+monster 1 -22 0
+hold B 2
+frames 28
+poke E182 0x62
+monster 0 -90 -60
+monster 2 90 -60
+monster 1 -22 0
+hold B 2
+frames 28
+poke E182 0x62
+monster 0 -90 -60
+monster 2 90 -60
+monster 1 -22 0
+hold B 2
+frames 28
+poke E182 0x62
+monster 0 -90 -60
+monster 2 90 -60
+monster 1 -22 0
+hold B 2
+frames 28
+poke E182 0x62
+monster 0 -90 -60
+monster 2 90 -60
+monster 1 -22 0
+hold B 2
+frames 28
+poke E182 0x62
+monster 0 -90 -60
+monster 2 90 -60
+monster 1 -22 0
+hold B 2
+frames 28
+poke E182 0x62
+monster 0 -90 -60
+monster 2 90 -60
+monster 1 -22 0
+hold B 2
+frames 28
+poke E182 0x62
+monster 0 -90 -60
+monster 2 90 -60
+monster 1 -22 0
+hold B 2
+frames 28
+poke E182 0x62
+monster 0 -90 -60
+monster 2 90 -60
+monster 1 -22 0
+hold B 2
+frames 28
+poke E182 0x62
+monster 0 -90 -60
+monster 2 90 -60
+monster 1 -22 0
+hold B 2
+frames 28
+poke E182 0x62
+monster 0 -90 -60
+monster 2 90 -60
+monster 1 -22 0
+hold B 2
+frames 28
+poke E182 0x62
+monster 0 -90 -60
+monster 2 90 -60
+monster 1 -22 0
+hold B 2
+frames 28
+poke E182 0x62
+monster 0 -90 -60
+monster 2 90 -60
+monster 1 -22 0
+hold B 2
+frames 28
+poke E182 0x62
+monster 0 -90 -60
+monster 2 90 -60
+monster 1 -22 0
+hold B 2
+frames 28
+poke E182 0x62
+monster 0 -90 -60
+monster 2 90 -60
+monster 1 -22 0
+hold B 2
+frames 28
+poke E182 0x62
+monster 0 -90 -60
+monster 2 90 -60
+monster 1 -22 0
+hold B 2
+frames 28
+poke E182 0x62
+monster 0 -90 -60
+monster 2 90 -60
+monster 1 -22 0
+hold B 2
+frames 28
+poke E182 0x62
+monster 0 -90 -60
+monster 2 90 -60
+monster 1 -22 0
+hold B 2
+frames 28
+poke E182 0x62
+monster 0 -90 -60
+monster 2 90 -60
+monster 1 -22 0
+hold B 2
+frames 28
+poke E182 0x62
+monster 0 -90 -60
+monster 2 90 -60
+monster 1 -22 0
+hold B 2
+frames 28
+poke E182 0x62
+monster 0 -90 -60
+monster 2 90 -60
+monster 1 -22 0
+hold B 2
+frames 28
+poke E182 0x62
+monster 0 -90 -60
+monster 2 90 -60
+monster 1 -22 0
+hold B 2
+frames 28
+poke E182 0x62
+monster 0 -90 -60
+monster 2 90 -60
+monster 1 -22 0
+hold B 2
+frames 28
+poke E182 0x62
+monster 0 -90 -60
+monster 2 90 -60
+monster 1 -22 0
+hold B 2
+frames 28
+poke E182 0x62
+monster 0 -90 -60
+monster 2 90 -60
+monster 1 -22 0
+hold B 2
+frames 28
+frames 60
+shot camp_state_dead
+cmd goto_map 16
+frames 300
+cmd goto_map 23
+frames 300
+load camp_live.state
+frames 120
+shot camp_state_restored
+cmd goto_map 16
+frames 300
+cmd goto_map 23
+frames 300

@@ -259,8 +259,19 @@ Authored code, checked headless on the real ROM (x86). Not played live, not meas
   keeps the sword (7E:E1E4 = 1) and the Mentalist's B stays a sword swing. 7E:00ED = 128, so it is
   not the town rule. Not fixed; live play (no state load) is not known to be affected.
 
-Not done in Wave C yet: outdoor population beyond camps, enemy and companion use of objects,
-the reset freeze, A9 benchmarks of the new art, balance.
+- `barrel_girl` also fails from a freshly made `rabites.state`, already on `0c6c613`: Select
+  does not hand the pad to the girl, so the boy breaks the barrel. Not investigated.
+- **Companions gather.** An idle AI companion (joined, alive, not swinging, not hit, no status
+  lock, cutscene bit clear) picks up a native item lying within 24 px of her feet into the ring,
+  at most one every 30 frames, turning to face it. A refused pickup (ring full) is not retried for
+  that item. Pad-driven heroes never gather. Note: `som_ally_idle` does not fit AI companions,
+  their actor byte +0x000 is 0 (it is 1 only for a pad-driven hero), measured on `rabites.state`.
+  `som_obj_gather_pick` in `som_object_actions.h`, unit test; scenario `companion_gather`
+  (`rabites.state`, the girl at 568,506): the Candy beside her is gathered, the one 40 px away
+  stays. Companions do not walk to items yet.
+
+Not done in Wave C yet: outdoor population beyond camps, enemies using objects, companions walking
+to items, the reset freeze, A9 benchmarks of the new art, balance.
 
 ## Known limitations and next steps
 

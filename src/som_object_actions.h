@@ -393,6 +393,25 @@ static inline int som_world_flying(const SomWorld *w,unsigned map){
         if(w->obj[i].state!=SOM_OBJ_FREE&&w->obj[i].where==SOM_AT_FLYING&&w->obj[i].map==map)return 1;
     return 0;
 }
+/* Companions gather (World Awakens Wave C): the nearest native item lying
+ * on the ground within `radius` px of an idle AI companion's feet, same map
+ * and floor. *turned is the actor facing it (so it is in reach); 0 if none. */
+static inline uint32_t som_obj_gather_pick(const SomWorld *w,const SomObjActor *a,int radius,SomObjActor *turned){
+    uint32_t best=0;long nearest=(long)radius*radius+1;int bx=0,by=0;
+    for(unsigned i=0;i<SOM_OBJ_MAX;i++){
+        const SomWorldObject *o=&w->obj[i];
+        if(o->state==SOM_OBJ_FREE||!som_obj_on_ground(o)||!som_obj_live(o)||o->map!=a->map||
+           o->layer!=a->layer||!(som_obj_caps(o)&SOM_OBJ_NATIVE_ITEM))continue;
+        const long dx=(long)o->x-a->x,dy=(long)o->y-a->y,d=dx*dx+dy*dy;
+        if(d<nearest){nearest=d;best=o->id;bx=(int)dx;by=(int)dy;}
+    }
+    if(best&&turned){
+        *turned=*a;
+        if(abs(bx)>=abs(by)){turned->dx=bx>=0?1:-1;turned->dy=0;}
+        else{turned->dx=0;turned->dy=by>=0?1:-1;}
+    }
+    return best;
+}
 /* Telekinesis on world objects (Mentalist L2+X when no native chest is in
  * reach). The nearest live, movable object on the ground of this map and
  * floor, farther than `stop` and at most `range` px away (Manhattan).

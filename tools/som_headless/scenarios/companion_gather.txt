@@ -1,0 +1,23 @@
+# World Awakens Wave C: an idle AI companion picks up native items lying beside
+# her (loot, population items) into the ring. Start: rabites.state (girl in the
+# party). The girl stands at 568,506 in that state (checked below); a Candy is
+# put 16 px below her and one 40 px away (out of her reach: stays).
+#! expect-log WORLD GIRL gathers object \d+ \(Candy\): done
+#! expect-no-log WORLD BOY gathers
+#! expect-no-log gathers object 2
+cmd camera_off
+frames 60
+monster 0 -200 200
+monster 1 -200 -200
+monster 2 200 -200
+expect u16 E202 == 568
+expect u16 E204 == 506
+cmd object_spawn item candy 568 522
+cmd object_spawn item candy 608 506
+frames 4
+shot before
+monster 0 -200 200
+monster 1 -200 -200
+monster 2 200 -200
+frames 180
+shot after

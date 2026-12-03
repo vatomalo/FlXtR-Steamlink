@@ -307,6 +307,18 @@ int main(void){
     SomWorld big;som_world_init(&big);
     for(unsigned i=0;i<SOM_OBJ_MAX;i++)som_world_spawn(&big,SOM_OBJ_KIND_STONE,52,0,(int32_t)(40+i*9),300,SOM_OBJ_NONE);
     SomObjActor b=actor(0,100,300,1,0,120);
+    /* companions gather: nearest native item within the radius, turned toward it, then in reach */
+    {   SomWorld gw;som_world_init(&gw);
+        SomWorldObject *it=som_world_spawn(&gw,SOM_OBJ_KIND_ITEM,52,0,100,118,SOM_OBJ_NONE);
+        it->item=0;
+        som_world_spawn(&gw,SOM_OBJ_KIND_STONE,52,0,104,100,SOM_OBJ_NONE);     /* not a native item */
+        som_world_spawn(&gw,SOM_OBJ_KIND_ITEM,52,1,100,104,SOM_OBJ_NONE);      /* other floor */
+        SomObjActor ga;memset(&ga,0,sizeof(ga));ga.who=1;ga.map=52;ga.x=100;ga.y=100;ga.dx=-1;ga.strength=120;
+        SomObjActor gt;
+        assert(som_obj_gather_pick(&gw,&ga,24,&gt)==it->id&&gt.dx==0&&gt.dy==1&&som_obj_in_reach(&gt,it));
+        assert(!som_obj_gather_pick(&gw,&ga,10,&gt));
+        ga.map=53;assert(!som_obj_gather_pick(&gw,&ga,24,&gt));
+    }
     /* telekinesis on world objects: nearest movable, not too near; pulled pixel by pixel, a wall stops it */
     {   SomWorld tw;som_world_init(&tw);
         SomWorldObject *near=som_world_spawn(&tw,SOM_OBJ_KIND_BAG,52,0,110,100,SOM_OBJ_NONE);

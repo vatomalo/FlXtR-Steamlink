@@ -10103,6 +10103,39 @@ static void som_world_load_watch(void){
 }
 /* After the frame: the game's weapon boxes reach objects, objects block,
  * carried ones follow, thrown ones fly, contents are given, changes saved. */
+/* Idle AI companions pick up native items lying beside them (loot,
+ * population items) into the ring, twice a second at most. */
+#define SOM_GATHER_RADIUS 24
+static uint32_t gather_refused[SOM_PARTY_MEMBERS];           /* not tried again (ring full...) */
+static void som_world_gather_frame(uint8_t *ram){
+    if(ring_ai_enabled||frame_number%30ul!=0ul||ram[0xE000]!=1||ram[0xE4]!=1||ram[0xE6]!=0x0F||
+       ram[0xD0]!=0||ram[0x7D]==1)return;
+    for(unsigned who=1;who<SOM_PARTY_MEMBERS;who++){
+        /* AI-owned and standing: joined, alive, no swing, no hit reaction, no status
+         * lock (+0x000 is 1 only for the hero a pad drives, so som_ally_idle does not fit) */
+        const uint8_t *h=ram+0xE000u+0x200u*who;
+        if(!som_companion_ai_owned(ram,who)||!(h[0x184]|h[0x185])||!(h[0x182]|h[0x183])||
+           h[0x1C]||h[0x60]||h[0x19B]||som_status_locked(h)||(ram[0xF1]&0x80u))continue;
+        const SomObjActor a=som_world_actor_of(ram,who);
+        SomObjActor t;
+        const uint32_t id=som_obj_gather_pick(&world,&a,SOM_GATHER_RADIUS,&t);
+        if(!id||id==gather_refused[who])continue;
+        SomWorldObject *o=som_world_find(&world,id);
+        char buf[40];const char *name=o?som_world_name(o,buf,sizeof(buf)):"?";
+        char keep[40];snprintf(keep,sizeof(keep),"%s",name);
+        const SomObjBridge bridge={ram,som_world_give_item};
+        const SomObjResult r=som_object_interact(&world,&t,id,SOM_OBJACT_PICKUP,0,&bridge);
+        fprintf(stderr,"[som-ai] WORLD %s gathers object %lu (%s): %s\n",som_party_names[who],
+                (unsigned long)id,keep,som_obj_result_names[r]);
+        if(r!=SOM_OBJ_OK)gather_refused[who]=id;
+        if(r==SOM_OBJ_OK){
+            char text[64];snprintf(text,sizeof(text),"^%s|picked up %s",som_party_names[who],keep);
+            som_overlay_say(&overlay,text,SOM_MESSAGE_FRAMES/3u);
+            som_world_touch(&world);
+        }
+        return;                                       /* one a tick */
+    }
+}
 static void som_world_frame_after(void){
     som_world_load_watch();
     uint8_t *ram=som_world_ram();
@@ -10118,6 +10151,7 @@ static void som_world_frame_after(void){
                     map,pg.out,pg.in,pg.left?", some left archived: slots full":"",som_world_active_count(&world),world.archived);
         som_world_file_save_due(1);
     }else if(frame_number%60ul==0ul)som_world_compact(&world,frame_number);
+    som_world_gather_frame(ram);
     for(unsigned who=0;who<SOM_PARTY_MEMBERS;who++){
         const uint8_t *h=ram+0xE000u+0x200u*who;
         if(h[0]==1u)som_world_carry(&world,who,map,(h[0x0B]&0x80u)?1u:0u,(int32_t)som_word(h+2),(int32_t)som_word(h+4));

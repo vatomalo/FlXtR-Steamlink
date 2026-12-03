@@ -59,7 +59,7 @@ static size_t receive(void *data,size_t size,size_t count,void *opaque){
 static CURL *catalog_http;
 static void catalog_http_reset(void){if(catalog_http)curl_easy_cleanup(catalog_http);catalog_http=NULL;}
 static void catalog_http_close(void){catalog_http_reset();curl_global_cleanup();}
-static int fetch_referred(const char *url,Buffer *b,const char *referer){
+static int fetch_request(const char *url,Buffer *b,const char *referer,const char *json){
     if(!catalog_http)catalog_http=curl_easy_init();
     CURL *c=catalog_http;if(!c)return -1;curl_easy_reset(c);
     curl_easy_setopt(c,CURLOPT_URL,url);
@@ -76,6 +76,13 @@ static int fetch_referred(const char *url,Buffer *b,const char *referer){
 #else
     curl_easy_setopt(c,CURLOPT_PROTOCOLS,CURLPROTO_HTTPS);curl_easy_setopt(c,CURLOPT_REDIR_PROTOCOLS,CURLPROTO_HTTPS);
 #endif
+    struct curl_slist *headers=NULL;
+    if(json){
+        headers=curl_slist_append(NULL,"Content-Type: application/json");
+        if(!headers)return -1;
+        curl_easy_setopt(c,CURLOPT_HTTPHEADER,headers);
+        curl_easy_setopt(c,CURLOPT_POSTFIELDS,json);
+    }
     CURLcode rc;long code=0;
     for(int attempt=0;attempt<2;attempt++){
         if(attempt){
@@ -85,13 +92,16 @@ static int fetch_referred(const char *url,Buffer *b,const char *referer){
         }
         rc=curl_easy_perform(c);
         code=0;curl_easy_getinfo(c,CURLINFO_RESPONSE_CODE,&code);
-        if(rc==CURLE_OK&&code==200)return 0;
+        if(rc==CURLE_OK&&code==200)break;
         if((rc!=CURLE_RECV_ERROR&&rc!=CURLE_WRITE_ERROR&&
             rc!=CURLE_OPERATION_TIMEDOUT&&rc!=CURLE_PARTIAL_FILE)||attempt)break;
     }
+    if(headers){curl_easy_setopt(c,CURLOPT_HTTPHEADER,NULL);curl_slist_free_all(headers);}
+    if(rc==CURLE_OK&&code==200)return 0;
     fprintf(stderr,"Catalog HTTP %ld / error %d\n",code,(int)rc);
     return -1;
 }
+static int fetch_referred(const char *url,Buffer *b,const char *referer){return fetch_request(url,b,referer,NULL);}
 static int fetch(const char *url,Buffer *b){return fetch_referred(url,b,NULL);}
 static json_object *get_json(const char *path){
     char url[1024];
@@ -220,6 +230,9 @@ static int sources(int page,int id,int season,int episode){
     }fclose(f);return 0;
 }
 #include "kissanime.h"
+#include "nineanime.h"
+#include "animekai.h"
+#include "hianime.h"
 #include "archive.h"
 #include "tv_catalog.h"
 #include "gamez_catalog.h"
@@ -732,15 +745,15 @@ int main(int argc,char **argv){
     if(argc==4&&!strcmp(argv[1],"--rename-gamez")){if(curl_global_init(CURL_GLOBAL_DEFAULT))return 1;int result=gamez_rename(argv[2],argv[3]);catalog_http_close();return result;}
     if(argc!=7&&argc!=8){fprintf(stderr,"Usage: greenlink-catalog movie|tv|season|episode|source|quality PAGE QUERY ID SEASON EPISODE [SERVER]\n");return 2;}
     const char *kind=argv[1];int page=positive(argv[2],0),id=positive(argv[4],1),season=positive(argv[5],1),episode=positive(argv[6],1);
-    if(page<1||page>2000||id<0||season<0||episode<0||strlen(argv[3])>(!strcmp(kind,"archive-files")||!strcmp(kind,"games-archive-files")||!strcmp(kind,"games-file-download")||!strcmp(kind,"games-zip-list")||!strcmp(kind,"games-zip-extract")?2047:64))return 2;
-    if(strcmp(kind,"series-adjacent")&&strcmp(kind,"romsgames-platforms")&&strcmp(kind,"romsgames")&&strcmp(kind,"games-platforms")&&strcmp(kind,"games-bios-files")&&strcmp(kind,"games-bios-search")&&strcmp(kind,"games-archive-search")&&strcmp(kind,"games-archive-files")&&strcmp(kind,"games-file-download")&&strcmp(kind,"games-downloads-list")&&strcmp(kind,"games-downloads-delete")&&strcmp(kind,"games-zip-list")&&strcmp(kind,"games-zip-extract")&&strcmp(kind,"games-archive")&&strcmp(kind,"games-download")&&strcmp(kind,"games")&&strcmp(kind,"games-folders")&&strcmp(kind,"games-system")&&strcmp(kind,"movie")&&strcmp(kind,"tv")&&strcmp(kind,"season")&&strcmp(kind,"episode")&&strcmp(kind,"source")&&strcmp(kind,"quality")&&strcmp(kind,"kiss")&&strcmp(kind,"kiss-episodes")&&strcmp(kind,"kiss-source")&&strcmp(kind,"kiss-quality")&&strcmp(kind,"archive")&&strcmp(kind,"archive-folders")&&strcmp(kind,"archive-category")&&strcmp(kind,"archive-files")&&strcmp(kind,"tv-pick")&&strcmp(kind,"tv-break"))return 2;
+    if(page<1||page>2000||id<0||season<0||episode<0||strlen(argv[3])>(!strncmp(kind,"hi-",3)?200:!strcmp(kind,"archive-files")||!strcmp(kind,"games-archive-files")||!strcmp(kind,"games-file-download")||!strcmp(kind,"games-zip-list")||!strcmp(kind,"games-zip-extract")?2047:64))return 2;
+    if(strcmp(kind,"series-adjacent")&&strcmp(kind,"romsgames-platforms")&&strcmp(kind,"romsgames")&&strcmp(kind,"games-platforms")&&strcmp(kind,"games-bios-files")&&strcmp(kind,"games-bios-search")&&strcmp(kind,"games-archive-search")&&strcmp(kind,"games-archive-files")&&strcmp(kind,"games-file-download")&&strcmp(kind,"games-downloads-list")&&strcmp(kind,"games-downloads-delete")&&strcmp(kind,"games-zip-list")&&strcmp(kind,"games-zip-extract")&&strcmp(kind,"games-archive")&&strcmp(kind,"games-download")&&strcmp(kind,"games")&&strcmp(kind,"games-folders")&&strcmp(kind,"games-system")&&strcmp(kind,"movie")&&strcmp(kind,"tv")&&strcmp(kind,"season")&&strcmp(kind,"episode")&&strcmp(kind,"source")&&strcmp(kind,"quality")&&strcmp(kind,"hianime")&&strcmp(kind,"hi-episodes")&&strcmp(kind,"hi-source")&&strcmp(kind,"hi-quality")&&strcmp(kind,"animekai")&&strcmp(kind,"kai-episodes")&&strcmp(kind,"kai-source")&&strcmp(kind,"kai-quality")&&strcmp(kind,"nineanime")&&strcmp(kind,"nine-episodes")&&strcmp(kind,"nine-source")&&strcmp(kind,"nine-quality")&&strcmp(kind,"kiss")&&strcmp(kind,"kiss-episodes")&&strcmp(kind,"kiss-source")&&strcmp(kind,"kiss-quality")&&strcmp(kind,"archive")&&strcmp(kind,"archive-folders")&&strcmp(kind,"archive-category")&&strcmp(kind,"archive-files")&&strcmp(kind,"tv-pick")&&strcmp(kind,"tv-break"))return 2;
     if((!strcmp(kind,"source")||!strcmp(kind,"quality"))&&!getenv("FLXTR_NO_NETWORK")&&!access("./greenlink-resolver",X_OK)){
         int quality=!strcmp(kind,"quality");if(quality&&argc!=8)return 2;
         execl("./greenlink-resolver","greenlink-resolver",quality?"source":"servers",episode?"tv":"movie",argv[4],argv[5],argv[6],quality?argv[7]:"",argv[2],(char*)NULL);return 1;
     }
     if(curl_global_init(CURL_GLOBAL_DEFAULT))return 1;
     mkdir("catalog-cache",0700);
-    int cacheable=strcmp(kind,"series-adjacent")&&strcmp(kind,"games-downloads-list")&&strcmp(kind,"games-downloads-delete")&&strcmp(kind,"games-zip-list")&&strcmp(kind,"games-zip-extract")&&strcmp(kind,"games-bios-search")&&strcmp(kind,"games-bios-files")&&strcmp(kind,"games-archive")&&strcmp(kind,"games-download")&&strcmp(kind,"games")&&strcmp(kind,"tv-break")&&strcmp(kind,"tv-pick")&&strcmp(kind,"source")&&strcmp(kind,"quality")&&strcmp(kind,"kiss-source")&&strcmp(kind,"kiss-quality");
+    int cacheable=strcmp(kind,"series-adjacent")&&strcmp(kind,"games-downloads-list")&&strcmp(kind,"games-downloads-delete")&&strcmp(kind,"games-zip-list")&&strcmp(kind,"games-zip-extract")&&strcmp(kind,"games-bios-search")&&strcmp(kind,"games-bios-files")&&strcmp(kind,"games-archive")&&strcmp(kind,"games-download")&&strcmp(kind,"games")&&strcmp(kind,"tv-break")&&strcmp(kind,"tv-pick")&&strcmp(kind,"source")&&strcmp(kind,"quality")&&strcmp(kind,"kiss-source")&&strcmp(kind,"kiss-quality")&&strcmp(kind,"nine-source")&&strcmp(kind,"nine-quality")&&strcmp(kind,"kai-source")&&strcmp(kind,"kai-quality")&&strcmp(kind,"hi-source")&&strcmp(kind,"hi-quality");
     /* Game folders are local and cheap; always scan them so missing covers
      * can be queued even after page metadata was cached. */
     if(!strcmp(kind,"games-system")||!strcmp(kind,"games-folders"))cacheable=0;
@@ -776,6 +789,18 @@ int main(int argc,char **argv){
     else if(!strcmp(kind,"archive-category"))rc=archive_category_list(page,id,argv[3]);
     else if(!strcmp(kind,"archive"))rc=archive_list(page,argv[3]);
     else if(!strcmp(kind,"archive-files"))rc=archive_files(page,argv[3]);
+    else if(!strcmp(kind,"hianime"))rc=hianime_list(page,argv[3]);
+    else if(!strcmp(kind,"hi-episodes"))rc=hianime_episodes(argv[3],id,page);
+    else if(!strcmp(kind,"hi-source"))rc=hianime_source(argv[3],id,episode,"");
+    else if(!strcmp(kind,"hi-quality"))rc=hianime_source(argv[3],id,episode,argc==8?argv[7]:"");
+    else if(!strcmp(kind,"animekai"))rc=animekai_list(page,argv[3]);
+    else if(!strcmp(kind,"kai-episodes"))rc=animekai_episodes(argv[3],page);
+    else if(!strcmp(kind,"kai-source"))rc=animekai_source(argv[3],episode,"");
+    else if(!strcmp(kind,"kai-quality"))rc=animekai_source(argv[3],episode,argc==8?argv[7]:"");
+    else if(!strcmp(kind,"nineanime"))rc=nineanime_list(page,argv[3]);
+    else if(!strcmp(kind,"nine-episodes"))rc=nineanime_episodes(id,page);
+    else if(!strcmp(kind,"nine-source"))rc=nineanime_source(id,episode,"");
+    else if(!strcmp(kind,"nine-quality"))rc=nineanime_source(id,episode,argc==8?argv[7]:"");
     else if(!strcmp(kind,"kiss"))rc=kiss_list_filtered(page,argv[3],id,season);
     else if(!strcmp(kind,"kiss-episodes"))rc=kiss_episodes(id,page);
     else if(!strcmp(kind,"kiss-source"))rc=kiss_source(id,episode,"");

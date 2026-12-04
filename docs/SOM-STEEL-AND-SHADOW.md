@@ -384,3 +384,31 @@ it up close). It was removed rather than shipped unverified.
 
 Not done in 8.3: interruption (above), an anchor-based movement technique,
 and the AI using the Serpent Shadow follow-ups.
+
+## Wave C, fourth slice: Shuriken (spec 8.4)
+
+Existing and kept: shuriken are proxy projectiles (`SOM_BOLT_STAR`) from a
+pouch (16, gathered back after the fight), each star with its own owner
+(`who`) and its own hit mask (one hit per monster per star); the Ninja
+string already has Shuriken and Retreat Shuriken (hop back, throw).
+
+**Phantom Pursuit (shuriken into an advancing strike; section 9's first
+part).** A star that hits a monster opens a 40-frame window for its owner:
+toward + B plays Phantom Pursuit, the class hop toward the struck monster
+then a level-4 cut. When that ends, a second window: away + B plays Phantom
+Fade, the hop back and a shuriken (the directional reposition). Any other
+press closes it. Directions are read against his facing like every move
+(P0: no turning toward monsters). Real ROM (`phantom_pursuit`): a star hits
+the Rabite 60 px away (69 -> 55), Pursuit hops 28 px and cuts (55 -> 11),
+then the Fade.
+
+**Clone-assisted shuriken.** With Kage Bunshin clones standing, each throw
+of their owner also launches one star from each clone, the same way, at
+half damage. It costs no extra shuriken: the clones throw with his throw,
+so it adds no button spam. Real ROM: 1 thrown, 2 clone stars (7 each),
+pouch down by one.
+
+Not built in 8.4: a quick interruption (a star hitting a monster in its
+recovery; see the chain finding: the Rabite cannot be hit while it bites)
+and the retreating shuriken as a separate move (Retreat Shuriken and
+Phantom Fade cover it).

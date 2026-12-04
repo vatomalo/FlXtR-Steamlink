@@ -1,0 +1,42 @@
+# Phantom Pursuit (Steel and Shadow II 8.4 / section 9). Start: rabites.state.
+# Left + Y: a shuriken hits the Rabite 60 px to his left and opens a window
+# for its thrower; Left + B (toward) plays Phantom Pursuit: the class hop
+# toward it, then a level-4 cut. When that ends, away (Right) + B plays
+# Phantom Fade: the hop back and a shuriken. Then, with Kage Bunshin clones
+# standing, one Y throw also launches a half-damage star from each clone.
+#! expect-log SHURIKEN BOY: 1 thrown \(14 each\).*\n(.*\n)*?.*PHANTOM window 1 open for BOY on slot 0
+#! expect-log PHANTOM Phantom Pursuit\n(.*\n)*?.*STRING Ninjutsu: Phantom Pursuit
+#! expect-log PHANTOM window 2 open for BOY on slot 0\n(.*\n)*?.*STRING Ninjutsu: Phantom Fade
+#! expect-log SHURIKEN BOY: 2 clone star\(s\) \(7 each\)
+expect u16 00DC == 130
+cmd camera_off
+frames 60
+cmd class_2
+cmd gear_throw_2_0
+frames 40
+monster 1 -250 250
+monster 2 250 -250
+monster 0 -60 0
+hold LEFT,Y 2
+frames 24
+mark
+hold LEFT,B 2
+frames 40
+expect-moved 20 40
+expect u16 E782 < 55
+frames 60
+hold RIGHT,B 2
+frames 60
+# --- clone-assisted shuriken ---
+monster 0 -250 -250
+frames 90
+cmd gear_throw_2_6
+frames 40
+hold Y 2
+frames 30
+hold Y 2
+frames 40
+cmd gear_throw_2_0
+frames 40
+hold LEFT,Y 2
+frames 40

@@ -978,6 +978,7 @@ static const char *world_file=SOM_WORLD_FILE,*world_dir=SOM_WORLD_DIR;
 static uint64_t prog_rom;
 static SomWorld world;
 static const char *som_world_name(const SomWorldObject *o,char *buf,size_t cap);
+static void som_star_hit(unsigned who,unsigned slot);
 static SomFxPool world_fx;
 static SomObjArt barrel_art;
 static SomObjArt obj_art[SOM_OBJ_PLAYABLE_KINDS];     /* chest, placeholders (barrel: barrel_art) */
@@ -5154,6 +5155,25 @@ static void som_shuriken_throw(uint8_t *ram){
             }
             fprintf(stderr,"[som-ai] SHURIKEN %s: %d thrown (%u each), %u left\n",som_party_names[who],fan,
                     pick==2u?damage*2u/3u:damage,(unsigned)shuriken_pouch[who]);
+            /* Clone-assisted (8.4): each standing Kage Bunshin clone of
+             * this Ninja throws one star the same way, half damage, from
+             * the same pouch throw (no extra shuriken spent). Its owner is
+             * the Ninja; each star dedups its own hits. */
+            if(who==bunshin_owner&&!bunshin_shunshin&&som_bun_alive(&bunshin)&&
+               bunshin.map==som_bun_u16(ram+0xDC)){
+                unsigned thrown=0;
+                for(unsigned c=0;c<SOM_BUN_COUNT;c++){
+                    if(!bunshin.alive[c])continue;
+                    const int slot=som_bolt_fire(mage_bolts,who,7u,bunshin.x[c],bunshin.y[c]-6,h[0x10],
+                                                 damage/2u,map,frame_number);
+                    if(slot<=0)break;
+                    SomBolt *b=&mage_bolts[slot-1];
+                    b->kind=SOM_BOLT_STAR;b->dx=dx*SOM_STAR_SPEED;b->dy=dy*SOM_STAR_SPEED;
+                    thrown++;
+                }
+                if(thrown)fprintf(stderr,"[som-ai] SHURIKEN %s: %u clone star(s) (%u each)\n",
+                                  som_party_names[who],thrown,damage/2u);
+            }
         }
     }
 }
@@ -5580,6 +5600,7 @@ static void som_mage_bolt_frame(uint8_t *ram,int after){
             const uint8_t *m=ram+SOM_BOLT_MONSTER_BASE+SOM_BOLT_OBJECT*(unsigned)slot;
             monster_hit_frame[slot]=frame_number;monster_hit_who[slot]=b->who%SOM_PARTY_MEMBERS;
             som_judged_hit(ram,b->who,(unsigned)slot);
+            if(b->kind==SOM_BOLT_STAR)som_star_hit(b->who,(unsigned)slot);
             if(b->kind==SOM_BOLT_PETAL){som_petal_hit(ram,b,(unsigned)slot);som_psi_land(ram,b,(unsigned)slot);}
             if(b->kind==SOM_BOLT_BALL&&b->move==SOM_JUTSU_SUITON_MARK&&
                som_class_status((uint8_t*)m,0x0004u,60u))
@@ -9013,6 +9034,22 @@ static struct {
     int side_x,side_y;                  /* the side it was pulled from (4-way unit) */
 } serpent={0,0,-1,0,0,0,0,0,0,0,0};
 static void som_serpent_clear(void){serpent.stage=0;serpent.slot=-1;serpent.until=0;serpent.coiling=0;}
+/* Phantom Pursuit (Steel and Shadow II 8.4 / section 9): a shuriken hit
+ * opens a window for its thrower (the bolt's owner): toward + B plays a
+ * dash cut that first hops toward the struck monster (the shuriken into an
+ * advancing strike); after it, away + B plays the retreating shuriken (the
+ * directional reposition). Any other press closes it. */
+#define SOM_PHANTOM_WINDOW 40ul
+static const SomBladeMove som_phantom_pursuit={1,4,0,2,2,2,0,0,0,"Phantom Pursuit"};
+static const SomBladeMove som_phantom_fade={6,0,0,0,1,1,0,0,0,"Phantom Fade"};
+static struct {unsigned who,stage;int slot;unsigned long until;} phantom={0,0,-1,0};
+static void som_phantom_clear(void){phantom.stage=0;phantom.slot=-1;phantom.until=0;}
+static void som_star_hit(unsigned who,unsigned slot){
+    if(who>=SOM_PARTY_MEMBERS||som_disc_member_class(&disciplines,who)!=SOM_DISC_NINJUTSU)return;
+    if(phantom.stage==1u&&phantom.who==who&&phantom.slot==(int)slot&&frame_number<=phantom.until)return;
+    phantom.who=who;phantom.slot=(int)slot;phantom.stage=1;phantom.until=frame_number+SOM_PHANTOM_WINDOW;
+    fprintf(stderr,"[som-ai] PHANTOM window 1 open for %s on slot %u\n",som_party_names[who],slot);
+}
 /* One frame of the Coil: 6 px along the line from the monster through him,
  * to 24 px past him. Each step must be open ground with no solid object;
  * the first that is not ends it where it is. */
@@ -9217,7 +9254,20 @@ static int som_blade_start(uint8_t *ram,unsigned who,uint16_t held_dirs,unsigned
             if(!serpent_move)som_serpent_clear();
         }
     }
-    if(serpent_move){m=serpent_move;next=0;serpent.stage=0;serpent.until=0;
+    if(!serpent_move&&phantom.stage&&phantom.who==who&&str->cls==SOM_DISC_NINJUTSU&&
+       str!=&som_kusarigama_string){
+        if(frame_number>phantom.until)som_phantom_clear();
+        else{
+            const unsigned d=som_monk_dir_of(ram,o,held_dirs);
+            if(phantom.stage==1u&&(d==SOM_MONK_TOWARD||cmd==7u))serpent_move=&som_phantom_pursuit;
+            else if(phantom.stage==2u&&(d==SOM_MONK_AWAY||cmd==6u))serpent_move=&som_phantom_fade;
+            if(serpent_move){phantom.stage=0;phantom.until=0;
+                fprintf(stderr,"[som-ai] PHANTOM %s\n",serpent_move->name);}
+            else som_phantom_clear();
+        }
+    }
+    if(serpent_move==&som_phantom_pursuit||serpent_move==&som_phantom_fade){m=serpent_move;next=0;}
+    else if(serpent_move){m=serpent_move;next=0;serpent.stage=0;serpent.until=0;
         serpent.coiling=serpent_move==&som_serpent_coil;
         fprintf(stderr,"[som-ai] SERPENT %s\n",m->name);}
     else if(cmd){m=cmd==7u?&str->toward:&str->away;next=0;}
@@ -9286,6 +9336,13 @@ static void som_blade_frame(uint8_t *ram){
                         som_party_names[serpent.who],serpent.slot);
             }else som_serpent_clear();
         }else if(blade_move==&som_serpent_slip)som_serpent_clear();
+        if(blade_move==&som_phantom_pursuit&&phantom.slot>=0&&phantom.who==monk_chain_who&&
+           som_bun_monster_alive(ram+0xE600u+0x200u*(unsigned)phantom.slot)){
+            phantom.stage=2;phantom.until=frame_number+SOM_PHANTOM_WINDOW;
+            som_overlay_say(&overlay,"^Phantom|away+B: Fade",SOM_MESSAGE_FRAMES/3u);
+            fprintf(stderr,"[som-ai] PHANTOM window 2 open for %s on slot %d\n",
+                    som_party_names[phantom.who],phantom.slot);
+        }else if(blade_move==&som_phantom_fade)som_phantom_clear();
         monk_chain_end=blade_wait_at=frame_number;blade_move=NULL;
     }
     if(monk_chain_queued&&som_blade_string(som_disc_member_class(&disciplines,monk_chain_who))){
@@ -15576,7 +15633,7 @@ RETRO_API bool retro_load_game(const struct retro_game_info *game){
     kusarigama_attack_active=kusarigama_attack_released=kusarigama_swing_seen=0;
     kusarigama_release_requested=0;kusarigama_release_at=0;
     kusarigama_attack_who=0;kusarigama_attack_started=0;
-    som_serpent_clear();
+    som_serpent_clear();som_phantom_clear();
     evade_active=evade_a_hidden=0;a_running=0;a_hold_done=1;dda_down_prev=dda_down_last=0;evade_hp=0;evade_frames=0;trail_until=0;
     cartwheel_native=0;cartwheel_fallback=0;flykick.active=0;flykick_hid=0;bash_kick=0;
     memset(&ukemi_draw,0,sizeof(ukemi_draw));ukemi_hid=0;ukemi_map=0;

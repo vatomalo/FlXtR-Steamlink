@@ -3,9 +3,15 @@
 # 20 px along a checked path. When the pull ends, B plays Serpent Fang; when
 # the Fang ends, away (Right) + B plays Serpent Slip, the back-hop with a
 # chain strike. Start: rabites.state.
+# 12-05: the Slip's hop is a hop. Before, a string hop with a long-range
+# weapon in hand went through the A evade and cast Kage Bunshin instead;
+# the clone's blast and an in-place swing were what took the Rabite below
+# 69 here (the Fang does not connect in this layout on main either), so
+# that HP check is replaced by the hop itself.
 #! expect-log STRING Ninjutsu: Serpent Pull
 #! expect-log SERPENT window 1 open for BOY on slot 0\n(.*\n)*?.*SERPENT Serpent Fang
-#! expect-log SERPENT window 2 open for BOY on slot 0\n(.*\n)*?.*SERPENT Serpent Slip
+#! expect-log SERPENT window 2 open for BOY on slot 0\n(.*\n)*?.*SERPENT Serpent Slip\n.*EVADE Ukemi as Ninjutsu: 2,0
+#! expect-no-log JUTSU Kage Bunshin
 expect u16 00DC == 130
 cmd camera_off
 frames 60
@@ -30,7 +36,8 @@ expect u16 E602 >= 466
 frames 80
 hold B 2
 frames 40
+mark
 hold RIGHT,B 2
 frames 50
 peek
-expect u16 E782 < 69
+expect-moved 10 40

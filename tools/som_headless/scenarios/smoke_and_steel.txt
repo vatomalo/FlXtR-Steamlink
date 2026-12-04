@@ -1,0 +1,36 @@
+# Smoke and Steel (Steel and Shadow II section 9): smoke field ->
+# reposition -> compatible attack -> disengage, all existing systems in a
+# row. Start: rabites.state (daylight). Down, Down + X casts his pool: he
+# is hidden even by day. A Rabite comes into it (blind, unaware). He steps
+# round to its side (reposition, less than the 45 frames against it that
+# would give him away), his cut from hiding is a sneak attack (double) and
+# reveals him, and A hops him back out (disengage).
+#! expect-log DARKNESS cast by hero 0
+#! expect-log STEALTH hero 0 hidden(.*\n)*?.*SNEAK ATTACK hero 0 on monster 0 \+\d+
+#! expect-log SNEAK ATTACK hero 0 on monster 0 \+\d+(.*\n)*?.*EVADE Ukemi as Ninjutsu
+expect u16 00DC == 130
+cmd camera_off
+frames 60
+cmd class_2
+frames 40
+monster 0 -250 -250
+monster 1 -250 250
+monster 2 250 -250
+frames 60
+hold DOWN 2
+frames 4
+hold DOWN 2
+frames 2
+hold X 2
+frames 30
+monster 0 -40 0
+frames 2
+hold LEFT 6
+hold LEFT,B 2
+frames 40
+peek
+mark
+hold A 2
+frames 30
+expect-moved 10 60
+peek

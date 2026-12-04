@@ -1,0 +1,45 @@
+# Shadow Exchange (Steel and Shadow II section 9): Bunshin placement ->
+# verified enemy commitment -> safe substitution -> attack from a new
+# position. Start: rabites.state. Kage Bunshin; a Rabite decides from afar
+# for the upper clone (476,490) and keeps that belief 14 frames, then comes
+# in: committed (12 frames, 8 px closed). A swaps him, not into the clone it
+# chases, but into the lower one (476,522); the window opens. It springs the
+# clone it chased (10, the blast is not the strike); once it has recovered (38 frames) his Up + B from the new
+# spot doubles (+21). Control first: an A swap before any monster is
+# committed opens no window (a plain swap).
+#! expect-log BUNSHIN swap: hero 500,506 -> clone \d at \d+,\d+\n(.*\n)*?.*BUNSHIN deceives slot 0
+#! expect-log SHADOW EXCHANGE: slot 0 still goes for clone 0; strike within 90 frames
+#! expect-log BUNSHIN swap: hero \d+,\d+ -> clone 1 at 476,522\n.*SHADOW EXCHANGE: slot 0 still goes for clone 0
+#! expect-log SHADOW EXCHANGE: slot 0 sprang clone 0(.*\n)*?.*SHADOW EXCHANGE strike on slot 0 \+\d+
+#! expect-no-log SHADOW EXCHANGE: slot 0 was hit, but
+#! expect-no-log BUNSHIN substitution
+expect u16 00DC == 130
+cmd camera_off
+frames 60
+cmd class_2
+frames 40
+monster 0 -200 -200
+monster 1 -200 200
+monster 2 200 200
+hold RIGHT 2
+cmd gear_throw_2_6
+frames 40
+hold Y 2
+frames 30
+# --- control: a plain swap, then back ---
+hold A 2
+frames 40
+hold A 2
+frames 40
+# --- the exchange ---
+monster 0 -110 -12
+frames 14
+monster 0 -50 -12
+frames 2
+hold A 2
+frames 38
+hold UP,B 2
+frames 30
+peek
+frames 20
+expect u16 E782 < 30

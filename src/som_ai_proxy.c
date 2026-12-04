@@ -979,6 +979,7 @@ static uint64_t prog_rom;
 static SomWorld world;
 static const char *som_world_name(const SomWorldObject *o,char *buf,size_t cap);
 static void som_star_hit(unsigned who,unsigned slot);
+static void som_false_opening_bite(unsigned who,int slot);
 static SomFxPool world_fx;
 static SomObjArt barrel_art;
 static SomObjArt obj_art[SOM_OBJ_PLAYABLE_KINDS];     /* chest, placeholders (barrel: barrel_art) */
@@ -1723,6 +1724,29 @@ static SomBunshin bunshin;
  * them. 0: Kage Bunshin clones (swap on A, substitution on touch). */
 static int bunshin_shunshin;
 static unsigned bunshin_owner;
+static SomDeceive deceive;             /* Bunshin deception (som_bunshin_deceive.h) */
+static int deceive_live;
+/* Shadow Exchange (section 9): an A swap while a monster is committed to
+ * a clone lands him in another clone; his first hit on that monster while
+ * it still goes for its clone doubles. */
+#define SOM_EXCHANGE_WINDOW 90ul
+static struct {int slot,clone,sprung;unsigned long until;unsigned hp;} shadow_x={-1,-1,0,0,0};
+/* HP after the damage already queued on it: the strike shows here first */
+static unsigned som_exchange_hp(const uint8_t *m){
+    const unsigned hp=som_word(m+0x182),pending=m[0x1F1];
+    return hp>pending?hp-pending:0u;
+}
+/* False Opening (section 9): his retreat leaves the clones where he stood
+ * (pinned for SOM_FALSE_OPEN_PIN frames); monsters decide again. */
+#define SOM_FALSE_OPEN_PIN 75ul
+static unsigned long bunshin_pin_until,false_open_until,false_open_reopen_at;
+/* His own advance (a toward string hop and its cut, e.g. Phantom Pursuit or
+ * the False Opening counter) is not a bite to be saved from: the clones'
+ * automatic substitution waits this long (12-04: it swapped him out of the
+ * counter mid-hop). */
+#define SOM_BUN_ADVANCE_FRAMES 40ul
+static unsigned long bunshin_advance_until;
+#define SOM_FALSE_OPEN_HOP 16ul   /* the retreat hop (14 frames) is over: they decide again */
 static int evade_dir_x,evade_dir_y;    /* D-pad aim: clone swap or hop */
 static int hop_dx,hop_dy;              /* hop dodge step per frame */
 static unsigned hop_frames_left;
@@ -5914,6 +5938,8 @@ static void som_bunshin_explode(uint8_t *ram,int x,int y){
     if(hit)som_xp_give(SOM_DISC_NINJUTSU,SOM_XP_CLONE,0xF0u,SOM_XPK_CLONE,"clone explosion");
     fprintf(stderr,"[som-ai] BUNSHIN explosion at %d,%d: %u monster(s), %u damage\n",
             x,y,hit,som_bunshin_damage());
+    if(shadow_x.slot>=0)                     /* a clone's blast is never the exchange strike */
+        shadow_x.hp=som_exchange_hp(ram+SOM_BUN_MONSTER_BASE+SOM_BUN_OBJECT*(unsigned)shadow_x.slot);
 }
 /* Swap the hero into a clone. flee: substitution away from a monster at
  * (fx, fy): the clone is used up and the spot he left explodes. Otherwise
@@ -5932,6 +5958,22 @@ static int som_bunshin_swap(uint8_t *ram,int flee,int fx,int fy,int dir_x,int di
             bunshin.alive[k]=0;eligible.alive[k]=0;
         }else if(!som_bun_path_open(ram,hx,hy,bunshin.x[k],bunshin.y[k],place))
             eligible.alive[k]=0;
+    }
+    /* Shadow Exchange: a monster committed to a clone; land in another one */
+    int lured_slot=-1,lured=-1;
+    if(!flee&&deceive_live)
+        for(unsigned s=0;s<SOM_DECEIVE_FOES&&lured_slot<0;s++){
+            const int b=deceive.belief[s];
+            if(b<0||b>=(int)SOM_BUN_COUNT||!bunshin.alive[b]||(int)s==familiar.slot)continue;
+            const uint8_t *o=ram+SOM_BUN_MONSTER_BASE+SOM_BUN_OBJECT*s;
+            if(!som_bun_monster_alive(o))continue;
+            const int dist=som_deceive_dist((int)som_bun_u16(o+2),(int)som_bun_u16(o+4),bunshin.x[b],bunshin.y[b]);
+            if(som_deceive_committed(&deceive,s,frame_number,dist)){lured_slot=(int)s;lured=b;}
+        }
+    if(lured>=0){
+        int other=0;
+        for(unsigned k=0;k<SOM_BUN_COUNT;k++)other|=(int)k!=lured&&eligible.alive[k];
+        if(other)eligible.alive[lured]=0;else lured_slot=-1;   /* no safe clone: a plain swap */
     }
     const int i=som_bun_pick(&eligible,hx,hy,flee,fx,fy,dir_x,dir_y);
     if(i<0)return 0; /* never write an unsafe destination to WRAM */
@@ -5953,6 +5995,14 @@ static int som_bunshin_swap(uint8_t *ram,int flee,int fx,int fy,int dir_x,int di
     som_bun_reform(&bunshin,nx,ny);
     fprintf(stderr,"[som-ai] BUNSHIN %s: hero %d,%d -> clone %d at %d,%d\n",
             flee?"substitution":"swap",hx,hy,i,nx,ny);
+    if(lured_slot>=0){
+        const uint8_t *o=ram+SOM_BUN_MONSTER_BASE+SOM_BUN_OBJECT*(unsigned)lured_slot;
+        shadow_x.slot=lured_slot;shadow_x.clone=lured;shadow_x.until=frame_number+SOM_EXCHANGE_WINDOW;
+        shadow_x.hp=som_exchange_hp(o);shadow_x.sprung=0;
+        som_overlay_say(&overlay,"^Shadow Exchange",SOM_MESSAGE_FRAMES/3u);
+        fprintf(stderr,"[som-ai] SHADOW EXCHANGE: slot %d still goes for clone %d; strike within %lu frames\n",
+                lured_slot,lured,SOM_EXCHANGE_WINDOW);
+    }
     return 1;
 }
 /* The native cast queue names real actor slots. A decoy has no such
@@ -6009,12 +6059,18 @@ static void som_bunshin_frame(uint8_t *ram){
     som_bunshin_absorb_magic(ram);
     if(!som_bun_alive(&bunshin))return;
     const int hx=(int)som_bun_u16(hero+2),hy=(int)som_bun_u16(hero+4);
-    som_bun_follow(&bunshin,ram,hx,hy,som_hero_place(hero));
+    if(frame_number>=bunshin_pin_until)som_bun_follow(&bunshin,ram,hx,hy,som_hero_place(hero));
     for(unsigned i=0;i<SOM_BUN_COUNT;i++){
-        if(!bunshin.alive[i]||som_bun_toucher(ram,bunshin.x[i],bunshin.y[i],SOM_BUN_TOUCH_X,
-                                              SOM_BUN_TOUCH_Y,familiar.slot)<0)continue;
+        const int touch=bunshin.alive[i]?som_bun_toucher(ram,bunshin.x[i],bunshin.y[i],SOM_BUN_TOUCH_X,
+                                                         SOM_BUN_TOUCH_Y,familiar.slot):-1;
+        if(touch<0)continue;
+        if(frame_number<=false_open_until)som_false_opening_bite(bunshin_owner,touch);
         bunshin.alive[i]=0;
         som_bunshin_explode(ram,bunshin.x[i],bunshin.y[i]);
+        if(shadow_x.slot==touch&&shadow_x.clone==(int)i){      /* it sprang the clone it chased */
+            shadow_x.sprung=1;
+            fprintf(stderr,"[som-ai] SHADOW EXCHANGE: slot %d sprang clone %u\n",touch,i);
+        }
         som_overlay_say(&overlay,"^Bunshin Daibakuha!",SOM_MESSAGE_FRAMES/2u);
     }
     if(!som_bun_alive(&bunshin)){bunshin_shunshin=0;return;}
@@ -6028,7 +6084,7 @@ static void som_bunshin_frame(uint8_t *ram){
         som_overlay_say(&overlay,"^Shunshin|Daibakuha!",SOM_MESSAGE_FRAMES/2u);
         return;
     }
-    if(frame_number<bunshin.swap_ready)return;
+    if(frame_number<bunshin.swap_ready||frame_number<bunshin_advance_until)return;
     const int toucher=som_bun_toucher(ram,hx,hy,SOM_BUN_HERO_TOUCH_X,SOM_BUN_HERO_TOUCH_Y,
                                       familiar.slot);
     if(toucher>=0){
@@ -6808,6 +6864,10 @@ static void som_blink_bring_party(uint8_t *ram){
  * long-range weapon (shuriken/boomerang) casts Kage Bunshin instead, and with clones out A swaps
  * him into one. Holding A runs once the evade is over; Down, Down + A arms
  * Kawarimi and L2+X is Shunshin (also AI commands "kawarimi" / "shunshin"). */
+/* A string move's hop (Pursuit, Retreat Shuriken, Fade...) is a hop: not
+ * the A evade's clone swap, Fuma swap or Kage Bunshin cast (12-04: with
+ * clones out, Phantom Pursuit swapped him into a clone instead of advancing). */
+static int evade_from_string;
 static int som_evade_start_raw(uint8_t *ram){
     if(som_actor_locked(ram))return 0;              /* see SOM_STATUS_LOCKED */
     if(!ram||evade_active)return 0;
@@ -6817,7 +6877,7 @@ static int som_evade_start_raw(uint8_t *ram){
     }
     uint8_t *hero=SOM_ACT(ram);
     if(!som_jutsu_free(ram))return 0;
-    const int ninja=som_actor_class()==2u;
+    const int ninja=som_actor_class()==2u&&!evade_from_string;
     if(ninja&&som_actor==fuma.slot&&fuma.active&&frame_number>=fuma.start)return som_fuma_swap(ram);
     if(ninja&&som_actor==bunshin_owner&&som_bun_alive(&bunshin)&&!bunshin_shunshin)
         return som_bunshin_swap(ram,0,0,0,evade_dir_x,evade_dir_y);
@@ -9087,12 +9147,64 @@ static void som_serpent_clear(void){serpent.stage=0;serpent.slot=-1;serpent.unti
 #define SOM_PHANTOM_WINDOW 40ul
 static const SomBladeMove som_phantom_pursuit={1,4,0,2,2,2,0,0,0,"Phantom Pursuit"};
 static const SomBladeMove som_phantom_fade={6,0,0,0,1,1,0,0,0,"Phantom Fade"};
-static struct {unsigned who,stage;int slot;unsigned long until;} phantom={0,0,-1,0};
+static const SomBladeMove som_false_counter={1,4,0,2,2,2,0,0,0,"False Opening"};
+/* first: the move toward + B plays in window 1 (Phantom Pursuit after a
+ * star, the False Opening counter after a monster sets off a clone) */
+static struct {unsigned who,stage;int slot;unsigned long until;const SomBladeMove *first;} phantom={0,0,-1,0,0};
 static void som_phantom_clear(void){phantom.stage=0;phantom.slot=-1;phantom.until=0;}
+/* A monster set off a clone left by his retreat: the counter window. */
+static void som_false_opening_bite(unsigned who,int slot){
+    phantom.who=who;phantom.slot=slot;phantom.stage=1;phantom.until=frame_number+SOM_PHANTOM_WINDOW;
+    phantom.first=&som_false_counter;false_open_until=0;
+    som_overlay_say(&overlay,"^False Opening|toward+B: counter",SOM_MESSAGE_FRAMES/3u);
+    fprintf(stderr,"[som-ai] FALSE OPENING: slot %d set off a clone; counter window open for %s\n",
+            slot,som_party_names[who]);
+}
+/* His controlled retreat (a backward string move) with two clones standing:
+ * they stay where he stood, and the monsters near him decide again. */
+static void som_false_opening_start(uint8_t *ram,unsigned who,const uint8_t *o,int hx,int hy){
+    if(who!=bunshin_owner||bunshin_shunshin||!som_bun_alive(&bunshin)||
+       bunshin.map!=som_bun_u16(ram+0xDC))return;
+    unsigned standing=0;
+    for(unsigned k=0;k<SOM_BUN_COUNT;k++)standing+=bunshin.alive[k];
+    if(standing<2u)return;                                   /* the last clone is no lure */
+    const int across=(o[0x10]&0x7Fu)==0x02u;                  /* facing left/right */
+    const unsigned place=som_hero_place(o);
+    unsigned left=0;
+    for(unsigned k=0;k<SOM_BUN_COUNT;k++){
+        if(!bunshin.alive[k])continue;
+        const int off=k?16:-16,nx=hx+(across?0:off),ny=hy+(across?off:0);
+        if(!som_bun_spot_open(ram,nx,ny,place)||!som_bun_path_open(ram,bunshin.x[k],bunshin.y[k],nx,ny,place))continue;
+        bunshin.x[k]=nx;bunshin.y[k]=ny;left++;
+        som_bun_boom(bunshin_booms,nx,ny,1,frame_number);
+    }
+    if(!left)return;
+    bunshin_pin_until=frame_number+SOM_FALSE_OPEN_PIN;false_open_until=frame_number+SOM_FALSE_OPEN_PIN;
+    false_open_reopen_at=frame_number+SOM_FALSE_OPEN_HOP;
+    fprintf(stderr,"[som-ai] FALSE OPENING: %u clone(s) left at %d,%d\n",left,hx,hy);
+}
+/* When his retreat hop is over, the monsters near him decide again (once
+ * with no CLOSE rule): the clones he left now stand nearer them. */
+static void som_false_opening_reopen(uint8_t *ram){
+    if(!false_open_reopen_at||frame_number<false_open_reopen_at)return;
+    false_open_reopen_at=0;
+    if(!deceive_live)return;
+    const uint8_t *o=ram+0xE000u+0x200u*bunshin_owner;
+    const int hx=(int)som_bun_u16(o+2),hy=(int)som_bun_u16(o+4);
+    unsigned again=0;
+    for(unsigned s=0;s<SOM_DECEIVE_FOES;s++){
+        const uint8_t *m=ram+SOM_BUN_MONSTER_BASE+SOM_BUN_OBJECT*s;
+        if((int)s==familiar.slot||!som_bun_monster_alive(m))continue;
+        if(som_deceive_dist((int)som_bun_u16(m+2),(int)som_bun_u16(m+4),hx,hy)>SOM_DECEIVE_SIGHT)continue;
+        som_deceive_reopen(&deceive,s);again++;
+    }
+    fprintf(stderr,"[som-ai] FALSE OPENING: hero at %d,%d; %u monster(s) decide again\n",hx,hy,again);
+}
 static void som_star_hit(unsigned who,unsigned slot){
     if(who>=SOM_PARTY_MEMBERS||som_disc_member_class(&disciplines,who)!=SOM_DISC_NINJUTSU)return;
     if(phantom.stage==1u&&phantom.who==who&&phantom.slot==(int)slot&&frame_number<=phantom.until)return;
     phantom.who=who;phantom.slot=(int)slot;phantom.stage=1;phantom.until=frame_number+SOM_PHANTOM_WINDOW;
+    phantom.first=&som_phantom_pursuit;
     fprintf(stderr,"[som-ai] PHANTOM window 1 open for %s on slot %u\n",som_party_names[who],slot);
 }
 /* One frame of the Coil: 6 px along the line from the monster through him,
@@ -9230,10 +9342,14 @@ static int som_blade_play(uint8_t *ram,unsigned who,const SomBladeMove *m,int ca
         int ex,ey;(void)som_monk_enemy(ram,o,&ex,&ey);
         const int keep_x=evade_dir_x,keep_y=evade_dir_y,sign=m->hop==1u?-1:1;
         evade_dir_x=sign*ex;evade_dir_y=sign*ey;
-        evade_hop_back=sign<0;
+        const int fx0=(int)som_bun_u16(o+2),fy0=(int)som_bun_u16(o+4);
+        evade_hop_back=sign<0;evade_from_string=1;
         const int hopped=som_evade_start_raw(ram);
-        evade_hop_back=0;
+        evade_hop_back=0;evade_from_string=0;
         evade_dir_x=keep_x;evade_dir_y=keep_y;
+        if(hopped&&m->hop==1u&&som_disc_member_class(&disciplines,who)==SOM_DISC_NINJUTSU)
+            som_false_opening_start(ram,who,o,fx0,fy0);      /* a controlled retreat */
+        if(hopped&&m->hop==2u&&who==bunshin_owner)bunshin_advance_until=frame_number+SOM_BUN_ADVANCE_FRAMES;
         if(hopped){blade_hop_move=m;blade_wait_at=frame_number;return 1;}
     }
     unsigned extra=m->extra;
@@ -9304,14 +9420,18 @@ static int som_blade_start(uint8_t *ram,unsigned who,uint16_t held_dirs,unsigned
         if(frame_number>phantom.until)som_phantom_clear();
         else{
             const unsigned d=som_monk_dir_of(ram,o,held_dirs);
-            if(phantom.stage==1u&&(d==SOM_MONK_TOWARD||cmd==7u))serpent_move=&som_phantom_pursuit;
+            if(phantom.stage==1u&&(d==SOM_MONK_TOWARD||cmd==7u))serpent_move=phantom.first;
             else if(phantom.stage==2u&&(d==SOM_MONK_AWAY||cmd==6u))serpent_move=&som_phantom_fade;
+            /* still in a move's recovery (a throw's pose): not yet, and the
+             * window stays (it waits for him, som_phantom_wait) */
+            if(serpent_move&&(o[0x01C]||o[0x061]))return 0;
             if(serpent_move){phantom.stage=0;phantom.until=0;
                 fprintf(stderr,"[som-ai] PHANTOM %s\n",serpent_move->name);}
             else som_phantom_clear();
         }
     }
-    if(serpent_move==&som_phantom_pursuit||serpent_move==&som_phantom_fade){m=serpent_move;next=0;}
+    if(serpent_move==&som_phantom_pursuit||serpent_move==&som_phantom_fade||serpent_move==&som_false_counter){
+        m=serpent_move;next=0;}
     else if(serpent_move){m=serpent_move;next=0;serpent.stage=0;serpent.until=0;
         serpent.coiling=serpent_move==&som_serpent_coil;
         fprintf(stderr,"[som-ai] SERPENT %s\n",m->name);}
@@ -9387,7 +9507,9 @@ static void som_blade_frame(uint8_t *ram){
             som_overlay_say(&overlay,"^Phantom|away+B: Fade",SOM_MESSAGE_FRAMES/3u);
             fprintf(stderr,"[som-ai] PHANTOM window 2 open for %s on slot %d\n",
                     som_party_names[phantom.who],phantom.slot);
-        }else if(blade_move==&som_phantom_fade)som_phantom_clear();
+        }else if(blade_move==&som_false_counter||
+                 (blade_move==&som_phantom_fade&&phantom.first!=&som_false_counter))
+            som_phantom_clear();                    /* a counter window the Fade opened stays */
         monk_chain_end=blade_wait_at=frame_number;blade_move=NULL;
     }
     if(monk_chain_queued&&som_blade_string(som_disc_member_class(&disciplines,monk_chain_who))){
@@ -15705,6 +15827,7 @@ RETRO_API bool retro_load_game(const struct retro_game_info *game){
     kusarigama_release_requested=0;kusarigama_release_at=0;
     kusarigama_attack_who=0;kusarigama_attack_started=0;
     som_serpent_clear();som_phantom_clear();
+    shadow_x.slot=-1;bunshin_pin_until=false_open_until=false_open_reopen_at=bunshin_advance_until=0;
     evade_active=evade_a_hidden=0;a_running=0;a_hold_done=1;dda_down_prev=dda_down_last=0;evade_hp=0;evade_frames=0;trail_until=0;
     cartwheel_native=0;cartwheel_fallback=0;flykick.active=0;flykick_hid=0;bash_kick=0;
     memset(&ukemi_draw,0,sizeof(ukemi_draw));ukemi_hid=0;ukemi_map=0;
@@ -16703,8 +16826,6 @@ static void som_enemy_fight_frame(void){
  * steers its own hops and holds its swing until it touches it (and the
  * clone explodes, som_bunshin_frame). Runs after the enemy tactics, so a
  * deceived monster follows the clone, not the tactic. */
-static SomDeceive deceive;
-static int deceive_live;
 static int deceive_enabled=-1;            /* FLXTR_SOM_BUNSHIN_DECEIVE=0 turns it off */
 static void som_bunshin_deceive_frame(void){
     if(deceive_enabled<0){const char *e=getenv("FLXTR_SOM_BUNSHIN_DECEIVE");deceive_enabled=!(e&&!strcmp(e,"0"));}
@@ -16716,6 +16837,7 @@ static void som_bunshin_deceive_frame(void){
         return;
     }
     if(!deceive_live){som_deceive_clear(&deceive);deceive_live=1;}
+    som_false_opening_reopen(ram);
     const uint8_t *hero=ram+0xE000u+0x200u*bunshin_owner;
     const int hx=(int)som_bun_u16(hero+2),hy=(int)som_bun_u16(hero+4);
     SomDeceiveFigure clone[SOM_DECEIVE_CLONES];
@@ -16730,6 +16852,7 @@ static void som_bunshin_deceive_frame(void){
         const int b=som_deceive_decide(&deceive,s,mx,my,hx,hy,clone);
             if((uint8_t)b!=deceive.logged[s]&&b!=SOM_DECEIVE_NONE){
             deceive.logged[s]=(uint8_t)b;
+            if(b>=0)som_deceive_note(&deceive,s,frame_number,som_deceive_dist(mx,my,clone[b].x,clone[b].y));
             if(b>=0)fprintf(stderr,"[som-ai] BUNSHIN deceives slot %u (%02X): goes for clone %d at %d,%d\n",
                             s,o[0x180],b,clone[b].x,clone[b].y);
             else fprintf(stderr,"[som-ai] BUNSHIN slot %u (%02X) goes for the real %s\n",
@@ -16740,6 +16863,36 @@ static void som_bunshin_deceive_frame(void){
         som_tac_steer(&fight,o,a.sx,a.sy);
         som_tac_hold_swing(&fight,&fight.foe[s],o,a.hold);
     }
+}
+/* Shadow Exchange: the first hit on the lured monster in the window doubles
+ * while it still goes for its clone, or once it has sprung that clone (it
+ * found only smoke); the clone's own blast is not the strike. Seen through
+ * otherwise (it turned on him), the hit is plain. */
+static void som_shadow_exchange_frame(void){
+    uint8_t *ram=som_field_ram();
+    if(ram&&phantom.stage&&phantom.who<SOM_PARTY_MEMBERS){        /* som_phantom_wait */
+        const uint8_t *o=ram+0xE000u+0x200u*phantom.who;
+        if((o[0x01C]||o[0x061])&&phantom.until&&frame_number<=phantom.until)
+            phantom.until=frame_number+SOM_PHANTOM_WINDOW;      /* the window waits for his recovery */
+    }
+    if(shadow_x.slot<0)return;
+    uint8_t *m=ram?ram+SOM_BUN_MONSTER_BASE+SOM_BUN_OBJECT*(unsigned)shadow_x.slot:NULL;
+    if(!m||frame_number>shadow_x.until||!som_bun_monster_alive(m)){
+        fprintf(stderr,"[som-ai] SHADOW EXCHANGE window closed on slot %d\n",shadow_x.slot);
+        shadow_x.slot=-1;return;
+    }
+    const unsigned hp=som_exchange_hp(m);
+    if(hp>shadow_x.hp)shadow_x.hp=hp;
+    if(hp>=shadow_x.hp)return;
+    const int b=deceive.belief[shadow_x.slot];
+    if(shadow_x.sprung||(deceive_live&&b==shadow_x.clone&&b>=0&&bunshin.alive[b])){
+        const unsigned bonus=som_stealth_sneak_bonus(shadow_x.hp-hp);
+        som_queue_damage(m,bonus);
+        som_overlay_say(&overlay,"^Shadow Exchange!",SOM_MESSAGE_FRAMES/3u);
+        fprintf(stderr,"[som-ai] SHADOW EXCHANGE strike on slot %d +%u\n",shadow_x.slot,bonus);
+    }else fprintf(stderr,"[som-ai] SHADOW EXCHANGE: slot %d was hit, but it no longer goes for the clone\n",
+                  shadow_x.slot);
+    shadow_x.slot=-1;
 }
 /* A newly elected general remembers the heroes (at 3/4 strength). */
 static void som_fight_general_elected(unsigned i){
@@ -17349,7 +17502,7 @@ RETRO_API void retro_run(void){
     som_npc_work_frame();
     som_clone_tick();
     som_familiar_frame();
-    if(test_enabled&&on_turbo){som_enemy_scaling_frame();som_enemy_fight_frame();som_bunshin_deceive_frame();som_stealth_frame();}
+    if(test_enabled&&on_turbo){som_enemy_scaling_frame();som_enemy_fight_frame();som_bunshin_deceive_frame();som_shadow_exchange_frame();som_stealth_frame();}
     if(on_turbo){som_goblin_patrol_frame();som_goblin_appearance_frame();}
     som_generals_frame();
     /* No automatic hero VRAM caching: old monster-style snapshots garbled art. */

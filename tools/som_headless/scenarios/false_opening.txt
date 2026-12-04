@@ -1,0 +1,50 @@
+# False Opening (Steel and Shadow II section 9): controlled retreat ->
+# Bunshin distraction -> counterattack. Start: rabites.state; the Ninja
+# walks into the open grass and casts Kage Bunshin. A star hits a Rabite
+# (HP raised to 200 so it lives through it all), Phantom Pursuit hops in
+# and cuts (string hops are hops, not clone swaps, with clones out), then
+# Phantom Fade is the retreat: both clones stay where he stood (pinned),
+# and when the hop is over the Rabite, 60 px from him (near: normally it
+# goes for him), decides again and goes for a clone. It springs it. Left
+# + B while his Fade throw still poses does nothing (recovery is kept) and
+# the window waits; pressed again when he is free, it is the counter (a
+# hop toward it and a cut).
+#! expect-log PHANTOM Phantom Pursuit\n(.*\n)*?.*EVADE Ukemi as Ninjutsu: -2,0
+#! expect-log FALSE OPENING: 2 clone\(s\) left at (\d+),506
+#! expect-log FALSE OPENING: hero at \d+,506; 1 monster\(s\) decide again\n.*BUNSHIN deceives slot 0 \(..\): goes for clone
+#! expect-log FALSE OPENING: slot 0 set off a clone; counter window open for BOY
+#! expect-log PHANTOM False Opening\n(.*\n)*?.*STRING Ninjutsu: False Opening
+#! expect-no-log PHANTOM Phantom Pursuit(.*\n)*?.*BUNSHIN (swap|substitution)(.*\n)*?.*STRING Ninjutsu: False Opening
+expect u16 00DC == 130
+cmd camera_off
+frames 60
+cmd class_2
+frames 40
+monster 0 -200 -200
+monster 1 -200 200
+monster 2 200 200
+hold LEFT 30
+frames 10
+cmd gear_throw_2_6
+frames 40
+hold LEFT 2
+hold Y 2
+frames 30
+cmd gear_throw_2_0
+frames 40
+monster 0 -60 0
+poke E782 200
+poke E783 0
+poke E784 200
+poke E785 0
+hold LEFT,Y 2
+frames 24
+hold LEFT,B 2
+frames 100
+hold RIGHT,B 2
+frames 40
+hold LEFT,B 2
+frames 80
+hold LEFT,B 2
+frames 60
+peek

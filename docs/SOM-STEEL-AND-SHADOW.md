@@ -441,13 +441,51 @@ there (state 1, flags 4 -> 0).
 |---|---|---|
 | Serpent Shadow: pull -> close strike -> disengage | built (8.3) | `serpent_shadow`, `serpent_coil` |
 | Phantom Pursuit: shuriken hit -> advancing strike -> reposition | built (8.4) | `phantom_pursuit` |
-| Nightfall: put out a light -> concealment -> precision strike | works from existing systems, now verified | `nightfall` |
-| False Opening: retreat -> Bunshin distraction -> counter | not yet | |
-| Shadow Exchange: Bunshin -> verified commitment -> substitution -> attack | not yet | |
-| Smoke and Steel: smoke -> reposition -> attack -> disengage | not yet | |
+| Nightfall: put out a light -> concealment -> precision strike | existing systems, verified | `nightfall` |
+| Shadow Exchange: Bunshin -> verified commitment -> substitution -> attack | built | `shadow_exchange` |
+| False Opening: retreat -> Bunshin distraction -> counter | built | `false_opening` |
+| Smoke and Steel: smoke -> reposition -> attack -> disengage | existing systems, verified | `smoke_and_steel` |
 
 Nightfall on the real ROM: map dark (85 %), a lit torch beside him shows
 him (light 187); Up, Up + X puts it out (light 39, hidden); his cut on an
 unaware Rabite is a sneak attack (+21, double) and reveals him. Each stage
 is the game's own: target validity (stealth only holds monsters that have
 not seen him), energy (none for the snuff), recovery (the cut's own).
+
+**Shadow Exchange.** A monster is *committed* to a clone once it has gone
+for it 12 frames and closed 8 px on it (a belief alone is not enough). A
+(the swap with clones out) while one is committed lands him in a clone it is
+not chasing and opens a 90-frame window: his first hit on that monster
+doubles while it still goes for its clone, or once it has sprung that clone
+(found only smoke). A clone's own blast is never the strike (the first try
+counted the automatic substitution's blast as one: fixed, every blast resets
+the measure). Real ROM: Rabite 59 -> 17 (21 + 21); the same cut without the
+exchange is 21. An A swap with nobody committed opens nothing.
+
+**False Opening.** A backward string move (Retreat Shuriken, Phantom Fade,
+Serpent Slip) with two clones standing leaves both where he stood (16 px
+either side, pinned 75 frames); when the hop is over, monsters within sight
+decide again, once without the "near: not fooled" rule, so the clones now
+between them and him draw them. A monster that springs one opens a counter
+window: toward + B hops in and cuts. A press while he is still in a move's
+recovery (the Fade's throw pose) does nothing and the window waits for him
+(recovery is kept). Real ROM: Rabite 60 px from him goes for a clone, springs
+it, the counter plays.
+
+**Smoke and Steel.** Existing systems: the pool hides him by day, a Rabite
+inside is blind; a step to its side, a sneak attack (+21) that reveals him,
+and A hops him 28 px out.
+
+Fixes found on the way (12-05):
+- A string move's hop is a hop. With clones out it went through the A evade
+  and swapped him into a clone (Phantom Pursuit did not advance), and with
+  a long-range weapon in hand (the kusarigama) it cast Kage Bunshin
+  instead. `serpent_shadow` only passed through that: its HP check came
+  from the clone's blast; it now checks the Slip's hop.
+- The clones' automatic substitution waits 40 frames after his own advance
+  (a toward string hop and its cut): it swapped him out of the counter.
+- The Fade's end no longer closes a False Opening window it opened.
+
+Not built yet: the AI using these combinations; anchor movement.
+Pre-existing failures, same on main: `clones_rabites`, `companion_shinobi`,
+`hair_styles`, `perks_fuma`.

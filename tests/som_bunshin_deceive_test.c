@@ -45,6 +45,27 @@ int main(void){
     assert(som_deceive_decide(&d,2,220,200,200,200,t)==SOM_DECEIVE_HERO);
     /* bad slot */
     assert(som_deceive_decide(&d,3,0,0,0,0,t)==SOM_DECEIVE_HERO);
+    /* commitment: a belief is not enough; time and closing distance are */
+    {
+        SomDeceive c;som_deceive_clear(&c);
+        SomDeceiveFigure f[SOM_DECEIVE_CLONES]={{1,0,0},{1,0,200}};
+        assert(som_deceive_decide(&c,0,100,0,300,0,f)==0);
+        som_deceive_note(&c,0,1000ul,100);
+        assert(!som_deceive_committed(&c,0,1005ul,80));          /* too soon */
+        assert(!som_deceive_committed(&c,0,1020ul,96));          /* not closing */
+        assert(som_deceive_committed(&c,0,1020ul,90));
+        assert(!som_deceive_committed(&c,1,1020ul,0));           /* undecided */
+    }
+    /* reopened: near the hero it can be fooled once, then CLOSE holds again */
+    {
+        SomDeceive c;som_deceive_clear(&c);
+        SomDeceiveFigure f[SOM_DECEIVE_CLONES]={{1,20,0},{1,20,60}};
+        assert(som_deceive_decide(&c,0,0,0,50,0,f)==SOM_DECEIVE_HERO);   /* close: him */
+        som_deceive_reopen(&c,0);
+        assert(som_deceive_decide(&c,0,0,0,50,0,f)==0);                  /* the false opening */
+        c.belief[0]=SOM_DECEIVE_NONE;                   /* used once: the next decision is the usual one */
+        assert(som_deceive_decide(&c,0,0,0,50,0,f)==SOM_DECEIVE_HERO);
+    }
     printf("som_bunshin_deceive_test: ok\n");
     return 0;
 }

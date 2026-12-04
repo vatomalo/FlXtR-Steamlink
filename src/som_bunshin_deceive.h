@@ -37,6 +37,8 @@
 #define SOM_DECEIVE_CLOSE 64        /* px (Manhattan): deciding this close to the hero, it is not
                                      * fooled (the native scripts' widest acquire range, B7) */
 #define SOM_DECEIVE_HOLD 20u        /* frames the swing gauge is held while it closes in */
+#define SOM_DECEIVE_COMMIT_FRAMES 12u /* frames a monster has gone for its clone... */
+#define SOM_DECEIVE_COMMIT_PX 8     /* ...and px it has closed on it: committed (Shadow Exchange) */
 #define SOM_DECEIVE_NONE (-2)
 #define SOM_DECEIVE_HERO (-1)
 
@@ -44,6 +46,9 @@ typedef struct {
     int8_t belief[SOM_DECEIVE_FOES];
     uint8_t logged[SOM_DECEIVE_FOES];   /* the belief last reported (caller's log) */
     uint32_t fooled;                    /* monsters that went for a clone (stats) */
+    unsigned long since[SOM_DECEIVE_FOES]; /* frame it chose its clone (caller: som_deceive_note) */
+    int d0[SOM_DECEIVE_FOES];           /* px to that clone then */
+    uint8_t reopened[SOM_DECEIVE_FOES]; /* False Opening: the next decision ignores CLOSE */
 } SomDeceive;
 
 typedef struct {
@@ -75,9 +80,28 @@ static inline int som_deceive_decide(SomDeceive *d,unsigned slot,int mx,int my,i
         if(c<near){near=c;best=(int)i;}
     }
     if(near>SOM_DECEIVE_SIGHT)return d->belief[slot]=SOM_DECEIVE_NONE;
-    if(best>=0&&som_deceive_dist(mx,my,hx,hy)<=SOM_DECEIVE_CLOSE)best=SOM_DECEIVE_HERO;
+    if(best>=0&&!d->reopened[slot]&&som_deceive_dist(mx,my,hx,hy)<=SOM_DECEIVE_CLOSE)best=SOM_DECEIVE_HERO;
+    d->reopened[slot]=0;
     if(best>=0)d->fooled++;
     return d->belief[slot]=(int8_t)best;
+}
+
+/* The caller notes when a monster chose a clone, and how far it was. */
+static inline void som_deceive_note(SomDeceive *d,unsigned slot,unsigned long frame,int dist){
+    if(slot<SOM_DECEIVE_FOES){d->since[slot]=frame;d->d0[slot]=dist;}
+}
+/* Verified commitment (Shadow Exchange, section 9): it has gone for its
+ * clone for SOM_DECEIVE_COMMIT_FRAMES and closed SOM_DECEIVE_COMMIT_PX on
+ * it (dist: px to that clone now). A belief alone is not a commitment. */
+static inline int som_deceive_committed(const SomDeceive *d,unsigned slot,unsigned long frame,int dist){
+    return slot<SOM_DECEIVE_FOES&&d->belief[slot]>=0&&frame-d->since[slot]>=SOM_DECEIVE_COMMIT_FRAMES&&
+           dist<=d->d0[slot]-SOM_DECEIVE_COMMIT_PX;
+}
+/* False Opening (section 9): the Ninja's controlled retreat makes a monster
+ * decide again, once, and this time near is no protection. */
+static inline void som_deceive_reopen(SomDeceive *d,unsigned slot){
+    if(slot>=SOM_DECEIVE_FOES)return;
+    d->belief[slot]=SOM_DECEIVE_NONE;d->reopened[slot]=1;d->logged[slot]=0xFF;
 }
 
 /* What the deceived monster does this frame: steer (sx,sy: sign per axis

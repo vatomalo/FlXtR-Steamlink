@@ -288,6 +288,9 @@ is held (20 frames, raised only) so it does not swing on the way. Rules:
 - **Only from afar** (player's choice, 12-04): a monster already within
   64 px of the hero when it decides (the scripts' widest acquire range) goes
   for him, so the substitution still has its clone when it reaches him.
+- **The last clone is never a lure** (same day): with one clone standing no
+  monster is steered to it and a monster lured to the other one lets go, so
+  the substitution always keeps a clone.
 - **Not a shield**: with the real hero within 40 px of it, nothing is held
   or steered, so it may attack him. No movement the game did not start is
   invented: a monster standing still is not moved.
@@ -308,10 +311,13 @@ stand 24 px behind him, 16 px up and down):
   the substitution swaps him into clone 1 (his spot explodes, 10).
 - Same state, deception off: the Rabite goes for him first, substitution,
   then it wanders into clone 0 (10 + 10). Same damage dealt.
-- Still: in the 300-frame run with deception on he is hit once afterwards
-  (98 -> 72), because the clone the far Rabite was lured to is gone when it
-  comes back; off, that clone happened to catch it a second time. Keeping
-  the last clone out of the lure (option 2) would close that.
+- With both rules, the same run: unchanged (the lure happens while both
+  clones stand, the substitution then has the last one). In the 300-frame
+  run he is still hit once afterwards (98 -> 72): by then no clone is left
+  and the player stands still; with deception off the clone the Rabite was
+  not lured to happened to catch it a second time. That is the price of a
+  lure: it spends one clone, in exchange for the held swing while the
+  monster chases it.
 - A Rabite placed among the trees (blocked terrain) or outside its script's
   64 px range never moved: correct, nothing is invented.
 

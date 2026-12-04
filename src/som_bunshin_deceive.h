@@ -19,7 +19,8 @@
  * Only a monster that decides from afar is fooled: one already within
  * SOM_DECEIVE_CLOSE of the hero when it decides goes for him (player's
  * choice 2026-12-04: otherwise the clones are spent as traps and none is
- * left for the substitution when it reaches him).
+ * left for the substitution when it reaches him), and the last clone
+ * standing is never a lure: it stays the substitution's (same day).
  *
  * Belief per monster slot: SOM_DECEIVE_NONE (not decided), SOM_DECEIVE_HERO
  * or a clone index. Decided once, when the monster first comes within sight
@@ -62,11 +63,13 @@ static inline int som_deceive_dist(int ax,int ay,int bx,int by){return abs(ax-bx
 static inline int som_deceive_decide(SomDeceive *d,unsigned slot,int mx,int my,int hx,int hy,
                                      const SomDeceiveFigure clone[SOM_DECEIVE_CLONES]){
     if(slot>=SOM_DECEIVE_FOES)return SOM_DECEIVE_HERO;
+    unsigned standing=0;
+    for(unsigned i=0;i<SOM_DECEIVE_CLONES;i++)standing+=clone[i].alive?1u:0u;
     int b=d->belief[slot];
-    if(b>=0&&(b>=(int)SOM_DECEIVE_CLONES||!clone[b].alive))b=SOM_DECEIVE_NONE;
+    if(b>=0&&(b>=(int)SOM_DECEIVE_CLONES||!clone[b].alive||standing<2u))b=SOM_DECEIVE_NONE;
     if(b!=SOM_DECEIVE_NONE)return d->belief[slot]=(int8_t)b;
     int best=SOM_DECEIVE_HERO,near=som_deceive_dist(mx,my,hx,hy);
-    for(unsigned i=0;i<SOM_DECEIVE_CLONES;i++){
+    for(unsigned i=0;i<SOM_DECEIVE_CLONES&&standing>=2u;i++){
         if(!clone[i].alive)continue;
         const int c=som_deceive_dist(mx,my,clone[i].x,clone[i].y);
         if(c<near){near=c;best=(int)i;}
@@ -87,6 +90,9 @@ static inline int som_deceive_act(const SomDeceive *d,unsigned slot,int mx,int m
     if(slot>=SOM_DECEIVE_FOES)return 0;
     const int b=d->belief[slot];
     if(b<0||b>=(int)SOM_DECEIVE_CLONES||!clone[b].alive)return 0;
+    unsigned standing=0;
+    for(unsigned i=0;i<SOM_DECEIVE_CLONES;i++)standing+=clone[i].alive?1u:0u;
+    if(standing<2u)return 0;                       /* the last clone is not a lure */
     if(som_deceive_dist(mx,my,hx,hy)<=SOM_DECEIVE_HERO_REACH)return 0;
     const int dx=clone[b].x-mx,dy=clone[b].y-my;
     /* 4-way like the game's own approach: the longer axis first, the other

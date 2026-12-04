@@ -22,6 +22,17 @@ int main(void){
     assert(som_deceive_decide(&d,0,200,190,200,200,c)==0);
     /* but the real hero within reach: nothing held or steered */
     assert(!som_deceive_act(&d,0,200,190,200,200,c,&a)&&!a.hold);
+    /* the last clone standing is never a lure, even from afar */
+    {
+        SomDeceive e;som_deceive_clear(&e);
+        SomDeceiveFigure one[2]={{1,200,168},{0,0,0}};
+        assert(som_deceive_decide(&e,0,200,80,200,200,one)==SOM_DECEIVE_HERO&&e.fooled==0);
+        SomDeceiveFigure two[2]={{1,200,168},{1,200,232}};
+        assert(som_deceive_decide(&e,1,200,80,200,200,two)==0);
+        two[1].alive=0;                               /* the other one pops: let go */
+        assert(!som_deceive_act(&e,1,200,80,200,200,two,&a));
+        assert(som_deceive_decide(&e,1,200,80,200,200,two)==SOM_DECEIVE_HERO);
+    }
     /* the clone pops: decides again (now the hero) */
     c[0].alive=0;
     assert(som_deceive_decide(&d,0,200,190,200,200,c)==SOM_DECEIVE_HERO);

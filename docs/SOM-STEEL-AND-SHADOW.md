@@ -361,6 +361,26 @@ the chain's swing then strikes it as any weapon does. A second pull with a
 chest in the lane leaves it where it is; that swing finishes the barrel,
 which gives its Faerie Walnut once. `world_validate` ok.
 
-Not done in 8.3: chain interruption of an enemy wind-up, directional
-reversal (pulling a monster past him), an anchor-based movement technique,
+**Serpent Coil (directional reversal).** In the first window, sideways + B
+swings the pulled monster round him to his other side: it moves 6 px a
+frame (frames 6-30 of the swing) away from the side it was pulled from, to
+24 px past him; every step must be open ground with no solid object, the
+first that is not ends it there. Then the second window (Slip) opens. The
+side is recorded at the pull, because the monster usually walks onto him
+afterwards (its own movement). Real ROM (`serpent_coil`): the Rabite pulled
+to 468 (his left) ends at 512 (his right); the Coil's chain strike takes it
+69 -> 26.
+
+**Chain interruption: not built, measured why.** On the Rabite (headless,
+real ROM): its bite is 10 frames of state `0x80` with its body box
+`+0xC8..+0xCB` empty (w = h = 0) and its attack box `+0xCC..+0xCF` live
+(12 x 16); then 11 more frames of `0x80` with the body box back (20 x 20)
+and no attack box. Nothing can hit it before or during the bite, so a hit
+cannot interrupt it. A "bind" that delays its next swing when the chain hits
+it in those recovery frames was written, but could not be shown: the
+Rabite bites from 12 px, and the chain's first strike never connected at
+that range in a sweep of press times (the level-7 Serpent Pull pose did hit
+it up close). It was removed rather than shipped unverified.
+
+Not done in 8.3: interruption (above), an anchor-based movement technique,
 and the AI using the Serpent Shadow follow-ups.

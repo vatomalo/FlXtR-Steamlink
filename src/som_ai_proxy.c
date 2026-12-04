@@ -8932,7 +8932,7 @@ static void som_archer_frame(uint8_t *ram){
  * the rogue's Sleep Flower (its MP; the move itself when it cannot be
  * cast), Shunshin or Kawarimi before the cut (their Chakra; the cut alone
  * when it cannot be paid). */
-enum{SOM_BX_NONE,SOM_BX_WAVE,SOM_BX_SLEEP,SOM_BX_SHUNSHIN,SOM_BX_KAWARIMI,SOM_BX_CHAIN_PULL};
+enum{SOM_BX_NONE,SOM_BX_WAVE,SOM_BX_SLEEP,SOM_BX_SHUNSHIN,SOM_BX_KAWARIMI,SOM_BX_CHAIN_PULL,SOM_BX_CHAIN_COIL};
 #define SOM_BLADE_STEPS 5u
 #define SOM_HUNTER_CLOSE 40
 #define SOM_HUNTER_FAR 52
@@ -9002,12 +9002,48 @@ static const SomBladeString som_kusarigama_string={SOM_DISC_NINJUTSU,
 #define SOM_SERPENT_WINDOW 40ul
 static const SomBladeMove som_serpent_fang={4,3,0,2,2,0,0,0,0,"Serpent Fang"};
 static const SomBladeMove som_serpent_slip={4,2,0,2,2,1,0,0,0,"Serpent Slip"};
+/* Directional reversal: sideways + B in the first window swings the pulled
+ * monster round him to his other side (Serpent Coil), along a checked path. */
+static const SomBladeMove som_serpent_coil={4,5,0,2,2,0,SOM_BX_CHAIN_COIL,0,0,"Serpent Coil"};
 static struct {
-    unsigned who,stage;                 /* stage 1: after the pull, 2: after the Fang */
+    unsigned who,stage;                 /* stage 1: after the pull, 2: after the Fang or Coil */
     int slot;                           /* the monster pulled (-1 none) */
     unsigned long until;
-} serpent={0,0,-1,0};
-static void som_serpent_clear(void){serpent.stage=0;serpent.slot=-1;serpent.until=0;}
+    int ux,uy,tx,ty,coiling;            /* Coil: direction, end point, 1 while it moves */
+    int side_x,side_y;                  /* the side it was pulled from (4-way unit) */
+} serpent={0,0,-1,0,0,0,0,0,0,0,0};
+static void som_serpent_clear(void){serpent.stage=0;serpent.slot=-1;serpent.until=0;serpent.coiling=0;}
+/* One frame of the Coil: 6 px along the line from the monster through him,
+ * to 24 px past him. Each step must be open ground with no solid object;
+ * the first that is not ends it where it is. */
+static void som_chain_coil_step(uint8_t *ram,unsigned who){
+    if(serpent.slot<0||serpent.who!=who)return;
+    uint8_t *m=ram+0xE600u+0x200u*(unsigned)serpent.slot;
+    const uint8_t *o=ram+0xE000u+0x200u*who;
+    if(!som_bun_monster_alive(m)||((m[0x0B]^o[0x0B])&0x80u)){serpent.coiling=0;return;}
+    const int x=som_word(m+2),y=som_word(m+4),hx=som_word(o+2),hy=som_word(o+4);
+    const unsigned place=som_hero_place(o),map=som_word(ram+0xDC),layer=(place&0x80u)?1u:0u;
+    if(serpent.coiling==1){                 /* start: away from the side it was pulled from */
+        serpent.ux=-serpent.side_x;serpent.uy=-serpent.side_y;
+        if(!serpent.ux&&!serpent.uy){serpent.coiling=0;return;}
+        serpent.tx=serpent.ux?hx+serpent.ux*24:x;serpent.ty=serpent.uy?hy+serpent.uy*24:y;
+        serpent.coiling=2;
+    }
+    const int left=serpent.ux?(serpent.tx-x)*serpent.ux:(serpent.ty-y)*serpent.uy;
+    if(left<=0){
+        serpent.coiling=0;
+        fprintf(stderr,"[som-ai] SERPENT Coil: slot %d now at %d,%d, %s at %d,%d\n",serpent.slot,x,y,
+                som_party_names[who],hx,hy);
+        return;
+    }
+    const int step=left<6?left:6,nx=x+serpent.ux*step,ny=y+serpent.uy*step;
+    if(!som_bun_path_open(ram,x,y,nx,ny,place)||som_world_blocks(&world,map,layer,nx,ny)){
+        serpent.coiling=0;
+        fprintf(stderr,"[som-ai] SERPENT Coil stopped at %d,%d: blocked\n",x,y);
+        return;
+    }
+    som_put_word(m+2,(uint16_t)nx);som_put_word(m+4,(uint16_t)ny);
+}
 /* No monster in the lane: the chain drags the nearest world object lying
  * ahead (20-96 px along the facing, at most 12 px off its line) toward the
  * hero, 6 px a frame, until it is 20 px from him. Only along open ground
@@ -9075,6 +9111,8 @@ static void som_chain_pull_step(uint8_t *ram,unsigned who){
     if(som_bun_path_open(ram,x,y,nx,ny,place)&&som_bun_path_open(ram,nx,ny,hx,hy,place)){
         som_put_word(best+2,(uint16_t)nx);som_put_word(best+4,(uint16_t)ny);
         serpent.who=who;serpent.slot=(int)((best-(ram+0xE600u))/0x200u);serpent.stage=0;serpent.until=0;
+        if(abs(dx)>=abs(dy)){serpent.side_x=dx>0?-1:1;serpent.side_y=0;}     /* dx = hero - monster */
+        else{serpent.side_x=0;serpent.side_y=dy>0?-1:1;}
     }
 }
 static int som_kusarigama_style(unsigned cls){
@@ -9174,11 +9212,13 @@ static int som_blade_start(uint8_t *ram,unsigned who,uint16_t held_dirs,unsigned
         else{
             const unsigned d=som_monk_dir_of(ram,o,held_dirs);
             if(d==SOM_MONK_AWAY||cmd==6u)serpent_move=&som_serpent_slip;
+            else if(serpent.stage==1u&&d==SOM_MONK_SIDE)serpent_move=&som_serpent_coil;
             else if(serpent.stage==1u&&cmd!=7u)serpent_move=&som_serpent_fang;
             if(!serpent_move)som_serpent_clear();
         }
     }
     if(serpent_move){m=serpent_move;next=0;serpent.stage=0;serpent.until=0;
+        serpent.coiling=serpent_move==&som_serpent_coil;
         fprintf(stderr,"[som-ai] SERPENT %s\n",m->name);}
     else if(cmd){m=cmd==7u?&str->toward:&str->away;next=0;}
     else if(whip){m=&str->step[0];next=1u;}
@@ -9218,6 +9258,9 @@ static void som_blade_frame(uint8_t *ram){
         if(blade_move->extra==SOM_BX_CHAIN_PULL&&frame_number>=blade_started+8ul&&
            frame_number<blade_started+24ul&&(o[0x01C]==0x80u||o[0x01C]==0x20u))
             som_chain_pull_step(ram,monk_chain_who);
+        if(blade_move->extra==SOM_BX_CHAIN_COIL&&serpent.coiling&&frame_number>=blade_started+6ul&&
+           frame_number<blade_started+30ul&&(o[0x01C]==0x80u||o[0x01C]==0x20u))
+            som_chain_coil_step(ram,monk_chain_who);
         if(blade_launch_at){
             if(frame_number<=blade_launch_at)o[0x19B]=blade_move->arrows;
             else if(frame_number==blade_launch_at+1u&&o[0x061])o[0x19B]=blade_move->damage;
@@ -9230,12 +9273,14 @@ static void som_blade_frame(uint8_t *ram){
     if(blade_move){
         if(!o[0x01C]&&!o[0x061])o[0x19B]=0;
         if(serpent.slot>=0&&serpent.who==monk_chain_who&&
-           (blade_move->extra==SOM_BX_CHAIN_PULL||blade_move==&som_serpent_fang)){
+           (blade_move->extra==SOM_BX_CHAIN_PULL||blade_move==&som_serpent_fang||
+            blade_move==&som_serpent_coil)){
+            serpent.coiling=0;
             const uint8_t *m=ram+0xE600u+0x200u*(unsigned)serpent.slot;
             if(som_bun_monster_alive(m)){
-                serpent.stage=blade_move==&som_serpent_fang?2u:1u;
+                serpent.stage=blade_move->extra==SOM_BX_CHAIN_PULL?1u:2u;
                 serpent.until=frame_number+SOM_SERPENT_WINDOW;
-                som_overlay_say(&overlay,serpent.stage==1u?"^Serpent Shadow|B: Fang  away+B: Slip":
+                som_overlay_say(&overlay,serpent.stage==1u?"^Serpent Shadow|B Fang, side+B Coil, away+B Slip":
                                 "^Serpent Shadow|away+B: Slip",SOM_MESSAGE_FRAMES/3u);
                 fprintf(stderr,"[som-ai] SERPENT window %u open for %s on slot %d\n",serpent.stage,
                         som_party_names[serpent.who],serpent.slot);

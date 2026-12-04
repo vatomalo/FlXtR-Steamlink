@@ -1,0 +1,33 @@
+# Serpent Coil (Steel and Shadow II 8.3, directional reversal): after a
+# Serpent Pull drags the Rabite to 20 px on his left, Up (sideways) + B
+# swings it round him to his right (24 px past him), along a checked path.
+# Start: rabites.state.
+#! expect-log SERPENT window 1 open for BOY on slot 0\n(.*\n)*?.*SERPENT Serpent Coil
+#! expect-log SERPENT Coil: slot 0 now at 5\d\d,\d+, BOY at 4\d\d,
+#! expect-log SERPENT window 2 open for BOY on slot 0
+expect u16 00DC == 130
+cmd camera_off
+frames 60
+cmd class_2
+cmd gear_throw_2_0
+frames 40
+monster 1 -200 200
+monster 2 200 -200
+monster 0 -200 -200
+cmd style_2
+frames 30
+hold LEFT 2
+frames 20
+monster 0 -70 0
+frames 1
+hold LEFT 2
+frames 4
+hold LEFT,B 2
+frames 20
+peek
+expect u16 E602 >= 466
+frames 80
+hold UP,B 2
+frames 90
+peek
+shot serpent_coil

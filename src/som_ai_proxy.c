@@ -77,6 +77,7 @@ static int render_budget_enabled=-1;
 #include "som_perk_runtime.h"
 #include "som_perk_menu.h"
 #include "som_gear_menu.h"
+#include "som_twin_arsenal.h"
 static void som_fight_configure(void);
 static void som_fight_set_level(unsigned level);
 static void som_fight_general_elected(unsigned i);
@@ -239,6 +240,8 @@ static unsigned som_string_weapon(unsigned cls);
 static int som_blade_string(unsigned cls);
 static int som_string_off(unsigned cls);
 static void som_monk_chain_frame(uint8_t *ram);
+static int som_arsenal_press(uint8_t *ram,unsigned who,unsigned input,uint16_t dirs,uint16_t bit,uint16_t held);
+static void som_arsenal_guard(unsigned who);
 static void som_combo_clear(void){som_combo_reset(&combo);}
 /* which: 0 = B (primary weapon), 1 = Y (secondary). */
 static void som_combo_swing(unsigned which){
@@ -2483,6 +2486,7 @@ static int som_guarding(void){
 static unsigned guard_who,guard_hp,guard_map;
 /* A guarded hit is logged (a bubble in debug). */
 static void som_guard_note(unsigned player,unsigned lost,unsigned back){
+    som_arsenal_guard(player==1u?guard_who:pad2_actor);
     if(!overlay.frames_left)som_overlay_say(&overlay,"^Block!",SOM_MESSAGE_FRAMES/6u);
     fprintf(stderr,"[som-ai] GUARD player %u: hit %u -> %u\n",player,lost,lost-back);
 }
@@ -3624,8 +3628,22 @@ static void som_input_poll(void){
                 fprintf(stderr,"[som-ai] CASTER %s Y: %s\n",som_party_names[driver],
                         som_class_spell_label(driver_cls,spell));
         }
+        /* Twin Arsenal (som_twin_arsenal.h): inside a transition window a
+         * press plays the technique; after a missed axe it is held back. */
+        int arsenal_claimed=0;
+        if(attack_ram&&driver_cls==SOM_DISC_SWORD&&!ring_ai_enabled&&!som_manual_disciplines&&
+           !retired_ring_chord&&!style_b_hidden&&!special_suppress&&!(current&(l2_bit|r2))){
+            if(som_arsenal_press(attack_ram,driver,SOM_AIN_Y,(uint16_t)(current&dpad),
+                                 (uint16_t)(pressed&y_bit),(uint16_t)(current&y_bit))){
+                y_weapon_blocked=1;y_weapon_swap=0;arsenal_claimed=1;
+            }
+            if(som_arsenal_press(attack_ram,driver,SOM_AIN_B,(uint16_t)(current&dpad),
+                                 (uint16_t)(pressed&b_bit),(uint16_t)(current&b_bit))){
+                b_weapon_blocked=1;arsenal_claimed=1;
+            }
+        }
         if(attack_ram&&driver&&driver_cls<SOM_DISCIPLINE_COUNT&&!caster&&!(ninja_jutsu_y&&!(current&b_bit))&&
-           !retired_ring_chord&&!style_b_hidden&&(current&(y_bit|b_bit))&&
+           !arsenal_claimed&&!retired_ring_chord&&!style_b_hidden&&(current&(y_bit|b_bit))&&
            !(current&(l2_bit|r2))&&!special_suppress){
             const unsigned which=(current&y_bit)?1u:0u;
             unsigned want=som_disc_weapons[driver_cls][which];
@@ -3638,7 +3656,7 @@ static void som_input_poll(void){
             else if(result==SOM_EQUIP_BUSY)b_weapon_blocked=1;
         }
         if(attack_ram&&!driver&&driver_cls<SOM_DISCIPLINE_COUNT&&!caster&&!(ninja_jutsu_y&&!(current&b_bit))&&
-           !style_b_hidden&&!retired_ring_chord&&(current&(y_bit|b_bit))&&
+           !arsenal_claimed&&!style_b_hidden&&!retired_ring_chord&&(current&(y_bit|b_bit))&&
            !(current&(l2_bit|r2))&&!special_suppress){
             const unsigned which=(current&y_bit)?1u:0u;
             unsigned want=som_disc_weapons[driver_cls][which];
@@ -3705,7 +3723,7 @@ static void som_input_poll(void){
             psi_press_dirs[driver]=(uint16_t)(current&dpad);psi_press_cmd[driver]=som_monk_command();
             psi_press_at[driver]=frame_number?frame_number:1u;
         }
-        if(attack_ram&&string_weapon!=SOM_NO_WEAPON&&!ring_ai_enabled&&
+        if(attack_ram&&string_weapon!=SOM_NO_WEAPON&&!ring_ai_enabled&&!arsenal_claimed&&
            !som_manual_disciplines&&!retired_ring_chord&&!style_b_hidden&&!special_suppress&&
            !(current&(l2_bit|r2|y_bit))&&(current&b_bit)&&
            (attack_ram[0xE000u+0x200u*driver+0x1E4u]==string_weapon||
@@ -9027,6 +9045,259 @@ static void som_monk_chain_frame(uint8_t *ram){
         som_monk_chain_start(ram,monk_chain_who,monk_chain_held_dirs,(unsigned)monk_chain_queued_cmd);
     monk_chain_queued=0;monk_chain_queued_cmd=0;
 }
+/* ---- Twin Arsenal: the Swordsman's cross-weapon transitions ------------
+ * (src/som_twin_arsenal.h has the graph). Per hero, independently for P1,
+ * P2 and the AI companions: every swing is watched on the real monsters,
+ * its end opens a window with the events it made, a press (or the AI)
+ * inside it plays the link's move through the string's own som_blade_play
+ * (the same weapon switch, art checks and recovery rules as any string
+ * move), a missed axe holds presses back. The technique's first hit adds
+ * its bonus to that monster's pending damage once. */
+#define SOM_ARSENAL_REACH 72          /* px: a hit counts as this hero's */
+#define SOM_ARSENAL_LATE 8ul          /* frames after the swing a hit still counts */
+#define SOM_ARSENAL_AI_DELAY 6ul
+typedef struct {
+    uint8_t swinging,weapon,events,links,struck,target,bonus_paid,said_commit;
+    uint16_t hp[3],pend[3];uint8_t id[3];int dist[3];
+    unsigned long swing_at,end_at,window_until,commit_until;
+    const SomArsenalLink *live,*queued;
+    uint8_t buffered,buffer_input,buffer_dir;      /* a press made mid-swing, settled at its end */
+    unsigned long queued_until,pursue_until;
+    uint16_t hold_mask;
+} SomArsenalHero;
+static SomArsenalHero arsenal[SOM_PARTY_MEMBERS];
+/* Plain swings (no link): a buffered press that found none, the AI's opener. */
+static const SomArsenalLink som_arsenal_plain[2]={
+    {SOM_ARSENAL_ANY_WEAPON,0,SOM_AIN_B,SOM_ADIR_ANY,1,0,1,0,0,0,0,SOM_ATECH_NONE,"Rapier strike"},
+    {SOM_ARSENAL_ANY_WEAPON,0,SOM_AIN_Y,SOM_ADIR_ANY,2,0,0,0,0,0,0,SOM_ATECH_NONE,"Axe swing"}};
+static SomBladeMove arsenal_move[SOM_PARTY_MEMBERS];
+static const char *const som_arsenal_event_names[6]={"hit","stagger","knockback","crowd","block","miss"};
+static void som_arsenal_events_text(unsigned ev,char *out,size_t n){
+    out[0]=0;
+    for(unsigned b=0;b<6u;b++)if(ev&(1u<<b)){
+        const size_t l=strlen(out);snprintf(out+l,n-l,"%s%s",l?"+":"",som_arsenal_event_names[b]);
+    }
+}
+static int som_arsenal_dist(const uint8_t *o,const uint8_t *m){
+    return abs((int)som_word(m+2)-(int)som_word(o+2))+abs((int)som_word(m+4)-(int)som_word(o+4));
+}
+static int som_arsenal_foe(const uint8_t *ram,const uint8_t *o,unsigned k){
+    const uint8_t *m=ram+0xE600u+0x200u*k;
+    return (int)k!=familiar.slot&&som_bun_monster_alive(m)&&!((m[0x0B]^o[0x0B])&0x80u);
+}
+static void som_arsenal_snapshot(const uint8_t *ram,unsigned who){
+    SomArsenalHero *a=&arsenal[who];
+    for(unsigned k=0;k<3u;k++){
+        const uint8_t *m=ram+0xE600u+0x200u*k;
+        a->hp[k]=som_word(m+0x182);a->pend[k]=m[0x1F1];a->id[k]=m[0x180];
+    }
+}
+static void som_arsenal_guard(unsigned who){
+    if(who>=SOM_PARTY_MEMBERS||som_disc_member_class(&disciplines,who)!=SOM_DISC_SWORD)return;
+    const uint8_t *ram=som_field_ram();
+    if(!ram)return;
+    SomArsenalHero *a=&arsenal[who];
+    const uint8_t *o=ram+0xE000u+0x200u*who;
+    a->events=SOM_AEV_GUARD;a->weapon=o[0x1E4];a->links=0;a->commit_until=0;
+    a->window_until=frame_number+SOM_ARSENAL_GUARD_WINDOW;
+    int best=-1;a->target=0xFF;
+    for(unsigned k=0;k<3u;k++)if(som_arsenal_foe(ram,o,k)){
+        const int d=som_arsenal_dist(o,ram+0xE600u+0x200u*k);
+        if(best<0||d<best){best=d;a->target=(uint8_t)k;}
+    }
+    fprintf(stderr,"[som-ai] ARSENAL %s window: block (%lu frames)\n",som_party_names[who],
+            (unsigned long)SOM_ARSENAL_GUARD_WINDOW);
+}
+static unsigned som_arsenal_rel_dir(const uint8_t *ram,unsigned who,uint16_t dirs){
+    const SomArsenalHero *a=&arsenal[who];
+    const int x=(dirs&(1u<<RETRO_DEVICE_ID_JOYPAD_RIGHT))?1:(dirs&(1u<<RETRO_DEVICE_ID_JOYPAD_LEFT))?-1:0;
+    const int y=(dirs&(1u<<RETRO_DEVICE_ID_JOYPAD_DOWN))?1:(dirs&(1u<<RETRO_DEVICE_ID_JOYPAD_UP))?-1:0;
+    if(!x&&!y)return SOM_ADIR_NONE;
+    if(a->target>2u)return SOM_ADIR_ANY;
+    const uint8_t *o=ram+0xE000u+0x200u*who,*m=ram+0xE600u+0x200u*a->target;
+    const int dx=(int)som_word(m+2)-(int)som_word(o+2),dy=(int)som_word(m+4)-(int)som_word(o+4);
+    const int along=x*dx+y*dy;
+    return along>0?SOM_ADIR_TOWARD:along<0?SOM_ADIR_AWAY:SOM_ADIR_ANY;
+}
+/* Open: the window waits for this press (P1 and P2 use it). */
+static int som_arsenal_window(unsigned who){
+    const SomArsenalHero *a=&arsenal[who];
+    return frame_number<=a->window_until&&a->links<SOM_ARSENAL_MAX_LINKS&&!a->queued;
+}
+static void som_arsenal_queue(const uint8_t *ram,unsigned who,const SomArsenalLink *l){
+    SomArsenalHero *a=&arsenal[who];
+    if(l->weakest){
+        unsigned low=0xFFFFu;
+        for(unsigned k=0;k<3u;k++)if((a->struck&(1u<<k))&&som_arsenal_foe(ram,ram+0xE000u+0x200u*who,k)){
+            const unsigned hp=som_word(ram+0xE600u+0x200u*k+0x182);
+            if(hp&&hp<low){low=hp;a->target=(uint8_t)k;}
+        }
+    }
+    a->queued=l;a->queued_until=frame_number+SOM_ARSENAL_WINDOW;
+    a->pursue_until=l->pursue||l->weakest?frame_number+SOM_ARSENAL_PURSUE_PX/3+1:0;
+    a->window_until=0;
+    char ev[64];som_arsenal_events_text(a->events,ev,sizeof(ev));
+    fprintf(stderr,"[som-ai] ARSENAL %s chooses %s (%s %s, link %u)\n",som_party_names[who],l->name,
+            som_weapon_types[a->weapon&7u],ev,(unsigned)a->links+1u);
+}
+/* A press: 1 = the arsenal takes it (the game and the string never see it). */
+static int som_arsenal_press(uint8_t *ram,unsigned who,unsigned input,uint16_t dirs,uint16_t bit,uint16_t held){
+    if(!ram||who>=SOM_PARTY_MEMBERS)return 0;
+    SomArsenalHero *a=&arsenal[who];
+    const uint16_t mask=(uint16_t)(1u<<input);
+    if(!held){a->hold_mask&=(uint16_t)~mask;return 0;}
+    if(!bit)return (a->hold_mask&mask)!=0;            /* a held, taken press stays taken */
+    if(frame_number<a->commit_until){
+        if(!a->said_commit){
+            a->said_commit=1;
+            som_overlay_say(&overlay,"^Committed!|the axe missed",SOM_MESSAGE_FRAMES/4u);
+            fprintf(stderr,"[som-ai] ARSENAL %s press held back: the axe missed (%lu frames left)\n",
+                    som_party_names[who],a->commit_until-frame_number);
+        }
+        a->hold_mask|=mask;return 1;
+    }
+    /* Mid-swing: the press is buffered and settled when the swing ends
+     * (its hit lands late in the swing): the link its events allow, or a
+     * plain swing of that button's weapon. */
+    /* B during a sword swing stays the string's own queued cut. */
+    if(a->swinging&&(input==SOM_AIN_Y||a->weapon==2u)&&a->links<SOM_ARSENAL_MAX_LINKS&&!a->queued&&!a->buffered){
+        a->buffered=1;a->buffer_input=(uint8_t)input;a->buffer_dir=(uint8_t)som_arsenal_rel_dir(ram,who,dirs);
+        a->hold_mask|=mask;
+        return 1;
+    }
+    if(!som_arsenal_window(who))return 0;
+    const SomArsenalLink *l=som_arsenal_next(a->weapon,a->events,input,som_arsenal_rel_dir(ram,who,dirs));
+    if(!l)return 0;
+    som_arsenal_queue(ram,who,l);
+    a->hold_mask|=mask;
+    return 1;
+}
+/* Play a queued link (string context of `who` in force): the pursuit walk
+ * first (swept collision, som_ally_step), then the move. */
+static void som_arsenal_run(uint8_t *ram,unsigned who){
+    SomArsenalHero *a=&arsenal[who];
+    const SomArsenalLink *l=a->queued;
+    if(!l)return;
+    uint8_t *o=ram+0xE000u+0x200u*who;
+    if(frame_number>a->queued_until||o[0]!=1||som_status_locked(o)){
+        fprintf(stderr,"[som-ai] ARSENAL %s %s lapsed\n",som_party_names[who],l->name);
+        a->queued=NULL;return;
+    }
+    if(a->pursue_until&&frame_number<a->pursue_until&&a->target<3u&&!o[0x01C]){
+        const uint8_t *m=ram+0xE600u+0x200u*a->target;
+        if(som_arsenal_foe(ram,o,a->target)&&som_arsenal_dist(o,m)>26){
+            const int dx=(int)som_word(m+2)-(int)som_word(o+2),dy=(int)som_word(m+4)-(int)som_word(o+4);
+            const int sx=abs(dx)>=abs(dy)?(dx>0?3:-3):0,sy=sx?0:(dy>0?3:-3);
+            o[0x010]=(uint8_t)(sx>0?0x02u:sx<0?0x82u:sy>0?0x01u:0x00u);
+            if(som_ally_step(ram,o,sx,sy))return;          /* still closing in */
+        }
+        a->pursue_until=0;
+    }
+    SomBladeMove *mv=&arsenal_move[who];
+    memset(mv,0,sizeof(*mv));
+    mv->weapon=l->weapon;mv->level=l->level;mv->variant=l->variant;
+    mv->arrows=mv->damage=(uint8_t)(l->level>=3u?3u:l->level?2u:0u);
+    if(l->weapon==2u&&l->level==1u)mv->arrows=mv->damage=1u;
+    mv->hop=l->hop;mv->name=l->name;
+    const int r=som_blade_play(ram,who,mv,0,0);
+    if(r==0)return;                                         /* recovering: next frame */
+    a->queued=NULL;
+    if(r<0){fprintf(stderr,"[som-ai] ARSENAL %s %s refused\n",som_party_names[who],l->name);return;}
+    a->live=l;a->bonus_paid=0;
+    if(l->technique!=SOM_ATECH_NONE)a->links++;
+    monk_chain_who=who;monk_chain_active=1;monk_chain_step=1u;
+    monk_chain_queued=0;monk_chain_queued_cmd=0;
+    if(a->links>=2u&&l->technique!=SOM_ATECH_NONE)som_overlay_say(&overlay,"^Crossing Blades!",SOM_MESSAGE_FRAMES/4u);
+    fprintf(stderr,"[som-ai] ARSENAL %s plays %s: %s level %u\n",som_party_names[who],l->name,
+            som_weapon_types[l->weapon&7u],(unsigned)l->level);
+}
+/* After each frame: watch every Swordsman's swings and their windows. */
+static void som_arsenal_frame(uint8_t *ram){
+    if(!ram||ram[0xE4]!=1u||ram[0xE6]!=0x0Fu||ram[0xD0]!=0u)return;
+    for(unsigned who=0;who<SOM_PARTY_MEMBERS;who++){
+        SomArsenalHero *a=&arsenal[who];
+        uint8_t *o=ram+0xE000u+0x200u*who;
+        if(o[0]!=1u||som_disc_member_class(&disciplines,who)!=SOM_DISC_SWORD){
+            if(a->swinging||a->queued)memset(a,0,sizeof(*a));
+            continue;
+        }
+        const int swing=o[0x01C]&&o[0x01C]!=0x40u;
+        if(swing&&!a->swinging){
+            a->swinging=1;a->weapon=o[0x1E4];a->events=0;a->struck=0;a->target=0xFF;
+            a->swing_at=frame_number;a->window_until=0;
+            if(!a->live&&!a->queued&&frame_number-a->end_at>SOM_ARSENAL_WINDOW)a->links=0;
+            som_arsenal_snapshot(ram,who);
+        }
+        const int counting=a->swinging||frame_number-a->end_at<=SOM_ARSENAL_LATE;
+        if(counting||frame_number<=a->window_until)
+        for(unsigned k=0;k<3u;k++){
+            uint8_t *m=ram+0xE600u+0x200u*k;
+            if(!som_arsenal_foe(ram,o,k)||m[0x180]!=a->id[k]){a->id[k]=m[0x180];a->hp[k]=som_word(m+0x182);a->pend[k]=m[0x1F1];continue;}
+            const unsigned hp=som_word(m+0x182),pend=m[0x1F1];
+            const unsigned drop=(hp<a->hp[k]?a->hp[k]-hp:0u)+(pend>a->pend[k]?pend-a->pend[k]:0u);
+            const int d=som_arsenal_dist(o,m);
+            if(counting&&drop&&d<=SOM_ARSENAL_REACH&&!(a->struck&(1u<<k))){
+                a->struck|=(uint8_t)(1u<<k);a->dist[k]=d;a->events|=SOM_AEV_HIT;
+                if(a->target>2u)a->target=(uint8_t)k;
+                if(a->struck&(a->struck-1u))a->events|=SOM_AEV_MULTI;
+                if(a->live&&!a->bonus_paid&&a->live->bonus_pct){
+                    unsigned bonus=drop*a->live->bonus_pct/100u;if(!bonus)bonus=1u;
+                    const unsigned total=m[0x1F1]+bonus;m[0x1F1]=(uint8_t)(total>0xFFu?0xFFu:total);
+                    a->bonus_paid=1;
+                    fprintf(stderr,"[som-ai] ARSENAL %s %s lands on monster %u: %u + %u\n",
+                            som_party_names[who],a->live->name,k,drop,bonus);
+                }
+            }
+            if(a->struck&(1u<<k)){
+                if(m[0x01C]==0x40u)a->events|=SOM_AEV_STAGGER;
+                if(d-a->dist[k]>=8)a->events|=SOM_AEV_KNOCKBACK;
+            }
+            a->hp[k]=(uint16_t)som_word(m+0x182);a->pend[k]=m[0x1F1];
+        }
+        if(!swing&&a->swinging){
+            a->swinging=0;a->end_at=frame_number;a->live=NULL;
+            if(!(a->events&SOM_AEV_HIT))a->events|=SOM_AEV_WHIFF;
+            a->said_commit=0;
+            if(som_arsenal_commits(a->weapon,a->events)){
+                a->buffered=0;
+                a->commit_until=frame_number+SOM_ARSENAL_COMMIT;a->window_until=0;a->links=0;
+                fprintf(stderr,"[som-ai] ARSENAL %s committed: the axe missed\n",som_party_names[who]);
+            }else if(a->links<SOM_ARSENAL_MAX_LINKS){
+                a->window_until=frame_number+SOM_ARSENAL_WINDOW;
+                char ev[64];som_arsenal_events_text(a->events,ev,sizeof(ev));
+                if(a->events&SOM_AEV_HIT)
+                    fprintf(stderr,"[som-ai] ARSENAL %s window: %s %s\n",som_party_names[who],
+                            som_weapon_types[a->weapon&7u],ev);
+                if(a->buffered){
+                    const SomArsenalLink *const plain=som_arsenal_plain;
+                    const SomArsenalLink *l=som_arsenal_next(a->weapon,a->events,a->buffer_input,a->buffer_dir);
+                    a->buffered=0;
+                    som_arsenal_queue(ram,who,l?l:&plain[a->buffer_input&1u]);
+                }
+            }else{a->window_until=0;a->links=0;}
+        }
+    }
+}
+/* An AI companion Swordsman takes the link its window offers (Y first:
+ * the rapier's opening into the axe), after a short beat. Same legality as
+ * a press: only inside an open window, only a link the graph allows. */
+static void som_arsenal_ai(uint8_t *ram,unsigned who){
+    SomArsenalHero *a=&arsenal[who];
+    if(!som_arsenal_window(who)||frame_number-a->end_at<SOM_ARSENAL_AI_DELAY||
+       !(a->events&(SOM_AEV_HIT|SOM_AEV_GUARD)))return;
+    const SomArsenalLink *l=som_arsenal_next(a->weapon,a->events,SOM_AIN_Y,SOM_ADIR_NONE);
+    if(!l)l=som_arsenal_next(a->weapon,a->events,SOM_AIN_B,SOM_ADIR_NONE);
+    if(l)som_arsenal_queue(ram,who,l);
+}
+/* The HUD's hint for hero `who`: "" when no window is open. */
+static const char *som_arsenal_hint_for(unsigned who,unsigned *input,int *committed){
+    *committed=0;
+    if(who>=SOM_PARTY_MEMBERS)return "";
+    const SomArsenalHero *a=&arsenal[who];
+    if(frame_number<a->commit_until){*committed=1;return "Committed";}
+    if(!som_arsenal_window(who))return "";
+    return som_arsenal_hint(a->weapon,a->events,input);
+}
 static void som_string_context(unsigned slot,int reset){
     static __typeof__(monk_chain_step) p2_monk_chain_step[3];
     static __typeof__(monk_chain_who) p2_monk_chain_who[3]={SOM_PARTY_MEMBERS,SOM_PARTY_MEMBERS,SOM_PARTY_MEMBERS};
@@ -13489,6 +13760,17 @@ static void som_party_panels(unsigned width,unsigned height,size_t pitch,const u
                     snprintf(action,sizeof(action),"%s",som_class_weapon_display_name(&styles,cls,type));
             }
         }
+        if(cls==SOM_DISC_SWORD){       /* Twin Arsenal: the open window's press */
+            unsigned input=SOM_AIN_B;int committed=0;
+            const char *hint=som_arsenal_hint_for(who,&input,&committed);
+            if(committed){
+                snprintf(action,sizeof(action),"COMMITTED");
+                action_ink=som_overlay_color(pixel_format,240,92,82);
+            }else if(*hint){
+                snprintf(action,sizeof(action),"%s:%s",input==SOM_AIN_Y?"Y":"B",hint);
+                action_ink=som_overlay_color(pixel_format,255,210,90);
+            }
+        }
         som_tiny_label(overlay_frame,width,height,pitch,pixel_format,action,x+1,185,18u,action_ink);
         unsigned hp=som_word(o+0x182u);if(hp>maxhp)hp=maxhp;
         const unsigned mp=o[0x186u],maxmp=o[0x187u];
@@ -16511,6 +16793,7 @@ RETRO_API void retro_run(void){
     if(turbo_test)som_revival_frame(post_ram);
     const uint64_t perf_core_us=perf_core?som_perf_now_us()-perf_core:0;
     if(test_enabled&&on_turbo){som_hit_puffs_frame();som_combo_frame();}
+    if(turbo_test&&post_ram)som_arsenal_frame(post_ram);
     if(turbo_test&&post_ram){
         som_mage_bolt_frame(post_ram,1);
         som_style_after(post_ram);
@@ -16526,8 +16809,16 @@ RETRO_API void retro_run(void){
     {
         uint8_t *ram=post_ram;
         som_intercept_frame(ram);
+        som_arsenal_run(ram,som_pad1_member_in(ram));
         som_monk_chain_frame(ram);
         som_string_swap(0);
+        {   const unsigned p2=som_pad2_member(ram);
+            if(p2<SOM_PARTY_MEMBERS&&arsenal[p2].queued){
+                const unsigned keep=som_actor;som_actor=p2;p2_context=1;
+                som_arsenal_run(ram,p2);
+                p2_context=0;som_actor=keep;
+            }
+        }
         if(monk_chain_active&&monk_chain_who<SOM_PARTY_MEMBERS)
             som_pad2_string(ram,monk_chain_who,0,0);
         som_string_swap(0);
@@ -16539,6 +16830,10 @@ RETRO_API void retro_run(void){
                 const unsigned cls=som_disc_member_class(&disciplines,who);
                 som_string_context(who,0);
                 som_monk_chain_frame(ram);
+                if(who!=som_pad1_member_in(ram)&&who!=som_pad2_member(ram)&&cls==SOM_DISC_SWORD){
+                    som_arsenal_ai(ram,who);
+                    som_arsenal_run(ram,who);
+                }
                 if(who!=som_pad1_member_in(ram)&&who!=som_pad2_member(ram)&&
                    o[0]==1&&som_word(o+0x182)&&!som_status_locked(o)&&!o[0x2C]&&
                    !o[0x1C]&&(!next[who]||frame_number>=next[who]||next[who]-frame_number>120ul)){
@@ -16549,7 +16844,20 @@ RETRO_API void retro_run(void){
                            !((m[0x0B]^o[0x0B])&0x80u)&&
                            som_combat_pair(&combat_perception,ram,who,k).manhattan<48)near=1;
                     }
-                    if(near&&cls==SOM_DISC_MARTIAL_ARTS){
+                    if(near&&cls==SOM_DISC_SWORD&&!arsenal[who].queued&&!arsenal[who].swinging&&
+                       frame_number>=arsenal[who].commit_until&&!som_arsenal_window(who)){
+                        /* The AI Swordsman's opener: a crowd within reach takes the
+                         * axe's sweep, a lone foe the rapier's string. */
+                        unsigned crowd=0;
+                        for(unsigned k=0;k<3u;k++)
+                            if(som_arsenal_foe(ram,o,k)&&som_combat_pair(&combat_perception,ram,who,k).manhattan<56)crowd++;
+                        if(crowd>=2u){
+                            som_arsenal_queue(ram,who,&som_arsenal_plain[1]);
+                            fprintf(stderr,"[som-ai] ARSENAL %s opens on a crowd of %u: axe\n",som_party_names[who],crowd);
+                            next[who]=frame_number+30ul;
+                        }else if(som_equip_ally_weapon(ram,who,1u)==SOM_EQUIP_OK&&som_monk_chain_press(ram,who,0))
+                            next[who]=frame_number+12ul;
+                    }else if(near&&cls==SOM_DISC_MARTIAL_ARTS){
                         if(som_equip_ally_weapon(ram,who,o[0x1E4]==3u?3u:0u)==SOM_EQUIP_OK&&
                            som_monk_chain_press(ram,who,0))next[who]=frame_number+8ul;
                     }else if(near&&cls==SOM_DISC_WEAPON_FLOW){

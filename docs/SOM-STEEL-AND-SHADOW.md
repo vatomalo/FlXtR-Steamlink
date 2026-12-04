@@ -1,0 +1,116 @@
+# Steel and Shadow II: status
+
+Spec: the player's "Steel and Shadow II: The Art of Combat" (2026-12-04).
+This file says what is actually built and verified. Proposed mechanics that
+are not built are listed as such at the end.
+
+## Wave A: native weapon reliability (done)
+
+`monk_rock_axe` failed with "row needs native rebuild". That text was printed
+for every refusal of a direct weapon switch once the art model was verified,
+so it hid the real reason. Each check of `som_equip_weapon_row` now names
+itself (`not owned`, `tier out of range`, `held row unknown`, `no art model
+for the row`, `held row has stat bonuses`, `new row has stat bonuses`).
+
+The real cause: `rabites.state` (made by `to_rabites.txt` from the 11-13 boot
+save) owns no axe (`7E:CC56 = 0xFF`). The native switch pipeline was correct.
+The scenario now gives the axe first (`give_axe`, tier 0) and passes.
+
+What already exists and was kept (no second pipeline): the direct switch
+reproduces `$C0:EA19 / $C0:EA41` from the ROM, fails closed unless the model
+rebuilds the game's own buffer for the held weapon, keeps per-hero buffers
+(`7E:2000 + 0x1000*who`, `D030 + 0x40*who`), and after a state load
+`som_weapon_tiles_reconcile` rebuilds the hidden-art bookkeeping (752ecb8).
+The models are built from the ROM on demand (one decode per switch, not per
+frame). A cache of the primary and secondary models is not built: the
+measured cost has not been shown to matter yet (no A9 benchmark this round).
+
+## Wave B: the Swordsman's Twin Arsenal (first playable slice)
+
+Graph: `src/som_twin_arsenal.h` (pure data, `make test-som-twin-arsenal`).
+Runtime: `som_arsenal_*` in `src/som_ai_proxy.c`.
+
+### How it works
+
+- Every swing of a Swordsman (P1, P2, AI companions: one tracker each) is
+  watched on the real monsters. A **hit** is HP lost *or* pending damage
+  (`+0x1F1`) gained while the hero swings (a struck monster keeps damage
+  pending while hurt, som-decomp hit-reactions.md 2) within 72 px; **stagger**
+  is a struck monster in the hurt state (`+0x01C = 0x40`); **knockback** is a
+  struck monster 8+ px further away; **crowd** is two or more struck by one
+  swing; **block** is the guard's "Block!"; **miss** is a swing that struck
+  nothing.
+- When the swing ends, a **28-frame window** opens (40 after a block). A press
+  inside it, with the held direction read relative to the target, takes the
+  first link of the graph whose conditions hold. A press made while the
+  swing still plays is buffered and settled when it ends (the hit usually
+  registers late in the swing). B during a sword swing stays the string's
+  own queued cut.
+- The link's move plays through the string's own `som_blade_play`: the same
+  direct weapon switch, art checks, idle and recovery rules as any string
+  move. The sword comes back on the next B without the ring.
+- The technique's first hit adds its bonus to that monster's pending damage,
+  once.
+- **A missed axe commits**: presses are held back for 22 frames
+  ("Committed!"). A missed rapier just recovers normally.
+- At most **3 links** in a row, then the window closes.
+- HUD: the panel's weapon line shows the open window's press in gold
+  (`Y:NEEDLE AND HAMMER`), or `COMMITTED` in red.
+
+### Links (built)
+
+| From | Event | Press | Technique | Move | Bonus |
+|---|---|---|---|---|---|
+| any | block | B | Duelist's Reversal | sword power 4 (thrust) | 50 % |
+| any | block | Y | Reversal Hammer | axe power 3 | 70 % |
+| axe | hit | B + away | Falling Steel | sword power 2 with the class's back-hop | - |
+| axe | knockback | B | Breaker's Pursuit | walks to the target (3 px/frame, swept collision, at most 48 px), then thrust | 25 % |
+| axe | crowd | B | Iron Needle | walks to the struck monster with the least HP, thrust | 30 % |
+| axe | stagger | B | Shatter and Pierce | sword power 4 (thrust) | 40 % |
+| axe | hit | B | Pierce | quick sword cut | 15 % |
+| sword | hit | Y | Needle and Hammer | axe power 1 (cleave) | 25 % |
+
+Two or more links in a row show "Crossing Blades!".
+
+### AI companions
+
+A Swordsman companion with a foe within 48 px opens with the rapier string,
+or with an axe sweep when two or more foes are within 56 px. When its own
+swing lands, it takes the link its window offers (Y first), after 6 frames,
+through the same window, legality and link cap as a press.
+
+### Verified (headless, real ROM, x86 core)
+
+- `arsenal_rapier_axe` (rabites.state): rapier cut (hit + stagger) → Needle
+  and Hammer (axe, 34 + 8) → Shatter and Pierce (sword thrust, 43 + 17) →
+  sword held again without the ring; then a missed axe commits and the next
+  B is held back. Screenshot: clean sword art on the thrust.
+- `arsenal_companion` (party_field.state): the AI girl as a Swordsman chains
+  rapier → Needle and Hammer (71 + 17) → Shatter and Pierce (131 + 52) →
+  Needle and Hammer, on her own tracker. The Rabite's HP is held at 999 in
+  this scenario only.
+- Regressions passing: mentalist_rabites, gear_menu, gear_fuma,
+  mentalist_tk_object, monk_rock_axe, monk_rock_sword, monk_rock_monk,
+  monk_bo, ninja_hagane, ninja_jutsu, companion_gather, barrel_girl,
+  field_load, reset_title, reset_lifecycle and every wild_* scenario.
+  monk_intercept fails here and on the commit before this work (no
+  "monster 0 attacks" window from the fresh rabites.state): not caused by it.
+
+### Not verified yet
+
+- Duelist's Reversal, Falling Steel, Breaker's Pursuit and Iron Needle are in
+  the graph and the unit test, but no headless scenario has shown them yet.
+- P2's own presses: P2's tracker and the executor run (in P2's string
+  context), but P2's B/Y input path does not call the arsenal yet.
+- Not played live on the Link; no A9 frame-time measurement. The per-frame
+  work is 3 heroes x 3 monster slots of reads.
+
+## Not built (proposed in the spec)
+
+Footwork set (advance/retreat/sidestep/pivot), parry timing beyond the
+existing guard, Arsenal Mastery ultimate, environmental heavy hits beyond the
+existing barrels, every Ninja item (environmental Kawarimi, Bunshin
+deception, Kusarigama additions, smoke), enemy readability and general
+disciplines (Wave D), companion item retry and navigation, outdoor placement,
+rendering-independent collision, transformation lineage and world-time
+succession (Wave E), the Steam Link benchmark.

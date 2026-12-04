@@ -569,3 +569,10 @@ test-som-map-clone:
 	./build/som-map-clone-test
 
 .PHONY: test-som-map-clone
+
+test-som-twin-arsenal:
+	@mkdir -p build
+	$(CC) $(CFLAGS) tests/som_twin_arsenal_test.c -o build/som-twin-arsenal-test
+	./build/som-twin-arsenal-test
+
+.PHONY: test-som-twin-arsenal

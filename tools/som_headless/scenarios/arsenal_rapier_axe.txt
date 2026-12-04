@@ -1,0 +1,45 @@
+# Twin Arsenal (src/som_twin_arsenal.h, docs/SOM-STEEL-AND-SHADOW.md): the
+# Swordsman's rapier hit opens a window, Y in it is Needle and Hammer (the
+# axe cleave, its bonus on the first hit), the axe's hit opens the next one
+# and B there is a rapier link; the sword comes back without the ring. Then a
+# missed axe (nobody near) commits: the next press is held back.
+# Start: rabites.state (to_rabites.txt), the boy on map 130.
+#! expect-log WEAPON equipped without the ring: axe
+#! expect-log ARSENAL BOY window: sword hit
+#! expect-log ARSENAL BOY chooses Needle and Hammer
+#! expect-log ARSENAL BOY plays Needle and Hammer: axe level 1
+#! expect-log ARSENAL BOY Needle and Hammer lands on monster 0
+#! expect-log ARSENAL BOY window: axe hit
+#! expect-log ARSENAL BOY plays (Shatter and Pierce|Breaker's Pursuit|Pierce|Iron Needle): sword
+#! expect-log ARSENAL BOY committed: the axe missed
+#! expect-log ARSENAL BOY press held back
+expect u16 00DC == 130
+cmd camera_off
+cmd class_0
+cmd give_axe
+frames 60
+hold RIGHT 2
+frames 10
+monster 1 -200 200
+monster 2 200 -200
+monster 0 26 0
+poke E782 240
+hold B 2
+frames 30
+monster 0 26 0
+hold Y 2
+frames 50
+monster 0 30 0
+hold B 2
+frames 60
+shot arsenal_followup
+expect u8 E1E4 == 1
+frames 150
+monster 0 -200 -200
+monster 1 -200 200
+monster 2 200 -200
+hold Y 2
+frames 40
+monster 0 -200 -200
+hold B 2
+frames 30

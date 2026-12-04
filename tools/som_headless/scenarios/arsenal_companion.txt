@@ -1,0 +1,31 @@
+# Twin Arsenal for an AI companion: the girl as a Swordsman fights on her
+# own (the game's AI swings), and when her swing lands, her window gives her
+# a cross-weapon link through the same legality checks as a press (her own
+# tracker, independent of the boy's). Start: party_field.state
+# (to_party_field.txt: the full party on map 130). The boy stays a Mage far
+# from the fight. The Rabite's HP is kept high (999): the sprite's Freeze
+# and the girl's cuts would end the fight before her window is seen.
+#! expect-log ARSENAL GIRL window: (sword|axe) hit
+#! expect-log ARSENAL GIRL plays (Needle and Hammer|Shatter and Pierce|Pierce|Breaker's Pursuit|Iron Needle)
+#! expect-no-log ARSENAL BOY plays
+cmd camera_off
+cmd give_axe
+# (this save owns the axe already: give_axe is refused, harmless)
+cmd ally_class_1_0
+frames 30
+monster 1 -300 300
+monster 2 300 -300
+monster 0 -56 0
+poke E782 0xE7
+poke E783 0x03
+frames 150
+poke E782 0xE7
+poke E783 0x03
+frames 150
+poke E782 0xE7
+poke E783 0x03
+frames 150
+poke E782 0xE7
+poke E783 0x03
+frames 150
+shot companion_arsenal

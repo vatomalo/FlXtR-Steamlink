@@ -4584,6 +4584,9 @@ static void som_weapon_release(uint8_t *owned,unsigned type,unsigned who){
  * ($C0:4530); refuse those rather than leave stats half-updated. */
 static int som_weapon_row_plain(const uint8_t *r){return r[1]==0&&(r[2]&3u)==0;}
 static void som_style_restore_attack(uint8_t *hero);
+/* Why the last direct switch was refused (log and message). */
+static const char *equip_refused_why="";
+#define SOM_REFUSE(why) do{equip_refused_why=(why);return SOM_EQUIP_REFUSED;}while(0)
 /* force: re-apply the held weapon's row (its owned tier changed). */
 static int som_equip_weapon_row(uint8_t *ram,unsigned type,int force){
     if(!ram||type>=8u)return SOM_EQUIP_REFUSED;
@@ -4592,15 +4595,18 @@ static int som_equip_weapon_row(uint8_t *ram,unsigned type,int force){
     if(!som_field_idle(ram))return SOM_EQUIP_BUSY;
     uint8_t *owned=ram+0xCC54u;
     const unsigned current=hero[0x1E4];
-    if(current>=8u||owned[type]==0xFF||!weapon_gfx_verified)return SOM_EQUIP_REFUSED;
+    if(current>=8u)SOM_REFUSE("no weapon held");
+    if(owned[type]==0xFF)SOM_REFUSE("not owned");
+    if(!weapon_gfx_verified)SOM_REFUSE("art model not verified");
     const unsigned tier=owned[type]&0x0Fu;
-    if(tier>8u)return SOM_EQUIP_REFUSED;
+    if(tier>8u)SOM_REFUSE("tier out of range");
     const unsigned row=type*9u+tier;
     const uint8_t *old_row=som_rom_at(0xD01000u+12u*hero[0x1E3],12u);
     static SomWeaponModel m;
-    if(!old_row||hero[0x1E3]>=72u||!som_weapon_model(hero,row,&m)||
-       !som_weapon_row_plain(old_row)||!som_weapon_row_plain(m.row))
-        return SOM_EQUIP_REFUSED;
+    if(!old_row||hero[0x1E3]>=72u)SOM_REFUSE("held row unknown");
+    if(!som_weapon_model(hero,row,&m))SOM_REFUSE("no art model for the row");
+    if(!som_weapon_row_plain(old_row))SOM_REFUSE("held row has stat bonuses");
+    if(!som_weapon_row_plain(m.row))SOM_REFUSE("new row has stat bonuses");
     const uint8_t *r=m.row;
     som_style_restore_attack(hero);     /* the row difference needs the game's value */
     /* Stats ($C0:4530 for a plain row): power and hit change by the row
@@ -4724,6 +4730,7 @@ static int som_equip_ally_weapon(uint8_t *ram,unsigned who,unsigned type){
 }
 static unsigned long equip_notice_frame;
 static int som_equip_weapon(uint8_t *ram,unsigned type){
+    equip_refused_why="";
     const int result=som_equip_weapon_direct(ram,type);
     if(result==SOM_EQUIP_REFUSED&&type<8u&&
        (!equip_notice_frame||frame_number-equip_notice_frame>=SOM_MESSAGE_FRAMES)){
@@ -4733,8 +4740,7 @@ static int som_equip_weapon(uint8_t *ram,unsigned type){
                  "^%s: select it in the ring|direct switch unsupported":
                  "^%s: weapon art check pending|stand still a moment",som_weapon_types[type]);
         som_overlay_say(&overlay,message,SOM_MESSAGE_FRAMES);
-        fprintf(stderr,"[som-ai] WEAPON switch to %s refused (%s)\n",som_weapon_types[type],
-                weapon_gfx_verified?"row needs native rebuild":"art model not verified");
+        fprintf(stderr,"[som-ai] WEAPON switch to %s refused (%s)\n",som_weapon_types[type],equip_refused_why);
     }
     return result;
 }

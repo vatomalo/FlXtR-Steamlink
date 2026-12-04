@@ -1,7 +1,12 @@
 # Iron Fist (src/som_monk_rock.h): the native axe still breaks the rock.
 # Start: any field save state with room to the hero's right (e.g. rabites.state).
+# The axe is given first (give_axe: tier 0, as the Action Replay code does):
+# rabites.state comes from an early save that owns no axe, and the switch was
+# refused as "not owned" (logged as "row needs native rebuild" before 12-04).
+#! expect-log WEAPON equipped without the ring: axe
 frames 90
 cmd class_none
+cmd give_axe
 cmd equip_axe
 frames 30
 monster 0 -200 200

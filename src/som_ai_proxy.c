@@ -242,6 +242,10 @@ static int som_string_off(unsigned cls);
 static void som_monk_chain_frame(uint8_t *ram);
 static int som_arsenal_press(uint8_t *ram,unsigned who,unsigned input,uint16_t dirs,uint16_t bit,uint16_t held);
 static void som_arsenal_guard(unsigned who);
+static void som_attack_request(unsigned who,uint16_t dirs);
+typedef enum {SOM_DIRECTION_ABSOLUTE,SOM_DIRECTION_TARGET_RELATIVE,SOM_DIRECTION_AUTONOMOUS} SomDirectionMode;
+static SomDirectionMode som_direction_mode(const uint8_t *ram,unsigned who);
+static void som_direction_apply(const uint8_t *ram,unsigned who,uint8_t *o);
 static void som_combo_clear(void){som_combo_reset(&combo);}
 /* which: 0 = B (primary weapon), 1 = Y (secondary). */
 static void som_combo_swing(unsigned which){
@@ -3091,6 +3095,19 @@ static void som_pad2_poll(void){
         pad2_wanted&=(uint16_t)~(l2|l1|r1);
         pad2_x_tapped=0;return;
     }
+    const uint16_t p2dirs=(uint16_t)(raw&((1u<<RETRO_DEVICE_ID_JOYPAD_UP)|(1u<<RETRO_DEVICE_ID_JOYPAD_DOWN)|
+        (1u<<RETRO_DEVICE_ID_JOYPAD_LEFT)|(1u<<RETRO_DEVICE_ID_JOYPAD_RIGHT)));
+    if(pad2_pressed&(b|y))som_attack_request(who,p2dirs);                 /* P2's own direction */
+    if(cls==SOM_DISC_SWORD&&!(raw&(l2|r2|l3))&&!special_suppress){        /* Twin Arsenal, P2's tracker */
+        int took=0;
+        if(som_arsenal_press(ram,who,SOM_AIN_Y,p2dirs,(uint16_t)(pad2_pressed&y),(uint16_t)(raw&y))){
+            pad2_wanted&=(uint16_t)~y;took=1;
+        }
+        if(som_arsenal_press(ram,who,SOM_AIN_B,p2dirs,(uint16_t)(pad2_pressed&b),(uint16_t)(raw&b))){
+            pad2_wanted&=(uint16_t)~b;took=1;
+        }
+        if(took)return;
+    }
     if((raw&(l3|b))==(l3|b)){
         if(pad2_pressed&b)som_style_cycle(-1,who);
         pad2_wanted&=(uint16_t)~b;
@@ -3659,6 +3676,7 @@ static void som_input_poll(void){
         /* Twin Arsenal (som_twin_arsenal.h): inside a transition window a
          * press plays the technique; after a missed axe it is held back. */
         int arsenal_claimed=0;
+        if(attack_ram&&(pressed&(b_bit|y_bit)))som_attack_request(driver,(uint16_t)(current&dpad));
         if(attack_ram&&driver_cls==SOM_DISC_SWORD&&!ring_ai_enabled&&!som_manual_disciplines&&
            !retired_ring_chord&&!style_b_hidden&&!special_suppress&&!(current&(l2_bit|r2))){
             if(som_arsenal_press(attack_ram,driver,SOM_AIN_Y,(uint16_t)(current&dpad),
@@ -5348,10 +5366,12 @@ static int som_class_attack(uint8_t *ram,unsigned who,unsigned cls,unsigned map)
             mage_orbs[who]--;orb_back_at[who]=frame_number+SOM_ORB_RECHARGE;
         }else damage=damage*3u/10u;                       /* out of orbs: a spark */
         const unsigned element=cls==3u?som_spell_element(som_caster_spell(cls,0u)):cls==6u?4u:6u;
+        som_direction_apply(ram,who,hero);                 /* a player's aim, never an enemy's place */
         const int slot=som_bolt_fire(mage_bolts,who,element,(int)som_word(hero+2),(int)som_word(hero+4),
                                      hero[0x10],damage,map,frame_number);
         if(slot>0){
             mage_bolts[slot-1].kind=kind;
+            mage_bolts[slot-1].straight=som_direction_mode(ram,who)==SOM_DIRECTION_ABSOLUTE;
             fprintf(stderr,"[som-ai] %s %s (%u)\n",cls==3u?"ORB":cls==6u?"WISP":"SPIKES",som_party_names[who],damage);
         }
     }
@@ -5520,7 +5540,7 @@ static void som_mage_bolt_frame(uint8_t *ram,int after){
         if(foe>=0&&b->active&&!b->burst){            /* a duel: the other player's hero */
             const uint8_t *o=ram+0xE000u+0x200u*(unsigned)foe;
             const int ex=(int)som_word(o+2)-b->x,ey=(int)som_word(o+4)-b->y;
-            if(b->kind==SOM_BOLT_ORB&&abs(ex)+abs(ey)<=SOM_ORB_SEEK){
+            if(b->kind==SOM_BOLT_ORB&&!b->straight&&abs(ex)+abs(ey)<=SOM_ORB_SEEK){
                 b->x+=ex>4?4:ex<-4?-4:ex;b->y+=ey>4?4:ey<-4?-4:ey;
             }
             if(abs(ex)<=SOM_BOLT_HIT_X+(b->big?6:0)&&abs(ey)<=SOM_BOLT_HIT_Y+(b->big?6:0)&&!(b->hits&8u)){
@@ -7506,6 +7526,49 @@ static int som_companion_ai_owned(const uint8_t *ram,unsigned who){
     if(who==som_pad2_member(ram))return gambits.player2&&!som_pad2_buttons();
     return !ram[0xE000u+0x200u*who+0x2C];
 }
+/* The directional contract (player, 2026-12-04, "P0: absolute directional
+ * combat"): "Without lock-on, directional input is absolute."
+ *   ABSOLUTE         a hero a pad plays, no lock of its own: the direction
+ *                    pressed with the attack, else the facing. Never an enemy.
+ *   TARGET_RELATIVE  a hero a pad plays with its own valid lock: the locked
+ *                    monster (never another one in its place).
+ *   AUTONOMOUS       an AI companion (or the AI playing pad 1): its target.
+ * Every attack that sets a hero's facing asks som_direction_mode first. */
+static SomDirectionMode som_direction_mode(const uint8_t *ram,unsigned who){
+    if(!ram||who>=SOM_PARTY_MEMBERS)return SOM_DIRECTION_AUTONOMOUS;
+    if(who==som_pad1_member_in(ram)&&ring_ai_enabled)return SOM_DIRECTION_AUTONOMOUS;
+    if(som_companion_ai_owned(ram,who))return SOM_DIRECTION_AUTONOMOUS;
+    return som_combo_locked_enemy(ram,who)?SOM_DIRECTION_TARGET_RELATIVE:SOM_DIRECTION_ABSOLUTE;
+}
+/* The direction held when the hero's last attack was asked for (B, Y, a
+ * string press, a buffered link): kept with the request, never worked out
+ * again from where the enemies are. Proxy memory only: a state load clears it. */
+static uint16_t attack_dirs[SOM_PARTY_MEMBERS];
+static void som_attack_request(unsigned who,uint16_t dirs){
+    if(who<SOM_PARTY_MEMBERS)attack_dirs[who]=(uint16_t)(dirs&((1u<<RETRO_DEVICE_ID_JOYPAD_UP)|
+        (1u<<RETRO_DEVICE_ID_JOYPAD_DOWN)|(1u<<RETRO_DEVICE_ID_JOYPAD_LEFT)|(1u<<RETRO_DEVICE_ID_JOYPAD_RIGHT)));
+}
+/* Facing byte (0 up, 1 down, 2 right, 0x82 left) for held directions; a
+ * diagonal takes its horizontal part; none: `facing` unchanged. */
+static uint8_t som_dirs_facing(uint16_t dirs,uint8_t facing){
+    if(dirs&(1u<<RETRO_DEVICE_ID_JOYPAD_RIGHT))return 0x02u;
+    if(dirs&(1u<<RETRO_DEVICE_ID_JOYPAD_LEFT))return 0x82u;
+    if(dirs&(1u<<RETRO_DEVICE_ID_JOYPAD_DOWN))return 0x01u;
+    if(dirs&(1u<<RETRO_DEVICE_ID_JOYPAD_UP))return 0x00u;
+    return facing;
+}
+static void som_facing_vector(uint8_t facing,int *ex,int *ey){
+    *ex=facing==0x02u?1:facing==0x82u?-1:0;*ey=*ex?0:(facing==0x01u?1:-1);
+}
+/* ABSOLUTE: the attack faces the requested direction (none: as it faces). */
+static const char *som_facing_name(uint8_t f){return f==0x02u?"right":f==0x82u?"left":f==0x01u?"down":"up";}
+static void som_direction_apply(const uint8_t *ram,unsigned who,uint8_t *o){
+    const SomDirectionMode mode=som_direction_mode(ram,who);
+    if(mode==SOM_DIRECTION_ABSOLUTE)o[0x010]=som_dirs_facing(attack_dirs[who],o[0x010]);
+    if(test_enabled)fprintf(stderr,"[som-ai] DIRECTION %s %s faces %s\n",som_party_names[who%3u],
+        mode==SOM_DIRECTION_ABSOLUTE?"absolute":mode==SOM_DIRECTION_TARGET_RELATIVE?"locked":"autonomous",
+        som_facing_name(o[0x010]));
+}
 static void som_companion_magic(uint8_t *ram,unsigned who){
     uint8_t *o=ram+0xE000u+0x200u*who;
     const unsigned cls=som_disc_member_class(&disciplines,who);
@@ -8020,8 +8083,9 @@ static unsigned som_monk_enemy(const uint8_t *ram,const uint8_t *o,int *ex,int *
     const int hx=(int)som_word(o+2),hy=(int)som_word(o+4);
     const unsigned who=(unsigned)(o-(ram+0xE000u))/0x200u;
     const uint8_t *locked=som_combo_locked_enemy(ram,who);
+    const SomDirectionMode mode=som_direction_mode(ram,who);
     if(locked&&!som_lock_inside((int)som_word(locked+2)-hx,(int)som_word(locked+4)-hy,som_lock_reach(o)))
-        locked=NULL;                                  /* out of reach: the nearest one instead */
+        locked=NULL;          /* out of reach: an AI takes the nearest; a player keeps the facing */
     if(locked){
         const int dx=(int)som_word(locked+2)-hx,dy=(int)som_word(locked+4)-hy;
         const unsigned cx=abs(dx)<26?1u:abs(dx)<42?2u:3u;
@@ -8041,12 +8105,12 @@ static unsigned som_monk_enemy(const uint8_t *ram,const uint8_t *o,int *ex,int *
         const int dx=pair.dx,dy=pair.dy;
         if(pair.range_class<best)best=pair.range_class;
         const long d=pair.manhattan;
-        if(d<=160&&(best_d<0||d<best_d)){
+        if(mode==SOM_DIRECTION_AUTONOMOUS&&d<=160&&(best_d<0||d<best_d)){
             best_d=d;
             if(abs(dx)>=abs(dy)){*ex=dx>=0?1:-1;*ey=0;}else{*ex=0;*ey=dy>=0?1:-1;}
         }
     }
-    return best-1u;
+    return best-1u;          /* the range class (animation variant) only: never the direction */
 }
 /* "Toward" is fixed at the first D-pad press of a run of presses (the
  * nearest enemy, else the facing as it was then): pressing away turns the
@@ -8477,7 +8541,9 @@ static void som_monk_play(uint8_t *ram,uint8_t *o,unsigned level,unsigned varian
     if(level>=3u&&!perk_in_intercept)som_cam_finisher_near(ram,(unsigned)(o-(ram+0xE000u))/0x200u);
     int ex,ey;
     const unsigned cls=som_monk_enemy(ram,o,&ex,&ey);
-    if(som_combo_locked_enemy(ram,(unsigned)(o-(ram+0xE000u))/0x200u))
+    const unsigned me=(unsigned)(o-(ram+0xE000u))/0x200u;
+    if(som_direction_mode(ram,me)==SOM_DIRECTION_ABSOLUTE)som_direction_apply(ram,me,o);
+    else if(som_combo_locked_enemy(ram,me))
         o[0x010]=ex>0?0x02u:ex<0?0x82u:ey>0?0x01u:0x00u;
     o[0x01C]=level?0x80u:0x20u;
     o[0x011]=(uint8_t)(level?4u*level+cls:variant);
@@ -8644,7 +8710,16 @@ static void som_archer_face(const uint8_t *ram,uint8_t *o){
               labs((long)som_word(m+4)-(long)som_word(o+4))<=160;
     }
     int ex,ey;
-    if(near||som_combo_locked_enemy(ram,(unsigned)(o-(ram+0xE000u))/0x200u))
+    const unsigned who=(unsigned)(o-(ram+0xE000u))/0x200u;
+    if(som_direction_mode(ram,who)!=SOM_DIRECTION_AUTONOMOUS){
+        /* A player: the requested direction, or the lock (som_monk_enemy
+         * gives the locked monster, or the facing when it is out of reach). */
+        if(som_direction_mode(ram,who)==SOM_DIRECTION_ABSOLUTE){som_direction_apply(ram,who,o);return;}
+        (void)som_monk_enemy(ram,o,&ex,&ey);
+        if(ex||ey)o[0x010]=ex>0?0x02u:ex<0?0x82u:ey>0?0x01u:0x00u;
+        som_direction_apply(ram,who,o);              /* logs; a lock out of reach keeps the facing */
+        return;
+    }else if(near||som_combo_locked_enemy(ram,who))
         (void)som_monk_enemy(ram,o,&ex,&ey);else som_monk_ref(ram,o,&ex,&ey);
     o[0x010]=ex>0?0x02u:ex<0?0x82u:ey>0?0x01u:0x00u;
 }
@@ -8652,6 +8727,7 @@ static void som_archer_face(const uint8_t *ram,uint8_t *o){
 static int som_archer_play(uint8_t *ram,unsigned who,unsigned move,int hop_done){
     uint8_t *o=ram+0xE000u+0x200u*who;
     const SomArcherMove *m=&som_archer_moves[move];
+    if(m->hop==2u&&!hop_done)som_direction_apply(ram,who,o);    /* toward: where the player pressed */
     if(m->hop&&!hop_done&&who==som_actor){
         int ex,ey;(void)som_monk_enemy(ram,o,&ex,&ey);
         const int keep_x=evade_dir_x,keep_y=evade_dir_y;
@@ -8673,7 +8749,8 @@ static int som_archer_play(uint8_t *ram,unsigned who,unsigned move,int hop_done)
             return 0;
         }
     }
-    som_archer_face(ram,o);
+    /* A retreat hop: the held direction was the retreat, the attack keeps its facing. */
+    if(!(m->hop==1u&&som_direction_mode(ram,who)==SOM_DIRECTION_ABSOLUTE))som_archer_face(ram,o);
     const unsigned cls=som_monk_enemy(ram,o,&(int){0},&(int){0});
     if(m->level>=3u)som_cam_finisher_near(ram,who);
     o[0x01C]=m->level?0x80u:0x20u;
@@ -8869,6 +8946,7 @@ static int som_blade_play(uint8_t *ram,unsigned who,const SomBladeMove *m,int ca
         o[0x1E4]==m->weapon&&!m->hop&&!m->extra&&!o[0x061];
     if(!cancelled&&(o[0x01C]||(who?!som_ally_idle(ram,who):!som_field_idle(ram))))return 0;
     if(o[0x061]&&(!m->launch||frame_number+m->launch<blade_free_at))return 0;
+    if(m->hop==2u&&!hop_done)som_direction_apply(ram,who,o);    /* toward: where the player pressed */
     if(m->hop&&!hop_done&&who==som_actor){
         int ex,ey;(void)som_monk_enemy(ram,o,&ex,&ey);
         const int keep_x=evade_dir_x,keep_y=evade_dir_y,sign=m->hop==1u?-1:1;
@@ -8890,7 +8968,8 @@ static int som_blade_play(uint8_t *ram,unsigned who,const SomBladeMove *m,int ca
     }
     if(extra==SOM_BX_SHUNSHIN&&who==som_actor)(void)som_shunshin_start(ram);
     if(extra==SOM_BX_KAWARIMI&&who==som_actor)(void)som_kawarimi_arm(ram);
-    som_archer_face(ram,o);
+    /* A retreat hop: the held direction was the retreat, the attack keeps its facing. */
+    if(!(m->hop==1u&&som_direction_mode(ram,who)==SOM_DIRECTION_ABSOLUTE))som_archer_face(ram,o);
     const unsigned cls=som_monk_enemy(ram,o,&(int){0},&(int){0});
     if(m->level>=3u)som_cam_finisher_near(ram,who);
     o[0x01C]=m->level?0x80u:0x20u;
@@ -9090,6 +9169,8 @@ typedef struct {
     unsigned long swing_at,end_at,window_until,commit_until;
     const SomArsenalLink *live,*queued;
     uint8_t buffered,buffer_input,buffer_dir;      /* a press made mid-swing, settled at its end */
+    uint8_t facing,mode;                           /* the swing's facing; SomDirectionMode at the request */
+    uint16_t req_dirs,buffer_dirs;                 /* directions held at the request (never recomputed) */
     unsigned long queued_until,pursue_until;
     uint16_t hold_mask;
 } SomArsenalHero;
@@ -9128,9 +9209,14 @@ static void som_arsenal_guard(unsigned who){
     const uint8_t *o=ram+0xE000u+0x200u*who;
     a->events=SOM_AEV_GUARD;a->weapon=o[0x1E4];a->links=0;a->commit_until=0;
     a->window_until=frame_number+SOM_ARSENAL_GUARD_WINDOW;
-    int best=-1;a->target=0xFF;
+    int best=-1;a->target=0xFF;a->facing=o[0x010];
+    const SomDirectionMode mode=som_direction_mode(ram,who);
+    const uint8_t *lock=som_combo_locked_enemy(ram,who);
     for(unsigned k=0;k<3u;k++)if(som_arsenal_foe(ram,o,k)){
-        const int d=som_arsenal_dist(o,ram+0xE600u+0x200u*k);
+        const uint8_t *m=ram+0xE600u+0x200u*k;
+        if(mode==SOM_DIRECTION_TARGET_RELATIVE){if(m==lock)a->target=(uint8_t)k;continue;}
+        if(mode!=SOM_DIRECTION_AUTONOMOUS)continue;      /* a player without a lock: no target */
+        const int d=som_arsenal_dist(o,m);
         if(best<0||d<best){best=d;a->target=(uint8_t)k;}
     }
     fprintf(stderr,"[som-ai] ARSENAL %s window: block (%lu frames)\n",som_party_names[who],
@@ -9141,9 +9227,13 @@ static unsigned som_arsenal_rel_dir(const uint8_t *ram,unsigned who,uint16_t dir
     const int x=(dirs&(1u<<RETRO_DEVICE_ID_JOYPAD_RIGHT))?1:(dirs&(1u<<RETRO_DEVICE_ID_JOYPAD_LEFT))?-1:0;
     const int y=(dirs&(1u<<RETRO_DEVICE_ID_JOYPAD_DOWN))?1:(dirs&(1u<<RETRO_DEVICE_ID_JOYPAD_UP))?-1:0;
     if(!x&&!y)return SOM_ADIR_NONE;
-    if(a->target>2u)return SOM_ADIR_ANY;
-    const uint8_t *o=ram+0xE000u+0x200u*who,*m=ram+0xE600u+0x200u*a->target;
-    const int dx=(int)som_word(m+2)-(int)som_word(o+2),dy=(int)som_word(m+4)-(int)som_word(o+4);
+    int dx,dy;
+    if(som_direction_mode(ram,who)==SOM_DIRECTION_ABSOLUTE||a->target>2u){
+        som_facing_vector(a->facing,&dx,&dy);       /* a player without a lock: the attack's facing */
+    }else{
+        const uint8_t *o=ram+0xE000u+0x200u*who,*m=ram+0xE600u+0x200u*a->target;
+        dx=(int)som_word(m+2)-(int)som_word(o+2);dy=(int)som_word(m+4)-(int)som_word(o+4);
+    }
     const int along=x*dx+y*dy;
     return along>0?SOM_ADIR_TOWARD:along<0?SOM_ADIR_AWAY:SOM_ADIR_ANY;
 }
@@ -9152,9 +9242,14 @@ static int som_arsenal_window(unsigned who){
     const SomArsenalHero *a=&arsenal[who];
     return frame_number<=a->window_until&&a->links<SOM_ARSENAL_MAX_LINKS&&!a->queued;
 }
-static void som_arsenal_queue(const uint8_t *ram,unsigned who,const SomArsenalLink *l){
+static void som_arsenal_queue(const uint8_t *ram,unsigned who,const SomArsenalLink *l,uint16_t dirs){
     SomArsenalHero *a=&arsenal[who];
-    if(l->weakest){
+    a->mode=(uint8_t)som_direction_mode(ram,who);a->req_dirs=dirs;
+    if(a->mode==SOM_DIRECTION_TARGET_RELATIVE){        /* the lock is the target, never another */
+        const uint8_t *lock=som_combo_locked_enemy(ram,who);a->target=0xFF;
+        for(unsigned k=0;k<3u;k++)if(ram+0xE600u+0x200u*k==lock)a->target=(uint8_t)k;
+    }
+    if(l->weakest&&a->mode==SOM_DIRECTION_AUTONOMOUS){
         unsigned low=0xFFFFu;
         for(unsigned k=0;k<3u;k++)if((a->struck&(1u<<k))&&som_arsenal_foe(ram,ram+0xE000u+0x200u*who,k)){
             const unsigned hp=som_word(ram+0xE600u+0x200u*k+0x182);
@@ -9162,7 +9257,11 @@ static void som_arsenal_queue(const uint8_t *ram,unsigned who,const SomArsenalLi
         }
     }
     a->queued=l;a->queued_until=frame_number+SOM_ARSENAL_WINDOW;
-    a->pursue_until=l->pursue||l->weakest?frame_number+SOM_ARSENAL_PURSUE_PX/3+1:0;
+    /* A player without a lock: Pursuit advances the way pressed (else the
+     * facing) and Iron Needle turns to nobody; with a lock or for the AI,
+     * both go to the target. */
+    a->pursue_until=(l->pursue||(l->weakest&&a->mode==SOM_DIRECTION_AUTONOMOUS))?
+        frame_number+SOM_ARSENAL_PURSUE_PX/3+1:0;
     a->window_until=0;
     char ev[64];som_arsenal_events_text(a->events,ev,sizeof(ev));
     fprintf(stderr,"[som-ai] ARSENAL %s chooses %s (%s %s, link %u)\n",som_party_names[who],l->name,
@@ -9190,13 +9289,14 @@ static int som_arsenal_press(uint8_t *ram,unsigned who,unsigned input,uint16_t d
     /* B during a sword swing stays the string's own queued cut. */
     if(a->swinging&&(input==SOM_AIN_Y||a->weapon==2u)&&a->links<SOM_ARSENAL_MAX_LINKS&&!a->queued&&!a->buffered){
         a->buffered=1;a->buffer_input=(uint8_t)input;a->buffer_dir=(uint8_t)som_arsenal_rel_dir(ram,who,dirs);
+        a->buffer_dirs=dirs;
         a->hold_mask|=mask;
         return 1;
     }
     if(!som_arsenal_window(who))return 0;
     const SomArsenalLink *l=som_arsenal_next(a->weapon,a->events,input,som_arsenal_rel_dir(ram,who,dirs));
     if(!l)return 0;
-    som_arsenal_queue(ram,who,l);
+    som_arsenal_queue(ram,who,l,dirs);
     a->hold_mask|=mask;
     return 1;
 }
@@ -9211,9 +9311,23 @@ static void som_arsenal_run(uint8_t *ram,unsigned who){
         fprintf(stderr,"[som-ai] ARSENAL %s %s lapsed\n",som_party_names[who],l->name);
         a->queued=NULL;return;
     }
-    if(a->pursue_until&&frame_number<a->pursue_until&&a->target<3u&&!o[0x01C]){
-        const uint8_t *m=ram+0xE600u+0x200u*a->target;
-        if(som_arsenal_foe(ram,o,a->target)&&som_arsenal_dist(o,m)>26){
+    if(a->pursue_until&&frame_number<a->pursue_until&&!o[0x01C]){
+        if(a->mode==SOM_DIRECTION_ABSOLUTE){
+            /* the way pressed with the request (else the attack's facing),
+             * until a foe stands just ahead or the way is blocked */
+            o[0x010]=som_dirs_facing(a->req_dirs,o[0x010]);
+            int fx,fy;som_facing_vector(o[0x010],&fx,&fy);
+            int ahead=0;
+            for(unsigned k=0;k<3u;k++)if(som_arsenal_foe(ram,o,k)){
+                const uint8_t *m=ram+0xE600u+0x200u*k;
+                const int dx=(int)som_word(m+2)-(int)som_word(o+2),dy=(int)som_word(m+4)-(int)som_word(o+4);
+                const int along=dx*fx+dy*fy,across=abs(dx*fy)+abs(dy*fx);
+                if(along>0&&along<=26&&across<=16)ahead=1;
+            }
+            if(!ahead&&som_ally_step(ram,o,3*fx,3*fy))return;
+        }else if(a->target<3u&&som_arsenal_foe(ram,o,a->target)&&
+                 som_arsenal_dist(o,ram+0xE600u+0x200u*a->target)>26){
+            const uint8_t *m=ram+0xE600u+0x200u*a->target;
             const int dx=(int)som_word(m+2)-(int)som_word(o+2),dy=(int)som_word(m+4)-(int)som_word(o+4);
             const int sx=abs(dx)>=abs(dy)?(dx>0?3:-3):0,sy=sx?0:(dy>0?3:-3);
             o[0x010]=(uint8_t)(sx>0?0x02u:sx<0?0x82u:sy>0?0x01u:0x00u);
@@ -9227,6 +9341,10 @@ static void som_arsenal_run(uint8_t *ram,unsigned who){
     mv->arrows=mv->damage=(uint8_t)(l->level>=3u?3u:l->level?2u:0u);
     if(l->weapon==2u&&l->level==1u)mv->arrows=mv->damage=1u;
     mv->hop=l->hop;mv->name=l->name;
+    /* The request's own direction (a retreat keeps the facing: its hop
+     * reads the held direction as the way back). */
+    som_attack_request(who,l->hop==1u?0u:a->req_dirs);
+    if(a->mode==SOM_DIRECTION_ABSOLUTE&&a->pursue_until==0&&l->pursue)som_attack_request(who,0u);  /* walked: face where it went */
     const int r=som_blade_play(ram,who,mv,0,0);
     if(r==0)return;                                         /* recovering: next frame */
     a->queued=NULL;
@@ -9251,7 +9369,7 @@ static void som_arsenal_frame(uint8_t *ram){
         }
         const int swing=o[0x01C]&&o[0x01C]!=0x40u;
         if(swing&&!a->swinging){
-            a->swinging=1;a->weapon=o[0x1E4];a->events=0;a->struck=0;a->target=0xFF;
+            a->swinging=1;a->weapon=o[0x1E4];a->events=0;a->struck=0;a->target=0xFF;a->facing=o[0x010];
             a->swing_at=frame_number;a->window_until=0;
             if(!a->live&&!a->queued&&frame_number-a->end_at>SOM_ARSENAL_WINDOW)a->links=0;
             som_arsenal_snapshot(ram,who);
@@ -9264,7 +9382,12 @@ static void som_arsenal_frame(uint8_t *ram){
             const unsigned hp=som_word(m+0x182),pend=m[0x1F1];
             const unsigned drop=(hp<a->hp[k]?a->hp[k]-hp:0u)+(pend>a->pend[k]?pend-a->pend[k]:0u);
             const int d=som_arsenal_dist(o,m);
-            if(counting&&drop&&d<=SOM_ARSENAL_REACH&&!(a->struck&(1u<<k))){
+            /* Only a monster on the side the swing faces counts as its hit
+             * (and gets a technique's bonus): never one behind or beside him
+             * that something else hurt (P0 directional combat, 2026-12-04). */
+            int fx,fy;som_facing_vector(a->facing,&fx,&fy);
+            const int ahead=((int)som_word(m+2)-(int)som_word(o+2))*fx+((int)som_word(m+4)-(int)som_word(o+4))*fy;
+            if(counting&&drop&&d<=SOM_ARSENAL_REACH&&ahead>=-8&&!(a->struck&(1u<<k))){
                 a->struck|=(uint8_t)(1u<<k);a->dist[k]=d;a->events|=SOM_AEV_HIT;
                 if(a->target>2u)a->target=(uint8_t)k;
                 if(a->struck&(a->struck-1u))a->events|=SOM_AEV_MULTI;
@@ -9300,7 +9423,7 @@ static void som_arsenal_frame(uint8_t *ram){
                     const SomArsenalLink *const plain=som_arsenal_plain;
                     const SomArsenalLink *l=som_arsenal_next(a->weapon,a->events,a->buffer_input,a->buffer_dir);
                     a->buffered=0;
-                    som_arsenal_queue(ram,who,l?l:&plain[a->buffer_input&1u]);
+                    som_arsenal_queue(ram,who,l?l:&plain[a->buffer_input&1u],a->buffer_dirs);
                 }
             }else{a->window_until=0;a->links=0;}
         }
@@ -9315,7 +9438,7 @@ static void som_arsenal_ai(uint8_t *ram,unsigned who){
        !(a->events&(SOM_AEV_HIT|SOM_AEV_GUARD)))return;
     const SomArsenalLink *l=som_arsenal_next(a->weapon,a->events,SOM_AIN_Y,SOM_ADIR_NONE);
     if(!l)l=som_arsenal_next(a->weapon,a->events,SOM_AIN_B,SOM_ADIR_NONE);
-    if(l)som_arsenal_queue(ram,who,l);
+    if(l)som_arsenal_queue(ram,who,l,0);
 }
 /* The HUD's hint for hero `who`: "" when no window is open. */
 static const char *som_arsenal_hint_for(unsigned who,unsigned *input,int *committed){
@@ -15577,6 +15700,8 @@ RETRO_API bool retro_unserialize(const void *data,size_t size){
     ally_order.until=0;
     som_prt_flush(&perk_rt);som_time_reset(&temporal);
     memset(revivals,0,sizeof(revivals));
+    memset(attack_dirs,0,sizeof(attack_dirs));      /* no stale directional request after a load */
+    memset(arsenal,0,sizeof(arsenal));
     memset(rescue_ready,0,sizeof(rescue_ready));
     load_backend();
     const size_t core=backend_retro_serialize_size?backend_retro_serialize_size():0;
@@ -17000,7 +17125,7 @@ RETRO_API void retro_run(void){
                         for(unsigned k=0;k<3u;k++)
                             if(som_arsenal_foe(ram,o,k)&&som_combat_pair(&combat_perception,ram,who,k).manhattan<56)crowd++;
                         if(crowd>=2u){
-                            som_arsenal_queue(ram,who,&som_arsenal_plain[1]);
+                            som_arsenal_queue(ram,who,&som_arsenal_plain[1],0);
                             fprintf(stderr,"[som-ai] ARSENAL %s opens on a crowd of %u: axe\n",som_party_names[who],crowd);
                             next[who]=frame_number+30ul;
                         }else if(som_equip_ally_weapon(ram,who,1u)==SOM_EQUIP_OK&&som_monk_chain_press(ram,who,0))
@@ -17504,14 +17629,14 @@ static void som_lock_frame2(uint8_t *ram){
     som_lock_frame(ram);
     som_lock_swap(0);
 }
-/* Who gets the automatic target: player 2's hero into her own lock. */
-static int som_lock_acquire_for(uint8_t *ram,unsigned slot,unsigned who){
-    if(som_combo_locked_enemy(ram,who))return 1; /* do not steal a live combo target */
-    if(who!=pad2_actor)return som_lock_acquire(ram,slot,who);
-    som_lock_swap(0);
-    const int ok=som_lock_acquire(ram,slot,who);
-    som_lock_swap(0);
-    return ok;
+/* "Lock-on is an explicit request for targeting assistance" (player,
+ * 2026-12-04, P0 directional combat): a hit given or taken no longer locks a
+ * pad's hero on (that lock turned him to face the monster every idle frame
+ * and made his attacks target-relative). L1 still locks on. */
+static int som_lock_auto(uint8_t *ram,unsigned slot,unsigned who){
+    (void)ram;(void)slot;
+    if(test_enabled)fprintf(stderr,"[som-ai] LOCK not taken for %s: only L1 locks on\n",som_party_names[who%3u]);
+    return 0;
 }
 /* Screen spots over the monsters with Mentalist marks (or a bent mind);
  * the count shown. */
@@ -17740,7 +17865,7 @@ static void som_auto_target_frame(uint8_t *ram){
            hp<auto_target_enemy_hp[i]){
             const int who=som_hit_credit(ram,i);
             if(who>=0&&((unsigned)who==p1||(unsigned)who==pad2_actor))
-                som_lock_acquire_for(ram,i,(unsigned)who);
+                (void)som_lock_auto(ram,i,(unsigned)who);
         }
         auto_target_enemy_hp[i]=(uint16_t)hp;
         auto_target_enemy_id[i]=m[0x180];auto_target_enemy_live[i]=(uint8_t)live;
@@ -17766,7 +17891,7 @@ static void som_auto_target_frame(uint8_t *ram){
                 const int mx=pair.dx,my=pair.dy,d=pair.manhattan;
                 if(som_lock_inside(mx,my,reach)&&d<best_d){best=(int)i;best_d=d;}
             }
-            if(best>=0)som_lock_acquire_for(ram,(unsigned)best,who);
+            if(best>=0)(void)som_lock_auto(ram,(unsigned)best,who);
         }
         auto_target_party_hp[who]=(uint16_t)hp;
     }

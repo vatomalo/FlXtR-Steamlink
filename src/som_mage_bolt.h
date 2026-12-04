@@ -56,6 +56,7 @@ typedef struct {
     int tx, ty;                   /* chain: the bound one; wisp: home */
     unsigned long start, burst;   /* burst: frame of the splash, 0 none */
     unsigned move;                /* the Mentalist's: what this petal plants (som_mentalist.h) */
+    int straight;                 /* an orb a player aimed without a lock: no homing */
 } SomBolt;
 
 /* Core, glow and rim colour of each element. */
@@ -89,7 +90,7 @@ static inline int som_bolt_fire(SomBolt b[SOM_BOLTS], unsigned who, unsigned ele
         o->y = y + o->dy * SOM_BOLT_LEAD;
         o->who = who; o->element = element % SOM_BOLT_ELEMENTS;
         o->damage = damage; o->map = map;
-        o->start = frame ? frame : 1u; o->burst = 0; o->active = 1; o->big = 0; o->kind = SOM_BOLT_BALL; o->hits = 0; o->tx = x; o->ty = y; o->move = 0;
+        o->start = frame ? frame : 1u; o->burst = 0; o->active = 1; o->big = 0; o->kind = SOM_BOLT_BALL; o->hits = 0; o->tx = x; o->ty = y; o->move = 0; o->straight = 0;
         return (int)i + 1;
     }
     return 0;
@@ -153,7 +154,7 @@ static inline int som_bolt_step(SomBolt *o, uint8_t *ram, unsigned map, int skip
             const int d = abs(ex) + abs(ey);
             if (d <= SOM_ORB_SEEK && (best < 0 || d < best)) { best = d; gx = ex; gy = ey; }
         }
-        if (best >= 0 && frame - o->start >= 6u) {
+        if (best >= 0 && !o->straight && frame - o->start >= 6u) {
             o->x += gx > 4 ? 4 : gx < -4 ? -4 : gx;
             o->y += gy > 4 ? 4 : gy < -4 ? -4 : gy;
         } else { o->x += o->dx * 4; o->y += o->dy * 4; }

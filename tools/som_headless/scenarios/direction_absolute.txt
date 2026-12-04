@@ -1,0 +1,57 @@
+# P0 directional combat (player 2026-12-04): without a lock, the attack goes
+# where the player pressed, never toward a monster. Each cardinal direction
+# with the Rabite placed on the opposite side; a neutral press keeps the
+# facing; a rapier -> axe link keeps the requested direction; nothing locks
+# on by itself. Start: rabites.state (the boy on map 130), Swordsman.
+#! expect-log DIRECTION BOY absolute faces right
+#! expect-log DIRECTION BOY absolute faces left
+#! expect-log DIRECTION BOY absolute faces up
+#! expect-log DIRECTION BOY absolute faces down
+#! expect-no-log DIRECTION BOY locked
+#! expect-no-log LOCK on monster
+#! expect-no-log ARSENAL BOY .* lands on monster 2
+expect u16 00DC == 130
+cmd camera_off
+cmd class_0
+frames 60
+monster 1 -200 200
+monster 2 200 -200
+# right, the Rabite on the left
+monster 0 -26 0
+hold RIGHT,B 2
+frames 6
+expect u8 E010 == 2
+frames 70
+# left, the Rabite on the right
+monster 0 26 0
+hold LEFT,B 2
+frames 6
+expect u8 E010 == 130
+frames 70
+# up, the Rabite below
+monster 0 0 26
+hold UP,B 2
+frames 6
+expect u8 E010 == 0
+frames 70
+# down, the Rabite above
+monster 0 0 -26
+hold DOWN,B 2
+frames 6
+expect u8 E010 == 1
+frames 70
+# neutral: still facing down, the Rabite on the right
+monster 0 26 0
+hold B 2
+frames 6
+expect u8 E010 == 1
+frames 70
+# three Rabites round him; he chooses left (the empty side)
+monster 0 26 0
+monster 1 0 -26
+monster 2 0 26
+hold LEFT,B 2
+frames 6
+expect u8 E010 == 130
+frames 40
+expect u8 E010 == 130

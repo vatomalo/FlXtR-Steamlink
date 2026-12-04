@@ -114,3 +114,56 @@ deception, Kusarigama additions, smoke), enemy readability and general
 disciplines (Wave D), companion item retry and navigation, outdoor placement,
 rendering-independent collision, transformation lineage and world-time
 succession (Wave E), the Steam Link benchmark.
+
+## P0: absolute directional combat (2026-12-04)
+
+"Without lock-on, directional input is absolute." One resolver,
+`som_direction_mode(ram, who)`, decides for each hero separately:
+
+- **ABSOLUTE**: a hero a pad plays, with no lock of its own. The attack
+  faces the direction held when B/Y was pressed (kept with the request in
+  `attack_dirs[who]`, never recomputed from enemy positions), else the current
+  facing.
+- **TARGET_RELATIVE**: that hero with its own valid lock (L1). The locked
+  monster sets the facing; out of reach, the facing stays (never another
+  monster in its place).
+- **AUTONOMOUS**: AI companions, and pad 1 while the AI plays. Unchanged:
+  they face their own target.
+
+What changed:
+
+- The blade, monk, archer and spear strings no longer turn a player toward
+  the nearest monster within 160 px (`som_archer_face`, `som_monk_play`,
+  `som_monk_enemy`). Forward hops go the way pressed.
+- Twin Arsenal: without a lock there is no target. Directions are read
+  against the attack's facing, so Falling Steel's "away" is away from where
+  he swung. Breaker's Pursuit advances the way pressed, else straight ahead,
+  and stops at a foe just ahead or a wall. Iron Needle turns to nobody.
+  Buffered presses keep the directions held at the press. A technique's hit
+  and bonus count only for a monster on the side the swing faces.
+- The Mage's orb flies straight when a player aims it without a lock (it
+  used to home on the nearest monster).
+- **Automatic lock-on is off for pad heroes**: a hit given or taken used to
+  lock on and turn him to face that monster every idle frame. Only L1 locks
+  on now. `lock_reach` was updated to expect this.
+- Player 2's presses record P2's own direction and feed P2's own Twin
+  Arsenal tracker (the P2 hook missing in the first slice).
+- A state load clears pending directional requests and Twin Arsenal state.
+
+Verified headless (real ROM):
+
+- `direction_absolute`: right, left, up and down, each with the Rabite on the
+  opposite side. A neutral press keeps the facing. A rapier → axe link keeps
+  the requested direction. With three Rabites around him, he attacks the
+  empty side he chose. No lock is taken.
+- `direction_locked`: with L1 held on a Rabite to the left, Right + B faces
+  left. Once the lock is let go, Right + B faces right.
+
+Not verified:
+
+- P1/P2 independence: the party fixture (`party_field.state`) takes no pad
+  input at all in the harness (not even P1 moves), so no P2 scenario was
+  possible.
+- Not covered by a test: shuriken, Kusarigama and the monk's directional
+  scenarios, and the camera-independence check.
+- Not live on the Link.

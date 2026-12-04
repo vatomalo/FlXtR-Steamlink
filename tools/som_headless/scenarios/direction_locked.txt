@@ -1,0 +1,26 @@
+# P0 directional combat: L1 asks for targeting, so a locked attack faces the
+# locked Rabite whatever is held; letting go returns the absolute rule.
+# Start: rabites.state, Swordsman.
+#! expect-log LOCK on monster slot 1 for BOY
+#! expect-log DIRECTION BOY locked faces left
+#! expect-log DIRECTION BOY absolute faces right
+expect u16 00DC == 130
+cmd camera_off
+cmd class_0
+frames 60
+monster 1 -200 200
+monster 2 200 -200
+monster 0 -30 0
+hold L 2
+frames 10
+hold RIGHT,B 2
+frames 6
+expect u8 E010 == 130
+frames 70
+monster 0 -150 0
+frames 20
+monster 0 -26 0
+hold RIGHT,B 2
+frames 6
+expect u8 E010 == 2
+frames 40

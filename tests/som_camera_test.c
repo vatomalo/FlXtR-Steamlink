@@ -163,7 +163,7 @@ int main(void){
     for(int f=0;f<200;f++){
         for(int i=0;i<256*224;i++)px[i]=(uint16_t)(i*7);
         som_cam_frame(&c,ram,0,0,hd_ok);
-        unsigned n=som_cam_save(&c,ram,vram,NULL,(uint8_t*)px,512,2,1,mask,text,256*224);
+        unsigned n=som_cam_save(&c,ram,vram,NULL,(uint8_t*)px,512,2,1,mask,text,256*224,NULL,0);
         som_cam_clamp(&c);
         assert(c.window==63u&&n>=56u*240u);
         assert(c.zoom>=last&&c.zoom-last<.06f);last=c.zoom;        /* eased */
@@ -195,13 +195,18 @@ int main(void){
         static uint8_t oam[0x220];
         memset(vram,0,sizeof(vram));ram[0xD0]=0;ram[0x29]=9;
         oam[0]=88;oam[1]=173;oam[2]=0xEA;oam[3]=1;
-        (void)som_cam_save(&c,ram,vram,oam,(uint8_t*)px,512,2,1,mask,text,256*224);
+        (void)som_cam_save(&c,ram,vram,oam,(uint8_t*)px,512,2,1,mask,text,256*224,NULL,0);
         for(int y=0;y<224;y++)for(int x=0;x<256;x++)
             assert(mask[y*256+x]==(x>=88&&x<104&&y>=174&&y<190));
+        static uint8_t depth[256*224];
+        depth[174*256+88]=46;  /* foreground world tile */
+        depth[174*256+89]=4;   /* visible HUD OBJ, without color math */
+        (void)som_cam_save(&c,ram,vram,oam,(uint8_t*)px,512,2,1,mask,text,256*224,depth,256);
+        assert(!mask[174*256+88]&&mask[174*256+89]&&!mask[174*256+90]);
         /* A textbox may be active at the same time: still suppress native
          * HUD OAM, while dialogue itself remains separately recoverable. */
         ram[0xD0]=0x80;
-        (void)som_cam_save(&c,ram,vram,oam,(uint8_t*)px,512,2,1,mask,text,256*224);
+        (void)som_cam_save(&c,ram,vram,oam,(uint8_t*)px,512,2,1,mask,text,256*224,NULL,0);
         for(int y=0;y<224;y++)for(int x=0;x<256;x++)
             assert(mask[y*256+x]==(x>=88&&x<104&&y>=174&&y<190));
         ram[0xD0]=0;

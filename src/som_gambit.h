@@ -55,8 +55,10 @@ static const char *const som_ai_model_names[SOM_AI_MODEL_COUNT] = {
 #define SOM_GAMBIT_WHACK_ITEM (SOM_GAMBIT_COUNT + 6u)  /* the whacked camera */
 #define SOM_GAMBIT_FIGHT_ITEM (SOM_GAMBIT_COUNT + 7u)  /* enemy fighting AI level */
 #define SOM_GAMBIT_CREATOR_ITEM (SOM_GAMBIT_COUNT + 8u) /* debug: the character creator in play */
-#define SOM_GAMBIT_EXIT_ITEM (SOM_GAMBIT_COUNT + 9u)
-#define SOM_GAMBIT_ITEMS (SOM_GAMBIT_COUNT + 10u)      /* + model, critic, music, test, debug, p2, whack, fight, creator, exit */
+#define SOM_GAMBIT_PARTY_P2 (SOM_GAMBIT_COUNT + 9u)
+#define SOM_GAMBIT_PARTY_P3 (SOM_GAMBIT_COUNT + 10u)
+#define SOM_GAMBIT_EXIT_ITEM (SOM_GAMBIT_COUNT + 11u)
+#define SOM_GAMBIT_ITEMS (SOM_GAMBIT_EXIT_ITEM + 1u)
 /* Enemy AI levels, the order of som_enemy_tactics.h (classic = native only). */
 #define SOM_FIGHT_LEVEL_COUNT 5u
 static const char *const som_fight_level_labels[SOM_FIGHT_LEVEL_COUNT] = {
@@ -113,6 +115,7 @@ typedef struct {
     unsigned ai_model;    /* index into som_ai_model_names */
     int critic;           /* the critic model judges and coaches the play */
     int debug_messages;   /* AI status/debug overlays and speech bubbles */
+    uint8_t party_present; /* live roster bits, updated by the proxy */
     int player2;          /* the AI plays player 2, saved */
     int no_whack;         /* the whacked camera is off, saved */
     unsigned fight_level; /* enemy fighting AI, saved (0 classic .. 4 expert) */
@@ -123,7 +126,7 @@ enum { SOM_GAMBIT_NONE, SOM_GAMBIT_OPENED, SOM_GAMBIT_CLOSED,
        SOM_GAMBIT_CHANGED, SOM_GAMBIT_EXIT, SOM_GAMBIT_TEST_SWITCH,
        SOM_GAMBIT_GENRE_CHANGED, SOM_GAMBIT_BRAIN_CHANGED, SOM_GAMBIT_DEBUG_CHANGED,
        SOM_GAMBIT_P2_CHANGED, SOM_GAMBIT_WHACK_CHANGED, SOM_GAMBIT_FIGHT_CHANGED,
-       SOM_GAMBIT_CREATOR };
+       SOM_GAMBIT_CREATOR, SOM_GAMBIT_TOGGLE_PARTY_P2, SOM_GAMBIT_TOGGLE_PARTY_P3 };
 
 /* "<model> <critic>\n"; invalid text keeps model 0 with the critic on. */
 static inline void som_brain_parse(SomGambits *g, const char *text) {
@@ -300,6 +303,10 @@ static inline int som_gambit_press(SomGambits *g, uint16_t pressed) {
         if (before != g->fight_level) return SOM_GAMBIT_FIGHT_CHANGED;
     } else if (g->cursor == SOM_GAMBIT_CREATOR_ITEM) {
         if (pressed & (1u << RETRO_DEVICE_ID_JOYPAD_B)) return SOM_GAMBIT_CREATOR;
+    } else if (g->cursor == SOM_GAMBIT_PARTY_P2 || g->cursor == SOM_GAMBIT_PARTY_P3) {
+        if (pressed & (1u << RETRO_DEVICE_ID_JOYPAD_B))
+            return g->cursor == SOM_GAMBIT_PARTY_P2 ? SOM_GAMBIT_TOGGLE_PARTY_P2 :
+                                                     SOM_GAMBIT_TOGGLE_PARTY_P3;
     } else if (g->cursor == SOM_GAMBIT_EXIT_ITEM) {
         if (pressed & (1u << RETRO_DEVICE_ID_JOYPAD_B)) {
             g->open = 0;
@@ -388,6 +395,13 @@ static inline int som_gambit_line(const SomGambits *g, unsigned line, char out[3
     }
     if (item == SOM_GAMBIT_CREATOR_ITEM) {
         snprintf(out, 33, "%s Character creator (debug)", mark);
+        return 1;
+    }
+    if (item == SOM_GAMBIT_PARTY_P2 || item == SOM_GAMBIT_PARTY_P3) {
+        const unsigned who = item == SOM_GAMBIT_PARTY_P2 ? 1u : 2u;
+        snprintf(out, 33, "%s %s P%u (%s)", mark,
+                 g->party_present & (1u << who) ? "Remove" : "Re-add",
+                 who + 1u, who == 1u ? "Girl" : "Sprite");
         return 1;
     }
     if (item == SOM_GAMBIT_EXIT_ITEM) {

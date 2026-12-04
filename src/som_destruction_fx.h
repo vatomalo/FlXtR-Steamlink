@@ -120,9 +120,9 @@ typedef struct {
 
 static inline int som_fx_covered(const SomFxTarget *t,int x,int y){
     if(!t->depth)return 0;
-    const unsigned d=t->depth[(size_t)(unsigned)y*t->depth_pitch+(unsigned)x];
-    if(d==45u||d==46u||d==49u)return 1;
-    if(d==36u||d==40u||d==44u||d==48u)
+    const unsigned d=t->depth[(size_t)(unsigned)y*t->depth_pitch+(unsigned)x]&31u;
+    if(d==13u||d==14u||d==17u)return 1;
+    if(d==4u||d==8u||d==12u||d==16u)
         for(unsigned i=0;i<t->fronts;i++)
             if(x>=t->front[i].x0&&x<t->front[i].x1&&y>=t->front[i].y0&&y<t->front[i].y1)return 1;
     return 0;

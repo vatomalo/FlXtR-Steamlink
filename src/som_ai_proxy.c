@@ -317,7 +317,7 @@ static const char *music_genre_file=SOM_MUSIC_GENRE_FILE;
 static void som_music_genre_load(void);
 static void som_music_genre_save(void);
 static SomGambits gambits={0,0,{4,3,3,3,4,1},0,SOM_PAGE_ACTIONS,
-    {3,2,2,2,3,3,3,3},{3,3},0,0,1,0,0,0,SOM_FIGHT_NORMAL,0};
+    {3,2,2,2,3,3,3,3},{3,3},0,0,1,0,0,0,0,SOM_FIGHT_NORMAL,0};
 static SomDisciplines disciplines;
 /* The acting hero (2026-11-22, "write them with companions in mind"): the
  * player's moves (X class moves, L2 specials, throw, bash, Blink, portals,
@@ -2981,6 +2981,44 @@ static uint16_t som_p2ai_buttons(const uint8_t *ram){
     }
     return out;
 }
+/* Run the native party actor event so controller mappings and the HUD
+ * are rebuilt together. Only initialized companions can rejoin. */
+static int som_party_toggle(unsigned who){
+    uint8_t *ram=som_field_ram();
+    if(!on_turbo||who<1u||who>=SOM_PARTY_MEMBERS)return 0;
+    if(!ram){
+        som_overlay_say(&overlay,"Try again when idle",SOM_MESSAGE_FRAMES);
+        return 0;
+    }
+    const uint8_t *dispatch=som_rom_at(0xC1E978u,4u);
+    if(!dispatch||memcmp(dispatch,"\xA0\xEC\x01\xED",4u)){
+        som_overlay_say(&overlay,"Party switching unavailable",SOM_MESSAGE_FRAMES);
+        return 0;
+    }
+    const unsigned lead=som_pad1_member_in(ram),lead_offset=lead*0x200u;
+    const uint8_t *actor=ram+0xE000u+who*0x200u;
+    const int remove=actor[0]==1u;
+    const char *why=who==lead?"Switch to another hero first":
+        !remove&&(actor[0]!=0x80u||actor[0x180]!=0x80u+who||!som_word(actor+0x184u))?
+            "Companion has yet to join":
+        ram[0xE000u+lead_offset]!=1u||!som_word(ram+0xE182u+lead_offset)||
+        ram[0xFF]||(ram[0xF1]&0x80u)||ram[0xE000u+lead_offset+0x1Cu]||
+        actor[0x1Cu]?"Try again when idle":NULL;
+    if(why){
+        som_overlay_say(&overlay,why,SOM_MESSAGE_FRAMES);
+        fprintf(stderr,"[som-ai] PARTY P%u: %s\n",who+1u,why);
+        return 0;
+    }
+
+    const uint8_t script[]={remove?0x2Cu:0x2Bu,(uint8_t)who,0x00};
+    if(!som_arena_script(ram,script,sizeof(script)))return 0;
+    ram[0x3A]=ram[0xD4]=0;
+    ram[0x3B]=ram[0xD5]=(uint8_t)(lead_offset>>8);
+    ram[0xCC]=ram[0xCD]=ram[0xCE]=0;
+    if(remove&&som_pad2_member(ram)==who)p2ai_start_left=0;
+    fprintf(stderr,"[som-ai] PARTY P%u %s requested\n",who+1u,remove?"remove":"re-add");
+    return 1;
+}
 /* What a press in the AI menu did, from the AI's own menu or the ring's page. */
 static void som_gambit_result(int result){
     switch(result){
@@ -3020,6 +3058,13 @@ static void som_gambit_result(int result){
                         "AI debug off|bubbles hidden",SOM_MESSAGE_FRAMES);
         break;
     case SOM_GAMBIT_P2_CHANGED:som_p2ai_switched();break;
+    case SOM_GAMBIT_TOGGLE_PARTY_P2:
+    case SOM_GAMBIT_TOGGLE_PARTY_P3:
+        if(som_party_toggle(result==SOM_GAMBIT_TOGGLE_PARTY_P2?1u:2u)){
+            gambits.open=gambits.resting=0;act_ai=0;som_manual_disciplines=0;disciplines.open=0;
+            menu_hold_until_release=1;
+        }
+        break;
     case SOM_GAMBIT_WHACK_CHANGED:
         if(gambits.no_whack){FILE *off=fopen(whack_off_file,"w");if(off)fclose(off);}
         else unlink(whack_off_file);
@@ -13649,6 +13694,22 @@ static uint64_t som_prof_now(void){struct timespec t;clock_gettime(CLOCK_MONOTON
     fprintf(stderr,"[som-ai] PROF draw %.3f ms/frame:",all/1e6/som_prof_frames);\
     for(int i=0;i<9;i++)fprintf(stderr," %s %.3f",som_prof_names[i],som_prof_sum[i]/1e6/som_prof_frames);\
     fprintf(stderr,"\n");memset(som_prof_sum,0,sizeof(som_prof_sum));som_prof_frames=0;}}while(0)
+static void som_effect_snapshot(const uint8_t *frame,size_t size){
+    if(size>effect_base_size){
+        uint8_t *grown=realloc(effect_base,size);
+        if(!grown)return;
+        effect_base=grown;effect_base_size=size;
+    }
+    memcpy(effect_base,frame,size);
+}
+static void som_effect_occlude(uint8_t *frame,unsigned width,unsigned height,size_t pitch,
+                               unsigned bytes,const uint8_t *depth,unsigned depth_pitch,
+                               unsigned who){
+    if(!depth||effect_base_size<pitch*height)return;
+    som_mask_behind_foreground(frame,effect_base,width,height,pitch,bytes,depth,depth_pitch,
+                               som_owner_sprite_depth(oam_shown_valid?oam_shown:NULL,who));
+}
+
 static void som_video_refresh_inner(const void *data,unsigned width,unsigned height,size_t pitch);
 /* The MUSIC page, drawn like the CLASSES page. */
 static void som_juke_draw(uint8_t *pixels,unsigned width,unsigned height,size_t pitch,int format){
@@ -14414,7 +14475,7 @@ static void som_armour_hero(uint8_t *pixels,unsigned width,unsigned height,size_
     const unsigned sx=width>=512u?2u:1u,sy=height>=400u?2u:1u,bpp=format==1?4u:2u;
     const SomClassLook look=som_class_look(som_disc_member_class(&disciplines,who));
     const SomOutfit *outfit=&som_outfits[look.torso<SOM_OUTFITS?look.torso:SOM_OUTFIT_NONE];
-    const unsigned layer=som_owner_sprite_depth(oam,who);
+    const unsigned layer=som_owner_sprite_depth(oam,who)&31u;
     static uint8_t cover[SOM_ARMOUR_COVER][SOM_ARMOUR_COVER];
     const SomArmourGeometry *geom=som_armour_geometry(img,who);
     if(!geom)return;
@@ -14438,7 +14499,7 @@ static void som_armour_hero(uint8_t *pixels,unsigned width,unsigned height,size_
         }
         const int cx=x0-8,cy=y0-8;
         const unsigned covered=som_armour_cover(oam,vram,who,cx,cy,cover);
-#define SOM_IN_FRONT(x,y) ((depth&&depth[(size_t)(y)*depth_pitch+(size_t)(x)]>layer)||\
+#define SOM_IN_FRONT(x,y) ((depth&&(depth[(size_t)(y)*depth_pitch+(size_t)(x)]&31u)>layer)||\
     (covered&&(x)-cx>=0&&(y)-cy>=0&&(x)-cx<SOM_ARMOUR_COVER&&(y)-cy<SOM_ARMOUR_COVER&&cover[(y)-cy][(x)-cx]))
         /* Geometry is cached; screen colour voting and depth stay live. */
         /* screen colour per index: up to four candidates, majority wins */
@@ -15056,16 +15117,18 @@ static void som_video_refresh_inner(const void *data,unsigned width,unsigned hei
     if(row==pitch)memcpy(overlay_frame,data,size);
     else for(unsigned y=0;y<height;y++)
         memcpy(overlay_frame+(size_t)y*row,(const uint8_t*)data+(size_t)y*pitch,row);
-    const size_t data_pitch=pitch;
     pitch=row;
     if(party_hud_layer)
         som_hud_capture_portraits(hud_ram,overlay_frame,width,height,pitch,cam_bytes);
     /* The backend provides an already composited frame. Never invent world
      * pixels behind its native UI. Until a clean world layer is exported,
      * retain the original frame whenever a native HUD/window is present. */
+    unsigned depth_pitch=0;
+    const uint8_t *main_depth=backend_main_depth?backend_main_depth(&depth_pitch):NULL;
     if(cam_look){
         cam_texts=som_cam_save(&camera,cam_ram,cam_vram,oam_shown_valid?oam_shown:cam_ram+0x0800u,overlay_frame,
-                               pitch,cam_bytes,native_scale,cam_mask,cam_text,SOM_CAM_W*SOM_CAM_H);
+                               pitch,cam_bytes,native_scale,cam_mask,cam_text,SOM_CAM_W*SOM_CAM_H,
+                               native_scale==1u&&depth_pitch>=width?main_depth:NULL,depth_pitch);
         cam_mask_map=som_bun_u16(cam_ram+0xDCu);
         cam_mask_valid=1;
     }else if(hud_mask_reuse){
@@ -15091,21 +15154,8 @@ static void som_video_refresh_inner(const void *data,unsigned width,unsigned hei
         else som_cam_rub(cam_mask,overlay_frame,pitch,cam_bytes);
     }
     SOM_PROF_MARK(1);
-    unsigned depth_pitch=0;
-    const uint8_t *main_depth=backend_main_depth?backend_main_depth(&depth_pitch):NULL;
-    int mask_effects=0;
-    /* The untouched frame the depth mask compares with: the core's own frame
-     * when the copy has not been changed yet (no camera text rub), so the
-     * full-frame copy is only made while zoomed (perf, 2026-11-27). */
-    const uint8_t *mask_base=NULL;size_t mask_base_row=pitch;
-    if(main_depth&&depth_pitch>=width&&!cam_on){mask_effects=1;mask_base=(const uint8_t*)data;mask_base_row=data_pitch;}
-    else if(main_depth&&depth_pitch>=width&&size<=effect_base_size)
-        mask_effects=1;
-    else if(main_depth&&depth_pitch>=width){
-        uint8_t *grown=realloc(effect_base,size);
-        if(grown){effect_base=grown;effect_base_size=size;mask_effects=1;}
-    }
-    if(mask_effects&&!mask_base){memcpy(effect_base,overlay_frame,size);mask_base=effect_base;}
+    const uint8_t *effect_depth=depth_pitch>=width?main_depth:NULL;
+    if(effect_depth&&width==256u&&skins_shown)som_effect_snapshot(overlay_frame,size);
     SOM_PROF_MARK(2);
     if(width==256u)for(unsigned i=0;i<skins_shown;i++){
         if(skins_now[i].kind==SOM_SKIN_STAR||skins_now[i].kind==SOM_SKIN_FUMA){
@@ -15124,6 +15174,8 @@ static void som_video_refresh_inner(const void *data,unsigned width,unsigned hei
         }else som_cross_draw(overlay_frame,width,height,pitch,pixel_format,
                              skins_now[i].x,skins_now[i].y,(unsigned)(frame_number/4ul));
     }
+    if(width==256u&&skins_shown)
+        som_effect_occlude(overlay_frame,width,height,pitch,cam_bytes,effect_depth,depth_pitch,0u);
     if(!menu&&on_turbo&&test_enabled&&ring_owner_ram&&oam_shown_valid&&
        backend_retro_get_memory_data&&backend_retro_get_memory_size&&
        backend_retro_get_memory_size(RETRO_MEMORY_VIDEO_RAM)>=SOM_BUN_VRAM_SIZE){
@@ -15156,12 +15208,20 @@ static void som_video_refresh_inner(const void *data,unsigned width,unsigned hei
                     som_overlay_fill(overlay_frame,pitch,pixel_format,(unsigned)x*sx,(unsigned)y*sy,sx,sy,ink);
                 }
             }
-            if(npc_work.active)
+            if(npc_work.active){
+                if(effect_depth)som_effect_snapshot(overlay_frame,size);
                 som_npc_work_draw(&npc_work,ram,frame_number,overlay_frame,width,height,pitch,
                                   pixel_format);
-            if(flykick.active)
+                som_effect_occlude(overlay_frame,width,height,pitch,cam_bytes,effect_depth,depth_pitch,
+                                   npc_work.slot);
+            }
+            if(flykick.active){
+                if(effect_depth)som_effect_snapshot(overlay_frame,size);
                 som_npc_work_draw(&flykick,ram,frame_number,overlay_frame,width,height,pitch,
                                   pixel_format);
+                som_effect_occlude(overlay_frame,width,height,pitch,cam_bytes,effect_depth,depth_pitch,
+                                   flykick.slot);
+            }
             const uint8_t *cover_vram=backend_retro_get_memory_size(RETRO_MEMORY_VIDEO_RAM)>=SOM_BUN_VRAM_SIZE?
                 (const uint8_t*)backend_retro_get_memory_data(RETRO_MEMORY_VIDEO_RAM):NULL;
             for(unsigned who=0;blades&&who<SOM_PARTY_MEMBERS;who++)
@@ -15174,11 +15234,15 @@ static void som_video_refresh_inner(const void *data,unsigned width,unsigned hei
                     const int cy=(int16_t)(som_bun_u16(o+4)-som_bun_u16(ram+cam+2u))-SOM_ARMOUR_COVER*3/4;
                     const int has=oam_shown_valid&&cover_vram&&
                         som_armour_cover(oam_shown,cover_vram,who,cx,cy,cover)!=0u;
+                    if(effect_depth)som_effect_snapshot(overlay_frame,size);
                     som_weapon_mask_draw(&weapon_drawn[who].draw,ram,overlay_frame,width,height,
                                          pitch,pixel_format,weapon_drawn[who].dx,weapon_drawn[who].dy,
                                          som_saber_colours(ram,who),has?&cover[0][0]:NULL,cx,cy,
                                          SOM_ARMOUR_COVER);
+                    som_effect_occlude(overlay_frame,width,height,pitch,cam_bytes,effect_depth,
+                                       depth_pitch,who);
                 }
+            if(ukemi_draw.active&&effect_depth)som_effect_snapshot(overlay_frame,size);
             if(ukemi_draw.active&&
                som_npc_work_draw(&ukemi_draw,ram,frame_number,overlay_frame,width,height,pitch,
                                  pixel_format)&&
@@ -15193,7 +15257,11 @@ static void som_video_refresh_inner(const void *data,unsigned width,unsigned hei
                         (const uint8_t*)backend_retro_get_memory_data(RETRO_MEMORY_VIDEO_RAM),
                         main_depth&&depth_pitch>=SOM_CAM_W?main_depth:NULL,depth_pitch,who,img,ux0,uy0);
             }
+            if(ukemi_draw.active)
+                som_effect_occlude(overlay_frame,width,height,pitch,cam_bytes,effect_depth,depth_pitch,
+                                   ukemi_draw.slot);
             if(reaper_on&&reaper_art.ready){
+                if(effect_depth)som_effect_snapshot(overlay_frame,size);
                 /* the Reaper over the Necromancer: it rises for 12 frames, bobs,
                  * flashes when it strikes, and fades in its last 12 frames */
                 const unsigned long t=frame_number-reaper_start;
@@ -15217,29 +15285,32 @@ static void som_video_refresh_inner(const void *data,unsigned width,unsigned hei
                                      flash?som_overlay_color(pixel_format,255,255,255):
                                            som_overlay_color(pixel_format,rgb[0],rgb[1],rgb[2]));
                 }
+                som_effect_occlude(overlay_frame,width,height,pitch,cam_bytes,effect_depth,depth_pitch,
+                                   reaper_who);
             }
+            if(effect_depth&&(fuma.active||companion.draw.active))som_effect_snapshot(overlay_frame,size);
             if(fuma.active&&frame_number>=fuma.start)
                 som_npc_work_draw(&fuma,ram,frame_number,overlay_frame,width,height,pitch,
                                   pixel_format);
             if(companion.draw.active)
                 som_npc_work_draw(&companion.draw,ram,frame_number,overlay_frame,width,height,
                                   pitch,pixel_format);
+            if(fuma.active||companion.draw.active)
+                som_effect_occlude(overlay_frame,width,height,pitch,cam_bytes,effect_depth,depth_pitch,
+                                   SOM_PARTY_MEMBERS);
         }
     }
-    if(hero_drawn){
-        if(clones){
+    if(hero_drawn&&clones){
+        if(trail_until&&frame_number<=trail_until&&!(frame_number&1u)){
+            if(effect_depth)som_effect_snapshot(overlay_frame,size);
             som_trail_draw(overlay_frame,width,height,pitch);
-            som_bunshin_draw(overlay_frame,width,height,pitch,hero_x,hero_y);
+            som_effect_occlude(overlay_frame,width,height,pitch,cam_bytes,effect_depth,depth_pitch,trail_owner);
         }
+        if(effect_depth)som_effect_snapshot(overlay_frame,size);
+        som_bunshin_draw(overlay_frame,width,height,pitch,hero_x,hero_y);
+        som_effect_occlude(overlay_frame,width,height,pitch,cam_bytes,effect_depth,depth_pitch,bunshin_owner);
     }
     SOM_PROF_MARK(5);
-    if(mask_effects){
-        const unsigned owner=hero_drawn&&clones?bunshin_owner:
-                             flykick.active?flykick.slot:trail_until?trail_owner:0u;
-        const unsigned owner_depth=som_owner_sprite_depth(oam_shown_valid?oam_shown:NULL,owner);
-        som_mask_behind_foreground_base(overlay_frame,mask_base,mask_base_row,width,height,pitch,cam_bytes,
-                                    main_depth,depth_pitch,owner_depth);
-    }
     /* World objects and their debris: after the effects' depth mask (they
      * do their own occlusion), before lighting and the camera, so both
      * light and zoom them like the game's own picture. */
@@ -17266,6 +17337,10 @@ RETRO_API void retro_run(void){
     if(!budget_active)memset(&render_budget,0,sizeof(render_budget));
     const uint64_t perf_t0=som_perf_frame_begin(frame_number);
     som_priority_frame(frame_number);
+    const uint8_t *party_ram=on_turbo?som_live_wram():NULL;
+    gambits.party_present=0;
+    for(unsigned who=1;party_ram&&who<SOM_PARTY_MEMBERS;who++)
+        if(party_ram[0xE000u+0x200u*who]==1u)gambits.party_present|=(uint8_t)(1u<<who);
     if(!direct_transport){
         som_check_trigger();
         som_check_npc_command();

@@ -39,6 +39,9 @@ static inline void som_mask_behind_foreground_base(uint8_t *frame,const uint8_t 
                                                unsigned depth_pitch,unsigned actor_depth){
     if(!frame||!base||!depth||!depth_pitch||!bytes)return;
     const unsigned sx=width>=512u?2u:1u,sy=height>=400u?2u:1u;
+    /* Snes9x adds 32 when using the color-math renderer. Compare the
+     * underlying layer priorities in either rendering path. */
+    actor_depth&=31u;
     const size_t line=(size_t)width*bytes;
     for(unsigned y=0;y<height;y++){
         uint8_t *f=frame+(size_t)y*row;
@@ -48,11 +51,11 @@ static inline void som_mask_behind_foreground_base(uint8_t *frame,const uint8_t 
         if(bytes==2u){
             uint16_t *f16=(uint16_t*)(void*)f;const uint16_t *b16=(const uint16_t*)(const void*)b;
             for(unsigned x=0;x<width;x++)
-                if(f16[x]!=b16[x]&&d[sx==1u?x:x>>1]>actor_depth)f16[x]=b16[x];
+                if(f16[x]!=b16[x]&&(d[sx==1u?x:x>>1]&31u)>actor_depth)f16[x]=b16[x];
         }else{
             uint32_t *f32=(uint32_t*)(void*)f;const uint32_t *b32=(const uint32_t*)(const void*)b;
             for(unsigned x=0;x<width;x++)
-                if(f32[x]!=b32[x]&&d[sx==1u?x:x>>1]>actor_depth)f32[x]=b32[x];
+                if(f32[x]!=b32[x]&&(d[sx==1u?x:x>>1]&31u)>actor_depth)f32[x]=b32[x];
         }
     }
 }

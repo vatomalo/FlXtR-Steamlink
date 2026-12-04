@@ -582,7 +582,8 @@ static inline uint64_t som_cam_mask_bits(unsigned bits,int flipped){
  * the rendered HUD: every pixel matches). */
 static inline unsigned som_cam_save(SomCamera *c,const uint8_t *ram,const uint8_t *vram,const uint8_t *oam,
                                     const uint8_t *px,size_t pitch,unsigned bytes,
-                                    unsigned scale,uint8_t *mask,SomCamPixel *out,unsigned cap){
+                                    unsigned scale,uint8_t *mask,SomCamPixel *out,unsigned cap,
+                                    const uint8_t *depth,unsigned depth_pitch){
     const unsigned tm=0xB000u+((ram[0xE8]&1u)?0x800u:0u),scroll=som_cam_u16(ram+0x40);
     unsigned n=0;
     c->window=0;
@@ -603,10 +604,18 @@ static inline unsigned som_cam_save(SomCamera *c,const uint8_t *ram,const uint8_
             const unsigned ty=(w&0x8000u)?7u-(v&7u):v&7u;
             const unsigned a=(0x8000u+(w&0x3FFu)*16u+ty*2u)&0xFFFFu;
             const unsigned bits=vram[a]|vram[a+1u];
-            if(bits){
+            if(bits&&!depth){
                 const uint64_t expanded=som_cam_mask_bits(bits,(w&0x4000u)!=0);
                 memcpy(mask+y*SOM_CAM_W+col*8u,&expanded,8);marked[y]=1;
-            }
+            }else
+            for(unsigned k=0;bits&&k<8u;k++)
+                if(bits>>((w&0x4000u)?k:7u-k)&1u){
+                    const unsigned x=col*8u+k;
+                    /* In Mode 1, BG3 can only win at depths 3, 6 or 17.
+                     * A tile in its map can be hidden by world pixels. */
+                    const unsigned z=depth?depth[(size_t)y*depth_pitch+x]&31u:3u;
+                    if(z==3u||z==6u||z==17u){mask[y*SOM_CAM_W+x]=1;marked[y]=1;}
+                }
         }
         /* a window's rows are kept whole, with its 8 px margins */
         unsigned filled=0;
@@ -623,9 +632,12 @@ static inline unsigned som_cam_save(SomCamera *c,const uint8_t *ram,const uint8_
         const unsigned hi=oam[0x200u+i/4u]>>(2u*(i%4u))&3u,size=(hi&2u)?32u:16u;   /* the game's sprite sizes */
         if(tile<SOM_CAM_HUD_OBJ_FIRST||tile>SOM_CAM_HUD_OBJ_LAST||
            e[1]<SOM_CAM_HUD_TOP||e[1]>=0xE0u||(hi&1u))continue;
+        const unsigned z=4u*(1u+((e[3]>>4)&3u));
         for(unsigned y=e[1]+1u;y<e[1]+1u+size&&y<SOM_CAM_H;y++){
-            marked[y]=1;
-            for(unsigned x=e[0];x<e[0]+size&&x<SOM_CAM_W;x++)mask[y*SOM_CAM_W+x]=1;
+            for(unsigned x=e[0];x<e[0]+size&&x<SOM_CAM_W;x++){
+                if(depth&&(depth[(size_t)y*depth_pitch+x]&31u)!=z)continue;
+                mask[y*SOM_CAM_W+x]=1;marked[y]=1;
+            }
         }
     }
     if(c->window){memset(mask,1,c->window*SOM_CAM_W);memset(marked,1,c->window);}   /* and what is above it */

@@ -1270,7 +1270,7 @@ int main(void){
     /* Gambit menu text and drawing. */
     {
         SomGambits g={1,1,{0,5,3,3,4,1},0,SOM_PAGE_ACTIONS,
-            {3,2,2,2,3,3,3,3},{3,3},0,0,1,0,0,0,2,0};
+            {3,2,2,2,3,3,3,3},{3,3},0,0,1,0,0,0,0,2,0};
         char text[33];
         assert(som_gambit_line(&g,0,text)&&strstr(text,"GAMBITS"));
         /* Quest page: two weights + exit, changed with Right, saved as digits. */
@@ -1342,6 +1342,15 @@ int main(void){
             assert(m.cursor==SOM_GAMBIT_CREATOR_ITEM);                     /* debug: the creator */
             assert(som_gambit_line(&m,SOM_GAMBIT_CREATOR_ITEM+1u,text)&&strstr(text,"Character creator"));
             assert(som_gambit_press(&m,1u<<RETRO_DEVICE_ID_JOYPAD_B)==SOM_GAMBIT_CREATOR&&m.open);
+            assert(som_gambit_press(&m,1u<<RETRO_DEVICE_ID_JOYPAD_DOWN)==SOM_GAMBIT_NONE);
+            assert(m.cursor==SOM_GAMBIT_PARTY_P2);
+            m.party_present=2u;
+            assert(som_gambit_line(&m,m.cursor+1u,text)&&strstr(text,"Remove P2"));
+            assert(som_gambit_press(&m,1u<<RETRO_DEVICE_ID_JOYPAD_B)==SOM_GAMBIT_TOGGLE_PARTY_P2);
+            assert(som_gambit_press(&m,1u<<RETRO_DEVICE_ID_JOYPAD_DOWN)==SOM_GAMBIT_NONE);
+            assert(m.cursor==SOM_GAMBIT_PARTY_P3);
+            assert(som_gambit_line(&m,m.cursor+1u,text)&&strstr(text,"Re-add P3"));
+            assert(som_gambit_press(&m,1u<<RETRO_DEVICE_ID_JOYPAD_B)==SOM_GAMBIT_TOGGLE_PARTY_P3);
             assert(som_gambit_press(&m,1u<<RETRO_DEVICE_ID_JOYPAD_DOWN)==SOM_GAMBIT_NONE);
             assert(m.cursor==SOM_GAMBIT_EXIT_ITEM);
         }

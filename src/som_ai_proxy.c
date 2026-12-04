@@ -647,6 +647,12 @@ static SomPerkMenu perk_menu;
  * SOM_GEAR_FILE as "gear1 <16 digits>". */
 static SomGearMenu gear_menu;
 static uint8_t gear_throw[SOM_DISCIPLINE_COUNT];
+/* The quick item per hero (player, 2026-12-04): the recovery item the left
+ * stick uses (Up) and switches (Left/Right); shown with its count above the
+ * AP pips. Ring item ids 0 Candy .. 4 Medical Herb. Saved with the gear as
+ * "quick1 <3 digits>". */
+#define SOM_QUICK_ITEMS 5u
+static uint8_t quick_item[3];
 /* The Ninja's shuriken pouch per hero (player, 2026-11-27: "Ninja does not
  * have unlimited shurikens"): SOM_POUCH; the thrown ones are gathered back
  * when a fight ends, and a save (an inn) fills it. The Fuma comes back. */
@@ -676,20 +682,28 @@ static void som_gear_save(void){
     for(unsigned c=0;c<SOM_DISCIPLINE_COUNT;c++)n+=snprintf(line+n,sizeof(line)-(size_t)n,"%u",(unsigned)gear_throw[c]%10u);
     FILE *out=fopen(SOM_GEAR_FILE ".tmp","w");
     if(!out)return;
-    const int ok=fprintf(out,"%s\n",line)>0;
+    const int ok=fprintf(out,"%s\nquick1 %u%u%u\n",line,(unsigned)quick_item[0]%SOM_QUICK_ITEMS,
+                         (unsigned)quick_item[1]%SOM_QUICK_ITEMS,(unsigned)quick_item[2]%SOM_QUICK_ITEMS)>0;
     if(fclose(out)!=0||!ok){unlink(SOM_GEAR_FILE ".tmp");return;}
     rename(SOM_GEAR_FILE ".tmp",SOM_GEAR_FILE);
 }
 static void som_gear_load(void){
-    memset(gear_throw,0,sizeof(gear_throw));
+    memset(gear_throw,0,sizeof(gear_throw));memset(quick_item,0,sizeof(quick_item));
     FILE *in=fopen(SOM_GEAR_FILE,"r");
     if(!in)return;
     char line[64]={0};
-    if(fgets(line,sizeof(line),in)&&!strncmp(line,"gear1 ",6))
-        for(unsigned c=0;c<SOM_DISCIPLINE_COUNT&&line[6+c]>='0'&&line[6+c]<='9';c++){
-            const unsigned v=(unsigned)(line[6+c]-'0');
-            gear_throw[c]=(uint8_t)(v<som_gear_throw_count(c)?v:0u);
-        }
+    while(fgets(line,sizeof(line),in)){
+        if(!strncmp(line,"gear1 ",6))
+            for(unsigned c=0;c<SOM_DISCIPLINE_COUNT&&line[6+c]>='0'&&line[6+c]<='9';c++){
+                const unsigned v=(unsigned)(line[6+c]-'0');
+                gear_throw[c]=(uint8_t)(v<som_gear_throw_count(c)?v:0u);
+            }
+        else if(!strncmp(line,"quick1 ",7))
+            for(unsigned w=0;w<3u&&line[7+w]>='0'&&line[7+w]<='9';w++){
+                const unsigned v=(unsigned)(line[7+w]-'0');
+                quick_item[w]=(uint8_t)(v<SOM_QUICK_ITEMS?v:0u);
+            }
+    }
     fclose(in);
 }
 static void som_juke_send(const char *line){
@@ -2777,6 +2791,19 @@ static int16_t som_pad_port(unsigned port,unsigned device,unsigned index,unsigne
     }
     return frontend_state(port,device,index,id);
 }
+static void som_quick_frame(uint8_t *ram);
+/* Left analogue stick directions (SOM_STICK_*) of player port 0 or 1: the
+ * kernel pads on the Link (som_pads.h), else the frontend's analogue axes. */
+#define SOM_STICK_AXIS 16384
+static uint8_t som_left_stick(unsigned port){
+    if(lead_swapped&&port<2u)port=1u-port;
+    if(pads_on>0&&pads.seen&&port<2u)return som_pads_stick(&pads,port);
+    if(!frontend_state)return 0;
+    const int x=frontend_state(port,RETRO_DEVICE_ANALOG,RETRO_DEVICE_INDEX_ANALOG_LEFT,RETRO_DEVICE_ID_ANALOG_X);
+    const int y=frontend_state(port,RETRO_DEVICE_ANALOG,RETRO_DEVICE_INDEX_ANALOG_LEFT,RETRO_DEVICE_ID_ANALOG_Y);
+    return (uint8_t)((y<=-SOM_STICK_AXIS?SOM_STICK_UP:y>=SOM_STICK_AXIS?SOM_STICK_DOWN:0u)|
+                     (x<=-SOM_STICK_AXIS?SOM_STICK_LEFT:x>=SOM_STICK_AXIS?SOM_STICK_RIGHT:0u));
+}
 static void som_pads_frame(void){
     if(pads_on<0){
         char exe[256];
@@ -3464,6 +3491,7 @@ static void som_input_poll(void){
     som_actor_update();
     som_net_pad_frame();
     if(on_turbo)som_pad2_poll();
+    if(on_turbo)som_quick_frame(som_live_wram());
     /* Observe physical attack edges without mutating the game's inputs. */
     if(physical_state && on_turbo){
         uint16_t current=0;
@@ -9828,6 +9856,101 @@ static int som_item_give(uint8_t *ram,unsigned id){
     return 0;
 }
 #define som_world_item_names som_native_item_names
+#define SOM_STATUS_POISON 0x2000u
+/* How many of ring item id the party carries (0..7). */
+static unsigned som_item_count(const uint8_t *ram,unsigned id){
+    if(!ram)return 0;
+    for(unsigned slot=0;slot<11u;slot++){
+        const uint8_t item=ram[0xCC48u+slot];
+        if(item!=0xFF&&(item&0x0Fu)==id)return (item>>4)/2u;
+    }
+    return 0;
+}
+/* Quick items (left stick). Effects as the ring applies them (som-decomp
+ * item effects, som.sqlite dc_item_effects): pending HP heal is the word
+ * +0x1F3 (applied capped at 999 and max HP), Royal Jam stores max HP there;
+ * Walnut +50 MP through the pending MP heal +0x1F6; the Herb clears poison. */
+static const char *const som_quick_names[SOM_QUICK_ITEMS]={"Candy","Chocolate","Royal Jam","Walnut","Medical Herb"};
+static const char *const som_quick_short[SOM_QUICK_ITEMS]={"CA","CH","RJ","WN","MH"};
+static const uint16_t som_quick_heal[SOM_QUICK_ITEMS]={100u,250u,0xFFFFu,0u,0u};
+static int som_quick_use(uint8_t *ram,unsigned who){
+    if(!ram||who>=SOM_PARTY_MEMBERS)return 0;
+    const unsigned id=quick_item[who]%SOM_QUICK_ITEMS;
+    uint8_t *o=ram+0xE000u+0x200u*who;
+    const unsigned hp=som_word(o+0x182),max_hp=som_word(o+0x184);
+    char text[48];
+    if(o[0]!=1u||!hp||hp>max_hp)return 0;
+    const int needed=id<3u?hp<max_hp:id==3u?o[0x186]<o[0x187]:
+        ((o[0x190]|o[0x191]<<8)&SOM_STATUS_POISON)!=0;
+    if(!needed){
+        snprintf(text,sizeof(text),"^%s|not needed",som_quick_names[id]);
+        som_overlay_say(&overlay,text,SOM_MESSAGE_FRAMES/3u);return 0;
+    }
+    const int left=som_item_take(ram,id);
+    if(left<0){
+        snprintf(text,sizeof(text),"^No %s",som_quick_names[id]);
+        som_overlay_say(&overlay,text,SOM_MESSAGE_FRAMES/3u);
+        fprintf(stderr,"[som-ai] QUICK %s: no %s\n",som_party_names[who],som_quick_names[id]);
+        return 0;
+    }
+    if(id<3u){
+        const unsigned pending=som_word(o+0x1F3);
+        const unsigned want=som_quick_heal[id]==0xFFFFu?max_hp:pending+som_quick_heal[id];
+        som_put_word(o+0x1F3,(uint16_t)(want>999u?999u:want));
+    }else if(id==3u){
+        const unsigned mp=o[0x1F6]+50u;o[0x1F6]=(uint8_t)(mp>0xFFu?0xFFu:mp);
+    }else o[0x191]=(uint8_t)(o[0x191]&~(SOM_STATUS_POISON>>8));
+    snprintf(text,sizeof(text),"^%s!|%d left",som_quick_names[id],left);
+    som_overlay_say(&overlay,text,SOM_MESSAGE_FRAMES/3u);
+    fprintf(stderr,"[som-ai] QUICK %s uses %s: %d left\n",som_party_names[who],som_quick_names[id],left);
+    return 1;
+}
+/* Per frame, each player's left stick on the hero that pad drives, edges
+ * only: Up uses the quick item, Left/Right switch it, Down switches the throw
+ * (the GEAR page's Y row, for classes with a choice). Field play only, never
+ * while a proxy menu holds the pad. */
+static void som_quick_frame(uint8_t *ram){
+    static uint8_t previous[2];
+    uint8_t now[2]={som_left_stick(0),som_left_stick(1)};
+    const int field=ram&&ram[0xE4]==1u&&ram[0xE6]==0x0Fu&&ram[0xD0]==0u&&ram[0x7D]!=1u&&
+        !ring_ai_enabled&&!som_manual_disciplines&&!menu_hold_until_release;
+    for(unsigned seat=0;seat<2u&&field;seat++){
+        const uint8_t pressed=(uint8_t)(now[seat]&~previous[seat]);
+        if(!pressed)continue;
+        const unsigned who=seat?som_pad2_member(ram):som_pad1_member_in(ram);
+        if(who>=SOM_PARTY_MEMBERS||ram[0xE000u+0x200u*who]!=1u)continue;
+        char text[48];
+        if(pressed&SOM_STICK_UP)som_quick_use(ram,who);
+        else if(pressed&(SOM_STICK_LEFT|SOM_STICK_RIGHT)){
+            quick_item[who]=(uint8_t)((quick_item[who]+((pressed&SOM_STICK_LEFT)?SOM_QUICK_ITEMS-1u:1u))%SOM_QUICK_ITEMS);
+            som_gear_save();
+            const unsigned id=quick_item[who];
+            snprintf(text,sizeof(text),"^%s|%u carried",som_quick_names[id],som_item_count(ram,id));
+            som_overlay_say(&overlay,text,SOM_MESSAGE_FRAMES/3u);
+            fprintf(stderr,"[som-ai] QUICK %s item: %s (%u)\n",som_party_names[who],som_quick_names[id],
+                    som_item_count(ram,id));
+        }else if(pressed&SOM_STICK_DOWN){
+            const unsigned cls=som_disc_member_class(&disciplines,who),n=som_gear_throw_count(cls);
+            if(n>1u){
+                gear_throw[cls]=(uint8_t)((gear_throw[cls]+1u)%n);
+                som_gear_save();
+                snprintf(text,sizeof(text),"^%s",som_gear_throws[cls][gear_throw[cls]]);
+                som_overlay_say(&overlay,text,SOM_MESSAGE_FRAMES/3u);
+                fprintf(stderr,"[som-ai] QUICK %s throws: %s\n",som_party_names[who],som_gear_throws[cls][gear_throw[cls]]);
+            }
+        }
+    }
+    previous[0]=now[0];previous[1]=now[1];
+}
+/* Ammunition of a hero's class for the HUD: letter and count, -1 none. */
+static int som_quick_ammo(unsigned who,unsigned cls,char *letter){
+    if(who>=SOM_PARTY_MEMBERS)return -1;
+    if(cls==SOM_DISC_NINJUTSU){*letter='S';return shuriken_pouch[who];}
+    if(cls==SOM_DISC_ARCHERY){*letter='J';return ammo_javelins[who];}
+    if(cls==SOM_DISC_ARTIFICER){*letter='B';return ammo_bombs[who];}
+    if(cls==SOM_DISC_HUNTER){*letter='H';return ammo_holy[who];}
+    return -1;
+}
 /* Field play with the party's object active: objects live, hit and block. */
 static uint8_t *som_world_ram(void){
     uint8_t *ram=som_live_wram();
@@ -10730,7 +10853,6 @@ static int som_world_command(const char *command){
  * 5 Cup of Wishes, 6 Magic Rope, 7 Drum. Id 1 for the Herb took Chocolate. */
 #define SOM_ITEM_HERB 4u
 #define SOM_ITEM_ROPE 6u
-#define SOM_STATUS_POISON 0x2000u
 static int som_item_field(const uint8_t *ram,const char *what){
     if(ram[0xE4]!=1||ram[0xE6]!=0x0F||ram[0xD0]!=0||ram[0xE000]!=1){
         fprintf(stderr,"[som-ai] %s refused: not in field play\n",what);return 0;
@@ -13493,6 +13615,32 @@ static void som_party_panels(unsigned width,unsigned height,size_t pitch,const u
                              (210u-k)*sy,sx,sy,label);
         som_panel_bar(width,height,pitch,x+7,214,SOM_PANEL_VITAL_WIDTH,energy_have,energy_max,
                       som_overlay_color(pixel_format,72,174,240));
+        /* Over the pips (player, 2026-12-04): the stick's directions with
+         * what they do. Up arrow = the quick item and its count (Left/Right
+         * switch it: the small side ticks); down arrow = the class's
+         * ammunition (Down switches the throw where there is a choice). */
+        {
+            const unsigned id=quick_item[who]%SOM_QUICK_ITEMS,count=som_item_count(ram,id);
+            const uint32_t arrow=som_overlay_color(pixel_format,200,205,220);
+            for(unsigned r=0;r<3u;r++)          /* up arrow, 5 x 3, rows 204..206 */
+                som_overlay_fill(overlay_frame,pitch,pixel_format,(unsigned)(x+60-(int)r)*sx,(204u+r)*sy,
+                                 (1u+2u*r)*sx,sy,arrow);
+            som_overlay_fill(overlay_frame,pitch,pixel_format,(unsigned)(x+56)*sx,205u*sy,sx,sy,arrow);
+            som_overlay_fill(overlay_frame,pitch,pixel_format,(unsigned)(x+64)*sx,205u*sy,sx,sy,arrow);
+            char text[8];snprintf(text,sizeof(text),"%s%u",som_quick_short[id],count);
+            som_tiny_label(overlay_frame,width,height,pitch,pixel_format,text,x+66,203,3u,
+                           count?som_overlay_color(pixel_format,255,150,190):label);
+            char letter=0;
+            const int ammo=som_quick_ammo(who,cls,&letter);
+            if(ammo>=0){
+                for(unsigned r=0;r<3u;r++)      /* down arrow, rows 209..211 */
+                    som_overlay_fill(overlay_frame,pitch,pixel_format,(unsigned)(x+58+(int)r)*sx,(209u+r)*sy,
+                                     (5u-2u*r)*sx,sy,arrow);
+                snprintf(text,sizeof(text),"%c%d",letter,ammo);
+                som_tiny_label(overlay_frame,width,height,pitch,pixel_format,text,x+66,208,3u,
+                               ammo?som_overlay_color(pixel_format,190,215,240):som_overlay_color(pixel_format,240,92,82));
+            }
+        }
         for(unsigned p=0;p<SOM_AP_MAX;p++)
             som_overlay_fill(overlay_frame,pitch,pixel_format,(unsigned)(x+56+(int)p*4)*sx,215u*sy,
                              3u*sx,3u*sy,p<ap?som_overlay_color(pixel_format,255,210,90):

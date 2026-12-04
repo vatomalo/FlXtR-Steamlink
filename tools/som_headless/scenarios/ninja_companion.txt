@@ -1,0 +1,28 @@
+# Autonomous Ninja companion (Steel and Shadow II, Wave C 7; acceptance
+# "Companion combat"). Start: party_field.state. The girl, an AI companion,
+# is made a Ninja; a Rabite (HP 999, kept high) stands 90 px from the boy.
+# Nobody presses anything for her: she takes the shuriken and throws (the
+# game's own throw, the proxy's star, her own pouch); the star hits and
+# opens HER Phantom window; she takes it: Phantom Pursuit (her own hop in,
+# then the cut), then Phantom Fade (hop back, a throw). After the Fade a
+# cooldown keeps her from looping throw-Pursuit-Fade for ever.
+#! expect-log ALLY GIRL throws at slot 0
+#! expect-log SHURIKEN GIRL: 1 thrown \(\d+ each\)
+#! expect-log PHANTOM window 1 open for GIRL on slot 0\n(.*\n)*?.*ALLY GIRL hops in for Phantom Pursuit\n(.*\n)*?.*STRING Ninjutsu: Phantom Pursuit
+#! expect-log PHANTOM window 2 open for GIRL on slot 0\n(.*\n)*?.*ALLY GIRL hops back for Phantom Fade\n(.*\n)*?.*STRING Ninjutsu: Phantom Fade
+#! expect-no-log PHANTOM (window \d open|Phantom).*BOY
+#! expect-no-log STRING Ninjutsu: Phantom Fade(.*\n)*?.*STRING Ninjutsu: Phantom Fade
+cmd camera_off
+cmd ally_class_1_2
+frames 30
+monster 1 -300 300
+monster 2 300 -300
+monster 0 -90 0
+poke E782 231
+poke E783 3
+frames 300
+expect u16 E202 <= 500
+frames 150
+expect u16 E202 >= 520
+frames 150
+expect u16 E782 < 999

@@ -489,3 +489,27 @@ Fixes found on the way (12-05):
 Not built yet: the AI using these combinations; anchor movement.
 Pre-existing failures, same on main: `clones_rabites`, `companion_shinobi`,
 `hair_styles`, `perks_fuma`.
+
+## Wave C, item 7: autonomous Ninja companions
+
+The companion string driver knew the Swordsman, Martial Arts and Weapon
+Flow; a Ninja companion only had the abstract ALLY moves. Now (`som_ninja_ally`):
+
+- At range (a monster within 120 px, in line within 12 px) she takes the
+  shuriken and the proxy starts the game's own throw, facing it (the native
+  ally AI keeps her by the leader and never throws at range); one throw per
+  45 frames, from her own pouch; the star is hers.
+- Close (48 px): her string, like the other melee companions.
+- Her star hits: HER Phantom window opens; after a 6-frame beat she takes
+  it through the same `som_blade_start` as a press (cmd 7: Pursuit, then
+  cmd 6: Fade).
+- A companion's string hop is her own dodge (`ally_tech`), toward or away
+  from the nearest monster; the move plays when it is over (before, string
+  hops only moved the pad-controlled hero).
+- After a Fade, no new Phantom window for 120 frames, for any hero: the
+  Fade's own star otherwise reopened it and throw, Pursuit, Fade looped
+  (seen on the companion).
+
+Real ROM (`ninja_companion`, party_field.state): nobody presses for her;
+she throws from 520, the star hits, she hops in to 473 and cuts, hops back
+to 527 with a throw; one chain, then the cooldown. Rabite 999 -> 913.

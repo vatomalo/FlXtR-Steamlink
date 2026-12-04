@@ -9152,6 +9152,11 @@ static const SomBladeMove som_false_counter={1,4,0,2,2,2,0,0,0,"False Opening"};
  * star, the False Opening counter after a monster sets off a clone) */
 static struct {unsigned who,stage;int slot;unsigned long until;const SomBladeMove *first;} phantom={0,0,-1,0,0};
 static void som_phantom_clear(void){phantom.stage=0;phantom.slot=-1;phantom.until=0;}
+/* After a Fade, its own star (or the next) opens no window for a while:
+ * otherwise throw, Pursuit, Fade, throw... loops for ever (12-05, seen on
+ * the AI companion). */
+#define SOM_PHANTOM_COOLDOWN 120ul
+static unsigned long phantom_cool[SOM_PARTY_MEMBERS];
 /* A monster set off a clone left by his retreat: the counter window. */
 static void som_false_opening_bite(unsigned who,int slot){
     phantom.who=who;phantom.slot=slot;phantom.stage=1;phantom.until=frame_number+SOM_PHANTOM_WINDOW;
@@ -9202,6 +9207,7 @@ static void som_false_opening_reopen(uint8_t *ram){
 }
 static void som_star_hit(unsigned who,unsigned slot){
     if(who>=SOM_PARTY_MEMBERS||som_disc_member_class(&disciplines,who)!=SOM_DISC_NINJUTSU)return;
+    if(frame_number<phantom_cool[who])return;
     if(phantom.stage==1u&&phantom.who==who&&phantom.slot==(int)slot&&frame_number<=phantom.until)return;
     phantom.who=who;phantom.slot=(int)slot;phantom.stage=1;phantom.until=frame_number+SOM_PHANTOM_WINDOW;
     phantom.first=&som_phantom_pursuit;
@@ -9351,6 +9357,24 @@ static int som_blade_play(uint8_t *ram,unsigned who,const SomBladeMove *m,int ca
             som_false_opening_start(ram,who,o,fx0,fy0);      /* a controlled retreat */
         if(hopped&&m->hop==2u&&who==bunshin_owner)bunshin_advance_until=frame_number+SOM_BUN_ADVANCE_FRAMES;
         if(hopped){blade_hop_move=m;blade_wait_at=frame_number;return 1;}
+    }else if(m->hop&&!hop_done&&who&&who<SOM_PARTY_MEMBERS&&who!=som_pad1_member_in(ram)&&
+             who!=som_pad2_member(ram)){
+        /* An AI companion's string hop (Wave C 7: autonomous Ninja): her
+         * own dodge carries it (ally_tech), toward or away from the nearest
+         * monster, and the move plays when it is over. */
+        SomAllyTech *t=&ally_tech[who-1u];
+        const unsigned cls=som_disc_member_class(&disciplines,who);
+        const SomDodge d=som_disc_dodge(cls,o[0x1E4]);
+        int ex,ey;(void)som_monk_enemy(ram,o,&ex,&ey);
+        const int sign=m->hop==1u?-1:1;
+        if(d.speed&&!t->dodging&&!t->dashing){
+            t->ddx=sign*ex;t->ddy=sign*ey;t->dodging=1;t->dodge_left=d.frames;
+            if(m->hop==1u&&cls==SOM_DISC_NINJUTSU)
+                som_false_opening_start(ram,who,o,(int)som_bun_u16(o+2),(int)som_bun_u16(o+4));
+            fprintf(stderr,"[som-ai] ALLY %s hops %s for %s\n",som_party_names[who],sign<0?"back":"in",
+                    m->name?m->name:"a strike");
+            blade_hop_move=m;blade_wait_at=frame_number;return 1;
+        }
     }
     unsigned extra=m->extra;
     if(extra==SOM_BX_SLEEP&&som_cast_spell_by(ram,who,SOM_SLEEP_FLOWER)){
@@ -9463,6 +9487,7 @@ static void som_blade_frame(uint8_t *ram){
     uint8_t *o=ram+0xE000u+0x200u*monk_chain_who;
     if(blade_hop_move){
         if(evade_active)return;
+        if(monk_chain_who&&monk_chain_who<SOM_PARTY_MEMBERS&&ally_tech[monk_chain_who-1u].dodging)return;
         const SomBladeMove *m=blade_hop_move;blade_hop_move=NULL;
         const int r=som_blade_play(ram,monk_chain_who,m,0,1);
         if(r==0&&frame_number-blade_wait_at<=SOM_BLADE_WAIT){blade_hop_move=m;return;}
@@ -9509,7 +9534,9 @@ static void som_blade_frame(uint8_t *ram){
                     som_party_names[phantom.who],phantom.slot);
         }else if(blade_move==&som_false_counter||
                  (blade_move==&som_phantom_fade&&phantom.first!=&som_false_counter))
-            som_phantom_clear();                    /* a counter window the Fade opened stays */
+            som_phantom_clear();
+        if(blade_move==&som_phantom_fade&&monk_chain_who<SOM_PARTY_MEMBERS)
+            phantom_cool[monk_chain_who]=frame_number+SOM_PHANTOM_COOLDOWN;                    /* a counter window the Fade opened stays */
         monk_chain_end=blade_wait_at=frame_number;blade_move=NULL;
     }
     if(monk_chain_queued&&som_blade_string(som_disc_member_class(&disciplines,monk_chain_who))){
@@ -9900,6 +9927,52 @@ static const char *som_arsenal_hint_for(unsigned who,unsigned *input,int *commit
     if(frame_number<a->commit_until){*committed=1;return "Committed";}
     if(!som_arsenal_window(who))return "";
     return som_arsenal_hint(a->weapon,a->events,input);
+}
+/* An AI companion Ninja (Wave C 7). Her shuriken are the game's own throws
+ * with the shuriken in hand (the proxy turns them into stars, her own: a hit
+ * opens her Phantom window); a monster close: her string. A window open:
+ * after a beat she takes it (Pursuit, then Fade), through the same
+ * som_blade_start as a press (cmd 7 toward, cmd 6 away). Returns 1 when she
+ * acted. */
+#define SOM_NINJA_ALLY_DELAY 6ul
+static int som_ninja_ally(uint8_t *ram,unsigned who,int near){
+    uint8_t *o=ram+0xE000u+0x200u*who;
+    if(phantom.stage&&phantom.who==who&&phantom.slot>=0&&frame_number<=phantom.until&&
+       frame_number+SOM_PHANTOM_WINDOW>=phantom.until+SOM_NINJA_ALLY_DELAY){
+        const unsigned cmd=phantom.stage==1u?7u:6u;
+        if(som_monk_chain_start(ram,who,0,cmd)){
+            fprintf(stderr,"[som-ai] ALLY %s takes the window: %s\n",som_party_names[who],
+                    cmd==7u?(phantom.first?phantom.first->name:"?"):"Phantom Fade");
+            return 1;
+        }
+        return 0;
+    }
+    if(near)return som_monk_chain_press(ram,who,0);
+    /* A monster in sight but not close: the shuriken in hand, she faces it
+     * and the game's own throw starts (the native ally AI keeps her by the
+     * leader and never throws at range); the pouch limits it. */
+    static unsigned long throw_ready[SOM_PARTY_MEMBERS];
+    int target=-1,best=0;
+    for(unsigned k=0;k<3u;k++){
+        const uint8_t *m=ram+0xE600u+0x200u*k;
+        if((int)k==familiar.slot||!som_bun_monster_alive(m)||((m[0x0B]^o[0x0B])&0x80u))continue;
+        const int d=som_combat_pair(&combat_perception,ram,who,k).manhattan;
+        if(d<=120&&(target<0||d<best)){target=(int)k;best=d;}
+    }
+    if(target<0||frame_number<throw_ready[who]||!shuriken_pouch[who])return 0;
+    if(o[0x1E4]!=6u){
+        if(som_equip_ally_weapon(ram,who,6u)!=SOM_EQUIP_OK)return 0;
+        fprintf(stderr,"[som-ai] ALLY %s takes the shuriken (monster at range)\n",som_party_names[who]);
+        return 1;
+    }
+    const uint8_t *m=ram+0xE600u+0x200u*(unsigned)target;
+    const int dx=(int)som_word(m+2)-(int)som_word(o+2),dy=(int)som_word(m+4)-(int)som_word(o+4);
+    if((abs(dx)>=abs(dy)?abs(dy):abs(dx))>12)return 0;   /* not in line: the star would miss */
+    o[0x010]=(uint8_t)(abs(dx)>=abs(dy)?(dx>=0?0x02u:0x82u):(dy>=0?0x01u:0x00u));
+    o[0x01C]=0x20u;o[0x011]=0;o[0x030]=0xFF;
+    throw_ready[who]=frame_number+45ul;
+    fprintf(stderr,"[som-ai] ALLY %s throws at slot %d (%d px)\n",som_party_names[who],target,best);
+    return 1;
 }
 static void som_string_context(unsigned slot,int reset){
     static __typeof__(monk_chain_step) p2_monk_chain_step[3];
@@ -15826,7 +15899,7 @@ RETRO_API bool retro_load_game(const struct retro_game_info *game){
     kusarigama_attack_active=kusarigama_attack_released=kusarigama_swing_seen=0;
     kusarigama_release_requested=0;kusarigama_release_at=0;
     kusarigama_attack_who=0;kusarigama_attack_started=0;
-    som_serpent_clear();som_phantom_clear();
+    som_serpent_clear();som_phantom_clear();memset(phantom_cool,0,sizeof(phantom_cool));
     shadow_x.slot=-1;bunshin_pin_until=false_open_until=false_open_reopen_at=bunshin_advance_until=0;
     evade_active=evade_a_hidden=0;a_running=0;a_hold_done=1;dda_down_prev=dda_down_last=0;evade_hp=0;evade_frames=0;trail_until=0;
     cartwheel_native=0;cartwheel_fallback=0;flykick.active=0;flykick_hid=0;bash_kick=0;
@@ -17687,6 +17760,8 @@ RETRO_API void retro_run(void){
                             next[who]=frame_number+30ul;
                         }else if(som_equip_ally_weapon(ram,who,1u)==SOM_EQUIP_OK&&som_monk_chain_press(ram,who,0))
                             next[who]=frame_number+12ul;
+                    }else if(cls==SOM_DISC_NINJUTSU&&som_ninja_ally(ram,who,near)){
+                        next[who]=frame_number+12ul;
                     }else if(near&&cls==SOM_DISC_MARTIAL_ARTS){
                         if(som_equip_ally_weapon(ram,who,o[0x1E4]==3u?3u:0u)==SOM_EQUIP_OK&&
                            som_monk_chain_press(ram,who,0))next[who]=frame_number+8ul;

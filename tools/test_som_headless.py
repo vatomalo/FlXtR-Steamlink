@@ -18,7 +18,7 @@ spec = importlib.util.spec_from_file_location("som_headless_run", ROOT / "tools/
 runner = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(runner)
 SCENARIOS = sorted((ROOT / "tools/som_headless/scenarios").glob("*.txt"))
-COMMANDS = re.compile(r"^(frames \d+|bench \d+|hold [A-Z0-9,]+ \d+|cmd \S.*|shot \S+|peek|oam|save \S+|snapshot \S+|"
+COMMANDS = re.compile(r"^(frames \d+|bench \d+|hold [A-Z0-9,]+ \d+|stick2? (UP|DOWN|LEFT|RIGHT) \d+|cmd \S.*|shot \S+|peek|oam|save \S+|snapshot \S+|"
                       r"load \S+|reset|unload|dump \S+|audio \S+|mark|expect-moved \d+ \d+|expect u(8|16) [0-9A-Fa-f]+ "
                       r"(==|!=|<|<=|>|>=) (0x[0-9A-Fa-f]+|\d+)|poke [0-9A-Fa-f]+ (0x[0-9A-Fa-f]+|\d+)|monster [0-2] -?\d+ -?\d+|"
                       r"rock 0x[0-9A-Fa-f]+( [0-2])?|expect-rock (cut|intact))$")

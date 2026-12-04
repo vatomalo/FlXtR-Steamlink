@@ -1180,3 +1180,17 @@ Ninja, Rogue, Vampire Hunter and Necromancer use darkness (`src/som_stealth.h`):
 | first hit from hiding | **Sneak attack**: double damage; the attacker is seen for 2 s. |
 | **Down, Down + X** | **Darkness**: a pool of shadow (72 px, 10 s, 20 class energy) on any map. Heroes inside are hidden, monsters inside are blind until struck. Two pools at most. |
 | **Up, Up + X** | **Snuff**: the party's lanterns go out (again: back on) on a dark map; relit on the next map. |
+
+## Quick items on the left stick (2026-12-04)
+
+The hero walks with the D-pad, so the left analogue stick is free:
+
+- **Up**: use the equipped recovery item on your hero (Candy 100 HP, Chocolate 250,
+  Royal Jam full HP, Walnut 50 MP, Medical Herb cures poison). Refused when not needed.
+- **Left / Right**: switch the equipped item (per hero, saved with the gear).
+- **Down**: switch the throw where the class has a choice (Ninja: Shuriken, Fuma, Volley, jutsu).
+
+Above the AP pips each panel shows an up arrow with the item and the ring's count
+(`CA6`), and for ammunition classes a down arrow with the count: S shuriken (Ninja),
+J javelins (Archer), B bombs (Artificer), H Holy Water (Hunter). Red at 0.
+Scenario: `quick_items` (start `party_field.state`).

@@ -18,7 +18,16 @@
 #define SOM_PADS_MAX 4u
 #define SOM_PADS_SCAN_FRAMES 60ul
 #define SOM_PADS_QUIT_FRAMES 45u
-typedef struct {int fd;unsigned node;char id[48];uint16_t keys,hat,trigger;} SomPad;
+/* stick: the left analogue stick as directions (SOM_STICK_*), for the quick
+ * item and throw (player, 2026-12-04: "lets use left analogue for this"). The
+ * hero walks with the D-pad (hat), so the stick was unused. */
+#define SOM_STICK_UP 1u
+#define SOM_STICK_DOWN 2u
+#define SOM_STICK_LEFT 4u
+#define SOM_STICK_RIGHT 8u
+#define SOM_PADS_STICK_LOW 48       /* DS4 axes 0..255, centre 128 */
+#define SOM_PADS_STICK_HIGH 208
+typedef struct {int fd;unsigned node;char id[48];uint16_t keys,hat,trigger;uint8_t stick;} SomPad;
 typedef struct {
     SomPad pad[SOM_PADS_MAX];
     char seat[2][48];
@@ -46,6 +55,12 @@ static inline void som_pads_event(SomPad *pad,unsigned type,unsigned code,int va
             pad->hat=(uint16_t)((pad->hat&~0xC0u)|(value<0?0x40u:value>0?0x80u:0u));
         else if(code==ABS_HAT0Y)
             pad->hat=(uint16_t)((pad->hat&~0x30u)|(value<0?0x10u:value>0?0x20u:0u));
+        else if(code==ABS_X)
+            pad->stick=(uint8_t)((pad->stick&~(SOM_STICK_LEFT|SOM_STICK_RIGHT))|
+                (value<SOM_PADS_STICK_LOW?SOM_STICK_LEFT:value>SOM_PADS_STICK_HIGH?SOM_STICK_RIGHT:0u));
+        else if(code==ABS_Y)
+            pad->stick=(uint8_t)((pad->stick&~(SOM_STICK_UP|SOM_STICK_DOWN))|
+                (value<SOM_PADS_STICK_LOW?SOM_STICK_UP:value>SOM_PADS_STICK_HIGH?SOM_STICK_DOWN:0u));
         else if(code==ABS_RX)
             pad->trigger=(uint16_t)((pad->trigger&~0x1000u)|(value>127?0x1000u:0u));
         else if(code==ABS_RY)
@@ -91,6 +106,13 @@ static inline uint16_t som_pads_buttons(const SomPads *p,unsigned seat){
         }
     return 0;
 }
+/* The seat's left stick directions (SOM_STICK_*), 0 without a pad. */
+static inline uint8_t som_pads_stick(const SomPads *p,unsigned seat){
+    if(seat>1u||!p->seat[seat][0])return 0;
+    for(unsigned i=0;i<SOM_PADS_MAX;i++)
+        if(p->pad[i].fd>=0&&!strcmp(p->pad[i].id,p->seat[seat]))return p->pad[i].stick;
+    return 0;
+}
 static inline void som_pads_close(SomPad *pad){
     if(pad->fd>=0)close(pad->fd);
     memset(pad,0,sizeof(*pad));pad->fd=-1;
@@ -99,13 +121,13 @@ static inline void som_pads_close(SomPad *pad){
 static inline void som_pads_sync(SomPad *pad){
     unsigned long keys[(KEY_MAX+8u*sizeof(long))/(8u*sizeof(long))];
     memset(keys,0,sizeof(keys));
-    pad->keys=pad->hat=pad->trigger=0;
+    pad->keys=pad->hat=pad->trigger=0;pad->stick=0;
     if(ioctl(pad->fd,EVIOCGKEY(sizeof(keys)),keys)>=0)
         for(unsigned c=0x130u;c<0x13Cu;c++)
             if(keys[c/(8u*sizeof(long))]>>(c%(8u*sizeof(long)))&1ul)
                 som_pads_event(pad,EV_KEY,c,1);
-    static const unsigned axes[]={ABS_HAT0X,ABS_HAT0Y,ABS_RX,ABS_RY};
-    for(unsigned i=0;i<4u;i++){
+    static const unsigned axes[]={ABS_HAT0X,ABS_HAT0Y,ABS_RX,ABS_RY,ABS_X,ABS_Y};
+    for(unsigned i=0;i<6u;i++){
         struct input_absinfo a;
         if(ioctl(pad->fd,EVIOCGABS(axes[i]),&a)>=0)som_pads_event(pad,EV_ABS,axes[i],a.value);
     }

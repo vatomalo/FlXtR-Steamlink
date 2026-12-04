@@ -1,0 +1,43 @@
+# Quick items on the left stick (player, 2026-12-04): Up uses the equipped
+# recovery item on the pad's hero, Left/Right switch it, Down switches the
+# throw; the counts sit over the AP pips. Start: party_field.state
+# (to_party_field.txt: full party on map 130, Candy, Chocolate and Royal Jam
+# in the ring). A heal waits while the previous one's animation (~105
+# frames) plays, so uses are 120 frames apart.
+#! expect-log QUICK BOY uses Candy: \d+ left
+#! expect-log QUICK BOY item: Chocolate \(\d+\)
+#! expect-log QUICK BOY uses Chocolate: \d+ left
+#! expect-log QUICK BOY item: Royal Jam
+#! expect-log QUICK BOY uses Royal Jam
+#! expect-log QUICK BOY throws: Fuma Shuriken
+#! expect-log QUICK BOY item: Candy
+cmd camera_off
+monster 0 -300 300
+monster 1 -300 -300
+monster 2 300 -300
+frames 20
+poke E182 20
+poke E183 0
+stick UP 3
+frames 120
+expect u16 E182 > 20
+stick RIGHT 3
+frames 5
+stick UP 3
+frames 120
+stick RIGHT 3
+frames 5
+poke E182 20
+poke E183 0
+stick UP 3
+frames 120
+expect u16 E182 == 292
+cmd class_2
+frames 30
+stick DOWN 3
+frames 5
+stick LEFT 3
+frames 5
+stick LEFT 3
+frames 5
+shot quick_hud

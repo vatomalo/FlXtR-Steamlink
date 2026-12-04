@@ -434,3 +434,20 @@ that is not touched stays blind.
 (`EXTINGUISHABLE`; a campfire can not), and the object stays where it is,
 only its `LIT` flag goes. Real ROM: a torch lit by `light`, put out, still
 there (state 1, flags 4 -> 0).
+
+## Section 9: Ninja technique combinations (started)
+
+| Combination | State | Real-ROM scenario |
+|---|---|---|
+| Serpent Shadow: pull -> close strike -> disengage | built (8.3) | `serpent_shadow`, `serpent_coil` |
+| Phantom Pursuit: shuriken hit -> advancing strike -> reposition | built (8.4) | `phantom_pursuit` |
+| Nightfall: put out a light -> concealment -> precision strike | works from existing systems, now verified | `nightfall` |
+| False Opening: retreat -> Bunshin distraction -> counter | not yet | |
+| Shadow Exchange: Bunshin -> verified commitment -> substitution -> attack | not yet | |
+| Smoke and Steel: smoke -> reposition -> attack -> disengage | not yet | |
+
+Nightfall on the real ROM: map dark (85 %), a lit torch beside him shows
+him (light 187); Up, Up + X puts it out (light 39, hidden); his cut on an
+unaware Rabite is a sneak attack (+21, double) and reveals him. Each stage
+is the game's own: target validity (stealth only holds monsters that have
+not seen him), energy (none for the snuff), recovery (the cut's own).

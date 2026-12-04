@@ -1,0 +1,33 @@
+# Nightfall (Steel and Shadow II section 9): put out a light -> concealment
+# -> precision strike, all existing systems played in a row. Start:
+# rabites.state. The map is made dark (light_here 85); a lit torch beside
+# the Ninja shows him (seen). Up, Up + X (stealth_snuff) puts it out: he is
+# hidden. A Rabite comes within reach unaware; his cut is a sneak attack
+# (double), and he is revealed after it.
+#! expect-log STEALTH hero 0 seen.*\n(.*\n)*?.*LIGHTS 1 put out by hero 0\n(.*\n)*?.*STEALTH hero 0 hidden
+#! expect-log STEALTH hero 0 hidden(.*\n)*?.*SNEAK ATTACK hero 0 on monster 0 \+\d+
+#! expect-log SNEAK ATTACK hero 0 on monster 0 \+\d+\n(.*\n)*?.*STEALTH hero 0 seen
+expect u16 00DC == 130
+cmd camera_off
+frames 60
+cmd class_2
+frames 40
+monster 0 -250 -250
+monster 1 -250 250
+monster 2 250 -250
+cmd light_here 85
+frames 60
+hold RIGHT 2
+frames 4
+cmd object_spawn torch rel 16 0
+frames 2
+cmd object_do 0 light 1
+frames 90
+cmd stealth_snuff
+frames 90
+monster 0 -16 0
+frames 2
+hold LEFT,B 2
+frames 40
+peek
+cmd light_here 0

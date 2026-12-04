@@ -1,0 +1,39 @@
+# Reset lifecycle: a snapshot in the field; a reset; a second reset during the
+# intro; back to the field from the save (pass-through until then); a reset
+# again and, while still passing through, the field snapshot is loaded: the
+# proxy is awake at once and the field is played. Start: the boot .srm.
+#! expect-log RESET over after \d+ frames: the game is in the field again
+#! expect-no-log no real reset
+frames 900
+hold B 4
+frames 200
+hold B 4
+frames 200
+hold B 4
+frames 200
+hold B 4
+frames 300
+snapshot field.state
+reset
+frames 200
+reset
+frames 600
+shot intro_twice
+frames 300
+hold B 4
+frames 200
+hold B 4
+frames 200
+hold B 4
+frames 200
+hold B 4
+frames 300
+expect u8 00E4 == 1
+shot field_after_two_resets
+reset
+frames 120
+load field.state
+frames 120
+expect u8 00E4 == 1
+expect u8 00E6 == 15
+shot field_after_load

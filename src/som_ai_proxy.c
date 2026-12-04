@@ -1125,16 +1125,22 @@ static void (*backend_retro_reset)(void);
  * (7E:0100 holds RTI there). Awake when it has changed and then come back. */
 static const uint8_t som_field_irq[4]={0x5C,0xCF,0xC1,0x80};
 static int reset_sleep,reset_left_field;static unsigned long reset_sleep_frames;
-#define SOM_RESET_SLEEP_GIVE_UP 3600ul   /* never changed in a minute: wake anyway */
+/* The IRQ jump never left the field value for this long: the core did not
+ * really reset (the game kept running). Even then, waking needs the field. */
+#define SOM_RESET_NO_RESET 3600ul
 static void som_reset_sleep_check(void){
     const uint8_t *ram=som_live_wram();
     reset_sleep_frames++;
-    const int field=ram&&!memcmp(ram+0x104,som_field_irq,4);
-    if(ram&&!field)reset_left_field=1;
-    if((reset_left_field&&field)||(!reset_left_field&&reset_sleep_frames>=SOM_RESET_SLEEP_GIVE_UP)){
+    if(!ram)return;
+    const int irq_field=!memcmp(ram+0x104,som_field_irq,4);
+    if(!irq_field)reset_left_field=1;
+    /* the game's own field state, read only when the IRQ jump says field:
+     * the mode bytes are stale through the intro, so never alone */
+    const int field=irq_field&&ram[0xE4]==1u&&ram[0xE6]==0x0Fu&&ram[0xD0]==0u&&ram[0xE000]==1u;
+    if(field&&(reset_left_field||reset_sleep_frames>=SOM_RESET_NO_RESET)){
         reset_sleep=0;
         fprintf(stderr,"[som-ai] RESET over after %lu frames: %s\n",reset_sleep_frames,
-                reset_left_field?"the game is in the field again":"no intro seen, awake anyway");
+                reset_left_field?"the game is in the field again":"the game never left the field (no real reset)");
     }
 }
 RETRO_API void retro_reset(void){
@@ -10144,11 +10150,12 @@ static void som_world_gather_frame(uint8_t *ram){
     const unsigned map=som_word(ram+0xDC);
     if(map!=gather_refused_map){memset(gather_refused,0,sizeof(gather_refused));gather_refused_map=map;}
     for(unsigned who=1;who<SOM_PARTY_MEMBERS;who++){
-        /* AI-owned and standing: joined, alive, no swing, no hit reaction, no status
-         * lock (+0x000 is 1 only for the hero a pad drives, so som_ally_idle does not fit) */
-        const uint8_t *h=ram+0xE000u+0x200u*who;
-        if(!som_companion_ai_owned(ram,who)||!(h[0x184]|h[0x185])||!(h[0x182]|h[0x183])||
-           h[0x1C]||h[0x60]||h[0x19B]||som_status_locked(h)||(ram[0xF1]&0x80u))continue;
+        /* AI-owned, on the map and standing (som_ally_idle: actor present,
+         * joined, alive, no swing, no hit reaction, no status lock). An
+         * earlier version dropped the presence test after measuring +0x000 = 0
+         * on rabites.state, whose "girl" has stats but no actor on the map
+         * (not joined yet); in a full party (Link save, 2026-12-04) it is 1. */
+        if(!som_companion_ai_owned(ram,who)||!som_ally_idle(ram,who))continue;
         const SomObjActor a=som_world_actor_of(ram,who);
         SomObjActor t;
         const uint32_t id=som_obj_gather_pick(&world,&a,SOM_GATHER_RADIUS,&t);
@@ -15095,6 +15102,36 @@ RETRO_API bool retro_serialize(void *data,size_t size){
     }
     return true;
 }
+/* After a state load: the hidden-weapon bookkeeping (weapon_native_tiles,
+ * weapon_tiles_hidden) is proxy memory and not in the state, but the RAM is.
+ * A state taken while a weapon style hid a hero's sword holds an all-zero
+ * effect buffer, so the art check (som_weapon_gfx_matches) never passed again
+ * until a map change made the game reload the art, and no class weapon could
+ * be equipped: the Mentalist kept the sword (mentalist_rabites, 2026-12-04;
+ * every field matched except the 2048 tile bytes, all zero). For each hero
+ * whose actor fields match the ROM model of the weapon it holds: a blank
+ * buffer means "hidden by us", the kept copy is the model's tiles (the ROM's
+ * own art for that row); a non-blank buffer is the game's art, not hidden.
+ * Anything else stays as it was and the check still fails closed. */
+static void som_weapon_tiles_reconcile(const uint8_t *ram){
+    if(!ram||!som_rom)return;
+    for(unsigned who=0;who<SOM_PARTY_MEMBERS;who++){
+        const uint8_t *hero=ram+0xE000u+0x200u*who;
+        const uint8_t *tiles=ram+SOM_WEAPON_BUF+0x1000u*who;
+        int blank=1;
+        for(size_t i=0;i<sizeof(weapon_native_tiles[who]);i++)if(tiles[i]){blank=0;break;}
+        static SomWeaponModel m;
+        const int model=hero[0x1E4]<8u&&som_weapon_model_for(hero,hero[0x1E3],&m,who)&&
+            m.type==hero[0x1E4]&&hero[0x068]==m.type&&ram[0xD030u+0x40u*who]==m.graphics&&
+            som_word(hero+0x07E)==m.f07e&&som_word(hero+0x06A)==m.f06a;
+        if(!blank){weapon_tiles_hidden[who]=0;continue;}
+        if(!model){weapon_tiles_hidden[who]=0;continue;}
+        memcpy(weapon_native_tiles[who],m.tiles,sizeof(weapon_native_tiles[who]));
+        weapon_tiles_hidden[who]=1;
+        fprintf(stderr,"[som-ai] WEAPON %s: hidden art in the loaded state, kept copy rebuilt from the ROM (%s)\n",
+                som_party_names[who],som_weapon_types[hero[0x1E4]&7u]);
+    }
+}
 RETRO_API bool retro_unserialize(const void *data,size_t size){
     reset_sleep=0;
     som_clone_pending=NULL;som_clone_shown=0xffffu;
@@ -15120,6 +15157,7 @@ RETRO_API bool retro_unserialize(const void *data,size_t size){
     if(core&&data&&(size==base||have_environment||world_at)){
         if(!backend_retro_unserialize(data,core))return false;
         som_environment_clear();
+        som_weapon_tiles_reconcile(som_live_wram());
         const uint8_t *ram=environment_enabled&&have_environment?som_live_wram():NULL;
         if(ram&&ram[0xE4]==1u&&ram[0xE6]==0x0fu&&!ram[0xF1])
             som_env_load(&environment,ram,prog_rom,(uint32_t)frame_number,
@@ -15149,7 +15187,7 @@ RETRO_API bool retro_unserialize(const void *data,size_t size){
         return true;
     }
     const bool loaded=backend_retro_unserialize&&backend_retro_unserialize(data,size);
-    if(loaded)som_environment_clear();
+    if(loaded){som_environment_clear();som_weapon_tiles_reconcile(som_live_wram());}
     return loaded;
 }
 static char som_auto_state_path[1024];

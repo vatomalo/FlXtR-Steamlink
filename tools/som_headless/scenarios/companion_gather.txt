@@ -1,23 +1,40 @@
-# World Awakens Wave C: an idle AI companion picks up native items lying beside
-# her (loot, population items) into the ring. Start: rabites.state (girl in the
-# party). The girl stands at 568,506 in that state (checked below); a Candy is
-# put 16 px below her and one 40 px away (out of her reach: stays).
-#! expect-log WORLD GIRL gathers object \d+ \(Candy\): done
+# World Awakens Wave C: an idle AI companion picks up a native item lying beside
+# her into the ring. Start: party_field.state (to_party_field.txt: the full party
+# on map 130). Monsters are moved away; the girl then stands at 496,186 (checked
+# below). A Chocolate 16 px below her is gathered by a companion (the sprite stands beside her); a Candy 60 px away stays. This save's ring is full of Candy, Royal Jam and Medical Herb, so those are refused ("item ring full").
+# (The first version used rabites.state, whose "girl" is not on the map: wrong.)
+#! expect-log WORLD (GIRL|SPRITE) gathers object 1 \(Chocolate\): done
 #! expect-no-log WORLD BOY gathers
 #! expect-no-log gathers object 2
 cmd camera_off
-frames 60
-monster 0 -200 200
-monster 1 -200 -200
-monster 2 200 -200
-expect u16 E202 == 568
-expect u16 E204 == 506
-cmd object_spawn item candy 568 522
-cmd object_spawn item candy 608 506
+monster 0 -300 300
+monster 1 -300 -300
+monster 2 300 -300
+frames 30
+monster 0 -300 300
+monster 1 -300 -300
+monster 2 300 -300
+frames 30
+monster 0 -300 300
+monster 1 -300 -300
+monster 2 300 -300
+frames 30
+monster 0 -300 300
+monster 1 -300 -300
+monster 2 300 -300
+frames 30
+expect u16 E202 == 496
+expect u16 E204 == 186
+cmd object_spawn item chocolate 496 202
+cmd object_spawn item candy 556 260
 frames 4
 shot before
-monster 0 -200 200
-monster 1 -200 -200
-monster 2 200 -200
-frames 180
+monster 0 -300 300
+monster 1 -300 -300
+monster 2 300 -300
+frames 60
+monster 0 -300 300
+monster 1 -300 -300
+monster 2 300 -300
+frames 60
 shot after

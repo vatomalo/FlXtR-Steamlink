@@ -1,0 +1,23 @@
+# Full-party field fixture: boot a battery save whose slot 1 has all three heroes
+# (e.g. a copy of the live Link save), go to map 130 (the Rabite field) with the
+# developer command, and save party_field.state into the output folder (outside
+# Git) for scenarios that need the girl or the sprite (Select, barrel_girl).
+frames 900
+hold B 4
+frames 200
+hold B 4
+frames 200
+hold B 4
+frames 200
+hold B 4
+frames 400
+expect u8 E200 == 1
+expect u8 E400 == 1
+cmd goto_map 130
+frames 400
+expect u16 00DC == 130
+expect u8 E000 == 1
+expect u8 E200 == 1
+peek
+save party_field.state
+shot party_field

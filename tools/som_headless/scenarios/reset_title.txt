@@ -4,7 +4,7 @@
 # values) and the game froze on the logo. Start: the boot .srm (bench_field).
 #! expect-log RESET: passing through
 #! expect-log RESET over after \d+ frames: the game is in the field again
-#! expect-no-log no intro seen
+#! expect-no-log no real reset
 frames 900
 hold B 4
 frames 200

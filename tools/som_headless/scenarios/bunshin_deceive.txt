@@ -1,14 +1,16 @@
 # Bunshin deception (Steel and Shadow II 8.2). Start: rabites.state.
 # The Ninja casts Kage Bunshin (on this spot the clones stand 24 px behind
-# him, 16 px up and down); a Rabite on the grass to his left is nearer the upper
-# clone: it goes for that clone, its hops steered and its swing held,
-# touches it and the clone explodes.
+# him, 16 px up and down). A Rabite first seen 122 px away on the grass to
+# his left is nearer the upper clone: it goes for that clone. Moved in to
+# 62 px it keeps that belief, its hops steered and its swing held, touches
+# the clone and it explodes. Deciding again from 62 px (within 64 of him)
+# it is not fooled: it goes for the real Ninja and the substitution swaps
+# him into the other clone, so he keeps his escape.
 #! expect-log JUTSU Kage Bunshin no Jutsu: 2 clone
-#! expect-log BUNSHIN deceives slot 0 \(..\): goes for clone \d at
-#! expect-log goes for clone 0 at 476,490\n(.*\n)*?.*BUNSHIN explosion at 476,490
-#! expect-no-log BUNSHIN substitution
-# Control (FLXTR_SOM_BUNSHIN_DECEIVE=0, 12-04): the Rabite goes for the hero
-# instead, the substitution swaps him into clone 1 and his spot explodes.
+#! expect-log BUNSHIN deceives slot 0 \(..\): goes for clone 0 at 476,490\n(.*\n)*?.*BUNSHIN explosion at 476,490
+#! expect-log BUNSHIN explosion at 476,490(.*\n)*?.*BUNSHIN slot 0 \(..\) goes for the real BOY
+#! expect-log BUNSHIN substitution: hero 500,506 -> clone 1
+#! expect-no-log goes for clone 1
 expect u16 00DC == 130
 cmd camera_off
 frames 60
@@ -22,10 +24,11 @@ cmd gear_throw_2_6
 frames 40
 hold Y 2
 frames 30
-peek
+monster 0 -110 -12
+frames 2
 monster 0 -50 -12
 frames 2
 shot bunshin_deceive_start
-frames 240
+frames 300
 shot bunshin_deceive_end
 peek

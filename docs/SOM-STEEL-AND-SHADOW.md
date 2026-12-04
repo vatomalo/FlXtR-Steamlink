@@ -285,6 +285,9 @@ is held (20 frames, raised only) so it does not swing on the way. Rules:
   owner or a clone: it goes for the **nearest figure** (ties: the hero). It
   keeps that belief while the clone stands; when the clone pops it decides
   again. Logged: `BUNSHIN deceives slot 0 (00): goes for clone 0 at ...`.
+- **Only from afar** (player's choice, 12-04): a monster already within
+  64 px of the hero when it decides (the scripts' widest acquire range) goes
+  for him, so the substitution still has its clone when it reaches him.
 - **Not a shield**: with the real hero within 40 px of it, nothing is held
   or steered, so it may attack him. No movement the game did not start is
   invented: a monster standing still is not moved.
@@ -296,16 +299,19 @@ is held (20 frames, raised only) so it does not swing on the way. Rules:
 Verified (real ROM, `bunshin_deceive` from rabites.state; there the clones
 stand 24 px behind him, 16 px up and down):
 
-- On: the Rabite goes for clone 0, it explodes (10), it goes for clone 1, it
-  explodes (10). No substitution.
-- Control, same state with it off: the Rabite goes for the hero, the
-  substitution swaps him into clone 1 and his spot explodes, then clone 0.
-- **Trade-off seen in that run**: with deception the clones are spent as
-  traps, so when the Rabite then reached him there was no clone left to swap
-  into and he was hit (98 -> 72 HP); without it he was not. The window it
-  buys (the monster's swing held while it chases a clone) is only worth it
-  if the player attacks during it. The scenario starts the Rabite 62 px from
-  him and the player stands still: the worst case for the trade.
+- First version (every monster fooled by the nearest figure), Rabite placed
+  62 px away: it spent both clones as traps and then hit him (98 -> 72 HP);
+  with deception off he was not hit. Hence the "only from afar" rule.
+- Now: the Rabite decides from 122 px and goes for clone 0; moved in to
+  62 px it keeps that belief, touches clone 0 and it explodes (10). Deciding
+  again from 62 px it goes for the real Ninja ("goes for the real BOY"), and
+  the substitution swaps him into clone 1 (his spot explodes, 10).
+- Same state, deception off: the Rabite goes for him first, substitution,
+  then it wanders into clone 0 (10 + 10). Same damage dealt.
+- Still: in the 300-frame run with deception on he is hit once afterwards
+  (98 -> 72), because the clone the far Rabite was lured to is gone when it
+  comes back; off, that clone happened to catch it a second time. Keeping
+  the last clone out of the lure (option 2) would close that.
 - A Rabite placed among the trees (blocked terrain) or outside its script's
   64 px range never moved: correct, nothing is invented.
 

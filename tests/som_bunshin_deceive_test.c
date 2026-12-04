@@ -10,7 +10,10 @@ int main(void){
     SomDeceiveAct a;
     /* far away: undecided */
     assert(som_deceive_decide(&d,0,500,500,200,200,c)==SOM_DECEIVE_NONE);
-    /* a monster above goes for the upper clone */
+    /* deciding close to the hero (<= 64 px), even nearer a clone: the hero */
+    assert(som_deceive_decide(&d,1,200,140,200,200,c)==SOM_DECEIVE_HERO&&d.fooled==0);
+    d.belief[1]=SOM_DECEIVE_NONE;
+    /* a monster above, from afar, goes for the upper clone */
     assert(som_deceive_decide(&d,0,200,100,200,200,c)==0&&d.fooled==1);
     assert(som_deceive_act(&d,0,200,100,200,200,c,&a)&&a.sy==1&&a.sx==0&&a.hold==SOM_DECEIVE_HOLD);
     /* off-axis: the longer axis first, the short one once > 4 px */

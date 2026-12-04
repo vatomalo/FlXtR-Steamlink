@@ -16,6 +16,11 @@
  * monster, nothing is held or steered (it may attack him as usual), and
  * the deception never starts a move the game did not start.
  *
+ * Only a monster that decides from afar is fooled: one already within
+ * SOM_DECEIVE_CLOSE of the hero when it decides goes for him (player's
+ * choice 2026-12-04: otherwise the clones are spent as traps and none is
+ * left for the substitution when it reaches him).
+ *
  * Belief per monster slot: SOM_DECEIVE_NONE (not decided), SOM_DECEIVE_HERO
  * or a clone index. Decided once, when the monster first comes within sight
  * of a figure; a popped clone frees the monster to decide again. Pure;
@@ -28,6 +33,8 @@
 #define SOM_DECEIVE_CLONES 2u
 #define SOM_DECEIVE_SIGHT 128       /* px (Manhattan): a monster this close to a figure decides */
 #define SOM_DECEIVE_HERO_REACH 40   /* px (Manhattan): the real hero this close: no deception */
+#define SOM_DECEIVE_CLOSE 64        /* px (Manhattan): deciding this close to the hero, it is not
+                                     * fooled (the native scripts' widest acquire range, B7) */
 #define SOM_DECEIVE_HOLD 20u        /* frames the swing gauge is held while it closes in */
 #define SOM_DECEIVE_NONE (-2)
 #define SOM_DECEIVE_HERO (-1)
@@ -65,6 +72,7 @@ static inline int som_deceive_decide(SomDeceive *d,unsigned slot,int mx,int my,i
         if(c<near){near=c;best=(int)i;}
     }
     if(near>SOM_DECEIVE_SIGHT)return d->belief[slot]=SOM_DECEIVE_NONE;
+    if(best>=0&&som_deceive_dist(mx,my,hx,hy)<=SOM_DECEIVE_CLOSE)best=SOM_DECEIVE_HERO;
     if(best>=0)d->fooled++;
     return d->belief[slot]=(int8_t)best;
 }

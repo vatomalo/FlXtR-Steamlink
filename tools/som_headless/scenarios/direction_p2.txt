@@ -1,0 +1,37 @@
+# P0 directional combat, ownership: player 2 joins with Start (the game's own
+# join, 7E:00DA = 2) and plays the girl, a Swordsman. She faces right with a
+# Rabite on her right, then presses Left + B: her blade string faces left,
+# away from it. Player 1 presses Right + B in the same frames and keeps his
+# own direction (the harness holds one pad at a time: his press follows
+# hers by 2 frames). Start: party_field.state.
+#! expect-log DIRECTION GIRL absolute faces left
+#! expect-log DIRECTION BOY absolute faces right
+#! expect-no-log DIRECTION GIRL autonomous
+cmd camera_off
+cmd ally_class_1_0
+cmd class_0
+frames 60
+# his sword in hand first (a Swordsman's first B draws it)
+monster 0 -200 -200
+hold B 2
+frames 40
+hold2 START 2
+frames 150
+expect u8 00DA == 2
+monster 1 -200 200
+monster 2 200 -200
+hold2 RIGHT 4
+frames 10
+expect u8 E210 == 2
+# first B: the Swordsman's sword in hand; second: the string's cut
+hold2 B 2
+frames 40
+monster 0 -10 0
+hold2 RIGHT 2
+frames 4
+hold2 LEFT,B 2
+hold RIGHT,B 2
+frames 6
+expect u8 E210 == 130
+expect u8 E010 == 2
+frames 60

@@ -1,0 +1,30 @@
+# P0 directional combat, Twin Arsenal: rapier right onto the Rabite, Y (the
+# axe) keeps facing right, then Up + B in the axe's window plays the rapier
+# link facing UP (a new explicit direction; Left there, away from the swing,
+# would be Falling Steel's back-hop). Start: rabites.state.
+#! expect-log ARSENAL BOY chooses Needle and Hammer
+#! expect-log ARSENAL BOY window: axe hit
+#! expect-log ARSENAL BOY plays (Shatter and Pierce|Breaker's Pursuit|Pierce|Iron Needle): sword
+#! expect-log DIRECTION BOY absolute faces up
+expect u16 00DC == 130
+cmd camera_off
+cmd class_0
+cmd give_axe
+frames 60
+monster 1 -200 200
+monster 2 200 -200
+monster 0 26 0
+poke E782 240
+hold RIGHT,B 2
+frames 30
+monster 0 26 0
+hold RIGHT,Y 2
+frames 6
+expect u8 E010 == 2
+frames 44
+monster 0 30 0
+# pressed during the axe swing: buffered, played facing up when it ends
+hold UP,B 2
+frames 40
+expect u8 E010 == 0
+frames 60

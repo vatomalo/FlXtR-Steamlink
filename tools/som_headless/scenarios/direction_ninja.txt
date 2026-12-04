@@ -1,0 +1,28 @@
+# P0 directional combat, the Ninja: a shuriken thrown with Right + Y flies
+# right with the Rabite on his left; with the Kusarigama (heavy style) Left
+# + B with the Rabite on his right swings left. Start: rabites.state.
+#! expect-log SHURIKEN BOY flies right
+#! expect-no-log SHURIKEN BOY flies left
+#! expect-log DIRECTION BOY absolute faces left
+expect u16 00DC == 130
+cmd camera_off
+frames 60
+cmd class_2
+cmd gear_throw_2_0
+frames 40
+monster 1 -200 200
+monster 2 200 -200
+monster 0 -40 0
+hold RIGHT,Y 2
+frames 40
+hold RIGHT,Y 2
+frames 60
+cmd style_2
+frames 30
+monster 0 26 0
+hold LEFT,B 2
+frames 40
+hold LEFT,B 2
+frames 6
+expect u8 E010 == 130
+frames 60

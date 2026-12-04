@@ -1,0 +1,19 @@
+# P0 directional combat, save states: a Y buffered mid-swing (the rapier
+# hit's Needle and Hammer request) does not survive loading a state saved
+# before it. Start: rabites.state.
+#! expect-no-log ARSENAL BOY chooses
+expect u16 00DC == 130
+cmd camera_off
+cmd class_0
+cmd give_axe
+frames 60
+monster 1 -200 200
+monster 2 200 -200
+monster 0 26 0
+poke E782 240
+save before
+hold RIGHT,B 2
+frames 8
+hold Y 2
+load before
+frames 90

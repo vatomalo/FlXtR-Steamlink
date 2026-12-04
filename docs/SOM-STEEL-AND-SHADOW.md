@@ -159,14 +159,26 @@ Verified headless (real ROM):
 - `direction_locked`: with L1 held on a Rabite to the left, Right + B faces
   left. Once the lock is let go, Right + B faces right.
 
-Not verified:
+Second pass (the spec's section 9 list), all headless on the real ROM:
 
-- P1/P2 independence: the party fixture (`party_field.state`) takes no pad
-  input at all in the harness (not even P1 moves), so no P2 scenario was
-  possible.
-- Not covered by a test: shuriken, Kusarigama and the monk's directional
-  scenarios, and the camera-independence check.
-- Not live on the Link.
+| Check | Scenario | Result |
+|---|---|---|
+| Right / Left / Up / Down with the enemy opposite; neutral keeps facing; three enemies around | `direction_absolute` | pass |
+| The same with the cinematic camera ON | `direction_camera` | pass: the camera does not change direction |
+| Rapier → axe keeps the requested direction | `direction_absolute`, `direction_axe_rapier` | pass |
+| Axe → rapier takes a new explicit direction (Up) | `direction_axe_rapier` | pass. Pressed during the axe swing, it is buffered and played facing up when the swing ends. Pressing *away* there (Left after a right swing) is Falling Steel: a back-hop that keeps facing the swing. |
+| Shuriken flies the way pressed (enemy behind) | `direction_ninja` | pass. The throw now applies the request. |
+| Kusarigama respects the pressed direction | `direction_ninja` | pass |
+| Monk strikes the way pressed (right, enemy left; up, enemy below) | `direction_monk` | pass |
+| Locked attacks face the locked target | `direction_locked` | pass |
+| AI companions face their own targets | `arsenal_companion` (`DIRECTION GIRL autonomous`) | pass |
+| P1 / P2 own their directions | `direction_p2` | pass. P2 joins with the game's own Start (poking 7E:00DA freezes the game). The girl attacks left, away from the Rabite, while the boy attacks right. The harness holds one pad at a time, so his press follows hers by 2 frames. |
+| A state load drops a buffered request | `direction_load` | pass: no link plays after the load |
+
+Not covered: Monk interception still places the Monk facing the attacker it
+intercepts (it is a counter to that monster's attack, triggered by the
+player). Rogue, Samurai counters, Kawarimi and magic other than the Mage's
+orb have no direction scenario. Not live on the Link.
 
 ## Held lock-on and strafing (2026-12-04)
 

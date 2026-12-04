@@ -8,6 +8,7 @@
 #! expect-log ARSENAL GIRL window: (sword|axe) hit
 #! expect-log ARSENAL GIRL plays (Needle and Hammer|Shatter and Pierce|Pierce|Breaker's Pursuit|Iron Needle)
 #! expect-no-log ARSENAL BOY plays
+#! expect-log DIRECTION GIRL autonomous faces
 cmd camera_off
 cmd give_axe
 # (this save owns the axe already: give_axe is refused, harmless)

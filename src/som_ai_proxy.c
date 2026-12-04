@@ -245,6 +245,7 @@ static void som_arsenal_guard(unsigned who);
 static void som_attack_request(unsigned who,uint16_t dirs);
 typedef enum {SOM_DIRECTION_ABSOLUTE,SOM_DIRECTION_TARGET_RELATIVE,SOM_DIRECTION_AUTONOMOUS} SomDirectionMode;
 static SomDirectionMode som_direction_mode(const uint8_t *ram,unsigned who);
+static const char *som_facing_name(uint8_t f){return f==0x02u?"right":f==0x82u?"left":f==0x01u?"down":"up";}
 static void som_direction_apply(const uint8_t *ram,unsigned who,uint8_t *o);
 static void som_combo_clear(void){som_combo_reset(&combo);}
 /* which: 0 = B (primary weapon), 1 = Y (secondary). */
@@ -5135,8 +5136,10 @@ static void som_shuriken_throw(uint8_t *ram){
                 char text[32];snprintf(text,sizeof(text),"^%u shuriken left",(unsigned)shuriken_pouch[who]);
                 som_overlay_say(&overlay,text,SOM_MESSAGE_FRAMES/5u);shuriken_said=frame_number;
             }
+            som_direction_apply(ram,who,h);            /* the player's throw goes where pressed */
             int dx,dy;som_bolt_dir(h[0x10],&dx,&dy);
             const unsigned damage=som_mage_bolt_damage(h,SOM_DISC_NINJUTSU);
+            if(test_enabled)fprintf(stderr,"[som-ai] SHURIKEN %s flies %s\n",som_party_names[who],som_facing_name(h[0x10]));
             for(int f=0;f<fan;f++){
                 const int side=fan==1?0:(f-1)*3;      /* -3, 0, +3 across the throw */
                 const int slot=som_bolt_fire(mage_bolts,who,7u,(int)som_word(h+2),(int)som_word(h+4)-6,
@@ -7582,7 +7585,6 @@ static void som_facing_vector(uint8_t facing,int *ex,int *ey){
     *ex=facing==0x02u?1:facing==0x82u?-1:0;*ey=*ex?0:(facing==0x01u?1:-1);
 }
 /* ABSOLUTE: the attack faces the requested direction (none: as it faces). */
-static const char *som_facing_name(uint8_t f){return f==0x02u?"right":f==0x82u?"left":f==0x01u?"down":"up";}
 static void som_direction_apply(const uint8_t *ram,unsigned who,uint8_t *o){
     const SomDirectionMode mode=som_direction_mode(ram,who);
     if(mode==SOM_DIRECTION_ABSOLUTE)o[0x010]=som_dirs_facing(attack_dirs[who],o[0x010]);
@@ -8743,6 +8745,7 @@ static void som_archer_face(const uint8_t *ram,uint8_t *o){
     }else if(near||som_combo_locked_enemy(ram,who))
         (void)som_monk_enemy(ram,o,&ex,&ey);else som_monk_ref(ram,o,&ex,&ey);
     o[0x010]=ex>0?0x02u:ex<0?0x82u:ey>0?0x01u:0x00u;
+    som_direction_apply(ram,who,o);                  /* logs "autonomous"; changes nothing */
 }
 /* Starts `move` (after its hop, if it has one). */
 static int som_archer_play(uint8_t *ram,unsigned who,unsigned move,int hop_done){

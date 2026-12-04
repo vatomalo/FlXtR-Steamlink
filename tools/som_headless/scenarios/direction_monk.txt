@@ -1,0 +1,24 @@
+# P0 directional combat, the Monk: Right + B with the Rabite on his left
+# strikes right; Up + B with it below strikes up. Start: rabites.state.
+#! expect-log DIRECTION BOY absolute faces right
+#! expect-log DIRECTION BOY absolute faces up
+#! expect-no-log DIRECTION BOY locked
+expect u16 00DC == 130
+cmd camera_off
+frames 60
+cmd class_1
+frames 40
+monster 1 -200 200
+monster 2 200 -200
+monster 0 -40 0
+hold RIGHT,B 2
+frames 6
+expect u8 E010 == 2
+frames 30
+monster 0 -200 -200
+frames 120
+monster 0 0 40
+hold UP,B 2
+frames 6
+expect u8 E010 == 0
+frames 60

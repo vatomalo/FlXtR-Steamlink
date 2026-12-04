@@ -1,0 +1,43 @@
+# Kusarigama object pull (Steel and Shadow II 8.3): no monster in the lane,
+# so Serpent Pull drags the barrel lying 60 px to his left to 20 px from him
+# (the same barrel, id 1, contents 3; the chain's swing then strikes it).
+# A second pull with a chest 60 px down the same lane: too heavy, it stays
+# (its swing strikes the chest and finishes the barrel, which gives its item).
+# Start: rabites.state (open grass to his left).
+#! expect-log STRING Ninjutsu: Serpent Pull
+#! expect-log CHAIN pulls barrel 1 from 432,506
+#! expect-log WORLD object 1 wood barrel map 130 layer 0 at 468,506 state [12] durability [1-4]/4 contents 3
+#! expect-no-log CHAIN pulls chest
+#! expect-log WORLD object 2 wood chest map 130 layer 0 at 428,506 state [12]
+expect u16 00DC == 130
+cmd camera_off
+frames 60
+cmd class_2
+cmd gear_throw_2_0
+frames 40
+monster 0 -250 -250
+monster 1 -250 250
+monster 2 250 -250
+cmd style_2
+frames 30
+cmd object_debug on
+hold LEFT 2
+frames 20
+cmd object_spawn barrel rel -60 0 3
+frames 2
+hold LEFT 2
+frames 4
+hold LEFT,B 2
+frames 60
+shot chain_pull_object
+cmd object_list
+frames 60
+# --- the chest ---
+cmd object_spawn chest rel -60 0
+frames 2
+hold LEFT 2
+frames 4
+hold LEFT,B 2
+frames 80
+cmd object_list
+cmd world_validate

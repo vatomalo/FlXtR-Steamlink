@@ -51,6 +51,14 @@ static inline unsigned som_subst_compatible(const SomWorldObject *o,unsigned map
     return SOM_SUBST_OK;
 }
 
+/* The Kusarigama's chain can drag it (Steel and Shadow II 8.3): like a
+ * substitution anchor, but a lidded container or a consumable lying around
+ * may be pulled too, if light enough (a chest is not: too heavy). */
+static inline unsigned som_chain_pull_compatible(const SomWorldObject *o,unsigned map,unsigned layer){
+    const unsigned r=som_subst_compatible(o,map,layer);
+    return r==SOM_SUBST_LIDDED||r==SOM_SUBST_NATIVE_ITEM?SOM_SUBST_OK:r;
+}
+
 /* Score of an anchor at (ox,oy) for a hero at (hx,hy) escaping an attacker
  * at (fx,fy) (has_foe 0: the escape direction (ex,ey) alone counts).
  * Negative: not usable. Larger is better: farther from the attacker, on

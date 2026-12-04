@@ -38,6 +38,12 @@ int main(void){
     barrel->state=SOM_OBJ_DAMAGED;assert(som_subst_compatible(barrel,map,0)==SOM_SUBST_OK);
     barrel->state=SOM_OBJ_INTACT;
 
+    /* 1b. the chain may drag a consumable, not a chest or a campfire */
+    assert(som_chain_pull_compatible(candy,map,0)==SOM_SUBST_OK);
+    assert(som_chain_pull_compatible(barrel,map,0)==SOM_SUBST_OK);
+    assert(som_chain_pull_compatible(chest,map,0)==SOM_SUBST_TOO_HEAVY);
+    assert(som_chain_pull_compatible(fire,map,0)==SOM_SUBST_IMMOVABLE);
+
     /* 2. ranking: away from the attacker; behind (toward him), too far and
      *    too close never; the right-hand barrel beats the crate below */
     SomWorldObject *all[9]={barrel,crate,chest,fire,candy,behind,upper,far,close},*out[SOM_SUBST_MAX];

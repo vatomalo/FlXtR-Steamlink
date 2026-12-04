@@ -9008,6 +9008,45 @@ static struct {
     unsigned long until;
 } serpent={0,0,-1,0};
 static void som_serpent_clear(void){serpent.stage=0;serpent.slot=-1;serpent.until=0;}
+/* No monster in the lane: the chain drags the nearest world object lying
+ * ahead (20-96 px along the facing, at most 12 px off its line) toward the
+ * hero, 6 px a frame, until it is 20 px from him. Only along open ground
+ * (the same swept tile test as monsters) and never into another solid
+ * object; the same object moves (som_chain_pull_compatible). */
+static uint32_t chain_pull_logged;
+static void som_chain_pull_object(uint8_t *ram,unsigned who){
+    const uint8_t *o=ram+0xE000u+0x200u*who;
+    const int hx=som_word(o+2),hy=som_word(o+4);
+    const unsigned facing=o[0x010],map=som_word(ram+0xDC),place=som_hero_place(o),layer=(place&0x80u)?1u:0u;
+    const int fx=facing==0x02u?1:facing==0x82u?-1:0,fy=fx?0:(facing==0x01u?1:-1);
+    SomWorldObject *near[SOM_WORLD_NEAR_MAX];
+    unsigned n=som_world_gather(&world,map,hx-96,hy-96,hx+96,hy+96,near,SOM_WORLD_NEAR_MAX);
+    if(n>SOM_WORLD_NEAR_MAX)n=SOM_WORLD_NEAR_MAX;
+    SomWorldObject *best=NULL;int dist=97;
+    for(unsigned i=0;i<n;i++){
+        SomWorldObject *w=near[i];
+        if(som_chain_pull_compatible(w,map,layer)!=SOM_SUBST_OK)continue;
+        const int dx=(int)w->x-hx,dy=(int)w->y-hy;
+        const int along=dx*fx+dy*fy,off=abs(fx?dy:dx);
+        if(along<=20||along>=dist||off>12)continue;
+        best=w;dist=along;
+    }
+    if(!best)return;
+    const int x=(int)best->x,y=(int)best->y,step=dist-20<6?dist-20:6;
+    const int nx=x-fx*step,ny=y-fy*step;
+    char buf[48];
+    if(!som_bun_path_open(ram,x,y,nx,ny,place))return;
+    best->undrawn=1;
+    const int blocked=som_world_sweep(&world,map,layer,x,y,nx,ny,NULL,NULL);
+    best->undrawn=0;
+    if(blocked)return;
+    best->x=nx;best->y=ny;som_world_touch(&world);
+    if(chain_pull_logged!=best->id){
+        chain_pull_logged=best->id;
+        fprintf(stderr,"[som-ai] CHAIN pulls %s %lu from %d,%d\n",som_world_name(best,buf,sizeof(buf)),
+                (unsigned long)best->id,x,y);
+    }
+}
 /* Pull only a live, ordinary field enemy along a collision-checked corridor. */
 static void som_chain_pull_step(uint8_t *ram,unsigned who){
     uint8_t *o=ram+0xE000u+0x200u*who;
@@ -9027,7 +9066,7 @@ static void som_chain_pull_step(uint8_t *ram,unsigned who){
            (o[0x010]==0x01u&&dy<=0)||(o[0x010]==0x00u&&dy>=0)))continue;
         best=m;dist=d;
     }
-    if(!best)return;
+    if(!best){som_chain_pull_object(ram,who);return;}
     const int x=som_word(best+2),y=som_word(best+4);
     const int dx=hx-x,dy=hy-y;
     const int n=dist-20<6?dist-20:6;

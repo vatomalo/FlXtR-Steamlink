@@ -110,7 +110,7 @@ through the same window, legality and link cap as a press.
 Footwork set (advance/retreat/sidestep/pivot), parry timing beyond the
 existing guard, Arsenal Mastery ultimate, environmental heavy hits beyond the
 existing barrels, the remaining Ninja items (the rest of 8.2,
-Kusarigama additions, Shuriken transitions, smoke and darkness, the
+the rest of 8.3, Shuriken transitions, smoke and darkness, the
 section 9 combinations), enemy readability and general
 disciplines (Wave D), companion item retry and navigation, outdoor placement,
 rendering-independent collision, transformation lineage and world-time
@@ -326,3 +326,41 @@ movement, and **independent clones per player**. The clones are still one
 set owned by whoever cast last (`bunshin_owner`), so P1/P2/P3 cannot each
 have their own yet. Not played live, no A9 measurement (3 slots, a few
 compares a frame while clones stand).
+
+## Wave C, third slice: Kusarigama (spec 8.3, first part)
+
+**Existing Serpent Pull, verified.** The heavy Kusarigama's string command
+toward, toward + B (`Serpent Pull`, level-7 power pose) drags the nearest
+live monster in the facing lane (20-96 px, the L1 target only when locked)
+6 px a frame toward him, frames 8-24 of the swing, while both legs of the
+path are open ground, and stops it 20 px from him. Real ROM: a Rabite 67 px
+to his left ended 20 px from him (`serpent_shadow`, `E602 >= 466`). The pull
+itself deals no damage; afterwards the Rabite walks into him on its own.
+
+**Serpent Shadow (section 9: pull, close strike, disengage).** A pull that
+caught a monster opens a 40-frame window when the pull's swing ends:
+
+| Window | Press | Move |
+|---|---|---|
+| after the pull | B (neutral, toward or sideways) | Serpent Fang: the chain's level-2 power cut |
+| after the pull or the Fang | away + B (or away, toward + B) | Serpent Slip: the class back-hop, then a chain strike |
+
+Anything else closes it. A press during the pull's long pose is the
+string's own queue, which keeps one press: the last. Real ROM
+(`serpent_shadow`): pull, window 1, Fang, window 2, Slip; the Rabite 69 ->
+59 HP with 43 more pending.
+
+**Pulling objects.** With no monster in the lane the same pull drags the
+nearest world object lying 20-96 px ahead (at most 12 px off the line) to
+20 px from him, along open ground and never through another solid object.
+The same object moves (`som_chain_pull_compatible`: movable, weight 150 or
+less; unlike a substitution anchor a lidded box or a consumable lying around
+may be pulled; a chest is too heavy, a campfire immovable). Real ROM
+(`chain_pull_object`): barrel 1 (contents 3) from 432 to 468 (him at 488);
+the chain's swing then strikes it as any weapon does. A second pull with a
+chest in the lane leaves it where it is; that swing finishes the barrel,
+which gives its Faerie Walnut once. `world_validate` ok.
+
+Not done in 8.3: chain interruption of an enemy wind-up, directional
+reversal (pulling a monster past him), an anchor-based movement technique,
+and the AI using the Serpent Shadow follow-ups.

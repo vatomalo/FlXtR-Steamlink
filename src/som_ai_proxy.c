@@ -8992,6 +8992,22 @@ static const SomBladeString som_kusarigama_string={SOM_DISC_NINJUTSU,
     {{4,3,0,2,2,0,0,0,0,"Reaping Chain"},{4,4,0,2,2,0,0,0,0,"Flying Sickle"},
      {4,2,0,2,2,1,0,0,0,"Retreating Chain"},{4,5,0,2,2,0,0,0,0,"Chain Cyclone"}},
     {4,7,0,3,3,0,SOM_BX_CHAIN_PULL,0,0,"Serpent Pull"},{4,6,0,3,3,0,0,0,0,"Reaper Counter"}};
+/* Serpent Shadow (Steel and Shadow II, section 9): Serpent Pull ->
+ * close strike -> evasive disengage. A pull that caught a monster opens a
+ * window when the pull's swing ends: B (neutral, toward or sideways) plays
+ * Serpent Fang, the chain's power cut; away + B plays Serpent Slip, the
+ * class's back-hop then a chain strike. After the Fang a second window
+ * offers only the Slip. Presses made during the swing are the string's own
+ * queue, kept with the direction held at the press. */
+#define SOM_SERPENT_WINDOW 40ul
+static const SomBladeMove som_serpent_fang={4,3,0,2,2,0,0,0,0,"Serpent Fang"};
+static const SomBladeMove som_serpent_slip={4,2,0,2,2,1,0,0,0,"Serpent Slip"};
+static struct {
+    unsigned who,stage;                 /* stage 1: after the pull, 2: after the Fang */
+    int slot;                           /* the monster pulled (-1 none) */
+    unsigned long until;
+} serpent={0,0,-1,0};
+static void som_serpent_clear(void){serpent.stage=0;serpent.slot=-1;serpent.until=0;}
 /* Pull only a live, ordinary field enemy along a collision-checked corridor. */
 static void som_chain_pull_step(uint8_t *ram,unsigned who){
     uint8_t *o=ram+0xE000u+0x200u*who;
@@ -9019,6 +9035,7 @@ static void som_chain_pull_step(uint8_t *ram,unsigned who){
     const unsigned place=som_hero_place(o);
     if(som_bun_path_open(ram,x,y,nx,ny,place)&&som_bun_path_open(ram,nx,ny,hx,hy,place)){
         som_put_word(best+2,(uint16_t)nx);som_put_word(best+4,(uint16_t)ny);
+        serpent.who=who;serpent.slot=(int)((best-(ram+0xE600u))/0x200u);serpent.stage=0;serpent.until=0;
     }
 }
 static int som_kusarigama_style(unsigned cls){
@@ -9112,7 +9129,19 @@ static int som_blade_start(uint8_t *ram,unsigned who,uint16_t held_dirs,unsigned
         if(!whip&&(!monk_chain_step||monk_chain_step>=4u))monk_chain_step=1u;
     }
     const SomBladeMove *m;unsigned next=monk_chain_step+1u;
-    if(cmd){m=cmd==7u?&str->toward:&str->away;next=0;}
+    const SomBladeMove *serpent_move=NULL;
+    if(serpent.stage&&serpent.who==who&&str==&som_kusarigama_string){
+        if(frame_number>serpent.until)som_serpent_clear();
+        else{
+            const unsigned d=som_monk_dir_of(ram,o,held_dirs);
+            if(d==SOM_MONK_AWAY||cmd==6u)serpent_move=&som_serpent_slip;
+            else if(serpent.stage==1u&&cmd!=7u)serpent_move=&som_serpent_fang;
+            if(!serpent_move)som_serpent_clear();
+        }
+    }
+    if(serpent_move){m=serpent_move;next=0;serpent.stage=0;serpent.until=0;
+        fprintf(stderr,"[som-ai] SERPENT %s\n",m->name);}
+    else if(cmd){m=cmd==7u?&str->toward:&str->away;next=0;}
     else if(whip){m=&str->step[0];next=1u;}
     else if(monk_chain_step<SOM_BLADE_STEPS)m=&str->step[monk_chain_step];
     else{m=&str->finish[som_monk_dir_of(ram,o,held_dirs)];next=0;}
@@ -9161,6 +9190,18 @@ static void som_blade_frame(uint8_t *ram){
     if(o[0]==1&&(o[0x01C]==0x80u||o[0x01C]==0x20u)&&ram[0xE4]==1&&ram[0xD0]==0)return;
     if(blade_move){
         if(!o[0x01C]&&!o[0x061])o[0x19B]=0;
+        if(serpent.slot>=0&&serpent.who==monk_chain_who&&
+           (blade_move->extra==SOM_BX_CHAIN_PULL||blade_move==&som_serpent_fang)){
+            const uint8_t *m=ram+0xE600u+0x200u*(unsigned)serpent.slot;
+            if(som_bun_monster_alive(m)){
+                serpent.stage=blade_move==&som_serpent_fang?2u:1u;
+                serpent.until=frame_number+SOM_SERPENT_WINDOW;
+                som_overlay_say(&overlay,serpent.stage==1u?"^Serpent Shadow|B: Fang  away+B: Slip":
+                                "^Serpent Shadow|away+B: Slip",SOM_MESSAGE_FRAMES/3u);
+                fprintf(stderr,"[som-ai] SERPENT window %u open for %s on slot %d\n",serpent.stage,
+                        som_party_names[serpent.who],serpent.slot);
+            }else som_serpent_clear();
+        }else if(blade_move==&som_serpent_slip)som_serpent_clear();
         monk_chain_end=blade_wait_at=frame_number;blade_move=NULL;
     }
     if(monk_chain_queued&&som_blade_string(som_disc_member_class(&disciplines,monk_chain_who))){
@@ -15451,6 +15492,7 @@ RETRO_API bool retro_load_game(const struct retro_game_info *game){
     kusarigama_attack_active=kusarigama_attack_released=kusarigama_swing_seen=0;
     kusarigama_release_requested=0;kusarigama_release_at=0;
     kusarigama_attack_who=0;kusarigama_attack_started=0;
+    som_serpent_clear();
     evade_active=evade_a_hidden=0;a_running=0;a_hold_done=1;dda_down_prev=dda_down_last=0;evade_hp=0;evade_frames=0;trail_until=0;
     cartwheel_native=0;cartwheel_fallback=0;flykick.active=0;flykick_hid=0;bash_kick=0;
     memset(&ukemi_draw,0,sizeof(ukemi_draw));ukemi_hid=0;ukemi_map=0;

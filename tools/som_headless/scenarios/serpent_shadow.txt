@@ -1,0 +1,36 @@
+# Serpent Shadow (Steel and Shadow II, 8.3 / section 9): heavy Kusarigama.
+# Left, Left + B with a Rabite 67 px to his left: Serpent Pull drags it to
+# 20 px along a checked path. When the pull ends, B plays Serpent Fang; when
+# the Fang ends, away (Right) + B plays Serpent Slip, the back-hop with a
+# chain strike. Start: rabites.state.
+#! expect-log STRING Ninjutsu: Serpent Pull
+#! expect-log SERPENT window 1 open for BOY on slot 0\n(.*\n)*?.*SERPENT Serpent Fang
+#! expect-log SERPENT window 2 open for BOY on slot 0\n(.*\n)*?.*SERPENT Serpent Slip
+expect u16 00DC == 130
+cmd camera_off
+frames 60
+cmd class_2
+cmd gear_throw_2_0
+frames 40
+monster 1 -200 200
+monster 2 200 -200
+monster 0 -200 -200
+cmd style_2
+frames 30
+hold LEFT 2
+frames 20
+monster 0 -70 0
+frames 1
+hold LEFT 2
+frames 4
+hold LEFT,B 2
+frames 20
+peek
+expect u16 E602 >= 466
+frames 80
+hold B 2
+frames 40
+hold RIGHT,B 2
+frames 50
+peek
+expect u16 E782 < 69

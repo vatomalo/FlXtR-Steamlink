@@ -167,3 +167,36 @@ Not verified:
 - Not covered by a test: shuriken, Kusarigama and the monk's directional
   scenarios, and the camera-independence check.
 - Not live on the Link.
+
+## Held lock-on and strafing (2026-12-04)
+
+Player: "maybe make lock-on something you have to hold? and maybe make
+player strafe like ocarina of time?"
+
+- **L1 is held, not tapped.** Pressing L1 locks the nearest monster in the
+  weapon's circle. Letting go releases it ("L1 let go"). The same applies to
+  P2 (also classless).
+- While L1 stays held, a lock lost because the monster left the circle comes
+  back when **that same monster** is in reach again (checked every 8
+  frames). It never switches to another monster.
+- **Strafing.** Locked on and walking, the game is given the direction toward
+  the target, so its walk animation faces it. After the game's frame the hero
+  is put where the held direction really takes him:
+  - across: round the target, radius kept, as before;
+  - toward / away: straight, so backing off still faces the target.
+  
+  He moves at the game's own step length (diagonals about the same speed).
+  Swept collision with a slide along walls. When the game's step lands on a
+  door or exit tile, the game keeps it. A dodge during the lock still uses
+  the strafe direction.
+- Standing still while locked, he turns to face the target (as before).
+
+Verified headless:
+
+- `lock_strafe`: held on a Rabite to his right, Up circles him 28 px and Left
+  backs him 10 px, with the facing byte staying right in both. Letting go,
+  Left turns him left.
+- `lock_reach` and `direction_locked` were rewritten for the hold.
+
+Not shown yet: a screenshot of the strafing walk pose (only the facing byte
+is checked), the re-lock when the same monster comes back, and P2's hold.

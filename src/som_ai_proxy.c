@@ -1958,10 +1958,21 @@ static unsigned lock_who;
  * enemy"): som_lock_steer, som_lock_orbit_after. */
 static int lock_orbiting,lock_radius;
 static uint16_t lock_dpad_out;
+/* Strafing (player, 2026-12-04: "make player strafe like ocarina of time"):
+ * locked on and walking, the game is given the direction TOWARD the target
+ * (its walk animation faces the target) and after its frame the hero is
+ * put where the player's direction takes him instead (round the target,
+ * backing away, sideways), with the game's own step length and swept
+ * collision. face: the D-pad the game gets; pre_x/y: where he stood before
+ * the game's frame; step: his last walking step (px). */
+typedef struct {uint16_t face;int pre_x,pre_y,step,armed;} SomLockStrafe;
+static SomLockStrafe lock_sf;
 static int som_lock_evasion_direction(int *dx,int *dy);
 static void som_lock_steer(uint8_t *ram,uint16_t dirs);
 static unsigned lock_map;
 static void som_lock_toggle(uint8_t *ram);
+static void som_lock_release(const char *why);
+static void som_lock_hold(uint8_t *ram,unsigned who,int held,int *slot,uint8_t *id);
 static void som_lock_frame(uint8_t *ram);
 static void som_lock_frame2(uint8_t *ram);
 static const uint8_t *som_combo_locked_enemy(const uint8_t *ram,unsigned who);
@@ -3081,6 +3092,9 @@ static void som_pad2_poll(void){
         const uint16_t a0=1u<<RETRO_DEVICE_ID_JOYPAD_A;
         pad2_wanted&=(uint16_t)~(a0|l1);
         if((pad2_pressed&l1)&&!(raw&(l2|r2))){som_lock_swap(0);som_lock_toggle_for(ram,who);som_lock_swap(0);}
+        som_lock_swap(0);
+        if(lock_slot>=0&&lock_who==who&&!(raw&l1))som_lock_release("L1 let go");
+        som_lock_swap(0);
         if((pad2_pressed&a0)&&!(raw&(l2|r2|l3))&&som_pad2_borrow(who)){
             evade_dir_x=(raw&(1u<<RETRO_DEVICE_ID_JOYPAD_RIGHT))?1:(raw&(1u<<RETRO_DEVICE_ID_JOYPAD_LEFT))?-1:0;
             evade_dir_y=(raw&(1u<<RETRO_DEVICE_ID_JOYPAD_DOWN))?1:(raw&(1u<<RETRO_DEVICE_ID_JOYPAD_UP))?-1:0;
@@ -3166,10 +3180,13 @@ static void som_pad2_poll(void){
     }
     pad2_wanted&=(uint16_t)~l1;
     som_lock_swap(0);
+    if(lock_slot>=0&&lock_who==who&&!(raw&l1))som_lock_release("L1 let go");
+    {static int p2_relock_slot=-1;static uint8_t p2_relock_id;
+     som_lock_hold(ram,who,(raw&l1)&&!(raw&(l2|r2)),&p2_relock_slot,&p2_relock_id);}
     if(lock_slot>=0&&lock_who==who){
         som_lock_steer(ram,(uint16_t)((raw&l2)?0:raw&dpad));
         if(lock_orbiting)
-            pad2_wanted=(uint16_t)((pad2_wanted&~dpad)|lock_dpad_out);
+            pad2_wanted=(uint16_t)((pad2_wanted&~dpad)|lock_sf.face);
     }
     som_lock_swap(0);
     if((pad2_pressed&r1)&&!(raw&(l2|r2)))som_style_cycle(-1,who);
@@ -3383,8 +3400,8 @@ static int16_t som_input_state(unsigned port,unsigned device,unsigned index,unsi
         const uint16_t dpad=(uint16_t)((1u<<RETRO_DEVICE_ID_JOYPAD_UP)|
             (1u<<RETRO_DEVICE_ID_JOYPAD_DOWN)|(1u<<RETRO_DEVICE_ID_JOYPAD_LEFT)|
             (1u<<RETRO_DEVICE_ID_JOYPAD_RIGHT));
-        if(bitmask)actual=(int16_t)(((uint16_t)actual&~dpad)|lock_dpad_out);
-        else if(id<16u&&(dpad&(1u<<id)))actual=(lock_dpad_out>>id)&1u;
+        if(bitmask)actual=(int16_t)(((uint16_t)actual&~dpad)|lock_sf.face);
+        else if(id<16u&&(dpad&(1u<<id)))actual=(lock_sf.face>>id)&1u;
     }
     if((seal_mode||throw_active)&&port==0&&(device&RETRO_DEVICE_MASK)==RETRO_DEVICE_JOYPAD&&index==0){
         const uint16_t dpad=(uint16_t)((1u<<RETRO_DEVICE_ID_JOYPAD_UP)|
@@ -3635,7 +3652,11 @@ static void som_input_poll(void){
            (pressed&(l2_bit|class_shoulders))&&!special_stage&&!bash_stage)
             som_class_cycle((class_shoulders&r1_bit)?1:-1);
         else if(basic&&!ring_ai_enabled&&!som_manual_disciplines&&(pressed&l1_bit)&&!(current&l2_bit))
-            som_lock_toggle(basic); /* immediate L1 tap, no B/Y dependency */
+            som_lock_toggle(basic); /* L1 down: lock on (held: stays locked) */
+        /* Hold to lock (player, 2026-12-04): letting go of L1 lets go. */
+        if(lock_slot>=0&&lock_who==som_pad1_member()&&!(current&l1_bit))som_lock_release("L1 let go");
+        {static int p1_relock_slot=-1;static uint8_t p1_relock_id;
+         if(basic&&!ring_ai_enabled)som_lock_hold(basic,som_pad1_member(),(current&l1_bit)&&!(current&l2_bit),&p1_relock_slot,&p1_relock_id);}
         if(wram&&!ring_ai_enabled&&!som_manual_disciplines&&
            (pressed&r1_bit)&&!(current&(l2_bit|r2)))
             som_style_cycle(-1,som_pad1_member());
@@ -15340,7 +15361,7 @@ RETRO_API bool retro_load_game(const struct retro_game_info *game){
     autonomous_mode=0;auto_step=0;auto_deadline=0;
     lead_swapped=0;pad2_raw=pad2_pressed=pad2_wanted=0;pad2_start_block=0;pad2_actor=pad2_combo_actor=SOM_PARTY_MEMBERS;
     pad2_guard_hp=0;pad2_x_tapped=0;pad2_spell_class=SOM_DISCIPLINE_NONE;
-    lock_slot=-1;lock_who=SOM_PARTY_MEMBERS;lock_dpad_out=0;auto_target_ready=0;
+    lock_slot=-1;lock_who=SOM_PARTY_MEMBERS;lock_dpad_out=0;auto_target_ready=0;memset(&lock_sf,0,sizeof(lock_sf));
     som_lock_swap(1);som_string_swap(1);pad2_string_waits=0;pad2_seals=0;
     last_physical_buttons=0;x_tap_armed=x_l2_chord=0;x_cast_at=0;last_attack_frame=0;som_combo_clear();
     special_stage=0;special_weapon=0;special_started=0;
@@ -17428,7 +17449,7 @@ static int som_isqrt(long v){
     long r=0;while((r+1)*(r+1)<=v)r++;return (int)r;
 }
 static void som_lock_steer(uint8_t *ram,uint16_t dirs){
-    lock_orbiting=0;lock_keep_radius=0;lock_dpad_out=0;
+    lock_orbiting=0;lock_keep_radius=0;lock_dpad_out=0;lock_sf.armed=0;lock_sf.face=0;
     if(!dirs){lock_orbit_dirs=0;lock_orbit_sign=0;}
     if(!ram||lock_slot<0||ring_ai_enabled||evade_active||!dirs)return;
     if(lock_who>=SOM_PARTY_MEMBERS)return;
@@ -17445,11 +17466,22 @@ static void som_lock_steer(uint8_t *ram,uint16_t dirs){
     /* The way round is chosen when a direction is pressed and kept while it
      * stays held, so one held direction goes all the way round; a press
      * mostly toward / away is a plain walk that changes the radius. */
+    /* Facing the target whatever the walk: the game walks toward it. */
+    lock_sf.face=(uint16_t)(1u<<(labs(vx)>=labs(vy)?(vx>0?RETRO_DEVICE_ID_JOYPAD_RIGHT:RETRO_DEVICE_ID_JOYPAD_LEFT):
+                                                  (vy>0?RETRO_DEVICE_ID_JOYPAD_DOWN:RETRO_DEVICE_ID_JOYPAD_UP)));
+    lock_sf.pre_x=(int)som_bun_u16(hero+2);lock_sf.pre_y=(int)som_bun_u16(hero+4);lock_sf.armed=1;
     if(dirs!=lock_orbit_dirs||!lock_orbit_sign){
         const long r=x*ux+y*uy,t=-x*uy+y*ux;          /* toward / round, x256 */
         lock_orbit_dirs=dirs;
         lock_orbit_sign=labs(t)>=labs(r)?(t>0?1:-1):0;
-        if(!lock_orbit_sign)return;
+    }
+    if(!lock_orbit_sign){
+        /* mostly toward / away: a straight walk (backing off still faces
+         * it); the radius becomes wherever he ends up */
+        lock_dpad_out=(uint16_t)(dirs&((1u<<RETRO_DEVICE_ID_JOYPAD_UP)|(1u<<RETRO_DEVICE_ID_JOYPAD_DOWN)|
+            (1u<<RETRO_DEVICE_ID_JOYPAD_LEFT)|(1u<<RETRO_DEVICE_ID_JOYPAD_RIGHT)));
+        lock_orbiting=1;lock_keep_radius=0;
+        return;
     }
     const int ts=lock_orbit_sign;
     const long ox=-uy*ts,oy=ux*ts;                    /* along the circle */
@@ -17474,7 +17506,31 @@ static void som_lock_orbit_after(uint8_t *ram){
     const long vx=(long)som_bun_u16(m+2)-(long)som_bun_u16(hero+2);
     const long vy=(long)som_bun_u16(m+4)-(long)som_bun_u16(hero+4);
     const int dist=som_isqrt(vx*vx+vy*vy);
-    if(hero[0x01C]||som_combo_free_move(lock_who)){lock_orbiting=0;lock_keep_radius=0;lock_radius=0;return;}
+    if(hero[0x01C]||som_combo_free_move(lock_who)){lock_orbiting=0;lock_keep_radius=0;lock_radius=0;lock_sf.armed=0;return;}
+    if(lock_orbiting&&lock_sf.armed&&!evade_active){
+        lock_sf.armed=0;
+        const unsigned place=som_hero_place(hero);
+        const int gx=(int)som_bun_u16(hero+2),gy=(int)som_bun_u16(hero+4);
+        const int moved=abs(gx-lock_sf.pre_x)>abs(gy-lock_sf.pre_y)?abs(gx-lock_sf.pre_x):abs(gy-lock_sf.pre_y);
+        /* The game's step took him onto a door / exit: the game owns it. */
+        if(som_move_event_at(ram,gx,gy,place)==SOM_MOVE_CLEAR){
+            if(moved>0&&moved<=6)lock_sf.step=moved;
+            int step=moved>0&&moved<=6?moved:(lock_sf.step?lock_sf.step:2);
+            const int ox=((lock_dpad_out&(1u<<RETRO_DEVICE_ID_JOYPAD_RIGHT))?1:0)-((lock_dpad_out&(1u<<RETRO_DEVICE_ID_JOYPAD_LEFT))?1:0);
+            const int oy=((lock_dpad_out&(1u<<RETRO_DEVICE_ID_JOYPAD_DOWN))?1:0)-((lock_dpad_out&(1u<<RETRO_DEVICE_ID_JOYPAD_UP))?1:0);
+            if(ox&&oy)step=(step*3+2)/4;               /* diagonal: about the same speed */
+            int nx=lock_sf.pre_x+ox*step,ny=lock_sf.pre_y+oy*step;
+            if(!som_bun_path_open(ram,lock_sf.pre_x,lock_sf.pre_y,nx,ny,place)){
+                /* slide along the wall on one axis */
+                if(ox&&som_bun_path_open(ram,lock_sf.pre_x,lock_sf.pre_y,lock_sf.pre_x+ox*step,lock_sf.pre_y,place)){
+                    nx=lock_sf.pre_x+ox*step;ny=lock_sf.pre_y;
+                }else if(oy&&som_bun_path_open(ram,lock_sf.pre_x,lock_sf.pre_y,lock_sf.pre_x,lock_sf.pre_y+oy*step,place)){
+                    nx=lock_sf.pre_x;ny=lock_sf.pre_y+oy*step;
+                }else{nx=lock_sf.pre_x;ny=lock_sf.pre_y;}
+            }
+            som_put_word(hero+2,(uint16_t)nx);som_put_word(hero+4,(uint16_t)ny);
+        }
+    }
     if(!lock_orbiting||!lock_keep_radius||!lock_radius){
         lock_radius=dist<SOM_LOCK_MIN_RADIUS?SOM_LOCK_MIN_RADIUS:dist;return;
     }
@@ -17506,7 +17562,9 @@ static void som_lock_swap(int reset){
     static __typeof__(lock_last_y) p2_lock_last_y;
     static __typeof__(lock_stuck) p2_lock_stuck;
     static __typeof__(lock_orbit_dirs) p2_lock_orbit_dirs;
+    static SomLockStrafe p2_lock_sf;
     if(reset){
+        memset(&p2_lock_sf,0,sizeof(p2_lock_sf));
         p2_lock_slot=-1;p2_lock_visual_start=0;
         p2_lock_identity=0;
         p2_lock_who=SOM_PARTY_MEMBERS;
@@ -17536,6 +17594,7 @@ static void som_lock_swap(int reset){
     {__typeof__(lock_last_y) t=lock_last_y;lock_last_y=p2_lock_last_y;p2_lock_last_y=t;}
     {__typeof__(lock_stuck) t=lock_stuck;lock_stuck=p2_lock_stuck;p2_lock_stuck=t;}
     {__typeof__(lock_orbit_dirs) t=lock_orbit_dirs;lock_orbit_dirs=p2_lock_orbit_dirs;p2_lock_orbit_dirs=t;}
+    {SomLockStrafe t=lock_sf;lock_sf=p2_lock_sf;p2_lock_sf=t;}
 }
 /* Look up the actor's own lock, including P2 when the P1 context is active.
  * A lock never crosses a map, layer, dead enemy or recycled monster slot. */
@@ -17559,7 +17618,7 @@ static void som_lock_release(const char *why){
     fprintf(stderr,"[som-ai] LOCK off (monster slot %d): %s\n",lock_slot+1,why);
     lock_slot=-1;
     lock_who=SOM_PARTY_MEMBERS;
-    lock_orbiting=0;lock_radius=0;lock_dpad_out=0;
+    lock_orbiting=0;lock_radius=0;lock_dpad_out=0;lock_sf.armed=0;lock_sf.face=0;
 }
 static int som_lock_acquire(uint8_t *ram,unsigned slot,unsigned who){
     if(!ram||slot>=3u||who>=SOM_PARTY_MEMBERS||(int)slot==familiar.slot)return 0;
@@ -17602,6 +17661,20 @@ static void som_lock_toggle_for(uint8_t *ram,unsigned who){
     fprintf(stderr,"[som-ai] LOCK on monster slot %d (%ld px)\n",best+1,best_d);
 }
 static void som_lock_toggle(uint8_t *ram){som_lock_toggle_for(ram,som_pad1_member_in(ram));}
+/* While L1 stays held: the monster the lock lost (out of the circle) is
+ * locked again when it comes back into reach. Only that one: never a
+ * substitute (P0 directional combat). Released L1 forgets it. */
+static void som_lock_hold(uint8_t *ram,unsigned who,int held,int *slot,uint8_t *id){
+    if(!held||!ram||who>=SOM_PARTY_MEMBERS){*slot=-1;return;}
+    if(lock_slot>=0){if(lock_who==who){*slot=lock_slot;*id=lock_identity;}return;}
+    if(*slot<0||(frame_number&7ul))return;
+    const uint8_t *m=ram+SOM_BUN_MONSTER_BASE+SOM_BUN_OBJECT*(unsigned)*slot;
+    if(*slot==familiar.slot||!som_bun_monster_alive(m)||m[0x180]!=*id){*slot=-1;return;}
+    const uint8_t *hero=ram+0xE000u+0x200u*who;
+    if(som_lock_inside((int)som_bun_u16(m+2)-(int)som_bun_u16(hero+2),(int)som_bun_u16(m+4)-(int)som_bun_u16(hero+4),
+                       som_lock_reach(hero)))
+        (void)som_lock_acquire(ram,(unsigned)*slot,who);
+}
 static void som_lock_frame(uint8_t *ram){
     if(lock_slot<0||!ram)return;
     if(ring_ai_enabled){som_lock_release("the AI plays");return;}

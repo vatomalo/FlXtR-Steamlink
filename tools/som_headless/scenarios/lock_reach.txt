@@ -1,9 +1,12 @@
-# Lock-on follows the weapon's circle (src/som_lock_reach.h) (start: rabites.state): L1 with every Rabite far
-# finds nothing; L1 with one 40 px away locks it; walking away lets it go; a
-# Samurai string's own hits do NOT lock the monster they hit (only L1 locks on,
-# P0 directional combat 2026-12-04).
+# Lock-on follows the weapon's circle (src/som_lock_reach.h) and is held
+# (player, 2026-12-04: "make lock-on something you have to hold"). Start:
+# rabites.state. L1 with every Rabite far finds nothing; L1 held with one
+# 40 px away locks it; backing away while holding takes him out of the
+# circle; letting go of L1 lets go; a Samurai string's own hits do NOT lock
+# the monster they hit (only L1 locks on, P0 directional combat 2026-12-04).
 #! expect-log LOCK on monster slot 1 for BOY \(\d+ px\)
 #! expect-log LOCK off \(monster slot 1\): left the circle
+#! expect-log LOCK off \(monster slot \d\): L1 let go
 #! expect-log LOCK not taken for BOY: only L1 locks on
 expect u16 00DC == 130
 cmd camera_off
@@ -16,12 +19,14 @@ monster 2 -130 -40
 hold L 2
 frames 20
 monster 0 40 0
-hold L 2
+hold L 20
+peek
+hold L,LEFT 80
 frames 20
 peek
-hold LEFT 60
-frames 20
-peek
+monster 0 40 0
+hold L 20
+frames 10
 monster 0 18 0
 monster 1 -150 150
 monster 2 -150 -150

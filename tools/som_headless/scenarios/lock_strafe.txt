@@ -1,0 +1,29 @@
+# Strafing like a Z-target (player, 2026-12-04): L1 held on the Rabite to
+# his right, Up walks him round it, Left backs him away, and through both he
+# keeps facing it (7E:E010 = 2, right). Letting go of L1, Left turns him.
+# The Rabite is put back each step (it wanders); while L1 stays held the
+# lock comes back to that same Rabite. Start: rabites.state.
+#! expect-log LOCK on monster slot 1 for BOY
+#! expect-log LOCK off \(monster slot 1\): L1 let go
+expect u16 00DC == 130
+cmd camera_off
+cmd class_0
+frames 60
+monster 1 -200 200
+monster 2 200 -200
+monster 0 40 0
+hold L 10
+mark
+hold L,UP 12
+expect u8 E010 == 2
+expect-moved 4 1000
+monster 0 40 0
+hold L 10
+mark
+hold L,LEFT 5
+expect u8 E010 == 2
+expect-moved 4 1000
+hold L 4
+frames 10
+hold LEFT 10
+expect u8 E010 == 130

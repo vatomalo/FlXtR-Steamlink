@@ -35,6 +35,14 @@ int main(void){
     int seen[3]={0,0,0},near[3]={30,60,-1};
     memset(&st,0,sizeof(st));
     assert(som_stealth_foe(&st,0,seen,near,1,0,10ul));
+    /* blind, but a hero stays against it: found all the same (not a shield) */
+    {
+        int against[3]={10,-1,-1};unsigned long g=4000ul;int still=1;
+        memset(&st,0,sizeof(st));
+        for(unsigned i=0;i<SOM_STEALTH_TOUCH_FRAMES+1u;i++)still=som_stealth_foe(&st,0,hidden,against,1,0,g++);
+        assert(!still);
+        memset(&st,0,sizeof(st));
+    }
     /* nobody in sight: nothing to hold */
     int far[3]={400,-1,-1};
     assert(!som_stealth_foe(&st,0,hidden,far,0,0,10ul));

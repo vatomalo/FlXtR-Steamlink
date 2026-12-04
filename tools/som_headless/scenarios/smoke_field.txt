@@ -1,0 +1,45 @@
+# Smoke and darkness (Steel and Shadow II 8.5). Start: rabites.state.
+# A: a torch 16 px ahead of him, lit; the Ninja's Up, Up + X (stealth_snuff) puts it
+#    out and it stays where it was (state 1, flags 0).
+# B: Down, Down + X casts his pool (the smoke field): he is hidden even by
+#    day; a Rabite inside is blind. He stays against it: after 45 frames it
+#    finds him all the same and bites (the pool is not a shield).
+#! expect-log WORLD object 1 wood torch \(placeholder\) map 130 layer 0 at \d+,\d+ state 1 durability \d+/\d+ contents 255 released 0 where ground holder 0 parent 0 flags 4
+#! expect-log LIGHTS 1 put out by hero 0
+#! expect-log WORLD object 1 wood torch \(placeholder\) map 130 layer 0 at \d+,\d+ state 1 durability \d+/\d+ contents 255 released 0 where ground holder 0 parent 0 flags 0
+#! expect-log DARKNESS cast by hero 0
+#! expect-log STEALTH hero 0 hidden
+expect u16 00DC == 130
+cmd camera_off
+frames 60
+cmd class_2
+frames 40
+monster 0 -250 -250
+monster 1 -250 250
+monster 2 250 -250
+cmd object_debug on
+# --- A ---
+hold RIGHT 2
+frames 4
+cmd object_spawn torch rel 16 0
+frames 2
+cmd object_do 0 light 1
+frames 2
+cmd object_list
+cmd stealth_snuff
+frames 2
+cmd object_list
+# --- B ---
+frames 60
+hold DOWN 2
+frames 4
+hold DOWN 2
+frames 2
+hold X 2
+frames 30
+monster 0 -12 0
+frames 2
+peek
+frames 400
+peek
+expect u16 E182 < 98

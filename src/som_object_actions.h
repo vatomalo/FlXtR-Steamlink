@@ -236,7 +236,7 @@ static inline unsigned som_world_snuff(SomWorld *w,unsigned map,int32_t x,int32_
     for(unsigned i=0;i<SOM_OBJ_MAX;i++){
         SomWorldObject *o=&w->obj[i];
         if(o->state==SOM_OBJ_FREE||!som_obj_live(o)||o->map!=map||!(o->flags&SOM_OBJF_LIT))continue;
-        if(o->where==SOM_AT_INSIDE)continue;
+        if(o->where==SOM_AT_INSIDE||!(som_obj_caps(o)&SOM_OBJ_EXTINGUISHABLE))continue;
         const int32_t dx=o->x-x,dy=o->y-y;
         if(dx*dx+dy*dy>radius*radius)continue;
         o->flags&=(uint8_t)~SOM_OBJF_LIT;n++;

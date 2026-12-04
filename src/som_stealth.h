@@ -10,7 +10,9 @@
  *   hit from hiding is a sneak attack (double damage) and reveals the hero.
  * - Cast darkness (Down, Down + X): a pool of shadow around the hero for
  *   SOM_SHADE_FRAMES, on any map. Heroes inside are hidden; monsters inside
- *   are blind (see no one) until struck.
+ *   are blind (see no one) until struck, or until a hero stays against one
+ *   for SOM_STEALTH_TOUCH_FRAMES (it is not a shield; the Ninja's smoke
+ *   field of Steel and Shadow II 8.5).
  * - Snuff (Up, Up + X): the party's lanterns go out (again: back on), so a
  *   dark map gets darker for everyone; relit on the next map.
  *
@@ -113,7 +115,9 @@ static inline int som_stealth_foe(SomStealth *st,unsigned k,const int hidden[3],
         if(d[h]<best){best=d[h];near=(int)h;}
     }
     if(near>=0&&hidden[near]&&best<=SOM_STEALTH_TOUCH){
-        if(++st->touch[k]>=SOM_STEALTH_TOUCH_FRAMES&&!blind)st->seen_until[k]=frame+SOM_STEALTH_SEEN;
+        /* Even blind in a pool (smoke, 8.5): a hero who stays against it is
+         * found. The pool hides, it is not a shield (12-04). */
+        if(++st->touch[k]>=SOM_STEALTH_TOUCH_FRAMES)st->seen_until[k]=frame+SOM_STEALTH_SEEN;
     }else st->touch[k]=0;
     const int aware=frame<st->alert_until[k]||frame<st->seen_until[k];
     st->unaware[k]=(uint8_t)(near>=0&&!aware&&(hidden[near]||blind));

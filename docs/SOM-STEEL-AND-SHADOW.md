@@ -412,3 +412,25 @@ Not built in 8.4: a quick interruption (a star hitting a monster in its
 recovery; see the chain finding: the Rabite cannot be hit while it bites)
 and the retreating shuriken as a separate move (Retreat Shuriken and
 Phantom Fade cover it).
+
+## Wave C, fifth slice: smoke and darkness (spec 8.5)
+
+Existing and kept (som_stealth.h, 12-01): the darkness classes' pool (Down,
+Down + X; 72 px, 10 s, two at most, energy 20) hides heroes inside and
+blinds monsters inside; Up, Up + X puts out lights. The pool is the smoke
+field: bounded in space and time, and it only bends monsters with the
+measured levers (hold the swing, stop the step toward a hidden hero).
+
+**Not a shield (fixed).** A blind monster never noticed a hero standing
+against it, so the pool made him untouchable. Now a hero who stays within
+20 px of a monster for 45 frames is found even in the pool. Real ROM
+(`smoke_field`): on main the Rabite next to him in the pool never bit in
+400 frames (HP 98 -> 98); with the fix it finds him and bites (98 -> 72).
+Repositioning, escape and the Kawarimi / Bunshin openings stay: a monster
+that is not touched stays blind.
+
+**Lights.** Up, Up + X puts out the world's own burning lights within
+112 px (`som_world_snuff`): only objects whose kind can be put out
+(`EXTINGUISHABLE`; a campfire can not), and the object stays where it is,
+only its `LIT` flag goes. Real ROM: a torch lit by `light`, put out, still
+there (state 1, flags 4 -> 0).

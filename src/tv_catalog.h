@@ -86,12 +86,14 @@ static int tv_pick_episode(int genre,int seed,int forced,int requested_season,in
 /* Advance a wall-clock channel using episode runtimes, including when closed.
  * Continuous viewing deliberately starts the next episode at zero. */
 static int tv_pick(const char *query,int seed,int forced){
-    int genre=0,joining=0,marathon=0,ads=0;long long block=0,now=0;
-    if(sscanf(query,"%d:%lld:%lld:%d:%d:%d",&genre,&block,&now,&joining,&marathon,&ads)!=6)
+    int genre=0,joining=0,marathon=0,ads=0,preview=0,next_season=0,next_episode=0;
+    long long block=0,now=0;
+    if(sscanf(query,"%d:%lld:%lld:%d:%d:%d:%d:%d:%d",&genre,&block,&now,&joining,&marathon,&ads,
+              &preview,&next_season,&next_episode)<6)
         return tv_pick_episode(atoi(query),seed,0,0,0,0,0);
     if(genre<0||genre>=TV_GENRES||block<=0||now<block||now-block>90000||joining<0||joining>1||marathon<0||marathon>1||ads<0||ads>1)return -1;
     TvAiring a={block,joining?block:now,0,0,0,0},saved;
-    int season=0,episode=0,resume_live=0;
+    int season=preview&&forced?next_season:0,episode=preview&&forced?next_episode:0,resume_live=0;
     if(joining&&tv_airing_read(&saved)&&saved.start<=now&&
        (saved.block==block||tv_airing_current(&saved,now))){
         int ps=0,pe=0,known=tv_play_cursor(saved.id,&ps,&pe);
@@ -117,7 +119,9 @@ static int tv_pick(const char *query,int seed,int forced){
         if(minutes<1||minutes>240)minutes=44;
         a.id=e->id;a.season=e->season;a.episode=e->episode;a.seconds=minutes*60;
         if(!joining||now<a.start+a.seconds){
-            tv_airing_save(&a);printf("# tv-start=%lld\n",a.start);return 0;
+            if(preview)printf("# tv-duration=%d\n",a.seconds);
+            else tv_airing_save(&a);
+            printf("# tv-start=%lld\n",a.start);return 0;
         }
         a.start+=a.seconds+(ads?120:0);
         /* Joining during a scheduled interlude starts the following episode. */

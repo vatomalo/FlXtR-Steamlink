@@ -51,6 +51,39 @@ int main(void){
     tv_active=1;player_pid=123;strcpy(playing_title.kind,"youtube");
     youtube_retry_at=0;youtube_prefetch();assert(youtube_preparing&&youtube_pid>0);
     tv_cancel_prepared();assert(!youtube_pid&&!youtube_preparing&&tv_gate<0);
+    player_pid=0;
+    unlink("finish-current");unlink("finish-next");unlink("next-started");unlink("next-preloaded");
+    memcpy(tv_blocks,tv_defaults,sizeof(tv_blocks));mtv_override=0;tv_breaks=1;
+    assert(!mkdir("catalog-cache",0700));
+    file("greenlink-catalog",
+         "#!/bin/sh\n"
+         "case \"$1\" in\n"
+         "tv-pick) printf '# tv-duration=1200\\nShow\\tEpisode 2\\t\\t\\tepisode\\t42\\t1\\t2\\n';;\n"
+         "source) printf 'echo\\tServer\\t\\t\\tserver\\t42\\t1\\t2\\n';;\n"
+         "quality) printf 'AUTO\\techo\\t\\thttps://example.test/next.m3u8\\tsource\\t42\\t1\\t2\\n';;\n"
+         "tv-break) printf 'Ad\\tCommercial\\t\\thttps://example.test/ad.mp4\\ttv-break\\t0\\t0\\t0\\n';;\n"
+         "*) exit 1;; esac\n",1);
+    title=(Title){.title="Show",.kind="episode",.url="https://example.test/first.m3u8",.id=42,.season=1,.episode=1};
+    time_t now=time(NULL);
+    TvAiring airing={tv_block_start(tv_blocks,now),now-60,42,1,1,120};
+    if(airing.start<airing.block)airing.block=airing.start;
+    tv_airing_save(&airing);
+    auto_title=title;auto_active=1;
+    launch_player(&title);current=player_pid;assert(current>0);
+    began=SDL_GetTicks();
+    while(!tv_prepared||tv_warm_pid){tv_warm_tick();assert(SDL_GetTicks()-began<5000);SDL_Delay(2);}
+    wait_file("next-preloaded");
+    TvAiring still_live;assert(tv_airing_read(&still_live)&&still_live.episode==1);
+    assert(player_pid==current&&playing_title.episode==1&&tv_next_title.episode==2);
+    assert(!strcmp(tv_warm_ad.title,"Ad")&&access("next-started",F_OK));
+    next=tv_buffer_pid;
+    file("finish-current","",0);assert(waitpid(current,&code,0)==current&&!code);
+    finish_player(code);
+    pid_t commercial=player_pid;assert(tv_in_break&&commercial>0&&commercial!=next);
+    assert(waitpid(commercial,&code,0)==commercial&&!code);
+    finish_player(code);wait_file("next-started");
+    assert(player_pid==next&&playing_title.episode==2&&tv_airing_read(&still_live)&&still_live.episode==2);
+    file("finish-next","",0);assert(waitpid(next,&code,0)==next);stopping_player=1;finish_player(code);
     player_pid=0;close_ui();SDL_Quit();
-    puts("PASS: MTV resolves and gates next clip during playback, preserves active controls/audio, promotes on EOF and cancels on Stop");
+    puts("PASS: MTV resolves and gates next clip during playback, preserves active controls/audio, promotes on EOF and cancels on Stop, plus TV episode and ad look-ahead");
 }

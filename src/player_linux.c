@@ -12,7 +12,9 @@
 #ifndef FLXTR_VERSION
 #define FLXTR_VERSION "development"
 #endif
+#include "youtube_cache.h"
 #include "playback_started.h"
+#include "playback_banner.h"
 static mpv_handle *mpv;
 static volatile sig_atomic_t stop;
 static FlxtrPipeHandle fd=FLXTR_INVALID_PIPE;
@@ -23,6 +25,48 @@ static void signal_stop(int sig){(void)sig;stop=1;}
 static void command(const char *a,const char *b,const char *c){const char *v[]={a,b,c,NULL};mpv_command(mpv,v);}
 static void property(const char *name,const char *value){mpv_set_property_string(mpv,name,value);}
 static double position(void){double p=start;mpv_get_property(mpv,"time-pos",MPV_FORMAT_DOUBLE,&p);return p;}
+static time_t banner_until,banner_update;
+static int banner_visible;
+static void banner_poll(time_t now){
+    if(menu||now>=banner_until){
+        if(banner_visible){command("osd-overlay","1","none");banner_visible=0;}
+        return;
+    }
+    if(banner_visible&&now==banner_update)return;
+    char *metadata=NULL;
+    const char *title=getenv("FLXTR_VIDEO_TITLE");
+    if(!title||!*title)title=metadata=mpv_get_property_string(mpv,"media-title");
+    if(!title||!*title){mpv_free(metadata);return;}
+    char safe[160];size_t used=0;
+    for(size_t i=0;title[i]&&used<sizeof(safe)-4;i++){
+        unsigned char c=(unsigned char)title[i];
+        if(c<32||c==127||c=='{'||c=='}'||c=='\\')c=' ';
+        safe[used++]=(char)c;
+    }
+    if(title[used]){
+        while(used&&((unsigned char)title[used]&0xc0)==0x80)used--;
+        memcpy(safe+used,"...",4);
+    }else safe[used]=0;
+    mpv_free(metadata);
+    double duration=0,speed=1;int paused=0;
+    double pos=position();
+    mpv_get_property(mpv,"duration",MPV_FORMAT_DOUBLE,&duration);
+    mpv_get_property(mpv,"speed",MPV_FORMAT_DOUBLE,&speed);
+    mpv_get_property(mpv,"pause",MPV_FORMAT_FLAG,&paused);
+    char detail[64],data[768];
+    playback_banner_detail(detail,now,speed>0?(duration-pos)/speed:0,0,paused);
+    char *caption=mpv_get_property_string(mpv,"sub-text");
+    const int y=caption&&*caption?615:650;
+    mpv_free(caption);
+    snprintf(data,sizeof(data),
+        "{\\an7\\pos(28,%d)\\bord0\\shad0\\1c&H814713&\\p1}m 0 0 l 560 0 560 52 0 52{\\p0}\n"
+        "{\\an7\\pos(42,%d)\\clip(42,%d,574,%d)\\bord0\\shad0\\fs23\\b1\\q2}%s\n"
+        "{\\an7\\pos(42,%d)\\bord0\\shad0\\fs17\\1c&HFFE6C9&}%s",
+        y,y+3,y,y+27,safe,y+29,detail);
+    const char *args[]={"osd-overlay","1","ass-events",data,"1280","720",NULL};
+    if(mpv_command(mpv,args)>=0)banner_visible=1;
+    banner_update=now;
+}
 static void request(int action,double p){
     if(p<0)p=0;
     FILE *f=fopen("playback-request.next","w");if(!f)return;
@@ -190,7 +234,7 @@ mpv_set_option_string(mpv,"cache","yes");
     if(agent&&strlen(agent)<=500&&!strpbrk(agent,"\r\n"))mpv_set_option_string(mpv,"user-agent",agent);
     const char *audio=getenv("FLXTR_EXTERNAL_AUDIO");
     if(audio&&*audio){
-        if(strncmp(audio,"https://",8)||strlen(audio)>16000||strpbrk(audio,"\r\n")){mpv_terminate_destroy(mpv);return 2;}
+        if(!youtube_cache_file(audio,".m4a")&&(strncmp(audio,"https://",8)||strlen(audio)>16000||strpbrk(audio,"\r\n"))){mpv_terminate_destroy(mpv);return 2;}
         mpv_node item={.u.string=(char*)audio,.format=MPV_FORMAT_STRING};
         mpv_node_list list={.num=1,.values=&item,.keys=NULL};
         mpv_node node={.u.list=&list,.format=MPV_FORMAT_NODE_ARRAY};
@@ -210,7 +254,12 @@ mpv_set_option_string(mpv,"cache","yes");
         char keys[32];ptrdiff_t n;while(fd!=FLXTR_INVALID_PIPE&&(n=flxtr_pipe_read(fd,keys,sizeof(keys)))>0)for(ptrdiff_t i=0;i<n;i++)key(keys[i]);
         if(stop)break;
         mpv_event *e=mpv_wait_event(mpv,0.02);
-        if(e->event_id==MPV_EVENT_PLAYBACK_RESTART&&!playback_marked){playback_mark_started(position());playback_marked=1;}
+        if(e->event_id==MPV_EVENT_FILE_LOADED)sizing();
+        if(e->event_id==MPV_EVENT_PLAYBACK_RESTART){
+            if(!playback_marked){playback_mark_started(position());playback_marked=1;}
+            if(!headless)banner_until=time(NULL)+PLAYBACK_BANNER_SECONDS;
+        }
+        if(!headless)banner_poll(time(NULL));
         if(e->event_id==MPV_EVENT_CLIENT_MESSAGE){mpv_event_client_message *m=e->data;if(m->num_args==2&&!strcmp(m->args[0],"flxtr"))key(m->args[1][0]);}
         if(e->event_id==MPV_EVENT_END_FILE){
             mpv_event_end_file *end=e->data;

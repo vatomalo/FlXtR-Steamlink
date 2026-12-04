@@ -88,16 +88,18 @@ static void show_view(const char *label) {
     SLVideo_SetOverlayDisplayArea(view_overlay,0.05f,0.83f,0.5f,0.12f);
     SLVideo_ShowOverlay(view_overlay);overlay_until=SDL_GetTicks()+2500;
 }
-static void apply_view(int notify) {
+static int apply_view(int notify) {
+    if(view_context)SLVideo_GetDisplayResolution(view_context,&screen_w,&screen_h);
     VideoRect rect;
     int rc=video_rect(viewing,source_w,source_h,sar_n,sar_d,screen_w,screen_h,&rect);
-    if(!rc)rc=getenv("FLXTR_YOUTUBE_PLAYBACK")?hardware_youtube_viewport(&rect,screen_w,screen_h):
+    if(!rc)rc=getenv("FLXTR_YOUTUBE_PLAYBACK")?hardware_youtube_viewport(&rect,screen_w,screen_h,source_w,source_h):
         hardware_viewport(&rect,screen_w,screen_h,source_w,source_h);
-    if(rc){fprintf(stderr,"Viewing mode unavailable: %s\n",view_names[viewing]);if(notify)show_view("VIEW MODE UNAVAILABLE");}
+    if(rc){if(notify){fprintf(stderr,"Viewing mode unavailable: %s\n",view_names[viewing]);show_view("VIEW MODE UNAVAILABLE");}}
     else {
         fprintf(stderr,"Viewport %s: %d,%d %dx%d (readback verified)\n",view_names[viewing],rect.x,rect.y,rect.w,rect.h);
         if(notify)show_view(view_names[viewing]);
     }
+    return rc;
 }
 #include "subtitle_tracks.h"
 #define PLAYBACK_SUBTITLE_COUNT() subtitle_choice_count()
@@ -107,6 +109,44 @@ static void apply_view(int notify) {
 #define MENU_KEEP_SUBTITLES() do{if(menu_subtitle_choice>=0){subtitle_choose(menu_subtitle_choice);menu_subtitle_choice=-1;menu_subtitles=subtitle_choice_language(subtitle_wanted);}}while(0)
 #include "playback_menu.h"
 #include "playback_started.h"
+#include "playback_banner.h"
+static CSLVideoOverlay *banner_overlay;
+static Uint32 banner_until,banner_next;
+static int banner_visible;
+static char banner_title[160];
+static void playback_banner_poll(Uint32 now){
+    const char *title=banner_title;
+    if(!banner_until||(Sint32)(now-banner_until)>=0||menu_open||overlay_until){
+        if(banner_visible){SLVideo_HideOverlay(banner_overlay);banner_visible=0;}
+        return;
+    }
+    if(banner_visible&&(Sint32)(now-banner_next)<0)return;
+    if(!banner_overlay)banner_overlay=SLVideo_CreateOverlay(view_context,496,62);
+    if(!banner_overlay)return;
+    uint32_t *pixels=NULL;int pitch=0;
+    SLVideo_GetOverlayPixels(banner_overlay,&pixels,&pitch);
+    if(!pixels||pitch<496*4)return;
+    char detail[64];playback_banner_detail(detail,time(NULL),media_duration,timing_position(),paused);
+    const char *lines[]={title,detail};
+    for(int y=0;y<62;y++){
+        uint32_t *row=(uint32_t*)((char*)pixels+y*pitch);
+        for(int x=0;x<496;x++)row[x]=x<4?0xff65b8ff:0xee134781;
+    }
+    const int truncated=strlen(title)>39;
+    for(int row=0;row<2;row++)for(int n=0;n<39&&lines[row][n];n++){
+        int letter=toupper((unsigned char)lines[row][n]);
+        if(row==0&&n>=36&&truncated)letter='.';
+        for(size_t i=0;i<sizeof(glyphs)/sizeof(glyphs[0]);i++)if(glyphs[i].c==letter){
+            for(int y=0;y<7;y++)for(int x=0;x<5;x++)if(glyphs[i].row[y]&(16>>x))
+                for(int dy=0;dy<2;dy++)for(int dx=0;dx<2;dx++)
+                    ((uint32_t*)((char*)pixels+(10+row*27+y*2+dy)*pitch))[12+n*12+x*2+dx]=
+                        row?0xffc9e6ff:0xffffffff;
+            break;
+        }
+    }
+    SLVideo_SetOverlayDisplayArea(banner_overlay,0.03f,subtitle_visible>=0?0.64f:0.85f,0.46f,0.1f);
+    SLVideo_ShowOverlay(banner_overlay);banner_visible=1;banner_next=now+1000;
+}
 static void playback_controls(void) {
     int64_t controls_began=av_gettime_relative();
     timing_poll();
@@ -140,12 +180,14 @@ static void playback_controls(void) {
     if(!menu_open&&!overlay_until)subtitle_draw();
     if(change_view&&view_context){change_view=0;viewing=(viewing+1)%VIEW_COUNT;apply_view(1);}
     if(overlay_until&&(Sint32)(SDL_GetTicks()-overlay_until)>=0){if(!menu_open)SLVideo_HideOverlay(view_overlay);overlay_until=0;subtitle_visible=-2;}
+    playback_banner_poll(menu_now);
 }
 static int interrupt_io(void *opaque) { (void)opaque;return stopped||(deadline&&av_gettime_relative()>deadline); }
 /* Apply TLS verification to every HLS playlist, key and segment, not only the
  * top-level URL. Never permit a remote playlist to read local files. */
 static const char *local_media;
 #include "phone_media.h"
+#include "youtube_cache.h"
 static int open_io(AVFormatContext *fmt,AVIOContext **pb,const char *url,int flags,AVDictionary **opts) {
     provider_http_options(opts);
     if(megaplay){av_dict_set(opts,"referer","https://megaplay.buzz/",0);av_dict_set(opts,"user_agent","FlXtR-Steamlink/0.2",0);}
@@ -158,8 +200,8 @@ static int open_io(AVFormatContext *fmt,AVIOContext **pb,const char *url,int fla
 }
 /* Decode/feed audio on the UI thread. Video submission is independent, so
  * hardware waits no longer starve the output queue. PCM reserve permits the
- * configured video decode lead without delaying the 200 ms audio start;
- * the compressed RAM FIFO retains the much larger network reserve. */
+ * configured video decode lead. Audio is held until the video decoder has
+ * received its first frames. The compressed FIFO retains the network reserve. */
 static int queue_audio(AVCodecContext *codec,SwrContext *swr,AVPacket *pkt,AVFrame *frame,SDL_AudioDeviceID device) {
     int rc=avcodec_send_packet(codec,pkt);
     if(rc<0&&rc!=AVERROR_EOF)return rc;
@@ -287,7 +329,8 @@ static void adaptive_evaluate(int64_t starvation){
  * or adaptive policy from the video worker. */
 static void timing_poll(void){
     if(!av_sync.initialized)return;
-    static unsigned seen_frames,seen_resets;
+    static unsigned seen_frames,seen_resets,view_attempts;
+    static int64_t next_view_attempt;
     static int64_t next_log;static int reported_error;static unsigned seen_epoch,seen_underflows;
     pthread_mutex_lock(&av_sync.mutex);
     if(seen_epoch!=av_sync.epoch){seen_epoch=av_sync.epoch;seen_frames=seen_resets=seen_underflows=0;reported_error=0;}
@@ -302,10 +345,18 @@ static void timing_poll(void){
     adaptive_audio+=(int)(underflows-seen_underflows);seen_underflows=underflows;
     adaptive_slow+=(int)slow;
     if(frames&&!seen_frames){
-        playback_mark_started(timing_position());apply_view(0);
+        playback_mark_started(timing_position());
+        banner_until=SDL_GetTicks()+PLAYBACK_BANNER_SECONDS*1000;
+        banner_next=0;
+        view_attempts=8;next_view_attempt=now;
         if(adaptive_on){adaptive_decoding_since=now;adaptive_begin(timing_actual,timing_target,timing_available);}
     }
-    if(resets!=seen_resets&&frames)apply_view(0);
+    if(resets!=seen_resets&&frames){view_attempts=8;next_view_attempt=now;}
+    if(frames&&view_attempts&&now>=next_view_attempt){
+        view_attempts--;
+        if(!apply_view(0))view_attempts=0;
+        next_view_attempt=now+125000;
+    }
     if(now>=next_log||error){
         next_log=now+1000000;
         char line[256];
@@ -417,12 +468,12 @@ int main(int argc,char **argv) {
     SDL_AudioDeviceID device=0;AVDictionary *opts=NULL;int result=1,vi=-1,ai=-1,rc=0;
     unsigned frames=0;double limit=0;int height_limit=720,buffer_secs=15,buffer_mb=32;const char *sub_language="auto";
     if(argc<2){fprintf(stderr,"Usage: greenlink-player URL [test-seconds] [--view fit|stretch|pixel] | --probe URL\n");return 2;}
-    int preload_fd=-1;
+    int preload_fd=-1,playback_released=0;
     int buffer_probe=!strcmp(argv[1],"--probe-buffer");
     int probe=!strcmp(argv[1],"--probe")||buffer_probe;
     if(probe&&argc<3)return 2;
     const char *url=probe?argv[2]:argv[1];
-    local_media=phone_local_media(url)?url:NULL;
+    local_media=phone_local_media(url)||youtube_cache_file(url,".mp4")?url:NULL;
     ca_file=access("certs/cacert.pem",R_OK)?"/etc/ssl/certs/ca-certificates.crt":"certs/cacert.pem";
     for(int i=probe?3:2;i<argc;i++){
         if(!strcmp(argv[i],"--adaptive")){adaptive_on=1;continue;}
@@ -445,7 +496,13 @@ int main(int argc,char **argv) {
         else if(!strcmp(argv[i],"--subtitle-delay")&&i+1<argc){subtitle_delay=atoi(argv[++i]);if(subtitle_delay< -5||subtitle_delay>5)return 2;}
         else {char *end;limit=strtod(argv[i],&end);if(*end||limit<=0)return 2;}
     }
-    if(buffer_secs<15)buffer_secs=15;
+    playback_released=preload_fd<0;
+    if(getenv("FLXTR_YOUTUBE_PLAYBACK")){
+        /* A small startup threshold still leaves the full queue available
+         * for read-ahead once playback starts. */
+        if(buffer_secs>5&&!local_media&&preload_fd<0)buffer_secs=5;
+    }else if(buffer_secs<15)buffer_secs=15;
+    if(preload_fd>=0&&buffer_mb>32)buffer_mb=32;
     if(buffer_mb>64)buffer_mb=64;
     FILE *fine=fopen("subtitle-delay-ms","r");
     if(fine){
@@ -484,6 +541,10 @@ int main(int argc,char **argv) {
         goto done;
     }
     rc=avformat_find_stream_info(fmt,NULL);if(rc<0){fprintf(stderr,"Could not inspect stream (%d)\n",rc);goto done;}
+    const char *display_title=getenv("FLXTR_VIDEO_TITLE");
+    const AVDictionaryEntry *embedded_title=av_dict_get(fmt->metadata,"title",NULL,0);
+    snprintf(banner_title,sizeof(banner_title),"%s",display_title&&*display_title?display_title:
+             embedded_title&&*embedded_title->value?embedded_title->value:"Video");
     int best_w=0,best_h=0,available=0;
     for(unsigned i=0;i<fmt->nb_streams;i++){
         AVCodecParameters *v=fmt->streams[i]->codecpar;const AVPixFmtDescriptor *p=av_pix_fmt_desc_get(v->format);
@@ -571,6 +632,7 @@ int main(int argc,char **argv) {
             SDL_Delay(50);
         }
         close(preload_fd);preload_fd=-1;if(!ready)goto done;
+        playback_released=1;
         pthread_mutex_lock(&buffer->mutex);
         fprintf(stderr,"TV preload released: %d packets / %llu bytes; opening hardware decoder\n",buffer->count,(unsigned long long)buffer->write_bytes);
         pthread_mutex_unlock(&buffer->mutex);
@@ -709,7 +771,7 @@ int main(int argc,char **argv) {
 done:
     /* Atomic per-player outcome for the shell. Read BEFORE releasing sync
      * objects so resume uses the last valid audio-master position. */
-    if(getenv("FLXTR_YOUTUBE_PLAYBACK")){
+    if(playback_released&&!probe&&getenv("FLXTR_YOUTUBE_PLAYBACK")){
         double last=av_sync.initialized?playback_position():playback_start;
         if(!isfinite(last)||last<0||last>86400)last=0;
         FILE *out=fopen("youtube-playback-outcome.next","w");
@@ -738,6 +800,7 @@ done:
     subtitle_switch_close();
     fprintf(stderr,"Audio samples queued: %llu\n",(unsigned long long)audio_samples);
     if(view_overlay){SLVideo_HideOverlay(view_overlay);SLVideo_FreeOverlay(view_overlay);view_overlay=NULL;}
+    if(banner_overlay){SLVideo_HideOverlay(banner_overlay);SLVideo_FreeOverlay(banner_overlay);}
     restore_viewport();view_context=NULL;
     if(device)SDL_CloseAudioDevice(device);
     if(video)SLVideo_FreeStream(video);

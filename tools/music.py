@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Bounded, short-lived metadata/link worker. Never downloads a whole track."""
+"""Resolve media and warm a bounded cache for upcoming videos."""
 import hashlib
 from itertools import islice
 import html
+from http.client import HTTPException
 import json
 import os
 from pathlib import Path
@@ -10,6 +11,8 @@ import re
 import random
 import ssl
 import sys
+import shutil
+import tempfile
 import time
 import unicodedata
 import urllib.request
@@ -340,7 +343,7 @@ def tv_video_choices(value, address, history):
         entries = [dict(id=e.get('id'), duration=e.get('duration'), is_live=e.get('is_live'))
                    for e in islice(data.get('entries', [data]), 20) if isinstance(e, dict)]
     atomic(path, json.dumps(entries))
-    for old in sorted(CACHE.glob('mtv-candidates-*.json'), key=lambda p: p.stat().st_mtime, reverse=True)[4:]:
+    for old in sorted(CACHE.glob('mtv-candidates-*.json'), key=lambda p: p.stat().st_mtime, reverse=True)[32:]:
         old.unlink(missing_ok=True)
     choices = available(entries)
     if not choices and history:
@@ -350,7 +353,117 @@ def tv_video_choices(value, address, history):
     return choices
 
 
-def video_source(value, television=False, muxed=False, height=720):
+VIDEO_CACHE_LIMIT = 256 * 1024 * 1024
+VIDEO_ITEM_LIMIT = 64 * 1024 * 1024
+
+
+def video_cache_key(value, height, muxed):
+    return hashlib.sha256(f'v2:{height}:{int(muxed)}:{value}'.encode()).hexdigest()
+
+
+def video_cache_read(key, allow_links):
+    path = CACHE / 'video-media' / (key + '.json')
+    try:
+        record = json.loads(path.read_text())
+        lines = record['lines']
+        if not isinstance(lines, list) or len(lines) != 5 or not all(isinstance(v, str) for v in lines):
+            return None
+        root = path.parent
+        expected = [str(root / (key + '.mp4')).replace(os.sep, '/')]
+        if lines[2]:
+            expected.append(str(root / (key + '.m4a')).replace(os.sep, '/'))
+        tracks = [lines[1]] + ([lines[2]] if lines[2] else [])
+        if tracks == expected:
+            if all((root / Path(track).name).stat().st_size > 0 for track in tracks):
+                os.utime(path, None)
+                return lines
+        elif allow_links and time.time() < record['expires'] and all(t.startswith('https://') for t in tracks):
+            return lines
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    return None
+
+
+def video_cache_store(key, lines, warm=False):
+    root = CACHE / 'video-media'
+    try:
+        root.mkdir(mode=0o700, exist_ok=True)
+        path = root / (key + '.json')
+        for partial in root.glob('download-*'):
+            if time.time() - partial.stat().st_mtime > 300:
+                partial.unlink(missing_ok=True)
+        for track in (*root.glob('*.mp4'), *root.glob('*.m4a')):
+            if not track.with_suffix('.json').exists() and time.time() - track.stat().st_mtime > 300:
+                track.unlink(missing_ok=True)
+        tracks = [(1, '.mp4')] + ([(2, '.m4a')] if lines[2] else [])
+        expiry = time.time() + 900
+        for index, _ in tracks:
+            exp = parse_qs(urlsplit(lines[index]).query).get('expire', [''])[0]
+            if exp.isdecimal():
+                expiry = min(expiry, int(exp) - 60)
+        if warm:
+            local = video_cache_download(root, key, lines, tracks)
+            if local:
+                lines = local
+        atomic(path, json.dumps({'lines': lines, 'expires': expiry}))
+        records = sorted(root.glob('*.json'), key=lambda item: item.stat().st_mtime, reverse=True)
+        remaining = VIDEO_CACHE_LIMIT
+        for index, record in enumerate(records):
+            files = [record.with_suffix(ext) for ext in ('.mp4', '.m4a')]
+            used = sum(item.stat().st_size for item in files if item.exists())
+            if index >= 128 or used > remaining:
+                record.unlink(missing_ok=True)
+                for item in files:
+                    item.unlink(missing_ok=True)
+            else:
+                remaining -= used
+    except OSError:
+        pass
+    return lines
+
+
+def video_cache_download(root, key, lines, tracks):
+    # Never hold up an initial play for a full download. A warm worker races
+    # only against the current clip, with a bounded time and byte budget.
+    pending = []
+    remaining = VIDEO_ITEM_LIMIT
+    end = time.monotonic() + 20
+    local = list(lines)
+    try:
+        if shutil.disk_usage(root).free < VIDEO_ITEM_LIMIT + 32 * 1024 * 1024:
+            return None
+        context = ssl.create_default_context(cafile=os.environ.get('SSL_CERT_FILE'))
+        for index, extension in tracks:
+            request = urllib.request.Request(lines[index], headers={'User-Agent': lines[3]})
+            target = root / (key + extension)
+            with urllib.request.urlopen(request, timeout=5, context=context) as response:
+                length = int(response.headers.get('Content-Length', 0))
+                if response.status != 200 or not response.geturl().startswith('https://') or not 0 < length <= remaining:
+                    return None
+                with tempfile.NamedTemporaryFile(dir=root, prefix='download-', delete=False) as output:
+                    pending.append((Path(output.name), target))
+                    written = 0
+                    while written < length and time.monotonic() < end:
+                        chunk = response.read(min(128 * 1024, length - written))
+                        if not chunk:
+                            break
+                        output.write(chunk)
+                        written += len(chunk)
+                    if written != length:
+                        return None
+                remaining -= length
+            local[index] = target.as_posix()
+        for temp, target in pending:
+            os.replace(temp, target)
+        return local
+    except (OSError, ValueError, HTTPException):
+        return None
+    finally:
+        for temp, _ in pending:
+            temp.unlink(missing_ok=True)
+
+
+def video_source(value, television=False, muxed=False, height=720, warm=False, refresh=False):
     if height not in (480,720,1080):
         raise ValueError("Invalid video quality")
     history_path = CACHE / 'video-history.txt'
@@ -368,10 +481,19 @@ def video_source(value, television=False, muxed=False, height=720):
         if not choices:
             raise ValueError('No new music videos available; change mtv-query.txt')
         address = 'https://www.youtube.com/watch?v=' + choices[0][1]
+    elif not refresh:
+        key = video_cache_key(address or 'ytsearch1:' + value[:220], height, muxed)
+        lines = video_cache_read(key, allow_links=True)
+        if lines:
+            # Prefer a locally warmed canonical clip over a query alias.
+            canonical = video_cache_key(lines[4], height, muxed) if lines[4] else key
+            local = video_cache_read(canonical, allow_links=False)
+            atomic(CACHE / 'video.txt', '\n'.join(local or lines) + '\n')
+            return
     options = ydl_options()
-    combined = f'best[ext=mp4][vcodec^=avc1][height<={height}][acodec!=none]'
+    combined = f'best[ext=mp4][vcodec^=avc1][height<={height}][width<=1920][acodec!=none]'
     options['format'] = combined if muxed else (
-        f'bestvideo[ext=mp4][vcodec^=avc1][height<={height}]+bestaudio[ext=m4a]/' + combined)
+        f'bestvideo[ext=mp4][vcodec^=avc1][height<={height}][width<=1920]+bestaudio[ext=m4a]/' + combined)
     from yt_dlp import YoutubeDL
     from yt_dlp.extractor.youtube import YoutubeIE, YoutubeSearchIE, YoutubeTabIE
     with YoutubeDL(options, auto_init=False) as ydl:
@@ -381,6 +503,15 @@ def video_source(value, television=False, muxed=False, height=720):
                    if television else [address or 'ytsearch1:' + value[:220]])
         for target in targets:
             try:
+                key = video_cache_key(target, height, muxed)
+                lines = video_cache_read(key, allow_links=True) if television and not refresh else None
+                if lines:
+                    if warm and lines[1].startswith('https://'):
+                        lines = video_cache_store(key, lines, warm=True)
+                    atomic(CACHE / 'video.txt', '\n'.join(lines) + '\n')
+                    if television:
+                        atomic(history_path, json.dumps((history + [target.rsplit('=', 1)[-1]])[-50:]))
+                    return
                 info = ydl.extract_info(target, download=False)
                 if 'entries' in info:
                     info = next((e for e in info['entries'] if e), None)
@@ -402,7 +533,12 @@ def video_source(value, television=False, muxed=False, height=720):
                 ident = info.get('id', '')
                 page = ('https://www.youtube.com/watch?v=' + ident
                         if re.fullmatch(r'[A-Za-z0-9_-]{11}', ident) else '')
-                atomic(CACHE / 'video.txt', '\n'.join([title, url, sound, agent, page]) + '\n')
+                lines = [title, url, sound, agent, page]
+                if not info.get('is_live'):
+                    lines = video_cache_store(key, lines, warm=warm)
+                    if page and target != page and lines[1].startswith('https://'):
+                        video_cache_store(video_cache_key(page, height, muxed), lines)
+                atomic(CACHE / 'video.txt', '\n'.join(lines) + '\n')
                 if television and re.fullmatch(r'[A-Za-z0-9_-]{11}', ident):
                     atomic(history_path, json.dumps((history + [ident])[-50:]))
                 return
@@ -509,8 +645,8 @@ def run(args):
         return
     if len(args) == 3 and args[0] == 'preview':
         preview_source(args[2], args[1]); return
-    if len(args) in (2,3) and args[0] in ('video', 'video-muxed', 'tv-video', 'tv-video-muxed'):
-        video_source(args[1], television=args[0].startswith('tv-'), muxed=args[0].endswith('muxed'), height=int(args[2]) if len(args)==3 else 720); return
+    if len(args) in (2,3) and args[0] in ('video', 'video-muxed', 'tv-video', 'tv-video-muxed', 'tv-video-warm', 'video-refresh'):
+        video_source(args[1], television=args[0].startswith('tv-'), muxed=args[0].endswith('muxed'), height=int(args[2]) if len(args)==3 else 720, warm=args[0].endswith('-warm'), refresh=args[0].endswith('-refresh')); return
     if args == ['next']:
         recommendations(); return
     if args[0] == 'resolve' and len(args) == 3:

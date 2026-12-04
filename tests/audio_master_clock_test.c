@@ -2,6 +2,12 @@
 #include <stdio.h>
 #include "../src/audio_master_clock.h"
 int main(void){
+    assert(!audio_master_can_start(48000u*4u/5u,96000u,0u,0));
+    assert(!audio_master_can_start(12000u,96000u,3u,0));
+    assert(audio_master_can_start(48000u*4u/5u,96000u,3u,0));
+    assert(audio_master_can_start(96000u,96000u,0u,0));
+    assert(audio_master_can_start(0u,96000u,0u,1));
+
     AudioMasterClock c;audio_master_reset(&c,0,20000);
     assert(audio_master_read(&c,0)==0); /* no wall-clock startup advance */
     audio_master_append(&c,0,24000,48000);

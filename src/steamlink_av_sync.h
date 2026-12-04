@@ -54,6 +54,13 @@ static void sync_clear_video_locked(void){
         av_sync.head=(av_sync.head+1)%SYNC_VIDEO_PACKETS;av_sync.count--;av_sync.dropped++;
     }
 }
+static void sync_audio_start_locked(int force){
+    if(!av_sync.started&&audio_master_can_start(SDL_GetQueuedAudioSize(av_sync.device),
+                                               av_sync.pcm_limit,av_sync.frames,force)){
+        av_sync.started=1;
+        if(!av_sync.paused)SDL_PauseAudioDevice(av_sync.device,0);
+    }
+}
 static void *sync_video_worker(void *unused){
     (void)unused;
     for(;;){
@@ -125,6 +132,7 @@ static void *sync_video_worker(void *unused){
         if(error)av_sync.error=1;
         else{
             av_sync.frames++;av_sync.last_video=item.pts;
+            sync_audio_start_locked(0);
             int64_t late=sync_position_locked()-item.pts;
             if(late>av_sync.maximum_late)av_sync.maximum_late=late;
             if(elapsed>=threshold)av_sync.slow++;
@@ -139,7 +147,9 @@ static int sync_open(SDL_AudioDeviceID device,int samples,CSLVideoContext *conte
                      AVRational fps,int64_t position){
     memset(&av_sync,0,sizeof(av_sync));pthread_mutex_init(&av_sync.mutex,NULL);
     av_sync.initialized=1;av_sync.epoch=++sync_epoch;av_sync.device=device;av_sync.context=context;av_sync.stream=stream;av_sync.fps=fps;
-    int lead_ms=100,requested=0;char extra;
+    /* Give the normal-mode hardware decoder time to reorder and present
+     * frames ahead of the PCM clock. Keep the device-specific override. */
+    int lead_ms=250,requested=0;char extra;
     FILE *timing=fopen("video-decode-lead-ms","r");
     if(timing){
         if(fscanf(timing,"%d %c",&requested,&extra)==1&&requested>=100&&requested<=2000)lead_ms=requested;
@@ -148,7 +158,7 @@ static int sync_open(SDL_AudioDeviceID device,int samples,CSLVideoContext *conte
     av_sync.decode_lead=(int64_t)lead_ms*1000;
     int reserve_ms=lead_ms+250;if(reserve_ms<500)reserve_ms=500;
     av_sync.pcm_limit=(Uint32)reserve_ms*48000*4/1000;
-    fprintf(stderr,"Video decode lead: %dms; PCM reserve limit: %dms; audio start threshold unchanged at 200ms\n",lead_ms,reserve_ms);
+    fprintf(stderr,"Video decode lead: %dms; PCM reserve limit: %dms; audio starts with 200ms PCM and primed video\n",lead_ms,reserve_ms);
     audio_master_reset(&av_sync.clock,position,(int64_t)samples*1000000/48000);
     if(pthread_create(&av_sync.thread,NULL,sync_video_worker,NULL))return -1;
     av_sync.threaded=1;return 0;
@@ -184,10 +194,7 @@ static int sync_video_queue(AVPacket *packet,AVRational time_base,int64_t offset
 }
 static void sync_audio_start(int force){
     pthread_mutex_lock(&av_sync.mutex);
-    if(!av_sync.started&&(force||SDL_GetQueuedAudioSize(av_sync.device)>=48000*4/5)){
-        av_sync.started=1;
-        if(!av_sync.paused)SDL_PauseAudioDevice(av_sync.device,0);
-    }
+    sync_audio_start_locked(force);
     pthread_mutex_unlock(&av_sync.mutex);
 }
 static int sync_audio_queue(const uint8_t *pcm,int samples,int64_t timestamp){

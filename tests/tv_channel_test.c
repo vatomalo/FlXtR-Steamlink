@@ -24,6 +24,8 @@ int main(void){
     assert(tv_pick("2:100000:101800:1:1:1",1,0)==0); /* 15:00 -> 15:30 */
     assert(tv_airing_read(&a)&&a.start==100000&&a.episode==1);
     assert(101800-a.start==1800);
+    assert(tv_pick("2:100000:101800:0:1:1:1:1:2",2,42)==0&&entries[0].episode==2);
+    assert(tv_airing_read(&a)&&a.start==100000&&a.episode==1); /* Warm lookup leaves the live airing alone. */
     tv_recent_add(42,1,1);
     assert(tv_pick("2:100000:101900:1:1:1",1,0)==0&&entries[0].episode==1); /* Rejoin, not new show. */
     assert(tv_pick("2:100000:103000:1:1:1",1,0)==0);

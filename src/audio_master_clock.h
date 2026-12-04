@@ -5,6 +5,12 @@
 #define FLXTR_AUDIO_MASTER_CLOCK_H
 #include <stdint.h>
 typedef struct {int ready,observing;int64_t tail,position,latency,anchor,samples,observed,observed_at;} AudioMasterClock;
+/* Prime three decode-order packets for common B-frame streams. The reserve
+ * escape lets the demuxer reach video when audio packets arrive in a burst. */
+static inline int audio_master_can_start(unsigned pcm,unsigned pcm_limit,
+                                         unsigned submitted,int force){
+    return force||pcm>=pcm_limit||(pcm>=48000u*4u/5u&&submitted>=3u);
+}
 static inline void audio_master_reset(AudioMasterClock *c,int64_t position,int64_t latency){
     c->ready=c->observing=0;c->observed=c->observed_at=0;c->tail=c->position=c->anchor=position;c->samples=0;c->latency=latency;
 }

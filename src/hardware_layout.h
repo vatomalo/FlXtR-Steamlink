@@ -83,10 +83,20 @@ static void restore_viewport(void) {
         scaling_set(viewport_handle,viewport_plane,&scaling_original_source,&scaling_original_output);
     scaling_saved=0;viewport_handle=NULL;
 }
-static inline int hardware_youtube_viewport(VideoRect *rect,int display_w,int display_h){
-    /* PR #21 was verified on YouTube playback: this plane is display-sized.
-     * Reusing the underscan bounds here makes Stretch a no-op. Encoded sizes
-     * belong only to video_rect() for Fit/Pixel, never to this source window. */
-    return hardware_viewport_apply(rect,display_w,display_h,display_w,display_h,1);
+static inline int hardware_youtube_viewport(VideoRect *rect,int display_w,int display_h,
+                                             int decoded_w,int decoded_h){
+    /* The usual YouTube plane uses display coordinates. Some streams open
+     * with a decoded-size plane instead. Match its reported source and use
+     * the direct path for the display-sized or legacy underscan case. */
+    VideoRect input,output;
+    if(viewport_handle&&scaling_get&&
+       (scaling_saved||(scaling_get(viewport_handle,viewport_plane,&input,&output)==0))){
+        if(scaling_saved){input=scaling_original_source;output=scaling_original_output;}
+        if(input.w==decoded_w&&input.h==decoded_h&&
+           output.w==decoded_w&&output.h==decoded_h&&
+           (decoded_w!=display_w||decoded_h!=display_h))
+            return hardware_viewport(rect,display_w,display_h,decoded_w,decoded_h);
+    }
+    return hardware_viewport_apply(rect,display_w,display_h,decoded_w,decoded_h,1);
 }
 #endif

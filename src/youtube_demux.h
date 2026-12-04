@@ -5,6 +5,7 @@
 #ifndef FLXTR_YOUTUBE_DEMUX_H
 #define FLXTR_YOUTUBE_DEMUX_H
 #include <libavutil/mathematics.h>
+#include "youtube_cache.h"
 static struct {
     AVFormatContext *video,*audio;
     AVPacket *pending[2];
@@ -44,11 +45,12 @@ static int youtube_demux_combine(AVFormatContext **video,AVFormatContext *audio)
 }
 static int youtube_demux_open(AVFormatContext **video,const char *url,const char *ca,const char *agent){
     if(!url||!*url)return 0;
-    if(strncmp(url,"https://",8)||strlen(url)>16000||strpbrk(url,"\r\n"))return AVERROR_INVALIDDATA;
+    const int local=youtube_cache_file(url,".m4a");
+    if(!local&&(strncmp(url,"https://",8)||strlen(url)>16000||strpbrk(url,"\r\n")))return AVERROR_INVALIDDATA;
     AVFormatContext *audio=avformat_alloc_context();if(!audio)return AVERROR(ENOMEM);
     audio->interrupt_callback=(*video)->interrupt_callback;
     AVDictionary *opts=NULL;
-    av_dict_set(&opts,"protocol_whitelist","https,tls,tcp,crypto",0);
+    av_dict_set(&opts,"protocol_whitelist",local?"file":"https,tls,tcp,crypto",0);
     av_dict_set(&opts,"tls_verify","1",0);av_dict_set(&opts,"ca_file",ca,0);
     av_dict_set(&opts,"rw_timeout","15000000",0);
     if(agent&&strlen(agent)<=500&&!strpbrk(agent,"\r\n"))av_dict_set(&opts,"user_agent",agent,0);

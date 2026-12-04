@@ -1,6 +1,7 @@
 /* Short-lived YouTube video resolver; native player retains transport/control. */
 #ifndef FLXTR_YOUTUBE_VIDEO_H
 #define FLXTR_YOUTUBE_VIDEO_H
+#include "youtube_cache.h"
 static pid_t youtube_pid;
 static Uint32 youtube_started;
 static int youtube_for_tv,mtv_override,youtube_height,youtube_preparing;
@@ -19,7 +20,8 @@ static int youtube_spawn(const char *query,int television){
     if(!television&&!youtube_recovery_pending)youtube_recovery_attempts=0;
     youtube_for_tv=television;youtube_started=SDL_GetTicks();youtube_resume=0;
     char height[12];youtube_height=quality_height();snprintf(height,sizeof(height),"%d",youtube_height);
-    const char *mode=television?"tv-video":"video";
+    const char *mode=youtube_preparing?"tv-video-warm":television?"tv-video":
+                     youtube_recovery_pending?"video-refresh":"video";
 #ifdef _WIN32
     char runtime[PATH_MAX],python[PATH_MAX],script[PATH_MAX],cert[PATH_MAX];
     snprintf(runtime,sizeof(runtime),"%s/music-runtime",flxtr_win_binary_dir());
@@ -84,7 +86,8 @@ static int youtube_poll(void){
         }
         fclose(f);
     }
-    if(!good||strncmp(title.url,"https://",8)||(youtube_audio[0]&&strncmp(youtube_audio,"https://",8))){
+    if(!good||(strncmp(title.url,"https://",8)&&!youtube_cache_file(title.url,".mp4"))||
+       (youtube_audio[0]&&strncmp(youtube_audio,"https://",8)&&!youtube_cache_file(youtube_audio,".m4a"))){
         if(preparing){strcpy(youtube_audio,previous_audio);strcpy(youtube_agent,previous_agent);youtube_retry_at=SDL_GetTicks()+15000;return 0;}
         if(adaptive_pending){strcpy(youtube_audio,previous_audio);strcpy(youtube_agent,previous_agent);if(adaptive_lookup_fallback())return 1;}
         if(youtube_for_tv){tv_active=0;music_video_pause(1);}

@@ -329,6 +329,7 @@ static void adaptive_evaluate(int64_t starvation){
  * or adaptive policy from the video worker. */
 static void timing_poll(void){
     if(!av_sync.initialized)return;
+    sync_video_hold_poll();
     static unsigned seen_frames,seen_resets,view_attempts;
     static int64_t next_view_attempt;
     static int64_t next_log;static int reported_error;static unsigned seen_epoch,seen_underflows;

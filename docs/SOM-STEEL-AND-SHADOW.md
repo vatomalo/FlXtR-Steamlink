@@ -109,8 +109,9 @@ through the same window, legality and link cap as a press.
 
 Footwork set (advance/retreat/sidestep/pivot), parry timing beyond the
 existing guard, Arsenal Mastery ultimate, environmental heavy hits beyond the
-existing barrels, every Ninja item (environmental Kawarimi, Bunshin
-deception, Kusarigama additions, smoke), enemy readability and general
+existing barrels, the remaining Ninja items (Bunshin deception,
+Kusarigama additions, Shuriken transitions, smoke and darkness, the
+section 9 combinations), enemy readability and general
 disciplines (Wave D), companion item retry and navigation, outdoor placement,
 rendering-independent collision, transformation lineage and world-time
 succession (Wave E), the Steam Link benchmark.
@@ -215,3 +216,51 @@ Verified headless:
 
 Not shown yet: a screenshot of the strafing walk pose (only the facing byte
 is checked), the re-lock when the same monster comes back, and P2's hold.
+
+## Wave C, first slice: environmental Kawarimi (spec 8.1)
+
+When the Ninja's armed Kawarimi fires (a monster touches him or a hit is
+queued), a world object near him may take his place instead of the log: he
+appears where it stood and **the same object** (same id, contents, owner,
+flags, durability; things inside it keep pointing at it) is moved to where
+he stood. Nothing is copied or created. Rules: `src/som_substitution.h`
+(`make test-som-substitution`); checks on the map: `som_kawarimi_anchor` in
+`src/som_ai_proxy.c`.
+
+- **Compatible**: on the ground on his map and layer, intact or damaged,
+  drawn, MOVABLE, weight 150 or less, not lidded or lockable (a chest), not
+  one of the game's consumables lying around. Barrels, crates, bags, stones,
+  firewood, torches, lanterns and candles qualify; a campfire (immovable) and
+  a chest do not.
+- **Where**: 20 to 80 px from his feet, never toward or past the attacker,
+  at least 28 px from it; best is the one most on the escape side, then the
+  nearest. With no attacker (a hit), the escape direction decides.
+- **Checked on the real map**, in order, each refusal logged by name
+  (`KAWARIMI anchor barrel 1 refused: a wall between`): open ground for his
+  box where it stands, no exit or event tile there, no wall between (the
+  same swept tile check as every dodge), no monster there, his own spot free
+  of other objects, its spot free of other objects. When every candidate is
+  refused, the plain Kawarimi plays as before.
+- The exchange marks the world changed, so it is saved with the world file
+  and the save-state record like any other move of an object.
+
+Verified (real ROM, x86 core, `kawarimi_barrel` from rabites.state):
+
+- A: a barrel against the forest edge is refused ("a wall between") and the
+  plain Kawarimi plays (28 px).
+- B: barrel 2 (contents 3) on open grass: he moves 50 px onto its spot, the
+  barrel stands exactly at his old spot (524,506), still id 2, contents 3,
+  4/4. Screenshot: hero on the grass, both barrels at the forest edge.
+- C: a chest on the escape side and barrel 2 behind the Rabite are both
+  refused; plain Kawarimi. `world_validate` ok afterwards.
+- Regressions passing: direction_ninja, direction_absolute, lock_strafe,
+  object_chest, object_throw. `barrel_monk` fails here and on main ff5b9a2
+  alike (no hit on the barrel): not caused by this.
+- `tests/som_ai_proxy_test.c` was still asserting the automatic lock and the
+  tapped L1 removed on 12-04; it now checks the held lock (no lock from a hit,
+  let go releases, a locked walk hands the game the direction of the target).
+
+Not done: a scenario across a save-state load with a pending Kawarimi next
+to an object (spec 15); an AI companion Ninja choosing an anchor on purpose;
+not played live, no A9 measurement (the search runs only when Kawarimi
+fires: one spatial-index query and at most 8 candidates).

@@ -2471,8 +2471,8 @@ int main(void){
             foe[0]=0;foe[0x1F1]=0;x_move_ready=0;
             disciplines.selected=keep;
         }
-        /* L1 exclusively locks onto the nearest monster; a second tap
-         * releases, and neither L1+B nor L3 shortcuts steal targeting. */
+        /* Held L1 locks onto the nearest monster; letting go releases
+         * (2026-12-04), and neither L1+B nor L3 shortcuts steal targeting. */
         {
             const uint16_t l1=(uint16_t)(1u<<RETRO_DEVICE_ID_JOYPAD_L);
             hero[2]=200;hero[3]=0;hero[4]=200;hero[5]=0;hero[0x010]=0x02;hero[0x01C]=0;
@@ -2486,13 +2486,13 @@ int main(void){
             foe[0x182]=49;som_auto_target_frame(ram);
             assert(lock_slot<0);              /* nobody's swing: a companion's spell, no lock */
             hero[0x01C]=0x20;foe[0x182]=48;som_auto_target_frame(ram);hero[0x01C]=0;
-            assert(lock_slot==0&&lock_who==0u);                        /* his own hit */
+            assert(lock_slot<0);              /* his own hit: no automatic lock (P0, 2026-12-04) */
             som_lock_release("test");foe[0x182]=50;som_auto_target_frame(ram);
             som_put_word(hero+0x182,39);som_auto_target_frame(ram);
-            assert(lock_slot==0&&lock_who==0u);                        /* party member hit */
+            assert(lock_slot<0);              /* party member hit: no automatic lock either */
             som_lock_release("test");som_put_word(hero+0x182,40);
             som_auto_target_frame(ram);
-            mocked_buttons=l1;som_input_poll();mocked_buttons=0;som_input_poll();
+            mocked_buttons=l1;som_input_poll();
             assert(lock_slot==0);
             som_hop_step();
             assert(hero[0x010]==0x82);                                 /* faces it */
@@ -2506,42 +2506,25 @@ int main(void){
             mocked_buttons=l1;som_input_poll();
             mocked_buttons=(uint16_t)(l1|(1u<<RETRO_DEVICE_ID_JOYPAD_B));som_input_poll();
             mocked_buttons=0;som_input_poll();
-            assert(lock_slot<0);      /* second press toggles immediately */
+            assert(lock_slot<0);      /* let go: released at once */
             hero[0x01C]=0;hero[0x19B]=0;som_monk_chain_frame(ram);monk_chain_step=0;   /* that B's strike ends */
-            mocked_buttons=l1;som_input_poll();mocked_buttons=0;som_input_poll();
+            mocked_buttons=l1;som_input_poll();
             assert(lock_slot==0);
-            /* Strafing: locked on a foe to the left, Up walks round it (the
-             * game is given Up), and the radius holds: drifting out pulls
-             * him back in. */
+            /* Strafing (Ocarina style, 2026-12-04): locked on a foe to the
+             * left with L1 held, Up is turned into the direction of the
+             * target for the game, so its walk faces it; the proxy places
+             * him after the frame (real ROM: scenarios/lock_strafe.txt). */
             {
-                const uint16_t upb=(uint16_t)(1u<<RETRO_DEVICE_ID_JOYPAD_UP);
+                const uint16_t upb=(uint16_t)(l1|(1u<<RETRO_DEVICE_ID_JOYPAD_UP));
                 uint8_t keep_dims[4];memcpy(keep_dims,ram+0xC0,4);
                 ram[0xC0]=0x00;ram[0xC1]=0x02;ram[0xC2]=0x00;ram[0xC3]=0x02;   /* 512x512, open */
                 memset(ram+0x10000,0,0x10000);ram[0x1B800]=0;
                 hero[2]=200;hero[4]=210;foe[2]=150;foe[4]=210;
-                som_style_after(ram);assert(lock_radius==50);              /* standing: taken */
                 mocked_buttons=upb;som_input_poll();
-                assert(lock_orbiting&&lock_keep_radius);
-                assert(som_input_state(0,RETRO_DEVICE_JOYPAD,0,RETRO_DEVICE_ID_JOYPAD_UP)==1&&
-                       som_input_state(0,RETRO_DEVICE_JOYPAD,0,RETRO_DEVICE_ID_JOYPAD_LEFT)==0);
-                hero[4]=190;som_style_after(ram);                           /* the game walked up */
-                const long ddx=(long)som_bun_u16(hero+2)-150,ddy=(long)som_bun_u16(hero+4)-210;
-                assert(som_bun_u16(hero+2)<200&&ddx*ddx+ddy*ddy<53L*53L);  /* pulled in */
-                /* Further round, the game is told up-left: the walk bends. */
-                hero[2]=180;hero[4]=170;mocked_buttons=upb;som_input_poll();
-                assert(som_input_state(0,RETRO_DEVICE_JOYPAD,0,RETRO_DEVICE_ID_JOYPAD_UP)==1&&
-                       som_input_state(0,RETRO_DEVICE_JOYPAD,0,RETRO_DEVICE_ID_JOYPAD_LEFT)==1);
-                /* Every dodge profile reuses lock-on's translated tangent:
-                 * the same input circles with evade, Cartwheel, Ukemi, or Blink. */
-                {
-                    int dx=0,dy=0;
-                    assert(som_lock_evasion_direction(&dx,&dy));
-                    assert(dx==-1&&dy==-1);
-                }
-                /* Toward it (down, from up here): a plain walk, the radius follows. */
-                mocked_buttons=(uint16_t)(1u<<RETRO_DEVICE_ID_JOYPAD_DOWN);som_input_poll();
-                assert(!lock_orbiting);
-                mocked_buttons=0;som_input_poll();
+                assert(lock_slot==0&&lock_orbiting);
+                assert(som_input_state(0,RETRO_DEVICE_JOYPAD,0,RETRO_DEVICE_ID_JOYPAD_LEFT)==1&&
+                       som_input_state(0,RETRO_DEVICE_JOYPAD,0,RETRO_DEVICE_ID_JOYPAD_UP)==0);
+                mocked_buttons=l1;som_input_poll();
                 memcpy(ram+0xC0,keep_dims,4);hero[2]=200;hero[4]=200;foe[2]=150;foe[4]=210;
             }
             foe[0x191]=0x80;som_hop_step();                            /* it dies */

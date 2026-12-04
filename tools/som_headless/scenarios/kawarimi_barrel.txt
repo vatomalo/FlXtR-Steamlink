@@ -1,0 +1,53 @@
+# Environmental Kawarimi (Steel and Shadow II 8.1). Start: rabites.state
+# (map 130, the forest edge to the hero's right, open grass to his left).
+# A: barrel 1 against the forest to his right, the Rabite touching him from
+#    the left: refused ("a wall between"), a plain Kawarimi (28 px, a log).
+# B: barrel 2 (contents 3) on the grass to his left, the Rabite on his
+#    right: he takes its place and the SAME barrel stands where he stood.
+# C: a chest (lidded, too heavy) to his left and barrel 2 now behind the
+#    Rabite: both refused, a plain Kawarimi again.
+#! expect-log KAWARIMI anchor barrel 1 refused: a wall between
+#! expect-log KAWARIMI exchanged with .*barrel 2: hero (\d+,\d+) -> \d+,\d+, it -> \1
+#! expect-log WORLD object 2 wood barrel map 130 layer 0 at \d+,\d+ state 1 durability 4/4 contents 3 released 0 where ground
+#! expect-no-log KAWARIMI exchanged with .*(chest|barrel 1)
+#! expect-no-log KAWARIMI anchor .*barrel 2 refused
+#! expect-log WORLD validate: ok
+expect u16 00DC == 130
+cmd camera_off
+frames 60
+cmd class_2
+frames 40
+monster 1 -200 200
+monster 2 200 -200
+cmd object_debug on
+# --- A ---
+cmd object_spawn barrel rel 50 0
+frames 2
+mark
+cmd kawarimi
+monster 0 -10 0
+frames 2
+expect-moved 20 30
+frames 120
+# --- B ---
+cmd object_spawn barrel rel -50 0 3
+frames 2
+mark
+cmd kawarimi
+monster 0 10 0
+frames 2
+expect-moved 45 55
+shot kawarimi_barrel
+frames 120
+cmd object_list
+# --- C ---
+cmd object_spawn chest rel -50 0
+frames 2
+mark
+cmd kawarimi
+monster 0 10 0
+frames 2
+expect-moved 1 39
+frames 30
+cmd object_list
+cmd world_validate

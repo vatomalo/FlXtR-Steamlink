@@ -69,6 +69,7 @@ static int render_budget_enabled=-1;
 #include "som_intercept.h"
 #include "som_monk_rock.h"
 #include "som_world_objects.h"
+#include "som_substitution.h"
 #include "som_destruction_fx.h"
 #include "som_object_actions.h"
 #include "som_population.h"
@@ -975,6 +976,7 @@ static int som_light_maps_save(void){
 static const char *world_file=SOM_WORLD_FILE,*world_dir=SOM_WORLD_DIR;
 static uint64_t prog_rom;
 static SomWorld world;
+static const char *som_world_name(const SomWorldObject *o,char *buf,size_t cap);
 static SomFxPool world_fx;
 static SomObjArt barrel_art;
 static SomObjArt obj_art[SOM_OBJ_PLAYABLE_KINDS];     /* chest, placeholders (barrel: barrel_art) */
@@ -6900,6 +6902,49 @@ static int som_shunshin_start_raw(uint8_t *ram){
  * wall; the hit is dropped and a log stands where he was. He then stays
  * untouchable for the move plus SOM_DODGE_GRACE frames. Returns 1 when it
  * fired. */
+/* Environmental Kawarimi (src/som_substitution.h): the best world object
+ * near the hero that may take his place, or NULL. Each candidate the
+ * catalogue allows is checked on the real map: the hero must fit on open
+ * ground where it stands (no exit, no other object, no monster there), no
+ * wall may lie between, and the hero's own spot must be free for it. */
+static SomWorldObject *som_kawarimi_anchor(uint8_t *ram,unsigned who,int x0,int y0,
+                                           int toucher,int dx,int dy){
+    const unsigned map=som_word(ram+0xDC);
+    const uint8_t *hero=ram+0xE000u+0x200u*who;
+    const unsigned place=som_hero_place(hero),layer=(place&0x80u)?1u:0u;
+    SomWorldObject *near[SOM_WORLD_NEAR_MAX],*best[SOM_SUBST_MAX];
+    unsigned n=som_world_gather(&world,map,x0-SOM_SUBST_REACH,y0-SOM_SUBST_REACH,
+                                x0+SOM_SUBST_REACH,y0+SOM_SUBST_REACH,near,SOM_WORLD_NEAR_MAX);
+    if(n>SOM_WORLD_NEAR_MAX)n=SOM_WORLD_NEAR_MAX;
+    if(!n)return NULL;
+    int fx=0,fy=0;
+    if(toucher>=0){
+        const uint8_t *o=ram+SOM_BUN_MONSTER_BASE+(unsigned)toucher*SOM_BUN_OBJECT;
+        fx=(int)som_bun_u16(o+2);fy=(int)som_bun_u16(o+4);
+    }
+    const unsigned c=som_subst_rank(near,n,map,layer,x0,y0,toucher>=0,fx,fy,dx,dy,best,SOM_SUBST_MAX);
+    char buf[48];
+    for(unsigned i=0;i<c;i++){
+        SomWorldObject *o=best[i];
+        const char *why=NULL;
+        if(!som_bun_spot_open(ram,(int)o->x,(int)o->y,place))why="no open ground there";
+        else if(som_move_event_at(ram,(int)o->x,(int)o->y,place)!=SOM_MOVE_CLEAR)why="an exit or event there";
+        else if(!som_bun_path_open(ram,x0,y0,(int)o->x,(int)o->y,place))why="a wall between";
+        else if(som_bun_toucher(ram,(int)o->x,(int)o->y,SOM_BUN_HERO_TOUCH_X,SOM_BUN_HERO_TOUCH_Y,
+                                familiar.slot)>=0)why="a monster there";
+        else if(som_world_blocks(&world,map,layer,x0,y0))why="his spot is taken";
+        else{
+            o->undrawn=1;                  /* itself does not count */
+            const int taken=som_world_blocks(&world,map,layer,(int32_t)o->x,(int32_t)o->y);
+            o->undrawn=0;
+            if(taken)why="another object there";
+        }
+        if(!why)return o;
+        fprintf(stderr,"[som-ai] KAWARIMI anchor %s %lu refused: %s\n",
+                som_world_name(o,buf,sizeof(buf)),(unsigned long)o->id,why);
+    }
+    return NULL;
+}
 static int som_kawarimi_one(uint8_t *ram,unsigned who){
     SomKawarimi *k=&kawarimi[who];
     if(!k->armed&&!k->guard)return 0;
@@ -6942,18 +6987,34 @@ static int som_kawarimi_one(uint8_t *ram,unsigned who){
     const unsigned move=dodge.frames+(unsigned)som_perk_of(who,SOM_EFFECT_DODGE_FRAMES);
     const unsigned place=som_hero_place(hero);
     const int distance=(int)(dodge.speed*move);
-    const SomMoveSweep step=som_move_sweep(ram,x0,y0,x0+dx*distance,y0+dy*distance,place);
-    const int x=step.x,y=step.y;
+    SomWorldObject *anchor=som_kawarimi_anchor(ram,who,x0,y0,toucher,dx,dy);
+    int x,y;
+    if(anchor){x=(int)anchor->x;y=(int)anchor->y;}
+    else{
+        const SomMoveSweep step=som_move_sweep(ram,x0,y0,x0+dx*distance,y0+dy*distance,place);
+        x=step.x;y=step.y;
+    }
     hero[0x059]=0;hero[0x1F1]=hero[0x1F2]=0;
     hero[2]=(uint8_t)x;hero[3]=(uint8_t)(x>>8);hero[4]=(uint8_t)y;hero[5]=(uint8_t)(y>>8);
     hero[0x006]=hero[0x007]=0;camera_catch_until=frame_number+60ul;
     k->armed=0;
     k->guard=frame_number+move+SOM_DODGE_GRACE;
     k->hp=som_word(hero+0x182);
-    k->x=x0;k->y=y0;k->log=frame_number?frame_number:1u;
+    char anchor_name[48]="";
+    if(anchor){
+        /* the same object, not a log: it stands where he stood */
+        som_world_name(anchor,anchor_name,sizeof(anchor_name));
+        som_subst_place(&world,anchor,(int32_t)x0,(int32_t)y0);
+        k->x=x0;k->y=y0;k->log=0;
+    }else{k->x=x0;k->y=y0;k->log=frame_number?frame_number:1u;}
     som_bun_boom(bunshin_booms,x0,y0,1,frame_number);
     if(x!=x0||y!=y0)som_bun_boom(bunshin_booms,x,y,1,frame_number);
-    som_overlay_say(&overlay,"^" SOM_KAWARIMI_NAME "!",SOM_MESSAGE_FRAMES/2u);
+    if(anchor){
+        char say[96];snprintf(say,sizeof(say),"^" SOM_KAWARIMI_NAME "!|%s",anchor_name);
+        som_overlay_say(&overlay,say,SOM_MESSAGE_FRAMES/2u);
+        fprintf(stderr,"[som-ai] KAWARIMI exchanged with %s %lu: hero %d,%d -> %d,%d, it -> %d,%d\n",
+                anchor_name,(unsigned long)anchor->id,x0,y0,x,y,x0,y0);
+    }else som_overlay_say(&overlay,"^" SOM_KAWARIMI_NAME "!",SOM_MESSAGE_FRAMES/2u);
     if(toucher>=0)
         som_xp_give(SOM_DISC_NINJUTSU,SOM_XP_DODGE,
                     ram[SOM_BUN_MONSTER_BASE+SOM_BUN_OBJECT*(unsigned)toucher+0x180u],

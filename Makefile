@@ -570,6 +570,13 @@ test-som-map-clone:
 
 .PHONY: test-som-map-clone
 
+test-som-substitution:
+	@mkdir -p build
+	$(CC) $(CFLAGS) tests/som_substitution_test.c -o build/som-substitution-test
+	./build/som-substitution-test
+
+.PHONY: test-som-substitution
+
 test-som-twin-arsenal:
 	@mkdir -p build
 	$(CC) $(CFLAGS) tests/som_twin_arsenal_test.c -o build/som-twin-arsenal-test

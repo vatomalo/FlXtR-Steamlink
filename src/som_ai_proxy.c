@@ -70,6 +70,7 @@ static int render_budget_enabled=-1;
 #include "som_monk_rock.h"
 #include "som_world_objects.h"
 #include "som_substitution.h"
+#include "som_bunshin_deceive.h"
 #include "som_destruction_fx.h"
 #include "som_object_actions.h"
 #include "som_population.h"
@@ -16443,6 +16444,49 @@ static void som_enemy_fight_frame(void){
         fight_ticks=0;
     }
 }
+/* Bunshin deception (src/som_bunshin_deceive.h): every monster in sight of
+ * the clone owner's figures goes for the nearest one; a clone it believes in
+ * steers its own hops and holds its swing until it touches it (and the
+ * clone explodes, som_bunshin_frame). Runs after the enemy tactics, so a
+ * deceived monster follows the clone, not the tactic. */
+static SomDeceive deceive;
+static int deceive_live;
+static int deceive_enabled=-1;            /* FLXTR_SOM_BUNSHIN_DECEIVE=0 turns it off */
+static void som_bunshin_deceive_frame(void){
+    if(deceive_enabled<0){const char *e=getenv("FLXTR_SOM_BUNSHIN_DECEIVE");deceive_enabled=!(e&&!strcmp(e,"0"));}
+    uint8_t *ram=som_field_ram();
+    const int on=deceive_enabled&&ram&&som_bun_alive(&bunshin)&&bunshin.map==som_bun_u16(ram+0xDC)&&
+                 ram[0xE4]==1&&ram[0xE6]==0x0F&&ram[0xD0]==0&&!bunshin_shunshin;
+    if(!on){
+        if(deceive_live){som_deceive_clear(&deceive);deceive_live=0;}
+        return;
+    }
+    if(!deceive_live){som_deceive_clear(&deceive);deceive_live=1;}
+    const uint8_t *hero=ram+0xE000u+0x200u*bunshin_owner;
+    const int hx=(int)som_bun_u16(hero+2),hy=(int)som_bun_u16(hero+4);
+    SomDeceiveFigure clone[SOM_DECEIVE_CLONES];
+    for(unsigned i=0;i<SOM_DECEIVE_CLONES;i++){
+        clone[i].alive=i<SOM_BUN_COUNT&&bunshin.alive[i];
+        clone[i].x=bunshin.x[i];clone[i].y=bunshin.y[i];
+    }
+    for(unsigned s=0;s<SOM_DECEIVE_FOES;s++){
+        uint8_t *o=ram+SOM_BUN_MONSTER_BASE+SOM_BUN_OBJECT*s;
+        if((int)s==familiar.slot||!som_bun_monster_alive(o)){deceive.belief[s]=SOM_DECEIVE_NONE;continue;}
+        const int mx=(int)som_bun_u16(o+2),my=(int)som_bun_u16(o+4);
+        const int b=som_deceive_decide(&deceive,s,mx,my,hx,hy,clone);
+            if((uint8_t)b!=deceive.logged[s]&&b!=SOM_DECEIVE_NONE){
+            deceive.logged[s]=(uint8_t)b;
+            if(b>=0)fprintf(stderr,"[som-ai] BUNSHIN deceives slot %u (%02X): goes for clone %d at %d,%d\n",
+                            s,o[0x180],b,clone[b].x,clone[b].y);
+            else fprintf(stderr,"[som-ai] BUNSHIN slot %u (%02X) goes for the real %s\n",
+                         s,o[0x180],som_party_names[bunshin_owner]);
+        }
+        SomDeceiveAct a;
+        if(!som_deceive_act(&deceive,s,mx,my,hx,hy,clone,&a))continue;
+        som_tac_steer(&fight,o,a.sx,a.sy);
+        som_tac_hold_swing(&fight,&fight.foe[s],o,a.hold);
+    }
+}
 /* A newly elected general remembers the heroes (at 3/4 strength). */
 static void som_fight_general_elected(unsigned i){
     const SomGeneralLive *l=&generals_live[i];
@@ -17047,7 +17091,7 @@ RETRO_API void retro_run(void){
     som_npc_work_frame();
     som_clone_tick();
     som_familiar_frame();
-    if(test_enabled&&on_turbo){som_enemy_scaling_frame();som_enemy_fight_frame();som_stealth_frame();}
+    if(test_enabled&&on_turbo){som_enemy_scaling_frame();som_enemy_fight_frame();som_bunshin_deceive_frame();som_stealth_frame();}
     if(on_turbo){som_goblin_patrol_frame();som_goblin_appearance_frame();}
     som_generals_frame();
     /* No automatic hero VRAM caching: old monster-style snapshots garbled art. */

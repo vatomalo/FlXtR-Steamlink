@@ -1,0 +1,31 @@
+# Bunshin deception (Steel and Shadow II 8.2). Start: rabites.state.
+# The Ninja casts Kage Bunshin (on this spot the clones stand 24 px behind
+# him, 16 px up and down); a Rabite on the grass to his left is nearer the upper
+# clone: it goes for that clone, its hops steered and its swing held,
+# touches it and the clone explodes.
+#! expect-log JUTSU Kage Bunshin no Jutsu: 2 clone
+#! expect-log BUNSHIN deceives slot 0 \(..\): goes for clone \d at
+#! expect-log goes for clone 0 at 476,490\n(.*\n)*?.*BUNSHIN explosion at 476,490
+#! expect-no-log BUNSHIN substitution
+# Control (FLXTR_SOM_BUNSHIN_DECEIVE=0, 12-04): the Rabite goes for the hero
+# instead, the substitution swaps him into clone 1 and his spot explodes.
+expect u16 00DC == 130
+cmd camera_off
+frames 60
+cmd class_2
+frames 40
+monster 0 -200 -200
+monster 1 -200 200
+monster 2 200 200
+hold RIGHT 2
+cmd gear_throw_2_6
+frames 40
+hold Y 2
+frames 30
+peek
+monster 0 -50 -12
+frames 2
+shot bunshin_deceive_start
+frames 240
+shot bunshin_deceive_end
+peek

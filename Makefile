@@ -570,6 +570,13 @@ test-som-map-clone:
 
 .PHONY: test-som-map-clone
 
+test-som-bunshin-deceive:
+	@mkdir -p build
+	$(CC) $(CFLAGS) tests/som_bunshin_deceive_test.c -o build/som-bunshin-deceive-test
+	./build/som-bunshin-deceive-test
+
+.PHONY: test-som-bunshin-deceive
+
 test-som-substitution:
 	@mkdir -p build
 	$(CC) $(CFLAGS) tests/som_substitution_test.c -o build/som-substitution-test

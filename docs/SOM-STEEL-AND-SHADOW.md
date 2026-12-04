@@ -109,7 +109,7 @@ through the same window, legality and link cap as a press.
 
 Footwork set (advance/retreat/sidestep/pivot), parry timing beyond the
 existing guard, Arsenal Mastery ultimate, environmental heavy hits beyond the
-existing barrels, the remaining Ninja items (Bunshin deception,
+existing barrels, the remaining Ninja items (the rest of 8.2,
 Kusarigama additions, Shuriken transitions, smoke and darkness, the
 section 9 combinations), enemy readability and general
 disciplines (Wave D), companion item retry and navigation, outdoor placement,
@@ -264,3 +264,53 @@ Not done: a scenario across a save-state load with a pending Kawarimi next
 to an object (spec 15); an AI companion Ninja choosing an anchor on purpose;
 not played live, no A9 measurement (the search runs only when Kawarimi
 fires: one spatial-index query and at most 8 candidates).
+
+## Wave C, second slice: Bunshin deception (spec 8.2, first part)
+
+The game cannot see a clone. A monster's target is a hero slot (`+0x1AC`)
+its script picks among *valid* heroes (som-decomp monster-ai-opcodes.md);
+the only status bits that hide a hero from it (`0x8460`) also KO him, stop
+him acting (`0x0020`, `0x0040`) or make him unhittable (`0x0400`, which
+also draws him as the Barrel item). None of those is a decoy, so nothing
+about the game's targeting is written.
+
+Instead the deception uses the two levers the enemy tactics measured on the
+Turbo ROM (`som_enemy_tactics.h`): while the game itself moves a monster,
+its velocity is turned toward the clone it believes in, and its weapon gauge
+is held (20 frames, raised only) so it does not swing on the way. Rules:
+`src/som_bunshin_deceive.h` (`make test-som-bunshin-deceive`); glue:
+`som_bunshin_deceive_frame`, run after the enemy tactics each frame.
+
+- Each monster decides once, when it first comes within 128 px of the clone
+  owner or a clone: it goes for the **nearest figure** (ties: the hero). It
+  keeps that belief while the clone stands; when the clone pops it decides
+  again. Logged: `BUNSHIN deceives slot 0 (00): goes for clone 0 at ...`.
+- **Not a shield**: with the real hero within 40 px of it, nothing is held
+  or steered, so it may attack him. No movement the game did not start is
+  invented: a monster standing still is not moved.
+- Touching the clone is the existing clone explosion (damage through the
+  pending-damage byte). Spells were already absorbed by the clone.
+- Off with `FLXTR_SOM_BUNSHIN_DECEIVE=0`. Shunshin clones (the explosive
+  kind) are not used as decoys.
+
+Verified (real ROM, `bunshin_deceive` from rabites.state; there the clones
+stand 24 px behind him, 16 px up and down):
+
+- On: the Rabite goes for clone 0, it explodes (10), it goes for clone 1, it
+  explodes (10). No substitution.
+- Control, same state with it off: the Rabite goes for the hero, the
+  substitution swaps him into clone 1 and his spot explodes, then clone 0.
+- **Trade-off seen in that run**: with deception the clones are spent as
+  traps, so when the Rabite then reached him there was no clone left to swap
+  into and he was hit (98 -> 72 HP); without it he was not. The window it
+  buys (the monster's swing held while it chases a clone) is only worth it
+  if the player attacks during it. The scenario starts the Rabite 62 px from
+  him and the player stands still: the worst case for the trade.
+- A Rabite placed among the trees (blocked terrain) or outside its script's
+  64 px range never moved: correct, nothing is invented.
+
+Not done in 8.2: delayed attack, Kawarimi anchored on a clone, mimicked
+movement, and **independent clones per player**. The clones are still one
+set owned by whoever cast last (`bunshin_owner`), so P1/P2/P3 cannot each
+have their own yet. Not played live, no A9 measurement (3 slots, a few
+compares a frame while clones stand).

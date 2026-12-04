@@ -4025,7 +4025,7 @@ static void som_input_poll(void){
             som_actor_class()==SOM_DISC_ARTIFICER||som_actor_class()==SOM_DISC_NECRO)&&
            (current&l2_bit)&&(current&x_bit)&&!(current&r2)&&!special_suppress){
             x_spell_blocked=1;
-            if(pressed&x_bit)som_class_move(xram);
+            if(pressed&x_bit){som_attack_request(som_actor%SOM_PARTY_MEMBERS,(uint16_t)(current&dpad));som_class_move(xram);}
         }
         /* Mentalist: L2+X pulls a native unopened chest toward the hero.
          * X without L2 remains Mind Control. */
@@ -7774,14 +7774,30 @@ static int som_class_move_raw(uint8_t *ram){
         }
         class_move_ready=frame_number+SOM_CROSS_COOLDOWN;
     }else if(d==SOM_DISC_ROGUE){
+        /* P0 direction: with a lock, only the locked monster; without one,
+         * only monsters on the side pressed (else faced), never one behind. */
+        const unsigned me=som_actor%SOM_PARTY_MEMBERS;
+        const SomDirectionMode mode=som_direction_mode(ram,me);
+        const uint8_t *locked=mode==SOM_DIRECTION_TARGET_RELATIVE?som_combo_locked_enemy(ram,me):NULL;
+        int ax=0,ay=0;
+        if(mode==SOM_DIRECTION_ABSOLUTE)som_facing_vector(som_dirs_facing(attack_dirs[me],hero[0x010]),&ax,&ay);
         int best=-1;long best_d=0;
         for(unsigned slot=0;slot<3u;slot++){
             if((int)slot==familiar.slot)continue;
             const uint8_t *m=ram+SOM_BUN_MONSTER_BASE+SOM_BUN_OBJECT*slot;
             if(!som_bun_monster_alive(m))continue;
+            if(mode==SOM_DIRECTION_TARGET_RELATIVE&&m!=locked)continue;
+            if(ax||ay){
+                const int ox=(int)som_bun_u16(m+2)-hx,oy=(int)som_bun_u16(m+4)-hy;
+                const int ahead=ox*ax+oy*ay,side=abs(ax?oy:ox);
+                if(ahead<=0||side>ahead)continue;              /* a 90-degree cone */
+            }
             const long dist=labs((long)som_bun_u16(m+2)-hx)+labs((long)som_bun_u16(m+4)-hy);
             if(dist<=SOM_SHADOW_RANGE&&(best<0||dist<best_d)){best=(int)slot;best_d=dist;}
         }
+        if(test_enabled)fprintf(stderr,"[som-ai] SHADOWSTEP %s %s: slot %d\n",som_party_names[me],
+                                mode==SOM_DIRECTION_ABSOLUTE?"absolute":mode==SOM_DIRECTION_TARGET_RELATIVE?"locked":"autonomous",
+                                best);
         if(best<0){som_overlay_say(&overlay,"^Shadowstep|no target",SOM_MESSAGE_FRAMES/3u);return 0;}
         const uint8_t *m=ram+SOM_BUN_MONSTER_BASE+SOM_BUN_OBJECT*(unsigned)best;
         const int mx=(int)som_bun_u16(m+2),my=(int)som_bun_u16(m+4);
@@ -7797,6 +7813,7 @@ static int som_class_move_raw(uint8_t *ram){
         class_move_ready=frame_number+SOM_SHADOW_COOLDOWN;
         hit=1;
     }else{
+        som_direction_apply(ram,som_actor%SOM_PARTY_MEMBERS,hero);   /* Volley: where pressed */
         const unsigned facing=hero[0x010];
         int fx=0,fy=0;
         if(facing==0x02u)fx=1;else if(facing==0x82u)fx=-1;else if(facing==0x01u)fy=1;else fy=-1;

@@ -174,11 +174,14 @@ Second pass (the spec's section 9 list), all headless on the real ROM:
 | AI companions face their own targets | `arsenal_companion` (`DIRECTION GIRL autonomous`) | pass |
 | P1 / P2 own their directions | `direction_p2` | pass. P2 joins with the game's own Start (poking 7E:00DA freezes the game). The girl attacks left, away from the Rabite, while the boy attacks right. The harness holds one pad at a time, so his press follows hers by 2 frames. |
 | A state load drops a buffered request | `direction_load` | pass: no link plays after the load |
+| Rogue Shadowstep (L2+X) picks a monster on the pressed side, never the nearer one behind | `direction_rogue` | pass after the fix: it took the nearest monster anywhere. Now ABSOLUTE uses a 90-degree cone on the pressed (else faced) side, TARGET_RELATIVE only the locked monster. Archer Volley also turns the way pressed. |
 
 Not covered: Monk interception still places the Monk facing the attacker it
 intercepts (it is a counter to that monster's attack, triggered by the
-player). Rogue, Samurai counters, Kawarimi and magic other than the Mage's
-orb have no direction scenario. Not live on the Link.
+player). Audited without a scenario: the Samurai's Iai counter and the
+Monk's counter palm damage the attacker without turning the hero; Kawarimi
+moves away from the attacker and keeps the facing; spells keep the game's
+own target choice. Not live on the Link.
 
 ## Held lock-on and strafing (2026-12-04)
 

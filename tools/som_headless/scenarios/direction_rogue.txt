@@ -1,0 +1,25 @@
+# P0 directional combat, the Rogue: Shadowstep (L2+X) goes behind a monster
+# on the side pressed, never the nearer one behind him. Right + L2+X with a
+# Rabite 30 px left and one 70 px right lands on the right one (slot 1);
+# Up + L2+X with only monsters left and right finds no target.
+# Start: rabites.state.
+#! expect-log SHADOWSTEP BOY absolute: slot 1
+#! expect-log SHADOWSTEP BOY absolute: slot -1
+#! expect-no-log SHADOWSTEP BOY absolute: slot 0
+expect u16 00DC == 130
+cmd camera_off
+frames 60
+cmd class_9
+frames 40
+monster 2 200 -200
+monster 0 -30 0
+monster 1 70 0
+hold RIGHT,L2,X 2
+frames 90
+monster 0 -30 0
+monster 1 70 0
+frames 320
+monster 0 -40 0
+monster 1 40 0
+hold UP,L2,X 2
+frames 30

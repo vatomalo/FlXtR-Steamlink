@@ -1,0 +1,167 @@
+#ifndef FLXTR_SOM_GENERAL_DISCIPLINE_H
+#define FLXTR_SOM_GENERAL_DISCIPLINE_H
+/* General disciplines (Steel and Shadow II, Wave D / sections 10-11): an
+ * elected general's class makes it fight differently, with abilities built
+ * from shared enemy-side primitives, never hero-only code.
+ *
+ * Primitives (the proxy applies them with what is measured on the Turbo
+ * ROM, som_enemy_tactics.h): steer the native hop (velocity, only while the
+ * game moves the monster), hold ground, hold the swing (gauge raised, never
+ * lowered), and three things the proxy owns outright:
+ *   - TELEGRAPH: a visible cue over the general before a committed action
+ *     (readability, section 10); every strike below is telegraphed.
+ *   - GUARD: a bounded stance facing ONE direction chosen when it starts
+ *     (directional commitment). A hit while only heroes in front of it are
+ *     attacking is mostly absorbed (SOM_GD_BLOCK_PCT); a hero attacking from
+ *     its side or back, or a hit nobody in front threw (magic, a companion
+ *     elsewhere), breaks it and leaves an opening.
+ *   - STRIKE: the general's own blow on a hero, after its telegraph, only if
+ *     the hero is still within reach then (the proxy also honours the hero's
+ *     evade and guard): stepping out of the cue avoids it.
+ *
+ * Classes (som_ecology.h SOM_GCLASS_*):
+ *   Knight: guard, counter (a block opens a telegraphed riposte), defensive
+ *     positioning between the heroes and a ranged subordinate (ward).
+ *
+ * Pure: the caller fills a SomGdView each frame and applies SomGdAct. */
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define SOM_GD_GUARD_REACH 56     /* px: a hero this close makes a Knight guard */
+#define SOM_GD_GUARD_FRAMES 90ul
+#define SOM_GD_BLOCK_PCT 75u      /* % of a front melee hit absorbed */
+#define SOM_GD_COUNTER_CUE 14ul   /* telegraph before the riposte */
+#define SOM_GD_STRIKE_REACH 36    /* px: the strike lands only this close */
+#define SOM_GD_COOLDOWN 150ul     /* after a guard, a counter or a break */
+#define SOM_GD_WARD_RANGE 96      /* px: a hero this near the ward: protect it */
+#define SOM_GD_ATTACK_WINDOW 30ul /* frames after a hero's attack pose its hit may land (arrows fly) */
+#define SOM_GD_WARD_GAP 20        /* px: stand this far from the ward, toward the hero */
+
+enum {SOM_GD_IDLE,SOM_GD_GUARD,SOM_GD_CUE,SOM_GD_PROTECT,SOM_GD_STAGES};
+static const char *const som_gd_stage_names[SOM_GD_STAGES]={"idle","guard","cue","protect"};
+enum {SOM_GD_TELL_NONE,SOM_GD_TELL_GUARD,SOM_GD_TELL_CUE};
+
+typedef struct {
+    uint8_t stage;
+    int8_t gx,gy;                  /* guard direction (4-way) */
+    uint8_t target;                /* hero of the cue */
+    unsigned long until,cool_until;
+    unsigned hp;                   /* effective HP last frame (HP - queued damage) */
+    unsigned blocked,broken,struck,missed;
+} SomGdLive;
+
+typedef struct {
+    int mx,my;                     /* the general */
+    int hero;                      /* nearest valid hero on its layer, -1 none */
+    int hx,hy,d;                   /* its position, Manhattan distance */
+    int hero_attacking;            /* in an attack pose now or within the last SOM_GD_ATTACK_WINDOW */
+    int present[3],ax[3],ay[3];    /* every hero on its layer (alive) and where */
+    int attacker[3];               /* ...in an attack pose within SOM_GD_ATTACK_WINDOW */
+    unsigned hp;                   /* effective HP now */
+    int busy;                      /* the general is in its own attack (+0x1C 0x20/0x80) */
+    int ward,wx,wy;                /* a ranged subordinate to protect */
+} SomGdView;
+
+typedef struct {
+    int sx,sy;                     /* steer the native hop */
+    int hold_ground;
+    unsigned hold;                 /* hold the swing this many frames */
+    unsigned refund;               /* HP of this frame's hit given back (a block) */
+    int strike;                    /* 1: the strike lands on hero `strike_hero` now */
+    unsigned strike_hero;
+    int tell;                      /* SOM_GD_TELL_*: the cue drawn this frame */
+    const char *event;             /* something happened (for the log), else NULL */
+} SomGdAct;
+
+static inline void som_gd_clear(SomGdLive *g){memset(g,0,sizeof(*g));}
+static inline int som_gd_sign(int v){return v>0?1:v<0?-1:0;}
+/* (hx,hy) is in front of a guard at (mx,my) facing (gx,gy): within the
+ * quarter that direction faces. */
+static inline int som_gd_front(int gx,int gy,int mx,int my,int hx,int hy){
+    const int dx=hx-mx,dy=hy-my;
+    const int along=dx*gx+dy*gy,across=abs(dx*gy-dy*gx);
+    return along>0&&along>=across;
+}
+static inline unsigned som_gd_absorb(unsigned lost){
+    unsigned r=lost*SOM_GD_BLOCK_PCT/100u;
+    if(!r&&lost)r=1u;
+    return r;
+}
+
+static inline void som_gd_knight(SomGdLive *g,const SomGdView *v,unsigned long frame,SomGdAct *a){
+    memset(a,0,sizeof(*a));
+    const unsigned lost=g->hp>v->hp?g->hp-v->hp:0u;
+    g->hp=v->hp;
+    switch(g->stage){
+    case SOM_GD_GUARD:
+        a->hold_ground=1;a->hold=20u;a->tell=SOM_GD_TELL_GUARD;
+        if(lost){
+            int front=-1,other=0;
+            for(int h=0;h<3;h++){
+                if(!v->attacker[h])continue;
+                if(som_gd_front(g->gx,g->gy,v->mx,v->my,v->ax[h],v->ay[h])){if(front<0)front=h;}
+                else other=1;
+            }
+            if(front>=0&&!other){
+                a->refund=som_gd_absorb(lost);g->hp+=a->refund;g->blocked++;
+                g->stage=SOM_GD_CUE;g->target=(uint8_t)front;g->until=frame+SOM_GD_COUNTER_CUE;
+                a->tell=SOM_GD_TELL_CUE;a->event="blocks; counter coming";
+            }else{
+                /* struck where it does not face: a hero attacking from its side
+                 * or back, or an unseen hit (magic, a projectile, a companion) */
+                g->broken++;g->stage=SOM_GD_IDLE;g->cool_until=frame+SOM_GD_COOLDOWN;
+                a->hold_ground=0;a->hold=0;a->tell=SOM_GD_TELL_NONE;
+                a->event=other?"guard broken (side or rear)":"guard broken (unseen hit)";
+            }
+        }else if(frame>=g->until){
+            g->stage=SOM_GD_IDLE;g->cool_until=frame+SOM_GD_COOLDOWN/2u;a->event="lowers its guard";
+        }
+        return;
+    case SOM_GD_CUE:
+        a->hold_ground=1;a->hold=20u;a->tell=SOM_GD_TELL_CUE;
+        if(frame<g->until)return;
+        g->stage=SOM_GD_IDLE;g->cool_until=frame+SOM_GD_COOLDOWN;
+        if(g->target<3u&&abs(v->ax[g->target]-v->mx)+abs(v->ay[g->target]-v->my)<=SOM_GD_STRIKE_REACH&&v->present[g->target]){
+            a->strike=1;a->strike_hero=g->target;g->struck++;a->event="counter strikes";
+        }else{g->missed++;a->event="counter misses (out of reach)";}
+        return;
+    case SOM_GD_PROTECT:
+    case SOM_GD_IDLE:default:
+        break;
+    }
+    if(v->busy||v->hero<0)return;
+    if(frame>=g->cool_until&&v->d<=SOM_GD_GUARD_REACH){
+        const int dx=v->hx-v->mx,dy=v->hy-v->my;
+        if(abs(dx)>=abs(dy)){g->gx=(int8_t)som_gd_sign(dx);g->gy=0;}else{g->gx=0;g->gy=(int8_t)som_gd_sign(dy);}
+        if(!g->gx&&!g->gy)g->gx=1;
+        g->stage=SOM_GD_GUARD;g->until=frame+SOM_GD_GUARD_FRAMES;
+        a->hold_ground=1;a->hold=20u;a->tell=SOM_GD_TELL_GUARD;a->event="raises its guard";
+        return;
+    }
+    if(v->ward){
+        const int wd=abs(v->hx-v->wx)+abs(v->hy-v->wy);
+        if(wd<=SOM_GD_WARD_RANGE){
+            /* between them: the ward's spot, a step toward the hero */
+            const int px=v->wx+som_gd_sign(v->hx-v->wx)*SOM_GD_WARD_GAP;
+            const int py=v->wy+som_gd_sign(v->hy-v->wy)*SOM_GD_WARD_GAP;
+            const int ex=px-v->mx,ey=py-v->my;
+            if(abs(ex)+abs(ey)>6){a->sx=abs(ex)>3?som_gd_sign(ex):0;a->sy=abs(ey)>3?som_gd_sign(ey):0;}
+            if(g->stage!=SOM_GD_PROTECT)a->event="moves to protect its ward";
+            g->stage=SOM_GD_PROTECT;
+            return;
+        }
+    }
+    if(g->stage==SOM_GD_PROTECT)g->stage=SOM_GD_IDLE;
+}
+
+/* One general, its class (SOM_GCLASS_* of som_ecology.h). Classes not
+ * built yet do nothing (the tactics layer still runs for them). */
+static inline void som_gd_frame(SomGdLive *g,unsigned gclass,const SomGdView *v,unsigned long frame,SomGdAct *a){
+    memset(a,0,sizeof(*a));
+    switch(gclass){
+    case 3u:som_gd_knight(g,v,frame,a);break;          /* SOM_GCLASS_KNIGHT */
+    default:g->hp=v->hp;break;
+    }
+}
+#endif

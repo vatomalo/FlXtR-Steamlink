@@ -513,3 +513,56 @@ Flow; a Ninja companion only had the abstract ALLY moves. Now (`som_ninja_ally`)
 Real ROM (`ninja_companion`, party_field.state): nobody presses for her;
 she throws from 520, the star hits, she hops in to 473 and cuts, hops back
 to 527 with a throw; one chain, then the cooldown. Rabite 999 -> 913.
+
+## Wave D: enemy combat (sections 10 and 11)
+
+### D1 shared primitives and D2 the Knight general
+
+`src/som_general_discipline.h` holds the general disciplines. They are pure
+functions, built only from enemy-side primitives; no hero ability code runs
+on a monster.
+
+- The measured native levers (`som_enemy_tactics.h`):
+  - steer the native hop;
+  - hold ground;
+  - hold the swing (gauge raised, never lowered).
+- Telegraph: a label under the general's name before a committed action.
+  - `GUARD` (blue) while the guard is up.
+  - `!! COUNTER` (red) during the cue before the riposte.
+- Guard: one direction, chosen when it goes up (directional commitment),
+  held at most 90 frames, then 75 frames before the next.
+  - A hit while only heroes in front of it are attacking (within 30 frames
+    of their attack pose; arrows fly) is 75% absorbed. The absorbed part
+    comes out of the game's queued damage, or back into HP.
+  - A hero attacking from its side or back, or a hit nobody in front threw
+    (magic, a companion elsewhere), breaks the guard: an opening of 150
+    frames.
+- Strike: the general's own blow, queued on the hero like any hit.
+  - It lands only if that hero is still within 36 px when the 14-frame cue
+    ends, so stepping out avoids it.
+  - The hero's evade avoids it; the hero's guard halves it.
+  - Damage is 1/8 of the hero's max HP (at least 4).
+
+The Knight (`SOM_GCLASS_KNIGHT`):
+- raises its guard toward the nearest hero within 56 px;
+- answers a blocked hit with a telegraphed counter;
+- when a hero comes within 96 px of a ranged subordinate (species with
+  `SOM_SPC_RANGED` or `SOM_SP_PROJ`), places itself between them, 20 px
+  from the ward, toward the hero. This is unit-tested only: the authored
+  imperial patrol has no ranged member.
+
+The other classes do nothing yet; the tactics layer still runs for them.
+
+Real ROM (`general_knight`, field .srm from the Link backup, map 42, FALK
+THE STEADFAST, Dark Knight in slot 1):
+- It raises its guard at f2222.
+- The boy shoots it from the front: HP goes 545 -> 537 (blocked).
+  `!! COUNTER` shows on screen; at the end of the cue the counter lands on
+  the boy for 35 (282 -> 247, hurt pose).
+- The guard goes up again later, toward the boy standing behind it, then
+  the general is put in front of him: his hit breaks it ("side or rear"),
+  and the hit is not absorbed (206 -> 175).
+
+`wild_camp` fails the same way on the unchanged HEAD with this save (its
+general dies without the "nemesis sword" line), so that failure is not
+from this change.

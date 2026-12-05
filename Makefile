@@ -577,6 +577,13 @@ test-som-bunshin-deceive:
 
 .PHONY: test-som-bunshin-deceive
 
+test-som-general-discipline:
+	@mkdir -p build
+	$(CC) $(CFLAGS) tests/som_general_discipline_test.c -o build/som-general-discipline-test
+	./build/som-general-discipline-test
+
+.PHONY: test-som-general-discipline
+
 test-som-substitution:
 	@mkdir -p build
 	$(CC) $(CFLAGS) tests/som_substitution_test.c -o build/som-substitution-test

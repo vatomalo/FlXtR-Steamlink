@@ -1,0 +1,66 @@
+# Wave D on the real ROM: the imperial patrol's Knight general (map 42,
+# FALK THE STEADFAST, Dark Knight 4E in slot 1) fights as a Knight
+# (src/som_general_discipline.h): it raises a guard toward the nearest hero,
+# a hit into that guard is mostly absorbed and answered by a telegraphed
+# counter, and a hit from behind breaks the guard.
+# Start: the same .srm as wild_imperial.txt.
+#! expect-log GENERAL FALK THE STEADFAST .*\(imperial Knight, generation 0\) ELECTED in slot 1 on map 42
+#! expect-log GENERAL FALK \(Knight\) raises its guard
+#! expect-log GENERAL FALK \(Knight\) blocks; counter coming
+#! expect-log GENERAL FALK counter (lands|guarded) on hero 0: [1-9]
+#! expect-log GENERAL FALK \(Knight\) guard broken \(side or rear\)
+frames 900
+hold B 4
+frames 200
+hold B 4
+frames 200
+hold B 4
+frames 200
+hold B 4
+frames 300
+cmd goto_map 42 954
+frames 400
+peek
+# --- front: the boy faces right, the general stands in front of him
+hold RIGHT 2
+frames 4
+monster 0 -150 -100
+monster 2 150 -100
+monster 1 24 0
+frames 6
+monster 1 24 0
+hold B 2
+frames 30
+peek
+shot knight_counter
+frames 60
+peek
+# --- rear: the general guards toward the boy from behind him, then is
+# put in front of him (the boy is now at its back) and struck
+frames 200
+monster 0 -150 -100
+monster 2 150 -100
+monster 1 -24 0
+frames 20
+monster 1 -24 0
+frames 20
+monster 0 -150 -100
+monster 2 150 -100
+monster 1 -24 0
+frames 20
+monster 1 -24 0
+frames 20
+peek
+monster 1 24 0
+hold B 2
+frames 8
+peek
+monster 1 24 0
+hold B 2
+frames 8
+peek
+monster 1 24 0
+hold B 2
+frames 30
+peek
+shot knight_rear

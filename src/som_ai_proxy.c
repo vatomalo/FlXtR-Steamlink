@@ -28,6 +28,7 @@
 #include "som_npc_walk.h"
 #include "som_npc_work.h"
 #include "som_general.h"
+#include "som_general_discipline.h"
 #include "som_raid.h"
 #include "som_net_pad.h"
 #include "som_pads.h"
@@ -13734,6 +13735,78 @@ static void som_eco_drop_loot(const SomGeneral *g,const SomGeneralLive *l,unsign
                 som_native_item_names[items[k]<SOM_NATIVE_ITEMS?items[k]:0],l->map,(long)o->x,(long)o->y);
     }
 }
+/* General disciplines (Steel and Shadow II Wave D, som_general_discipline.h):
+ * an elected encounter general fights as its class. The guard refunds most
+ * of a blocked hit from the game's own damage (queued first, else HP); the
+ * counter is the general's own blow, queued on the hero like any hit. */
+static SomGdLive gd_live[SOM_GEN_MAX];
+static uint8_t gd_tell[SOM_GEN_MAX];
+static unsigned long gd_hero_attack[3];
+static unsigned som_gd_effective_hp(const uint8_t *o){
+    const unsigned hp=som_word(o+0x182),pending=o[0x1F1];
+    return hp>pending?hp-pending:0u;
+}
+static void som_general_disciplines(uint8_t *ram){
+    static unsigned long epoch[SOM_GEN_MAX];
+    for(unsigned h=0;h<3u;h++){
+        const uint8_t *a=ram+0xE000u+0x200u*h;
+        if(a[0x1C]==0x20u||a[0x1C]==0x80u)gd_hero_attack[h]=frame_number;
+    }
+    if(!som_gen_field(ram))return;
+    for(unsigned i=0;i<general_count;i++){
+        SomGeneralLive *l=&generals_live[i];SomGeneral *g=&generals[i];SomGdLive *d=&gd_live[i];
+        gd_tell[i]=SOM_GD_TELL_NONE;
+        if(!g->id||l->slot<0||l->slot>=3||l->map!=som_gen_map(ram))continue;
+        uint8_t *o=som_gen_object(ram,l->slot);
+        if(!som_gen_alive(o)||o[0x180]!=g->species||!som_gen_u16(o+0x182))continue;
+        if(epoch[i]!=l->elected_at){epoch[i]=l->elected_at;som_gd_clear(d);d->hp=som_gd_effective_hp(o);}
+        SomGdView v;memset(&v,0,sizeof(v));
+        v.mx=(int)som_word(o+2);v.my=(int)som_word(o+4);v.hero=-1;v.d=0x7FFF;
+        v.hp=som_gd_effective_hp(o);v.busy=o[0x1C]==0x20u||o[0x1C]==0x80u;   /* its own attack; hurt (0x40) is no excuse to drop a guard */
+        for(unsigned h=0;h<3u;h++){
+            const uint8_t *a=ram+0xE000u+0x200u*h;
+            if(a[0]!=1u||!som_word(a+0x182)||((a[0x0B]^o[0x0B])&0x80u))continue;
+            const int hx=(int)som_word(a+2),hy=(int)som_word(a+4),dd=abs(hx-v.mx)+abs(hy-v.my);
+            v.present[h]=1;v.ax[h]=hx;v.ay[h]=hy;
+            v.attacker[h]=gd_hero_attack[h]&&frame_number-gd_hero_attack[h]<=SOM_GD_ATTACK_WINDOW;
+            if(dd<v.d){v.d=dd;v.hero=(int)h;v.hx=hx;v.hy=hy;}
+        }
+        if(v.hero>=0)v.hero_attacking=v.attacker[v.hero];
+        for(int k=0;k<3;k++){                 /* a ranged subordinate: the ward */
+            if(k==l->slot||k==familiar.slot)continue;
+            const uint8_t *m=som_gen_object(ram,k);
+            if(!som_gen_alive(m)||!som_gen_u16(m+0x182)||((m[0x0B]^o[0x0B])&0x80u))continue;
+            const unsigned sp=m[0x180];
+            if(!(som_eco_species_caps(sp)&SOM_SPC_RANGED)&&!(sp<SOM_TAC_SPECIES&&(som_species_table[sp].caps&SOM_SP_PROJ)))continue;
+            v.ward=1;v.wx=(int)som_word(m+2);v.wy=(int)som_word(m+4);break;
+        }
+        SomGdAct act;
+        som_gd_frame(d,g->gclass,&v,frame_number,&act);
+        gd_tell[i]=(uint8_t)act.tell;
+        if(act.refund){
+            unsigned r=act.refund;
+            const unsigned q=o[0x1F1]<r?o[0x1F1]:r;
+            o[0x1F1]=(uint8_t)(o[0x1F1]-q);r-=q;
+            if(r){unsigned hp=som_word(o+0x182)+r;const unsigned mx=som_word(o+0x184);if(hp>mx)hp=mx;som_put_word(o+0x182,(uint16_t)hp);}
+        }
+        if(act.sx||act.sy)som_tac_steer(&fight,o,act.sx,act.sy);
+        else if(act.hold_ground&&v.hero>=0)som_tac_hold_ground(&fight,o,v.hx,v.hy);
+        if(act.hold&&!o[0x1C]&&o[0x1ED]<act.hold)o[0x1ED]=(uint8_t)act.hold;
+        if(act.strike&&act.strike_hero<3u){
+            uint8_t *a=ram+0xE000u+0x200u*act.strike_hero;
+            unsigned dmg=som_word(a+0x184)/8u;if(dmg<4u)dmg=4u;
+            const char *how="lands";
+            if(evade_active&&act.strike_hero==som_actor){dmg=0;how="evaded";}
+            else if(som_guard_up(ram,act.strike_hero)){dmg=(dmg+1u)/2u;how="guarded";}
+            if(dmg)som_queue_damage(a,dmg);
+            fprintf(stderr,"[som-ai] GENERAL %s counter %s on hero %u: %u damage\n",g->name,how,act.strike_hero,dmg);
+        }
+        if(act.event)
+            fprintf(stderr,"[som-ai] GENERAL %s (%s) %s [f%lu hp %u, blocked %u, broken %u, struck %u, missed %u]\n",
+                    g->name,som_gclass_names[g->gclass<SOM_GCLASS_COUNT?g->gclass:0],act.event,
+                    frame_number,som_gd_effective_hp(o),d->blocked,d->broken,d->struck,d->missed);
+    }
+}
 static void som_generals_frame(void){
     if((!generals_on&&!ecology_applied)||!game_loaded||!on_turbo||!backend_retro_get_memory_data||
        backend_retro_get_memory_size(RETRO_MEMORY_SYSTEM_RAM)!=SOM_WRAM_SIZE)return;
@@ -13779,6 +13852,7 @@ static void som_generals_frame(void){
     }
     if(generals_on)som_general_cohort(ram);
     som_general_orders(ram);
+    som_general_disciplines(ram);
     if(generals_on&&general_count&&(raids_on||raid.active))som_raid_frame(ram);
 }
 /* Screen position of an on-field general's label (base pixels), 0 if none. */
@@ -15616,6 +15690,12 @@ static void som_video_refresh_inner(const void *data,unsigned width,unsigned hei
                           general_x,general_y,1,
                           generals[general_shown].rank>=3u?som_overlay_color(pixel_format,255,80,64):
                                                som_overlay_color(pixel_format,255,214,64));
+    if(general_text[0]&&gd_tell[general_shown])     /* discipline telegraph (readability) */
+        som_overlay_label(overlay_frame,width,height,pitch,pixel_format,
+                          gd_tell[general_shown]==SOM_GD_TELL_CUE?"!! COUNTER":"GUARD",
+                          general_x,general_y+10,1,
+                          gd_tell[general_shown]==SOM_GD_TELL_CUE?som_overlay_color(pixel_format,255,60,40):
+                                                                 som_overlay_color(pixel_format,120,180,255));
     if(hero_drawn){
         if(combo_text[0])
             som_overlay_label(overlay_frame,width,height,pitch,pixel_format,combo_text,

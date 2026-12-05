@@ -135,6 +135,50 @@ int main(void){
     assert(!a.strike&&!strcmp(a.event,"palm strike misses"));
     /* via the class switch */
     som_gd_clear(&g);v=view(160,100,0,300);som_gd_frame(&g,5u,&v,1ul,&a);assert(g.stage==SOM_GD_PRESS);
+    /* cohort: imperial line holds until pressed, then roles */
+    {
+        SomGdCohort c;memset(&c,0,sizeof(c));
+        SomGdMember mm[2];memset(mm,0,sizeof(mm));
+        SomGdOrder ord[2];
+        mm[0].live=mm[1].live=1;mm[0].hp_pct=mm[1].hp_pct=100;
+        mm[0].x=100;mm[0].y=140;mm[1].x=100;mm[1].y=70;
+        v=view(200,100,0,300);                            /* hero 100 px right of the general */
+        assert(!som_gd_cohort(&c,5u,&v,mm,1ul,ord));      /* imperial: not pressed */
+        assert(!c.advancing&&ord[0].role==SOM_GD_ROLE_HOLD&&ord[0].hold&&ord[1].hold);
+        /* line spots: (100,124) and (100,76): member 0 at y 140 steps up */
+        assert(ord[0].sy==-1);
+        /* the general is struck (HP -12%): advance */
+        v.hp=260;assert(!strcmp(som_gd_cohort(&c,5u,&v,mm,2ul,ord),"orders the advance"));
+        /* the nearer (member 1) presses, swing free */
+        assert(c.advancing&&ord[1].role==SOM_GD_ROLE_PRESS&&!ord[1].hold&&ord[1].sx==1);
+        /* the flanker goes to the far side of the target from the presser */
+        const int fl=ord[0].role==SOM_GD_ROLE_FLANK?0:1;
+        assert(ord[fl].sx==1);
+        /* member 0 comes a little nearer than the presser: roles kept */
+        mm[0].x=196;mm[0].y=112;mm[1].x=196;mm[1].y=110;   /* 16 vs 14 px */
+        som_gd_cohort(&c,5u,&v,mm,3ul,ord);assert(ord[1].role==SOM_GD_ROLE_PRESS);
+        mm[0].x=198;mm[0].y=100;mm[1].x=150;mm[1].y=100;   /* 2 vs 50 px: hand over */
+        som_gd_cohort(&c,5u,&v,mm,3ul,ord);assert(ord[0].role==SOM_GD_ROLE_PRESS);
+        /* injured: falls back; ranged: keeps its distance */
+        mm[0].hp_pct=20;mm[1].ranged=1;mm[1].x=180;mm[1].y=100;
+        som_gd_cohort(&c,5u,&v,mm,3ul,ord);
+        assert(ord[0].role==SOM_GD_ROLE_FALLBACK&&ord[1].role==SOM_GD_ROLE_ZONE&&ord[1].sx==-1);
+        /* self-defense: a holding member near a hero never holds its swing */
+        memset(&c,0,sizeof(c));mm[0].hp_pct=100;mm[1].ranged=0;mm[0].x=190;mm[0].y=100;
+        v=view(200,100,0,300);som_gd_cohort(&c,5u,&v,mm,1ul,ord);
+        assert(ord[0].role==SOM_GD_ROLE_HOLD&&!ord[0].hold);
+        /* wolves: the pack goes at once; goblins wait for the chief */
+        memset(&c,0,sizeof(c));v=view(200,100,0,300);
+        assert(som_gd_cohort(&c,2u,&v,mm,1ul,ord)&&c.advancing);
+        memset(&c,0,sizeof(c));assert(!som_gd_cohort(&c,1u,&v,mm,1ul,ord)&&!c.advancing);
+        v=view(150,100,0,300);assert(som_gd_cohort(&c,1u,&v,mm,2ul,ord)&&c.advancing);
+        /* ninjas: nobody presses, both flank, on opposite sides */
+        memset(&c,0,sizeof(c));mm[0].x=100;mm[0].y=130;mm[1].x=100;mm[1].y=70;
+        v=view(200,100,0,300);som_gd_cohort(&c,4u,&v,mm,1ul,ord);
+        assert(ord[0].role==SOM_GD_ROLE_FLANK&&ord[1].role==SOM_GD_ROLE_FLANK);
+        /* undead: native */
+        memset(&c,0,sizeof(c));assert(!som_gd_cohort(&c,3u,&v,mm,1ul,ord)&&ord[0].role==SOM_GD_ROLE_NONE);
+    }
     /* other classes: nothing yet, HP still tracked */
     som_gd_clear(&g);v=view(130,100,0,123);som_gd_frame(&g,0u,&v,1ul,&a);
     assert(!a.event&&g.hp==123u);

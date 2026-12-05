@@ -638,3 +638,54 @@ With `FLXTR_SOM_GENERAL_DISCIPLINE=0` the same scenario showed no damage to
 the boy at any check, and nothing is caught or telegraphed. The boy's HP
 reads 282 at every check in both runs, probably because the cleric heals
 him, so the Monk's blows are counted from the log.
+
+### D5 cohort coordination
+
+`som_gd_cohort` (same header) commands an encounter general's own camp.
+- Members are monsters whose record belongs to the general's encounter, or
+  whose species is one of the camp's: the game promotes a Chobin Hood into
+  a Ma Goblin in place, and that clears its record link. A native monster
+  of the map (the imperial hall's own 2F/41/3A) is no soldier of it.
+- Each member has a fixed index per slot.
+- For these generals the cohort replaces the older subordinate movement of
+  `som_general_orders`; that function still shares habits.
+
+The general decides when to advance. Until then the members hold a line
+24 px beside it, across the line to the hero, with their swings held.
+Holding never applies against a hero within 32 px: no free shield. The
+faction sets the temper:
+
+| faction | advances when |
+|---|---|
+| wolf | at once (a pack) |
+| goblin | the chief is within 64 px of a hero, or is hurt |
+| imperial | the general is pressed (40 px) or has lost 10% HP |
+| ninja | at once, and every member flanks, on opposite sides |
+| undead, natural | the game's own behaviour |
+
+When it advances, `ADVANCE!` (yellow) shows under the general's name for
+60 frames, and each member gets a role:
+- press: the healthy melee member nearest the target. It keeps the role
+  unless another is 16 px nearer.
+- flank: the other melee member goes 24 px past the target, on the far
+  side from the presser.
+- keep distance: a ranged member stays 48-80 px from the target.
+- fall back: a member under 35% HP goes behind the general, its swing held
+  unless a hero is within 24 px.
+
+Simultaneous attacks are not prevented. A blocked diagonal step goes along
+the open axis instead; a general's own moves use the same mover.
+
+Real ROM:
+- `general_cohort` (war band, map 286): both Ma Goblins hold the line
+  (f1941) until the chief engages and orders the advance (f2102). Ma
+  Goblins throw, so both keep their distance, including the Chobin Hood
+  the game promoted in slot 1.
+- `general_pack` (werewolf den, map 31): the advance is ordered at first
+  sight, slot 1 presses and slot 2 flanks. The den has no open path to the
+  entrance, so the scenario places the pack beside the boy, both wolves to
+  his right/below.
+  - The flanker goes from (+14,+40) relative to the boy to (-22,-20) within
+    60 frames, then (-3,-36): above him, opposite the presser at (0,+7).
+  - Without the disciplines, the same wolf wanders to (-26,+25) and stays
+    beside the other.

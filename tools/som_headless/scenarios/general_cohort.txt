@@ -1,0 +1,58 @@
+# Wave D on the real ROM: cohort coordination in the goblin war band (map
+# 286, the Monk chief RAKKA and his two Ma Goblins, records of the camp
+# only). Goblins wait for their chief: they hold a line beside him (swings
+# held, never against a hero within 32 px) until he engages (64 px) or is
+# hurt; then he orders the advance (ADVANCE! over him) and they take roles.
+# Ma Goblins throw (SOM_SP_PROJ): they keep their distance (48-80 px). The
+# game promotes the camp's Chobin Hood into a Ma Goblin in place; it stays
+# in the cohort. Press and flank: general_pack.txt (melee wolves).
+# Start: the same .srm as wild_war_band.txt.
+#! expect-log GENERAL RAKKA TOTEM WARDEN \(goblin Monk, generation 0\) ELECTED in slot 0 on map 286
+#! expect-log COHORT RAKKA: slot \d \(species 0E, \d+% HP\) hold the line
+#! expect-log GENERAL RAKKA \(goblin, Monk\) orders the advance
+#! expect-log COHORT RAKKA: slot 1 \(species 0E, \d+% HP\) keep distance
+#! expect-log COHORT RAKKA: slot 2 \(species 0E, \d+% HP\) keep distance
+#! expect-log hold the line[\s\S]*RAKKA \(goblin, Monk\) orders the advance
+frames 900
+hold B 4
+frames 200
+hold B 4
+frames 200
+hold B 4
+frames 200
+hold B 4
+frames 300
+cmd goto_map 286 78
+frames 30
+peek
+frames 30
+peek
+frames 30
+peek
+frames 30
+peek
+frames 30
+peek
+frames 30
+peek
+frames 30
+peek
+frames 30
+peek
+frames 30
+peek
+frames 30
+peek
+frames 30
+peek
+frames 30
+peek
+frames 30
+peek
+frames 30
+peek
+frames 30
+peek
+frames 30
+peek
+shot cohort_fight

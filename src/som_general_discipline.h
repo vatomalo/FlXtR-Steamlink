@@ -67,7 +67,8 @@ enum {SOM_GD_IDLE,SOM_GD_GUARD,SOM_GD_CUE,SOM_GD_PROTECT,SOM_GD_STALK,SOM_GD_WIT
       SOM_GD_STAGES};
 static const char *const som_gd_stage_names[SOM_GD_STAGES]={"idle","guard","cue","protect","stalk","withdraw",
     "read","press"};
-enum {SOM_GD_TELL_NONE,SOM_GD_TELL_GUARD,SOM_GD_TELL_CUE,SOM_GD_TELL_HUNT,SOM_GD_TELL_READ,SOM_GD_TELL_PALM};
+enum {SOM_GD_TELL_NONE,SOM_GD_TELL_GUARD,SOM_GD_TELL_CUE,SOM_GD_TELL_HUNT,SOM_GD_TELL_READ,SOM_GD_TELL_PALM,
+      SOM_GD_TELL_ADVANCE};
 enum {SOM_GD_STRIKE_COUNTER,SOM_GD_STRIKE_RIPOSTE,SOM_GD_STRIKE_PALM};
 
 typedef struct {
@@ -312,6 +313,143 @@ static inline void som_gd_monk(SomGdLive *g,const SomGdView *v,unsigned long fra
         else{a->sy=som_gd_sign(dy);a->sx=abs(dx)>4?som_gd_sign(dx):0;}
         a->walk=1;
     }
+}
+
+/* ---- cohort coordination (section 10: coordinated pressure) ------------
+ * The general decides when its camp advances; until then the members hold
+ * a line beside it (swing held, but never against a hero within
+ * SOM_GD_SELF_DEFENSE: no free shield). Advancing, each member gets a role:
+ * the healthiest melee member nearest the target presses (native attack),
+ * the other flanks to the far side of the target, a ranged member keeps its
+ * distance, an injured one falls back behind the general. Simultaneous
+ * attacks are not prevented. Faction (som_ecology.h SOM_FAC_*) sets the
+ * temper: wolves rush as a pack, goblins wait for their chief to engage,
+ * imperials hold the line until the general is struck or pressed, ninjas
+ * all flank; undead and natural creatures keep the game's own behaviour. */
+#define SOM_GD_MEMBERS 2
+#define SOM_GD_SELF_DEFENSE 32    /* px: a hero this close to a member: it may fight */
+#define SOM_GD_LINE_GAP 24        /* px: the line beside the general */
+#define SOM_GD_ZONE_MIN 48
+#define SOM_GD_ZONE_MAX 80
+#define SOM_GD_FLANK_GAP 24
+#define SOM_GD_PRESS_STICK 16     /* px: another member must be this much nearer to take over pressing */
+#define SOM_GD_INJURED_PCT 35u
+#define SOM_GD_ENGAGE 64          /* px: a goblin chief this close to a hero has engaged */
+#define SOM_GD_PRESSED 40         /* px: an imperial general this close to a hero is pressed */
+
+enum {SOM_GD_ROLE_NONE,SOM_GD_ROLE_HOLD,SOM_GD_ROLE_PRESS,SOM_GD_ROLE_FLANK,SOM_GD_ROLE_ZONE,SOM_GD_ROLE_FALLBACK,
+      SOM_GD_ROLES};
+static const char *const som_gd_role_names[SOM_GD_ROLES]={"-","hold the line","press","flank","keep distance","fall back"};
+enum {SOM_GD_TEMPER_NATIVE,SOM_GD_TEMPER_PACK,SOM_GD_TEMPER_CHIEF,SOM_GD_TEMPER_LINE,SOM_GD_TEMPER_SHADOWS};
+/* faction -> temper: natural, goblin, wolf, undead, ninja, imperial */
+static inline unsigned som_gd_temper(unsigned faction){
+    static const uint8_t t[6]={SOM_GD_TEMPER_NATIVE,SOM_GD_TEMPER_CHIEF,SOM_GD_TEMPER_PACK,SOM_GD_TEMPER_NATIVE,
+                               SOM_GD_TEMPER_SHADOWS,SOM_GD_TEMPER_LINE};
+    return faction<6u?t[faction]:SOM_GD_TEMPER_NATIVE;
+}
+
+typedef struct {
+    int live,x,y,ranged,busy;
+    unsigned hp_pct;
+} SomGdMember;
+typedef struct {
+    int sx,sy,walk;
+    unsigned hold;
+    uint8_t role;
+} SomGdOrder;
+typedef struct {
+    uint8_t advancing,role[SOM_GD_MEMBERS];
+    unsigned long since;
+    unsigned start_hp;            /* the general's HP when it first saw a hero */
+} SomGdCohort;
+
+static inline void som_gd_toward(int fx,int fy,int tx,int ty,int slack,SomGdOrder *o){
+    const int dx=tx-fx,dy=ty-fy;
+    if(abs(dx)+abs(dy)<=slack)return;
+    if(abs(dx)>=abs(dy)){o->sx=som_gd_sign(dx);o->sy=abs(dy)>4?som_gd_sign(dy):0;}
+    else{o->sy=som_gd_sign(dy);o->sx=abs(dx)>4?som_gd_sign(dx):0;}
+    o->walk=1;
+}
+/* Returns an event for the log (the order changed), else NULL. `v` is the
+ * general's view (v->hero: its target), `m` its members. */
+static inline const char *som_gd_cohort(SomGdCohort *c,unsigned faction,const SomGdView *v,
+                                        const SomGdMember m[SOM_GD_MEMBERS],unsigned long frame,
+                                        SomGdOrder out[SOM_GD_MEMBERS]){
+    memset(out,0,sizeof(SomGdOrder)*SOM_GD_MEMBERS);
+    const unsigned temper=som_gd_temper(faction);
+    if(temper==SOM_GD_TEMPER_NATIVE||v->hero<0){
+        for(int i=0;i<SOM_GD_MEMBERS;i++)c->role[i]=SOM_GD_ROLE_NONE;
+        return NULL;
+    }
+    if(!c->start_hp)c->start_hp=v->hp;
+    const char *event=NULL;
+    if(!c->advancing){
+        int go=temper==SOM_GD_TEMPER_PACK||temper==SOM_GD_TEMPER_SHADOWS;
+        if(temper==SOM_GD_TEMPER_CHIEF)go=v->d<=SOM_GD_ENGAGE||v->hp<c->start_hp;
+        if(temper==SOM_GD_TEMPER_LINE)go=v->d<=SOM_GD_PRESSED||v->hp*10u<c->start_hp*9u;
+        if(go){c->advancing=1;c->since=frame;event="orders the advance";}
+    }
+    /* the presser: the healthy melee member nearest the target */
+    int press=-1,best=0x7FFF;
+    for(int i=0;i<SOM_GD_MEMBERS;i++){
+        if(!m[i].live||m[i].ranged||m[i].hp_pct<SOM_GD_INJURED_PCT)continue;
+        const int d=abs(m[i].x-v->hx)+abs(m[i].y-v->hy);
+        if(d<best){best=d;press=i;}
+    }
+    /* the presser keeps the role unless another is clearly nearer */
+    for(int i=0;i<SOM_GD_MEMBERS;i++){
+        if(i==press||press<0||c->role[i]!=SOM_GD_ROLE_PRESS||!m[i].live||m[i].ranged||m[i].hp_pct<SOM_GD_INJURED_PCT)continue;
+        if(abs(m[i].x-v->hx)+abs(m[i].y-v->hy)<=best+SOM_GD_PRESS_STICK)press=i;
+    }
+    if(temper==SOM_GD_TEMPER_SHADOWS)press=-1;           /* ninjas never come straight */
+    int flank_side=1;
+    for(int i=0;i<SOM_GD_MEMBERS;i++){
+        SomGdOrder *o=&out[i];
+        if(!m[i].live){c->role[i]=SOM_GD_ROLE_NONE;continue;}
+        const int dh=abs(m[i].x-v->hx)+abs(m[i].y-v->hy);
+        uint8_t role;
+        if(!c->advancing)role=SOM_GD_ROLE_HOLD;
+        else if(m[i].hp_pct<SOM_GD_INJURED_PCT)role=SOM_GD_ROLE_FALLBACK;
+        else if(m[i].ranged)role=SOM_GD_ROLE_ZONE;
+        else if(i==press)role=SOM_GD_ROLE_PRESS;
+        else role=SOM_GD_ROLE_FLANK;
+        o->role=role;
+        if(m[i].busy){c->role[i]=role;continue;}
+        switch(role){
+        case SOM_GD_ROLE_HOLD:{
+            /* beside the general, across the line to the hero */
+            const int ax=som_gd_sign(v->hx-v->mx),ay=som_gd_sign(v->hy-v->my);
+            int px=-ay,py=ax;if(!px&&!py)px=1;
+            const int side=i?-1:1;
+            som_gd_toward(m[i].x,m[i].y,v->mx+px*side*SOM_GD_LINE_GAP,v->my+py*side*SOM_GD_LINE_GAP,6,o);
+            if(dh>SOM_GD_SELF_DEFENSE)o->hold=20u;
+            break;}
+        case SOM_GD_ROLE_PRESS:
+            som_gd_toward(m[i].x,m[i].y,v->hx,v->hy,20,o);
+            break;
+        case SOM_GD_ROLE_FLANK:{
+            /* the far side of the target from the presser (or the general) */
+            const int rx=press>=0?m[press].x:v->mx,ry=press>=0?m[press].y:v->my;
+            int fx=som_gd_sign(v->hx-rx),fy=som_gd_sign(v->hy-ry);
+            if(temper==SOM_GD_TEMPER_SHADOWS){const int t=fx;fx=-fy*flank_side;fy=t*flank_side;flank_side=-flank_side;}
+            if(!fx&&!fy)fx=1;
+            som_gd_toward(m[i].x,m[i].y,v->hx+fx*SOM_GD_FLANK_GAP,v->hy+fy*SOM_GD_FLANK_GAP,8,o);
+            if(o->walk&&dh>SOM_GD_SELF_DEFENSE)o->hold=12u;   /* swing once it is in place */
+            break;}
+        case SOM_GD_ROLE_ZONE:
+            if(dh<SOM_GD_ZONE_MIN){o->sx=-som_gd_sign(v->hx-m[i].x);o->sy=-som_gd_sign(v->hy-m[i].y);o->walk=1;}
+            else if(dh>SOM_GD_ZONE_MAX)som_gd_toward(m[i].x,m[i].y,v->hx,v->hy,0,o);
+            break;
+        case SOM_GD_ROLE_FALLBACK:{
+            const int bx=v->mx-som_gd_sign(v->hx-v->mx)*SOM_GD_LINE_GAP,by=v->my-som_gd_sign(v->hy-v->my)*SOM_GD_LINE_GAP;
+            som_gd_toward(m[i].x,m[i].y,bx,by,8,o);
+            if(dh>24)o->hold=20u;
+            break;}
+        default:break;
+        }
+        c->role[i]=role;
+    }
+    return event;
 }
 
 /* One general, its class (SOM_GCLASS_* of som_ecology.h). Classes not

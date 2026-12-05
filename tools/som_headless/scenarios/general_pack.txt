@@ -1,0 +1,72 @@
+# Wave D on the real ROM: the werewolf pack (map 31, FENRA THE GREY HUNTER
+# and her wolves, records of the camp only) rushes as a pack: the advance
+# is ordered at first sight, the wolf nearest the boy presses, the other
+# flanks to the far side of him. The den lies on ground with no open path
+# to the entrance (the wolves stop at its edge), so the pack is put beside
+# the boy: the general and the presser to his right, the flanker too; it
+# must cross to his left.
+# Start: the same .srm as wild_wolf_den.txt.
+#! expect-log GENERAL FENRA THE GREY HUNTER \(wolf Hunter, generation 0\) ELECTED in slot 0 on map 31
+#! expect-log GENERAL FENRA \(wolf, Hunter\) orders the advance
+#! expect-log COHORT FENRA: slot \d \(species 1F, \d+% HP\) press
+#! expect-log COHORT FENRA: slot \d \(species 1F, \d+% HP\) flank
+#! expect-no-log COHORT FENRA: .* hold the line
+frames 900
+hold B 4
+frames 200
+hold B 4
+frames 200
+hold B 4
+frames 200
+hold B 4
+frames 300
+cmd goto_map 31 127
+frames 300
+monster 0 16 -16
+monster 1 24 12
+monster 2 24 44
+frames 2
+monster 0 16 -16
+monster 1 24 12
+monster 2 24 44
+frames 30
+peek
+frames 30
+peek
+frames 30
+peek
+frames 30
+peek
+frames 30
+peek
+frames 30
+peek
+frames 30
+peek
+frames 30
+peek
+frames 30
+peek
+frames 30
+peek
+frames 30
+peek
+frames 30
+peek
+frames 30
+peek
+frames 30
+peek
+frames 30
+peek
+frames 30
+peek
+frames 30
+peek
+frames 30
+peek
+frames 30
+peek
+frames 30
+peek
+shot pack_fight

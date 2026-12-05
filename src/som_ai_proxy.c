@@ -13665,11 +13665,13 @@ static void som_general_orders(uint8_t *ram){
             if(!som_gen_alive(o)||!som_gen_u16(o+0x182)||o[0x180]>=0x54u||o[0x1C]!=0||((o[0x0B]^leader[0x0B])&0x80u))continue;
             int x=som_gen_u16(o+2),y=som_gen_u16(o+4);
             if(abs(x-(int)som_gen_u16(leader+2))+abs(y-(int)som_gen_u16(leader+4))>192)continue;
+            const int cohort_leads=g->id&&som_gd_temper(g->faction)!=SOM_GD_TEMPER_NATIVE&&
+                !(getenv("FLXTR_SOM_GENERAL_DISCIPLINE")&&!strcmp(getenv("FLXTR_SOM_GENERAL_DISCIPLINE"),"0"));
             int tx=hx,ty=hy;
             if(debug?debug_order==0u:(block>=ranged&&block>=rush)){tx+=k&1?32:-32;ty+=k&1?-24:24;}
             else if(debug?debug_order==2u:rush>ranged){tx+=x>=hx?48:-48;ty+=y>=hy?24:-24;}
             int dx=tx-x,dy=ty-y;
-            if(abs(dx)+abs(dy)>24){
+            if(!cohort_leads&&abs(dx)+abs(dy)>24){
                 int nx=x+(dx>0?1:dx<0?-1:0),ny=y+(dy>0?1:dy<0?-1:0);
                 if(som_mind_open(ram,(int)som_word(o+2),(int)som_word(o+4),nx,ny,o[0x0B])){som_gen_put16(o+2,nx);som_gen_put16(o+4,ny);}
             }
@@ -13743,6 +13745,26 @@ static SomGdLive gd_live[SOM_GEN_MAX];
 static uint8_t gd_tell[SOM_GEN_MAX];
 static unsigned long gd_hero_attack[3],gd_hero_attack_start[3];
 static uint8_t gd_hero_pose[3];
+static SomGdCohort gd_cohort[SOM_GEN_MAX];
+static unsigned long gd_advance_shown[SOM_GEN_MAX];
+/* Steer the native hop toward (sx,sy); with no hop to steer, walk 1 px onto
+ * open ground (walk 1: only when free; 2: also out of a hurt pose). */
+static void som_gd_move(uint8_t *ram,uint8_t *o,int sx,int sy,int walk){
+    if(!sx&&!sy)return;
+    {   /* a blocked diagonal: along the open axis instead (a wall is not a goal) */
+        const int x=(int)som_word(o+2),y=(int)som_word(o+4);
+        if(sx&&sy&&!som_mind_open(ram,x,y,x+sx,y+sy,o[0x0B])){
+            if(som_mind_open(ram,x,y,x+sx,y,o[0x0B]))sy=0;
+            else if(som_mind_open(ram,x,y,x,y+sy,o[0x0B]))sx=0;
+        }
+    }
+    if(som_tac_steer(&fight,o,sx,sy)||!walk||o[6]||o[7])return;
+    if(!(o[0x1C]==0u||(walk==2&&o[0x1C]==0x40u)))return;
+    const int x=(int)som_word(o+2),y=(int)som_word(o+4);
+    if(som_mind_open(ram,x,y,x+sx,y+sy,o[0x0B])){som_gen_put16(o+2,(unsigned)(x+sx));som_gen_put16(o+4,(unsigned)(y+sy));}
+    else if(sx&&som_mind_open(ram,x,y,x+sx,y,o[0x0B]))som_gen_put16(o+2,(unsigned)(x+sx));
+    else if(sy&&som_mind_open(ram,x,y,x,y+sy,o[0x0B]))som_gen_put16(o+4,(unsigned)(y+sy));
+}
 static unsigned som_gd_effective_hp(const uint8_t *o){
     const unsigned hp=som_word(o+0x182),pending=o[0x1F1];
     return hp>pending?hp-pending:0u;
@@ -13768,7 +13790,8 @@ static void som_general_disciplines(uint8_t *ram){
         if(!g->id||l->slot<0||l->slot>=3||l->map!=som_gen_map(ram))continue;
         uint8_t *o=som_gen_object(ram,l->slot);
         if(!som_gen_alive(o)||o[0x180]!=g->species||!som_gen_u16(o+0x182))continue;
-        if(epoch[i]!=l->elected_at){epoch[i]=l->elected_at;som_gd_clear(d);d->hp=som_gd_effective_hp(o);}
+        if(epoch[i]!=l->elected_at){epoch[i]=l->elected_at;som_gd_clear(d);d->hp=som_gd_effective_hp(o);
+                                    memset(&gd_cohort[i],0,sizeof(gd_cohort[i]));gd_advance_shown[i]=0;}
         SomGdView v;memset(&v,0,sizeof(v));
         v.mx=(int)som_word(o+2);v.my=(int)som_word(o+4);v.hero=-1;v.d=0x7FFF;
         v.hp=som_gd_effective_hp(o);v.busy=o[0x1C]==0x20u||o[0x1C]==0x80u;   /* its own attack; hurt (0x40) is no excuse to drop a guard */
@@ -13799,14 +13822,7 @@ static void som_general_disciplines(uint8_t *ram){
             o[0x1F1]=(uint8_t)(o[0x1F1]-q);r-=q;
             if(r){unsigned hp=som_word(o+0x182)+r;const unsigned mx=som_word(o+0x184);if(hp>mx)hp=mx;som_put_word(o+0x182,(uint16_t)hp);}
         }
-        if((act.sx||act.sy)&&!som_tac_steer(&fight,o,act.sx,act.sy)&&act.walk&&!o[6]&&!o[7]&&
-           (o[0x1C]==0u||(act.walk==2&&o[0x1C]==0x40u))){
-            /* no native hop to steer: 1 px onto open ground (as the orders) */
-            const int x=(int)som_word(o+2),y=(int)som_word(o+4);
-            if(som_mind_open(ram,x,y,x+act.sx,y+act.sy,o[0x0B])){som_gen_put16(o+2,(unsigned)(x+act.sx));som_gen_put16(o+4,(unsigned)(y+act.sy));}
-            else if(act.sx&&som_mind_open(ram,x,y,x+act.sx,y,o[0x0B]))som_gen_put16(o+2,(unsigned)(x+act.sx));
-            else if(act.sy&&som_mind_open(ram,x,y,x,y+act.sy,o[0x0B]))som_gen_put16(o+4,(unsigned)(y+act.sy));
-        }
+        if(act.sx||act.sy)som_gd_move(ram,o,act.sx,act.sy,act.walk);
         else if(act.hold_ground&&v.hero>=0)som_tac_hold_ground(&fight,o,v.hx,v.hy);
         if(act.hold&&!o[0x1C]&&o[0x1ED]<act.hold)o[0x1ED]=(uint8_t)act.hold;
         if(act.strike&&act.strike_hero<3u){
@@ -13826,6 +13842,53 @@ static void som_general_disciplines(uint8_t *ram){
                     g->name,som_gclass_names[g->gclass<SOM_GCLASS_COUNT?g->gclass:0],act.event,
                     frame_number,som_gd_effective_hp(o),d->blocked,d->broken,d->struck,d->missed,
                     d->mark==0xFFu?-1:(int)d->mark,d->withdrawn,d->intercepted,d->palms);
+        /* the cohort: the other monsters near it on its layer */
+        SomGdMember mem[SOM_GD_MEMBERS];int mslot[SOM_GD_MEMBERS];unsigned n=0;
+        memset(mem,0,sizeof(mem));
+        for(int k=0;k<3&&n<SOM_GD_MEMBERS;k++){
+            if(k==l->slot)continue;
+            /* one fixed index per slot: a member missing for a frame keeps
+             * its place (and the other its role) */
+            mslot[n++]=k;
+            if(k==familiar.slot)continue;
+            uint8_t *m=som_gen_object(ram,k);
+            if(!som_gen_alive(m)||!som_gen_u16(m+0x182)||m[0x180]>=0x54u||((m[0x0B]^o[0x0B])&0x80u))continue;
+            const int x=(int)som_word(m+2),y=(int)som_word(m+4);
+            if(abs(x-v.mx)+abs(y-v.my)>192)continue;
+            {   /* its own camp only: a native monster of the map is no soldier of
+                 * it. A member the game promoted in place (a Chobin Hood made a
+                 * Ma Goblin: record link 0) counts by its camp's species. */
+                const SomEcoEncounter *e=NULL;
+                if(!ecology_applied)continue;
+                const int rec=som_eco_actor_record(ram,(unsigned)k);
+                if(rec>=0){if(!som_eco_member_of(som_gen_map(ram),rec,ecology_live,&e)||!e||e->id!=g->id)continue;}
+                else{e=som_eco_by_id(g->id);if(!e||!som_eco_member_species(e,m[0x180]))continue;}
+            }
+            const unsigned sp=m[0x180],mx=som_word(m+0x184);
+            SomGdMember *me=&mem[n-1];
+            me->live=1;me->x=x;me->y=y;me->busy=m[0x1C]==0x20u||m[0x1C]==0x80u;
+            me->ranged=(som_eco_species_caps(sp)&SOM_SPC_RANGED)||(sp<SOM_TAC_SPECIES&&(som_species_table[sp].caps&SOM_SP_PROJ));
+            me->hp_pct=mx?som_gd_effective_hp(m)*100u/mx:100u;
+        }
+        SomGdCohort *c=&gd_cohort[i];
+        uint8_t before[SOM_GD_MEMBERS];memcpy(before,c->role,sizeof(before));
+        SomGdOrder ord[SOM_GD_MEMBERS];
+        const char *ce=som_gd_cohort(c,g->faction,&v,mem,frame_number,ord);
+        if(ce){
+            gd_advance_shown[i]=frame_number+60ul;
+            fprintf(stderr,"[som-ai] GENERAL %s (%s, %s) %s [f%lu]\n",g->name,som_fac_names[g->faction<SOM_FAC_COUNT?g->faction:0],
+                    som_gclass_names[g->gclass<SOM_GCLASS_COUNT?g->gclass:0],ce,frame_number);
+        }
+        if(!gd_tell[i]&&frame_number<gd_advance_shown[i])gd_tell[i]=SOM_GD_TELL_ADVANCE;
+        for(unsigned k=0;k<n;k++){
+            if(!mem[k].live)continue;
+            uint8_t *m=som_gen_object(ram,mslot[k]);
+            if(c->role[k]!=before[k]&&c->role[k])
+                fprintf(stderr,"[som-ai] COHORT %s: slot %d (species %02X, %u%% HP) %s [f%lu]\n",g->name,mslot[k],
+                        m[0x180],mem[k].hp_pct,som_gd_role_names[c->role[k]],frame_number);
+            if(ord[k].sx||ord[k].sy)som_gd_move(ram,m,ord[k].sx,ord[k].sy,ord[k].walk);
+            if(ord[k].hold&&!m[0x1C]&&m[0x1ED]<ord[k].hold)m[0x1ED]=(uint8_t)ord[k].hold;
+        }
     }
 }
 static void som_generals_frame(void){
@@ -15716,12 +15779,14 @@ static void som_video_refresh_inner(const void *data,unsigned width,unsigned hei
                           gd_tell[general_shown]==SOM_GD_TELL_CUE?"!! COUNTER":
                           gd_tell[general_shown]==SOM_GD_TELL_PALM?"!!! PALM":
                           gd_tell[general_shown]==SOM_GD_TELL_READ?"READS YOU":
-                          gd_tell[general_shown]==SOM_GD_TELL_HUNT?"HUNTING":"GUARD",
+                          gd_tell[general_shown]==SOM_GD_TELL_HUNT?"HUNTING":
+                          gd_tell[general_shown]==SOM_GD_TELL_ADVANCE?"ADVANCE!":"GUARD",
                           general_x,general_y+10,1,
                           gd_tell[general_shown]==SOM_GD_TELL_CUE||gd_tell[general_shown]==SOM_GD_TELL_PALM?
                               som_overlay_color(pixel_format,255,60,40):
                           gd_tell[general_shown]==SOM_GD_TELL_READ?som_overlay_color(pixel_format,90,255,220):
                           gd_tell[general_shown]==SOM_GD_TELL_HUNT?som_overlay_color(pixel_format,255,150,40):
+                          gd_tell[general_shown]==SOM_GD_TELL_ADVANCE?som_overlay_color(pixel_format,255,255,120):
                                                                  som_overlay_color(pixel_format,120,180,255));
     if(hero_drawn){
         if(combo_text[0])

@@ -1,0 +1,107 @@
+#include <assert.h>
+#include <stdio.h>
+#include "../src/som_combat_events.h"
+
+static SomCevActorView V[SOM_CEV_ACTORS];
+static int A[SOM_CEV_ACTORS];
+static void reset(void){
+    memset(V,0,sizeof(V));memset(A,0,sizeof(A));
+    for(unsigned i=0;i<SOM_CEV_ACTORS;i++){V[i].active=V[i].alive=1;V[i].hp=100;V[i].last=0xFF;V[i].species=i<3u?0:0x10;}
+}
+static const SomCombatEvent *find(SomCombat *c,uint32_t *cur,unsigned kind){
+    const SomCombatEvent *e;
+    while((e=som_cev_next(c,cur)))if(e->kind==kind)return e;
+    return 0;
+}
+int main(void){
+    SomCombat c;const SomCombatEvent *e;
+    {   /* a reader before the first observation (all zero): no runaway cursor */
+        static SomCombat z;uint32_t zc=0;assert(!som_cev_next(&z,&zc)&&zc==0u);
+    }
+    som_cev_clear(&c);uint32_t cur=0;
+    reset();som_cev_observe(&c,V,A,130,1);
+    const SomActorRef rab=som_cev_ref(&c,3);
+    assert(som_cev_ref_live(&c,&rab)&&rab.gen==1u&&rab.kind==1u);
+    /* the traced sword hit: touch + mask, then resolved: HP 69 -> 47, last = 0 */
+    A[0]=1;som_cev_observe(&c,V,A,130,2);
+    V[0].touched=1;V[3].mask=1;som_cev_observe(&c,V,A,130,3);
+    e=find(&c,&cur,SOM_CEV_CONNECTED);assert(e&&e->owner==0&&e->target==3&&e->attack_id==((0u<<24)|1u));
+    assert(som_cev_resolving(V,0,3));
+    V[3].mask=0;V[3].last=0;V[3].hp=78;som_cev_observe(&c,V,A,130,4);
+    e=find(&c,&cur,SOM_CEV_DAMAGE);
+    assert(e&&e->owner==0&&e->src==SOM_CSRC_WEAPON&&e->damage==22&&(e->flags&SOM_CEVF_CONFIRMED)&&e->target_gen==1u);
+    /* pending collected while hurt, then applied: counted once */
+    V[3].pending=10;V[3].mask=0;som_cev_observe(&c,V,A,130,5);    /* no touch, last unchanged: unknown */
+    e=find(&c,&cur,SOM_CEV_DAMAGE);assert(e&&e->owner==SOM_CEV_NOBODY&&e->src==SOM_CSRC_UNKNOWN&&e->damage==10);
+    V[3].pending=0;V[3].hp=68;som_cev_observe(&c,V,A,130,6);
+    assert(!find(&c,&cur,SOM_CEV_DAMAGE));
+    /* proxy damage: credited to its owner, not seen again by the observer */
+    som_cev_proxy(&c,3,15,2,7,7);
+    V[3].pending=15;som_cev_observe(&c,V,A,130,8);
+    e=find(&c,&cur,SOM_CEV_DAMAGE);assert(e&&e->src==SOM_CSRC_PROXY&&e->owner==2&&e->ability==7&&e->damage==15);
+    assert(!find(&c,&cur,SOM_CEV_DAMAGE));
+    V[3].pending=0;V[3].hp=53;som_cev_observe(&c,V,A,130,9);assert(!find(&c,&cur,SOM_CEV_DAMAGE));
+    /* a refund (guard): the baseline moves; a hit in the same frame is still seen */
+    V[3].hp=50;V[3].last=0;V[0].touched=0;som_cev_observe(&c,V,A,130,90);while(som_cev_next(&c,&cur)){}
+    som_cev_restore(&c,3,0,6,3,1,91);V[3].hp=56;          /* refund 6 HP */
+    e=find(&c,&cur,SOM_CEV_BLOCKED);assert(e&&e->damage==6);
+    V[3].hp=53;som_cev_observe(&c,V,A,130,92);             /* and a 3-point hit */
+    e=find(&c,&cur,SOM_CEV_DAMAGE);assert(e&&e->damage==3);
+    /* a spell: +0x1F0 written 0xFF */
+    V[3].last=0xFF;V[3].hp=40;som_cev_observe(&c,V,A,130,10);
+    e=find(&c,&cur,SOM_CEV_DAMAGE);assert(e&&e->src==SOM_CSRC_SPELL&&e->owner==SOM_CEV_NOBODY);
+    /* a touch that resolves without damage: a miss for the girl */
+    A[1]=1;som_cev_observe(&c,V,A,130,11);
+    V[1].touched=1;V[3].mask=2;som_cev_observe(&c,V,A,130,12);
+    V[3].mask=0;som_cev_observe(&c,V,A,130,13);
+    e=find(&c,&cur,SOM_CEV_MISSED);assert(e&&e->owner==1&&e->target==3);
+    /* touched and resolved between two observations: still hers */
+    A[1]=0;V[1].touched=0;som_cev_observe(&c,V,A,130,14);
+    A[1]=1;V[1].touched=1;V[3].last=1;V[3].hp=30;som_cev_observe(&c,V,A,130,15);
+    e=find(&c,&cur,SOM_CEV_DAMAGE);assert(e&&e->owner==1&&e->attack_id==((1u<<24)|2u));
+    /* her touch still set, the boy's +0x1F0 left over: a later unknown hit is nobody's */
+    V[3].last=1;V[3].hp=20;som_cev_observe(&c,V,A,130,16);
+    e=find(&c,&cur,SOM_CEV_DAMAGE);assert(e&&e->owner==SOM_CEV_NOBODY);
+    /* lethal + defeated */
+    V[0].touched=0;som_cev_observe(&c,V,A,130,17);V[0].touched=1;
+    V[3].last=0;V[3].hp=0;V[3].alive=0;som_cev_observe(&c,V,A,130,18);
+    e=find(&c,&cur,SOM_CEV_DAMAGE);assert(e&&e->owner==0&&(e->flags&SOM_CEVF_LETHAL));
+    e=find(&c,&cur,SOM_CEV_DEFEATED);assert(e&&e->owner==0&&e->target==3);
+    assert(!som_cev_ref_live(&c,&rab));
+    /* a proxy blow last: the kill is its owner's, though +0x1F0 still names the boy */
+    {
+        SomCombat k;som_cev_clear(&k);uint32_t kc=0;
+        reset();som_cev_observe(&k,V,A,130,1);
+        V[3].last=0;V[3].hp=60;som_cev_observe(&k,V,A,130,2);          /* boy's sword */
+        som_cev_proxy(&k,3,60,2,SOM_CEV_KINDS,3);V[3].pending=60;     /* the sprite's bolt */
+        som_cev_observe(&k,V,A,130,4);
+        V[3].pending=0;V[3].hp=0;V[3].alive=0;som_cev_observe(&k,V,A,130,5);
+        e=find(&k,&kc,SOM_CEV_DEFEATED);assert(e&&e->owner==2&&(e->flags&SOM_CEVF_CONFIRMED));
+        reset();
+    }
+    /* the slot is reused: a new generation; the old ref stays dead */
+    V[3].active=0;som_cev_observe(&c,V,A,130,19);
+    V[3].active=1;V[3].alive=1;V[3].hp=100;V[3].species=0x11;V[3].last=0xFF;som_cev_observe(&c,V,A,130,20);
+    assert(!som_cev_ref_live(&c,&rab));
+    const SomActorRef nu=som_cev_ref(&c,3);assert(som_cev_ref_live(&c,&nu)&&nu.gen>rab.gen);
+    /* same species back to life in place (no inactive frame): also new */
+    V[3].hp=0;V[3].alive=0;som_cev_observe(&c,V,A,130,21);
+    V[3].hp=100;V[3].alive=1;som_cev_observe(&c,V,A,130,22);
+    assert(!som_cev_ref_live(&c,&nu));
+    /* another map: every monster is new */
+    const SomActorRef r4=som_cev_ref(&c,4);
+    som_cev_observe(&c,V,A,131,23);assert(!som_cev_ref_live(&c,&r4));
+    /* the hero side: a monster's native hit on the boy */
+    while(som_cev_next(&c,&cur)){}
+    A[4]=1;som_cev_observe(&c,V,A,131,24);
+    V[4].touched=1;V[0].mask=2;som_cev_observe(&c,V,A,131,25);
+    V[0].mask=0;V[0].last=4;V[0].hp=90;som_cev_observe(&c,V,A,131,26);
+    e=find(&c,&cur,SOM_CEV_DAMAGE);assert(e&&e->target==0&&e->owner==4&&e->src==SOM_CSRC_MONSTER);
+    /* overflow: a reader that falls behind skips, counted */
+    uint32_t slow=0;
+    for(unsigned k=0;k<SOM_CEV_CAP*2u;k++)som_cev_proxy(&c,3,1,0,1,30+k);
+    unsigned n=0;while(som_cev_next(&c,&slow))n++;
+    assert(n==SOM_CEV_CAP&&c.overflow>0u);
+    puts("som_combat_events_test: ok");
+    return 0;
+}

@@ -69,6 +69,7 @@
 #define SOM_GD_PALM_EVERY 240ul
 #define SOM_GD_PRESS_GAP 18       /* px: a Monk presses in to this */
 
+enum {SOM_GD_HIT_NONE,SOM_GD_HIT_WEAPON,SOM_GD_HIT_PROXY,SOM_GD_HIT_MAGIC,SOM_GD_HIT_UNKNOWN,SOM_GD_HIT_MIXED};
 #define SOM_GD_DASH_SPEED 3       /* px per frame */
 #define SOM_GD_EVADE_REACH 48
 #define SOM_GD_EVADE_FRAMES 8ul
@@ -121,6 +122,12 @@ typedef struct {
     unsigned hp;                   /* effective HP now */
     int busy;                      /* the general is in its own attack (+0x1C 0x20/0x80) */
     int ward,wx,wy;                /* a ranged subordinate to protect */
+    /* The blow it took this frame, from the shared combat events
+     * (som_combat_events.h): who (-1 nobody known) and what. */
+    int hit_by;
+    int hit_kind;                  /* SOM_GD_HIT_* */
+    int reach_ok[3];               /* hero h stands on its layer with open ground between them:
+                                    * a strike can reach (no strike through walls, 8.2) */
 } SomGdView;
 
 typedef struct {
@@ -129,6 +136,8 @@ typedef struct {
                                     * (1 = when free, 2 = also out of a hurt pose: a withdrawal) */
     int dash;                      /* a dash: SOM_GD_DASH_SPEED px a frame along (sx,sy), the
                                     * native hop stopped, open ground only */
+    int brace;                     /* planted: a blow it blocked does not knock it back (the
+                                    * caller pins it where the brace began) */
     int hold_ground;
     unsigned hold;                 /* hold the swing this many frames */
     unsigned refund;               /* HP of this frame's hit given back (a block) */
@@ -161,36 +170,39 @@ static inline void som_gd_knight(SomGdLive *g,const SomGdView *v,unsigned long f
     g->hp=v->hp;
     switch(g->stage){
     case SOM_GD_GUARD:
-        a->hold_ground=1;a->hold=20u;a->tell=SOM_GD_TELL_GUARD;
+        a->hold_ground=1;a->brace=1;a->hold=20u;a->tell=SOM_GD_TELL_GUARD;
         if(lost){
-            int front=-1,other=0;
-            for(int h=0;h<3;h++){
-                if(!v->attacker[h])continue;
-                if(som_gd_front(g->gx,g->gy,v->mx,v->my,v->ax[h],v->ay[h])){if(front<0)front=h;}
-                else other=1;
-            }
-            if(front>=0&&!other){
+            /* who struck it, as the game recorded it (or the proxy's own
+             * damage with its owner): a blow from the quarter it faces is
+             * absorbed and answered; anything else breaks the guard. Magic
+             * and blows of unknown origin are never absorbed (8.1). */
+            const int h=v->hit_by;
+            const int known=(v->hit_kind==SOM_GD_HIT_WEAPON||v->hit_kind==SOM_GD_HIT_PROXY)&&h>=0&&h<3&&v->present[h];
+            if(known&&som_gd_front(g->gx,g->gy,v->mx,v->my,v->ax[h],v->ay[h])){
                 a->refund=som_gd_absorb(lost);g->hp+=a->refund;g->blocked++;
-                g->stage=SOM_GD_CUE;g->target=(uint8_t)front;g->until=frame+SOM_GD_COUNTER_CUE;
+                g->stage=SOM_GD_CUE;g->target=(uint8_t)h;g->until=frame+SOM_GD_COUNTER_CUE;
                 a->tell=SOM_GD_TELL_CUE;a->event="blocks; counter coming";
             }else{
-                /* struck where it does not face: a hero attacking from its side
-                 * or back, or an unseen hit (magic, a projectile, a companion) */
                 g->broken++;g->stage=SOM_GD_IDLE;g->cool_until=frame+SOM_GD_COOLDOWN;
-                a->hold_ground=0;a->hold=0;a->tell=SOM_GD_TELL_NONE;
-                a->event=other?"guard broken (side or rear)":"guard broken (unseen hit)";
+                a->hold_ground=0;a->brace=0;a->hold=0;a->tell=SOM_GD_TELL_NONE;   /* knocked about: open */
+                a->event=known?"guard broken (side or rear)":
+                         v->hit_kind==SOM_GD_HIT_MAGIC?"guard broken (magic)":
+                         v->hit_kind==SOM_GD_HIT_MIXED?"guard broken (several blows)":"guard broken (unseen hit)";
             }
         }else if(frame>=g->until){
             g->stage=SOM_GD_IDLE;g->cool_until=frame+SOM_GD_COOLDOWN/2u;a->event="lowers its guard";
         }
         return;
     case SOM_GD_CUE:
-        a->hold_ground=1;a->hold=20u;a->tell=SOM_GD_TELL_CUE;
+        a->hold_ground=1;a->brace=1;a->hold=20u;a->tell=SOM_GD_TELL_CUE;
         if(frame<g->until)return;
+        a->brace=0;
         g->stage=SOM_GD_IDLE;g->cool_until=frame+SOM_GD_COOLDOWN;
-        if(g->target<3u&&abs(v->ax[g->target]-v->mx)+abs(v->ay[g->target]-v->my)<=SOM_GD_STRIKE_REACH&&v->present[g->target]){
+        if(g->target<3u&&abs(v->ax[g->target]-v->mx)+abs(v->ay[g->target]-v->my)<=SOM_GD_STRIKE_REACH&&v->present[g->target]&&
+           v->reach_ok[g->target]){
             a->strike=1;a->strike_hero=g->target;g->struck++;a->event="counter strikes";
-        }else{g->missed++;a->event="counter misses (out of reach)";}
+        }else{g->missed++;a->event=g->target<3u&&v->present[g->target]&&!v->reach_ok[g->target]?
+                                    "counter misses (blocked)":"counter misses (out of reach)";}
         return;
     case SOM_GD_PROTECT:
     case SOM_GD_IDLE:default:
@@ -202,7 +214,7 @@ static inline void som_gd_knight(SomGdLive *g,const SomGdView *v,unsigned long f
         if(abs(dx)>=abs(dy)){g->gx=(int8_t)som_gd_sign(dx);g->gy=0;}else{g->gx=0;g->gy=(int8_t)som_gd_sign(dy);}
         if(!g->gx&&!g->gy)g->gx=1;
         g->stage=SOM_GD_GUARD;g->until=frame+SOM_GD_GUARD_FRAMES;
-        a->hold_ground=1;a->hold=20u;a->tell=SOM_GD_TELL_GUARD;a->event="raises its guard";
+        a->hold_ground=1;a->brace=1;a->hold=20u;a->tell=SOM_GD_TELL_GUARD;a->event="raises its guard";
         return;
     }
     if(v->ward){
@@ -287,7 +299,7 @@ static inline void som_gd_hunter(SomGdLive *g,const SomGdView *v,unsigned long f
 static inline void som_gd_cue_end(SomGdLive *g,const SomGdView *v,unsigned long frame,int reach,SomGdAct *a){
     g->stage=SOM_GD_IDLE;
     a->kind=g->kind;
-    if(g->target<3u&&v->present[g->target]&&
+    if(g->target<3u&&v->present[g->target]&&v->reach_ok[g->target]&&
        abs(v->ax[g->target]-v->mx)+abs(v->ay[g->target]-v->my)<=reach){
         a->strike=1;a->strike_hero=g->target;a->heavy=g->kind==SOM_GD_STRIKE_PALM;g->struck++;
         a->event=g->kind==SOM_GD_STRIKE_PALM?"palm strike lands":"riposte lands";

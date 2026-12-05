@@ -7,6 +7,10 @@ static SomGdView view(int hx,int hy,int attacking,unsigned hp){
     v.mx=100;v.my=100;v.hero=0;v.hx=hx;v.hy=hy;v.d=abs(hx-100)+abs(hy-100);
     v.hero_attacking=attacking;v.hp=hp;
     v.present[0]=1;v.ax[0]=hx;v.ay[0]=hy;v.attacker[0]=attacking;
+    v.reach_ok[0]=v.reach_ok[1]=v.reach_ok[2]=1;
+    v.hit_by=-1;
+    if(hp<300u&&attacking){v.hit_by=0;v.hit_kind=SOM_GD_HIT_WEAPON;}   /* the attacker's blow */
+    else if(hp<300u)v.hit_kind=SOM_GD_HIT_UNKNOWN;
     return v;
 }
 int main(void){
@@ -23,10 +27,10 @@ int main(void){
     assert(g.stage==SOM_GD_IDLE&&!a.event);
     /* a hero comes close: guard toward it, held */
     v=view(140,104,0,300);som_gd_knight(&g,&v,11ul,&a);
-    assert(g.stage==SOM_GD_GUARD&&g.gx==1&&g.gy==0&&a.hold_ground&&a.hold&&a.tell==SOM_GD_TELL_GUARD);
+    assert(g.stage==SOM_GD_GUARD&&g.gx==1&&g.gy==0&&a.hold_ground&&a.brace&&a.hold&&a.tell==SOM_GD_TELL_GUARD);
     /* a front melee hit: mostly absorbed, the counter cue starts */
     v=view(124,100,1,280);som_gd_knight(&g,&v,20ul,&a);
-    assert(a.refund==15u&&g.stage==SOM_GD_CUE&&g.hp==295u&&a.tell==SOM_GD_TELL_CUE);
+    assert(a.refund==15u&&g.stage==SOM_GD_CUE&&g.hp==295u&&a.tell==SOM_GD_TELL_CUE&&a.brace);
     /* the cue runs; the hero stays: the strike lands at its end */
     v=view(124,100,0,295);
     for(unsigned long f=21ul;f<20ul+SOM_GD_COUNTER_CUE;f++){som_gd_knight(&g,&v,f,&a);assert(!a.strike);}
@@ -46,23 +50,42 @@ int main(void){
     som_gd_clear(&g);g.hp=300;
     v=view(130,100,0,300);som_gd_knight(&g,&v,1ul,&a);   /* guards to the right */
     v=view(76,100,1,280);som_gd_knight(&g,&v,5ul,&a);    /* struck from the left */
-    assert(!a.refund&&g.stage==SOM_GD_IDLE&&g.broken==1u&&g.cool_until==5ul+SOM_GD_COOLDOWN&&!strcmp(a.event,"guard broken (side or rear)"));
+    assert(!a.refund&&!a.brace&&g.stage==SOM_GD_IDLE&&g.broken==1u&&g.cool_until==5ul+SOM_GD_COOLDOWN&&!strcmp(a.event,"guard broken (side or rear)"));
     /* magic from range (nobody attacking in front): not blocked */
     som_gd_clear(&g);g.hp=300;
     v=view(130,100,0,300);som_gd_knight(&g,&v,1ul,&a);
     v=view(130,100,0,270);som_gd_knight(&g,&v,3ul,&a);
     assert(!a.refund&&g.broken==1u&&!strcmp(a.event,"guard broken (unseen hit)"));
-    /* two heroes: one in front, one behind, both attacking: broken */
+    /* two heroes swinging, one in front, one behind: the blow is the one
+     * BEHIND (the game's record): broken, whoever stands in front */
     som_gd_clear(&g);g.hp=300;
     v=view(130,100,0,300);som_gd_knight(&g,&v,1ul,&a);
-    v=view(124,100,1,280);v.present[1]=v.attacker[1]=1;v.ax[1]=76;v.ay[1]=100;
+    v=view(124,100,1,280);v.present[1]=v.attacker[1]=1;v.ax[1]=76;v.ay[1]=100;v.hit_by=1;
     som_gd_knight(&g,&v,4ul,&a);assert(!a.refund&&!strcmp(a.event,"guard broken (side or rear)"));
+    /* ...and the same two with the blow from the one in FRONT: blocked
+     * (before: broken, as soon as anyone behind swung) */
+    som_gd_clear(&g);g.hp=300;
+    v=view(130,100,0,300);som_gd_knight(&g,&v,1ul,&a);
+    v=view(124,100,1,280);v.present[1]=v.attacker[1]=1;v.ax[1]=76;v.ay[1]=100;v.hit_by=0;
+    som_gd_knight(&g,&v,4ul,&a);assert(a.refund&&g.target==0u);
+    /* a front hero swinging but the blow came from somebody else's spell:
+     * not absorbed (before: absorbed because the front hero swung) */
+    som_gd_clear(&g);g.hp=300;
+    v=view(130,100,0,300);som_gd_knight(&g,&v,1ul,&a);
+    v=view(124,100,1,280);v.hit_by=-1;v.hit_kind=SOM_GD_HIT_MAGIC;
+    som_gd_knight(&g,&v,4ul,&a);assert(!a.refund&&!strcmp(a.event,"guard broken (magic)"));
     /* the nearest hero idle, a second one striking from the front: blocked, its counter */
     som_gd_clear(&g);g.hp=300;
     v=view(130,100,0,300);som_gd_knight(&g,&v,1ul,&a);
-    v=view(90,96,0,290);v.present[1]=v.attacker[1]=1;v.ax[1]=124;v.ay[1]=100;
+    v=view(90,96,0,290);v.present[1]=v.attacker[1]=1;v.ax[1]=124;v.ay[1]=100;v.hit_by=1;v.hit_kind=SOM_GD_HIT_WEAPON;
     som_gd_knight(&g,&v,4ul,&a);assert(a.refund&&g.target==1u);
     som_gd_knight(&g,&v,4ul+SOM_GD_COUNTER_CUE,&a);assert(a.strike&&a.strike_hero==1u);
+    /* a wall between them when the cue ends: the counter does not pass */
+    som_gd_clear(&g);g.hp=300;
+    v=view(130,100,0,300);som_gd_knight(&g,&v,1ul,&a);
+    v=view(124,100,1,280);som_gd_knight(&g,&v,2ul,&a);assert(g.stage==SOM_GD_CUE);
+    v=view(124,100,0,295);v.reach_ok[0]=0;som_gd_knight(&g,&v,2ul+SOM_GD_COUNTER_CUE,&a);
+    assert(!a.strike&&!strcmp(a.event,"counter misses (blocked)"));
     /* the guard ends by itself */
     som_gd_clear(&g);g.hp=300;
     v=view(130,100,0,300);som_gd_knight(&g,&v,1ul,&a);

@@ -236,8 +236,7 @@ static inline int som_raid_strike(SomRaid *r,uint8_t *ram){
     const int d=abs((int)som_fam_u16(m+2)-(int)som_fam_u16(v+2))+
                 abs((int)som_fam_u16(m+4)-(int)som_fam_u16(v+4));
     if(d>SOM_RAID_CHAMPION_REACH+8)return 0;
-    const unsigned pending=m[0x1F1]+SOM_RAID_CHAMPION_DAMAGE;
-    m[0x1F1]=(uint8_t)(pending>0xFFu?0xFFu:pending);
+    som_damage_queue(m,SOM_RAID_CHAMPION_DAMAGE,SOM_DMG_NOBODY,SOM_ABIL_RAID);
     return 1;
 }
 

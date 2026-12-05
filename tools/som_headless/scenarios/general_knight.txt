@@ -1,14 +1,21 @@
-# Wave D on the real ROM: the imperial patrol's Knight general (map 42,
-# FALK THE STEADFAST, Dark Knight 4E in slot 1) fights as a Knight
-# (src/som_general_discipline.h): it raises a guard toward the nearest hero,
-# a hit into that guard is mostly absorbed and answered by a telegraphed
-# counter, and a hit from behind breaks the guard.
+# Wave D / Phase F-I 8 on the real ROM: the imperial patrol's Knight general
+# (FALK THE STEADFAST, Dark Knight 4E) fights as a Knight
+# (src/som_general_discipline.h), in Watts' arena (arena_camp 4: open
+# floor; on map 42 the harness could only put it inside the hall's wall,
+# and a counter never passes a wall). It raises a guard toward the nearest
+# hero; a blow the game records as that hero's, from the quarter it faces,
+# is mostly absorbed and answered by a telegraphed counter; a blow from
+# behind breaks the guard. The companions are moved off before each blow and
+# their MP emptied (a spell breaks the guard: magic is never absorbed).
 # Start: the same .srm as wild_imperial.txt.
-#! expect-log GENERAL FALK THE STEADFAST .*\(imperial Knight, generation 0\) ELECTED in slot 1 on map 42
+#! expect-log GENERAL FALK THE STEADFAST \(imperial Knight, arena stand-in for imperial patrol\) ELECTED in slot 2
 #! expect-log GENERAL FALK \(Knight\) raises its guard
+#! expect-log CEV f\d+ damage weapon: BOY -> monster 2 gen \d+, \d+ \[confirmed\]
 #! expect-log GENERAL FALK \(Knight\) blocks; counter coming
 #! expect-log GENERAL FALK counter (lands|guarded) on hero 0: [1-9]
 #! expect-log GENERAL FALK \(Knight\) guard broken \(side or rear\)
+#! expect-no-log counter misses \(blocked\)
+cmd combat_trace 1
 frames 900
 hold B 4
 frames 200
@@ -18,48 +25,70 @@ hold B 4
 frames 200
 hold B 4
 frames 300
-cmd goto_map 42 954
-frames 400
+cmd arena_camp 4
+frames 700
 peek
 # --- front: the boy faces right, the general stands in front of him
 hold RIGHT 2
 frames 4
 monster 0 -150 -100
-monster 2 150 -100
-monster 1 24 0
+monster 1 150 -100
+hero 1 -120 110
+hero 2 120 110
+poke E386 0
+poke E586 0
+monster 2 24 0
 frames 6
-monster 1 24 0
+monster 2 24 0
 hold B 2
 frames 30
 peek
 shot knight_counter
 frames 60
 peek
+# again (a swing can miss: the game's accuracy roll)
+hero 1 -120 110
+hero 2 120 110
+poke E386 0
+poke E586 0
+monster 2 24 0
+hold B 2
+frames 90
+hero 1 -120 110
+hero 2 120 110
+poke E386 0
+poke E586 0
+monster 2 24 0
+hold B 2
+frames 90
+peek
 # --- rear: the general guards toward the boy from behind him, then is
-# put in front of him (the boy is now at its back) and struck
+# put in front of him (the boy is now at its back) and struck while the
+# guard is still up (90 frames)
 frames 200
 monster 0 -150 -100
-monster 2 150 -100
-monster 1 -24 0
+monster 1 150 -100
+hero 1 -120 110
+hero 2 120 110
+poke E386 0
+poke E586 0
+monster 2 -24 0
 frames 20
-monster 1 -24 0
-frames 20
-monster 0 -150 -100
-monster 2 150 -100
-monster 1 -24 0
-frames 20
-monster 1 -24 0
-frames 20
+monster 2 -24 0
+frames 10
 peek
-monster 1 24 0
+monster 2 24 0
 hold B 2
 frames 8
 peek
-monster 1 24 0
+monster 2 24 0
 hold B 2
 frames 8
 peek
-monster 1 24 0
+monster 2 24 0
+hold B 2
+frames 8
+monster 2 24 0
 hold B 2
 frames 30
 peek

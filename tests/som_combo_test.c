@@ -120,7 +120,8 @@ int main(void){
     m[0x191]=0x80;                                         /* dead: ignored */
     assert(som_bun_toucher(ram,200,200,SOM_BUN_TOUCH_X,SOM_BUN_TOUCH_Y,-1)==-1);
     m[0x191]=0;m[0x1F1]=250;
-    assert(som_bun_blast(ram,200,200,12,-1)==1&&m[0x1F1]==0xFF&&!m1[0x1F1]);
+    /* pending damage is the game's WORD +0x1F1/+0x1F2 (capped 999): 250 + 12 */
+    assert(som_bun_blast(ram,200,200,12,-1)==1&&som_damage_pending(m)==262u&&!m1[0x1F1]);
     b.alive[0]=b.alive[1]=1;b.x[0]=100;b.y[0]=200;b.x[1]=300;b.y[1]=200;
     assert(som_bun_pick(&b,200,200,1,290,200,0,0)==0);     /* flee from x 290 */
     assert(som_bun_pick(&b,200,200,0,0,0,1,0)==1);         /* aim right */

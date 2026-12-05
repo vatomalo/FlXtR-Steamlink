@@ -14,6 +14,7 @@
 #define FLXTR_SOM_FAMILIAR_H
 
 #include <stdint.h>
+#include "som_damage.h"
 #include <stdlib.h>
 #include <string.h>
 #include "som_class_palette.h"
@@ -118,8 +119,7 @@ static inline int som_familiar_tick(SomFamiliar *f, uint8_t *ram, unsigned long 
     if (best >= 0 && best_d <= SOM_FAMILIAR_REACH &&
         frame - f->last_strike >= SOM_FAMILIAR_STRIKE_FRAMES) {
         uint8_t *t = ram + SOM_FAMILIAR_MONSTER_BASE + (unsigned)best * SOM_FAMILIAR_OBJECT;
-        const unsigned pending = t[0x1F1] + SOM_FAMILIAR_DAMAGE;
-        t[0x1F1] = (uint8_t)(pending > 0xFF ? 0xFF : pending);
+        som_damage_queue(t, SOM_FAMILIAR_DAMAGE, SOM_DMG_NOBODY, SOM_ABIL_FAMILIAR);
         f->last_strike = frame;
     }
     return SOM_FAMILIAR_HERE;

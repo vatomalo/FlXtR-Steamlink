@@ -17,6 +17,7 @@
 #define FLXTR_SOM_BUNSHIN_H
 #include "som_move_trigger.h"
 #include <stdint.h>
+#include "som_damage.h"
 #include <stdlib.h>
 #include <string.h>
 #include "som_move_trigger.h"
@@ -220,8 +221,10 @@ static inline int som_bun_toucher(const uint8_t *ram,int x,int y,int rx,int ry,i
     }
     return -1;
 }
-/* Queue `damage` on every live monster in the blast. Returns how many. */
-static inline unsigned som_bun_blast(uint8_t *ram,int x,int y,unsigned damage,int skip){
+/* Queue `damage` on every live monster in the blast, owned by `owner` (hero
+ * 0-2, SOM_DMG_NOBODY) as `ability` (som_damage.h). Returns how many. */
+static inline unsigned som_bun_blast_by(uint8_t *ram,int x,int y,unsigned damage,int skip,unsigned owner,
+                                        unsigned ability){
     unsigned hit=0;
     for(int slot=0;slot<3;slot++){
         if(slot==skip)continue;
@@ -229,11 +232,13 @@ static inline unsigned som_bun_blast(uint8_t *ram,int x,int y,unsigned damage,in
         if(!som_bun_monster_alive(o)||
            !som_bun_near((int)som_bun_u16(o+2),(int)som_bun_u16(o+4),x,y,
                          SOM_BUN_BLAST_X,SOM_BUN_BLAST_Y))continue;
-        const unsigned pending=o[0x1F1]+damage;
-        o[0x1F1]=(uint8_t)(pending>0xFFu?0xFFu:pending);
+        som_damage_queue(o,damage,owner,ability);
         hit++;
     }
     return hit;
+}
+static inline unsigned som_bun_blast(uint8_t *ram,int x,int y,unsigned damage,int skip){
+    return som_bun_blast_by(ram,x,y,damage,skip,SOM_DMG_NOBODY,SOM_ABIL_CLONE_BLAST);
 }
 /* The clone to swap into (one at least SOM_BUN_SWAP_MIN px from the hero):
  * the one farthest from (fx, fy) when fleeing

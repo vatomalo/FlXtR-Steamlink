@@ -23,6 +23,7 @@
 #define FLXTR_SOM_MENTALIST_H
 
 #include <stdint.h>
+#include "som_damage.h"
 #include <stdlib.h>
 #include <string.h>
 
@@ -205,8 +206,7 @@ static inline unsigned som_mind_tick(SomMind *s, uint8_t *ram, unsigned long fra
             if (abs(dx) + abs(dy) > SOM_MIND_REACH - 4) som_mind_step(ram, m, dx, dy, open);
             if (abs(dx) + abs(dy) <= SOM_MIND_REACH &&
                 (!s->last_strike[k] || frame - s->last_strike[k] >= SOM_MIND_STRIKE_GAP)) {
-                const unsigned pending = o[0x1F1] + s->damage[k];
-                o[0x1F1] = (uint8_t)(pending > 0xFFu ? 0xFFu : pending);
+                som_damage_queue(o, s->damage[k], 3u + k, SOM_ABIL_MENTALIST);   /* the turned monster's blow */
                 s->last_strike[k] = frame ? frame : 1u;
                 struck |= 1u << k;
                 if (!--s->strikes[k]) s->until[k] = frame + 12u;   /* the swing plays out */

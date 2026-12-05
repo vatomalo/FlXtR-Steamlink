@@ -575,14 +575,14 @@ int main(int argc,char **argv){
             failures+=!ok;
         }else if(!strcmp(line,"peek")){
             fprintf(stderr,"[harness] f%lu hero %u,%u face %02x pose %02x/%02x status %04x "
-                    "hp %u gauge %u weapon %u map %u mode %u/%02x event %02x\n",
+                    "hp %u gauge %u weapon %u map %u mode %u/%02x event %02x hits %02x/%02x/%02x\n",
                     frame,u16(ram+0xE002),u16(ram+0xE004),ram[0xE010],ram[0xE01C],ram[0xE011],
                     u16(ram+0xE190),u16(ram+0xE182),ram[0xE1ED],ram[0xE1E4],u16(ram+0xDC),
-                    ram[0xE4],ram[0xE6],ram[0xD0]);
+                    ram[0xE4],ram[0xE6],ram[0xD0],ram[0xE05A],ram[0xE25A],ram[0xE45A]);
             for(unsigned s=0;s<3u;s++){
                 const uint8_t *o=ram+0xE600u+0x200u*s;
-                fprintf(stderr,"[harness]   monster %u active %u id %02x at %u,%u hp %u pending %u\n",
-                        s,o[0],o[0x180],u16(o+2),u16(o+4),u16(o+0x182),o[0x1F1]);
+                fprintf(stderr,"[harness]   monster %u active %u id %02x at %u,%u hp %u pending %u last %02x mask %02x\n",
+                        s,o[0],o[0x180],u16(o+2),u16(o+4),u16(o+0x182),o[0x1F1],o[0x1F0],o[0x59]);
             }
         }else if(!strcmp(line,"oam")){
             for(unsigned i=0;i<128u;i++){

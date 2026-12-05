@@ -82,6 +82,7 @@ static int render_budget_enabled=-1;
 #include "som_perk_menu.h"
 #include "som_gear_menu.h"
 #include "som_twin_arsenal.h"
+#include "som_combat_events.h"
 static void som_fight_configure(void);
 static void som_fight_set_level(unsigned level);
 static void som_fight_general_elected(unsigned i);
@@ -206,7 +207,7 @@ static void som_super_hit(const uint8_t *ram,unsigned who,int slot,unsigned amou
 static unsigned som_super_pct(unsigned who,unsigned cls,unsigned pct);
 static uint8_t perk_rt_guarding[3];
 static void som_perk_rt_emit(const uint8_t *ram,unsigned who,int slot,unsigned type,unsigned amount,unsigned depth);
-static unsigned som_perk_owe(uint8_t *m,unsigned slot,unsigned amount);
+static unsigned som_perk_owe(uint8_t *m,unsigned slot,unsigned amount,unsigned who);
 static void som_perk_rt_frame(uint8_t *ram);
 static int som_perk_rt_command(const char *command);
 static SomPerkUnlockView som_perk_rt_view(const uint8_t *ram,unsigned who);
@@ -1456,6 +1457,82 @@ static uint8_t *som_live_wram(void){
        backend_retro_get_memory_size(RETRO_MEMORY_SYSTEM_RAM)!=SOM_WRAM_SIZE)return NULL;
     return (uint8_t*)backend_retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM);
 }
+/* ---- Shared combat events (src/som_combat_events.h, Phase F-I 3/4) ----
+ * One observer a frame, right after the core ran: generations, touches,
+ * damage and its owner from the game's own records; the proxy's own damage
+ * arrives through som_damage_queue's hook. */
+static SomCombat combat;
+static int combat_trace=-1;                 /* log every event (FLXTR_SOM_COMBAT_TRACE=1, cmd combat_trace) */
+static uint32_t combat_trace_cursor;
+static SomCevActorView combat_view[SOM_CEV_ACTORS];   /* this frame's, for consumers */
+static int som_combat_actor_of(const uint8_t *ram,const uint8_t *actor){
+    if(!ram||actor<ram+0xE000u||actor>=ram+0xE000u+0x200u*SOM_CEV_ACTORS)return -1;
+    const size_t off=(size_t)(actor-(ram+0xE000u));
+    return off%0x200u?-1:(int)(off/0x200u);
+}
+/* A non-damage HP / pending write by the proxy (som_cev_rebase). */
+static void som_combat_rebase(const uint8_t *o){
+    const int i=som_combat_actor_of(som_live_wram(),o);
+    if(i>=0)som_cev_rebase(&combat,(unsigned)i,som_word(o+0x182),som_word(o+0x1F1));
+}
+static void som_combat_damage_hook(uint8_t *actor,unsigned added,unsigned owner,unsigned ability){
+    const int i=som_combat_actor_of(som_live_wram(),actor);
+    if(i>=0)som_cev_proxy(&combat,(unsigned)i,added,owner,ability,frame_number);
+}
+static const char *som_combat_actor_name(unsigned a,char *buf,size_t n){
+    if(a<3u)return som_party_names[a];
+    if(a<SOM_CEV_ACTORS){snprintf(buf,n,"monster %u",a-3u);return buf;}
+    return "?";
+}
+static void som_combat_log_event(const SomCombatEvent *e){
+    char a[16],b[16];
+    fprintf(stderr,"[som-ai] CEV f%u %s %s%s%s: %s -> %s gen %u, %u%s%s\n",(unsigned)e->frame,
+            e->kind<SOM_CEV_KINDS?som_cev_kind_names[e->kind]:"?",
+            e->src<SOM_CSRC_KINDS?som_cev_src_names[e->src]:"?",
+            e->ability?" ":"",e->ability&&e->ability<SOM_ABIL_COUNT?som_abil_names[e->ability]:"",
+            e->owner==SOM_CEV_NOBODY?"nobody":som_combat_actor_name(e->owner,a,sizeof(a)),
+            som_combat_actor_name(e->target,b,sizeof(b)),(unsigned)e->target_gen,(unsigned)e->damage,
+            (e->flags&SOM_CEVF_CONFIRMED)?" [confirmed]":" [inferred]",(e->flags&SOM_CEVF_SHARED)?" [shared]":"");
+}
+static void som_combat_observe(uint8_t *ram){
+    if(!ram)return;
+    if(combat.next_seq==0u)som_cev_clear(&combat);
+    som_damage_hook=som_combat_damage_hook;
+    if(combat_trace<0){const char *e=getenv("FLXTR_SOM_COMBAT_TRACE");combat_trace=e&&!strcmp(e,"1");}
+    int attacking[SOM_CEV_ACTORS];
+    const int field=ram[0xE4]==1u&&ram[0xE6]==0x0Fu;
+    for(unsigned i=0;i<SOM_CEV_ACTORS;i++){
+        const uint8_t *o=ram+0xE000u+0x200u*i;
+        SomCevActorView *x=&combat_view[i];
+        x->active=field&&o[0]==1u;
+        x->species=i<3u?i:o[0x180];
+        x->hp=som_word(o+0x182);x->pending=som_word(o+0x1F1);x->last=o[0x1F0];x->mask=o[0x059];x->touched=o[0x05A];
+        x->alive=x->active&&x->hp>0u&&(i<3u||!(o[0x191]&0x80u));
+        attacking[i]=x->active&&(o[0x1C]==0x20u||o[0x1C]==0x80u);
+    }
+    som_cev_observe(&combat,combat_view,attacking,som_word(ram+0xDC),frame_number);
+    if(combat_trace){
+        const SomCombatEvent *e;
+        while((e=som_cev_next(&combat,&combat_trace_cursor)))som_combat_log_event(e);
+    }
+}
+static void som_combat_inspect(void){
+    fprintf(stderr,"[som-ai] COMBAT events %u (overflow %u): damage %u (weapon %u, monster %u, spell %u, "
+            "proxy %u, unknown %u), connected %u, missed %u, defeated %u, blocked %u\n",
+            (unsigned)(combat.next_seq?combat.next_seq-1u:0u),(unsigned)combat.overflow,
+            (unsigned)combat.emitted[SOM_CEV_DAMAGE],(unsigned)combat.by_src[SOM_CSRC_WEAPON],
+            (unsigned)combat.by_src[SOM_CSRC_MONSTER],(unsigned)combat.by_src[SOM_CSRC_SPELL],
+            (unsigned)combat.by_src[SOM_CSRC_PROXY],(unsigned)combat.by_src[SOM_CSRC_UNKNOWN],
+            (unsigned)combat.emitted[SOM_CEV_CONNECTED],(unsigned)combat.emitted[SOM_CEV_MISSED],
+            (unsigned)combat.emitted[SOM_CEV_DEFEATED],(unsigned)combat.emitted[SOM_CEV_BLOCKED]);
+    for(unsigned i=0u;i<SOM_CEV_ACTORS;i++)
+        fprintf(stderr,"[som-ai] COMBAT actor %u: %s gen %u species %02X hp %u\n",i,
+                combat.a[i].present?(combat.a[i].alive?"alive":"down"):"empty",(unsigned)combat.a[i].gen,
+                combat.a[i].species,combat.a[i].hp);
+    uint32_t cur=combat.next_seq>17u?combat.next_seq-17u:0u;
+    const SomCombatEvent *e;
+    while((e=som_cev_next(&combat,&cur)))som_combat_log_event(e);
+}
 static void som_infinite_mp_frame(void){
     uint8_t *ram=gambits.infinite_mp?som_live_wram():NULL;
     if(!ram||ram[0xE000]!=1||ram[0xE4]!=1||ram[0xE6]!=0x0F)return;
@@ -1732,10 +1809,11 @@ static int deceive_live;
  * a clone lands him in another clone; his first hit on that monster while
  * it still goes for its clone doubles. */
 #define SOM_EXCHANGE_WINDOW 90ul
-static struct {int slot,clone,sprung;unsigned long until;unsigned hp;} shadow_x={-1,-1,0,0,0};
+static struct {int slot,clone,sprung;unsigned long until;unsigned hp;
+               unsigned who;uint32_t gen,cursor;} shadow_x={-1,-1,0,0,0,0,0,0};
 /* HP after the damage already queued on it: the strike shows here first */
 static unsigned som_exchange_hp(const uint8_t *m){
-    const unsigned hp=som_word(m+0x182),pending=m[0x1F1];
+    const unsigned hp=som_word(m+0x182),pending=som_word(m+0x1F1);   /* a word */
     return hp>pending?hp-pending:0u;
 }
 /* False Opening (section 9): his retreat leaves the clones where he stood
@@ -1907,8 +1985,8 @@ static int som_class_move_raw(uint8_t *ram);
 #define SOM_MIND_COOLDOWN 1800ul
 static int holy_x,holy_y;
 static unsigned long holy_until,x_move_ready,last_kill_frame,mind_until;
-static int bomb_x,bomb_y;static unsigned long bomb_at;
-static int mine_x[SOM_MINES],mine_y[SOM_MINES];static unsigned mine_map[SOM_MINES];
+static int bomb_x,bomb_y;static unsigned long bomb_at;static unsigned bomb_who=SOM_DMG_NOBODY;
+static int mine_x[SOM_MINES],mine_y[SOM_MINES];static unsigned mine_map[SOM_MINES],mine_who[SOM_MINES];
 static uint8_t mine_live[SOM_MINES];
 static uint8_t mind_palette[32];static int mind_slot=-1;
 static SomTelekinesis telekinesis={.slot=-1};
@@ -2417,8 +2495,7 @@ static void som_combo_frame(void){
             if(sel==SOM_DISC_ROGUE&&frame_number<backstab_until){          /* Backstab */
                 uint8_t *m=(uint8_t*)ram+0xE600u+0x200u*i;
                 const unsigned bonus=12u+2u*disciplines.level[SOM_DISC_ROGUE];
-                const unsigned pending=m[0x1F1]+bonus;
-                m[0x1F1]=(uint8_t)(pending>0xFFu?0xFFu:pending);
+                som_damage_queue(m,bonus,pad2_combo_actor<SOM_PARTY_MEMBERS?pad2_combo_actor:som_pad1_member_in(ram),SOM_ABIL_BACKSTAB);
                 backstab_until=0;
                 som_overlay_say(&overlay,"^Backstab!",SOM_MESSAGE_FRAMES/3u);
                 fprintf(stderr,"[som-ai] BACKSTAB: +%u on monster %u\n",bonus,i);
@@ -2426,8 +2503,7 @@ static void som_combo_frame(void){
             if(sel==SOM_DISC_MARTIAL&&combo.hits&&combo.hits%3u==0u){   /* Rising Dragon */
                 uint8_t *m=(uint8_t*)ram+0xE600u+0x200u*i;
                 const unsigned bonus=8u+disciplines.level[SOM_DISC_MARTIAL];
-                const unsigned pending=m[0x1F1]+bonus;
-                m[0x1F1]=(uint8_t)(pending>0xFFu?0xFFu:pending);
+                som_damage_queue(m,bonus,pad2_combo_actor<SOM_PARTY_MEMBERS?pad2_combo_actor:som_pad1_member_in(ram),SOM_ABIL_STRING);
                 som_overlay_say(&overlay,"^Rising Dragon!",SOM_MESSAGE_FRAMES/3u);
                 fprintf(stderr,"[som-ai] RISING DRAGON: hit %u, +%u on monster %u\n",
                         combo.hits,bonus,i);
@@ -2520,8 +2596,8 @@ static void som_perk_hit(uint8_t *ram,unsigned who,unsigned slot,unsigned drop,u
                 if(!gambits.no_whack)som_cam_whack(&camera,m);
             }
         }
-        /* The game's pending damage is one byte: only what fits is owed. */
-        if(bonus)(void)som_perk_owe(m,slot,bonus);
+        /* The game's pending damage is a word capped at 999: only what fits is owed. */
+        if(bonus)(void)som_perk_owe(m,slot,bonus,who);
     }
     monster_hit_frame[slot]=frame_number;monster_hit_who[slot]=who;
     som_judged_hit(ram,who,slot);
@@ -2637,8 +2713,7 @@ static void som_perks_hero(uint8_t *ram,unsigned who){
             uint8_t *m=ram+SOM_BUN_MONSTER_BASE+SOM_BUN_OBJECT*(unsigned)foe;
             const unsigned damage=samurai?20u+2u*disciplines.level[SOM_DISC_BUSHIDO]:
                                           14u+2u*disciplines.level[SOM_DISC_MARTIAL];
-            const unsigned pending=m[0x1F1]+damage;
-            m[0x1F1]=(uint8_t)(pending>0xFFu?0xFFu:pending);
+            som_damage_queue(m,damage,who,SOM_ABIL_GUARD_COUNTER);
             hero[0x059]=0;hero[0x1F1]=hero[0x1F2]=0;     /* the hit is parried */
             if(hurt){som_put_word(hero+0x182,(uint16_t)prev);now_hp=prev;}
             monster_hit_frame[foe]=frame_number;monster_hit_who[foe]=who;
@@ -2661,8 +2736,7 @@ static void som_perks_hero(uint8_t *ram,unsigned who){
             uint8_t *m=ram+SOM_BUN_MONSTER_BASE+SOM_BUN_OBJECT*(unsigned)foe;
             unsigned damage=perk_last_hit_damage*(2u+2u*(unsigned)counter)/2u;
             damage+=som_perk_bonus(who,(unsigned)foe,damage,"Tiger Drop");
-            const unsigned pending=m[0x1F1]+damage;
-            m[0x1F1]=(uint8_t)(pending>0xFFu?0xFFu:pending);
+            som_damage_queue(m,damage,who,SOM_ABIL_TIGER_DROP);
             monster_hit_frame[foe]=frame_number;monster_hit_who[foe]=who;
             tiger_ready=frame_number+SOM_TIGER_COOLDOWN;
             som_overlay_say(&overlay,"^Tiger Drop!",SOM_MESSAGE_FRAMES/3u);
@@ -2764,14 +2838,16 @@ static void som_perks_frame(uint8_t *ram){
     som_perks_swings(ram);
     for(unsigned who=0;who<SOM_PARTY_MEMBERS;who++)som_perks_hero(ram,who);
     som_perk_rt_frame(ram);
-    /* Battle Rhythm: a monster a hero hit that dies within
-     * SOM_KILL_CREDIT_FRAMES heals that hero. */
-    for(unsigned slot=0;slot<3u;slot++){
-        const uint8_t *m=ram+SOM_BUN_MONSTER_BASE+SOM_BUN_OBJECT*slot;
-        const int live=som_bun_monster_alive(m)&&som_word(m+0x182)>0;
-        if(perk_monster_live[slot]&&!live&&(int)slot!=familiar.slot&&monster_hit_frame[slot]&&
-           frame_number-monster_hit_frame[slot]<=SOM_KILL_CREDIT_FRAMES){
-            const unsigned who=monster_hit_who[slot]%SOM_PARTY_MEMBERS;
+    /* Battle Rhythm: the hero whose blow killed a monster (the shared
+     * combat events: the last attributed blow on that occupant, the game's
+     * record or the proxy's own; nobody when unknown) is healed. */
+    {
+        static uint32_t kill_cursor;
+        const SomCombatEvent *e;
+        while((e=som_cev_next(&combat,&kill_cursor))){
+            if(e->kind!=SOM_CEV_DEFEATED||e->target<3u||e->target>=SOM_CEV_ACTORS||e->owner>=SOM_PARTY_MEMBERS)continue;
+            if((int)(e->target-3u)==familiar.slot)continue;
+            const unsigned who=e->owner;
             uint8_t *hero=ram+0xE000u+0x200u*who;
             const unsigned heal=hero[0]==1&&som_word(hero+0x182)?
                 som_word(hero+0x184)*(unsigned)som_perk_of(who,SOM_EFFECT_KILL_HEAL)/100u:0u;
@@ -2784,8 +2860,11 @@ static void som_perks_frame(uint8_t *ram){
                 som_overlay_say(&overlay,"^Zanshin|Iaijutsu ready",SOM_MESSAGE_FRAMES/3u);
                 fprintf(stderr,"[som-ai] ZANSHIN: kill readies Iaijutsu\n");
             }
-            monster_hit_frame[slot]=0;
         }
+    }
+    for(unsigned slot=0;slot<3u;slot++){
+        const uint8_t *m=ram+SOM_BUN_MONSTER_BASE+SOM_BUN_OBJECT*slot;
+        const int live=som_bun_monster_alive(m)&&som_word(m+0x182)>0;
         if(perk_monster_live[slot]&&!live&&(int)slot!=familiar.slot){
             last_kill_frame=frame_number;last_kill_species=perk_monster_species[slot];
         }
@@ -5306,9 +5385,8 @@ static const char *som_class_attack_name(unsigned cls){
 static int som_undead(unsigned id){
     return id==0x09u||id==0x12u||id==0x30u||id==0x35u||id==0x36u;
 }
-static void som_queue_damage(uint8_t *m,unsigned damage){
-    const unsigned pending=m[0x1F1]+damage;
-    m[0x1F1]=(uint8_t)(pending>0xFFu?0xFFu:pending);
+static void som_queue_damage(uint8_t *m,unsigned damage,unsigned owner,unsigned ability){
+    som_damage_queue(m,damage,owner,ability);
 }
 static void som_queue_heal(uint8_t *hero,unsigned amount){
     som_put_word(hero+0x1F3,(uint16_t)(som_word(hero+0x1F3)+amount));
@@ -5368,7 +5446,7 @@ static void som_cleric_touch(uint8_t *ram,unsigned who,unsigned map){
         uint8_t *m=ram+SOM_BUN_MONSTER_BASE+SOM_BUN_OBJECT*(unsigned)slot;
         if(som_undead(m[0x180])&&near<=SOM_TOUCH_REACH){
             const unsigned damage=som_mage_bolt_damage(me,SOM_DISC_CLERIC);
-            som_queue_damage(m,damage);monster_hit_frame[slot]=frame_number;monster_hit_who[slot]=who;
+            som_queue_damage(m,damage,who,SOM_ABIL_CLASS_ATTACK);monster_hit_frame[slot]=frame_number;monster_hit_who[slot]=who;
             fprintf(stderr,"[som-ai] TOUCH %s burns the undead for %u\n",som_party_names[who],damage);
         }else{
             judged_until[slot]=frame_number+SOM_JUDGE_FRAMES;judged_id[slot]=m[0x180];
@@ -5394,7 +5472,7 @@ static void som_dancer_ribbon(uint8_t *ram,unsigned who,unsigned map){
         const int mx=(int)som_word(m+2)-x,my=(int)som_word(m+4)-y;
         const int along=mx*dx+my*dy,across=dx?abs(my):abs(mx);
         if(along<-8||along>SOM_RIBBON_REACH||across>SOM_RIBBON_REACH-10)continue;
-        som_queue_damage(m,damage);monster_hit_frame[k]=frame_number;monster_hit_who[k]=who;
+        som_queue_damage(m,damage,who,SOM_ABIL_CLASS_ATTACK);monster_hit_frame[k]=frame_number;monster_hit_who[k]=who;
         const int slowed=som_class_status(m,0x0004u,40u);
         som_judged_hit(ram,who,k);
         som_xp_give(7u,SOM_XP_SPELL/2u,m[0x180],SOM_XPK_SPELL,"ribbon");
@@ -5423,7 +5501,7 @@ static void som_warlock_chain(uint8_t *ram,unsigned who,unsigned map){
     if(best<0)return;
     uint8_t *m=ram+SOM_BUN_MONSTER_BASE+SOM_BUN_OBJECT*(unsigned)best;
     const unsigned damage=som_mage_bolt_damage(me,5u)*11u/10u;
-    som_queue_damage(m,damage);monster_hit_frame[best]=frame_number;monster_hit_who[best]=who;
+    som_queue_damage(m,damage,who,SOM_ABIL_CLASS_ATTACK);monster_hit_frame[best]=frame_number;monster_hit_who[best]=who;
     som_judged_hit(ram,who,(unsigned)best);
     if(som_word(me+0x182)<som_word(me+0x184)&&!som_undead(m[0x180]))som_queue_heal(me,damage/8u+1u);
     som_xp_give(5u,SOM_XP_SPELL,m[0x180],SOM_XPK_SPELL,"hex chain");
@@ -5513,9 +5591,9 @@ static void som_petal_hit(uint8_t *ram,const SomBolt *b,unsigned slot){
     const unsigned level=disciplines.level[SOM_DISC_PSIONICS];
     unsigned pct=SOM_CRIT_PCT+level/5u;if(pct>30u)pct=30u;
     const int asleep=(som_word(m+0x190)&0x0010u)!=0;
-    if(asleep)som_queue_damage(m,b->damage/2u);          /* dreamers feel it more */
+    if(asleep)som_queue_damage(m,b->damage/2u,b->who<3u?b->who:SOM_DMG_NOBODY,SOM_ABIL_MAGE_BOLT);          /* dreamers feel it more */
     if(class_roll()>=pct)return;
-    som_queue_damage(m,b->damage);
+    som_queue_damage(m,b->damage,b->who<3u?b->who:SOM_DMG_NOBODY,SOM_ABIL_MAGE_BOLT);
     sleep_at[slot]=frame_number+8ul;sleep_id[slot]=m[0x180];   /* after the damage: it would wake it */
     fprintf(stderr,"[som-ai] PETAL critical on monster %u\n",slot);
 }
@@ -5706,6 +5784,7 @@ static void som_revival_frame(uint8_t *ram){
         if(!revival->paid)continue;
         target[0x191]&=0x7Fu;
         som_put_word(target+0x182,1u);
+        som_combat_rebase(target);
         som_put_word(target+0x1F1,0u);
         som_put_word(target+0x1F3,(uint16_t)(max_hp/4u));
         fprintf(stderr,"[som-ai] REVIVIFIER restored %s\n",som_party_names[revival->target]);
@@ -5938,7 +6017,7 @@ static unsigned som_bunshin_damage(void){
 static unsigned som_hero_place(const uint8_t *hero){return hero[0x00B];}
 static void som_bunshin_explode(uint8_t *ram,int x,int y){
     som_bun_boom(bunshin_booms,x,y,0,frame_number);
-    const unsigned hit=som_bun_blast(ram,x,y,som_bunshin_damage(),familiar.slot);
+    const unsigned hit=som_bun_blast_by(ram,x,y,som_bunshin_damage(),familiar.slot,bunshin_owner,SOM_ABIL_CLONE_BLAST);
     if(hit)som_xp_give(SOM_DISC_NINJUTSU,SOM_XP_CLONE,0xF0u,SOM_XPK_CLONE,"clone explosion");
     fprintf(stderr,"[som-ai] BUNSHIN explosion at %d,%d: %u monster(s), %u damage\n",
             x,y,hit,som_bunshin_damage());
@@ -6003,6 +6082,9 @@ static int som_bunshin_swap(uint8_t *ram,int flee,int fx,int fy,int dir_x,int di
         const uint8_t *o=ram+SOM_BUN_MONSTER_BASE+SOM_BUN_OBJECT*(unsigned)lured_slot;
         shadow_x.slot=lured_slot;shadow_x.clone=lured;shadow_x.until=frame_number+SOM_EXCHANGE_WINDOW;
         shadow_x.hp=som_exchange_hp(o);shadow_x.sprung=0;
+        /* whose exchange, on which occupant of the slot; only events from now */
+        shadow_x.who=bunshin_owner;shadow_x.gen=som_cev_gen(&combat,3u+(unsigned)lured_slot);
+        shadow_x.cursor=combat.next_seq?combat.next_seq-1u:0u;
         som_overlay_say(&overlay,"^Shadow Exchange",SOM_MESSAGE_FRAMES/3u);
         fprintf(stderr,"[som-ai] SHADOW EXCHANGE: slot %d still goes for clone %d; strike within %lu frames\n",
                 lured_slot,lured,SOM_EXCHANGE_WINDOW);
@@ -6308,8 +6390,7 @@ static void som_fuma_frame(uint8_t *ram){
             /* The boomerang just hit it: Coup de Grace and Last Resort apply. */
             fuma_damage+=som_perk_bonus(fuma.slot%SOM_PARTY_MEMBERS,(unsigned)fuma_target,fuma_damage,"fuma strike");
             monster_hit_frame[fuma_target]=frame_number;monster_hit_who[fuma_target]=fuma.slot%SOM_PARTY_MEMBERS;
-            const unsigned pending=m[0x1F1]+fuma_damage;
-            m[0x1F1]=(uint8_t)(pending>0xFFu?0xFFu:pending);
+            som_damage_queue(m,fuma_damage,fuma.slot%SOM_PARTY_MEMBERS,SOM_ABIL_FUMA);
             som_xp_give(SOM_DISC_NINJUTSU,SOM_XP_HIT,m[0x180],SOM_XPK_HIT,"fuma strike");
             fprintf(stderr,"[som-ai] FUMA strike: %u damage queued on monster %d\n",
                     fuma_damage,fuma_target);
@@ -7306,8 +7387,7 @@ static void som_issen_cut(uint8_t *ram,int x,int y){
            !som_bun_near((int)som_bun_u16(m+2),(int)som_bun_u16(m+4),x,y,
                          SOM_ISSEN_REACH,SOM_ISSEN_REACH))continue;
         const unsigned damage=16u+2u*disciplines.level[SOM_DISC_BUSHIDO];
-        const unsigned pending=m[0x1F1]+damage;
-        m[0x1F1]=(uint8_t)(pending>0xFFu?0xFFu:pending);
+        som_damage_queue(m,damage,som_actor,SOM_ABIL_ISSEN);
         issen_hit|=1u<<slot;som_monster_hit((unsigned)slot);
         som_bun_boom(bunshin_booms,(int)som_bun_u16(m+2),(int)som_bun_u16(m+4),1,frame_number);
         fprintf(stderr,"[som-ai] ISSEN cut monster %u for %u\n",slot,damage);
@@ -7315,8 +7395,7 @@ static void som_issen_cut(uint8_t *ram,int x,int y){
 }
 static void som_class_damage(uint8_t *ram,unsigned slot,unsigned damage){
     uint8_t *m=ram+SOM_BUN_MONSTER_BASE+SOM_BUN_OBJECT*slot;
-    const unsigned pending=m[0x1F1]+damage;
-    m[0x1F1]=(uint8_t)(pending>0xFFu?0xFFu:pending);
+    som_damage_queue(m,damage,som_actor,SOM_ABIL_CLASS_ATTACK);
     som_monster_hit((unsigned)slot);
     som_bun_boom(bunshin_booms,(int)som_bun_u16(m+2),(int)som_bun_u16(m+4),1,frame_number);
 }
@@ -7355,10 +7434,9 @@ static uint8_t *som_ally_obj(uint8_t *ram,unsigned who){return ram+0xE000u+0x200
 static int som_ally_alive(const uint8_t *o){
     return o[0]==1&&(o[0x184]|o[0x185])&&(o[0x182]|o[0x183]);
 }
-static void som_ally_hurt(uint8_t *ram,unsigned slot,unsigned damage){
+static void som_ally_hurt(uint8_t *ram,unsigned slot,unsigned damage,unsigned who){
     uint8_t *m=ram+SOM_BUN_MONSTER_BASE+SOM_BUN_OBJECT*slot;
-    const unsigned pending=m[0x1F1]+damage;
-    m[0x1F1]=(uint8_t)(pending>0xFFu?0xFFu:pending);
+    som_damage_queue(m,damage,who,SOM_ABIL_ALLY_TECH);
     som_bun_boom(bunshin_booms,(int)som_bun_u16(m+2),(int)som_bun_u16(m+4),1,frame_number);
 }
 static void som_ally_heal(uint8_t *o,unsigned amount){
@@ -7562,7 +7640,7 @@ static void som_ally_tech_one(uint8_t *ram,unsigned who){
         const uint8_t *m=ram+SOM_BUN_MONSTER_BASE+SOM_BUN_OBJECT*(unsigned)t->target;
         if(t->target>=0&&som_bun_monster_alive(m)&&
            som_bun_near((int)som_bun_u16(m+2),(int)som_bun_u16(m+4),x,y,40,40))
-            som_ally_hurt(ram,(unsigned)t->target,t->amount);
+            som_ally_hurt(ram,(unsigned)t->target,t->amount,who);
         o[0x0E]&=(uint8_t)~0x80u;                          /* seen again */
         return;
     }
@@ -7573,7 +7651,7 @@ static void som_ally_tech_one(uint8_t *ram,unsigned who){
            !som_bun_near((int)som_bun_u16(m+2),(int)som_bun_u16(m+4),x,y,mv->reach+16,mv->reach+16)){
             t->hits_left=0;return;
         }
-        som_ally_hurt(ram,(unsigned)t->target,t->amount);
+        som_ally_hurt(ram,(unsigned)t->target,t->amount,who);
         t->hits_left--;t->next_hit=frame_number+SOM_ALLY_HIT_GAP;
         return;
     }
@@ -7641,7 +7719,7 @@ static void som_ally_tech_one(uint8_t *ram,unsigned who){
             const uint8_t *e=ram+SOM_BUN_MONSTER_BASE+SOM_BUN_OBJECT*slot;
             if((int)slot!=familiar.slot&&som_bun_monster_alive(e)&&
                som_bun_near((int)som_bun_u16(e+2),(int)som_bun_u16(e+4),x,y,mv->reach,mv->reach))
-                som_ally_hurt(ram,slot,t->amount);
+                som_ally_hurt(ram,slot,t->amount,who);
         }
         som_bun_boom(bunshin_booms,x,y,0,frame_number);
         break;
@@ -7661,7 +7739,7 @@ static void som_ally_tech_one(uint8_t *ram,unsigned who){
         som_bun_boom(bunshin_booms,x,y,1,frame_number);
         break;}
     case SOM_AM_BOLT:
-        som_bun_blast(ram,mx,my,t->amount,familiar.slot);
+        som_bun_blast_by(ram,mx,my,t->amount,familiar.slot,who,SOM_ABIL_ALLY_TECH);
         som_bun_boom(bunshin_booms,mx,my,0,frame_number);
         break;
     case SOM_AM_RANGED:{
@@ -7670,7 +7748,7 @@ static void som_ally_tech_one(uint8_t *ram,unsigned who){
             const uint8_t *e=ram+SOM_BUN_MONSTER_BASE+SOM_BUN_OBJECT*slot;
             if((int)slot!=familiar.slot&&som_bun_monster_alive(e)&&
                abs((int)som_bun_u16(e+2)-x)+abs((int)som_bun_u16(e+4)-y)<=mv->reach){
-                som_ally_hurt(ram,slot,t->amount);shots++;
+                som_ally_hurt(ram,slot,t->amount,who);shots++;
             }
         }
         break;}
@@ -7730,7 +7808,7 @@ static int som_nimbus_controls(uint8_t *ram,unsigned who,uint16_t current,uint16
             if(target&&abs((int)som_word(target+2)-x)+abs((int)som_word(target+4)-y)<=96){
                 x=som_word(target+2);y=som_word(target+4);
             }else switch(o[0x10]){case 0:y-=32;break;case 1:y+=32;break;case 2:x+=32;break;default:x-=32;break;}
-            som_bun_blast(ram,x,y,16u+2u*som_perk_level(&disciplines,who,SOM_DISC_MARTIAL_ARTS),familiar.slot);
+            som_bun_blast_by(ram,x,y,16u+2u*som_perk_level(&disciplines,who,SOM_DISC_MARTIAL_ARTS),familiar.slot,who,SOM_ABIL_OTHER);
             som_bun_boom(bunshin_booms,x,y,2,frame_number);
         }
         return 1;
@@ -7904,7 +7982,7 @@ static int som_class_move_raw(uint8_t *ram){
         const unsigned me=som_actor%SOM_PARTY_MEMBERS;
         if(!ammo_mines[me]){som_overlay_say(&overlay,"^No mines",SOM_MESSAGE_FRAMES/3u);return 0;}
         ammo_mines[me]--;
-        mine_x[free_slot]=(int)som_bun_u16(hero+2);mine_y[free_slot]=(int)som_bun_u16(hero+4);
+        mine_x[free_slot]=(int)som_bun_u16(hero+2);mine_y[free_slot]=(int)som_bun_u16(hero+4);mine_who[free_slot]=som_actor;
         mine_map[free_slot]=som_bun_u16(ram+0xDC);mine_live[free_slot]=1;
         class_move_ready=frame_number+SOM_MINE_COOLDOWN;
         som_bun_boom(bunshin_booms,mine_x[free_slot],mine_y[free_slot],1,frame_number);
@@ -7940,7 +8018,7 @@ static int som_class_move_raw(uint8_t *ram){
         return 1;
     }
     if(d==SOM_DISC_SWORD){
-        hit=som_bun_blast(ram,hx,hy,14u+2u*disciplines.level[SOM_DISC_SWORD],familiar.slot);
+        hit=som_bun_blast_by(ram,hx,hy,14u+2u*disciplines.level[SOM_DISC_SWORD],familiar.slot,som_actor,SOM_ABIL_CLASS_ATTACK);
         for(unsigned slot=0;slot<3u;slot++)if(monster_hit_frame[slot]!=frame_number&&(int)slot!=familiar.slot){
             const uint8_t *m=ram+SOM_BUN_MONSTER_BASE+SOM_BUN_OBJECT*slot;
             if(som_bun_monster_alive(m)&&som_bun_near((int)som_bun_u16(m+2),(int)som_bun_u16(m+4),
@@ -8076,8 +8154,9 @@ static void som_reaper_frame(uint8_t *ram){
         if(abs((int)som_word(m+2)-hx)+abs((int)som_word(m+4)-hy)>192)continue;
         unsigned take=damage<hp?damage:hp;
         if(m[0x180]<0x57u&&max&&hp*100u<=max*threshold)take=hp;
-        if(take>255u){som_put_word(m+0x182,(uint16_t)(hp-(take-255u)));take=255u;}
-        som_queue_damage(m,take);monster_hit_frame[k]=frame_number;monster_hit_who[k]=reaper_who;
+        if(take>255u){som_put_word(m+0x182,(uint16_t)(hp-(take-255u)));
+                      som_cev_proxy(&combat,3u+k,take-255u,reaper_who,SOM_ABIL_CLASS_ATTACK,frame_number);take=255u;}
+        som_queue_damage(m,take,reaper_who,SOM_ABIL_CLASS_ATTACK);monster_hit_frame[k]=frame_number;monster_hit_who[k]=reaper_who;
         reaper_pending[k]=1;reaper_species[k]=m[0x180];
         som_bun_boom(bunshin_booms,som_word(m+2),som_word(m+4),2,frame_number);
     }
@@ -8120,8 +8199,7 @@ static void som_hundred_frame(uint8_t *ram){
            !som_bun_near((int)som_bun_u16(m+2),(int)som_bun_u16(m+4),fx,fy,
                          SOM_HUNDRED_REACH,SOM_HUNDRED_REACH))continue;
         const unsigned damage=3u+disciplines.level[SOM_DISC_MARTIAL]/2u;
-        const unsigned pending=m[0x1F1]+damage;
-        m[0x1F1]=(uint8_t)(pending>0xFFu?0xFFu:pending);
+        som_damage_queue(m,damage,som_actor,SOM_ABIL_HUNDRED_FISTS);
         som_monster_hit((unsigned)slot);
     }
 }
@@ -8499,7 +8577,7 @@ static int som_psi_fracture(uint8_t *ram,unsigned who){
         unsigned damage=12u+disciplines.level[SOM_DISC_PSIONICS]+(100u-layer.speed)/4u+
             (layer.frames>180u?180u:layer.frames)/12u;
         if(m[0x180]>=SOM_MIND_BOSS)damage/=2u;
-        som_queue_damage(m,damage);
+        som_queue_damage(m,damage,who,SOM_ABIL_CLASS_ATTACK);
         som_time_clear_owner(&temporal,k,who,layer.speed);
         psi_fracture_fx[who][k]=(SomPsiTrace){frame_number?frame_number:1ul,som_word(ram+0xDC),m[0x0B],som_word(m+2),som_word(m+4)};
         monster_hit_frame[k]=frame_number;monster_hit_who[k]=who;
@@ -8645,7 +8723,7 @@ static void som_psi_land(uint8_t *ram,const SomBolt *b,unsigned slot){
             if(speed<50u)speed=50u;
             if(speed>=100u)speed=75u;
             som_time_apply(&temporal,(unsigned)next,speed,90u,who,e[0x180],0);
-            som_queue_damage(e,(b->damage+2u)/3u);
+            som_queue_damage(e,(b->damage+2u)/3u,b->who<3u?b->who:SOM_DMG_NOBODY,SOM_ABIL_MAGE_BOLT);
             monster_hit_frame[next]=frame_number;monster_hit_who[next]=who;
             mind_state.marks[next]--;
             psi_domino_ready[who]=frame_number+120ul;
@@ -8686,7 +8764,7 @@ static void som_psi_frame(uint8_t *ram){
         uint8_t *m=ram+0xE600u+0x200u*e->slot;
         if((int)e->slot==familiar.slot||!som_bun_monster_alive(m)||!som_word(m+0x182)||m[0x180]!=e->id){e->at=0;continue;}
         if(frame_number>=e->at){
-            som_queue_damage(m,e->damage);
+            som_queue_damage(m,e->damage,who,SOM_ABIL_CLASS_ATTACK);
             monster_hit_frame[e->slot]=frame_number;monster_hit_who[e->slot]=who;
             som_bun_boom(bunshin_booms,som_word(m+2),som_word(m+4),2,frame_number);
             e->at=0;
@@ -8722,7 +8800,7 @@ static int som_psi_mirror_hero(uint8_t *ram,unsigned who){
     uint8_t *t=ram+SOM_BUN_MONSTER_BASE+SOM_BUN_OBJECT*(unsigned)to;
     unsigned damage=hero[0x1F1]?hero[0x1F1]:som_psi_damage();
     damage+=damage/2u;
-    som_queue_damage(t,damage);
+    som_queue_damage(t,damage,who,SOM_ABIL_PSI_REFLECT);
     hero[0x059]=0;hero[0x1F1]=hero[0x1F2]=0;
     psi_mirror_until[who]=0;
     monster_hit_frame[to]=frame_number;monster_hit_who[to]=who;
@@ -8850,8 +8928,7 @@ static int som_intercept_by(uint8_t *ram,unsigned who){
     if(m[0x1ED]<60u)m[0x1ED]=60u;
     icpt_guard_until[who]=frame_number+SOM_ICPT_GUARD;icpt_guard_hp[who]=som_word(o+0x182);
     const unsigned damage=som_icpt_damage(disciplines.level[SOM_DISC_MARTIAL],perfect,state->chain);
-    const unsigned pending=m[0x1F1]+damage;
-    m[0x1F1]=(uint8_t)(pending>0xFFu?0xFFu:pending);
+    som_damage_queue(m,damage,who,SOM_ABIL_INTERCEPT);
     monster_hit_frame[k]=frame_number;monster_hit_who[k]=who;
     o[0x059]=0;o[0x1F1]=o[0x1F2]=0;
     const SomIcptMove *mv=&som_icpt_moves[state->next%SOM_ICPT_MOVES];
@@ -9648,6 +9725,9 @@ static void som_monk_chain_frame(uint8_t *ram){
 #define SOM_ARSENAL_AI_DELAY 6ul
 typedef struct {
     uint8_t swinging,weapon,events,links,struck,target,bonus_paid,said_commit;
+    uint8_t resolving;                             /* the swing ended; its hits still in a mask */
+    uint32_t target_gen,struck_gen[3];             /* the occupants it struck (som_combat_events.h) */
+    uint32_t cursor;                               /* its read position in the combat events */
     uint16_t hp[3],pend[3];uint8_t id[3];int dist[3];
     unsigned long swing_at,end_at,window_until,commit_until;
     const SomArsenalLink *live,*queued;
@@ -9677,6 +9757,15 @@ static int som_arsenal_foe(const uint8_t *ram,const uint8_t *o,unsigned k){
     const uint8_t *m=ram+0xE600u+0x200u*k;
     return (int)k!=familiar.slot&&som_bun_monster_alive(m)&&!((m[0x0B]^o[0x0B])&0x80u);
 }
+/* The target the hero chose is still that occupant (never a newcomer in its slot). */
+static int som_arsenal_target_live(const uint8_t *ram,const uint8_t *o,const SomArsenalHero *a){
+    if(a->target>2u||!som_arsenal_foe(ram,o,a->target))return 0;
+    const SomActorRef r={1,(uint8_t)(3u+a->target),0,(uint16_t)combat.map,a->target_gen};
+    return som_cev_ref_live(&combat,&r);
+}
+static void som_arsenal_set_target(SomArsenalHero *a,unsigned k){
+    a->target=(uint8_t)k;a->target_gen=k<3u?som_cev_gen(&combat,3u+k):0u;
+}
 static void som_arsenal_snapshot(const uint8_t *ram,unsigned who){
     SomArsenalHero *a=&arsenal[who];
     for(unsigned k=0;k<3u;k++){
@@ -9697,10 +9786,10 @@ static void som_arsenal_guard(unsigned who){
     const uint8_t *lock=som_combo_locked_enemy(ram,who);
     for(unsigned k=0;k<3u;k++)if(som_arsenal_foe(ram,o,k)){
         const uint8_t *m=ram+0xE600u+0x200u*k;
-        if(mode==SOM_DIRECTION_TARGET_RELATIVE){if(m==lock)a->target=(uint8_t)k;continue;}
+        if(mode==SOM_DIRECTION_TARGET_RELATIVE){if(m==lock)som_arsenal_set_target(a,k);continue;}
         if(mode!=SOM_DIRECTION_AUTONOMOUS)continue;      /* a player without a lock: no target */
         const int d=som_arsenal_dist(o,m);
-        if(best<0||d<best){best=d;a->target=(uint8_t)k;}
+        if(best<0||d<best){best=d;som_arsenal_set_target(a,k);}
     }
     fprintf(stderr,"[som-ai] ARSENAL %s window: block (%lu frames)\n",som_party_names[who],
             (unsigned long)SOM_ARSENAL_GUARD_WINDOW);
@@ -9730,13 +9819,14 @@ static void som_arsenal_queue(const uint8_t *ram,unsigned who,const SomArsenalLi
     a->mode=(uint8_t)som_direction_mode(ram,who);a->req_dirs=dirs;
     if(a->mode==SOM_DIRECTION_TARGET_RELATIVE){        /* the lock is the target, never another */
         const uint8_t *lock=som_combo_locked_enemy(ram,who);a->target=0xFF;
-        for(unsigned k=0;k<3u;k++)if(ram+0xE600u+0x200u*k==lock)a->target=(uint8_t)k;
+        for(unsigned k=0;k<3u;k++)if(ram+0xE600u+0x200u*k==lock)som_arsenal_set_target(a,k);
     }
     if(l->weakest&&a->mode==SOM_DIRECTION_AUTONOMOUS){
         unsigned low=0xFFFFu;
-        for(unsigned k=0;k<3u;k++)if((a->struck&(1u<<k))&&som_arsenal_foe(ram,ram+0xE000u+0x200u*who,k)){
+        for(unsigned k=0;k<3u;k++)if((a->struck&(1u<<k))&&som_arsenal_foe(ram,ram+0xE000u+0x200u*who,k)&&
+                                       a->struck_gen[k]==som_cev_gen(&combat,3u+k)){   /* the one it struck, not a newcomer */
             const unsigned hp=som_word(ram+0xE600u+0x200u*k+0x182);
-            if(hp&&hp<low){low=hp;a->target=(uint8_t)k;}
+            if(hp&&hp<low){low=hp;som_arsenal_set_target(a,k);}
         }
     }
     a->queued=l;a->queued_until=frame_number+SOM_ARSENAL_WINDOW;
@@ -9808,7 +9898,7 @@ static void som_arsenal_run(uint8_t *ram,unsigned who){
                 if(along>0&&along<=26&&across<=16)ahead=1;
             }
             if(!ahead&&som_ally_step(ram,o,3*fx,3*fy))return;
-        }else if(a->target<3u&&som_arsenal_foe(ram,o,a->target)&&
+        }else if(som_arsenal_target_live(ram,o,a)&&
                  som_arsenal_dist(o,ram+0xE600u+0x200u*a->target)>26){
             const uint8_t *m=ram+0xE600u+0x200u*a->target;
             const int dx=(int)som_word(m+2)-(int)som_word(o+2),dy=(int)som_word(m+4)-(int)som_word(o+4);
@@ -9840,6 +9930,66 @@ static void som_arsenal_run(uint8_t *ram,unsigned who){
     fprintf(stderr,"[som-ai] ARSENAL %s plays %s: %s level %u\n",som_party_names[who],l->name,
             som_weapon_types[l->weapon&7u],(unsigned)l->level);
 }
+/* This hero's own hits, from the shared combat events: the game's record
+ * of whose weapon landed (+0x1F0 / hit masks) or the proxy's own damage with
+ * this hero as owner. Never a monster someone else hurt nearby (Phase F-I 5). */
+static void som_arsenal_take_events(uint8_t *ram,unsigned who,int counting){
+    SomArsenalHero *a=&arsenal[who];
+    const uint8_t *o=ram+0xE000u+0x200u*who;
+    {
+        const SomCombatEvent *e;
+        while((e=som_cev_next(&combat,&a->cursor))){
+            if(!counting||e->kind!=SOM_CEV_DAMAGE||e->owner!=who||e->target<3u||e->target>=SOM_CEV_ACTORS)continue;
+            if(e->src!=SOM_CSRC_WEAPON&&!(e->src==SOM_CSRC_PROXY&&e->ability!=SOM_ABIL_ARSENAL_BONUS&&
+                                          e->ability!=SOM_ABIL_CLONE_BLAST))continue;
+            const unsigned k=e->target-3u;
+            if((int)k==familiar.slot||e->target_gen!=som_cev_gen(&combat,e->target))continue;
+            uint8_t *m=ram+0xE600u+0x200u*k;
+            if(a->struck&(1u<<k))continue;
+            a->struck|=(uint8_t)(1u<<k);a->struck_gen[k]=e->target_gen;a->dist[k]=som_arsenal_dist(o,m);
+            a->events|=SOM_AEV_HIT;
+            if(a->target>2u)som_arsenal_set_target(a,k);
+            if(a->struck&(a->struck-1u))a->events|=SOM_AEV_MULTI;
+            /* The technique's bonus: only on a confirmed hit on the side the
+             * attack faces (P0, 2026-12-04). A spin's native hits behind him
+             * are his and count as struck, but never earn the bonus. */
+            int fx,fy;som_facing_vector(a->facing,&fx,&fy);
+            const int ahead=((int)som_word(m+2)-(int)som_word(o+2))*fx+((int)som_word(m+4)-(int)som_word(o+4))*fy;
+            if(a->live&&!a->bonus_paid&&a->live->bonus_pct&&ahead>=-8){
+                unsigned bonus=e->damage*a->live->bonus_pct/100u;if(!bonus)bonus=1u;
+                som_damage_queue(m,bonus,who,SOM_ABIL_ARSENAL_BONUS);
+                a->bonus_paid=1;
+                fprintf(stderr,"[som-ai] ARSENAL %s %s lands on monster %u: %u + %u\n",
+                        som_party_names[who],a->live->name,k,(unsigned)e->damage,bonus);
+            }
+        }
+    }
+}
+/* The swing is over and its hits resolved: its events open a window, or
+ * a missed axe commits the hero. */
+static void som_arsenal_finalize(uint8_t *ram,unsigned who){
+    SomArsenalHero *a=&arsenal[who];
+    a->resolving=0;a->live=NULL;
+    if(!(a->events&SOM_AEV_HIT))a->events|=SOM_AEV_WHIFF;
+    a->said_commit=0;
+    if(som_arsenal_commits(a->weapon,a->events)){
+        a->buffered=0;
+        a->commit_until=frame_number+SOM_ARSENAL_COMMIT;a->window_until=0;a->links=0;
+        fprintf(stderr,"[som-ai] ARSENAL %s committed: the axe missed\n",som_party_names[who]);
+    }else if(a->links<SOM_ARSENAL_MAX_LINKS){
+        a->window_until=frame_number+SOM_ARSENAL_WINDOW;
+        char ev[64];som_arsenal_events_text(a->events,ev,sizeof(ev));
+        if(a->events&SOM_AEV_HIT)
+            fprintf(stderr,"[som-ai] ARSENAL %s window: %s %s\n",som_party_names[who],
+                    som_weapon_types[a->weapon&7u],ev);
+        if(a->buffered){
+            const SomArsenalLink *const plain=som_arsenal_plain;
+            const SomArsenalLink *l=som_arsenal_next(a->weapon,a->events,a->buffer_input,a->buffer_dir);
+            a->buffered=0;
+            som_arsenal_queue(ram,who,l?l:&plain[a->buffer_input&1u],a->buffer_dirs);
+        }
+    }else{a->window_until=0;a->links=0;}
+}
 /* After each frame: watch every Swordsman's swings and their windows. */
 static void som_arsenal_frame(uint8_t *ram){
     if(!ram||ram[0xE4]!=1u||ram[0xE6]!=0x0Fu||ram[0xD0]!=0u)return;
@@ -9851,64 +10001,38 @@ static void som_arsenal_frame(uint8_t *ram){
             continue;
         }
         const int swing=o[0x01C]&&o[0x01C]!=0x40u;
+        if(swing&&!a->swinging&&a->resolving){      /* the next cut came first: settle the last swing */
+            som_arsenal_take_events(ram,who,1);som_arsenal_finalize(ram,who);
+        }
         if(swing&&!a->swinging){
-            a->swinging=1;a->weapon=o[0x1E4];a->events=0;a->struck=0;a->target=0xFF;a->facing=o[0x010];
+            a->swinging=1;a->resolving=0;a->weapon=o[0x1E4];a->events=0;a->struck=0;a->target=0xFF;a->facing=o[0x010];
+            /* only this swing's events: the ones before it are not its hits
+             * (a hit landing on the start frame is already in the ring: start
+             * one before the newest of this frame) */
+            {   uint32_t c=combat.next_seq?combat.next_seq-1u:0u;
+                while(c>0u&&combat.ring[(c-1u)%SOM_CEV_CAP].seq==c&&combat.ring[(c-1u)%SOM_CEV_CAP].frame==(uint32_t)frame_number)c--;
+                a->cursor=c;}
             a->swing_at=frame_number;a->window_until=0;
             if(!a->live&&!a->queued&&frame_number-a->end_at>SOM_ARSENAL_WINDOW)a->links=0;
             som_arsenal_snapshot(ram,who);
         }
-        const int counting=a->swinging||frame_number-a->end_at<=SOM_ARSENAL_LATE;
+        const int counting=a->swinging||a->resolving;
+        som_arsenal_take_events(ram,who,counting);
         if(counting||frame_number<=a->window_until)
         for(unsigned k=0;k<3u;k++){
             uint8_t *m=ram+0xE600u+0x200u*k;
-            if(!som_arsenal_foe(ram,o,k)||m[0x180]!=a->id[k]){a->id[k]=m[0x180];a->hp[k]=som_word(m+0x182);a->pend[k]=m[0x1F1];continue;}
-            const unsigned hp=som_word(m+0x182),pend=m[0x1F1];
-            const unsigned drop=(hp<a->hp[k]?a->hp[k]-hp:0u)+(pend>a->pend[k]?pend-a->pend[k]:0u);
-            const int d=som_arsenal_dist(o,m);
-            /* Only a monster on the side the swing faces counts as its hit
-             * (and gets a technique's bonus): never one behind or beside him
-             * that something else hurt (P0 directional combat, 2026-12-04). */
-            int fx,fy;som_facing_vector(a->facing,&fx,&fy);
-            const int ahead=((int)som_word(m+2)-(int)som_word(o+2))*fx+((int)som_word(m+4)-(int)som_word(o+4))*fy;
-            if(counting&&drop&&d<=SOM_ARSENAL_REACH&&ahead>=-8&&!(a->struck&(1u<<k))){
-                a->struck|=(uint8_t)(1u<<k);a->dist[k]=d;a->events|=SOM_AEV_HIT;
-                if(a->target>2u)a->target=(uint8_t)k;
-                if(a->struck&(a->struck-1u))a->events|=SOM_AEV_MULTI;
-                if(a->live&&!a->bonus_paid&&a->live->bonus_pct){
-                    unsigned bonus=drop*a->live->bonus_pct/100u;if(!bonus)bonus=1u;
-                    const unsigned total=m[0x1F1]+bonus;m[0x1F1]=(uint8_t)(total>0xFFu?0xFFu:total);
-                    a->bonus_paid=1;
-                    fprintf(stderr,"[som-ai] ARSENAL %s %s lands on monster %u: %u + %u\n",
-                            som_party_names[who],a->live->name,k,drop,bonus);
-                }
-            }
-            if(a->struck&(1u<<k)){
-                if(m[0x01C]==0x40u)a->events|=SOM_AEV_STAGGER;
-                if(d-a->dist[k]>=8)a->events|=SOM_AEV_KNOCKBACK;
-            }
-            a->hp[k]=(uint16_t)som_word(m+0x182);a->pend[k]=m[0x1F1];
+            if(!(a->struck&(1u<<k))||a->struck_gen[k]!=som_cev_gen(&combat,3u+k)||!som_arsenal_foe(ram,o,k))continue;
+            if(m[0x01C]==0x40u)a->events|=SOM_AEV_STAGGER;
+            if(som_arsenal_dist(o,m)-a->dist[k]>=8)a->events|=SOM_AEV_KNOCKBACK;
         }
-        if(!swing&&a->swinging){
-            a->swinging=0;a->end_at=frame_number;a->live=NULL;
-            if(!(a->events&SOM_AEV_HIT))a->events|=SOM_AEV_WHIFF;
-            a->said_commit=0;
-            if(som_arsenal_commits(a->weapon,a->events)){
-                a->buffered=0;
-                a->commit_until=frame_number+SOM_ARSENAL_COMMIT;a->window_until=0;a->links=0;
-                fprintf(stderr,"[som-ai] ARSENAL %s committed: the axe missed\n",som_party_names[who]);
-            }else if(a->links<SOM_ARSENAL_MAX_LINKS){
-                a->window_until=frame_number+SOM_ARSENAL_WINDOW;
-                char ev[64];som_arsenal_events_text(a->events,ev,sizeof(ev));
-                if(a->events&SOM_AEV_HIT)
-                    fprintf(stderr,"[som-ai] ARSENAL %s window: %s %s\n",som_party_names[who],
-                            som_weapon_types[a->weapon&7u],ev);
-                if(a->buffered){
-                    const SomArsenalLink *const plain=som_arsenal_plain;
-                    const SomArsenalLink *l=som_arsenal_next(a->weapon,a->events,a->buffer_input,a->buffer_dir);
-                    a->buffered=0;
-                    som_arsenal_queue(ram,who,l?l:&plain[a->buffer_input&1u],a->buffer_dirs);
-                }
-            }else{a->window_until=0;a->links=0;}
+        if(!swing&&a->swinging){a->swinging=0;a->resolving=1;a->end_at=frame_number;}
+        if(a->resolving){
+            /* A hit of this swing still unresolved in a monster's hit mask
+             * (+0x059 bit `who`): not a miss yet. Resolved, or LATE frames. */
+            int pending_hit=0;
+            for(unsigned k=0;k<3u;k++)if(som_cev_resolving(combat_view,who,3u+k))pending_hit=1;
+            if(pending_hit&&!(a->events&SOM_AEV_HIT)&&frame_number-a->end_at<SOM_ARSENAL_LATE)continue;
+            som_arsenal_finalize(ram,who);
         }
     }
 }
@@ -10449,12 +10573,12 @@ static void som_super_support_strike(uint8_t *ram,unsigned who,unsigned cls,int 
         if(d>192)continue;
         if(!final&&cls==SOM_DISC_ARTIFICER){if(d<best){best=d;slot=(int)k;}continue;}
         unsigned damage=(final?40u:9u)+(final?3u:1u)*disciplines.level[cls];
-        som_queue_damage(m,damage);monster_hit_frame[k]=frame_number;monster_hit_who[k]=who;
+        som_queue_damage(m,damage,who,SOM_ABIL_CLASS_ATTACK);monster_hit_frame[k]=frame_number;monster_hit_who[k]=who;
         som_bun_boom(bunshin_booms,som_word(m+2),som_word(m+4),final?2:1,frame_number);
     }
     if(slot>=0){
         uint8_t *m=ram+0xE600u+0x200u*(unsigned)slot;
-        som_queue_damage(m,14u+disciplines.level[cls]);
+        som_queue_damage(m,14u+disciplines.level[cls],who,SOM_ABIL_OTHER);
         monster_hit_frame[slot]=frame_number;monster_hit_who[slot]=who;
         som_bun_boom(bunshin_booms,x,y,1,frame_number);
         som_bun_boom(bunshin_booms,som_word(m+2),som_word(m+4),1,frame_number);
@@ -10481,7 +10605,7 @@ static void som_super_extended_pulse(uint8_t *ram,unsigned who,unsigned cls,int 
         if(d>((cls==3u||cls==11u)?192:96))continue;
         unsigned damage=(final?35u:7u)+(final?3u:1u)*lv;
         if(cls==4u&&som_undead(m[0x180]))damage*=2u;
-        som_queue_damage(m,damage);monster_hit_frame[k]=frame_number;monster_hit_who[k]=who;
+        som_queue_damage(m,damage,who,SOM_ABIL_CLASS_ATTACK);monster_hit_frame[k]=frame_number;monster_hit_who[k]=who;
         som_bun_boom(bunshin_booms,som_word(m+2),som_word(m+4),final?2:1,frame_number);
         total+=damage;
     }
@@ -10522,14 +10646,14 @@ static int som_super_x(uint8_t *ram,unsigned who){
                 if((int)k==familiar.slot||!super_mark[who][k]||!som_bun_monster_alive(m)||
                    m[0x180]!=super_mark_id[who][k]||((m[0x0B]^o[0x0B])&0x80u))continue;
                 unsigned d=damage+(cls==SOM_DISC_PSIONICS?super_echo[who][k]:15u);
-                unsigned p=m[0x1F1]+d;m[0x1F1]=(uint8_t)(p>255u?255u:p);
+                som_damage_queue(m,d,who,SOM_ABIL_OTHER);
                 monster_hit_frame[k]=frame_number;monster_hit_who[k]=who;
                 som_bun_boom(bunshin_booms,som_word(m+2),som_word(m+4),2,frame_number);
                 if(cls==SOM_DISC_PSIONICS)som_time_clear_owner(&temporal,k,who,m[0x180]>=0x57u?50u:15u);
             }
         }else if(som_super_extended(cls))som_super_extended_pulse(ram,who,cls,1);
         else if(cls==SOM_DISC_ARTIFICER||cls==SOM_DISC_SUMMONING)som_super_support_strike(ram,who,cls,1);
-        else som_bun_blast(ram,x,y,damage,familiar.slot);
+        else som_bun_blast_by(ram,x,y,damage,familiar.slot,who,SOM_ABIL_OTHER);
         som_cam_finisher_near(ram,who);
         super_until[who]=0;super_meter[who]=super_mask[who]=0;
         char msg[64];snprintf(msg,sizeof(msg),"^%s",super_finish[cls]);som_overlay_say(&overlay,msg,SOM_MESSAGE_FRAMES/2u);
@@ -10674,8 +10798,7 @@ static void som_style_after(uint8_t *ram){
         if(!som_style_in_cut((int)som_bun_u16(m+2)-hx,(int)som_bun_u16(m+4)-hy,hero[0x010],
                              native[st->weapon],st->reach_bonus))continue;
         unsigned damage=perk_last_hit_damage?perk_last_hit_damage:hero[0x198]/2u+1u;
-        const unsigned pending=m[0x1F1]+damage;
-        m[0x1F1]=(uint8_t)(pending>0xFFu?0xFFu:pending);
+        som_damage_queue(m,damage,0u,SOM_ABIL_STRING);
         som_monster_hit((unsigned)i);
         fprintf(stderr,"[som-ai] STYLE %s long cut: %u on monster %u\n",st->name,damage,i);
         break;
@@ -10749,8 +10872,7 @@ static void som_throw_frame(uint8_t *ram){
     m[2]=(uint8_t)x;m[3]=(uint8_t)(x>>8);m[4]=(uint8_t)y;m[5]=(uint8_t)(y>>8);
     if(m[0x1ED]<SOM_THROW_DAZE)m[0x1ED]=SOM_THROW_DAZE;
     if(t>=SOM_THROW_FRAMES){
-        const unsigned pending=m[0x1F1]+throw_damage;
-        m[0x1F1]=(uint8_t)(pending>0xFFu?0xFFu:pending);
+        som_damage_queue(m,throw_damage,som_actor,SOM_ABIL_OBJECT);
         som_monster_hit((unsigned)throw_slot);
         som_xp_give(SOM_DISC_BUSHIDO,SOM_XP_HIT,m[0x180],SOM_XPK_HIT,"throw");
         fprintf(stderr,"[som-ai] THROW landed: %u on monster %d\n",throw_damage,throw_slot);
@@ -11291,8 +11413,7 @@ static void som_world_frame_after(void){
             if(ev[i].what&SOM_FLY_MONSTER){
                 uint8_t *m=ram+SOM_BUN_MONSTER_BASE+SOM_BUN_OBJECT*(unsigned)ev[i].monster;
                 const unsigned dmg=som_world_throw_damage(ram,o,who);
-                const unsigned pending=m[0x1F1]+dmg;
-                m[0x1F1]=(uint8_t)(pending>0xFFu?0xFFu:pending);
+                som_damage_queue(m,dmg,who,SOM_ABIL_OBJECT);
                 som_monster_hit((unsigned)ev[i].monster);
                 monster_hit_who[ev[i].monster]=who;           /* the thrower, not the acting hero */
                 som_bun_boom(bunshin_booms,(int)som_word(m+2),(int)som_word(m+4)-12,2,frame_number);
@@ -12474,6 +12595,10 @@ static int som_handle_command(const char *command){
     {const int r=som_world_info_command(command);if(r>=0)return r;}
     {const int r=som_sem_command(command);if(r>=0)return r;}
     if(!strcmp(command,"ecology_scan")){som_eco_scan_log();return 1;}   /* the encounter table */
+    if(!strcmp(command,"combat_events")){som_combat_inspect();return 1;}
+    if(!strcmp(command,"combat_trace 1")||!strcmp(command,"combat_trace 0")){
+        combat_trace=command[13]=='1';combat_trace_cursor=combat.next_seq?combat.next_seq-1u:0u;return 1;
+    }
     {   /* "arena_camp <n>": encounter n fought in the arena (tests) */
         unsigned want;uint8_t *ram=som_live_wram();
         if(sscanf(command,"arena_camp %u",&want)==1){
@@ -13587,7 +13712,7 @@ static void som_general_cohort(uint8_t *ram){
     som_gen_reset_live(l);l->map=now;
     uint8_t *o=som_gen_object(ram,candidate);
     unsigned hp=som_gen_u16(o+0x184)*(1u+g->rank);if(hp>999u)hp=999u;
-    som_gen_put16(o+0x182,hp);som_gen_put16(o+0x184,hp);
+    som_gen_put16(o+0x182,hp);som_gen_put16(o+0x184,hp);som_combat_rebase(o);
     uint8_t *pal=ram+SOM_GEN_PALETTE+(unsigned)candidate*0x20u;
     som_pal_apply(pal,som_gen_tint_profile(g->rank));memcpy(l->tinted,pal,32);
     l->slot=candidate;l->prev_hp=l->max_hp=hp;l->elected_at=l->last_tint=frame_number;
@@ -13729,6 +13854,7 @@ static void som_eco_hold_levels(uint8_t *ram){
         const unsigned nmax=som_eco_scale_down(max,level,cap);
         som_put_word(o+0x184,(uint16_t)nmax);
         som_put_word(o+0x182,(uint16_t)(hp>=max?nmax:som_eco_scale_down(hp,level,cap)));
+        som_combat_rebase(o);
         o[0x188]=(uint8_t)som_eco_scale_down(o[0x188],level,cap);
         o[0x181]=(uint8_t)cap;
     }
@@ -13781,9 +13907,24 @@ static void som_gd_move(uint8_t *ram,uint8_t *o,int sx,int sy,int walk){
     else if(sy&&som_mind_open(ram,x,y,x,y+sy,o[0x0B]))som_gen_put16(o+4,(unsigned)(y+sy));
 }
 static unsigned som_gd_effective_hp(const uint8_t *o){
-    const unsigned hp=som_word(o+0x182),pending=o[0x1F1];
+    const unsigned hp=som_word(o+0x182),pending=som_word(o+0x1F1);   /* the pending word */
     return hp>pending?hp-pending:0u;
 }
+/* A blow can travel from (x, y) to (tx, ty): every tile its line crosses
+ * BETWEEN them (samples every 4 px; the two tiles they stand on are theirs,
+ * whatever they are) is open ground on that floor. Not a walk: no body box,
+ * no exit events. */
+static int som_strike_line_open(const uint8_t *ram,int x,int y,int tx,int ty,unsigned place){
+    const int dx=tx-x,dy=ty-y,len=abs(dx)>abs(dy)?abs(dx):abs(dy),n=len/4;
+    for(int i=1;i<n;i++){
+        const int px=x+dx*i/n,py=y+dy*i/n;
+        if(((px>>4)==(x>>4)&&(py>>4)==(y>>4))||((px>>4)==(tx>>4)&&(py>>4)==(ty>>4)))continue;
+        if(!som_bun_tile_open(ram,px,py,place))return 0;
+    }
+    return 1;
+}
+static uint8_t gd_anchor_set[SOM_GEN_MAX];
+static int gd_anchor_x[SOM_GEN_MAX],gd_anchor_y[SOM_GEN_MAX];
 static void som_general_disciplines(uint8_t *ram){
     static unsigned long epoch[SOM_GEN_MAX];
     static int off=-1;                        /* FLXTR_SOM_GENERAL_DISCIPLINE=0: native generals (A/B runs) */
@@ -13797,6 +13938,25 @@ static void som_general_disciplines(uint8_t *ram){
             gd_hero_attack[h]=frame_number;
         }
         gd_hero_pose[h]=a[0x1C];
+    }
+    /* The blows on each monster since last time, from the shared combat
+     * events: who (as the game recorded it) and what kind. */
+    static uint32_t gd_cev_cursor;
+    int hit_by[3]={-1,-1,-1},hit_kind[3]={0,0,0};
+    {
+        const SomCombatEvent *e;
+        while((e=som_cev_next(&combat,&gd_cev_cursor))){
+            if(e->kind!=SOM_CEV_DAMAGE||e->target<3u||e->target>=SOM_CEV_ACTORS||
+               e->target_gen!=som_cev_gen(&combat,e->target))continue;
+            if(e->ability==SOM_ABIL_GENERAL_GUARD)continue;
+            const unsigned k=e->target-3u;
+            const int who=e->owner<3u?(int)e->owner:-1;
+            const int kind=e->src==SOM_CSRC_WEAPON&&who>=0?SOM_GD_HIT_WEAPON:
+                           e->src==SOM_CSRC_PROXY&&who>=0?SOM_GD_HIT_PROXY:
+                           e->src==SOM_CSRC_SPELL?SOM_GD_HIT_MAGIC:SOM_GD_HIT_UNKNOWN;
+            if(hit_kind[k]==SOM_GD_HIT_NONE){hit_kind[k]=kind;hit_by[k]=who;}
+            else if(hit_by[k]!=who||hit_kind[k]!=kind){hit_kind[k]=SOM_GD_HIT_MIXED;hit_by[k]=-1;}
+        }
     }
     if(!som_gen_field(ram))return;
     for(unsigned i=0;i<general_count;i++){
@@ -13815,6 +13975,8 @@ static void som_general_disciplines(uint8_t *ram){
             if(a[0]!=1u||!som_word(a+0x182)||((a[0x0B]^o[0x0B])&0x80u))continue;
             const int hx=(int)som_word(a+2),hy=(int)som_word(a+4),dd=abs(hx-v.mx)+abs(hy-v.my);
             v.present[h]=1;v.ax[h]=hx;v.ay[h]=hy;
+            /* open ground between them: a strike can reach (8.2) */
+            v.reach_ok[h]=dd<=64&&som_strike_line_open(ram,v.mx,v.my,hx,hy,o[0x0B]);
             v.attacker[h]=gd_hero_attack[h]&&frame_number-gd_hero_attack[h]<=SOM_GD_ATTACK_WINDOW;
             v.starting[h]=gd_hero_attack_start[h]==frame_number;
             {   /* facing +0x10: 0x02 right, 0x82 left, 0x01 down, 0x00 up */
@@ -13825,6 +13987,7 @@ static void som_general_disciplines(uint8_t *ram){
             if(dd<v.d){v.d=dd;v.hero=(int)h;v.hx=hx;v.hy=hy;}
         }
         if(v.hero>=0)v.hero_attacking=v.attacker[v.hero];
+        v.hit_by=hit_by[l->slot];v.hit_kind=hit_kind[l->slot];
         for(int k=0;k<3;k++){                 /* a ranged subordinate: the ward */
             if(k==l->slot||k==familiar.slot)continue;
             const uint8_t *m=som_gen_object(ram,k);
@@ -13840,7 +14003,9 @@ static void som_general_disciplines(uint8_t *ram){
             unsigned r=act.refund;
             const unsigned q=o[0x1F1]<r?o[0x1F1]:r;
             o[0x1F1]=(uint8_t)(o[0x1F1]-q);r-=q;
-            if(r){unsigned hp=som_word(o+0x182)+r;const unsigned mx=som_word(o+0x184);if(hp>mx)hp=mx;som_put_word(o+0x182,(uint16_t)hp);}
+            unsigned back=0;
+            if(r){const unsigned was=som_word(o+0x182);unsigned hp=was+r;const unsigned mx=som_word(o+0x184);if(hp>mx)hp=mx;som_put_word(o+0x182,(uint16_t)hp);back=hp-was;}
+            som_cev_restore(&combat,3u+(unsigned)l->slot,q,back,3u+(unsigned)l->slot,SOM_ABIL_GENERAL_GUARD,frame_number);
         }
         if(act.dash&&(act.sx||act.sy)&&o[0x1C]!=0x20u&&o[0x1C]!=0x80u){
             /* a dash: its own speed, the native hop stopped, open ground only */
@@ -13854,6 +14019,19 @@ static void som_general_disciplines(uint8_t *ram){
             }
         }else if(act.sx||act.sy)som_gd_move(ram,o,act.sx,act.sy,act.walk);
         else if(act.hold_ground&&v.hero>=0)som_tac_hold_ground(&fight,o,v.hx,v.hy);
+        /* Brace: pinned where it planted itself; a blocked blow's knockback
+         * (the hurt animation rewrites the velocity every frame) is undone
+         * each frame, never into a wall. */
+        if(act.brace){
+            const int x=(int)som_word(o+2),y=(int)som_word(o+4);
+            /* knockback slides (3 px a frame at most); a jump (a script, a
+             * swap, the test harness) is a new spot: plant there */
+            if(!gd_anchor_set[i]||abs(x-gd_anchor_x[i])+abs(y-gd_anchor_y[i])>8){
+                gd_anchor_set[i]=1;gd_anchor_x[i]=x;gd_anchor_y[i]=y;
+            }else if((x!=gd_anchor_x[i]||y!=gd_anchor_y[i])&&som_bun_spot_open(ram,gd_anchor_x[i],gd_anchor_y[i],o[0x0B])){
+                som_gen_put16(o+2,(unsigned)gd_anchor_x[i]);som_gen_put16(o+4,(unsigned)gd_anchor_y[i]);o[6]=o[7]=0;
+            }
+        }else gd_anchor_set[i]=0;
         if(act.hold&&!o[0x1C]&&o[0x1ED]<act.hold)o[0x1ED]=(uint8_t)act.hold;
         if(act.strike&&act.strike_hero<3u){
             uint8_t *a=ram+0xE000u+0x200u*act.strike_hero;
@@ -13863,7 +14041,7 @@ static void som_general_disciplines(uint8_t *ram){
             static const char *const kinds[4]={"counter","riposte","palm strike","ambush"};
             if(evade_active&&act.strike_hero==som_actor){dmg=0;how="evaded";}
             else if(som_guard_up(ram,act.strike_hero)){if(!act.heavy){dmg=(dmg+1u)/2u;how="guarded";}else how="breaks the guard";}
-            if(dmg)som_queue_damage(a,dmg);
+            if(dmg)som_queue_damage(a,dmg,3u+(unsigned)l->slot,SOM_ABIL_GENERAL_STRIKE);
             fprintf(stderr,"[som-ai] GENERAL %s %s %s on hero %u: %u damage\n",g->name,
                     kinds[act.kind>=0&&act.kind<4?act.kind:0],how,act.strike_hero,dmg);
         }
@@ -14381,6 +14559,7 @@ static void som_arena_heal(uint8_t *ram,unsigned percent){
         if(o[0]!=1||!hp)continue;
         hp+=max*percent/100u;
         som_put_word(o+0x182,(uint16_t)(hp>max?max:hp));
+        som_combat_rebase(o);
     }
 }
 static void som_arena_clear_list(uint8_t *ram){
@@ -14415,7 +14594,7 @@ static int som_arena_camp_general(uint8_t *ram,const SomEcoEncounter *e,unsigned
     som_gen_reset_live(l);l->map=SOM_ARENA_MAP;
     uint8_t *o=som_gen_object(ram,slot);
     unsigned hp=som_gen_u16(o+0x184)*(2u+g->rank)/2u;if(hp>999u)hp=999u;
-    som_gen_put16(o+0x184,hp);som_gen_put16(o+0x182,hp);
+    som_gen_put16(o+0x184,hp);som_gen_put16(o+0x182,hp);som_combat_rebase(o);
     uint8_t *pal=ram+SOM_GEN_PALETTE+(unsigned)slot*0x20u;
     som_pal_apply(pal,som_gen_tint_profile(g->rank));memcpy(l->tinted,pal,32);
     l->slot=slot;l->prev_hp=l->max_hp=hp;l->elected_at=l->last_tint=frame_number;
@@ -14530,12 +14709,13 @@ static int som_duel_hit(uint8_t *ram,unsigned who,unsigned damage){
     arena_hurt[1u-i]=frame_number+18ul;
     fprintf(stderr,"[som-ai] ARENA duel: player %u hits for %u (%u HP)\n",i+1u,damage,hp);
     if(hp>damage){
-        som_queue_damage(b,damage);                  /* the game's own number */
+        som_queue_damage(b,damage,who,SOM_ABIL_OTHER);                  /* the game's own number */
         return 1;
     }
     char text[64];
     som_put_word(b+0x182,1u);
     b[0x1F1]=b[0x1F2]=0;
+    som_cev_proxy(&combat,(unsigned)foe,hp>1u?hp-1u:0u,who,SOM_ABIL_OTHER,frame_number);   /* the duel's deciding blow */
     arena_wins[i]++;
     if(arena_wins[i]>=2u){
         snprintf(text,sizeof(text),"Player %u wins|%u to %u",i+1u,arena_wins[i],arena_wins[1u-i]);
@@ -14589,6 +14769,7 @@ static void som_arena_duel(uint8_t *ram){
         for(unsigned i=0;i<2u;i++){
             uint8_t *o=ram+0xE000u+0x200u*pair[i];
             som_put_word(o+0x182,som_word(o+0x184));
+            som_combat_rebase(o);
             o[0x186]=o[0x187];                       /* and the MP for spells */
             arena_struck[i]=0;arena_hurt[i]=0;
         }
@@ -16832,6 +17013,7 @@ static void som_familiar_dismiss(void){
     if(ram){
         uint8_t *me=ram+SOM_MONSTER_BASE+(unsigned)familiar.slot*SOM_OBJECT_SIZE;
         me[0x182]=1;me[0x183]=0;me[0x1F1]=0xFF;    /* ends through its own death */
+        som_combat_rebase(me);
     }
     familiar.slot=familiar.target=-1;familiar_pending=0;familiar_carry.valid=0;familiar_undead=0;
     som_familiar_publish();
@@ -16864,6 +17046,7 @@ static void som_enemy_scale(uint8_t *enemy,const uint8_t *base,unsigned party_le
     if(target_hp>9999u)target_hp=9999u;
     if(current_max&&hp&&hp<=current_max&&target_hp>current_max){
         som_put_word(enemy+0x182,(uint16_t)((hp*target_hp+current_max-1u)/current_max));
+        som_combat_rebase(enemy);
         som_put_word(enemy+0x184,(uint16_t)target_hp);
     }
 
@@ -17081,6 +17264,21 @@ static void som_stealth_frame(void){
         }
         hidden[h]=now;
     }
+    /* Whose blow landed on each monster since last time (shared combat
+     * events): a sneak attack is a hidden hero's OWN blow, never another
+     * hero's hit near a hidden one (Phase F-I 3). */
+    static uint32_t sneak_cursor;
+    int blow_by[3]={-1,-1,-1};unsigned blow_dmg[3]={0,0,0};
+    {
+        const SomCombatEvent *e;
+        while((e=som_cev_next(&combat,&sneak_cursor))){
+            if(e->kind!=SOM_CEV_DAMAGE||e->target<3u||e->target>=SOM_CEV_ACTORS||e->owner>=3u||
+               e->target_gen!=som_cev_gen(&combat,e->target))continue;
+            if(e->src!=SOM_CSRC_WEAPON&&!(e->src==SOM_CSRC_PROXY&&e->ability!=SOM_ABIL_CLONE_BLAST&&
+                                          e->ability!=SOM_ABIL_SNEAK&&e->ability!=SOM_ABIL_SHADOW_EXCHANGE))continue;
+            if(blow_by[e->target-3u]<0){blow_by[e->target-3u]=e->owner;blow_dmg[e->target-3u]=e->damage;}
+        }
+    }
     for(unsigned k=0;k<3u;k++){
         uint8_t *m=ram+0xE600u+0x200u*k;
         if(!som_tac_foe_ok(m)||(int)k==familiar.slot){stealth.foe_hp[k]=0;stealth.unaware[k]=0;continue;}
@@ -17095,13 +17293,15 @@ static void som_stealth_frame(void){
             d[h]=som_tac_dist((int)som_word(o+2),(int)som_word(o+4),fx,fy);
             if(hidden[h]&&d[h]<best){best=d[h];near_hidden=(int)h;}
         }
-        if(lost&&stealth.unaware[k]&&near_hidden>=0&&best<=64){
-            const unsigned bonus=som_stealth_sneak_bonus(stealth.foe_hp[k]-hp);
-            som_queue_damage(m,bonus);
-            stealth.reveal_until[near_hidden]=frame_number+SOM_STEALTH_REVEAL;
-            if((unsigned)near_hidden==som_actor)som_overlay_set(&overlay,"Sneak attack!",SOM_MESSAGE_FRAMES/3u);
-            fprintf(stderr,"[som-ai] SNEAK ATTACK hero %d on monster %u +%u\n",near_hidden,k,bonus);
+        const int by=blow_by[k];
+        if(stealth.unaware[k]&&by>=0&&hidden[by]&&d[by]>=0&&d[by]<=64){
+            const unsigned bonus=som_stealth_sneak_bonus(blow_dmg[k]);
+            som_queue_damage(m,bonus,(unsigned)by,SOM_ABIL_SNEAK);
+            stealth.reveal_until[by]=frame_number+SOM_STEALTH_REVEAL;
+            if((unsigned)by==som_actor)som_overlay_set(&overlay,"Sneak attack!",SOM_MESSAGE_FRAMES/3u);
+            fprintf(stderr,"[som-ai] SNEAK ATTACK hero %d on monster %u +%u\n",by,k,bonus);
         }
+        (void)near_hidden;(void)best;
         const int blind=som_shade_at(&stealth,map,fx,fy,frame_number)>128u;
         if(som_stealth_foe(&stealth,k,hidden,d,blind,lost,frame_number)&&!m[0x1C]&&!m[0x1F1]){
             if(m[0x1ED]<SOM_STEALTH_HOLD)m[0x1ED]=SOM_STEALTH_HOLD;      /* raised, never lowered */
@@ -17296,15 +17496,29 @@ static void som_shadow_exchange_frame(void){
         fprintf(stderr,"[som-ai] SHADOW EXCHANGE window closed on slot %d\n",shadow_x.slot);
         shadow_x.slot=-1;return;
     }
-    const unsigned hp=som_exchange_hp(m);
-    if(hp>shadow_x.hp)shadow_x.hp=hp;
-    if(hp>=shadow_x.hp)return;
+    if(som_cev_gen(&combat,3u+(unsigned)shadow_x.slot)!=shadow_x.gen){   /* another monster in the slot now */
+        fprintf(stderr,"[som-ai] SHADOW EXCHANGE window closed on slot %d (a new occupant)\n",shadow_x.slot);
+        shadow_x.slot=-1;return;
+    }
+    /* His own blow on that monster, as the game recorded it (his weapon) or
+     * the proxy's own damage he owns; a clone's blast, a companion's arrow
+     * or a spell is never the exchange strike (Phase F-I, Wave A 7). */
+    const SomCombatEvent *e,*strike=NULL;
+    while((e=som_cev_next(&combat,&shadow_x.cursor))){
+        if(e->kind!=SOM_CEV_DAMAGE||e->target!=3u+(unsigned)shadow_x.slot||e->target_gen!=shadow_x.gen)continue;
+        if(e->owner!=shadow_x.who)continue;
+        if(e->src!=SOM_CSRC_WEAPON&&!(e->src==SOM_CSRC_PROXY&&e->ability!=SOM_ABIL_CLONE_BLAST&&
+                                      e->ability!=SOM_ABIL_SHADOW_EXCHANGE))continue;
+        strike=e;break;
+    }
+    if(!strike)return;
     const int b=deceive.belief[shadow_x.slot];
     if(shadow_x.sprung||(deceive_live&&b==shadow_x.clone&&b>=0&&bunshin.alive[b])){
-        const unsigned bonus=som_stealth_sneak_bonus(shadow_x.hp-hp);
-        som_queue_damage(m,bonus);
+        const unsigned bonus=som_stealth_sneak_bonus(strike->damage);
+        som_queue_damage(m,bonus,shadow_x.who,SOM_ABIL_SHADOW_EXCHANGE);
         som_overlay_say(&overlay,"^Shadow Exchange!",SOM_MESSAGE_FRAMES/3u);
-        fprintf(stderr,"[som-ai] SHADOW EXCHANGE strike on slot %d +%u\n",shadow_x.slot,bonus);
+        fprintf(stderr,"[som-ai] SHADOW EXCHANGE strike by %s on slot %d +%u\n",
+                som_party_names[shadow_x.who%SOM_PARTY_MEMBERS],shadow_x.slot,bonus);
     }else fprintf(stderr,"[som-ai] SHADOW EXCHANGE: slot %d was hit, but it no longer goes for the clone\n",
                   shadow_x.slot);
     shadow_x.slot=-1;
@@ -17551,12 +17765,12 @@ static void som_perk_rt_emit(const uint8_t *ram,unsigned who,int slot,unsigned t
         fprintf(stderr,"[som-ai] PERK %s %s fires: %s\n",som_party_names[who],som_perk_event_names[type],names);
     }
 }
-static unsigned som_perk_owe(uint8_t *m,unsigned slot,unsigned amount){
+static unsigned som_perk_owe(uint8_t *m,unsigned slot,unsigned amount,unsigned who){
     if(slot>2u||!amount)return 0;
     if(frame_number-perk_owed_at[slot]>90ul)perk_owed[slot]=0;
-    const unsigned room=0xFFu-m[0x1F1],added=amount<room?amount:room;
+    const unsigned now=som_damage_pending(m),room=now<SOM_DMG_PENDING_CAP?SOM_DMG_PENDING_CAP-now:0u;
+    const unsigned added=som_damage_queue(m,amount<room?amount:room,who,SOM_ABIL_OTHER);
     perk_owed[slot]+=added;perk_owed_at[slot]=frame_number;
-    m[0x1F1]=(uint8_t)(m[0x1F1]+added);
     return added;
 }
 /* The monster an action aims at, from the event's slot. */
@@ -17588,7 +17802,7 @@ static int som_perk_rt_aim(const uint8_t *ram,const SomPerkAction *a,int k,unsig
  * perk's separate strike, and a kill by it is generated (depth 1). */
 static void som_perk_rt_damage(uint8_t *ram,int k,unsigned who,unsigned amount,unsigned perk_id,int own,int quiet){
     uint8_t *m=ram+0xE600u+0x200u*(unsigned)k;
-    const unsigned got=som_perk_owe(m,(unsigned)k,amount);
+    const unsigned got=som_perk_owe(m,(unsigned)k,amount,who);
     if(!got)return;
     if(!own)perk_gen_frame[k]=frame_number?frame_number:1ul;
     perk_rt_hit_frame[k]=frame_number;perk_rt_hit_who[k]=who;
@@ -17616,6 +17830,7 @@ static void som_perk_rt_actions(uint8_t *ram){
             if(!som_perk_rt_alive(m,a->slot)||m[0x180]!=a->target_id)break;
             const unsigned hp=som_word(m+0x182),max=som_word(m+0x184);
             som_put_word(m+0x182,(uint16_t)(hp+a->amount>max?max:hp+a->amount));
+            som_combat_rebase(m);
             break;
         }
         case SOM_PACT_AREA: case SOM_PACT_STAGGER:{
@@ -17656,6 +17871,7 @@ static void som_perk_rt_actions(uint8_t *ram){
                 const unsigned hp=som_word(o+0x182),max=som_word(o+0x184);
                 const unsigned now=hp+a->amount>max?max:hp+a->amount;
                 som_put_word(o+0x182,(uint16_t)now);
+                som_combat_rebase(o);
                 perk_hero_hp_prev[who]=now;
                 fprintf(stderr,"[som-ai] PERK+ %s %s: %u HP given back\n",som_party_names[who],name,now-hp);
             }
@@ -17709,6 +17925,7 @@ static void som_perk_rt_actions(uint8_t *ram){
             uint8_t *m=ram+0xE600u+0x200u*(unsigned)a->slot;
             if(!som_perk_rt_alive(m,a->slot)||m[0x180]!=a->target_id||som_perk_rt_boss(m))break;
             som_put_word(m+0x182,1u);
+            som_combat_rebase(m);
             som_perk_rt_damage(ram,a->slot,who,1u,a->perk_id,0,1);
             fprintf(stderr,"[som-ai] PERK+ %s %s: monster %d executed\n",som_party_names[who],name,a->slot);
             break;
@@ -18020,6 +18237,7 @@ RETRO_API void retro_run(void){
     const SomMonkRockAlias rock_before=monk_rock_frame_alias;
     if(test_enabled&&on_turbo)som_world_frame_before();
     backend_run();
+    if(turbo_test)som_combat_observe(som_live_wram());
     som_iron_fist_log(rock_ram,&rock_before,
                       som_monk_rock_alias_end(rock_ram,&monk_rock_frame_alias));
     if(test_enabled&&on_turbo)som_world_frame_after();
@@ -18248,7 +18466,7 @@ static int som_class_x_raw(uint8_t *ram){
         if(!ammo_bombs[me]){som_overlay_say(&overlay,"^No bombs",SOM_MESSAGE_FRAMES/3u);return 0;}
         ammo_bombs[me]--;
         som_ahead(hero,SOM_BOMB_AHEAD,&bomb_x,&bomb_y);
-        bomb_at=frame_number+SOM_BOMB_FUSE;x_move_ready=frame_number+SOM_BOMB_COOLDOWN;
+        bomb_at=frame_number+SOM_BOMB_FUSE;x_move_ready=frame_number+SOM_BOMB_COOLDOWN;bomb_who=som_actor;
         som_bun_boom(bunshin_booms,bomb_x,bomb_y,1,frame_number);
         {char text[40];snprintf(text,sizeof(text),"^Bomb!|%u left",(unsigned)ammo_bombs[me]);
          som_overlay_say(&overlay,text,SOM_MESSAGE_FRAMES/2u);}
@@ -18357,8 +18575,8 @@ static void som_class_x_frame(uint8_t *ram){
     if(bomb_at&&frame_number>=bomb_at){
         bomb_at=0;
         if(field){
-            const unsigned hit=som_bun_blast(ram,bomb_x,bomb_y,
-                                             18u+2u*disciplines.level[SOM_DISC_ARTIFICER],familiar.slot);
+            const unsigned hit=som_bun_blast_by(ram,bomb_x,bomb_y,
+                                             18u+2u*disciplines.level[SOM_DISC_ARTIFICER],familiar.slot,bomb_who,SOM_ABIL_CLASS_ATTACK);
             som_bun_boom(bunshin_booms,bomb_x,bomb_y,0,frame_number);
             som_bun_boom(bunshin_booms,bomb_x-12,bomb_y-8,0,frame_number);
             som_bun_boom(bunshin_booms,bomb_x+12,bomb_y+8,0,frame_number);
@@ -18374,8 +18592,8 @@ static void som_class_x_frame(uint8_t *ram){
             if(!(frame_number%60ul))som_bun_boom(bunshin_booms,mine_x[i],mine_y[i],1,frame_number);
             continue;
         }
-        const unsigned hit=som_bun_blast(ram,mine_x[i],mine_y[i],
-                                         24u+2u*disciplines.level[SOM_DISC_ARTIFICER],familiar.slot);
+        const unsigned hit=som_bun_blast_by(ram,mine_x[i],mine_y[i],
+                                         24u+2u*disciplines.level[SOM_DISC_ARTIFICER],familiar.slot,mine_who[i],SOM_ABIL_CLASS_ATTACK);
         som_bun_boom(bunshin_booms,mine_x[i],mine_y[i],0,frame_number);
         mine_live[i]=0;
         fprintf(stderr,"[som-ai] MINE went off: %u monster(s)\n",hit);

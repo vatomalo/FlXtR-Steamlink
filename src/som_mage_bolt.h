@@ -15,6 +15,7 @@
 #define FLXTR_SOM_MAGE_BOLT_H
 #include <stddef.h>
 #include <stdint.h>
+#include "som_damage.h"
 #include <stdlib.h>
 #include "som_overlay.h"
 
@@ -178,8 +179,7 @@ static inline int som_bolt_step(SomBolt *o, uint8_t *ram, unsigned map, int skip
         if (!som_bolt_monster_alive(m) || (o->hits >> slot & 1u)) continue;
         if (abs((int)som_bolt_u16(m + 2) - o->x) > SOM_BOLT_HIT_X ||
             abs((int)som_bolt_u16(m + 4) - o->y) > SOM_BOLT_HIT_Y) continue;
-        const unsigned pending = m[0x1F1] + o->damage;
-        m[0x1F1] = (uint8_t)(pending > 0xFFu ? 0xFFu : pending);
+        som_damage_queue(m, o->damage, o->who < 3u ? o->who : SOM_DMG_NOBODY, SOM_ABIL_MAGE_BOLT);
         o->hits |= 1u << slot;
         if (!through) o->burst = frame;
         return slot;

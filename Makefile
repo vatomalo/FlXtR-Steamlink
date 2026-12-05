@@ -591,6 +591,13 @@ test-som-enemy-tells:
 
 .PHONY: test-som-enemy-tells
 
+test-som-combat-events:
+	@mkdir -p build
+	$(CC) $(CFLAGS) tests/som_combat_events_test.c -o build/som-combat-events-test
+	./build/som-combat-events-test
+
+.PHONY: test-som-combat-events
+
 test-som-substitution:
 	@mkdir -p build
 	$(CC) $(CFLAGS) tests/som_substitution_test.c -o build/som-substitution-test

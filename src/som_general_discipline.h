@@ -471,8 +471,10 @@ static inline void som_gd_shadow(SomGdLive *g,const SomGdView *v,unsigned long f
 #define SOM_GD_PRESSED 40         /* px: an imperial general this close to a hero is pressed */
 
 enum {SOM_GD_ROLE_NONE,SOM_GD_ROLE_HOLD,SOM_GD_ROLE_PRESS,SOM_GD_ROLE_FLANK,SOM_GD_ROLE_ZONE,SOM_GD_ROLE_FALLBACK,
+      SOM_GD_ROLE_GUARD,SOM_GD_ROLE_PROTECT,SOM_GD_ROLE_REGROUP,SOM_GD_ROLE_PURSUE,SOM_GD_ROLE_AVOID,
       SOM_GD_ROLES};
-static const char *const som_gd_role_names[SOM_GD_ROLES]={"-","hold the line","press","flank","keep distance","fall back"};
+static const char *const som_gd_role_names[SOM_GD_ROLES]={"-","hold the line","press","flank","keep distance","fall back",
+    "guard the general","protect the ranged one","regroup","pursue","avoid danger"};
 enum {SOM_GD_TEMPER_NATIVE,SOM_GD_TEMPER_PACK,SOM_GD_TEMPER_CHIEF,SOM_GD_TEMPER_LINE,SOM_GD_TEMPER_SHADOWS};
 /* faction -> temper: natural, goblin, wolf, undead, ninja, imperial */
 static inline unsigned som_gd_temper(unsigned faction){
@@ -484,17 +486,30 @@ static inline unsigned som_gd_temper(unsigned faction){
 typedef struct {
     int live,x,y,ranged,busy;
     unsigned hp_pct;
+    int hazard;                   /* stands on burning / charged ground (som_env_hazard) */
+    int safe_sx,safe_sy;          /* ...the way off it (caller; 0,0: none found) */
 } SomGdMember;
 typedef struct {
     int sx,sy,walk;
     unsigned hold;
     uint8_t role;
+    int8_t hero;                  /* the hero it goes for / guards against, -1 none */
 } SomGdOrder;
 typedef struct {
     uint8_t advancing,role[SOM_GD_MEMBERS];
     unsigned long since;
     unsigned start_hp;            /* the general's HP when it first saw a hero */
+    /* section 19 orders: decided every SOM_GD_COHORT_DECIDE frames, kept between */
+    unsigned long next_decide;
+    int8_t isolated;              /* the hero standing apart (Hunter's mark), -1 none */
+    int8_t hero_of[SOM_GD_MEMBERS];  /* the hero each member is sent to, -1: the general's */
+    int8_t protector,ward;        /* member guarding a ranged member, -1 none */
+    uint8_t retreating;
 } SomGdCohort;
+#define SOM_GD_COHORT_DECIDE 30   /* frames between cohort decisions (targets, wards) */
+#define SOM_GD_THREAT 48          /* px: a hero this close threatens a ranged member */
+#define SOM_GD_REGROUP 144        /* px: a holding member this far from its general regroups */
+#define SOM_GD_RETREAT_PCT 35u    /* the general below this % of its starting HP: retreat */
 
 static inline void som_gd_toward(int fx,int fy,int tx,int ty,int slack,SomGdOrder *o){
     const int dx=tx-fx,dy=ty-fy;
@@ -509,6 +524,7 @@ static inline const char *som_gd_cohort(SomGdCohort *c,unsigned faction,const So
                                         const SomGdMember m[SOM_GD_MEMBERS],unsigned long frame,
                                         SomGdOrder out[SOM_GD_MEMBERS]){
     memset(out,0,sizeof(SomGdOrder)*SOM_GD_MEMBERS);
+    for(int i=0;i<SOM_GD_MEMBERS;i++)out[i].hero=(int8_t)v->hero;
     const unsigned temper=som_gd_temper(faction);
     if(temper==SOM_GD_TEMPER_NATIVE||v->hero<0){
         for(int i=0;i<SOM_GD_MEMBERS;i++)c->role[i]=SOM_GD_ROLE_NONE;
@@ -581,6 +597,165 @@ static inline const char *som_gd_cohort(SomGdCohort *c,unsigned faction,const So
         default:break;
         }
         c->role[i]=role;
+    }
+    return event;
+}
+
+/* Section 19: the class-aware cohort orders over the faction roles above.
+ * gclass: SOM_GCLASS_* (0 Warlord, 1 Shaman, 2 Hunter, 3 Knight, 4 Shadow,
+ * 5 Monk); targets and wards are decided every SOM_GD_COHORT_DECIDE frames
+ * and kept; danger underfoot is left at once.
+ *  - any class: a member on burning / charged ground steps off it; a healthy
+ *    melee member stands between a threatened ranged member and the hero;
+ *    a holding member far from its general regroups; the general below
+ *    SOM_GD_RETREAT_PCT of its HP orders the retreat (melee guard it, the
+ *    rest fall back);
+ *  - Knight: the presser meets the approaching hero, the others guard the
+ *    general (its defensive position), a ranged one keeps its distance;
+ *  - Hunter: `mark` is the hero its discipline marked (som_gd_hunter: the
+ *    one standing apart); the members pursue the OTHER heroes;
+ *  - Shaman: melee members guard the support general; the injured regroup
+ *    beside it instead of falling back (healing: Wave E);
+ *  - Shadow: the members are spread over different heroes, each from its
+ *    own side, never all on one. */
+static inline void som_gd_guard_spot(const SomGdView *v,int hero,int *x,int *y){
+    const int hx=hero>=0?v->ax[hero]:v->hx,hy=hero>=0?v->ay[hero]:v->hy;
+    *x=v->mx+som_gd_sign(hx-v->mx)*SOM_GD_LINE_GAP;*y=v->my+som_gd_sign(hy-v->my)*SOM_GD_LINE_GAP;
+}
+static inline const char *som_gd_cohort_class(SomGdCohort *c,unsigned faction,unsigned gclass,int mark,const SomGdView *v,
+                                              const SomGdMember m[SOM_GD_MEMBERS],unsigned long frame,
+                                              SomGdOrder out[SOM_GD_MEMBERS]){
+    const char *event=som_gd_cohort(c,faction,v,m,frame,out);
+    const unsigned temper=som_gd_temper(faction);
+    if(temper==SOM_GD_TEMPER_NATIVE||v->hero<0){
+        c->isolated=-1;c->protector=c->ward=-1;c->retreating=0;
+        for(int i=0;i<SOM_GD_MEMBERS;i++)c->hero_of[i]=-1;
+        c->next_decide=0;
+        for(int i=0;i<SOM_GD_MEMBERS;i++)if(m[i].live&&m[i].hazard&&(m[i].safe_sx||m[i].safe_sy)){
+            out[i].role=SOM_GD_ROLE_AVOID;out[i].sx=m[i].safe_sx;out[i].sy=m[i].safe_sy;out[i].walk=1;out[i].hold=0;
+        }
+        return event;
+    }
+    if(!c->next_decide||frame>=c->next_decide){
+        c->next_decide=frame+SOM_GD_COHORT_DECIDE;
+        int heroes=0;for(int h=0;h<3;h++)heroes+=v->present[h]!=0;
+        c->isolated=(int8_t)(gclass==2u&&heroes>=2&&mark>=0&&mark<3&&v->present[mark]?mark:-1);
+        /* heroes per member: Hunter: anyone but the mark; Shadow: spread */
+        uint8_t taken=0;
+        for(int i=0;i<SOM_GD_MEMBERS;i++){
+            c->hero_of[i]=-1;
+            if(!m[i].live||(gclass!=2u&&gclass!=4u))continue;
+            int best=-1,bd=0x7FFF;
+            for(int h=0;h<3;h++){
+                if(!v->present[h]||(gclass==2u&&h==c->isolated))continue;
+                const int d=abs(v->ax[h]-m[i].x)+abs(v->ay[h]-m[i].y)+((taken>>h)&1u?1000:0);   /* a free hero first */
+                if(d<bd){bd=d;best=h;}
+            }
+            if(gclass==2u&&c->isolated<0)best=-1;         /* nobody apart: the faction roles */
+            c->hero_of[i]=(int8_t)best;
+            if(best>=0)taken|=(uint8_t)(1u<<best);
+        }
+        /* a threatened ranged member and its guard */
+        c->protector=c->ward=-1;
+        if(temper!=SOM_GD_TEMPER_SHADOWS)for(int w=0;w<SOM_GD_MEMBERS&&c->ward<0;w++){
+            if(!m[w].live||!m[w].ranged)continue;
+            for(int h=0;h<3;h++){
+                if(!v->present[h]||abs(v->ax[h]-m[w].x)+abs(v->ay[h]-m[w].y)>SOM_GD_THREAT)continue;
+                for(int i=0;i<SOM_GD_MEMBERS;i++){
+                    if(i==w||!m[i].live||m[i].ranged||m[i].hp_pct<SOM_GD_INJURED_PCT)continue;
+                    c->protector=(int8_t)i;c->ward=(int8_t)w;break;
+                }
+                break;
+            }
+        }
+        const int retreat=c->advancing&&c->start_hp&&v->hp*100u<c->start_hp*SOM_GD_RETREAT_PCT;
+        if(retreat&&!c->retreating&&!event)event="orders the retreat";
+        c->retreating=(uint8_t)retreat;
+    }
+    int side=1;
+    for(int i=0;i<SOM_GD_MEMBERS;i++){
+        SomGdOrder *o=&out[i];
+        if(!m[i].live)continue;
+        if(m[i].hazard&&(m[i].safe_sx||m[i].safe_sy)){
+            o->role=SOM_GD_ROLE_AVOID;o->sx=m[i].safe_sx;o->sy=m[i].safe_sy;o->walk=1;o->hold=0;continue;
+        }
+        if(m[i].busy)continue;                           /* its own swing plays out */
+        const int injured=m[i].hp_pct<SOM_GD_INJURED_PCT;
+        int gx,gy;
+        if(c->retreating){
+            SomGdOrder n;memset(&n,0,sizeof(n));n.hero=(int8_t)v->hero;
+            if(!injured&&!m[i].ranged){
+                som_gd_guard_spot(v,v->hero,&gx,&gy);som_gd_toward(m[i].x,m[i].y,gx,gy,6,&n);n.role=SOM_GD_ROLE_GUARD;
+            }else{
+                const int bx=v->mx-som_gd_sign(v->hx-v->mx)*SOM_GD_LINE_GAP*2,by=v->my-som_gd_sign(v->hy-v->my)*SOM_GD_LINE_GAP*2;
+                som_gd_toward(m[i].x,m[i].y,bx,by,8,&n);n.role=SOM_GD_ROLE_FALLBACK;n.hold=20u;
+            }
+            *o=n;c->role[i]=o->role;continue;
+        }
+        if(i==c->protector&&c->ward>=0&&m[c->ward].live){
+            /* between the ranged member and the nearest hero to it */
+            int hb=-1,hd=0x7FFF;
+            for(int h=0;h<3;h++)if(v->present[h]){
+                const int d=abs(v->ax[h]-m[c->ward].x)+abs(v->ay[h]-m[c->ward].y);if(d<hd){hd=d;hb=h;}}
+            if(hb>=0){
+                SomGdOrder n;memset(&n,0,sizeof(n));n.hero=(int8_t)hb;n.role=SOM_GD_ROLE_PROTECT;
+                som_gd_toward(m[i].x,m[i].y,m[c->ward].x+som_gd_sign(v->ax[hb]-m[c->ward].x)*16,
+                              m[c->ward].y+som_gd_sign(v->ay[hb]-m[c->ward].y)*16,6,&n);
+                *o=n;c->role[i]=o->role;continue;
+            }
+        }
+        if(!c->advancing){
+            if(abs(m[i].x-v->mx)+abs(m[i].y-v->my)>SOM_GD_REGROUP){
+                SomGdOrder n;memset(&n,0,sizeof(n));n.hero=(int8_t)v->hero;n.role=SOM_GD_ROLE_REGROUP;
+                som_gd_toward(m[i].x,m[i].y,v->mx,v->my,24,&n);*o=n;c->role[i]=o->role;continue;
+            }
+            if(gclass==3u&&!m[i].ranged){                /* Knight: its line in front of it */
+                SomGdOrder n=*o;som_gd_guard_spot(v,v->hero,&gx,&gy);
+                n.sx=n.sy=n.walk=0;som_gd_toward(m[i].x,m[i].y,gx+(i?-1:1)*SOM_GD_LINE_GAP/2*(v->hy!=v->my),
+                                                  gy+(i?-1:1)*SOM_GD_LINE_GAP/2*(v->hy==v->my),6,&n);
+                n.role=SOM_GD_ROLE_GUARD;*o=n;c->role[i]=o->role;
+            }
+            continue;
+        }
+        switch(gclass){
+        case 3u:                                         /* Knight */
+            if(o->role==SOM_GD_ROLE_FLANK){
+                SomGdOrder n;memset(&n,0,sizeof(n));n.hero=(int8_t)v->hero;n.role=SOM_GD_ROLE_GUARD;
+                som_gd_guard_spot(v,v->hero,&gx,&gy);som_gd_toward(m[i].x,m[i].y,gx,gy,6,&n);
+                if(abs(m[i].x-v->hx)+abs(m[i].y-v->hy)>SOM_GD_SELF_DEFENSE)n.hold=12u;
+                *o=n;
+            }
+            break;
+        case 2u:                                         /* Hunter: the others */
+            if(c->hero_of[i]>=0&&(o->role==SOM_GD_ROLE_PRESS||o->role==SOM_GD_ROLE_FLANK)){
+                const int h=c->hero_of[i];
+                SomGdOrder n;memset(&n,0,sizeof(n));n.hero=(int8_t)h;n.role=SOM_GD_ROLE_PURSUE;
+                som_gd_toward(m[i].x,m[i].y,v->ax[h],v->ay[h],20,&n);*o=n;
+            }
+            break;
+        case 1u:                                         /* Shaman: guard the support general */
+            if(injured&&o->role==SOM_GD_ROLE_FALLBACK){
+                SomGdOrder n;memset(&n,0,sizeof(n));n.hero=(int8_t)v->hero;n.role=SOM_GD_ROLE_REGROUP;
+                const int bx=v->mx-som_gd_sign(v->hy-v->my)*SOM_GD_LINE_GAP,by=v->my+som_gd_sign(v->hx-v->mx)*SOM_GD_LINE_GAP;
+                som_gd_toward(m[i].x,m[i].y,bx,by,8,&n);n.hold=20u;*o=n;
+            }else if(!m[i].ranged&&(o->role==SOM_GD_ROLE_PRESS||o->role==SOM_GD_ROLE_FLANK)){
+                SomGdOrder n;memset(&n,0,sizeof(n));n.hero=(int8_t)v->hero;n.role=SOM_GD_ROLE_GUARD;
+                som_gd_guard_spot(v,v->hero,&gx,&gy);som_gd_toward(m[i].x,m[i].y,gx,gy,6,&n);*o=n;
+            }
+            break;
+        case 4u:                                         /* Shadow: spread over the heroes */
+            if(c->hero_of[i]>=0&&c->hero_of[i]!=v->hero&&o->role==SOM_GD_ROLE_FLANK){
+                const int h=c->hero_of[i];
+                SomGdOrder n;memset(&n,0,sizeof(n));n.hero=(int8_t)h;n.role=SOM_GD_ROLE_PURSUE;
+                /* from its own side of that hero (perpendicular to the general's line) */
+                int fx=-som_gd_sign(v->ay[h]-v->my)*side,fy=som_gd_sign(v->ax[h]-v->mx)*side;side=-side;
+                if(!fx&&!fy)fx=side;
+                som_gd_toward(m[i].x,m[i].y,v->ax[h]+fx*SOM_GD_FLANK_GAP,v->ay[h]+fy*SOM_GD_FLANK_GAP,8,&n);*o=n;
+            }
+            break;
+        default:break;
+        }
+        c->role[i]=o->role;
     }
     return event;
 }

@@ -13,6 +13,7 @@
 #! expect-log CEV f\d+ damage weapon: BOY -> monster 2 gen \d+, \d+ \[confirmed\]
 #! expect-log GENERAL FALK \(Knight\) blocks; counter coming
 #! expect-log GENERAL FALK counter (lands|guarded) on hero 0: [1-9]
+#! expect-log GENERAL GUARD FALK \(Knight\) slot 2: guard up, facing 1,0
 #! expect-log GENERAL FALK \(Knight\) guard broken \(side or rear\)
 #! expect-no-log counter misses \(blocked\)
 #! start field.srm
@@ -65,7 +66,9 @@ frames 90
 peek
 # --- rear: the general guards toward the boy from behind him, then is
 # put in front of him (the boy is now at its back) and struck while the
-# guard is still up (90 frames)
+# guard is still up (90 frames). The guard is raised by the debug command
+# (its own rises follow a cooldown whose phase depends on the fight
+# before), and the members are sent far off first.
 frames 200
 monster 0 -150 -100
 monster 1 150 -100
@@ -77,6 +80,9 @@ monster 2 -24 0
 frames 20
 monster 2 -24 0
 frames 10
+cmd general_guard 1
+monster 0 -300 -200
+monster 1 300 -200
 peek
 monster 2 24 0
 hold B 2

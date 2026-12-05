@@ -1,13 +1,14 @@
 # Wave D on the real ROM: the imperial patrol (encounter #4) in Watts'
 # arena. On map 42 its Armored Men never appear (the hall's own monsters
-# fill the three slots); arena_camp spawns the camp's own species. The line
-# holds beside the Knight general until he is pressed or struck, then he
+# fill the three slots); arena_camp spawns the camp's own species. Until
+# he is pressed or struck the members guard the Knight general, a line in
+# front of him (Phase F-I 19: the Knight's defensive position); then he
 # orders the advance and the members take roles.
 # Start: the same .srm as wild_imperial.txt.
 #! expect-log ARENA camp #4: imperial patrol \(general 4E, members 3E 3E\)
 #! expect-log GENERAL FALK THE STEADFAST \(imperial Knight, arena stand-in for imperial patrol\) ELECTED
-#! expect-log COHORT FALK: slot \d \(species 3E, \d+% HP\) hold the line
-#! expect-log hold the line[\s\S]*GENERAL FALK \(imperial, Knight\) orders the advance
+#! expect-log COHORT FALK: slot \d \(species 3E, \d+% HP\) guard the general
+#! expect-log guard the general[\s\S]*GENERAL FALK \(imperial, Knight\) orders the advance
 #! expect-log GENERAL FALK \(Knight\) raises its guard
 #! start field.srm
 frames 900

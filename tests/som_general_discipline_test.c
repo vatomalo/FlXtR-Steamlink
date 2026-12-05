@@ -205,6 +205,61 @@ int main(void){
         /* undead: native */
         memset(&c,0,sizeof(c));assert(!som_gd_cohort(&c,3u,&v,mm,1ul,ord)&&ord[0].role==SOM_GD_ROLE_NONE);
     }
+    /* Section 19: class-aware cohort orders (som_gd_cohort_class) */
+    {
+        SomGdCohort c;SomGdMember mm[2];SomGdOrder ord[2];
+        #define FRESH() do{memset(&c,0,sizeof(c));memset(mm,0,sizeof(mm));mm[0].live=mm[1].live=1;\
+            mm[0].hp_pct=mm[1].hp_pct=100;mm[0].x=100;mm[0].y=140;mm[1].x=100;mm[1].y=70;}while(0)
+        /* Knight, imperial line not yet pressed: both melee guard in front of it */
+        FRESH();v=view(200,100,0,300);
+        som_gd_cohort_class(&c,5u,3u,-1,&v,mm,1ul,ord);
+        assert(ord[0].role==SOM_GD_ROLE_GUARD&&ord[1].role==SOM_GD_ROLE_GUARD&&ord[0].sx==1&&ord[1].sx==1);
+        /* struck: the nearer presses the approaching hero, the other guards */
+        v.hp=260;assert(!strcmp(som_gd_cohort_class(&c,5u,3u,-1,&v,mm,2ul,ord),"orders the advance"));
+        assert((ord[0].role==SOM_GD_ROLE_PRESS)+(ord[1].role==SOM_GD_ROLE_PRESS)==1);
+        assert((ord[0].role==SOM_GD_ROLE_GUARD)+(ord[1].role==SOM_GD_ROLE_GUARD)==1);
+        /* the general below 35%: the retreat; melee guard it */
+        v.hp=90;assert(!strcmp(som_gd_cohort_class(&c,5u,3u,-1,&v,mm,40ul,ord),"orders the retreat"));
+        assert(c.retreating&&ord[0].role==SOM_GD_ROLE_GUARD&&ord[1].role==SOM_GD_ROLE_GUARD);
+        /* Hunter (wolves go at once): it marked hero 1, standing apart; the
+         * members go for hero 0, not its mark */
+        FRESH();v=view(200,100,0,300);v.present[1]=1;v.ax[1]=100;v.ay[1]=300;
+        som_gd_cohort_class(&c,2u,2u,1,&v,mm,1ul,ord);
+        assert(c.isolated==1&&ord[0].role==SOM_GD_ROLE_PURSUE&&ord[1].role==SOM_GD_ROLE_PURSUE);
+        assert(ord[0].hero==0&&ord[1].hero==0);
+        /* the decision is kept for SOM_GD_COHORT_DECIDE frames */
+        som_gd_cohort_class(&c,2u,2u,0,&v,mm,10ul,ord);assert(c.isolated==1);
+        som_gd_cohort_class(&c,2u,2u,0,&v,mm,1ul+SOM_GD_COHORT_DECIDE,ord);assert(c.isolated==0&&ord[0].hero==1);
+        /* one hero only: nobody is apart; the pack's own roles */
+        FRESH();v=view(200,100,0,300);
+        som_gd_cohort_class(&c,2u,2u,0,&v,mm,1ul,ord);
+        assert(c.isolated<0&&ord[0].role!=SOM_GD_ROLE_PURSUE&&ord[1].role!=SOM_GD_ROLE_PURSUE);
+        /* Shaman (goblin chief engaged): melee guard it; the injured regroup beside it */
+        FRESH();v=view(150,100,0,300);
+        assert(som_gd_cohort_class(&c,1u,1u,-1,&v,mm,1ul,ord)&&c.advancing);
+        assert(ord[0].role==SOM_GD_ROLE_GUARD&&ord[1].role==SOM_GD_ROLE_GUARD);
+        mm[0].hp_pct=20;som_gd_cohort_class(&c,1u,1u,-1,&v,mm,2ul,ord);
+        assert(ord[0].role==SOM_GD_ROLE_REGROUP&&ord[0].hold);
+        /* Shadow: two heroes; the members spread over both, never all on one */
+        FRESH();mm[0].x=100;mm[0].y=130;v=view(200,100,0,300);v.present[1]=1;v.ax[1]=200;v.ay[1]=200;
+        som_gd_cohort_class(&c,4u,4u,-1,&v,mm,1ul,ord);
+        assert(ord[0].hero!=ord[1].hero&&(ord[0].role==SOM_GD_ROLE_PURSUE||ord[1].role==SOM_GD_ROLE_PURSUE));
+        /* any class: a threatened ranged member gets a guard */
+        FRESH();v=view(200,100,0,260);c.start_hp=300;mm[1].ranged=1;mm[1].x=190;mm[1].y=115;
+        som_gd_cohort_class(&c,5u,0u,-1,&v,mm,1ul,ord);
+        assert(c.protector==0&&c.ward==1&&ord[0].role==SOM_GD_ROLE_PROTECT);
+        /* danger underfoot: off it at once, whatever the order */
+        mm[0].hazard=1;mm[0].safe_sx=-1;som_gd_cohort_class(&c,5u,0u,-1,&v,mm,2ul,ord);
+        assert(ord[0].role==SOM_GD_ROLE_AVOID&&ord[0].sx==-1&&ord[0].sy==0&&!ord[0].hold);
+        /* undead (native) still steps off a burning tile */
+        FRESH();mm[1].hazard=1;mm[1].safe_sy=1;som_gd_cohort_class(&c,3u,0u,-1,&v,mm,1ul,ord);
+        assert(ord[1].role==SOM_GD_ROLE_AVOID&&ord[0].role==SOM_GD_ROLE_NONE);
+        /* a holding member far from its general regroups */
+        FRESH();mm[1].x=300;mm[1].y=300;v=view(200,100,0,300);
+        som_gd_cohort_class(&c,5u,0u,-1,&v,mm,1ul,ord);
+        assert(ord[1].role==SOM_GD_ROLE_REGROUP&&ord[1].sx==-1);
+        #undef FRESH
+    }
     /* Shadow: lurks at range; the throw only when lined up */
     som_gd_clear(&g);g.hp=300;g.next_palm=1000ul;
     v=view(180,130,0,300);v.fx[0]=-1;                 /* faces it (left): no ambush; 80 px, off lanes */

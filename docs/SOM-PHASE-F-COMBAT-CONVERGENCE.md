@@ -418,3 +418,206 @@ their old positions.
 | Unit tests (proxy, deception incl. multi-owner, combat events, generals, headless commands) | pass |
 
 Not yet tried live on the Link, and not deployed.
+
+## Wave C: tactical convergence (spec 7, 19)
+
+Before Wave C, each enemy system wrote the monster's native velocity
+(+6/+7), position or swing gauge (+0x1ED) itself, and the last writer of the
+frame won. The order was tactics, telegraphs, Bunshin deception, stealth,
+then the generals: a general's cohort order silently overrode a clone the
+monster believed in, and stealth undid part of a tactic's steering. Now
+every system proposes, and one arbiter decides.
+
+### C2 Intent arbitration (implemented, unit-tested, real-ROM verified)
+
+`src/som_enemy_intent.h` (pure, no I/O):
+- **Proposals:** up to 8 per monster slot per frame. Each carries:
+  - its source: tactics, telegraph, deception, stealth, discipline, cohort,
+    general order, forced, control;
+  - a layer and an objective: approach, flank, pressure, pursue, chase
+    clone, advance, retreat, withdraw, hold, wait, keep distance, protect,
+    regroup, guard, avoid danger, telegraph;
+  - a movement: steer the hop (with a 1 px walk when there is none), stop
+    the way toward a point, stop, dash, anchor, or a 1 px step;
+  - a swing hold, a target and a reason.
+- **Constraints:** a stealth "no approach toward (x, y)", and forced windows
+  (a pull, a coil, held time).
+- **Resolution, once per slot per frame** (`som_enemy_intent_frame`, after
+  the generals):
+  1. An invalid actor gets nothing.
+  2. Under the party's control (the familiar), every enemy proposal is
+     refused.
+  3. Forced movement (the game's hurt knockback, a Mentalist pull, a
+     Kusarigama coil, held time) means no voluntary movement. Telegraph
+     holds still compose. During the game's own knockback only, a brace
+     or a dash marked `through_hurt` still competes.
+  4. During a committed native attack (any other +0x1C pose) nothing
+     moves it.
+  5. The mover with the highest rank wins. Ties go to the first proposed
+     (the fixed frame order). The ranks are not one number per system:
+
+     | Rank | Proposals |
+     |---|---|
+     | 50 | A defensive reaction: guard, brace, a general's withdrawal or dash, danger underfoot |
+     | 40 | An order that holds: hold, retreat, protect, regroup, guard, keep distance |
+     | 30 | Perception: the clone it believes in |
+     | 20 | An order or a discipline step that closes in: press, flank, pursue, approach |
+     | 10 | Ordinary tactics |
+
+  6. Constraints compose with the winner:
+     - Stealth clips the axes that go toward a hidden hero. With nothing
+       left, it stops the way toward that hero.
+     - A blocked diagonal goes along its open axis. A step blocked every
+       way is kept and reported as "wall ahead": the hop's own terrain
+       check and the per-axis walk decide. Refusing it would freeze
+       monsters that the game itself moves fine, as measured in the
+       werewolf den.
+  7. Swing holds: the largest of the winner's hold and every hold-only
+     proposal (telegraphs, stealth, a discipline's timing). An outranked
+     mover's hold is dropped. Held at most 45 frames.
+- **Application** goes through the verified levers only:
+  - `som_tac_steer`, `som_tac_hold_ground`, a 1 px walk on open ground,
+    and the dash loop;
+  - the brace anchor (never into a wall);
+  - the gauge raise (raise only, never during the monster's own swing).
+
+  A slot with no proposals is not touched, so it keeps the game's own
+  behaviour.
+
+### C1 Shared perception (implemented, real-ROM verified)
+
+- The tactics layer runs with `defer` set:
+  - its steer, hold-ground and swing hold are recorded in `want[]` rather
+    than written;
+  - the unit test shows that applying `want[]` reproduces the direct run
+    byte for byte;
+  - `unseen[k]` hides heroes from foe k, and a hidden hero is never its
+    target.
+- Stealth publishes `intent_unseen[k]`: the hidden heroes (or all of them,
+  in the dark) for each unaware monster. The tactics and the general's view
+  read it on the next frame.
+- Deception's belief (which clone, which owner) is the perception layer's
+  proposal.
+
+### C3–C6 Integration (implemented, real-ROM verified)
+
+- **General disciplines:**
+  - brace = an anchor, through hurt;
+  - dash = a committed defensive move;
+  - a step away or a withdrawal = defensive;
+  - a step toward the hero = a closing order that a believed clone may take
+    over;
+  - hold ground = guard;
+  - the discipline's swing timing = a hold-only proposal.
+- **Bunshin and stealth:** deception is a perception proposal (chase clone).
+  Stealth is a hold plus a no-approach constraint. Telegraphs are hold-only
+  proposals.
+- **Mind control:**
+  - a general under the party's control runs no discipline and leads no
+    cohort, and the old general orders skip it;
+  - the arbiter refuses every enemy proposal for the familiar's slot.
+- **Forced movement:** the Mentalist's Event Horizon pull, the Kusarigama
+  coil and bullet/held time mark the slot forced
+  (`som_intent_mark_forced`). The native hurt pose counts as forced.
+
+### C7 Cohort orders (spec 19; implemented, unit-tested, real-ROM verified)
+
+`som_gd_cohort_class` (in `src/som_general_discipline.h`) runs on top of the
+faction roles (hold the line, press, flank, keep distance, fall back).
+
+- **Bounded:** targets and wards are decided every 30 frames
+  (`SOM_GD_COHORT_DECIDE`) and kept in between. Danger underfoot is left at
+  once.
+- **Any class:**
+  - **Avoid danger:** a member on burning or charged ground (`som_env_hazard`)
+    steps onto the first safe neighbouring tile. This includes undead and
+    natural camps.
+  - **Protect the ranged one:** a healthy melee member stands between a
+    ranged member and a hero within 48 px of it.
+  - **Regroup:** a holding member more than 144 px from its general goes
+    back to it.
+  - **Retreat:** with the general below 35% of its starting HP ("orders the
+    retreat"), melee members guard it and the rest fall back.
+- **Knight:**
+  - not yet pressed, the melee members guard the general: a line in front
+    of it (its defensive position), instead of beside it;
+  - advancing, the presser meets the approaching hero and the others guard;
+  - a ranged member keeps its distance.
+- **Hunter:** the general hunts the hero its discipline marked (standing
+  apart). The members pursue the other heroes, spread over them. With only
+  one hero present, the faction roles apply.
+- **Shaman:** melee members guard the support general. The injured regroup
+  beside it instead of falling back. Healing comes in Wave E.
+- **Shadow (Ninja):** the members are spread over different heroes, each
+  from its own side, never all on one.
+- **Guard supplies:** not done (see below).
+- **A/B switch:** `FLXTR_SOM_COHORT_CLASS=0` gives the faction roles only.
+
+### Debug (spec 27)
+
+- `cmd enemy_intents` (alias `enemy_arbitration`) prints, for each slot:
+  - its perception: target, believed clone, hidden heroes;
+  - the number of proposals;
+  - the final intent, with source and reason, and every rejected
+    alternative with why (outranked, forced movement, committed attack,
+    under the party's control);
+  - the running totals: resolved, rejected and writes.
+- `cmd intent_trace 1`, or `FLXTR_SOM_INTENT_TRACE=1`: an `INTENT slot …`
+  line only when a slot's winner, objective or state changes. It is off by
+  default, so normal play does no extra logging.
+- `cmd general_guard` prints each general's guard state. `general_guard 1`
+  raises a Knight general's guard now toward the nearest hero: deterministic
+  tests, because its own rises follow a cooldown whose phase depends on the
+  fight before.
+
+### Tests
+
+- **Unit, `make test-som-enemy-intent`:**
+  - rank order and the spec's examples: a Hunter's withdrawal beats a
+    believed clone and tactics; a Knight's guard is not undone by a tactic's
+    retreat;
+  - an order to hold beats a clone, and a clone beats an order to close in;
+  - forced (hurt and a pull, and when it ends);
+  - a brace through hurt, but not through a pull;
+  - a committed swing, and the familiar;
+  - stealth clipping, walls, and the bounded proposal array.
+- **Unit, tactics:** the deferred mode writes nothing, and applying its
+  requests equals the direct run; an unseen hero is never targeted.
+- **Unit, generals:** every class order above, persistence across the
+  decision interval, and avoiding danger in a native camp.
+- **Real ROM, `intent_hunter_bunshin` (Scenario D):**
+  - the Hunter general FENRA believes the boy's clone, and the trace shows
+    `chase clone (deception, believes clone N)` with the tactics' approach
+    and its own discipline step rejected as outranked;
+  - after its blow, `withdraw (discipline, withdraws)` is the resolved
+    movement;
+  - its wolves pursue the heroes it did not mark.
+- **Changed scenarios:**
+  - `arena_imperial`: the Knight's members now "guard the general" before
+    the advance (was "hold the line").
+  - `general_knight`: the rear-break check raises the guard with
+    `general_guard 1` first. Its natural rise timing shifted with the new
+    cohort positions, so the scripted rear blow fell between guards, and the
+    Dark Knight's own swing then left the boy in his hurt pose.
+
+### Not done
+
+- Guard supplies (spec 19): camp props exist (`som_ecology.h`), and no
+  member guards them yet.
+- Shaman healing and buffs (Wave E).
+- The spec's exact example on the ROM (a withdrawal winning over a still
+  believed clone) is covered by the unit test only. On the ROM, a recast
+  during the withdrawal exploded at once on the adjacent wolves.
+- A temporal speed reduction as a constraint: held time is still a forced
+  window, not a slowdown.
+- No overlay for the resolved intent; it is in the log only.
+
+### Wave C results (2026-12-05, x86 core, Turbo ROM)
+
+| Check | Result |
+|---|---|
+| Real-ROM scenarios (`suite.py`) | 127/127, with the new `intent_hunter_bunshin` |
+| Unit tests (intent arbiter, tactics incl. deferred mode, generals incl. class orders, deception, combat events, proxy, headless commands) | pass |
+| x86 frame cost (`bunshin_three_ninjas` bench) | 1.07 ms with no clones, 1.17 ms with six (Wave B: 1.09 / 1.20) |
+
+Not yet tried live on the Link, and not deployed.

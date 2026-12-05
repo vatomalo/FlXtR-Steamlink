@@ -577,6 +577,13 @@ test-som-bunshin-deceive:
 
 .PHONY: test-som-bunshin-deceive
 
+test-som-enemy-intent:
+	@mkdir -p build
+	$(CC) $(CFLAGS) tests/som_enemy_intent_test.c -o build/som-enemy-intent-test
+	./build/som-enemy-intent-test
+
+.PHONY: test-som-enemy-intent
+
 test-som-general-discipline:
 	@mkdir -p build
 	$(CC) $(CFLAGS) tests/som_general_discipline_test.c -o build/som-general-discipline-test

@@ -53,6 +53,7 @@ static SomCombatPerception combat_perception;
 #include "som_art_gen.h"
 #include "som_arena.h"
 #include "som_enemy_tactics.h"
+#include "som_enemy_intent.h"
 #include "som_armour.h"
 #include "som_sprite_atlas.h"
 #include "som_creator.h"
@@ -1720,6 +1721,10 @@ static int som_energy_pay(unsigned e,unsigned ap,const char *what);
 static void som_shade_start(uint8_t *ram);
 static void som_snuff_toggle(uint8_t *ram);
 static void som_stealth_frame(void);
+static void som_intent_mark_forced(unsigned slot,unsigned long frames,const char *why);
+static void som_enemy_intents_inspect(void);
+static void som_intent_trace_set(int on);
+static void som_general_guard_command(int raise);
 static void som_energy_spend(unsigned e,unsigned ap);
 static int som_clone_jutsu_raw(uint8_t *ram,const char *jutsu);
 /* Ninjutsu, Ninja Storm style (player's design, 2026-11-20): a tapped X
@@ -8669,6 +8674,7 @@ static void som_psi_horizon_tick(uint8_t *ram,unsigned who){
         uint8_t *m=ram+0xE600u+0x200u*k;
         if((int)k==familiar.slot||!som_bun_monster_alive(m)||!som_word(m+0x182)||m[0x180]!=h->id[k]||
            ((m[0x0B]^h->place)&0x80u)){h->mask&=~(1u<<k);continue;}
+        som_intent_mark_forced(k,4ul,"Event Horizon pull");     /* until the next tick */
         if(m[0x1C]||m[0x60])continue;
         const int x=som_word(m+2),y=som_word(m+4),tx=h->x+dx[k],ty=h->y+dy[k];
         const int nx=x+(tx>x?1:tx<x?-1:0),ny=y+(ty>y?1:ty<y?-1:0);
@@ -9446,6 +9452,7 @@ static void som_chain_coil_step(uint8_t *ram,unsigned who){
         return;
     }
     const int step=left<6?left:6,nx=x+serpent.ux*step,ny=y+serpent.uy*step;
+    som_intent_mark_forced((unsigned)serpent.slot,2ul,"Kusarigama coil");
     if(!som_bun_path_open(ram,x,y,nx,ny,place)||som_world_blocks(&world,map,layer,nx,ny)){
         serpent.coiling=0;
         fprintf(stderr,"[som-ai] SERPENT Coil stopped at %d,%d: blocked\n",x,y);
@@ -12725,6 +12732,9 @@ static int som_handle_command(const char *command){
     if(!strcmp(command,"ecology_scan")){som_eco_scan_log();return 1;}   /* the encounter table */
     if(!strcmp(command,"combat_events")){som_combat_inspect();return 1;}
     if(!strcmp(command,"bunshin_pools")){som_bunshin_inspect();return 1;}
+    if(!strcmp(command,"enemy_intents")||!strcmp(command,"enemy_arbitration")){som_enemy_intents_inspect();return 1;}
+    if(!strcmp(command,"general_guard")||!strcmp(command,"general_guard 1")){som_general_guard_command(command[13]==' ');return 1;}
+    if(!strncmp(command,"intent_trace ",13)){som_intent_trace_set(atoi(command+13)!=0);return 1;}
     {   /* "bunshin_cast_<hero>": Kage Bunshin for that hero, as if cast (tests) */
         unsigned who;char tail;uint8_t *ram=som_live_wram();
         if(sscanf(command,"bunshin_cast_%u%c",&who,&tail)==1){
@@ -13910,6 +13920,15 @@ static int som_general_debug_order(const uint8_t *ram,const SomGeneral *g,const 
     *who=target;*order=mode;return 1;
 }
 static SomTac fight;
+/* Phase F-I 7: every enemy movement / swing-hold request of a frame is a
+ * proposal on this board, resolved once after the generals
+ * (som_enemy_intent_frame); intent_trace logs the winner when it changes. */
+static SomIntentBoard intents;
+static int intent_trace=-1;      /* FLXTR_SOM_INTENT_TRACE=1 or cmd intent_trace 1 */
+static uint8_t intent_unseen[SOM_INTENT_SLOTS];   /* heroes hidden from each slot (stealth) */
+static void som_intent_mark_forced(unsigned slot,unsigned long frames,const char *why){
+    if(slot<SOM_INTENT_SLOTS)som_intent_force(&intents,slot,SOM_ISRC_FORCED,frames,why);
+}
 static uint8_t general_habit_live[SOM_GEN_MAX][SOM_TAC_HEROES][SOM_HABITS];
 static void som_general_orders(uint8_t *ram){
     static unsigned long next[ SOM_GEN_MAX ],epoch[ SOM_GEN_MAX ];
@@ -13919,6 +13938,7 @@ static void som_general_orders(uint8_t *ram){
         if(l->slot<0||l->slot>=3||l->map!=som_gen_map(ram))continue;
         uint8_t *leader=som_gen_object(ram,l->slot);
         if(!som_gen_alive(leader)||leader[0x180]!=g->species||!som_gen_u16(leader+0x182))continue;
+        if(l->slot==familiar.slot)continue;           /* under the party's control: no faction orders */
         if(epoch[i]!=l->elected_at){epoch[i]=l->elected_at;next[i]=frame_number;}
         if(frame_number<next[i])continue;
         next[i]=frame_number+24ul;
@@ -13945,13 +13965,14 @@ static void som_general_orders(uint8_t *ram){
             if(abs(x-(int)som_gen_u16(leader+2))+abs(y-(int)som_gen_u16(leader+4))>192)continue;
             const int cohort_leads=g->id&&som_gd_temper(g->faction)!=SOM_GD_TEMPER_NATIVE&&
                 !(getenv("FLXTR_SOM_GENERAL_DISCIPLINE")&&!strcmp(getenv("FLXTR_SOM_GENERAL_DISCIPLINE"),"0"));
-            int tx=hx,ty=hy;
-            if(debug?debug_order==0u:(block>=ranged&&block>=rush)){tx+=k&1?32:-32;ty+=k&1?-24:24;}
-            else if(debug?debug_order==2u:rush>ranged){tx+=x>=hx?48:-48;ty+=y>=hy?24:-24;}
+            int tx=hx,ty=hy;unsigned objective=SOM_IOBJ_APPROACH;
+            if(debug?debug_order==0u:(block>=ranged&&block>=rush)){tx+=k&1?32:-32;ty+=k&1?-24:24;objective=SOM_IOBJ_FLANK;}
+            else if(debug?debug_order==2u:rush>ranged){tx+=x>=hx?48:-48;ty+=y>=hy?24:-24;objective=SOM_IOBJ_FLANK;}
             int dx=tx-x,dy=ty-y;
             if(!cohort_leads&&abs(dx)+abs(dy)>24){
-                int nx=x+(dx>0?1:dx<0?-1:0),ny=y+(dy>0?1:dy<0?-1:0);
-                if(som_mind_open(ram,(int)som_word(o+2),(int)som_word(o+4),nx,ny,o[0x0B])){som_gen_put16(o+2,nx);som_gen_put16(o+4,ny);}
+                SomIntent *p=som_intent_propose(&intents,(unsigned)k,SOM_ISRC_ORDER,SOM_IL_ORDER,objective,
+                                                SOM_IMOVE_STEP,"general's order");
+                if(p){som_intent_steer(p,dx,dy,1);p->target=(int16_t)who;}
             }
             /* Share remembered player habits with the subordinate tactical AI. */
             SomTacFoe *f=&fight.foe[k];
@@ -14026,23 +14047,18 @@ static unsigned long gd_hero_attack[3],gd_hero_attack_start[3];
 static uint8_t gd_hero_pose[3];
 static SomGdCohort gd_cohort[SOM_GEN_MAX];
 static unsigned long gd_advance_shown[SOM_GEN_MAX];
-/* Steer the native hop toward (sx,sy); with no hop to steer, walk 1 px onto
- * open ground (walk 1: only when free; 2: also out of a hurt pose). */
-static void som_gd_move(uint8_t *ram,uint8_t *o,int sx,int sy,int walk){
-    if(!sx&&!sy)return;
-    {   /* a blocked diagonal: along the open axis instead (a wall is not a goal) */
-        const int x=(int)som_word(o+2),y=(int)som_word(o+4);
-        if(sx&&sy&&!som_mind_open(ram,x,y,x+sx,y+sy,o[0x0B])){
-            if(som_mind_open(ram,x,y,x+sx,y,o[0x0B]))sy=0;
-            else if(som_mind_open(ram,x,y,x,y+sy,o[0x0B]))sx=0;
-        }
-    }
-    if(som_tac_steer(&fight,o,sx,sy)||!walk||o[6]||o[7])return;
-    if(!(o[0x1C]==0u||(walk==2&&o[0x1C]==0x40u)))return;
-    const int x=(int)som_word(o+2),y=(int)som_word(o+4);
-    if(som_mind_open(ram,x,y,x+sx,y+sy,o[0x0B])){som_gen_put16(o+2,(unsigned)(x+sx));som_gen_put16(o+4,(unsigned)(y+sy));}
-    else if(sx&&som_mind_open(ram,x,y,x+sx,y,o[0x0B]))som_gen_put16(o+2,(unsigned)(x+sx));
-    else if(sy&&som_mind_open(ram,x,y,x,y+sy,o[0x0B]))som_gen_put16(o+4,(unsigned)(y+sy));
+/* A general's or a member's movement request, to the arbiter: steer the
+ * native hop toward (sx,sy); with no hop to steer, walk 1 px onto open
+ * ground (walk 1: only when free; 2: also out of a hurt pose). */
+static SomIntent *som_gd_propose(unsigned slot,unsigned source,unsigned layer,unsigned objective,
+                                 int sx,int sy,int walk,unsigned hold,const char *why){
+    SomIntent *p=som_intent_propose(&intents,slot,source,layer,objective,
+                                    sx||sy?SOM_IMOVE_STEER:SOM_IMOVE_NONE,why);
+    if(!p)return NULL;
+    som_intent_steer(p,sx,sy,walk);
+    p->through_hurt=(uint8_t)(walk==2);
+    p->hold=(uint8_t)(hold>45u?45u:hold);
+    return p;
 }
 static unsigned som_gd_effective_hp(const uint8_t *o){
     const unsigned hp=som_word(o+0x182),pending=som_word(o+0x1F1);   /* the pending word */
@@ -14103,6 +14119,9 @@ static void som_general_disciplines(uint8_t *ram){
         if(!g->id||l->slot<0||l->slot>=3||l->map!=som_gen_map(ram))continue;
         uint8_t *o=som_gen_object(ram,l->slot);
         if(!som_gen_alive(o)||o[0x180]!=g->species||!som_gen_u16(o+0x182))continue;
+        /* mind control (Phase F-I 7): it fights for the party now; no
+         * discipline, no cohort under it */
+        if(l->slot==familiar.slot){gd_anchor_set[i]=0;continue;}
         if(epoch[i]!=l->elected_at){epoch[i]=l->elected_at;som_gd_clear(d);d->hp=som_gd_effective_hp(o);
                                     memset(&gd_cohort[i],0,sizeof(gd_cohort[i]));gd_advance_shown[i]=0;}
         SomGdView v;memset(&v,0,sizeof(v));
@@ -14111,6 +14130,7 @@ static void som_general_disciplines(uint8_t *ram){
         for(unsigned h=0;h<3u;h++){
             const uint8_t *a=ram+0xE000u+0x200u*h;
             if(a[0]!=1u||!som_word(a+0x182)||((a[0x0B]^o[0x0B])&0x80u))continue;
+            if(l->slot<(int)SOM_INTENT_SLOTS&&(intent_unseen[l->slot]&(1u<<h)))continue;   /* hidden from it */
             const int hx=(int)som_word(a+2),hy=(int)som_word(a+4),dd=abs(hx-v.mx)+abs(hy-v.my);
             v.present[h]=1;v.ax[h]=hx;v.ay[h]=hy;
             /* open ground between them: a strike can reach (8.2) */
@@ -14145,32 +14165,45 @@ static void som_general_disciplines(uint8_t *ram){
             if(r){const unsigned was=som_word(o+0x182);unsigned hp=was+r;const unsigned mx=som_word(o+0x184);if(hp>mx)hp=mx;som_put_word(o+0x182,(uint16_t)hp);back=hp-was;}
             som_cev_restore(&combat,3u+(unsigned)l->slot,q,back,3u+(unsigned)l->slot,SOM_ABIL_GENERAL_GUARD,frame_number);
         }
-        if(act.dash&&(act.sx||act.sy)&&o[0x1C]!=0x20u&&o[0x1C]!=0x80u){
-            /* a dash: its own speed, the native hop stopped, open ground only */
-            o[6]=o[7]=0;
-            for(int step=0;step<SOM_GD_DASH_SPEED;step++){
-                const int x=(int)som_word(o+2),y=(int)som_word(o+4);
-                if(som_mind_open(ram,x,y,x+act.sx,y+act.sy,o[0x0B])){som_gen_put16(o+2,(unsigned)(x+act.sx));som_gen_put16(o+4,(unsigned)(y+act.sy));}
-                else if(act.sx&&som_mind_open(ram,x,y,x+act.sx,y,o[0x0B]))som_gen_put16(o+2,(unsigned)(x+act.sx));
-                else if(act.sy&&som_mind_open(ram,x,y,x,y+act.sy,o[0x0B]))som_gen_put16(o+4,(unsigned)(y+act.sy));
-                else break;
-            }
-        }else if(act.sx||act.sy)som_gd_move(ram,o,act.sx,act.sy,act.walk);
-        else if(act.hold_ground&&v.hero>=0)som_tac_hold_ground(&fight,o,v.hx,v.hy);
-        /* Brace: pinned where it planted itself; a blocked blow's knockback
-         * (the hurt animation rewrites the velocity every frame) is undone
-         * each frame, never into a wall. */
+        /* Its own discipline, to the arbiter (Phase F-I 7). A brace pin first:
+         * a planted general is not moved by anything else this frame. */
+        const unsigned gslot=(unsigned)l->slot;
         if(act.brace){
             const int x=(int)som_word(o+2),y=(int)som_word(o+4);
             /* knockback slides (3 px a frame at most); a jump (a script, a
              * swap, the test harness) is a new spot: plant there */
             if(!gd_anchor_set[i]||abs(x-gd_anchor_x[i])+abs(y-gd_anchor_y[i])>8){
                 gd_anchor_set[i]=1;gd_anchor_x[i]=x;gd_anchor_y[i]=y;
-            }else if((x!=gd_anchor_x[i]||y!=gd_anchor_y[i])&&som_bun_spot_open(ram,gd_anchor_x[i],gd_anchor_y[i],o[0x0B])){
-                som_gen_put16(o+2,(unsigned)gd_anchor_x[i]);som_gen_put16(o+4,(unsigned)gd_anchor_y[i]);o[6]=o[7]=0;
             }
+            SomIntent *p=som_intent_propose(&intents,gslot,SOM_ISRC_DISCIPLINE,SOM_IL_DEFENSIVE,SOM_IOBJ_GUARD,
+                                            SOM_IMOVE_ANCHOR,"braced");
+            if(p){p->tx=(int16_t)gd_anchor_x[i];p->ty=(int16_t)gd_anchor_y[i];p->through_hurt=1;p->target=(int16_t)v.hero;}
         }else gd_anchor_set[i]=0;
-        if(act.hold&&!o[0x1C]&&o[0x1ED]<act.hold)o[0x1ED]=(uint8_t)act.hold;
+        if(act.sx||act.sy){
+            const int toward=v.hero>=0&&act.sx*(v.hx-v.mx)+act.sy*(v.hy-v.my)>0;
+            if(act.dash){
+                SomIntent *p=som_intent_propose(&intents,gslot,SOM_ISRC_DISCIPLINE,SOM_IL_DEFENSIVE,
+                                                toward?SOM_IOBJ_PRESSURE:SOM_IOBJ_WITHDRAW,SOM_IMOVE_DASH,"committed dash");
+                if(p){som_intent_steer(p,act.sx,act.sy,0);p->speed=SOM_GD_DASH_SPEED;p->through_hurt=1;p->target=(int16_t)v.hero;}
+            }else{
+                /* stepping away (a withdrawal) is a defensive reaction; closing
+                 * in is an order a believed clone may take over */
+                const int away=!toward||act.walk==2;
+                SomIntent *p=som_gd_propose(gslot,SOM_ISRC_DISCIPLINE,away?SOM_IL_DEFENSIVE:SOM_IL_ORDER,
+                                            away?SOM_IOBJ_WITHDRAW:SOM_IOBJ_APPROACH,act.sx,act.sy,act.walk,0,
+                                            away?"withdraws":"closes in");
+                if(p)p->target=(int16_t)v.hero;
+            }
+        }else if(act.hold_ground&&v.hero>=0){
+            SomIntent *p=som_intent_propose(&intents,gslot,SOM_ISRC_DISCIPLINE,SOM_IL_DEFENSIVE,SOM_IOBJ_GUARD,
+                                            SOM_IMOVE_GROUND,"holds its ground");
+            if(p){p->tx=(int16_t)v.hx;p->ty=(int16_t)v.hy;p->target=(int16_t)v.hero;}
+        }
+        if(act.hold){
+            SomIntent *p=som_intent_propose(&intents,gslot,SOM_ISRC_DISCIPLINE,SOM_IL_DEFENSIVE,SOM_IOBJ_WAIT,
+                                            SOM_IMOVE_NONE,"its timing");
+            if(p)p->hold=(uint8_t)(act.hold>45u?45u:act.hold);
+        }
         if(act.strike&&act.strike_hero<3u){
             uint8_t *a=ram+0xE000u+0x200u*act.strike_hero;
             /* a palm is heavy: more damage, and a guard does not soften it */
@@ -14220,11 +14253,28 @@ static void som_general_disciplines(uint8_t *ram){
             me->live=1;me->x=x;me->y=y;me->busy=m[0x1C]==0x20u||m[0x1C]==0x80u;
             me->ranged=(som_eco_species_caps(sp)&SOM_SPC_RANGED)||(sp<SOM_TAC_SPECIES&&(som_species_table[sp].caps&SOM_SP_PROJ));
             me->hp_pct=mx?som_gd_effective_hp(m)*100u/mx:100u;
+            if(environment_enabled&&environment.count){       /* danger underfoot: the way off it */
+                const uint32_t now=(uint32_t)frame_number;
+                if(som_env_hazard(&environment,ram,x,y,m[0x0B],now)){
+                    static const int8_t dirs[4][2]={{1,0},{-1,0},{0,1},{0,-1}};
+                    me->hazard=1;
+                    for(unsigned q=0;q<4u;q++){
+                        const int tx=x+dirs[q][0]*16,ty=y+dirs[q][1]*16;
+                        if(!som_env_hazard(&environment,ram,tx,ty,m[0x0B],now)&&
+                           som_mind_open(ram,x,y,x+dirs[q][0],y+dirs[q][1],m[0x0B])){
+                            me->safe_sx=dirs[q][0];me->safe_sy=dirs[q][1];break;
+                        }
+                    }
+                }
+            }
         }
         SomGdCohort *c=&gd_cohort[i];
         uint8_t before[SOM_GD_MEMBERS];memcpy(before,c->role,sizeof(before));
         SomGdOrder ord[SOM_GD_MEMBERS];
-        const char *ce=som_gd_cohort(c,g->faction,&v,mem,frame_number,ord);
+        static int class_orders=-1;           /* FLXTR_SOM_COHORT_CLASS=0: the faction roles only (A/B runs) */
+        if(class_orders<0){const char *e=getenv("FLXTR_SOM_COHORT_CLASS");class_orders=!(e&&!strcmp(e,"0"));}
+        const char *ce=class_orders?som_gd_cohort_class(c,g->faction,g->gclass,d->mark==0xFFu?-1:(int)d->mark,&v,mem,frame_number,ord):
+                                    som_gd_cohort(c,g->faction,&v,mem,frame_number,ord);
         if(ce){
             gd_advance_shown[i]=frame_number+60ul;
             fprintf(stderr,"[som-ai] GENERAL %s (%s, %s) %s [f%lu]\n",g->name,som_fac_names[g->faction<SOM_FAC_COUNT?g->faction:0],
@@ -14237,9 +14287,145 @@ static void som_general_disciplines(uint8_t *ram){
             if(c->role[k]!=before[k]&&c->role[k])
                 fprintf(stderr,"[som-ai] COHORT %s: slot %d (species %02X, %u%% HP) %s [f%lu]\n",g->name,mslot[k],
                         m[0x180],mem[k].hp_pct,som_gd_role_names[c->role[k]],frame_number);
-            if(ord[k].sx||ord[k].sy)som_gd_move(ram,m,ord[k].sx,ord[k].sy,ord[k].walk);
-            if(ord[k].hold&&!m[0x1C]&&m[0x1ED]<ord[k].hold)m[0x1ED]=(uint8_t)ord[k].hold;
+            static const uint8_t role_obj[SOM_GD_ROLES]={SOM_IOBJ_NATIVE,SOM_IOBJ_HOLD,SOM_IOBJ_PRESSURE,
+                SOM_IOBJ_FLANK,SOM_IOBJ_ZONE,SOM_IOBJ_RETREAT,SOM_IOBJ_GUARD,SOM_IOBJ_PROTECT,SOM_IOBJ_REGROUP,
+                SOM_IOBJ_PURSUE,SOM_IOBJ_AVOID};
+            const unsigned role=ord[k].role<SOM_GD_ROLES?ord[k].role:0u;
+            if(role==SOM_GD_ROLE_NONE||(!ord[k].sx&&!ord[k].sy&&!ord[k].hold))continue;
+            SomIntent *p=som_gd_propose((unsigned)mslot[k],SOM_ISRC_COHORT,
+                                        role==SOM_GD_ROLE_AVOID?SOM_IL_DEFENSIVE:SOM_IL_ORDER,role_obj[role],
+                                        ord[k].sx,ord[k].sy,ord[k].walk,ord[k].hold,som_gd_role_names[role]);
+            if(p)p->target=ord[k].hero;
         }
+    }
+}
+/* ---- Phase F-I 7: resolve each monster's proposals once, then apply ----
+ * through the verified levers. Nothing is written for a slot without
+ * proposals (the game's own behaviour). */
+typedef struct {const uint8_t *ram;unsigned place;} SomIntentWalls;
+static int som_intent_open_cb(void *ctx,int x,int y,int sx,int sy){
+    const SomIntentWalls *w=(const SomIntentWalls*)ctx;
+    return som_mind_open(w->ram,x,y,x+sx,y+sy,w->place);
+}
+static void som_intent_walk(uint8_t *ram,uint8_t *o,int sx,int sy){
+    const int x=(int)som_word(o+2),y=(int)som_word(o+4);
+    if(som_mind_open(ram,x,y,x+sx,y+sy,o[0x0B])){som_gen_put16(o+2,(unsigned)(x+sx));som_gen_put16(o+4,(unsigned)(y+sy));}
+    else if(sx&&som_mind_open(ram,x,y,x+sx,y,o[0x0B]))som_gen_put16(o+2,(unsigned)(x+sx));
+    else if(sy&&som_mind_open(ram,x,y,x,y+sy,o[0x0B]))som_gen_put16(o+4,(unsigned)(y+sy));
+    else return;
+    intents.writes++;
+}
+static void som_enemy_intent_frame(void){
+    uint8_t *ram=som_field_ram();
+    if(intent_trace<0){const char *e=getenv("FLXTR_SOM_INTENT_TRACE");intent_trace=e&&*e&&strcmp(e,"0");}
+    if(!ram)return;
+    const uint64_t t0=PERF_NOW();
+    for(unsigned k=0;k<SOM_INTENT_SLOTS;k++){
+        SomIntentSlot *s=&intents.s[k];
+        if(!s->n&&!s->nnt)continue;
+        uint8_t *o=ram+0xE600u+0x200u*k;
+        SomIntentActor a;memset(&a,0,sizeof(a));
+        a.valid=som_bun_monster_alive(o)&&som_word(o+0x182)!=0;
+        a.controlled=(int)k==familiar.slot;
+        a.hurt=o[0x1C]==0x40u;
+        a.attacking=o[0x1C]&&o[0x1C]!=0x40u;      /* its own swing or another native pose */
+        a.x=(int)som_word(o+2);a.y=(int)som_word(o+4);
+        SomIntentWalls w={ram,o[0x0B]};
+        som_intent_resolve(&intents,k,&a,som_intent_open_cb,&w);
+        switch(s->move){
+        case SOM_IMOVE_STEER:
+            if(som_tac_steer(&fight,o,s->sx,s->sy)){intents.writes++;break;}
+            if(s->walk&&!o[6]&&!o[7]&&(o[0x1C]==0u||(s->walk==2&&o[0x1C]==0x40u)))som_intent_walk(ram,o,s->sx,s->sy);
+            break;
+        case SOM_IMOVE_STEP:som_intent_walk(ram,o,s->sx,s->sy);break;
+        case SOM_IMOVE_GROUND:if(som_tac_hold_ground(&fight,o,s->tx,s->ty))intents.writes++;break;
+        case SOM_IMOVE_STOP:if(o[6]||o[7]){o[6]=o[7]=0;intents.writes++;}break;
+        case SOM_IMOVE_DASH:
+            /* its own speed, the native hop stopped, open ground only */
+            o[6]=o[7]=0;
+            for(unsigned step=0;step<s->speed;step++){
+                const int x=(int)som_word(o+2),y=(int)som_word(o+4);
+                som_intent_walk(ram,o,s->sx,s->sy);
+                if(x==(int)som_word(o+2)&&y==(int)som_word(o+4))break;
+            }
+            break;
+        case SOM_IMOVE_ANCHOR:
+            /* undo a slide (knockback rewrites the velocity every frame), never into a wall */
+            if((a.x!=s->tx||a.y!=s->ty)&&som_bun_spot_open(ram,s->tx,s->ty,o[0x0B])){
+                som_gen_put16(o+2,(unsigned)s->tx);som_gen_put16(o+4,(unsigned)s->ty);o[6]=o[7]=0;intents.writes++;
+            }
+            break;
+        default:break;
+        }
+        if(s->hold&&!o[0x1C]&&o[0x1ED]<s->hold){
+            o[0x1ED]=s->hold;intents.writes++;
+            if(k<SOM_TAC_FOES&&fight.foe[k].live)fight.foe[k].hold_gauge=s->hold;
+        }
+        if(intent_trace>0){
+            const uint8_t src=s->chosen>=0?s->p[s->chosen].source:0xFEu;
+            const uint8_t obj=s->chosen>=0?s->p[s->chosen].objective:0xFEu;
+            if(src!=s->shown_src||obj!=s->shown_obj||s->state!=s->shown_state){
+                s->shown_src=src;s->shown_obj=obj;s->shown_state=s->state;
+                char line[320];som_intent_describe(s,line,sizeof(line));
+                fprintf(stderr,"[som-ai] INTENT slot %u (%02X) at %d,%d %s [f%lu]\n",k,o[0x180],a.x,a.y,line,frame_number);
+            }
+        }
+    }
+    PERF_ADD(SOM_PERF_TACTICS,t0);
+}
+static void som_intent_trace_set(int on){
+    intent_trace=on;
+    for(unsigned k=0;k<SOM_INTENT_SLOTS;k++)intents.s[k].shown_src=intents.s[k].shown_obj=intents.s[k].shown_state=0xFFu;
+    fprintf(stderr,"[som-ai] INTENT trace %s\n",on?"on":"off");
+}
+static void som_enemy_intents_inspect(void){
+    uint8_t *ram=som_field_ram();
+    if(!ram)return;
+    for(unsigned k=0;k<SOM_INTENT_SLOTS;k++){
+        const SomIntentSlot *s=&intents.s[k];
+        const uint8_t *o=ram+0xE600u+0x200u*k;
+        char line[400];som_intent_describe(s,line,sizeof(line));
+        char seen[64]="";
+        if(k<SOM_TAC_FOES&&fight.foe[k].live&&fight.foe[k].target<SOM_TAC_HEROES)
+            snprintf(seen,sizeof(seen),"targets %s",som_party_names[fight.foe[k].target]);
+        if(deceive.belief[k]>=0&&deceive.belief_id[k])
+            snprintf(seen+strlen(seen),sizeof(seen)-strlen(seen),"%sbelieves clone %u",seen[0]?", ":"",(unsigned)deceive.belief_id[k]);
+        if(intent_unseen[k])
+            snprintf(seen+strlen(seen),sizeof(seen)-strlen(seen),"%shidden heroes %02X",seen[0]?", ":"",intent_unseen[k]);
+        fprintf(stderr,"[som-ai] ENEMY INTENTS slot %u (%02X%s): perception: %s; %u proposals; %s\n",k,o[0x180],
+                (int)k==familiar.slot?", the party's":"",seen[0]?seen:"-",(unsigned)s->n,line);
+    }
+    fprintf(stderr,"[som-ai] ENEMY ARBITRATION: %u resolved, %u rejected, %u writes\n",
+            (unsigned)intents.resolved,(unsigned)intents.rejected,(unsigned)intents.writes);
+}
+/* Debug (spec 27): each Knight general's guard; "general_guard 1" raises
+ * it now toward the nearest hero on its layer (deterministic tests). */
+static void som_general_guard_command(int raise){
+    uint8_t *ram=som_field_ram();
+    if(!ram)return;
+    for(unsigned i=0;i<general_count;i++){
+        const SomGeneralLive *l=&generals_live[i];const SomGeneral *g=&generals[i];SomGdLive *d=&gd_live[i];
+        if(l->slot<0||l->slot>=3||l->map!=som_gen_map(ram))continue;
+        const uint8_t *o=som_gen_object(ram,l->slot);
+        if(raise&&g->gclass==SOM_GCLASS_KNIGHT&&som_gen_alive(o)){
+            const int mx=(int)som_word(o+2),my=(int)som_word(o+4);
+            int best=-1,bd=0x7FFF,bx=0,by=0;
+            for(unsigned h=0;h<3u;h++){
+                const uint8_t *a=ram+0xE000u+0x200u*h;
+                if(a[0]!=1u||!som_word(a+0x182)||((a[0x0B]^o[0x0B])&0x80u))continue;
+                const int dd=abs((int)som_word(a+2)-mx)+abs((int)som_word(a+4)-my);
+                if(dd<bd){bd=dd;best=(int)h;bx=(int)som_word(a+2);by=(int)som_word(a+4);}
+            }
+            if(best>=0){
+                const int dx=bx-mx,dy=by-my;
+                if(abs(dx)>=abs(dy)){d->gx=(int8_t)(dx>0?1:dx<0?-1:1);d->gy=0;}else{d->gx=0;d->gy=(int8_t)(dy>0?1:-1);}
+                d->stage=SOM_GD_GUARD;d->until=frame_number+SOM_GD_GUARD_FRAMES;d->hp=som_gd_effective_hp(o);
+            }
+        }
+        fprintf(stderr,"[som-ai] GENERAL GUARD %s (%s) slot %d: %s, facing %d,%d, %lu frames left\n",g->name,
+                som_gclass_names[g->gclass<SOM_GCLASS_COUNT?g->gclass:0],l->slot,
+                d->stage==SOM_GD_GUARD?"guard up":d->stage==SOM_GD_CUE?"counter coming":"guard down",d->gx,d->gy,
+                d->stage==SOM_GD_GUARD&&d->until>frame_number?d->until-frame_number:0ul);
     }
 }
 static void som_generals_frame(void){
@@ -16534,6 +16720,7 @@ RETRO_API bool retro_load_game(const struct retro_game_info *game){
     som_tk_reset(&telekinesis);telekinesis_ready=0;memset(rescue_ready,0,sizeof(rescue_ready));tk_object=0;
     memset(trail_frame,0,sizeof(trail_frame));seal_mode=0;seal_count=0;x_cycled=0;
     som_bunshin_forget("reset");
+    som_intent_board_clear(&intents);memset(intent_unseen,0,sizeof(intent_unseen));
     memset(mage_bolts,0,sizeof(mage_bolts));memset(mage_swing_prev,0,sizeof(mage_swing_prev));memset(mage_ally_next,0,sizeof(mage_ally_next));memset(kawarimi,0,sizeof(kawarimi));pad2_down_last=pad2_down_prev=0;
     memset(icpt_party,0,sizeof(icpt_party));memset(icpt_guard_until,0,sizeof(icpt_guard_until));memset(icpt_guard_hp,0,sizeof(icpt_guard_hp));
     evade_dir_x=evade_dir_y=0;bash_stage=SOM_BASH_NONE;bash_started=0;
@@ -16882,6 +17069,7 @@ RETRO_API bool retro_unserialize(const void *data,size_t size){
     memset(arsenal,0,sizeof(arsenal));
     memset(rescue_ready,0,sizeof(rescue_ready));
     som_bunshin_forget("a save state was loaded");
+    som_intent_board_clear(&intents);memset(intent_unseen,0,sizeof(intent_unseen));
     load_backend();
     const size_t core=backend_retro_serialize_size?backend_retro_serialize_size():0;
     /* after the progression trailer: [environment] [world], each optional */
@@ -17404,6 +17592,7 @@ static void som_stealth_frame(void){
     uint8_t *ram=som_field_ram();
     if(!ram||disciplines.open||som_manual_disciplines){   /* lighting shown or not: same gameplay */
         memset(stealth.unaware,0,sizeof(stealth.unaware));memset(stealth_hidden,0,sizeof(stealth_hidden));
+        memset(intent_unseen,0,sizeof(intent_unseen));
         return;
     }
     const unsigned map=som_bun_u16(ram+0xDCu);
@@ -17441,7 +17630,7 @@ static void som_stealth_frame(void){
     }
     for(unsigned k=0;k<3u;k++){
         uint8_t *m=ram+0xE600u+0x200u*k;
-        if(!som_tac_foe_ok(m)||(int)k==familiar.slot){stealth.foe_hp[k]=0;stealth.unaware[k]=0;continue;}
+        if(!som_tac_foe_ok(m)||(int)k==familiar.slot){stealth.foe_hp[k]=0;stealth.unaware[k]=0;intent_unseen[k]=0;continue;}
         const unsigned hp=som_word(m+0x182);
         const int fx=(int)som_word(m+2),fy=(int)som_word(m+4);
         const int lost=stealth.foe_hp[k]&&hp<stealth.foe_hp[k];
@@ -17463,17 +17652,20 @@ static void som_stealth_frame(void){
         }
         (void)near_hidden;(void)best;
         const int blind=som_shade_at(&stealth,map,fx,fy,frame_number)>128u;
+        /* shared perception (Phase F-I 7): the heroes this monster cannot
+         * see, read by the tactics and the generals next frame */
+        intent_unseen[k]=0;
         if(som_stealth_foe(&stealth,k,hidden,d,blind,lost,frame_number)&&!m[0x1C]&&!m[0x1F1]){
-            if(m[0x1ED]<SOM_STEALTH_HOLD)m[0x1ED]=SOM_STEALTH_HOLD;      /* raised, never lowered */
+            for(unsigned h=0;h<3u;h++)if(hidden[h]||blind)intent_unseen[k]|=(uint8_t)(1u<<h);
+            /* a swing held and no way toward: proposals to the arbiter */
+            SomIntent *p=som_intent_propose(&intents,k,SOM_ISRC_STEALTH,SOM_IL_TACTIC,SOM_IOBJ_WAIT,
+                                            SOM_IMOVE_NONE,blind?"in the dark":"hero hidden");
+            if(p)p->hold=SOM_STEALTH_HOLD;
             int tgt=-1,tb=0x7FFF;
             for(unsigned h=0;h<3u;h++)if(d[h]>=0&&d[h]<tb){tb=d[h];tgt=(int)h;}
-            if(tgt>=0&&(m[6]||m[7])){                                    /* stop only the way toward */
+            if(tgt>=0){
                 const uint8_t *o=ram+0xE000u+0x200u*(unsigned)tgt;
-                const int vx=(m[6]&0x80u)?-(int)(m[6]&0x7Fu):(int)(m[6]&0x7Fu);
-                const int vy=(m[7]&0x80u)?-(int)(m[7]&0x7Fu):(int)(m[7]&0x7Fu);
-                const int dx=(int)som_word(o+2)-fx,dy=(int)som_word(o+4)-fy;
-                if(vx&&((vx>0)==(dx>0)))m[6]=0;
-                if(vy&&((vy>0)==(dy>0)))m[7]=0;
+                som_intent_no_toward(&intents,k,SOM_ISRC_STEALTH,(int)som_word(o+2),(int)som_word(o+4));
             }
         }
         stealth.foe_hp[k]=(uint16_t)hp;
@@ -17510,7 +17702,11 @@ static void som_enemy_tells_frame(void){
             if(d<v.d)v.d=d;
         }
         const unsigned hold=som_tell_frame(&tells,k,&v,frame_number);
-        if(hold&&!o[0x1C]&&o[0x1ED]<hold)o[0x1ED]=(uint8_t)hold;
+        if(hold){
+            SomIntent *p=som_intent_propose(&intents,k,SOM_ISRC_TELL,SOM_IL_TACTIC,SOM_IOBJ_TELEGRAPH,
+                                            SOM_IMOVE_NONE,"wind-up shown");
+            if(p)p->hold=(uint8_t)(hold>45u?45u:hold);
+        }
     }
     uint32_t w=0,op=0;
     for(unsigned k=0;k<SOM_TELL_SLOTS;k++){w+=tells.s[k].windups;op+=tells.s[k].opens;}
@@ -17566,8 +17762,26 @@ static void som_enemy_fight_frame(void){
     }
     {const int keep=fight.arena_archetype;
      if(!arena)fight.arena_archetype=-1;
+     fight.defer=1;                                     /* proposals, not writes (Phase F-I 7) */
+     memcpy(fight.unseen,intent_unseen,sizeof(fight.unseen));
      som_tac_frame(&fight,ram,extra,familiar.slot,frame_number);
      fight.arena_archetype=keep;}
+    for(unsigned k=0;k<SOM_TAC_FOES&&k<SOM_INTENT_SLOTS;k++){
+        const SomTacFoe *f=&fight.foe[k];
+        if(!f->live)continue;
+        static const uint8_t obj[SOM_TA_COUNT]={SOM_IOBJ_NATIVE,SOM_IOBJ_WAIT,SOM_IOBJ_APPROACH,SOM_IOBJ_RETREAT,
+            SOM_IOBJ_FLANK,SOM_IOBJ_PRESSURE,SOM_IOBJ_WAIT,SOM_IOBJ_ZONE,SOM_IOBJ_WITHDRAW,SOM_IOBJ_FLANK,
+            SOM_IOBJ_PRESSURE};
+        const unsigned act=fight.want[k].action<SOM_TA_COUNT?fight.want[k].action:SOM_TA_NATIVE;
+        const unsigned move=fight.want[k].sx||fight.want[k].sy?SOM_IMOVE_STEER:
+                            fight.want[k].ground?SOM_IMOVE_GROUND:SOM_IMOVE_NONE;
+        if(move==SOM_IMOVE_NONE&&!fight.want[k].hold)continue;
+        SomIntent *p=som_intent_propose(&intents,k,SOM_ISRC_TACTIC,SOM_IL_TACTIC,obj[act],move,som_tac_action_names[act]);
+        if(!p)continue;
+        som_intent_steer(p,fight.want[k].sx,fight.want[k].sy,0);
+        p->tx=fight.want[k].gx;p->ty=fight.want[k].gy;p->hold=fight.want[k].hold;
+        p->target=(int16_t)(f->target<SOM_TAC_HEROES?f->target:-1);
+    }
     /* a general's habits, kept for its record when the encounter ends */
     for(unsigned i=0;i<general_count;i++){
         const SomGeneralLive *l=&generals_live[i];
@@ -17653,8 +17867,14 @@ static void som_bunshin_deceive_frame(void){
         }
         SomDeceiveAct a;
         if(!som_deceive_act(&deceive,s,mx,my,hx,hy,clone,&a))continue;
-        som_tac_steer(&fight,o,a.sx,a.sy);
-        som_tac_hold_swing(&fight,&fight.foe[s],o,a.hold);
+        {   /* what it believes: a perception proposal (Phase F-I 7) */
+            char why[28];
+            snprintf(why,sizeof(why),"believes clone %u",(unsigned)deceive.belief_id[s]);
+            SomIntent *p=som_intent_propose(&intents,s,SOM_ISRC_DECEPTION,SOM_IL_PERCEPTION,SOM_IOBJ_CHASE_CLONE,
+                                            a.sx||a.sy?SOM_IMOVE_STEER:SOM_IMOVE_NONE,why);
+            if(p){som_intent_steer(p,a.sx,a.sy,0);p->hold=(uint8_t)(a.hold>45u?45u:a.hold);
+                  p->target=(int16_t)(16u+deceive.belief_id[s]%30000u);}
+        }
     }
 }
 /* Shadow Exchange: the first hit on the lured monster in the window doubles
@@ -18272,6 +18492,7 @@ static void som_bullet_world(uint8_t *ram){
          * (perks) hold a slot at their own speed (src/som_temporal.h) */
         const int hold=som_time_hold(&temporal,k,m[0x180]);
         if(hold&&id[k]==m[0x180]){
+            som_intent_mark_forced(k,2ul,"time held");
             som_put_word(m+2,(uint16_t)x[k]);som_put_word(m+4,(uint16_t)y[k]);
             if(m[0x1ED]&&m[0x1ED]<0x7Fu)m[0x1ED]++;
         }
@@ -18306,9 +18527,11 @@ RETRO_API void retro_run(void){
     som_npc_work_frame();
     som_clone_tick();
     som_familiar_frame();
+    som_intent_begin(&intents,frame_number);
     if(test_enabled&&on_turbo){som_enemy_scaling_frame();som_enemy_fight_frame();som_enemy_tells_frame();som_bunshin_deceive_frame();som_shadow_exchange_frame();som_stealth_frame();}
     if(on_turbo){som_goblin_patrol_frame();som_goblin_appearance_frame();}
     som_generals_frame();
+    if(on_turbo)som_enemy_intent_frame();        /* one resolved result per monster (Phase F-I 7) */
     /* No automatic hero VRAM caching: old monster-style snapshots garbled art. */
     if(test_enabled&&on_turbo&&backend_retro_get_memory_data&&
        backend_retro_get_memory_size(RETRO_MEMORY_SYSTEM_RAM)==SOM_WRAM_SIZE)

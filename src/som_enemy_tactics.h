@@ -330,6 +330,13 @@ typedef struct {
     uint16_t events[SOM_TAC_HEROES][SOM_HABITS];
     unsigned long observation_frame;
     uint8_t observation_valid;
+    /* Phase F-I 7: with `defer`, a foe's steer, hold-ground and swing hold
+     * are recorded in want[] for the arbiter (som_enemy_intent.h) instead
+     * of written; `unseen` (per foe, bit h): heroes it cannot perceive
+     * (hidden by stealth), never its target. Both set by the caller. */
+    uint8_t defer;
+    uint8_t unseen[SOM_TAC_FOES];
+    struct {int8_t sx,sy;uint8_t ground,hold,action;int16_t gx,gy;} want[SOM_TAC_FOES];
 } SomTac;
 
 static inline unsigned som_tac_u16(const uint8_t *p){return (unsigned)(p[0]|p[1]<<8);}
@@ -808,6 +815,7 @@ static inline void som_tac_want(const SomTacFoe *f,unsigned action,int dx,int dy
 static inline unsigned som_tac_foe_frame(SomTac *t,unsigned slot,uint8_t *ram,unsigned long frame){
     uint8_t *o=ram+SOM_TAC_FOE_BASE+SOM_TAC_OBJECT*slot;
     SomTacFoe *f=som_tac_foe_sync(t,slot,o,frame);
+    memset(&t->want[slot],0,sizeof(t->want[slot]));
     if(f->archetype==SOM_ARCH_NATIVE){f->action=SOM_TA_NATIVE;return SOM_TA_NATIVE;}
     const SomFightLevel *L=som_tac_level(t);
     const int fx=(int)som_tac_u16(o+2),fy=(int)som_tac_u16(o+4);
@@ -816,15 +824,18 @@ static inline unsigned som_tac_foe_frame(SomTac *t,unsigned slot,uint8_t *ram,un
     const int own_attack=o[0x1C]==0x80u||o[0x1C]==0x20u;
     if(!own_attack&&f->own_attacking){
         f->own_attack_end=frame;
-        if((som_tac_allowed(t,f)&SOM_TT_FRAMETRAP)&&!o[0x1ED])
-            som_tac_hold_swing(t,f,o,6u+som_tac_rand(&f->rng)%14u);   /* vary the next gap */
+        if((som_tac_allowed(t,f)&SOM_TT_FRAMETRAP)&&!o[0x1ED]){
+            const unsigned gap=6u+som_tac_rand(&f->rng)%14u;          /* vary the next gap */
+            if(t->defer){if(gap>t->want[slot].hold)t->want[slot].hold=(uint8_t)gap;}
+            else som_tac_hold_swing(t,f,o,gap);
+        }
     }
     f->own_attacking=(uint8_t)own_attack;
     /* target: nearest valid hero on the same layer within sight */
     int target=-1,best=0x7FFF;
     for(unsigned h=0;h<SOM_TAC_HEROES;h++){
         const SomTacHero *hero=&t->hero[h];
-        if(!hero->valid||hero->layer!=f->layer)continue;
+        if(!hero->valid||hero->layer!=f->layer||(t->unseen[slot]&(1u<<h)))continue;
         const int d=t->observation_valid&&t->observation_frame==frame&&t->view[slot].x==fx&&t->view[slot].y==fy?
             t->distance[slot][h]:som_tac_dist(hero->x,hero->y,fx,fy);
         if(d<best){best=d;target=(int)h;}
@@ -931,7 +942,14 @@ static inline unsigned som_tac_foe_frame(SomTac *t,unsigned slot,uint8_t *ram,un
             if(px||py){sx=px;sy=py;}
         }
     }
-    if(sx||sy)som_tac_steer(t,o,sx,sy);
+    t->want[slot].action=(uint8_t)act;
+    if(t->defer){
+        t->want[slot].sx=(int8_t)sx;t->want[slot].sy=(int8_t)sy;
+        if(!sx&&!sy&&(act==SOM_TA_WAIT||act==SOM_TA_OKI||(act==SOM_TA_BAIT&&f->bait_stage==1))){
+            t->want[slot].ground=1;t->want[slot].gx=(int16_t)hero->x;t->want[slot].gy=(int16_t)hero->y;
+        }
+    }
+    else if(sx||sy)som_tac_steer(t,o,sx,sy);
     else if(act==SOM_TA_WAIT||act==SOM_TA_OKI||(act==SOM_TA_BAIT&&f->bait_stage==1))
         som_tac_hold_ground(t,o,hero->x,hero->y);
     /* swing timing: hold it while waiting, baiting in, retreating, flanking,
@@ -939,8 +957,11 @@ static inline unsigned som_tac_foe_frame(SomTac *t,unsigned slot,uint8_t *ram,un
     /* Only waiting, baiting in and lying opponents hold the swing: a monster
      * that retreats, flanks or zones keeps its native attacks. */
     const int down=hero->phase==SOM_COMBAT_KNOCKDOWN;
-    if(act==SOM_TA_WAIT||act==SOM_TA_OKI||(act==SOM_TA_BAIT&&f->bait_stage<2)||down)
-        som_tac_hold_swing(t,f,o,down?30u:12u+(unsigned)f->p.patience/32u);
+    if(act==SOM_TA_WAIT||act==SOM_TA_OKI||(act==SOM_TA_BAIT&&f->bait_stage<2)||down){
+        const unsigned hold=down?30u:12u+(unsigned)f->p.patience/32u;
+        if(t->defer){if(hold>t->want[slot].hold)t->want[slot].hold=(uint8_t)(hold>45u?45u:hold);}
+        else som_tac_hold_swing(t,f,o,hold);
+    }
     f->last_x=fx;f->last_y=fy;
     return act;
 }
@@ -953,17 +974,20 @@ static inline void som_tac_frame(SomTac *t,uint8_t *ram,const SomTacHeroExtra *e
     const unsigned map=som_tac_u16(ram+0xDC);
     if(map!=t->map||frame<t->last_frame||frame-t->last_frame>2u){
         const unsigned level=t->level;const int arena=t->arena_archetype;
-        int rank_slot[SOM_TAC_FOES];uint8_t rank[SOM_TAC_FOES];
+        int rank_slot[SOM_TAC_FOES];uint8_t rank[SOM_TAC_FOES],unseen[SOM_TAC_FOES];
+        const uint8_t defer=t->defer;
         memcpy(rank_slot,t->rank_slot,sizeof(rank_slot));memcpy(rank,t->rank,sizeof(rank));
+        memcpy(unseen,t->unseen,sizeof(unseen));
         som_tac_reset(t,level);t->arena_archetype=arena;
         memcpy(t->rank_slot,rank_slot,sizeof(rank_slot));memcpy(t->rank,rank,sizeof(rank));
+        t->defer=defer;memcpy(t->unseen,unseen,sizeof(unseen));
         t->map=map;
     }
     t->last_frame=frame;
     som_tac_observe(t,ram,extra,familiar_slot,frame);
     for(unsigned s=0;s<SOM_TAC_FOES;s++){
         uint8_t *o=ram+SOM_TAC_FOE_BASE+SOM_TAC_OBJECT*s;
-        if((int)s==familiar_slot||!som_tac_foe_ok(o)){t->foe[s].live=0;continue;}
+        if((int)s==familiar_slot||!som_tac_foe_ok(o)){t->foe[s].live=0;memset(&t->want[s],0,sizeof(t->want[s]));continue;}
         som_tac_foe_frame(t,s,ram,frame);
     }
 }

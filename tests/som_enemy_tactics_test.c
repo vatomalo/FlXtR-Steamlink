@@ -286,6 +286,41 @@ int main(void){
      const double us=(double)(clock()-c0)*1e6/CLOCKS_PER_SEC/n;
      printf("cost: %.3f us per frame (x86, 3 heroes, 3 monsters, incl. model), state %zu bytes\n",us,sizeof(SomTac));
      assert(sizeof(SomTac)<4096u);}
+    /* Deferred (Phase F-I 7): the same fight with `defer` writes no
+     * velocity, hop or gauge; each frame's requests are in want[], and
+     * applying them reproduces the direct run exactly. A hero in `unseen`
+     * is never the target. */
+    {
+        uint8_t direct[0x20000];unsigned long f0=f;
+        clear();fresh(SOM_FIGHT_EXPERT);place_hero(0,100,100);place_foe(0,0x03,170,130);place_foe(1,0x03,40,60);
+        for(unsigned i=0;i<240;i++,f++){som_tac_frame(&tac,ram,extra,-1,f);native_step(f);}
+        memcpy(direct,ram,sizeof(ram));const uint32_t direct_writes=tac.writes;
+        f=f0;clear();fresh(SOM_FIGHT_EXPERT);place_hero(0,100,100);place_foe(0,0x03,170,130);place_foe(1,0x03,40,60);
+        tac.defer=1;
+        unsigned requests=0;
+        for(unsigned i=0;i<240;i++,f++){
+            uint8_t before[3][0x20];for(unsigned s=0;s<3;s++)memcpy(before[s],foe(s),0x20);
+            const uint8_t g0=foe(0)[0x1ED],g1=foe(1)[0x1ED];
+            som_tac_frame(&tac,ram,extra,-1,f);
+            for(unsigned s=0;s<3;s++)assert(!memcmp(before[s],foe(s),0x20));      /* nothing written */
+            assert(foe(0)[0x1ED]==g0&&foe(1)[0x1ED]==g1);
+            for(unsigned s=0;s<2;s++){                                          /* the arbiter's part */
+                uint8_t *o=foe(s);
+                if(tac.want[s].sx||tac.want[s].sy){som_tac_steer(&tac,o,tac.want[s].sx,tac.want[s].sy);requests++;}
+                else if(tac.want[s].ground){som_tac_hold_ground(&tac,o,tac.want[s].gx,tac.want[s].gy);requests++;}
+                if(tac.want[s].hold)som_tac_hold_swing(&tac,&tac.foe[s],o,tac.want[s].hold);
+            }
+            native_step(f);
+        }
+        assert(requests>0&&tac.writes==direct_writes&&!memcmp(direct,ram,sizeof(ram)));
+        tac.defer=0;
+        /* unseen: the only hero hidden from foe 0 is never its target */
+        clear();fresh(SOM_FIGHT_EXPERT);place_hero(0,100,100);place_foe(0,0x03,170,130);
+        tac.unseen[0]=1u;
+        for(unsigned i=0;i<60;i++,f++){som_tac_frame(&tac,ram,extra,-1,f);native_step(f);}
+        assert(tac.foe[0].target>=SOM_TAC_HEROES&&tac.want[0].sx==0&&tac.want[0].sy==0);
+        tac.unseen[0]=0;
+    }
     puts("som_enemy_tactics_test: ok");
     return 0;
 }

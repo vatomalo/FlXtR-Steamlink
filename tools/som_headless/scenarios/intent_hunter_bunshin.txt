@@ -1,0 +1,51 @@
+# Phase F-I Scenario D (deception versus general tactics) on the real ROM:
+# the werewolf den's Hunter general FENRA and its two wolves in Watts'
+# arena, against the Ninja's Kage Bunshin. Each monster's movement and
+# swing-hold requests (tactics, telegraphs, deception, the general's own
+# discipline, its cohort orders) are proposals to the arbiter
+# (src/som_enemy_intent.h), resolved once per frame; the trace
+# (FLXTR_SOM_INTENT_TRACE=1) logs the winner and what it turned down.
+# - the general believes a clone: that perception outranks its own step
+#   toward the hero and the tactics' approach (both closing in);
+# - after its blow it withdraws: the discipline's defensive reaction is the
+#   resolved movement;
+# - the Hunter's cohort pursues the heroes other than the one it marked.
+# Start: the same .srm as general_hunter.txt.
+#! env FLXTR_SOM_INTENT_TRACE=1
+#! expect-log GENERAL FENRA THE GREY HUNTER \(wolf Hunter, arena stand-in for werewolf den\) ELECTED in slot 2
+#! expect-log COHORT FENRA: slot \d \(species 1F, \d+% HP\) pursue
+#! expect-log BUNSHIN deceives slot 2 \(1F\): goes for BOY's clone
+#! expect-log INTENT slot 2 \(1F\) at \d+,\d+ final: chase clone \(deception, believes clone \d+\), swing held 20; rejected tactics approach: outranked; rejected discipline approach: outranked
+#! expect-log ENEMY INTENTS slot 2 \(1F\): perception: targets BOY, believes clone \d+
+#! expect-log GENERAL FENRA \(Hunter\) strikes and withdraws.*\n.*INTENT slot 2 \(1F\) at \d+,\d+ final: withdraw \(discipline, withdraws\)
+#! expect-log ENEMY ARBITRATION: \d+ resolved, [1-9]\d* rejected, [1-9]\d* writes
+#! start field.srm
+frames 900
+hold B 4
+frames 200
+hold B 4
+frames 200
+hold B 4
+frames 200
+hold B 4
+frames 300
+cmd class_2
+cmd arena_camp 1
+frames 300
+peek
+monster 0 90 0
+monster 1 -90 60
+monster 2 -90 -60
+poke E010 2
+frames 2
+cmd bunshin_cast_0
+frames 2
+cmd bunshin_pools
+cmd enemy_intents
+frames 60
+cmd enemy_intents
+frames 60
+cmd enemy_intents
+frames 120
+cmd enemy_intents
+peek

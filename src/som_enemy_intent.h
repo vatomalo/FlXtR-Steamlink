@@ -107,6 +107,7 @@ typedef struct {
     int16_t tx,ty;
     uint8_t clipped;             /* axes taken off by constraints (1 x, 2 y) */
     uint8_t wall;                /* the step is blocked every way (reported, not refused) */
+    uint8_t ground_all;          /* GROUND from the constraints: stop the way toward EVERY nt[] point */
     /* the last logged result (trace on change) */
     uint8_t shown_src,shown_obj,shown_state;
 } SomIntentSlot;
@@ -130,7 +131,7 @@ static inline void som_intent_begin(SomIntentBoard *b,unsigned long frame){
     for(unsigned k=0;k<SOM_INTENT_SLOTS;k++){
         SomIntentSlot *s=&b->s[k];
         s->n=0;s->nnt=0;s->chosen=-1;s->move=SOM_IMOVE_NONE;s->walk=s->speed=s->hold=0;
-        s->sx=s->sy=0;s->tx=s->ty=0;s->clipped=0;s->wall=0;s->state=SOM_IST_PENDING;
+        s->sx=s->sy=0;s->tx=s->ty=0;s->clipped=0;s->wall=0;s->ground_all=0;s->state=SOM_IST_PENDING;
     }
 }
 static inline SomIntent *som_intent_propose(SomIntentBoard *b,unsigned slot,unsigned source,unsigned layer,
@@ -154,6 +155,22 @@ static inline void som_intent_no_toward(SomIntentBoard *b,unsigned slot,unsigned
     SomIntentSlot *s=&b->s[slot];
     if(s->nnt>=SOM_INTENT_CONSTRAINTS)return;
     s->nt[s->nnt++]=(SomIntentNoToward){(uint8_t)source,(int16_t)tx,(int16_t)ty};
+}
+/* Stealth (Phase F-I 7): no approach toward each hero the monster cannot
+ * perceive (bit h of `unseen`) that stands on its layer (present[h]), at
+ * (hx[h], hy[h]). A visible hero, however near, adds nothing. Returns the
+ * number of constraints added. */
+static inline unsigned som_intent_stealth_constraints(SomIntentBoard *b,unsigned slot,unsigned unseen,
+                                                      const int present[3],const int hx[3],const int hy[3]){
+    if(slot>=SOM_INTENT_SLOTS)return 0;
+    unsigned n=0;
+    for(unsigned h=0;h<3u;h++){
+        if(!(unseen&(1u<<h))||!present[h])continue;
+        const uint8_t before=b->s[slot].nnt;
+        som_intent_no_toward(b,slot,SOM_ISRC_STEALTH,hx[h],hy[h]);
+        if(b->s[slot].nnt>before)n++;
+    }
+    return n;
 }
 /* Forced movement for `frames` frames from now (a pull, a freeze). */
 static inline void som_intent_force(SomIntentBoard *b,unsigned slot,unsigned source,unsigned long frames,
@@ -242,11 +259,11 @@ static inline void som_intent_resolve(SomIntentBoard *b,unsigned slot,const SomI
             }
             if(!s->sx&&!s->sy&&s->nnt){
                 /* nothing left to steer (stealth took it): stop the way toward */
-                s->move=SOM_IMOVE_GROUND;s->tx=s->nt[0].tx;s->ty=s->nt[0].ty;
+                s->move=SOM_IMOVE_GROUND;s->tx=s->nt[0].tx;s->ty=s->nt[0].ty;s->ground_all=1;
             }
         }
     }else if(state==SOM_IST_PENDING&&s->nnt){       /* no mover: stealth still stops the way toward */
-        s->move=SOM_IMOVE_GROUND;s->tx=s->nt[0].tx;s->ty=s->nt[0].ty;
+        s->move=SOM_IMOVE_GROUND;s->tx=s->nt[0].tx;s->ty=s->nt[0].ty;s->ground_all=1;
     }
     /* swing holds: hold-only proposals compose (raise only); a committed
      * swing or an invalid / controlled actor takes none */

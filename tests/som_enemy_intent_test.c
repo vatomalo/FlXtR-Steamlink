@@ -114,6 +114,35 @@ int main(void){
     som_intent_resolve(&b,2,&a,open_fn,NULL);
     assert(b.s[2].move==SOM_IMOVE_GROUND);
 
+    /* 7b. stealth targets the HIDDEN hero, not the nearest: a visible hero
+     * 10 px to its right, a hidden one 100 px below. Only the hidden one
+     * is constrained: it may still close in on the visible hero (x) but
+     * not go down (y). */
+    {
+        const int present[3]={1,1,0},hx[3]={110,100,0},hy[3]={100,200,0};
+        som_intent_begin(&b,130);
+        assert(som_intent_stealth_constraints(&b,1,0x2u,present,hx,hy)==1u);
+        assert(b.s[1].nnt==1&&b.s[1].nt[0].tx==100&&b.s[1].nt[0].ty==200);
+        p=som_intent_propose(&b,1,SOM_ISRC_TACTIC,SOM_IL_TACTIC,SOM_IOBJ_APPROACH,SOM_IMOVE_STEER,"");som_intent_steer(p,1,1,0);
+        som_intent_resolve(&b,1,&a,open_fn,NULL);
+        assert(b.s[1].move==SOM_IMOVE_STEER&&b.s[1].sx==1&&b.s[1].sy==0&&b.s[1].clipped==2u);
+        /* no mover: it stops only the way toward the hidden hero */
+        som_intent_begin(&b,131);
+        som_intent_stealth_constraints(&b,1,0x2u,present,hx,hy);
+        som_intent_resolve(&b,1,&a,open_fn,NULL);
+        assert(b.s[1].move==SOM_IMOVE_GROUND&&b.s[1].ground_all&&b.s[1].tx==100&&b.s[1].ty==200);
+        /* nobody hidden: no constraint at all (the visible hero is free game) */
+        som_intent_begin(&b,132);
+        assert(som_intent_stealth_constraints(&b,1,0x0u,present,hx,hy)==0u&&b.s[1].nnt==0);
+        /* two hidden heroes: one constraint each; a hidden hero off its
+         * layer (present 0) adds none */
+        const int present2[3]={1,1,0},hx2[3]={60,100,140},hy2[3]={100,200,100};
+        som_intent_begin(&b,133);
+        assert(som_intent_stealth_constraints(&b,1,0x7u,present2,hx2,hy2)==2u);
+        p=som_intent_propose(&b,1,SOM_ISRC_TACTIC,SOM_IL_TACTIC,SOM_IOBJ_APPROACH,SOM_IMOVE_STEER,"");som_intent_steer(p,-1,1,0);
+        som_intent_resolve(&b,1,&a,open_fn,NULL);
+        assert(b.s[1].sx==0&&b.s[1].sy==0&&b.s[1].move==SOM_IMOVE_GROUND&&b.s[1].ground_all&&b.s[1].nnt==2);
+    }
     /* 8. walls: a blocked diagonal keeps its open axis; blocked every way: kept, reported */
     som_intent_begin(&b,122);wall_x=101;
     p=som_intent_propose(&b,0,SOM_ISRC_COHORT,SOM_IL_ORDER,SOM_IOBJ_FLANK,SOM_IMOVE_STEER,"");som_intent_steer(p,1,1,1);

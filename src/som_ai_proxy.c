@@ -13942,14 +13942,18 @@ static void som_general_orders(uint8_t *ram){
         if(epoch[i]!=l->elected_at){epoch[i]=l->elected_at;next[i]=frame_number;}
         if(frame_number<next[i])continue;
         next[i]=frame_number+24ul;
-        unsigned who=0,best=0;
+        unsigned score[3]={0,0,0};int eligible[3]={0,0,0};
         for(unsigned h=0;h<3u;h++){
             uint8_t *hero=ram+0xE000u+0x200u*h;
             if(hero[0]!=1||!som_gen_u16(hero+0x182)||((hero[0x0B]^leader[0x0B])&0x80u))continue;
-            unsigned score=1u+g->habit[h][SOM_HABIT_RANGED]+g->habit[h][SOM_HABIT_RETREAT]+general_habit_live[i][h][SOM_HABIT_RANGED];
-            if(score>best){best=score;who=h;}
+            eligible[h]=1;
+            score[h]=1u+g->habit[h][SOM_HABIT_RANGED]+g->habit[h][SOM_HABIT_RETREAT]+general_habit_live[i][h][SOM_HABIT_RANGED];
         }
-        if(!best)continue;
+        /* a hero hidden from the general (stealth) is never its target */
+        const int pick=som_gd_order_target(score,eligible,
+                                           l->slot<(int)SOM_INTENT_SLOTS?intent_unseen[l->slot]:0u);
+        if(pick<0)continue;
+        unsigned who=(unsigned)pick;
         unsigned debug_order=0;
         int debug=som_general_debug_order(ram,g,l,&who,&debug_order);
         uint8_t *hero=ram+0xE000u+0x200u*who;
@@ -14338,7 +14342,10 @@ static void som_enemy_intent_frame(void){
             if(s->walk&&!o[6]&&!o[7]&&(o[0x1C]==0u||(s->walk==2&&o[0x1C]==0x40u)))som_intent_walk(ram,o,s->sx,s->sy);
             break;
         case SOM_IMOVE_STEP:som_intent_walk(ram,o,s->sx,s->sy);break;
-        case SOM_IMOVE_GROUND:if(som_tac_hold_ground(&fight,o,s->tx,s->ty))intents.writes++;break;
+        case SOM_IMOVE_GROUND:
+            if(s->ground_all){for(unsigned c=0;c<s->nnt;c++)if(som_tac_hold_ground(&fight,o,s->nt[c].tx,s->nt[c].ty))intents.writes++;}
+            else if(som_tac_hold_ground(&fight,o,s->tx,s->ty))intents.writes++;
+            break;
         case SOM_IMOVE_STOP:if(o[6]||o[7]){o[6]=o[7]=0;intents.writes++;}break;
         case SOM_IMOVE_DASH:
             /* its own speed, the native hop stopped, open ground only */
@@ -17661,12 +17668,14 @@ static void som_stealth_frame(void){
             SomIntent *p=som_intent_propose(&intents,k,SOM_ISRC_STEALTH,SOM_IL_TACTIC,SOM_IOBJ_WAIT,
                                             SOM_IMOVE_NONE,blind?"in the dark":"hero hidden");
             if(p)p->hold=SOM_STEALTH_HOLD;
-            int tgt=-1,tb=0x7FFF;
-            for(unsigned h=0;h<3u;h++)if(d[h]>=0&&d[h]<tb){tb=d[h];tgt=(int)h;}
-            if(tgt>=0){
-                const uint8_t *o=ram+0xE000u+0x200u*(unsigned)tgt;
-                som_intent_no_toward(&intents,k,SOM_ISRC_STEALTH,(int)som_word(o+2),(int)som_word(o+4));
+            /* no way toward each hero it cannot perceive; a visible one,
+             * however near, is not constrained */
+            int present[3],hx[3],hy[3];
+            for(unsigned h=0;h<3u;h++){
+                const uint8_t *o=ram+0xE000u+0x200u*h;
+                present[h]=d[h]>=0;hx[h]=(int)som_word(o+2);hy[h]=(int)som_word(o+4);
             }
+            som_intent_stealth_constraints(&intents,k,intent_unseen[k],present,hx,hy);
         }
         stealth.foe_hp[k]=(uint16_t)hp;
     }

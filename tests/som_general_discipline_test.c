@@ -205,6 +205,18 @@ int main(void){
         /* undead: native */
         memset(&c,0,sizeof(c));assert(!som_gd_cohort(&c,3u,&v,mm,1ul,ord)&&ord[0].role==SOM_GD_ROLE_NONE);
     }
+    /* The general orders' target skips a hero hidden from the general: its
+     * preferred hero (score 5) is hidden, so the visible one (2) is chosen */
+    {
+        const unsigned score[3]={5,2,1};const int eligible[3]={1,1,0};
+        assert(som_gd_order_target(score,eligible,0x0u)==0);   /* all seen: the preferred */
+        assert(som_gd_order_target(score,eligible,0x1u)==1);   /* preferred hidden: the visible one */
+        assert(som_gd_order_target(score,eligible,0x3u)==-1);  /* every eligible hero hidden: none */
+        const int none[3]={0,0,0};
+        assert(som_gd_order_target(score,none,0x0u)==-1);
+        const unsigned tie[3]={3,3,3};const int all[3]={1,1,1};
+        assert(som_gd_order_target(tie,all,0x1u)==1);         /* ties: the lower visible index */
+    }
     /* Section 19: class-aware cohort orders (som_gd_cohort_class) */
     {
         SomGdCohort c;SomGdMember mm[2];SomGdOrder ord[2];

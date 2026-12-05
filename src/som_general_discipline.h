@@ -760,6 +760,19 @@ static inline const char *som_gd_cohort_class(SomGdCohort *c,unsigned faction,un
     return event;
 }
 
+/* The general orders' target (som_general_orders): the highest score among
+ * the eligible heroes (alive, on its layer) that the general can perceive
+ * (bit h of `unseen`: hidden from it); ties keep the lower index. A hidden
+ * hero is never chosen, whatever its score. -1: none. */
+static inline int som_gd_order_target(const unsigned score[3],const int eligible[3],unsigned unseen){
+    int who=-1;unsigned best=0;
+    for(int h=0;h<3;h++){
+        if(!eligible[h]||(unseen&(1u<<h)))continue;
+        if(score[h]>best||who<0){best=score[h];who=h;}
+    }
+    return who;
+}
+
 /* One general, its class (SOM_GCLASS_* of som_ecology.h). Classes not
  * built yet do nothing (the tactics layer still runs for them). */
 static inline void som_gd_frame(SomGdLive *g,unsigned gclass,const SomGdView *v,unsigned long frame,SomGdAct *a){

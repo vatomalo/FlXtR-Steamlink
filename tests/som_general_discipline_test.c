@@ -77,6 +77,32 @@ int main(void){
     som_gd_knight(&g,&v,1ul,&a);
     assert(g.stage==SOM_GD_PROTECT&&a.sx==1&&a.sy==0&&a.event);   /* toward 200,100 */
     v.mx=200;som_gd_knight(&g,&v,2ul,&a);assert(!a.sx&&!a.sy&&!a.event);
+    /* Hunter: marks the isolated hero, not the nearest */
+    som_gd_clear(&g);
+    v=view(130,100,0,300);                       /* hero 0 near, next to hero 1 */
+    v.present[1]=1;v.ax[1]=140;v.ay[1]=100;
+    v.present[2]=1;v.ax[2]=100;v.ay[2]=200;      /* hero 2 alone below */
+    assert(som_gd_isolated(&v)==2);
+    som_gd_hunter(&g,&v,1ul,&a);
+    assert(g.mark==2u&&a.event&&a.sy==1&&a.sx==0&&a.tell==SOM_GD_TELL_HUNT&&a.hold==12u);
+    som_gd_hunter(&g,&v,2ul,&a);assert(!a.event&&a.walk==1);   /* same mark: no new event */
+    /* hero 1 drifts a little apart: not enough to change the mark */
+    v.ax[1]=150;som_gd_hunter(&g,&v,2ul,&a);assert(g.mark==2u);
+    v.ax[1]=140;
+    /* its own blow ends: withdraw away from the nearest, swing held */
+    v.busy=1;som_gd_hunter(&g,&v,3ul,&a);
+    v.busy=0;som_gd_hunter(&g,&v,4ul,&a);
+    assert(g.stage==SOM_GD_WITHDRAW&&a.sx==-1&&a.hold&&a.walk==2&&!strcmp(a.event,"strikes and withdraws"));
+    som_gd_hunter(&g,&v,10ul,&a);assert(a.sx==-1&&a.hold);
+    som_gd_hunter(&g,&v,4ul+SOM_GD_WITHDRAW_FRAMES,&a);assert(g.stage==SOM_GD_STALK);
+    /* a swing up close: withdraw, but not again within the cooldown */
+    som_gd_clear(&g);v=view(120,100,1,300);
+    som_gd_hunter(&g,&v,1ul,&a);assert(!strcmp(a.event,"withdraws from a swing"));
+    som_gd_hunter(&g,&v,1ul+SOM_GD_WITHDRAW_FRAMES,&a);assert(g.stage==SOM_GD_STALK);
+    som_gd_hunter(&g,&v,2ul+SOM_GD_WITHDRAW_FRAMES,&a);assert(g.stage==SOM_GD_STALK);
+    /* alone: the only hero is the mark; close enough: no steering */
+    som_gd_clear(&g);v=view(110,100,0,300);som_gd_hunter(&g,&v,1ul,&a);
+    assert(g.mark==0u&&!a.sx&&!a.sy);
     /* other classes: nothing yet, HP still tracked */
     som_gd_clear(&g);v=view(130,100,0,123);som_gd_frame(&g,0u,&v,1ul,&a);
     assert(!a.event&&g.hp==123u);

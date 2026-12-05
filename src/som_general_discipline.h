@@ -22,6 +22,11 @@
  * Classes (som_ecology.h SOM_GCLASS_*):
  *   Knight: guard, counter (a block opens a telegraphed riposte), defensive
  *     positioning between the heroes and a ranged subordinate (ward).
+ *   Hunter: target isolation (it marks the hero farthest from the others and
+ *     steers its hops at that one, not the nearest), hit-and-run (after its
+ *     own blow, or a hero swinging at it up close, it withdraws with its
+ *     swing held), repositioning. No projectile is invented: a species
+ *     without one keeps its native attack.
  *
  * Pure: the caller fills a SomGdView each frame and applies SomGdAct. */
 #include <stdint.h>
@@ -38,9 +43,15 @@
 #define SOM_GD_ATTACK_WINDOW 30ul /* frames after a hero's attack pose its hit may land (arrows fly) */
 #define SOM_GD_WARD_GAP 20        /* px: stand this far from the ward, toward the hero */
 
-enum {SOM_GD_IDLE,SOM_GD_GUARD,SOM_GD_CUE,SOM_GD_PROTECT,SOM_GD_STAGES};
-static const char *const som_gd_stage_names[SOM_GD_STAGES]={"idle","guard","cue","protect"};
-enum {SOM_GD_TELL_NONE,SOM_GD_TELL_GUARD,SOM_GD_TELL_CUE};
+#define SOM_GD_WITHDRAW_FRAMES 36ul /* Hunter: backing off after its blow or a close swing */
+#define SOM_GD_WITHDRAW_COOL 30ul
+#define SOM_GD_THREAT_REACH 40    /* px: a hero swinging this close makes a Hunter withdraw */
+#define SOM_GD_STALK_GAP 24       /* px: a Hunter stops closing on its mark here (the native lunge) */
+#define SOM_GD_MARK_STICK 24      /* px: a new mark must be this much more isolated than the old */
+
+enum {SOM_GD_IDLE,SOM_GD_GUARD,SOM_GD_CUE,SOM_GD_PROTECT,SOM_GD_STALK,SOM_GD_WITHDRAW,SOM_GD_STAGES};
+static const char *const som_gd_stage_names[SOM_GD_STAGES]={"idle","guard","cue","protect","stalk","withdraw"};
+enum {SOM_GD_TELL_NONE,SOM_GD_TELL_GUARD,SOM_GD_TELL_CUE,SOM_GD_TELL_HUNT};
 
 typedef struct {
     uint8_t stage;
@@ -49,6 +60,8 @@ typedef struct {
     unsigned long until,cool_until;
     unsigned hp;                   /* effective HP last frame (HP - queued damage) */
     unsigned blocked,broken,struck,missed;
+    uint8_t was_busy,mark;         /* Hunter: its own attack last frame; marked hero (0xFF none) */
+    unsigned withdrawn,marks;
 } SomGdLive;
 
 typedef struct {
@@ -65,6 +78,8 @@ typedef struct {
 
 typedef struct {
     int sx,sy;                     /* steer the native hop */
+    int walk;                      /* no native hop to steer: walk (sx,sy) 1 px, open ground only
+                                    * (1 = when free, 2 = also out of a hurt pose: a withdrawal) */
     int hold_ground;
     unsigned hold;                 /* hold the swing this many frames */
     unsigned refund;               /* HP of this frame's hit given back (a block) */
@@ -74,7 +89,7 @@ typedef struct {
     const char *event;             /* something happened (for the log), else NULL */
 } SomGdAct;
 
-static inline void som_gd_clear(SomGdLive *g){memset(g,0,sizeof(*g));}
+static inline void som_gd_clear(SomGdLive *g){memset(g,0,sizeof(*g));g->mark=0xFFu;}
 static inline int som_gd_sign(int v){return v>0?1:v<0?-1:0;}
 /* (hx,hy) is in front of a guard at (mx,my) facing (gx,gy): within the
  * quarter that direction faces. */
@@ -146,7 +161,7 @@ static inline void som_gd_knight(SomGdLive *g,const SomGdView *v,unsigned long f
             const int px=v->wx+som_gd_sign(v->hx-v->wx)*SOM_GD_WARD_GAP;
             const int py=v->wy+som_gd_sign(v->hy-v->wy)*SOM_GD_WARD_GAP;
             const int ex=px-v->mx,ey=py-v->my;
-            if(abs(ex)+abs(ey)>6){a->sx=abs(ex)>3?som_gd_sign(ex):0;a->sy=abs(ey)>3?som_gd_sign(ey):0;}
+            if(abs(ex)+abs(ey)>6){a->sx=abs(ex)>3?som_gd_sign(ex):0;a->sy=abs(ey)>3?som_gd_sign(ey):0;a->walk=1;}
             if(g->stage!=SOM_GD_PROTECT)a->event="moves to protect its ward";
             g->stage=SOM_GD_PROTECT;
             return;
@@ -155,11 +170,73 @@ static inline void som_gd_knight(SomGdLive *g,const SomGdView *v,unsigned long f
     if(g->stage==SOM_GD_PROTECT)g->stage=SOM_GD_IDLE;
 }
 
+/* The hero farthest from its nearest companion (alone on the field: the
+ * only one); ties keep the lower index. -1: none. */
+static inline int som_gd_isolation(const SomGdView *v,int h){
+    int near=0x7FFF;
+    for(int k=0;k<3;k++)if(k!=h&&v->present[k]){
+        const int d=abs(v->ax[h]-v->ax[k])+abs(v->ay[h]-v->ay[k]);
+        if(d<near)near=d;
+    }
+    return near;
+}
+static inline int som_gd_isolated(const SomGdView *v){
+    int best=-1,score=-1;
+    for(int h=0;h<3;h++){
+        if(!v->present[h])continue;
+        int near=0x7FFF;
+        for(int k=0;k<3;k++)if(k!=h&&v->present[k]){
+            const int d=abs(v->ax[h]-v->ax[k])+abs(v->ay[h]-v->ay[k]);
+            if(d<near)near=d;
+        }
+        if(near>score){score=near;best=h;}
+    }
+    return best;
+}
+static inline void som_gd_hunter(SomGdLive *g,const SomGdView *v,unsigned long frame,SomGdAct *a){
+    memset(a,0,sizeof(*a));
+    g->hp=v->hp;
+    const int ended=g->was_busy&&!v->busy;
+    g->was_busy=(uint8_t)(v->busy!=0);
+    if(v->hero<0){g->stage=SOM_GD_IDLE;return;}
+    if(g->stage==SOM_GD_WITHDRAW){
+        if(frame<g->until){
+            a->sx=-som_gd_sign(v->hx-v->mx);a->sy=-som_gd_sign(v->hy-v->my);a->hold=30u;a->walk=2;
+            return;
+        }
+        g->stage=SOM_GD_IDLE;g->cool_until=frame+SOM_GD_WITHDRAW_COOL;
+    }
+    if(v->busy)return;
+    const int threat=v->hero_attacking&&v->d<=SOM_GD_THREAT_REACH;
+    if(ended||(threat&&frame>=g->cool_until)){
+        g->stage=SOM_GD_WITHDRAW;g->until=frame+SOM_GD_WITHDRAW_FRAMES;g->withdrawn++;
+        a->sx=-som_gd_sign(v->hx-v->mx);a->sy=-som_gd_sign(v->hy-v->my);a->hold=30u;a->walk=2;
+        a->event=ended?"strikes and withdraws":"withdraws from a swing";
+        return;
+    }
+    int m=som_gd_isolated(v);
+    if(m<0)return;
+    if(g->mark<3u&&v->present[g->mark]&&(unsigned)m!=g->mark&&
+       som_gd_isolation(v,m)<som_gd_isolation(v,g->mark)+SOM_GD_MARK_STICK)m=g->mark;
+    if((unsigned)m!=g->mark){g->mark=(uint8_t)m;g->marks++;a->event="marks the isolated hero";}
+    g->stage=SOM_GD_STALK;a->tell=SOM_GD_TELL_HUNT;
+    const int dx=v->ax[m]-v->mx,dy=v->ay[m]-v->my;
+    if(abs(dx)+abs(dy)>SOM_GD_STALK_GAP){
+        /* 4-way: line up on the shorter axis, close on the longer */
+        if(abs(dx)>=abs(dy)){a->sx=som_gd_sign(dx);a->sy=abs(dy)>4?som_gd_sign(dy):0;}
+        else{a->sy=som_gd_sign(dy);a->sx=abs(dx)>4?som_gd_sign(dx):0;}
+        a->walk=1;
+    }
+    /* not the mark close by: no swing wasted on it */
+    if(m!=v->hero&&v->d<=SOM_GD_THREAT_REACH)a->hold=12u;
+}
+
 /* One general, its class (SOM_GCLASS_* of som_ecology.h). Classes not
  * built yet do nothing (the tactics layer still runs for them). */
 static inline void som_gd_frame(SomGdLive *g,unsigned gclass,const SomGdView *v,unsigned long frame,SomGdAct *a){
     memset(a,0,sizeof(*a));
     switch(gclass){
+    case 2u:som_gd_hunter(g,v,frame,a);break;          /* SOM_GCLASS_HUNTER */
     case 3u:som_gd_knight(g,v,frame,a);break;          /* SOM_GCLASS_KNIGHT */
     default:g->hp=v->hp;break;
     }

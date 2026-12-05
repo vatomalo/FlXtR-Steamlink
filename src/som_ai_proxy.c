@@ -13748,6 +13748,9 @@ static unsigned som_gd_effective_hp(const uint8_t *o){
 }
 static void som_general_disciplines(uint8_t *ram){
     static unsigned long epoch[SOM_GEN_MAX];
+    static int off=-1;                        /* FLXTR_SOM_GENERAL_DISCIPLINE=0: native generals (A/B runs) */
+    if(off<0){const char *e=getenv("FLXTR_SOM_GENERAL_DISCIPLINE");off=e&&!strcmp(e,"0");}
+    if(off){memset(gd_tell,0,sizeof(gd_tell));return;}
     for(unsigned h=0;h<3u;h++){
         const uint8_t *a=ram+0xE000u+0x200u*h;
         if(a[0x1C]==0x20u||a[0x1C]==0x80u)gd_hero_attack[h]=frame_number;
@@ -13789,7 +13792,14 @@ static void som_general_disciplines(uint8_t *ram){
             o[0x1F1]=(uint8_t)(o[0x1F1]-q);r-=q;
             if(r){unsigned hp=som_word(o+0x182)+r;const unsigned mx=som_word(o+0x184);if(hp>mx)hp=mx;som_put_word(o+0x182,(uint16_t)hp);}
         }
-        if(act.sx||act.sy)som_tac_steer(&fight,o,act.sx,act.sy);
+        if((act.sx||act.sy)&&!som_tac_steer(&fight,o,act.sx,act.sy)&&act.walk&&!o[6]&&!o[7]&&
+           (o[0x1C]==0u||(act.walk==2&&o[0x1C]==0x40u))){
+            /* no native hop to steer: 1 px onto open ground (as the orders) */
+            const int x=(int)som_word(o+2),y=(int)som_word(o+4);
+            if(som_mind_open(ram,x,y,x+act.sx,y+act.sy,o[0x0B])){som_gen_put16(o+2,(unsigned)(x+act.sx));som_gen_put16(o+4,(unsigned)(y+act.sy));}
+            else if(act.sx&&som_mind_open(ram,x,y,x+act.sx,y,o[0x0B]))som_gen_put16(o+2,(unsigned)(x+act.sx));
+            else if(act.sy&&som_mind_open(ram,x,y,x,y+act.sy,o[0x0B]))som_gen_put16(o+4,(unsigned)(y+act.sy));
+        }
         else if(act.hold_ground&&v.hero>=0)som_tac_hold_ground(&fight,o,v.hx,v.hy);
         if(act.hold&&!o[0x1C]&&o[0x1ED]<act.hold)o[0x1ED]=(uint8_t)act.hold;
         if(act.strike&&act.strike_hero<3u){
@@ -13802,9 +13812,10 @@ static void som_general_disciplines(uint8_t *ram){
             fprintf(stderr,"[som-ai] GENERAL %s counter %s on hero %u: %u damage\n",g->name,how,act.strike_hero,dmg);
         }
         if(act.event)
-            fprintf(stderr,"[som-ai] GENERAL %s (%s) %s [f%lu hp %u, blocked %u, broken %u, struck %u, missed %u]\n",
+            fprintf(stderr,"[som-ai] GENERAL %s (%s) %s [f%lu hp %u, blocked %u, broken %u, struck %u, missed %u, mark %d, withdrawn %u]\n",
                     g->name,som_gclass_names[g->gclass<SOM_GCLASS_COUNT?g->gclass:0],act.event,
-                    frame_number,som_gd_effective_hp(o),d->blocked,d->broken,d->struck,d->missed);
+                    frame_number,som_gd_effective_hp(o),d->blocked,d->broken,d->struck,d->missed,
+                    d->mark==0xFFu?-1:(int)d->mark,d->withdrawn);
     }
 }
 static void som_generals_frame(void){
@@ -15692,9 +15703,11 @@ static void som_video_refresh_inner(const void *data,unsigned width,unsigned hei
                                                som_overlay_color(pixel_format,255,214,64));
     if(general_text[0]&&gd_tell[general_shown])     /* discipline telegraph (readability) */
         som_overlay_label(overlay_frame,width,height,pitch,pixel_format,
-                          gd_tell[general_shown]==SOM_GD_TELL_CUE?"!! COUNTER":"GUARD",
+                          gd_tell[general_shown]==SOM_GD_TELL_CUE?"!! COUNTER":
+                          gd_tell[general_shown]==SOM_GD_TELL_HUNT?"HUNTING":"GUARD",
                           general_x,general_y+10,1,
                           gd_tell[general_shown]==SOM_GD_TELL_CUE?som_overlay_color(pixel_format,255,60,40):
+                          gd_tell[general_shown]==SOM_GD_TELL_HUNT?som_overlay_color(pixel_format,255,150,40):
                                                                  som_overlay_color(pixel_format,120,180,255));
     if(hero_drawn){
         if(combo_text[0])

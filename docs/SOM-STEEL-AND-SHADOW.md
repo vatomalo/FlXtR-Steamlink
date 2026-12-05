@@ -552,6 +552,37 @@ The Knight (`SOM_GCLASS_KNIGHT`):
   imperial patrol has no ranged member.
 
 The other classes do nothing yet; the tactics layer still runs for them.
+`FLXTR_SOM_GENERAL_DISCIPLINE=0` turns the disciplines off, for A/B runs.
+
+Walk primitive: when there is no native hop to steer (velocity 0), the
+discipline walks the general 1 px per frame, onto open ground only
+(`som_mind_open`, as the general's orders move subordinates). It walks only
+while the general is free; a withdrawal may also walk out of a hurt pose.
+
+### D4 the Hunter general
+
+The Hunter (`SOM_GCLASS_HUNTER`):
+- Target isolation: it marks the hero farthest from its nearest companion
+  and hunts that one, not the nearest. A new mark must be 24 px more
+  isolated than the old one, so the mark does not flicker. `HUNTING`
+  (orange) shows under its name.
+- Hit-and-run: after its own blow ends, or when a hero swings at it within
+  40 px, it withdraws for 36 frames, away from the nearest hero, with its
+  swing held. It does not withdraw from a swing again within 30 frames.
+- Close to a hero that is not its mark, it holds its swing.
+- No projectile is invented: a werewolf keeps its native attack.
+
+Real ROM (`general_hunter`, map 31, FENRA THE GREY HUNTER, Werewolf, placed
+30 px from the boy, the boy swinging once a second), measured from the
+same scenario with and without the disciplines:
+
+| run | general's distance to the boy, per second |
+|---|---|
+| native (`FLXTR_SOM_GENERAL_DISCIPLINE=0`) | 0 px every time: it stands on the boy |
+| Hunter | 41, 41, 60, 34, 69, 22, 36, 36, 36, 36, 29, 42 px |
+
+In the Hunter run it withdraws seven times (five from swings, twice after
+its own blow) and switches its mark to the isolated hero 2.
 
 Real ROM (`general_knight`, field .srm from the Link backup, map 42, FALK
 THE STEADFAST, Dark Knight in slot 1):

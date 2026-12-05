@@ -1,0 +1,61 @@
+# Wave D on the real ROM: the werewolf den's Hunter general (map 31) fights
+# as a Hunter (src/som_general_discipline.h): it marks the hero farthest
+# from the others and hunts that one, and after its own blow, or a hero
+# swinging at it up close, it withdraws with its swing held.
+# Start: the same .srm as wild_wolf_den.txt.
+#! expect-log GENERAL \S+ .*\(wolf Hunter, generation 0\) ELECTED in slot \d on map 31: species 1F
+#! expect-log GENERAL \S+ \(Hunter\) marks the isolated hero
+#! expect-log GENERAL \S+ \(Hunter\) (strikes and withdraws|withdraws from a swing)
+frames 900
+hold B 4
+frames 200
+hold B 4
+frames 200
+hold B 4
+frames 200
+hold B 4
+frames 300
+cmd goto_map 31 127
+frames 400
+peek
+monster 1 -200 150
+monster 2 200 150
+monster 0 30 0
+frames 2
+hold B 2
+frames 58
+peek
+hold B 2
+frames 58
+peek
+hold B 2
+frames 58
+peek
+hold B 2
+frames 58
+peek
+hold B 2
+frames 58
+peek
+hold B 2
+frames 58
+peek
+hold B 2
+frames 58
+peek
+hold B 2
+frames 58
+peek
+hold B 2
+frames 58
+peek
+hold B 2
+frames 58
+peek
+hold B 2
+frames 58
+peek
+hold B 2
+frames 58
+peek
+shot hunter_fight

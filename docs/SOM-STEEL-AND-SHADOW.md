@@ -689,3 +689,42 @@ Real ROM:
     60 frames, then (-3,-36): above him, opposite the presser at (0,+7).
   - Without the disciplines, the same wolf wanders to (-26,+25) and stays
     beside the other.
+
+### D6 enemy telegraphs (ordinary monsters)
+
+`src/som_enemy_tells.h` covers every ordinary monster that swings. Bosses,
+the familiar and species that never issue a swing (`SOM_SP_NOSWING`) are
+left alone.
+- Wind-up: a monster within 40 px of a hero, free (pose 0) and with its
+  swing ready (gauge 0, so the native script may swing at once) first
+  shows an orange `!` for 10 frames.
+  - Its swing is held that long by raising the gauge, never lowering it.
+    The game still decides and throws the attack; it only comes late
+    enough to read.
+  - Once per approach. It re-arms after the monster's next attack, after
+    90 frames, or when every hero is farther than 56 px.
+- Recovery: after a monster's attack ends, a cyan `OPEN` shows over it for
+  24 frames: the window to punish.
+- Off at the classic fight level and with `FLXTR_SOM_ENEMY_TELLS=0`.
+- An interception `!` over the same monster wins.
+- An elected general is skipped: it telegraphs by its discipline, and a
+  held wind-up broke the Monk's timing (`general_monk` failed).
+
+Fix: in the HD camera (512x448), the warning marks were doubled before
+`som_overlay_label`, which scales base coordinates itself. The
+interception `!` therefore drew at the frame's right edge; now both sit
+over their monster.
+
+Real ROM (`enemy_tells`, rabites.state, two Rabites placed beside the idle
+boy, 900 frames):
+- 20 wind-ups shown and 6 recovery windows.
+- The `!` is drawn over the Rabite winding up (screenshot `tells_windup`).
+- The bites are not made passive. The boy's HP read every 30 frames:
+
+| run | boy HP |
+|---|---|
+| tells on | 98, 98, 98, 72 ... 72, 46 ... 46, 20 ... 20, 12 |
+| `FLXTR_SOM_ENEMY_TELLS=0` | 98, 98, 98, 72 ... 72, 46 ... 46, 20 ... 20, 0 ... 0 |
+
+The first three bites land at the same reads in both runs; only the
+fourth comes later.

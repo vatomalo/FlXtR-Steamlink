@@ -1,0 +1,74 @@
+# Wave D item 6 on the real ROM: telegraphs for ordinary monsters
+# (src/som_enemy_tells.h). Rabites around an idle boy: before a ready bite
+# next to him a Rabite shows "!" for 10 frames, its bite held that long; after
+# a bite, OPEN for its recovery. Bites still come (compare
+# FLXTR_SOM_ENEMY_TELLS=0: the boy's HP loss must stay close).
+# Start: rabites.state (to_rabites.txt).
+#! expect-log TELLS: [1-9]\d* wind-ups shown, [1-9]\d* recovery windows
+frames 30
+peek
+monster 0 20 0
+monster 1 -20 8
+frames 65
+shot tells_windup
+frames 30
+peek
+frames 30
+peek
+frames 30
+peek
+frames 30
+peek
+frames 30
+peek
+frames 30
+peek
+frames 30
+peek
+frames 30
+peek
+frames 30
+peek
+frames 30
+peek
+frames 30
+peek
+frames 30
+peek
+frames 30
+peek
+frames 30
+peek
+frames 30
+peek
+frames 30
+peek
+frames 30
+peek
+frames 30
+peek
+frames 30
+peek
+frames 30
+peek
+frames 30
+peek
+frames 30
+peek
+frames 30
+peek
+frames 30
+peek
+frames 30
+peek
+frames 30
+peek
+frames 30
+peek
+frames 30
+peek
+frames 30
+peek
+frames 30
+peek
+shot tells

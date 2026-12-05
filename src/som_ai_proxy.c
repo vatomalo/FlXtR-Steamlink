@@ -29,6 +29,7 @@
 #include "som_npc_work.h"
 #include "som_general.h"
 #include "som_general_discipline.h"
+#include "som_enemy_tells.h"
 #include "som_raid.h"
 #include "som_net_pad.h"
 #include "som_pads.h"
@@ -2083,6 +2084,7 @@ static int som_item_take(uint8_t *ram,unsigned id);
 static int som_intercept_by(uint8_t *ram,unsigned who);
 static int som_intercept_x(uint8_t *ram);
 static int som_icpt_marks(int x[3],int y[3]);
+static int som_tell_marks(int x[3],int y[3],uint8_t kind[3]);
 static int som_flykick_start_raw(uint8_t *ram);
 /* Fuma (Ninjutsu, boomerang): when the hero's boomerang hits a monster, a
  * shadow clone appears in smoke beside it, on the hero's side, swings the
@@ -15347,9 +15349,11 @@ static void som_video_refresh_inner(const void *data,unsigned width,unsigned hei
     unsigned long lock_age=0,lock2_age=0;
     int mark_x[3]={-1,-1,-1},mark_y[3]={-1,-1,-1},marks_shown=0;
     int warn_x[3]={-1,-1,-1},warn_y[3]={-1,-1,-1};
+    uint8_t tell_kind[3]={0,0,0};
     if(!menu){
         marks_shown=som_psi_marks(mark_x,mark_y);
         marks_shown+=som_icpt_marks(warn_x,warn_y);
+        marks_shown+=som_tell_marks(warn_x,warn_y,tell_kind);
         (void)som_lock_marker(&lock_x,&lock_y);
         lock_age=frame_number-lock_visual_start;
         som_lock_swap(0);(void)som_lock_marker(&lock2_x,&lock2_y);
@@ -15713,9 +15717,10 @@ static void som_video_refresh_inner(const void *data,unsigned width,unsigned hei
         for(unsigned k=0;k<3u;k++)som_cam_point(&camera,&warn_x[k],&warn_y[k]);
         if(width==2u*SOM_CAM_W){                     /* 1.5x is drawn in 512x448 */
             /* not the general's label: som_overlay_label scales base points itself */
+            /* nor the warning marks: drawn with som_overlay_label too (they
+             * were scaled twice: the "!" landed at the frame's right edge) */
             int *pts[]={&hero_x,&hero_y,&lock_x,&lock_y,&lock2_x,&lock2_y,
-                        &mark_x[0],&mark_y[0],&mark_x[1],&mark_y[1],&mark_x[2],&mark_y[2],
-                        &warn_x[0],&warn_y[0],&warn_x[1],&warn_y[1],&warn_x[2],&warn_y[2]};
+                        &mark_x[0],&mark_y[0],&mark_x[1],&mark_y[1],&mark_x[2],&mark_y[2]};
             for(unsigned k=0;k<sizeof(pts)/sizeof(pts[0]);k+=2)
                 if(*pts[k]>=0){*pts[k]*=2;*pts[k+1]*=2;}
         }
@@ -15761,7 +15766,13 @@ static void som_video_refresh_inner(const void *data,unsigned width,unsigned hei
                                                    som_overlay_color(pixel_format,200,150,255));
         }
     for(unsigned k=0;k<3u;k++)                   /* Intercept: "!" over an attack coming */
-        if(warn_x[k]>=0){
+        if(warn_x[k]>=0&&tell_kind[k])             /* enemy telegraph (som_enemy_tells.h) */
+            som_overlay_label(overlay_frame,width,height,pitch,pixel_format,
+                              tell_kind[k]==SOM_TELL_WINDUP_SHOWN?"!":"OPEN",
+                              warn_x[k],warn_y[k]-6,1,
+                              tell_kind[k]==SOM_TELL_WINDUP_SHOWN?som_overlay_color(pixel_format,255,140,30):
+                                                                  som_overlay_color(pixel_format,90,230,255));
+        else if(warn_x[k]>=0){
             int late=0;for(unsigned who=0;who<3u;who++)if(icpt_party[who].opened[k]&&frame_number-icpt_party[who].opened[k]>=SOM_ICPT_PERFECT)late=1;
             som_overlay_label(overlay_frame,width,height,pitch,pixel_format,"!",
                               warn_x[k]-2,warn_y[k]-6-(late?2:0),2,
@@ -17006,6 +17017,63 @@ static void som_stealth_frame(void){
         stealth.foe_hp[k]=(uint16_t)hp;
     }
 }
+/* Telegraphs for ordinary monsters (som_enemy_tells.h): a held, shown
+ * wind-up before a ready swing next to a hero, OPEN after its attack.
+ * Off at the classic fight level and with FLXTR_SOM_ENEMY_TELLS=0. */
+static SomTells tells;
+static int som_tells_on(void){
+    static int env=-1;
+    if(env<0){const char *e=getenv("FLXTR_SOM_ENEMY_TELLS");env=!(e&&!strcmp(e,"0"));}
+    return env&&fight.level!=SOM_FIGHT_CLASSIC;
+}
+static void som_enemy_tells_frame(void){
+    if(!som_tells_on()||!backend_retro_get_memory_data||
+       backend_retro_get_memory_size(RETRO_MEMORY_SYSTEM_RAM)!=SOM_WRAM_SIZE)return;
+    uint8_t *ram=(uint8_t*)backend_retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM);
+    static uint32_t logged_w,logged_o;static unsigned long logged_at;
+    for(unsigned k=0;k<SOM_TELL_SLOTS;k++){
+        uint8_t *o=ram+0xE600u+0x200u*k;
+        SomTellView v;memset(&v,0,sizeof(v));
+        const unsigned sp=o[0x180];
+        v.valid=(int)k!=familiar.slot&&o[0]==1u&&sp<SOM_TAC_SPECIES&&som_word(o+0x182)&&
+                !(som_species_table[sp].caps&SOM_SP_NOSWING)&&!(som_word(o+0x190)&0x8000u);
+        for(unsigned i=0;i<general_count&&v.valid;i++)          /* a general telegraphs by its discipline */
+            if(generals_live[i].slot==(int)k)v.valid=0;
+        v.attacking=o[0x1C]==0x20u||o[0x1C]==0x80u;v.free=o[0x1C]==0u;v.gauge=o[0x1ED];v.d=0x7FFF;
+        const int mx=(int)som_word(o+2),my=(int)som_word(o+4);
+        for(unsigned h=0;h<3u;h++){
+            const uint8_t *a=ram+0xE000u+0x200u*h;
+            if(a[0]!=1u||!som_word(a+0x182)||((a[0x0B]^o[0x0B])&0x80u))continue;
+            const int d=abs((int)som_word(a+2)-mx)+abs((int)som_word(a+4)-my);
+            if(d<v.d)v.d=d;
+        }
+        const unsigned hold=som_tell_frame(&tells,k,&v,frame_number);
+        if(hold&&!o[0x1C]&&o[0x1ED]<hold)o[0x1ED]=(uint8_t)hold;
+    }
+    uint32_t w=0,op=0;
+    for(unsigned k=0;k<SOM_TELL_SLOTS;k++){w+=tells.s[k].windups;op+=tells.s[k].opens;}
+    if((w!=logged_w||op!=logged_o)&&frame_number-logged_at>=300ul){
+        fprintf(stderr,"[som-ai] TELLS: %u wind-ups shown, %u recovery windows (f%lu)\n",w,op,frame_number);
+        logged_w=w;logged_o=op;logged_at=frame_number;
+    }
+}
+static int som_tell_marks(int x[3],int y[3],uint8_t kind[3]){
+    if(!som_tells_on()||!backend_retro_get_memory_data||
+       backend_retro_get_memory_size(RETRO_MEMORY_SYSTEM_RAM)!=SOM_WRAM_SIZE)return 0;
+    const uint8_t *ram=(const uint8_t*)backend_retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM);
+    int n=0;
+    for(unsigned k=0;k<3u;k++){
+        kind[k]=0;
+        if(x[k]>=0||!tells.s[k].kind)continue;            /* an interception mark wins */
+        const uint8_t *o=ram+0xE600u+0x200u*k;
+        const unsigned cam=(o[0x0B]&0x80u)?0xACu:0xA8u;
+        x[k]=(int16_t)(som_word(o+2)-som_word(ram+cam));
+        y[k]=(int16_t)(som_word(o+4)-som_word(ram+cam+2u))-o[0x45]-24;   /* close over it, as the lock marker */
+        if(x[k]<0||x[k]>=256||y[k]<8||y[k]>=224){x[k]=-1;continue;}
+        kind[k]=tells.s[k].kind;n++;
+    }
+    return n;
+}
 static void som_enemy_fight_frame(void){
     if(fight.level==SOM_FIGHT_CLASSIC)return;
     uint8_t *ram=som_field_ram();
@@ -17747,7 +17815,7 @@ RETRO_API void retro_run(void){
     som_npc_work_frame();
     som_clone_tick();
     som_familiar_frame();
-    if(test_enabled&&on_turbo){som_enemy_scaling_frame();som_enemy_fight_frame();som_bunshin_deceive_frame();som_shadow_exchange_frame();som_stealth_frame();}
+    if(test_enabled&&on_turbo){som_enemy_scaling_frame();som_enemy_fight_frame();som_enemy_tells_frame();som_bunshin_deceive_frame();som_shadow_exchange_frame();som_stealth_frame();}
     if(on_turbo){som_goblin_patrol_frame();som_goblin_appearance_frame();}
     som_generals_frame();
     /* No automatic hero VRAM caching: old monster-style snapshots garbled art. */

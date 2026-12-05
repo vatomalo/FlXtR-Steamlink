@@ -584,6 +584,13 @@ test-som-general-discipline:
 
 .PHONY: test-som-general-discipline
 
+test-som-enemy-tells:
+	@mkdir -p build
+	$(CC) $(CFLAGS) tests/som_enemy_tells_test.c -o build/som-enemy-tells-test
+	./build/som-enemy-tells-test
+
+.PHONY: test-som-enemy-tells
+
 test-som-substitution:
 	@mkdir -p build
 	$(CC) $(CFLAGS) tests/som_substitution_test.c -o build/som-substitution-test

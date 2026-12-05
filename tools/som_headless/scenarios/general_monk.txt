@@ -1,0 +1,105 @@
+# Wave D on the real ROM: the goblin war band's chief (map 286, Goblin 0B)
+# fights as a Monk (src/som_general_discipline.h): it presses in on the
+# nearest hero, reads a swing that starts close (READS YOU) and catches the
+# blow whole with a riposte, and winds up a heavy palm strike (!!! PALM)
+# that a guard does not soften.
+# Start: the same .srm as wild_war_band.txt.
+#! expect-log GENERAL \S+ .*\(goblin Monk, generation 0\) ELECTED in slot \d on map 286: species 0B
+#! expect-log GENERAL \S+ \(Monk\) presses in
+#! expect-log GENERAL \S+ \(Monk\) reads the swing
+#! expect-log GENERAL \S+ \(Monk\) intercepts the blow; riposte
+#! expect-log GENERAL \S+ \(Monk\) winds up a palm strike
+#! expect-log GENERAL \S+ palm strike (lands|breaks the guard|evaded) on hero
+frames 900
+hold B 4
+frames 200
+hold B 4
+frames 200
+hold B 4
+frames 200
+hold B 4
+frames 300
+cmd goto_map 286 78
+frames 400
+peek
+# the companions knock the chief away and keep it hurt: it is put back
+# beside the boy every third swing
+hold RIGHT 2
+frames 2
+monster 0 24 0
+frames 2
+monster 1 -150 100
+monster 2 150 100
+hold B 2
+frames 40
+peek
+monster 1 -150 100
+monster 2 150 100
+hold B 2
+frames 40
+peek
+monster 1 -150 100
+monster 2 150 100
+monster 0 24 0
+hold B 2
+frames 40
+peek
+monster 1 -150 100
+monster 2 150 100
+hold B 2
+frames 40
+peek
+monster 1 -150 100
+monster 2 150 100
+hold B 2
+frames 40
+peek
+monster 1 -150 100
+monster 2 150 100
+monster 0 24 0
+hold B 2
+frames 40
+peek
+monster 1 -150 100
+monster 2 150 100
+hold B 2
+frames 40
+peek
+monster 1 -150 100
+monster 2 150 100
+hold B 2
+frames 40
+peek
+monster 1 -150 100
+monster 2 150 100
+monster 0 24 0
+hold B 2
+frames 40
+peek
+monster 1 -150 100
+monster 2 150 100
+hold B 2
+frames 40
+peek
+monster 1 -150 100
+monster 2 150 100
+hold B 2
+frames 40
+peek
+monster 1 -150 100
+monster 2 150 100
+monster 0 24 0
+hold B 2
+frames 40
+peek
+monster 1 -150 100
+monster 2 150 100
+hold B 2
+frames 40
+peek
+monster 1 -150 100
+monster 2 150 100
+hold B 2
+frames 40
+peek
+shot monk_fight

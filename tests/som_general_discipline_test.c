@@ -103,6 +103,38 @@ int main(void){
     /* alone: the only hero is the mark; close enough: no steering */
     som_gd_clear(&g);v=view(110,100,0,300);som_gd_hunter(&g,&v,1ul,&a);
     assert(g.mark==0u&&!a.sx&&!a.sy);
+    /* Monk: presses in on the nearest, its swing free */
+    som_gd_clear(&g);g.hp=300;g.next_palm=1000ul;
+    v=view(160,100,0,300);som_gd_monk(&g,&v,1ul,&a);
+    assert(g.stage==SOM_GD_PRESS&&a.sx==1&&a.walk==1&&!a.hold&&!strcmp(a.event,"presses in"));
+    /* a swing starts 30 px away: it reads it; the hit is caught whole */
+    v=view(130,100,1,300);v.starting[0]=1;som_gd_monk(&g,&v,2ul,&a);
+    assert(g.stage==SOM_GD_READ&&a.tell==SOM_GD_TELL_READ&&!strcmp(a.event,"reads the swing"));
+    v.starting[0]=0;v.hp=270;som_gd_monk(&g,&v,8ul,&a);
+    assert(a.refund==30u&&g.hp==300u&&g.stage==SOM_GD_CUE&&g.intercepted==1u);
+    v.hp=300;som_gd_monk(&g,&v,8ul+SOM_GD_RIPOSTE_CUE,&a);
+    assert(a.strike&&!a.heavy&&a.kind==SOM_GD_STRIKE_RIPOSTE&&!strcmp(a.event,"riposte lands"));
+    /* no new read inside its cooldown */
+    v.starting[0]=1;som_gd_monk(&g,&v,20ul,&a);assert(g.stage!=SOM_GD_READ);
+    /* a read with no hit runs out */
+    som_gd_clear(&g);g.hp=300;g.next_palm=1000ul;
+    v=view(130,100,1,300);v.starting[0]=1;som_gd_monk(&g,&v,1ul,&a);
+    v.starting[0]=0;som_gd_monk(&g,&v,1ul+SOM_GD_READ_FRAMES,&a);
+    assert(g.stage==SOM_GD_IDLE&&!strcmp(a.event,"read nothing"));
+    /* close: the palm winds up (long telegraph), heavy, lands if still close */
+    som_gd_clear(&g);g.hp=300;
+    v=view(120,100,0,300);som_gd_monk(&g,&v,5ul,&a);
+    assert(g.stage==SOM_GD_CUE&&a.tell==SOM_GD_TELL_PALM&&g.next_palm==5ul+SOM_GD_PALM_EVERY);
+    som_gd_monk(&g,&v,5ul+SOM_GD_PALM_CUE-1ul,&a);assert(!a.strike&&a.tell==SOM_GD_TELL_PALM);
+    som_gd_monk(&g,&v,5ul+SOM_GD_PALM_CUE,&a);
+    assert(a.strike&&a.heavy&&a.kind==SOM_GD_STRIKE_PALM&&g.palms==1u);
+    /* stepped out of the palm: misses */
+    som_gd_clear(&g);g.hp=300;
+    v=view(120,100,0,300);som_gd_monk(&g,&v,5ul,&a);
+    v=view(160,100,0,300);som_gd_monk(&g,&v,5ul+SOM_GD_PALM_CUE,&a);
+    assert(!a.strike&&!strcmp(a.event,"palm strike misses"));
+    /* via the class switch */
+    som_gd_clear(&g);v=view(160,100,0,300);som_gd_frame(&g,5u,&v,1ul,&a);assert(g.stage==SOM_GD_PRESS);
     /* other classes: nothing yet, HP still tracked */
     som_gd_clear(&g);v=view(130,100,0,123);som_gd_frame(&g,0u,&v,1ul,&a);
     assert(!a.event&&g.hp==123u);

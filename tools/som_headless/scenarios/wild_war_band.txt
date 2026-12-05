@@ -6,7 +6,7 @@
 # No HP pokes and no debug spawning: presence only (who fights: wild_camp.txt).
 #! expect-log ECOLOGY on: \d+ encounter\(s\) placed, 0 skipped
 #! expect-log ECOLOGY map 286: goblin war band, goblin camp supplies: made [1-9]\d*, kept 0, refused \d+ \(moved \d+\); general \S+ .*\(alive, generation 0\)
-#! expect-log GENERAL \S+ .*\(goblin Warlord, generation 0\) ELECTED in slot \d on map 286: species 0B
+#! expect-log GENERAL \S+ .*\(goblin Monk, generation 0\) ELECTED in slot \d on map 286: species 0B
 frames 900
 hold B 4
 frames 200

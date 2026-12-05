@@ -36,8 +36,10 @@ enum {SOM_ROLE_GENERAL,SOM_ROLE_WARRIOR,SOM_ROLE_ARCHER,SOM_ROLE_SHAMAN,SOM_ROLE
 static const char *const som_eco_role_names[SOM_ROLE_COUNT]={"general","warrior","archer","shaman","scout"};
 
 /* General disciplines (labels and tactics personality; no hero-only code). */
-enum {SOM_GCLASS_WARLORD,SOM_GCLASS_SHAMAN,SOM_GCLASS_HUNTER,SOM_GCLASS_KNIGHT,SOM_GCLASS_SHADOW,SOM_GCLASS_COUNT};
-static const char *const som_gclass_names[SOM_GCLASS_COUNT]={"Warlord","Shaman","Hunter","Knight","Shadow"};
+/* Appended only: the generals file stores the number. */
+enum {SOM_GCLASS_WARLORD,SOM_GCLASS_SHAMAN,SOM_GCLASS_HUNTER,SOM_GCLASS_KNIGHT,SOM_GCLASS_SHADOW,SOM_GCLASS_MONK,
+      SOM_GCLASS_COUNT};
+static const char *const som_gclass_names[SOM_GCLASS_COUNT]={"Warlord","Shaman","Hunter","Knight","Shadow","Monk"};
 
 /* Verified species capabilities. */
 enum {SOM_SPC_FIGHTS=1u,SOM_SPC_HUMANOID=2u,SOM_SPC_RANGED=4u,SOM_SPC_BITE_GAUGE=8u,SOM_SPC_UNDEAD=16u};
@@ -156,8 +158,8 @@ static const SomEcoEncounter som_eco_authored[]={
         {IT(4),-40,10,0}},0,0xFFFFu},
     /* Map 286 (Kid Goblin, Green Drop, Blat, one Goblin; levels 5-12),
      * near Gaia's Navel: a war band on the clearing y 19-21, x 22-34. A
-     * Goblin warlord (12), two Ma Goblins (11), one Chobin Hood archer. */
-    {0xEC286001u,"goblin war band",286,SOM_FAC_GOBLIN,SOM_GCLASS_WARLORD,25,20,2,4,
+     * Goblin brawler chief (12, a Monk general: the fists, Wave D), two Ma Goblins (11), one Chobin Hood archer. */
+    {0xEC286001u,"goblin war band",286,SOM_FAC_GOBLIN,SOM_GCLASS_MONK,25,20,2,4,
      {{0, 19,20,0x0A, 25,20,0x0B,SOM_ROLE_GENERAL},
       {8, 20,16,0x0A, 23,20,0x0E,SOM_ROLE_WARRIOR},
       {6, 43,18,0x0B, 27,20,0x0E,SOM_ROLE_WARRIOR},

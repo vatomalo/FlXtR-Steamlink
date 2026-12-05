@@ -597,3 +597,44 @@ THE STEADFAST, Dark Knight in slot 1):
 `wild_camp` fails the same way on the unchanged HEAD with this save (its
 general dies without the "nemesis sword" line), so that failure is not
 from this change.
+
+### D3 the Monk general
+
+A new class, `SOM_GCLASS_MONK`, is appended to the list (number 5; the
+generals file stores the number). The goblin war band's chief (map 286,
+Goblin 0B) is now a Monk instead of a Warlord. A war band chief already in
+a generals file keeps the class stored there.
+
+The Monk:
+- Close-range pressure: it presses in to 18 px of the nearest hero and
+  never holds its own swing.
+- Interception: when a hero's attack pose begins within 40 px, it reads it
+  (`READS YOU`, cyan) for 28 frames. A bow hit lands about 20 frames after
+  the pose. A hit inside the window is caught whole, then a 6-frame
+  `!! COUNTER` riposte follows. After a read, 70 frames pass before the
+  next.
+- Heavy impact: within 28 px, at most once every 240 frames, it winds up a
+  palm (`!!! PALM`, red, 22 frames).
+  - The palm lands if the hero is still within 28 px.
+  - Damage is 1/6 of the hero's max HP, against 1/8 for the Knight's
+    counter and the riposte.
+  - A guard does not halve it ("breaks the guard"); an evade still avoids
+    it.
+
+Unlike the Knight, the Monk has no stance to get around. It punishes the
+timing of a swing, not where it comes from, and it does not wait for the
+hero.
+
+Real ROM (`general_monk`, map 286, RAKKA TOTEM WARDEN; the companions knock
+it away and keep it hurt, so the scenario puts it back beside the boy every
+third swing):
+- It presses in on arrival and reads swings.
+- It intercepts two blows. One riposte lands for 35; the other misses
+  because the boy is out of reach.
+- Two palms land for 47 each, knocking the boy back (x 268 -> 230 in the
+  first run); two miss because he moved out.
+
+With `FLXTR_SOM_GENERAL_DISCIPLINE=0` the same scenario showed no damage to
+the boy at any check, and nothing is caught or telegraphed. The boy's HP
+reads 282 at every check in both runs, probably because the cleric heals
+him, so the Monk's blows are counted from the log.

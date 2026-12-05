@@ -13741,7 +13741,8 @@ static void som_eco_drop_loot(const SomGeneral *g,const SomGeneralLive *l,unsign
  * counter is the general's own blow, queued on the hero like any hit. */
 static SomGdLive gd_live[SOM_GEN_MAX];
 static uint8_t gd_tell[SOM_GEN_MAX];
-static unsigned long gd_hero_attack[3];
+static unsigned long gd_hero_attack[3],gd_hero_attack_start[3];
+static uint8_t gd_hero_pose[3];
 static unsigned som_gd_effective_hp(const uint8_t *o){
     const unsigned hp=som_word(o+0x182),pending=o[0x1F1];
     return hp>pending?hp-pending:0u;
@@ -13753,7 +13754,12 @@ static void som_general_disciplines(uint8_t *ram){
     if(off){memset(gd_tell,0,sizeof(gd_tell));return;}
     for(unsigned h=0;h<3u;h++){
         const uint8_t *a=ram+0xE000u+0x200u*h;
-        if(a[0x1C]==0x20u||a[0x1C]==0x80u)gd_hero_attack[h]=frame_number;
+        const int attacking=a[0x1C]==0x20u||a[0x1C]==0x80u;
+        if(attacking){
+            if(gd_hero_pose[h]!=0x20u&&gd_hero_pose[h]!=0x80u)gd_hero_attack_start[h]=frame_number;
+            gd_hero_attack[h]=frame_number;
+        }
+        gd_hero_pose[h]=a[0x1C];
     }
     if(!som_gen_field(ram))return;
     for(unsigned i=0;i<general_count;i++){
@@ -13772,6 +13778,7 @@ static void som_general_disciplines(uint8_t *ram){
             const int hx=(int)som_word(a+2),hy=(int)som_word(a+4),dd=abs(hx-v.mx)+abs(hy-v.my);
             v.present[h]=1;v.ax[h]=hx;v.ay[h]=hy;
             v.attacker[h]=gd_hero_attack[h]&&frame_number-gd_hero_attack[h]<=SOM_GD_ATTACK_WINDOW;
+            v.starting[h]=gd_hero_attack_start[h]==frame_number;
             if(dd<v.d){v.d=dd;v.hero=(int)h;v.hx=hx;v.hy=hy;}
         }
         if(v.hero>=0)v.hero_attacking=v.attacker[v.hero];
@@ -13804,18 +13811,21 @@ static void som_general_disciplines(uint8_t *ram){
         if(act.hold&&!o[0x1C]&&o[0x1ED]<act.hold)o[0x1ED]=(uint8_t)act.hold;
         if(act.strike&&act.strike_hero<3u){
             uint8_t *a=ram+0xE000u+0x200u*act.strike_hero;
-            unsigned dmg=som_word(a+0x184)/8u;if(dmg<4u)dmg=4u;
+            /* a palm is heavy: more damage, and a guard does not soften it */
+            unsigned dmg=som_word(a+0x184)/(act.heavy?6u:8u);if(dmg<4u)dmg=4u;
             const char *how="lands";
+            static const char *const kinds[3]={"counter","riposte","palm strike"};
             if(evade_active&&act.strike_hero==som_actor){dmg=0;how="evaded";}
-            else if(som_guard_up(ram,act.strike_hero)){dmg=(dmg+1u)/2u;how="guarded";}
+            else if(som_guard_up(ram,act.strike_hero)){if(!act.heavy){dmg=(dmg+1u)/2u;how="guarded";}else how="breaks the guard";}
             if(dmg)som_queue_damage(a,dmg);
-            fprintf(stderr,"[som-ai] GENERAL %s counter %s on hero %u: %u damage\n",g->name,how,act.strike_hero,dmg);
+            fprintf(stderr,"[som-ai] GENERAL %s %s %s on hero %u: %u damage\n",g->name,
+                    kinds[act.kind>=0&&act.kind<3?act.kind:0],how,act.strike_hero,dmg);
         }
         if(act.event)
-            fprintf(stderr,"[som-ai] GENERAL %s (%s) %s [f%lu hp %u, blocked %u, broken %u, struck %u, missed %u, mark %d, withdrawn %u]\n",
+            fprintf(stderr,"[som-ai] GENERAL %s (%s) %s [f%lu hp %u, blocked %u, broken %u, struck %u, missed %u, mark %d, withdrawn %u, intercepted %u, palms %u]\n",
                     g->name,som_gclass_names[g->gclass<SOM_GCLASS_COUNT?g->gclass:0],act.event,
                     frame_number,som_gd_effective_hp(o),d->blocked,d->broken,d->struck,d->missed,
-                    d->mark==0xFFu?-1:(int)d->mark,d->withdrawn);
+                    d->mark==0xFFu?-1:(int)d->mark,d->withdrawn,d->intercepted,d->palms);
     }
 }
 static void som_generals_frame(void){
@@ -15704,9 +15714,13 @@ static void som_video_refresh_inner(const void *data,unsigned width,unsigned hei
     if(general_text[0]&&gd_tell[general_shown])     /* discipline telegraph (readability) */
         som_overlay_label(overlay_frame,width,height,pitch,pixel_format,
                           gd_tell[general_shown]==SOM_GD_TELL_CUE?"!! COUNTER":
+                          gd_tell[general_shown]==SOM_GD_TELL_PALM?"!!! PALM":
+                          gd_tell[general_shown]==SOM_GD_TELL_READ?"READS YOU":
                           gd_tell[general_shown]==SOM_GD_TELL_HUNT?"HUNTING":"GUARD",
                           general_x,general_y+10,1,
-                          gd_tell[general_shown]==SOM_GD_TELL_CUE?som_overlay_color(pixel_format,255,60,40):
+                          gd_tell[general_shown]==SOM_GD_TELL_CUE||gd_tell[general_shown]==SOM_GD_TELL_PALM?
+                              som_overlay_color(pixel_format,255,60,40):
+                          gd_tell[general_shown]==SOM_GD_TELL_READ?som_overlay_color(pixel_format,90,255,220):
                           gd_tell[general_shown]==SOM_GD_TELL_HUNT?som_overlay_color(pixel_format,255,150,40):
                                                                  som_overlay_color(pixel_format,120,180,255));
     if(hero_drawn){

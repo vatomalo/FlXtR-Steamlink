@@ -728,3 +728,64 @@ boy, 900 frames):
 
 The first three bites land at the same reads in both runs; only the
 fourth comes later.
+
+### D4b the Ninja (Shadow) general
+
+`SOM_GCLASS_SHADOW` (generated ninja hideouts, Dark Ninja 0x48):
+- Lurk: it keeps 56-100 px from the nearest hero. Its native swing is a
+  projectile (`SOM_SP_PROJ`), so its swing is held unless it stands in a
+  row or column with the hero (within 12 px), where a star can fly; it
+  slides onto the nearer lane.
+- Evasion: a swing starting within 48 px makes it dash aside (3 px a
+  frame, 8 frames, perpendicular to the attack). A blow landing during the
+  dash is given back ("evades the blow"). The next evasion comes 60 frames
+  later at the earliest.
+- Ambush: when the nearest hero within 110 px has its back turned (the
+  general stands behind its facing, +0x10) or is attacking something, it
+  dashes to 18 px behind that hero's back, following the hero.
+  - `!! BEHIND` shows for 8 frames, then the strike lands if the hero is
+    still within 30 px.
+  - At most once every 200 frames.
+- Hit-and-run: it dashes away for 16 frames after the strike.
+- No deception: none is verified for monsters.
+
+Under the ninja temper, every member flanks, including members with
+projectiles.
+
+### Camps in the arena (`arena_camp <n>`, test command)
+
+`cmd arena_camp N` sends the party to Watts' arena (map 361). The game
+spawns encounter N's general species and two member species there, through
+the arena's own object list and refresh script.
+- The general is an arena stand-in: the camp's name, faction and class;
+  home map 361; id = encounter id XOR `SOM_GEN_ARENA_KEY`.
+- It is never written to the generals file, a save or a save state, and a
+  real camp's general is untouched.
+- The camp compiler never places a camp on map 361.
+- Its cohort is any monster of the camp's species.
+
+This avoids each camp map's own problems: the den's missing path, the
+imperial hall's native slots, and companions knocking the general out of
+reach.
+
+Real ROM:
+- `general_shadow` (arena, ninja hideout #9, FUMI NIGHT BLADE):
+  - It lurks, ambushes a turned back and a busy hero, and strikes from
+    behind for 35 and 26.
+  - It dashes aside, and the blow landing in the dash is refunded.
+  - The members flank.
+  - Against `FLXTR_SOM_GENERAL_DISCIPLINE=0`:
+
+    | run | distance to the boy | its HP over the fight |
+    |---|---|---|
+    | Shadow | 33-91 px, closing only to ambush | 900 -> 899 |
+    | native | stands 18 px from the boy, then wanders | 900 -> 746 |
+
+    The native camp hurts the boy more (282 -> 98): the Shadow trades
+    brawling for elusiveness.
+- `arena_imperial` (arena, imperial patrol #4): the Armored Men, absent on
+  map 42, appear, hold the line beside FALK, and advance when he orders
+  it.
+
+`wild_camp_state` fails with the Link backup .srm the same way before Wave
+D (e6e1855): it is not from this change.

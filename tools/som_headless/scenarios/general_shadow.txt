@@ -1,0 +1,76 @@
+# Wave D on the real ROM: a Ninja (Shadow) general, the generated ninja
+# hideout (encounter #9, map 44: FUMI NIGHT BLADE and two Dark Ninjas),
+# fought in Watts' arena (arena_camp: the game spawns the camp there; the
+# general is a stand-in, never saved). It lurks at range (its native star
+# flies only when lined up), dashes aside from a swing starting close (a
+# blow landing in the dash misses), dashes behind a hero turned away or busy
+# attacking ("!! BEHIND") and strikes, then dashes off. Its Dark Ninjas
+# flank (the ninja temper), stars and all.
+# Start: the same .srm as wild_imperial.txt.
+#! expect-log ARENA camp #9: ninja hideout \(general 48, members 48 48\)
+#! expect-log GENERAL FUMI NIGHT BLADE \(ninja Shadow, arena stand-in for ninja hideout\) ELECTED
+#! expect-log GENERAL FUMI \(Shadow\) lurks
+#! expect-log GENERAL FUMI \(Shadow\) strikes (at a turned back|while they are busy)
+#! expect-log GENERAL FUMI \(Shadow\) behind its prey
+#! expect-log GENERAL FUMI ambush (lands|guarded|evaded) on hero \d
+#! expect-log GENERAL FUMI \(Shadow\) vanishes aside
+#! expect-log COHORT FUMI: slot \d \(species 48, \d+% HP\) flank
+#! expect-no-log COHORT FUMI: .* keep distance
+frames 900
+hold B 4
+frames 200
+hold B 4
+frames 200
+hold B 4
+frames 200
+hold B 4
+frames 300
+cmd arena_camp 9
+frames 600
+peek
+hold B 2
+frames 40
+peek
+hold B 2
+frames 40
+peek
+hold B 2
+frames 40
+peek
+hold B 2
+frames 40
+peek
+hold B 2
+frames 40
+peek
+hold B 2
+frames 40
+peek
+hold B 2
+frames 40
+peek
+hold B 2
+frames 40
+peek
+hold B 2
+frames 40
+peek
+hold B 2
+frames 40
+peek
+hold B 2
+frames 40
+peek
+hold B 2
+frames 40
+peek
+hold B 2
+frames 40
+peek
+hold B 2
+frames 40
+peek
+hold B 2
+frames 40
+peek
+shot shadow_arena

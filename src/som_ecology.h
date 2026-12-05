@@ -534,6 +534,7 @@ static inline unsigned som_eco_compile(const uint8_t *rom,size_t size,uint32_t s
     const uint32_t layout=som_eco_layout(rom,size,seed);
     unsigned made=0,on=0;
     for(unsigned map=0;map<511u&&som_eco_count_<SOM_ECO_MAX;map++){
+        if(map==361u)continue;            /* Watts' arena: never a camp (arena stand-ins, som_general.h) */
         unsigned ordinary=0,level=0;
         if(som_eco_map_refusal(rom,size,map,&ordinary,&level))continue;
         unsigned fit[SOM_ECO_TEMPLATES],nf=0;

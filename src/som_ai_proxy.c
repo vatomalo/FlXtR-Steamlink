@@ -1939,6 +1939,7 @@ static int som_duel_cast(uint8_t *ram,unsigned who,unsigned spell,const uint8_t 
 static int arena_enabled,arena_back=-1,arena_pending;
 static unsigned arena_door,arena_rope;
 static unsigned long arena_since,arena_at;
+static unsigned arena_camp_enc;
 static unsigned arena_mode,arena_wave,arena_phase,arena_seen,arena_wins[2],arena_struck[2];
 static unsigned long arena_hurt[2];
 static unsigned long weapon_mask_on_checked;
@@ -12473,6 +12474,14 @@ static int som_handle_command(const char *command){
     {const int r=som_world_info_command(command);if(r>=0)return r;}
     {const int r=som_sem_command(command);if(r>=0)return r;}
     if(!strcmp(command,"ecology_scan")){som_eco_scan_log();return 1;}   /* the encounter table */
+    {   /* "arena_camp <n>": encounter n fought in the arena (tests) */
+        unsigned want;uint8_t *ram=som_live_wram();
+        if(sscanf(command,"arena_camp %u",&want)==1){
+            if(!ram||!arena_enabled||want>=som_eco_n())return 0;
+            arena_camp_enc=want;ram[0xCF00u+SOM_ARENA_FLAG]=SOM_ARENA_CAMP;
+            return 1;
+        }
+    }
     {   /* "ecology_visit <n>": the map of encounter n by the transition whose
          * spawn window holds its general (or the first into the map) */
         unsigned want;
@@ -13412,13 +13421,17 @@ static int som_generals_write(const char *path,const SomGeneral *g,unsigned coun
     }
     return 1;
 }
-static void som_generals_save(void){som_generals_write(general_file,generals,general_count);}
+static void som_generals_save(void){
+    SomGeneral keep[SOM_GEN_MAX];unsigned n=0;
+    for(unsigned i=0;i<general_count;i++)if(!som_gen_arena(&generals[i]))keep[n++]=generals[i];
+    som_generals_write(general_file,keep,n);
+}
 /* Encounter generals belong to a save, like the world: written next to the
  * save's world snapshot, restored when that save is loaded. Legacy
  * generals (id 0) stay device-wide as before. */
 static void som_generals_on_save(const char *path){
     SomGeneral own[SOM_GEN_MAX];unsigned n=0;
-    for(unsigned i=0;i<general_count;i++)if(generals[i].id)own[n++]=generals[i];
+    for(unsigned i=0;i<general_count;i++)if(generals[i].id&&!som_gen_arena(&generals[i]))own[n++]=generals[i];
     som_generals_write(path,own,n);
 }
 /* The party entered `map` (first population pass of the visit): an
@@ -13479,13 +13492,13 @@ static void som_generals_on_load(const char *path){
 #define SOM_GEN_LIVE_MARK "--live\n"
 static size_t som_generals_own_text(char *text,size_t cap){
     SomGeneral own[SOM_GEN_MAX];unsigned n=0;
-    for(unsigned i=0;i<general_count;i++)if(generals[i].id)own[n++]=generals[i];
+    for(unsigned i=0;i<general_count;i++)if(generals[i].id&&!som_gen_arena(&generals[i]))own[n++]=generals[i];
     size_t len=som_gen_format(own,n,text,cap);
     if(len+sizeof(SOM_GEN_LIVE_MARK)>cap)return len;
     memcpy(text+len,SOM_GEN_LIVE_MARK,sizeof(SOM_GEN_LIVE_MARK)-1u);len+=sizeof(SOM_GEN_LIVE_MARK)-1u;
     for(unsigned i=0;i<general_count&&len<cap;i++){
         const SomGeneralLive *l=&generals_live[i];
-        if(!generals[i].id||(l->slot<0&&!l->done))continue;
+        if(!generals[i].id||som_gen_arena(&generals[i])||(l->slot<0&&!l->done))continue;
         const int w=snprintf(text+len,cap-len,"%08X %d %u %d %u %u %u %u %u %u %u %u %u %u\n",
             (unsigned)generals[i].id,l->slot,l->map,l->done,l->max_hp,l->damage[0],l->damage[1],l->damage[2],
             l->damage[3],l->damage[4],l->damage[5],l->damage[6],l->damage[7],l->unknown_damage);
@@ -13804,6 +13817,11 @@ static void som_general_disciplines(uint8_t *ram){
             v.present[h]=1;v.ax[h]=hx;v.ay[h]=hy;
             v.attacker[h]=gd_hero_attack[h]&&frame_number-gd_hero_attack[h]<=SOM_GD_ATTACK_WINDOW;
             v.starting[h]=gd_hero_attack_start[h]==frame_number;
+            {   /* facing +0x10: 0x02 right, 0x82 left, 0x01 down, 0x00 up */
+                const uint8_t f=a[0x10];
+                if(f&0x02u){v.fx[h]=(f&0x80u)?-1:1;v.fy[h]=0;}
+                else{v.fx[h]=0;v.fy[h]=(f&0x01u)?1:-1;}
+            }
             if(dd<v.d){v.d=dd;v.hero=(int)h;v.hx=hx;v.hy=hy;}
         }
         if(v.hero>=0)v.hero_attacking=v.attacker[v.hero];
@@ -13824,7 +13842,17 @@ static void som_general_disciplines(uint8_t *ram){
             o[0x1F1]=(uint8_t)(o[0x1F1]-q);r-=q;
             if(r){unsigned hp=som_word(o+0x182)+r;const unsigned mx=som_word(o+0x184);if(hp>mx)hp=mx;som_put_word(o+0x182,(uint16_t)hp);}
         }
-        if(act.sx||act.sy)som_gd_move(ram,o,act.sx,act.sy,act.walk);
+        if(act.dash&&(act.sx||act.sy)&&o[0x1C]!=0x20u&&o[0x1C]!=0x80u){
+            /* a dash: its own speed, the native hop stopped, open ground only */
+            o[6]=o[7]=0;
+            for(int step=0;step<SOM_GD_DASH_SPEED;step++){
+                const int x=(int)som_word(o+2),y=(int)som_word(o+4);
+                if(som_mind_open(ram,x,y,x+act.sx,y+act.sy,o[0x0B])){som_gen_put16(o+2,(unsigned)(x+act.sx));som_gen_put16(o+4,(unsigned)(y+act.sy));}
+                else if(act.sx&&som_mind_open(ram,x,y,x+act.sx,y,o[0x0B]))som_gen_put16(o+2,(unsigned)(x+act.sx));
+                else if(act.sy&&som_mind_open(ram,x,y,x,y+act.sy,o[0x0B]))som_gen_put16(o+4,(unsigned)(y+act.sy));
+                else break;
+            }
+        }else if(act.sx||act.sy)som_gd_move(ram,o,act.sx,act.sy,act.walk);
         else if(act.hold_ground&&v.hero>=0)som_tac_hold_ground(&fight,o,v.hx,v.hy);
         if(act.hold&&!o[0x1C]&&o[0x1ED]<act.hold)o[0x1ED]=(uint8_t)act.hold;
         if(act.strike&&act.strike_hero<3u){
@@ -13832,18 +13860,18 @@ static void som_general_disciplines(uint8_t *ram){
             /* a palm is heavy: more damage, and a guard does not soften it */
             unsigned dmg=som_word(a+0x184)/(act.heavy?6u:8u);if(dmg<4u)dmg=4u;
             const char *how="lands";
-            static const char *const kinds[3]={"counter","riposte","palm strike"};
+            static const char *const kinds[4]={"counter","riposte","palm strike","ambush"};
             if(evade_active&&act.strike_hero==som_actor){dmg=0;how="evaded";}
             else if(som_guard_up(ram,act.strike_hero)){if(!act.heavy){dmg=(dmg+1u)/2u;how="guarded";}else how="breaks the guard";}
             if(dmg)som_queue_damage(a,dmg);
             fprintf(stderr,"[som-ai] GENERAL %s %s %s on hero %u: %u damage\n",g->name,
-                    kinds[act.kind>=0&&act.kind<3?act.kind:0],how,act.strike_hero,dmg);
+                    kinds[act.kind>=0&&act.kind<4?act.kind:0],how,act.strike_hero,dmg);
         }
         if(act.event)
-            fprintf(stderr,"[som-ai] GENERAL %s (%s) %s [f%lu hp %u, blocked %u, broken %u, struck %u, missed %u, mark %d, withdrawn %u, intercepted %u, palms %u]\n",
+            fprintf(stderr,"[som-ai] GENERAL %s (%s) %s [f%lu hp %u, blocked %u, broken %u, struck %u, missed %u, mark %d, withdrawn %u, intercepted %u, palms %u, evaded %u, ambushes %u]\n",
                     g->name,som_gclass_names[g->gclass<SOM_GCLASS_COUNT?g->gclass:0],act.event,
                     frame_number,som_gd_effective_hp(o),d->blocked,d->broken,d->struck,d->missed,
-                    d->mark==0xFFu?-1:(int)d->mark,d->withdrawn,d->intercepted,d->palms);
+                    d->mark==0xFFu?-1:(int)d->mark,d->withdrawn,d->intercepted,d->palms,d->evaded,d->ambushes);
         /* the cohort: the other monsters near it on its layer */
         SomGdMember mem[SOM_GD_MEMBERS];int mslot[SOM_GD_MEMBERS];unsigned n=0;
         memset(mem,0,sizeof(mem));
@@ -13861,10 +13889,15 @@ static void som_general_disciplines(uint8_t *ram){
                  * it. A member the game promoted in place (a Chobin Hood made a
                  * Ma Goblin: record link 0) counts by its camp's species. */
                 const SomEcoEncounter *e=NULL;
+                if(som_gen_arena(g)){                 /* the arena stand-in: its camp's species */
+                    e=som_eco_by_id(g->id^SOM_GEN_ARENA_KEY);
+                    if(!e||!som_eco_member_species(e,m[0x180]))continue;
+                }else{
                 if(!ecology_applied)continue;
                 const int rec=som_eco_actor_record(ram,(unsigned)k);
                 if(rec>=0){if(!som_eco_member_of(som_gen_map(ram),rec,ecology_live,&e)||!e||e->id!=g->id)continue;}
                 else{e=som_eco_by_id(g->id);if(!e||!som_eco_member_species(e,m[0x180]))continue;}
+                }
             }
             const unsigned sp=m[0x180],mx=som_word(m+0x184);
             SomGdMember *me=&mem[n-1];
@@ -14354,6 +14387,72 @@ static void som_arena_clear_list(uint8_t *ram){
     for(unsigned k=0;k<3u;k++)som_arena_list(ram,k,0,0u,16u,12u);
 }
 static void som_arena_say(const char *text){som_overlay_say(&overlay,text,SOM_MESSAGE_FRAMES);}
+/* arena_camp <n> (tests): encounter n's general and members, spawned by
+ * the game in the arena, the general as a stand-in that is never saved:
+ * its class, faction and cohort are those of the camp, away from the
+ * camp's own map (paths, native slots). */
+
+static int som_arena_camp_general(uint8_t *ram,const SomEcoEncounter *e,unsigned species){
+    const uint32_t id=e->id^SOM_GEN_ARENA_KEY;
+    unsigned i;
+    for(i=0;i<general_count;i++)if(generals[i].id==id)break;
+    if(i==general_count){if(i>=SOM_GEN_MAX)return -1;general_count++;}
+    SomGeneral *g=&generals[i];SomGeneralLive *l=&generals_live[i];
+    memset(g,0,sizeof(*g));
+    g->id=e->id;g->species=species;g->home_map=SOM_ARENA_MAP;g->rank=1;g->nemesis=-1;
+    g->faction=e->faction;g->gclass=e->gclass;g->status=SOM_GEN_ALIVE;
+    som_gen_name_generation(g,e,world.seed);
+    g->id=id;
+    /* the one nearest the centre spot */
+    int slot=-1,best=0x7FFF;
+    for(int k=0;k<3;k++){
+        const uint8_t *o=som_gen_object(ram,k);
+        if(k==familiar.slot||!som_gen_alive(o)||o[0x180]!=species)continue;
+        const int d=abs((int)som_word(o+2)-(16*16+8))+abs((int)som_word(o+4)-(12*16+8));
+        if(d<best){best=d;slot=k;}
+    }
+    if(slot<0)return -1;
+    som_gen_reset_live(l);l->map=SOM_ARENA_MAP;
+    uint8_t *o=som_gen_object(ram,slot);
+    unsigned hp=som_gen_u16(o+0x184)*(2u+g->rank)/2u;if(hp>999u)hp=999u;
+    som_gen_put16(o+0x184,hp);som_gen_put16(o+0x182,hp);
+    uint8_t *pal=ram+SOM_GEN_PALETTE+(unsigned)slot*0x20u;
+    som_pal_apply(pal,som_gen_tint_profile(g->rank));memcpy(l->tinted,pal,32);
+    l->slot=slot;l->prev_hp=l->max_hp=hp;l->elected_at=l->last_tint=frame_number;
+    l->hero_was_down=som_gen_party_down(ram);
+    som_fight_general_elected(i);
+    fprintf(stderr,"[som-ai] GENERAL %s %s (%s %s, arena stand-in for %s) ELECTED in slot %d on map %u: species %02X, HP %u\n",
+            g->name,g->title,som_fac_names[g->faction<SOM_FAC_COUNT?g->faction:0],
+            som_gclass_names[g->gclass<SOM_GCLASS_COUNT?g->gclass:0],e->what,slot,SOM_ARENA_MAP,species,hp);
+    return (int)i;
+}
+static void som_arena_camp(uint8_t *ram){
+    if(arena_camp_enc>=som_eco_n()){arena_phase=3;return;}
+    const SomEcoEncounter *e=&som_eco_encounters[arena_camp_enc];
+    unsigned general=0xFFu,member[2]={0xFFu,0xFFu},n=0;
+    for(unsigned i=0;i<e->members;i++){
+        if(e->m[i].role==SOM_ROLE_GENERAL)general=e->m[i].to_kind;
+        else if(n<2u)member[n++]=e->m[i].to_kind;
+    }
+    if(arena_phase==0){
+        if(frame_number<arena_at)return;
+        if(general==0xFFu){arena_phase=3;return;}
+        som_arena_clear_list(ram);
+        som_arena_list(ram,0u,1,general,16u,12u);
+        static const uint8_t spots[2][2]={{12,13},{20,13}};
+        for(unsigned k=0;k<n;k++)som_arena_list(ram,k+1u,1,member[k],spots[k][0],spots[k][1]);
+        static const uint8_t refresh[2]={0x09,0x00};
+        if(!som_arena_script(ram,refresh,2u))return;
+        fprintf(stderr,"[som-ai] ARENA camp #%u: %s (general %02X, members %02X %02X)\n",arena_camp_enc,e->what,
+                general,member[0],member[1]);
+        arena_phase=1;arena_at=frame_number+300ul;
+        return;
+    }
+    if(arena_phase==1){
+        if(som_arena_camp_general(ram,e,general)>=0){arena_phase=2;return;}
+        if(frame_number>=arena_at){fprintf(stderr,"[som-ai] ARENA camp: the general never spawned\n");arena_phase=3;}
+    }
+}
 static void som_arena_waves(uint8_t *ram,int bosses){
     char text[64];
     if(arena_phase==0){
@@ -14552,6 +14651,7 @@ static void som_arena_frame(uint8_t *ram){
     if(!visiting)return;                             /* the story's own visit */
     if(!arena_at&&arena_phase==0)arena_at=frame_number+180ul;
     if(arena_mode==SOM_ARENA_DUEL)som_arena_duel(ram);
+    else if(arena_mode==SOM_ARENA_CAMP)som_arena_camp(ram);
     else if(arena_mode)som_arena_waves(ram,arena_mode==SOM_ARENA_BOSSES);
     if(ram[0xD0])return;                             /* a script just started */
     const uint8_t *hero=ram+0xE000u+0x200u*som_pad1_member_in(ram);
@@ -15789,11 +15889,13 @@ static void som_video_refresh_inner(const void *data,unsigned width,unsigned hei
         som_overlay_label(overlay_frame,width,height,pitch,pixel_format,
                           gd_tell[general_shown]==SOM_GD_TELL_CUE?"!! COUNTER":
                           gd_tell[general_shown]==SOM_GD_TELL_PALM?"!!! PALM":
+                          gd_tell[general_shown]==SOM_GD_TELL_BEHIND?"!! BEHIND":
                           gd_tell[general_shown]==SOM_GD_TELL_READ?"READS YOU":
                           gd_tell[general_shown]==SOM_GD_TELL_HUNT?"HUNTING":
                           gd_tell[general_shown]==SOM_GD_TELL_ADVANCE?"ADVANCE!":"GUARD",
                           general_x,general_y+10,1,
-                          gd_tell[general_shown]==SOM_GD_TELL_CUE||gd_tell[general_shown]==SOM_GD_TELL_PALM?
+                          gd_tell[general_shown]==SOM_GD_TELL_CUE||gd_tell[general_shown]==SOM_GD_TELL_PALM||
+                          gd_tell[general_shown]==SOM_GD_TELL_BEHIND?
                               som_overlay_color(pixel_format,255,60,40):
                           gd_tell[general_shown]==SOM_GD_TELL_READ?som_overlay_color(pixel_format,90,255,220):
                           gd_tell[general_shown]==SOM_GD_TELL_HUNT?som_overlay_color(pixel_format,255,150,40):

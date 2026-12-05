@@ -21,7 +21,7 @@
 #define SOM_ARENA_BOSS_DONE 5u
 #define SOM_ARENA_FLAG 0xCDu
 #define SOM_ARENA_KEEP 0xCEu
-enum {SOM_ARENA_WAVES=1,SOM_ARENA_BOSSES=2,SOM_ARENA_DUEL=3};
+enum {SOM_ARENA_WAVES=1,SOM_ARENA_BOSSES=2,SOM_ARENA_DUEL=3,SOM_ARENA_CAMP=4};   /* 4: test command only */
 #define SOM_ARENA_HOME 0x0FCu            /* Watts' forge, map 294: if the way back is lost */
 #define SOM_ARENA_SCRIPT 0xFFA0u         /* free WRAM */
 #define SOM_ARENA_DOOR_Y 21u             /* tile row of the arena's gate */

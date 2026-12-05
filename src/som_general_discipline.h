@@ -27,6 +27,12 @@
  *     telegraphed riposte), a heavy palm strike that a guard does not
  *     soften (long telegraph), close-range pressure (it presses in on the
  *     nearest hero and never holds its swing).
+ *   Shadow (Ninja): evasive movement (a swing starting close: a dash aside,
+ *     a hit landing in it misses), ambush (a hero turned away or busy
+ *     attacking: it dashes behind them, "!! BEHIND", strikes), hit-and-run
+ *     (it dashes off after the strike), compatible projectiles (it lurks
+ *     at range and lets the native throw go only when lined up: Dark Ninja
+ *     0x48 is SOM_SP_PROJ). No deception: none verified for monsters.
  *   Hunter: target isolation (it marks the hero farthest from the others and
  *     steers its hops at that one, not the nearest), hit-and-run (after its
  *     own blow, or a hero swinging at it up close, it withdraws with its
@@ -63,13 +69,28 @@
 #define SOM_GD_PALM_EVERY 240ul
 #define SOM_GD_PRESS_GAP 18       /* px: a Monk presses in to this */
 
+#define SOM_GD_DASH_SPEED 3       /* px per frame */
+#define SOM_GD_EVADE_REACH 48
+#define SOM_GD_EVADE_FRAMES 8ul
+#define SOM_GD_EVADE_COOL 60ul
+#define SOM_GD_LURK_MIN 56
+#define SOM_GD_LURK_MAX 100
+#define SOM_GD_LINE 12            /* px off a row/column: a throw can fly */
+#define SOM_GD_AMBUSH_RANGE 110
+#define SOM_GD_BEHIND 18          /* px behind the hero's back */
+#define SOM_GD_AMBUSH_DASH 36ul   /* frames to get there */
+#define SOM_GD_AMBUSH_CUE 8ul
+#define SOM_GD_AMBUSH_REACH 30
+#define SOM_GD_AMBUSH_COOL 200ul
+#define SOM_GD_VANISH_FRAMES 16ul /* the dash away after the strike */
+
 enum {SOM_GD_IDLE,SOM_GD_GUARD,SOM_GD_CUE,SOM_GD_PROTECT,SOM_GD_STALK,SOM_GD_WITHDRAW,SOM_GD_READ,SOM_GD_PRESS,
-      SOM_GD_STAGES};
+      SOM_GD_LURK,SOM_GD_EVADE,SOM_GD_AMBUSH,SOM_GD_STAGES};
 static const char *const som_gd_stage_names[SOM_GD_STAGES]={"idle","guard","cue","protect","stalk","withdraw",
-    "read","press"};
+    "read","press","lurk","evade","ambush"};
 enum {SOM_GD_TELL_NONE,SOM_GD_TELL_GUARD,SOM_GD_TELL_CUE,SOM_GD_TELL_HUNT,SOM_GD_TELL_READ,SOM_GD_TELL_PALM,
-      SOM_GD_TELL_ADVANCE};
-enum {SOM_GD_STRIKE_COUNTER,SOM_GD_STRIKE_RIPOSTE,SOM_GD_STRIKE_PALM};
+      SOM_GD_TELL_ADVANCE,SOM_GD_TELL_BEHIND};
+enum {SOM_GD_STRIKE_COUNTER,SOM_GD_STRIKE_RIPOSTE,SOM_GD_STRIKE_PALM,SOM_GD_STRIKE_AMBUSH};
 
 typedef struct {
     uint8_t stage;
@@ -83,6 +104,9 @@ typedef struct {
     uint8_t kind;                  /* SOM_GD_STRIKE_* of the cue */
     unsigned long next_palm;
     unsigned intercepted,palms;
+    int8_t dx,dy;                  /* Shadow: dash direction */
+    int bx,by;                     /* ambush: the spot behind the hero */
+    unsigned evaded,ambushes;
 } SomGdLive;
 
 typedef struct {
@@ -93,6 +117,7 @@ typedef struct {
     int present[3],ax[3],ay[3];    /* every hero on its layer (alive) and where */
     int attacker[3];               /* ...in an attack pose within SOM_GD_ATTACK_WINDOW */
     int starting[3];               /* ...whose attack pose began this frame */
+    int fx[3],fy[3];               /* ...facing (4-way unit vector) */
     unsigned hp;                   /* effective HP now */
     int busy;                      /* the general is in its own attack (+0x1C 0x20/0x80) */
     int ward,wx,wy;                /* a ranged subordinate to protect */
@@ -102,6 +127,8 @@ typedef struct {
     int sx,sy;                     /* steer the native hop */
     int walk;                      /* no native hop to steer: walk (sx,sy) 1 px, open ground only
                                     * (1 = when free, 2 = also out of a hurt pose: a withdrawal) */
+    int dash;                      /* a dash: SOM_GD_DASH_SPEED px a frame along (sx,sy), the
+                                    * native hop stopped, open ground only */
     int hold_ground;
     unsigned hold;                 /* hold the swing this many frames */
     unsigned refund;               /* HP of this frame's hit given back (a block) */
@@ -315,6 +342,100 @@ static inline void som_gd_monk(SomGdLive *g,const SomGdView *v,unsigned long fra
     }
 }
 
+static inline void som_gd_dash_to(int fx,int fy,int tx,int ty,SomGdAct *a){
+    const int dx=tx-fx,dy=ty-fy;
+    a->sx=abs(dx)>2?som_gd_sign(dx):0;a->sy=abs(dy)>2?som_gd_sign(dy):0;
+    a->dash=a->sx||a->sy;
+}
+static inline void som_gd_shadow(SomGdLive *g,const SomGdView *v,unsigned long frame,SomGdAct *a){
+    memset(a,0,sizeof(*a));
+    const unsigned lost=g->hp>v->hp?g->hp-v->hp:0u;
+    g->hp=v->hp;
+    switch(g->stage){
+    case SOM_GD_EVADE:
+        if(lost){a->refund=lost;g->hp+=lost;g->evaded++;a->event="evades the blow";}
+        a->hold=20u;
+        if(frame<g->until){a->sx=g->dx;a->sy=g->dy;a->dash=1;return;}
+        g->stage=SOM_GD_LURK;
+        break;
+    case SOM_GD_AMBUSH:
+        a->hold=20u;
+        if(g->target<3u&&v->present[g->target]){
+            /* follow the back as the hero moves */
+            g->bx=v->ax[g->target]-v->fx[g->target]*SOM_GD_BEHIND;
+            g->by=v->ay[g->target]-v->fy[g->target]*SOM_GD_BEHIND;
+        }
+        if(frame<g->until&&abs(g->bx-v->mx)+abs(g->by-v->my)>6){som_gd_dash_to(v->mx,v->my,g->bx,g->by,a);return;}
+        g->stage=SOM_GD_CUE;g->kind=SOM_GD_STRIKE_AMBUSH;g->until=frame+SOM_GD_AMBUSH_CUE;
+        a->tell=SOM_GD_TELL_BEHIND;a->event="behind its prey";
+        return;
+    case SOM_GD_CUE:
+        a->hold=20u;a->hold_ground=1;a->tell=SOM_GD_TELL_BEHIND;
+        if(frame<g->until)return;
+        a->tell=SOM_GD_TELL_NONE;a->hold_ground=0;
+        som_gd_cue_end(g,v,frame,SOM_GD_AMBUSH_REACH,a);
+        if(a->strike)a->event="strikes from behind";else a->event="ambush misses";
+        /* and gone */
+        g->stage=SOM_GD_WITHDRAW;g->until=frame+SOM_GD_VANISH_FRAMES;
+        if(g->target<3u&&v->present[g->target]){
+            g->dx=(int8_t)-som_gd_sign(v->ax[g->target]-v->mx);g->dy=(int8_t)-som_gd_sign(v->ay[g->target]-v->my);
+        }else{g->dx=1;g->dy=0;}
+        if(!g->dx&&!g->dy)g->dx=1;
+        return;
+    case SOM_GD_WITHDRAW:
+        a->hold=20u;
+        if(frame<g->until){a->sx=g->dx;a->sy=g->dy;a->dash=1;return;}
+        g->stage=SOM_GD_LURK;
+        break;
+    default:break;
+    }
+    if(v->hero<0){g->stage=SOM_GD_IDLE;return;}
+    if(v->busy)return;
+    /* evade: a swing starting close */
+    if(frame>=g->cool_until)
+        for(int h=0;h<3;h++){
+            if(!v->starting[h]||abs(v->ax[h]-v->mx)+abs(v->ay[h]-v->my)>SOM_GD_EVADE_REACH)continue;
+            const int ax=som_gd_sign(v->mx-v->ax[h]),ay=som_gd_sign(v->my-v->ay[h]);
+            /* aside: perpendicular to the attack, the side it already leans to */
+            int px=-ay,py=ax;if(!px&&!py)px=1;
+            if((v->mx-v->ax[h])*px+(v->my-v->ay[h])*py<0){px=-px;py=-py;}
+            g->dx=(int8_t)px;g->dy=(int8_t)py;
+            g->stage=SOM_GD_EVADE;g->until=frame+SOM_GD_EVADE_FRAMES;g->cool_until=frame+SOM_GD_EVADE_COOL;
+            a->sx=px;a->sy=py;a->dash=1;a->hold=20u;a->event="vanishes aside";
+            return;
+        }
+    /* ambush: the nearest hero turned away, or attacking something else */
+    if(frame>=g->next_palm&&v->d<=SOM_GD_AMBUSH_RANGE){
+        const int h=v->hero;
+        const int tx=v->mx-v->ax[h],ty=v->my-v->ay[h];
+        const int away=tx*v->fx[h]+ty*v->fy[h]<0;            /* it stands behind their facing */
+        if(away||v->attacker[h]){
+            g->stage=SOM_GD_AMBUSH;g->target=(uint8_t)h;g->until=frame+SOM_GD_AMBUSH_DASH;
+            g->next_palm=frame+SOM_GD_AMBUSH_COOL;g->ambushes++;
+            g->bx=v->ax[h]-v->fx[h]*SOM_GD_BEHIND;g->by=v->ay[h]-v->fy[h]*SOM_GD_BEHIND;
+            som_gd_dash_to(v->mx,v->my,g->bx,g->by,a);a->hold=20u;
+            a->event=away?"strikes at a turned back":"strikes while they are busy";
+            return;
+        }
+    }
+    /* lurk at range; the native throw only when lined up */
+    if(g->stage!=SOM_GD_LURK)a->event="lurks";
+    g->stage=SOM_GD_LURK;
+    const int dx=v->hx-v->mx,dy=v->hy-v->my;
+    if(v->d<SOM_GD_LURK_MIN){a->sx=-som_gd_sign(dx);a->sy=-som_gd_sign(dy);a->walk=1;}
+    else if(v->d>SOM_GD_LURK_MAX){
+        /* close in on the longer axis, line up on the shorter: a throw lane */
+        if(abs(dx)>=abs(dy)){a->sx=som_gd_sign(dx);a->sy=abs(dy)>4?som_gd_sign(dy):0;}
+        else{a->sy=som_gd_sign(dy);a->sx=abs(dx)>4?som_gd_sign(dx):0;}
+        a->walk=1;
+    }else if(abs(dx)>SOM_GD_LINE&&abs(dy)>SOM_GD_LINE){
+        /* in the band but off every lane: slide onto the nearer one */
+        if(abs(dx)<abs(dy))a->sx=som_gd_sign(dx);else a->sy=som_gd_sign(dy);
+        a->walk=1;
+    }
+    if(!(abs(dx)<=SOM_GD_LINE||abs(dy)<=SOM_GD_LINE)||v->d<SOM_GD_LURK_MIN)a->hold=12u;
+}
+
 /* ---- cohort coordination (section 10: coordinated pressure) ------------
  * The general decides when its camp advances; until then the members hold
  * a line beside it (swing held, but never against a hero within
@@ -410,7 +531,7 @@ static inline const char *som_gd_cohort(SomGdCohort *c,unsigned faction,const So
         uint8_t role;
         if(!c->advancing)role=SOM_GD_ROLE_HOLD;
         else if(m[i].hp_pct<SOM_GD_INJURED_PCT)role=SOM_GD_ROLE_FALLBACK;
-        else if(m[i].ranged)role=SOM_GD_ROLE_ZONE;
+        else if(m[i].ranged&&temper!=SOM_GD_TEMPER_SHADOWS)role=SOM_GD_ROLE_ZONE;   /* ninjas circle, stars and all */
         else if(i==press)role=SOM_GD_ROLE_PRESS;
         else role=SOM_GD_ROLE_FLANK;
         o->role=role;
@@ -459,6 +580,7 @@ static inline void som_gd_frame(SomGdLive *g,unsigned gclass,const SomGdView *v,
     switch(gclass){
     case 2u:som_gd_hunter(g,v,frame,a);break;          /* SOM_GCLASS_HUNTER */
     case 3u:som_gd_knight(g,v,frame,a);break;          /* SOM_GCLASS_KNIGHT */
+    case 4u:som_gd_shadow(g,v,frame,a);break;          /* SOM_GCLASS_SHADOW */
     case 5u:som_gd_monk(g,v,frame,a);break;            /* SOM_GCLASS_MONK */
     default:g->hp=v->hp;break;
     }

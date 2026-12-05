@@ -61,6 +61,13 @@ typedef struct {
     char title[32];
 } SomGeneral;
 enum {SOM_GEN_ALIVE=0,SOM_GEN_DEAD=1};
+/* An arena stand-in for a camp's general (the arena_camp test command):
+ * home map = the arena (no camp is ever placed there), id = the encounter id
+ * XOR SOM_GEN_ARENA_KEY (never a real camp's: those ids already use every
+ * bit). Never written to any file or save. */
+#define SOM_GEN_ARENA_MAP 361u
+#define SOM_GEN_ARENA_KEY 0x00A12E7Au
+static inline int som_gen_arena(const SomGeneral *g){return g->id&&g->home_map==SOM_GEN_ARENA_MAP;}
 #define SOM_GEN_SUCCESSOR_VISITS 2u
 
 typedef struct {

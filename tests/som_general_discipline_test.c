@@ -176,9 +176,41 @@ int main(void){
         memset(&c,0,sizeof(c));mm[0].x=100;mm[0].y=130;mm[1].x=100;mm[1].y=70;
         v=view(200,100,0,300);som_gd_cohort(&c,4u,&v,mm,1ul,ord);
         assert(ord[0].role==SOM_GD_ROLE_FLANK&&ord[1].role==SOM_GD_ROLE_FLANK);
+        mm[0].ranged=mm[1].ranged=1;som_gd_cohort(&c,4u,&v,mm,2ul,ord);   /* throwers too */
+        assert(ord[0].role==SOM_GD_ROLE_FLANK&&ord[1].role==SOM_GD_ROLE_FLANK);
+        mm[0].ranged=mm[1].ranged=0;
         /* undead: native */
         memset(&c,0,sizeof(c));assert(!som_gd_cohort(&c,3u,&v,mm,1ul,ord)&&ord[0].role==SOM_GD_ROLE_NONE);
     }
+    /* Shadow: lurks at range; the throw only when lined up */
+    som_gd_clear(&g);g.hp=300;g.next_palm=1000ul;
+    v=view(180,130,0,300);v.fx[0]=-1;                 /* faces it (left): no ambush; 80 px, off lanes */
+    som_gd_shadow(&g,&v,1ul,&a);
+    assert(g.stage==SOM_GD_LURK&&a.hold==12u&&a.walk&&!strcmp(a.event,"lurks"));
+    v=view(180,104,0,300);v.fx[0]=-1;som_gd_shadow(&g,&v,2ul,&a);
+    assert(!a.hold&&!a.sx&&!a.sy);                     /* lined up at 84 px: the throw is free */
+    v=view(130,100,0,300);v.fx[0]=-1;som_gd_shadow(&g,&v,3ul,&a);
+    assert(a.sx==-1&&a.hold);                          /* too close: backs off, no bump */
+    /* a swing starts close: it dashes aside, a hit in the dash misses */
+    v=view(130,100,1,300);v.fx[0]=-1;v.starting[0]=1;som_gd_shadow(&g,&v,4ul,&a);
+    assert(g.stage==SOM_GD_EVADE&&a.dash&&a.sx==0&&a.sy!=0&&!strcmp(a.event,"vanishes aside"));
+    v.starting[0]=0;v.hp=270;som_gd_shadow(&g,&v,6ul,&a);
+    assert(a.refund==30u&&g.evaded==1u&&a.dash);
+    v.hp=300;som_gd_shadow(&g,&v,4ul+SOM_GD_EVADE_FRAMES,&a);assert(g.stage==SOM_GD_LURK);
+    /* ambush: the hero turns its back */
+    som_gd_clear(&g);g.hp=300;
+    v=view(160,100,0,300);v.fx[0]=1;                   /* hero right of it, facing right: back turned */
+    som_gd_shadow(&g,&v,10ul,&a);
+    assert(g.stage==SOM_GD_AMBUSH&&a.dash&&a.sx==1&&g.bx==142&&!strcmp(a.event,"strikes at a turned back"));
+    v.mx=143;v.d=17;som_gd_shadow(&g,&v,12ul,&a);
+    assert(g.stage==SOM_GD_CUE&&a.tell==SOM_GD_TELL_BEHIND);
+    som_gd_shadow(&g,&v,12ul+SOM_GD_AMBUSH_CUE,&a);
+    assert(a.strike&&a.kind==SOM_GD_STRIKE_AMBUSH&&g.stage==SOM_GD_WITHDRAW&&g.dx==-1);
+    som_gd_shadow(&g,&v,13ul+SOM_GD_AMBUSH_CUE,&a);assert(a.dash&&a.sx==-1);
+    /* no second ambush inside its cooldown */
+    som_gd_shadow(&g,&v,40ul+SOM_GD_AMBUSH_CUE,&a);assert(g.stage!=SOM_GD_AMBUSH);
+    /* via the class switch */
+    som_gd_clear(&g);v=view(180,130,0,300);v.fx[0]=-1;som_gd_frame(&g,4u,&v,1ul,&a);assert(g.stage==SOM_GD_LURK);
     /* other classes: nothing yet, HP still tracked */
     som_gd_clear(&g);v=view(130,100,0,123);som_gd_frame(&g,0u,&v,1ul,&a);
     assert(!a.event&&g.hp==123u);

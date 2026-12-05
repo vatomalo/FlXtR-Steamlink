@@ -2688,16 +2688,16 @@ int main(void){
         disciplines.selected=2;hero[0x1E4]=1;hero[0x191]=0;hero[2]=200;hero[4]=200;
         hero[0x010]=0x02;
         mocked_buttons=r1a;som_input_poll();mocked_buttons=0;som_input_poll();
-        assert(evade_active&&!som_bun_alive(&bunshin));
+        assert(evade_active&&!som_bun_alive(&bunshin[0]));
         for(unsigned f=0;f<40;f++){som_hop_step();som_evade_tick();frame_number++;}
         assert(!evade_active&&som_bun_u16(hero+2)==200-26&&hero[0x010]==0x02);
         hero[2]=200;hero[0x1E4]=6;assert(!som_handle_command("shunshin"));hero[0x1E4]=1;
         assert(som_handle_command("shunshin"));
-        assert(!evade_active&&!kawarimi[0].armed&&som_bun_alive(&bunshin)==2);
+        assert(!evade_active&&!kawarimi[0].armed&&som_bun_alive(&bunshin[0])==2);
         assert(som_bun_u16(hero+2)==200&&som_bun_u16(hero+4)==200);
-        assert(bunshin.x[0]==200&&bunshin.y[0]==168&&bunshin.x[1]==200&&bunshin.y[1]==232);  /* 32 px above / below */
+        assert(bunshin[0].x[0]==200&&bunshin[0].y[0]==168&&bunshin[0].x[1]==200&&bunshin[0].y[1]==232);  /* 32 px above / below */
         assert(!som_handle_command("shunshin"));                     /* clones already out */
-        assert(bunshin_shunshin);
+        assert(bunshin[0].shunshin);
         /* Shunshin is not a substitution: a monster at the hero sets off
          * both clones, the hero stays put. */
         {
@@ -2706,15 +2706,15 @@ int main(void){
             sm[2]=204;sm[3]=0;sm[4]=200;sm[5]=0;
             frame_number+=SOM_BUN_SWAP_COOLDOWN+1;
             som_bunshin_frame(ram);
-            assert(!som_bun_alive(&bunshin)&&!bunshin_shunshin);
+            assert(!som_bun_alive(&bunshin[0])&&!bunshin[0].shunshin);
             assert(som_bun_u16(hero+2)==200&&som_bun_u16(hero+4)==200);
             sm[0]=0;
             /* Time running out detonates them too. */
-            assert(som_handle_command("shunshin")&&bunshin_shunshin);
-            frame_number=bunshin.until+1;som_bunshin_frame(ram);
-            assert(!som_bun_alive(&bunshin)&&!bunshin_shunshin);
+            assert(som_handle_command("shunshin")&&bunshin[0].shunshin);
+            frame_number=bunshin[0].until+1;som_bunshin_frame(ram);
+            assert(!som_bun_alive(&bunshin[0])&&!bunshin[0].shunshin);
         }
-        som_bun_clear(&bunshin);
+        som_bun_clear(&bunshin[0]);
         /* Kage Bunshin (shuriken): two clones across the facing, on open
          * ground; a monster touching one makes it explode; A swaps. */
         memset(ram+0x10000,0,0x10000);                       /* all tile 0: open */
@@ -2723,14 +2723,14 @@ int main(void){
         hero[0x1E4]=6;hero[0x191]=0;hero[0x01C]=0;hero[0x011]=0;
         for(unsigned m=0;m<3;m++)ram[0xE600+0x200*m]=0;
         mocked_buttons=r1a;som_input_poll();mocked_buttons=0;som_input_poll();
-        assert(!evade_active&&som_bun_alive(&bunshin)==2);
-        assert(bunshin.x[0]==200&&bunshin.y[0]==168&&bunshin.x[1]==200&&bunshin.y[1]==232);  /* 32 px above / below */
+        assert(!evade_active&&som_bun_alive(&bunshin[0])==2);
+        assert(bunshin[0].x[0]==200&&bunshin[0].y[0]==168&&bunshin[0].x[1]==200&&bunshin[0].y[1]==232);  /* 32 px above / below */
         hero[2]=202;som_bunshin_frame(ram);                  /* clones copy the step */
-        assert(bunshin.x[0]==202&&bunshin.x[1]==202);
+        assert(bunshin[0].x[0]==202&&bunshin[0].x[1]==202);
         uint8_t *m0=ram+0xE600;
         {
-            const SomBunshin keep_bunshin=bunshin;
-            const uint8_t keep_owner=bunshin_owner;
+            /* the girl's own pool (owner 1): a cast at her loses one of hers */
+            bunshin[1]=bunshin[0];bunshin[1].owner=1;
             uint8_t saved_m[0x200];memcpy(saved_m,m0,sizeof(saved_m));
             const unsigned row=0x102AD0u+64u*0x0Cu;
             rom[row+8]=0x81;rom[row+15]=3;
@@ -2738,42 +2738,45 @@ int main(void){
             m0[0]=1;m0[0x180]=0x57;m0[0x140]=0x44;m0[0x170]=0x0C;
             m0[0x172]=m0[0x173]=m0[0x174]=0xFF;m0[0x186]=9;
             m0[0x176]=3;m0[0x178]=1;m0[0x179]=2;m0[0x17A]=3;
-            bunshin_owner=1;
-            som_bunshin_absorb_magic(ram);
-            assert(som_bun_alive(&bunshin)==2&&m0[0x186]==9);     /* area spell */
+            som_bunshin_absorb_magic(ram,1);
+            assert(som_bun_alive(&bunshin[1])==2&&m0[0x186]==9);     /* area spell */
             m0[0x176]=1;m0[0x179]=m0[0x17A]=0;
-            som_bunshin_absorb_magic(ram);
-            assert(som_bun_alive(&bunshin)==2&&m0[0x186]==9);     /* Boy was targeted */
+            som_bunshin_absorb_magic(ram,1);
+            assert(som_bun_alive(&bunshin[1])==2&&m0[0x186]==9);     /* Boy was targeted */
+            som_bunshin_absorb_magic(ram,0);
+            assert(som_bun_alive(&bunshin[0])==1&&m0[0x186]==6);     /* ...and the boy's pool pays */
+            bunshin[0]=bunshin[1];bunshin[0].owner=0;                  /* (restore his two) */
+            m0[0x176]=1;m0[0x178]=1;m0[0x172]=m0[0x173]=m0[0x174]=0xFF;m0[0x186]=9;
             m0[0x178]=2;
-            som_bunshin_absorb_magic(ram);
-            assert(som_bun_alive(&bunshin)==1&&m0[0x186]==6);
+            som_bunshin_absorb_magic(ram,1);
+            assert(som_bun_alive(&bunshin[1])==1&&m0[0x186]==6&&som_bun_alive(&bunshin[0])==2);
             assert(m0[0x172]==0&&m0[0x173]==1&&m0[0x174]==2);
             assert(!m0[0x176]&&!m0[0x178]);
-            som_bunshin_absorb_magic(ram);
-            assert(som_bun_alive(&bunshin)==1&&m0[0x186]==6);     /* one clone per cast */
-            bunshin=keep_bunshin;bunshin_owner=keep_owner;
+            som_bunshin_absorb_magic(ram,1);
+            assert(som_bun_alive(&bunshin[1])==1&&m0[0x186]==6);     /* one clone per cast */
+            som_bun_clear(&bunshin[1]);
             memcpy(m0,saved_m,sizeof(saved_m));
         }
         m0[0]=1;m0[0x180]=7;m0[0x190]=m0[0x191]=0;m0[0x1F1]=0;
         m0[2]=210;m0[3]=0;m0[4]=230;m0[5]=0;                  /* touches clone 1 */
         som_bunshin_frame(ram);
-        assert(!bunshin.alive[1]&&bunshin.alive[0]&&m0[0x1F1]==som_bunshin_damage());
+        assert(!bunshin[0].alive[1]&&bunshin[0].alive[0]&&m0[0x1F1]==som_bunshin_damage(0));
         m0[0]=0;
         mocked_buttons=(uint16_t)(r1a|(1u<<RETRO_DEVICE_ID_JOYPAD_UP));som_input_poll();
         mocked_buttons=0;som_input_poll();
-        assert(som_bun_u16(hero+4)==168&&bunshin.y[0]==200);   /* swapped places */
+        assert(som_bun_u16(hero+4)==168&&bunshin[0].y[0]==200);   /* swapped places */
         m0[0]=1;m0[0x1F1]=0;m0[2]=202;m0[3]=0;m0[4]=178;m0[5]=0;   /* at the hero */
-        frame_number+=SOM_BUN_SWAP_COOLDOWN+1;bunshin.until=frame_number+100;
+        frame_number+=SOM_BUN_SWAP_COOLDOWN+1;bunshin[0].until=frame_number+100;
         som_bunshin_frame(ram);
-        assert(som_bun_u16(hero+4)==200&&!som_bun_alive(&bunshin)&&m0[0x1F1]); /* substitution */
+        assert(som_bun_u16(hero+4)==200&&!som_bun_alive(&bunshin[0])&&m0[0x1F1]); /* substitution */
         m0[0]=0;
         /* No clone ends up in a wall. */
         ram[0x1B800+4*9]=0x03;                                 /* tile 9 solid */
         for(unsigned c=0;c<256;c++)ram[0x10000+((160u>>4)*128u)+c]=9;  /* wall above: rows 10-11 */
         hero[2]=200;hero[4]=200;
-        assert(som_bun_spawn(&bunshin,ram,200,200,0x02,0,frame_number)==1);
-        assert(!bunshin.alive[0]&&bunshin.alive[1]);
-        som_bun_clear(&bunshin);memset(ram+0x10000,0,0x10000);ram[0x1B800+4*9]=0;
+        assert(som_bun_spawn(&bunshin[0],ram,200,200,0x02,0,frame_number)==1);
+        assert(!bunshin[0].alive[0]&&bunshin[0].alive[1]);
+        som_bun_clear(&bunshin[0]);memset(ram+0x10000,0,0x10000);ram[0x1B800+4*9]=0;
         hero[0x01C]=0;hero[0x011]=0;som_evade_tick();hero[0x1E4]=1;hero[0x191]=0;
         /* Swordsman R2+A: bash = native run (A), release, native swing (B). */
         disciplines.selected=0;hero[0x1ED]=0;hero[0x060]=0;hero[0x00A]=0;
@@ -3640,16 +3643,16 @@ int main(void){
             mocked_buttons=(uint16_t)((1u<<RETRO_DEVICE_ID_JOYPAD_L2)|(1u<<RETRO_DEVICE_ID_JOYPAD_X));
             som_input_poll();
             assert(som_input_state(0,RETRO_DEVICE_JOYPAD,0,RETRO_DEVICE_ID_JOYPAD_X)==0);
-            assert(!som_bun_alive(&bunshin));
+            assert(!som_bun_alive(&bunshin[0]));
             mocked_buttons=0;som_input_poll();
             hero[0x1E4]=0;                       /* short range, hero free */
             hero[0x01C]=0;hero[0x060]=0;hero[0x190]=0;hero[0x191]=0;
             mocked_buttons=(uint16_t)((1u<<RETRO_DEVICE_ID_JOYPAD_L2)|(1u<<RETRO_DEVICE_ID_JOYPAD_X));
             som_input_poll();
             assert(som_input_state(0,RETRO_DEVICE_JOYPAD,0,RETRO_DEVICE_ID_JOYPAD_X)==0);
-            const int shunshin=som_bun_alive(&bunshin)&&bunshin_shunshin;
+            const int shunshin=som_bun_alive(&bunshin[0])&&bunshin[0].shunshin;
             mocked_buttons=0;som_input_poll();
-            som_bun_clear(&bunshin);bunshin_shunshin=0;
+            som_bun_clear(&bunshin[0]);bunshin[0].shunshin=0;
             hero[0x1E4]=weapon;
             assert(shunshin);
         }

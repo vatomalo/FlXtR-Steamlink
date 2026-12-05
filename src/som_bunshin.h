@@ -12,7 +12,11 @@
  *  - A monster touching the hero swaps him into the clone farthest from it
  *    (substitution); the spot he left explodes.
  *  - The player can swap into any clone (A, aimed with the D-pad).
- * Pure functions on WRAM; no I/O. */
+ *
+ * One SomBunshin per hero (Phase F-I 6.1): each Ninja's clones are his own
+ * pool, with his own lifetime, ids, Shunshin mode, False Opening pin and
+ * substitution; casting never takes another hero's clones. Pure functions
+ * on WRAM; no I/O. */
 #ifndef FLXTR_SOM_BUNSHIN_H
 #define FLXTR_SOM_BUNSHIN_H
 #include "som_move_trigger.h"
@@ -46,6 +50,15 @@ typedef struct {
     int hero_x,hero_y;              /* hero position the clones last followed */
     unsigned long until,swap_ready;
     unsigned map;
+    /* Set by the caller after som_bun_spawn (which clears the pool). */
+    uint32_t id[SOM_BUN_COUNT];     /* clone ids, unique for the session */
+    uint32_t gen;                   /* the cast: a new one for every spawn */
+    unsigned owner;                 /* hero 0-2 */
+    int shunshin;                   /* explosive Shunshin clones: no swap, no lure */
+    unsigned long pin_until;        /* False Opening: clones stay where he stood */
+    unsigned long false_open_until,false_open_reopen_at;
+    unsigned long advance_until;    /* his own advance: no automatic substitution */
+    unsigned unseen;                /* frames his figure was not in the OAM (6.2) */
 } SomBunshin;
 
 typedef struct {                    /* explosion or smoke puff, world px */

@@ -11,10 +11,10 @@
 # hop toward it and a cut).
 #! expect-log PHANTOM Phantom Pursuit\n(.*\n)*?.*EVADE Ukemi as Ninjutsu: -2,0
 #! expect-log FALSE OPENING: 2 clone\(s\) left at (\d+),506
-#! expect-log FALSE OPENING: hero at \d+,506; 1 monster\(s\) decide again\n.*BUNSHIN deceives slot 0 \(..\): goes for clone
+#! expect-log FALSE OPENING: hero at \d+,506; 1 monster\(s\) decide again\n.*BUNSHIN deceives slot 0 \(..\): goes for BOY's clone
 #! expect-log FALSE OPENING: slot 0 set off a clone; counter window open for BOY
 #! expect-log PHANTOM False Opening\n(.*\n)*?.*STRING Ninjutsu: False Opening
-#! expect-no-log PHANTOM Phantom Pursuit(.*\n)*?.*BUNSHIN (swap|substitution)(.*\n)*?.*STRING Ninjutsu: False Opening
+#! expect-no-log PHANTOM Phantom Pursuit(.*\n)*?.*BUNSHIN \w+ (swap|substitution)(.*\n)*?.*STRING Ninjutsu: False Opening
 #! start rabites.state
 expect u16 00DC == 130
 cmd camera_off

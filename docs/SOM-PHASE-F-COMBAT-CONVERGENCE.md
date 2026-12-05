@@ -212,7 +212,7 @@ and the same scenarios passed in both runs: Wave A adds no regression. The
 `general_knight` was rewritten for the arena and passes. Nothing is live
 verified; nothing is deployed.
 
-## Wave B: regression repair (spec 21)
+## Wave A.8: regression repair (spec 21; first reported as "Wave B")
 
 All 35 failing scenarios, the seven named in the spec among them, were
 gone through one by one. Each failure turned out to be one of these.
@@ -309,5 +309,112 @@ one-byte pending.
 |---|---|
 | Real-ROM scenarios (`suite.py`) | 125/125: 123/124 in one full run, then `perks_samurai` and the new `direction_p2_same_frame` |
 | Unit tests (proxy, combat events, generals, combo, headless commands) | pass |
+
+Not yet tried live on the Link, and not deployed.
+
+## Wave B: independent Ninja architecture (spec 6)
+
+Until this wave there was one clone set, owned by the last hero to cast.
+A cast by another Ninja was refused while it stood, and the sprite's clones
+were never drawn.
+
+### B1 Per-hero clone pools (implemented, real-ROM verified)
+
+- `bunshin[3]`: one `SomBunshin` per hero (src/som_bunshin.h).
+- Each pool keeps its own state:
+  - clone ids, unique for the session;
+  - a generation per cast;
+  - owner, lifetime and Shunshin mode;
+  - the False Opening pin and window;
+  - the advance guard;
+  - an unseen counter.
+- The Shadow Exchange window is per owner too.
+- A cast replaces only the caster's own clones.
+- Clone blasts are credited to the clone's owner.
+- Clone damage uses the owner's perks (it was the acting hero's).
+- Spell absorption checks each owner's pool against the cast's target.
+
+### B2 Logical clones and rendering (real-ROM verified)
+
+- Clones are drawn from their owner's sprite pieces in the OAM.
+- **Sprite fix:** the piece test only knew tiles 0x1C0–0x1CF. The sprite's
+  body is 0x1E0–0x1E7 (OAM on map 130), so his clones were never drawn and
+  were invisible but interactive. They are drawn now.
+- **Visibility rule:** a pool whose owner has no figure in the OAM for 2 s
+  (`SOM_BUN_UNSEEN_FRAMES`) is retired: "BUNSHIN … retired: their owner is
+  not on screen". Every other early end logs its reason: the owner fell,
+  another map, or the owner is not in play.
+- **Budget:** all 3 × 2 clones can be drawn. Each owner's clones get their
+  own depth pass.
+- **Cost (x86, harness `bench`):** 1.09 ms/frame with no clones, 1.20 ms
+  with six drawn. Not yet measured on the A9.
+
+### B3 Per-owner substitution (real-ROM verified)
+
+Each pool runs its own substitution, swap cooldown and last-clone rule. In
+`bunshin_three_ninjas`, a Rabite at the sprite swapped him into one of his
+own clones, and the boy's pool kept both of its clones.
+
+### B4 Deception across Ninjas (unit-tested, real-ROM verified)
+
+One `SomDeceive` covers the whole party (src/som_bunshin_deceive.h).
+- **Figures:** every owner's clones, laid out owner × 2 + k, each with its
+  owner and id.
+- **The real target** is the nearest standing hero, Ninja or not. The
+  near-distance rules (not fooled when deciding within 64 px of a hero, no
+  steering within reach) use that hero.
+- **Last-clone rule:** an owner's last clone is never a lure, whatever the
+  others have out.
+- **Beliefs** record the clone id, the previous id and when the monster
+  committed. A recast in the same layout slot is a new clone, and the
+  monster decides again.
+- **Maximum deception (new):** after 6 s on one clone
+  (`SOM_DECEIVE_MAX_FRAMES`) the monster sees through it and goes for the
+  hero until that clone is gone.
+- **A new cast** lets monsters that went for the hero decide again.
+
+### B5 Clone-assisted shuriken (real-ROM verified)
+
+Each Ninja's clone stars come from his own pool and pouch throw, at his
+damage, and are owned by him (`phantom_pursuit`).
+
+### B6 Save states (real-ROM verified)
+
+Clones are not kept in save states. Loading a state dismisses every pool,
+belief, Shadow Exchange window, explosion and clone star in flight, with no
+blast. So there is no duplicated explosion, no clone damage from another
+timeline and no orphaned substitution. Recast after a load.
+
+Before this wave, clones (and beliefs) survived a load on the same map, at
+their old positions.
+
+### B7 Three-Ninja stress test (real-ROM verified)
+
+`bunshin_three_ninjas` (party_field.state, then `goto_map 130`):
+1. Boy, girl and sprite each cast (ids 1–6).
+2. The boy recasts (ids 7–8); the girl's and the sprite's ids are unchanged.
+3. A Rabite lured by a companion's clone blows it up as that companion's
+   (combat event `clone blast: GIRL -> monster`).
+4. The sprite's substitution leaves the boy's pool alone.
+5. Loading a state empties all three pools, with no blast afterwards.
+
+### Debug (spec 27)
+
+- `cmd bunshin_pools`: every pool, clone ids, positions and the
+  monsters' beliefs.
+- `cmd bunshin_cast_N`: hero N casts Kage Bunshin (tests).
+
+### Not done
+
+- Clones are not persisted in save states (dismissed instead; see B6).
+- One Phantom Pursuit window serves the party; a False Opening bite opens
+  it for the clone's owner.
+
+### Wave B results (2026-12-05, x86 core, Turbo ROM)
+
+| Check | Result |
+|---|---|
+| Real-ROM scenarios (`suite.py`) | 126/126, with the new `bunshin_three_ninjas` |
+| Unit tests (proxy, deception incl. multi-owner, combat events, generals, headless commands) | pass |
 
 Not yet tried live on the Link, and not deployed.

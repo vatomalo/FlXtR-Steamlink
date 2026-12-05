@@ -1,8 +1,8 @@
 # Kage Bunshin against Rabites (start: rabites.state).
 #! expect-log JUTSU Kage Bunshin no Jutsu: 2 clone
-#! expect-log BUNSHIN explosion at \d+,\d+: [1-3] monster
+#! expect-log BUNSHIN BOY explosion at \d+,\d+: [1-3] monster
 #! expect-log XP Ninjutsu \+\d+ \(clone explosion\)
-#! expect-log BUNSHIN substitution
+#! expect-log BUNSHIN BOY substitution
 #! start rabites.state
 expect u16 00DC == 130
 cmd class_2

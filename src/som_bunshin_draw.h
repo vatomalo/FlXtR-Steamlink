@@ -19,8 +19,12 @@
 static inline int som_bun_hero_piece(const uint8_t *e,unsigned who){
     const unsigned tile=e[2]|((unsigned)(e[3]&1u)<<8);
     const unsigned row_tile=tile&~0x10u;
-    return row_tile>=0x1C0u&&row_tile<0x1D0u&&(who||row_tile<0x1C8u)&&
-           ((e[3]>>1)&7u)==som_hero_pal(who)&&e[1]<0xE0u;
+    /* body rows: the boy 0x1C0-0x1C7, the girl 0x1C8-0x1CF, the sprite
+     * 0x1E0-0x1E7 (OAM on map 130, 2026-12-05; before, the sprite's clones
+     * were never drawn). 0x1E8+ are the HUD portraits. */
+    const int body=(row_tile>=0x1C0u&&row_tile<0x1D0u&&(who||row_tile<0x1C8u))||
+                   (who==2u&&row_tile>=0x1E0u&&row_tile<0x1E8u);
+    return body&&((e[3]>>1)&7u)==som_hero_pal(who)&&e[1]<0xE0u;
 }
 /* Colour index (0..15) of pixel (px, py) of 8x8 4bpp tile `tile`. */
 static inline unsigned som_bun_tile_pixel(const uint8_t *vram,unsigned tile,unsigned px,unsigned py){

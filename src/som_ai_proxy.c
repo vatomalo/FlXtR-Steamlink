@@ -1792,21 +1792,31 @@ static int som_evade_start(uint8_t *ram);
 static int som_evade_start_raw(uint8_t *ram);
 /* Kage Bunshin (src/som_bunshin.h): clones the proxy keeps and draws over
  * the frame (src/som_bunshin_draw.h); touch makes them explode, the hero
- * can swap into them. */
-static SomBunshin bunshin;
-/* The clones out are Shunshin's: explosive, never a substitution (no swap);
- * a monster reaching the hero or the clones' time running out detonates
- * them. 0: Kage Bunshin clones (swap on A, substitution on touch). */
-static int bunshin_shunshin;
-static unsigned bunshin_owner;
-static SomDeceive deceive;             /* Bunshin deception (som_bunshin_deceive.h) */
+ * can swap into them. One pool per hero (Phase F-I 6.1): every Ninja of the
+ * party keeps his own clones. A pool's .shunshin: Shunshin's clones,
+ * explosive, never a substitution (no swap); a monster reaching the hero or
+ * the clones' time running out detonates them. */
+static SomBunshin bunshin[SOM_PARTY_MEMBERS];
+static uint32_t bunshin_next_id,bunshin_next_gen;
+/* Rendering budget (6.2): every clone out is drawn from its owner's sprite
+ * pieces. 3 owners x SOM_BUN_COUNT fit; a clone whose owner has no figure
+ * in the OAM for SOM_BUN_UNSEEN_FRAMES is retired (never an invisible
+ * interactive clone). */
+#define SOM_BUN_RENDER_MAX (SOM_PARTY_MEMBERS*SOM_BUN_COUNT)
+#define SOM_BUN_UNSEEN_FRAMES 120u   /* 2 s: longer than any move that hides his sprite */
+static int som_bun_any(void){
+    for(unsigned w=0;w<SOM_PARTY_MEMBERS;w++)if(som_bun_alive(&bunshin[w]))return 1;
+    return 0;
+}
+static SomDeceive deceive;             /* Bunshin deception (som_bunshin_deceive.h), all owners */
 static int deceive_live;
 /* Shadow Exchange (section 9): an A swap while a monster is committed to
  * a clone lands him in another clone; his first hit on that monster while
  * it still goes for its clone doubles. */
 #define SOM_EXCHANGE_WINDOW 90ul
-static struct {int slot,clone,sprung;unsigned long until;unsigned hp;
-               unsigned who;uint32_t gen,cursor;} shadow_x={-1,-1,0,0,0,0,0,0};
+typedef struct {int slot,clone,sprung;unsigned long until;unsigned hp;
+               unsigned who;uint32_t gen,cursor;} SomShadowExchange;
+static SomShadowExchange shadow_x[SOM_PARTY_MEMBERS]={{-1,-1,0,0,0,0,0,0},{-1,-1,0,0,0,0,0,1},{-1,-1,0,0,0,0,0,2}};
 /* HP after the damage already queued on it: the strike shows here first */
 static unsigned som_exchange_hp(const uint8_t *m){
     const unsigned hp=som_word(m+0x182),pending=som_word(m+0x1F1);   /* a word */
@@ -1815,13 +1825,13 @@ static unsigned som_exchange_hp(const uint8_t *m){
 /* False Opening (section 9): his retreat leaves the clones where he stood
  * (pinned for SOM_FALSE_OPEN_PIN frames); monsters decide again. */
 #define SOM_FALSE_OPEN_PIN 75ul
-static unsigned long bunshin_pin_until,false_open_until,false_open_reopen_at;
+/* (per pool: SomBunshin .pin_until, .false_open_until, .false_open_reopen_at) */
 /* His own advance (a toward string hop and its cut, e.g. Phantom Pursuit or
  * the False Opening counter) is not a bite to be saved from: the clones'
  * automatic substitution waits this long (12-04: it swapped him out of the
  * counter mid-hop). */
 #define SOM_BUN_ADVANCE_FRAMES 40ul
-static unsigned long bunshin_advance_until;
+/* (per pool: SomBunshin .advance_until) */
 #define SOM_FALSE_OPEN_HOP 16ul   /* the retreat hop (14 frames) is over: they decide again */
 static int evade_dir_x,evade_dir_y;    /* D-pad aim: clone swap or hop */
 static int hop_dx,hop_dy;              /* hop dodge step per frame */
@@ -2109,7 +2119,7 @@ static int a_hold_done=1,a_running;
 #define SOM_DDA_FRAMES 15ul
 static unsigned long dda_down_prev,dda_down_last;
 static void som_bunshin_frame(uint8_t *ram);
-static int som_bunshin_swap(uint8_t *ram,int flee,int fx,int fy,int dir_x,int dir_y);
+static int som_bunshin_swap(uint8_t *ram,unsigned who,int flee,int fx,int fy,int dir_x,int dir_y);
 /* R2+A bash (swordsman): the game's own run for up to SOM_BASH_LUNGE_FRAMES
  * (A held: 3 px per frame, stopped by walls, hero-movement.md 4.1), then one
  * frame with nothing pressed (A released), then the game's own sword swing
@@ -5318,12 +5328,12 @@ static void som_shuriken_throw(uint8_t *ram){
              * this Ninja throws one star the same way, half damage, from
              * the same pouch throw (no extra shuriken spent). Its owner is
              * the Ninja; each star dedups its own hits. */
-            if(who==bunshin_owner&&!bunshin_shunshin&&som_bun_alive(&bunshin)&&
-               bunshin.map==som_bun_u16(ram+0xDC)){
+            const SomBunshin *pool=&bunshin[who];     /* his own clones only (6.5) */
+            if(!pool->shunshin&&som_bun_alive(pool)&&pool->map==som_bun_u16(ram+0xDC)){
                 unsigned thrown=0;
                 for(unsigned c=0;c<SOM_BUN_COUNT;c++){
-                    if(!bunshin.alive[c])continue;
-                    const int slot=som_bolt_fire(mage_bolts,who,7u,bunshin.x[c],bunshin.y[c]-6,h[0x10],
+                    if(!pool->alive[c])continue;
+                    const int slot=som_bolt_fire(mage_bolts,who,7u,pool->x[c],pool->y[c]-6,h[0x10],
                                                  damage/2u,map,frame_number);
                     if(slot<=0)break;
                     SomBolt *b=&mage_bolts[slot-1];
@@ -6018,46 +6028,53 @@ static int som_cast_spell_by(uint8_t *ram,unsigned who,unsigned spell){
 static int som_cast_spell(uint8_t *ram,unsigned spell){return som_cast_spell_by(ram,0u,spell);}
 /* Kage Bunshin clones (src/som_bunshin.h). Explosion damage grows with
  * the Ninjutsu discipline level. */
-static unsigned som_bunshin_damage(void){
-    return 10u+disciplines.level[2]/2u+(unsigned)som_perk(SOM_EFFECT_CLONE_DAMAGE);
+static unsigned som_bunshin_damage(unsigned who){
+    return 10u+disciplines.level[2]/2u+(unsigned)som_perk_of(who%SOM_PARTY_MEMBERS,SOM_EFFECT_CLONE_DAMAGE);
 }
 static unsigned som_hero_place(const uint8_t *hero){return hero[0x00B];}
-static void som_bunshin_explode(uint8_t *ram,int x,int y){
+static void som_bunshin_explode(uint8_t *ram,unsigned who,int x,int y){
     som_bun_boom(bunshin_booms,x,y,0,frame_number);
-    const unsigned hit=som_bun_blast_by(ram,x,y,som_bunshin_damage(),familiar.slot,bunshin_owner,SOM_ABIL_CLONE_BLAST);
+    const unsigned damage=som_bunshin_damage(who);
+    const unsigned hit=som_bun_blast_by(ram,x,y,damage,familiar.slot,who,SOM_ABIL_CLONE_BLAST);
     if(hit)som_xp_give(SOM_DISC_NINJUTSU,SOM_XP_CLONE,0xF0u,SOM_XPK_CLONE,"clone explosion");
-    fprintf(stderr,"[som-ai] BUNSHIN explosion at %d,%d: %u monster(s), %u damage\n",
-            x,y,hit,som_bunshin_damage());
-    if(shadow_x.slot>=0)                     /* a clone's blast is never the exchange strike */
-        shadow_x.hp=som_exchange_hp(ram+SOM_BUN_MONSTER_BASE+SOM_BUN_OBJECT*(unsigned)shadow_x.slot);
+    fprintf(stderr,"[som-ai] BUNSHIN %s explosion at %d,%d: %u monster(s), %u damage\n",
+            som_party_names[who%SOM_PARTY_MEMBERS],x,y,hit,damage);
+    for(unsigned w=0;w<SOM_PARTY_MEMBERS;w++)    /* a clone's blast is never the exchange strike */
+        if(shadow_x[w].slot>=0)
+            shadow_x[w].hp=som_exchange_hp(ram+SOM_BUN_MONSTER_BASE+SOM_BUN_OBJECT*(unsigned)shadow_x[w].slot);
 }
 /* Swap the hero into a clone. flee: substitution away from a monster at
  * (fx, fy): the clone is used up and the spot he left explodes. Otherwise
  * the clone takes his old spot. */
-static int som_bunshin_swap(uint8_t *ram,int flee,int fx,int fy,int dir_x,int dir_y){
-    if(som_actor_locked(ram))return 0;              /* see SOM_STATUS_LOCKED */
-    if(!ram)return 0;
-    uint8_t *hero=ram+0xE000u+0x200u*bunshin_owner;
+static int som_bunshin_swap(uint8_t *ram,unsigned who,int flee,int fx,int fy,int dir_x,int dir_y){
+    if(!ram||who>=SOM_PARTY_MEMBERS)return 0;
+    if(who==som_actor&&som_actor_locked(ram))return 0;   /* see SOM_STATUS_LOCKED */
+    SomBunshin *pool=&bunshin[who];
+    uint8_t *hero=ram+0xE000u+0x200u*who;
+    if(som_status_locked(hero))return 0;
     const int hx=(int)som_bun_u16(hero+2),hy=(int)som_bun_u16(hero+4);
-    if(bunshin.map!=som_bun_u16(ram+0xDC))return 0;
+    if(pool->map!=som_bun_u16(ram+0xDC))return 0;
     const unsigned place=som_hero_place(hero);
-    SomBunshin eligible=bunshin;
+    SomBunshin eligible=*pool;
     for(unsigned k=0;k<SOM_BUN_COUNT;k++){
-        if(!bunshin.alive[k])continue;
-        if(!som_bun_spot_open(ram,bunshin.x[k],bunshin.y[k],place)){
-            bunshin.alive[k]=0;eligible.alive[k]=0;
-        }else if(!som_bun_path_open(ram,hx,hy,bunshin.x[k],bunshin.y[k],place))
+        if(!pool->alive[k])continue;
+        if(!som_bun_spot_open(ram,pool->x[k],pool->y[k],place)){
+            pool->alive[k]=0;eligible.alive[k]=0;
+        }else if(!som_bun_path_open(ram,hx,hy,pool->x[k],pool->y[k],place))
             eligible.alive[k]=0;
     }
-    /* Shadow Exchange: a monster committed to a clone; land in another one */
+    /* Shadow Exchange: a monster committed to one of HIS clones; land in
+     * another one of his (the deception's figures are owner * PER + k) */
     int lured_slot=-1,lured=-1;
     if(!flee&&deceive_live)
         for(unsigned s=0;s<SOM_DECEIVE_FOES&&lured_slot<0;s++){
-            const int b=deceive.belief[s];
-            if(b<0||b>=(int)SOM_BUN_COUNT||!bunshin.alive[b]||(int)s==familiar.slot)continue;
+            const int f=deceive.belief[s];
+            if(f<0||(unsigned)f/SOM_DECEIVE_PER!=who||(int)s==familiar.slot)continue;
+            const int b=f%(int)SOM_DECEIVE_PER;
+            if(!pool->alive[b]||deceive.belief_id[s]!=pool->id[b])continue;
             const uint8_t *o=ram+SOM_BUN_MONSTER_BASE+SOM_BUN_OBJECT*s;
             if(!som_bun_monster_alive(o))continue;
-            const int dist=som_deceive_dist((int)som_bun_u16(o+2),(int)som_bun_u16(o+4),bunshin.x[b],bunshin.y[b]);
+            const int dist=som_deceive_dist((int)som_bun_u16(o+2),(int)som_bun_u16(o+4),pool->x[b],pool->y[b]);
             if(som_deceive_committed(&deceive,s,frame_number,dist)){lured_slot=(int)s;lured=b;}
         }
     if(lured>=0){
@@ -6067,34 +6084,36 @@ static int som_bunshin_swap(uint8_t *ram,int flee,int fx,int fy,int dir_x,int di
     }
     const int i=som_bun_pick(&eligible,hx,hy,flee,fx,fy,dir_x,dir_y);
     if(i<0)return 0; /* never write an unsafe destination to WRAM */
-    const int nx=bunshin.x[i],ny=bunshin.y[i];
+    const int nx=pool->x[i],ny=pool->y[i];
     hero[2]=(uint8_t)nx;hero[3]=(uint8_t)(nx>>8);
     hero[4]=(uint8_t)ny;hero[5]=(uint8_t)(ny>>8);
-    hero[0x006]=hero[0x007]=0;camera_catch_until=frame_number+60ul;
-    bunshin.hero_x=nx;bunshin.hero_y=ny;
-    bunshin.swap_ready=frame_number+SOM_BUN_SWAP_COOLDOWN;
+    hero[0x006]=hero[0x007]=0;
+    if(who==som_actor)camera_catch_until=frame_number+60ul;
+    pool->hero_x=nx;pool->hero_y=ny;
+    pool->swap_ready=frame_number+SOM_BUN_SWAP_COOLDOWN;
     som_bun_boom(bunshin_booms,nx,ny,1,frame_number);
     if(flee){
-        bunshin.alive[i]=0;
-        som_bunshin_explode(ram,hx,hy);
-        som_overlay_say(&overlay,"^Kawarimi no Jutsu!",SOM_MESSAGE_FRAMES/2u);
+        pool->alive[i]=0;
+        som_bunshin_explode(ram,who,hx,hy);
+        if(who==som_actor)som_overlay_say(&overlay,"^Kawarimi no Jutsu!",SOM_MESSAGE_FRAMES/2u);
     }else{
-        bunshin.x[i]=hx;bunshin.y[i]=hy;
+        pool->x[i]=hx;pool->y[i]=hy;
         som_bun_boom(bunshin_booms,hx,hy,1,frame_number);
     }
-    som_bun_reform(&bunshin,nx,ny);
-    fprintf(stderr,"[som-ai] BUNSHIN %s: hero %d,%d -> clone %d at %d,%d\n",
-            flee?"substitution":"swap",hx,hy,i,nx,ny);
+    som_bun_reform(pool,nx,ny);
+    fprintf(stderr,"[som-ai] BUNSHIN %s %s: hero %d,%d -> clone %d at %d,%d\n",
+            som_party_names[who],flee?"substitution":"swap",hx,hy,i,nx,ny);
     if(lured_slot>=0){
+        SomShadowExchange *x=&shadow_x[who];
         const uint8_t *o=ram+SOM_BUN_MONSTER_BASE+SOM_BUN_OBJECT*(unsigned)lured_slot;
-        shadow_x.slot=lured_slot;shadow_x.clone=lured;shadow_x.until=frame_number+SOM_EXCHANGE_WINDOW;
-        shadow_x.hp=som_exchange_hp(o);shadow_x.sprung=0;
+        x->slot=lured_slot;x->clone=lured;x->until=frame_number+SOM_EXCHANGE_WINDOW;
+        x->hp=som_exchange_hp(o);x->sprung=0;
         /* whose exchange, on which occupant of the slot; only events from now */
-        shadow_x.who=bunshin_owner;shadow_x.gen=som_cev_gen(&combat,3u+(unsigned)lured_slot);
-        shadow_x.cursor=combat.next_seq?combat.next_seq-1u:0u;
+        x->who=who;x->gen=som_cev_gen(&combat,3u+(unsigned)lured_slot);
+        x->cursor=combat.next_seq?combat.next_seq-1u:0u;
         som_overlay_say(&overlay,"^Shadow Exchange",SOM_MESSAGE_FRAMES/3u);
-        fprintf(stderr,"[som-ai] SHADOW EXCHANGE: slot %d still goes for clone %d; strike within %lu frames\n",
-                lured_slot,lured,SOM_EXCHANGE_WINDOW);
+        fprintf(stderr,"[som-ai] SHADOW EXCHANGE %s: slot %d still goes for clone %d; strike within %lu frames\n",
+                som_party_names[who],lured_slot,lured,SOM_EXCHANGE_WINDOW);
     }
     return 1;
 }
@@ -6102,13 +6121,14 @@ static int som_bunshin_swap(uint8_t *ram,int flee,int fx,int fy,int dir_x,int di
  * slot, so absorb the queued single-target cast and draw its impact at
  * the decoy. The caster keeps its animation and pays the normal MP cost.
  * C8:E6D4 ignores hits once the cast's hit list is full. */
-static void som_bunshin_absorb_magic(uint8_t *ram){
-    if(bunshin_shunshin)return;
+static void som_bunshin_absorb_magic(uint8_t *ram,unsigned who){
+    SomBunshin *pool=&bunshin[who];
+    if(pool->shunshin)return;
     for(unsigned slot=0;slot<3u;slot++){
         uint8_t *caster=ram+SOM_BUN_MONSTER_BASE+SOM_BUN_OBJECT*slot;
         if((int)slot==familiar.slot||!som_bun_monster_alive(caster)||
            (caster[0x140]!=0x44u&&caster[0x60]!=0x20u)||
-           caster[0x176]!=1u||caster[0x178]!=bunshin_owner+1u||
+           caster[0x176]!=1u||caster[0x178]!=who+1u||          /* a cast at this owner */
            caster[0x179]||caster[0x17A]||
            caster[0x172]!=0xFFu||caster[0x173]!=0xFFu||caster[0x174]!=0xFFu)
             continue;
@@ -6119,94 +6139,168 @@ static void som_bunshin_absorb_magic(uint8_t *ram){
         const int x=(int)som_word(caster+2),y=(int)som_word(caster+4);
         int decoy=-1,nearest=0;
         for(unsigned i=0;i<SOM_BUN_COUNT;i++){
-            if(!bunshin.alive[i])continue;
-            const int distance=abs(bunshin.x[i]-x)+abs(bunshin.y[i]-y);
+            if(!pool->alive[i])continue;
+            const int distance=abs(pool->x[i]-x)+abs(pool->y[i]-y);
             if(decoy<0||distance<nearest){decoy=(int)i;nearest=distance;}
         }
         if(decoy<0)return;
         caster[0x172]=0;caster[0x173]=1;caster[0x174]=2;
         caster[0x176]=caster[0x178]=0;
         caster[0x186]=(uint8_t)(caster[0x186]>row[15]?caster[0x186]-row[15]:0);
-        bunshin.alive[decoy]=0;
-        som_bun_boom(bunshin_booms,bunshin.x[decoy],bunshin.y[decoy],1,frame_number);
+        pool->alive[decoy]=0;
+        som_bun_boom(bunshin_booms,pool->x[decoy],pool->y[decoy],1,frame_number);
         som_overlay_say(&overlay,"^Kage Bunshin|spell absorbed",SOM_MESSAGE_FRAMES/3u);
         fprintf(stderr,"[som-ai] BUNSHIN absorbed %s from enemy slot %u for %s\n",
-                som_spell_label(spell),slot,som_party_names[bunshin_owner]);
+                som_spell_label(spell),slot,som_party_names[who]);
     }
 }
-static void som_bunshin_frame(uint8_t *ram){
-    if(!ram||!som_bun_alive(&bunshin))return;
-    uint8_t *hero=ram+0xE000u+0x200u*bunshin_owner;
+/* His figure is in the OAM (the pieces the clones are drawn from). */
+static int som_bun_owner_seen(const uint8_t *ram,unsigned who){
+    const uint8_t *oam=ram+0x0800u;
+    for(unsigned i=0;i<128u;i++)if(som_bun_hero_piece(oam+4u*i,who))return 1;
+    return 0;
+}
+static void som_bunshin_pool_frame(uint8_t *ram,unsigned who){
+    SomBunshin *pool=&bunshin[who];
+    if(!som_bun_alive(pool))return;
+    uint8_t *hero=ram+0xE000u+0x200u*who;
     const int field=hero[0]==1&&ram[0xE4]==1&&ram[0xE6]==0x0F&&ram[0xD0]==0;
-    const int same_map=som_bun_u16(ram+0xDC)==bunshin.map;
-    if(!field||!same_map||frame_number>bunshin.until){
-        const int detonate=bunshin_shunshin&&field&&same_map;
+    const int same_map=som_bun_u16(ram+0xDC)==pool->map;
+    const int down=!som_word(hero+0x182);                    /* the owner fell */
+    if(field&&same_map&&!down){pool->unseen=som_bun_owner_seen(ram,who)?0u:pool->unseen+1u;}
+    const int unseen=pool->unseen>=SOM_BUN_UNSEEN_FRAMES;
+    if(!field||!same_map||down||unseen||frame_number>pool->until){
+        const int detonate=pool->shunshin&&field&&same_map&&!unseen;
         if(same_map)
             for(unsigned i=0;i<SOM_BUN_COUNT;i++)
-                if(bunshin.alive[i]){
-                    if(detonate)som_bunshin_explode(ram,bunshin.x[i],bunshin.y[i]);
-                    else som_bun_boom(bunshin_booms,bunshin.x[i],bunshin.y[i],1,frame_number);
+                if(pool->alive[i]){
+                    if(detonate)som_bunshin_explode(ram,who,pool->x[i],pool->y[i]);
+                    else som_bun_boom(bunshin_booms,pool->x[i],pool->y[i],1,frame_number);
                 }
-        som_bun_clear(&bunshin);bunshin_shunshin=0;return;
+        if(frame_number<=pool->until)
+            fprintf(stderr,"[som-ai] BUNSHIN %s clones retired: %s\n",som_party_names[who],
+                    down?"their owner fell":unseen?"their owner is not on screen":
+                    !same_map?"another map":hero[0]!=1?"their owner is not in play (+0 not 1)":"no field play");
+        som_bun_clear(pool);return;
     }
-    som_bunshin_absorb_magic(ram);
-    if(!som_bun_alive(&bunshin))return;
+    som_bunshin_absorb_magic(ram,who);
+    if(!som_bun_alive(pool))return;
     const int hx=(int)som_bun_u16(hero+2),hy=(int)som_bun_u16(hero+4);
-    if(frame_number>=bunshin_pin_until)som_bun_follow(&bunshin,ram,hx,hy,som_hero_place(hero));
+    if(frame_number>=pool->pin_until){
+        uint8_t was[SOM_BUN_COUNT];memcpy(was,pool->alive,sizeof(was));
+        som_bun_follow(pool,ram,hx,hy,som_hero_place(hero));
+        for(unsigned i=0;i<SOM_BUN_COUNT;i++)
+            if(was[i]&&!pool->alive[i]){
+                som_bun_boom(bunshin_booms,pool->x[i],pool->y[i],1,frame_number);
+                fprintf(stderr,"[som-ai] BUNSHIN %s clone %u (id %u) at %d,%d gone: not on open ground (place %02x)\n",
+                        som_party_names[who],i,(unsigned)pool->id[i],pool->x[i],pool->y[i],som_hero_place(hero));
+            }
+    }
     for(unsigned i=0;i<SOM_BUN_COUNT;i++){
-        const int touch=bunshin.alive[i]?som_bun_toucher(ram,bunshin.x[i],bunshin.y[i],SOM_BUN_TOUCH_X,
-                                                         SOM_BUN_TOUCH_Y,familiar.slot):-1;
+        const int touch=pool->alive[i]?som_bun_toucher(ram,pool->x[i],pool->y[i],SOM_BUN_TOUCH_X,
+                                                        SOM_BUN_TOUCH_Y,familiar.slot):-1;
         if(touch<0)continue;
-        if(frame_number<=false_open_until)som_false_opening_bite(bunshin_owner,touch);
-        bunshin.alive[i]=0;
-        som_bunshin_explode(ram,bunshin.x[i],bunshin.y[i]);
-        if(shadow_x.slot==touch&&shadow_x.clone==(int)i){      /* it sprang the clone it chased */
-            shadow_x.sprung=1;
+        if(frame_number<=pool->false_open_until)som_false_opening_bite(who,touch);
+        pool->alive[i]=0;
+        som_bunshin_explode(ram,who,pool->x[i],pool->y[i]);
+        SomShadowExchange *x=&shadow_x[who];
+        if(x->slot==touch&&x->clone==(int)i){      /* it sprang the clone it chased */
+            x->sprung=1;
             fprintf(stderr,"[som-ai] SHADOW EXCHANGE: slot %d sprang clone %u\n",touch,i);
         }
         som_overlay_say(&overlay,"^Bunshin Daibakuha!",SOM_MESSAGE_FRAMES/2u);
     }
-    if(!som_bun_alive(&bunshin)){bunshin_shunshin=0;return;}
-    if(bunshin_shunshin){
+    if(!som_bun_alive(pool)){pool->shunshin=0;return;}
+    if(pool->shunshin){
         /* Shunshin: a monster at the hero sets off every clone at once. */
         if(som_bun_toucher(ram,hx,hy,SOM_BUN_HERO_TOUCH_X,SOM_BUN_HERO_TOUCH_Y,familiar.slot)<0)
             return;
         for(unsigned i=0;i<SOM_BUN_COUNT;i++)
-            if(bunshin.alive[i])som_bunshin_explode(ram,bunshin.x[i],bunshin.y[i]);
-        som_bun_clear(&bunshin);bunshin_shunshin=0;
+            if(pool->alive[i])som_bunshin_explode(ram,who,pool->x[i],pool->y[i]);
+        som_bun_clear(pool);
         som_overlay_say(&overlay,"^Shunshin|Daibakuha!",SOM_MESSAGE_FRAMES/2u);
         return;
     }
-    if(frame_number<bunshin.swap_ready||frame_number<bunshin_advance_until)return;
+    if(frame_number<pool->swap_ready||frame_number<pool->advance_until)return;
+    /* substitution: his own clones only, never another Ninja's (6.3) */
     const int toucher=som_bun_toucher(ram,hx,hy,SOM_BUN_HERO_TOUCH_X,SOM_BUN_HERO_TOUCH_Y,
                                       familiar.slot);
     if(toucher>=0){
         const uint8_t *o=ram+SOM_BUN_MONSTER_BASE+(unsigned)toucher*SOM_BUN_OBJECT;
-        som_bunshin_swap(ram,1,(int)som_bun_u16(o+2),(int)som_bun_u16(o+4),0,0);
+        som_bunshin_swap(ram,who,1,(int)som_bun_u16(o+2),(int)som_bun_u16(o+4),0,0);
     }
+}
+/* Every pool, belief and exchange window gone without a blast or a puff:
+ * a reset or a loaded save state (6.6: no duplicated explosion, no
+ * projectile of a clone from another timeline, no orphaned substitution).
+ * Clones are not kept in save states: recast after a load. */
+static void som_bunshin_forget(const char *why){
+    int had=0;
+    for(unsigned w=0;w<SOM_PARTY_MEMBERS;w++){
+        had|=som_bun_alive(&bunshin[w]);
+        som_bun_clear(&bunshin[w]);
+        shadow_x[w]=(SomShadowExchange){-1,-1,0,0,0,w,0,0};
+    }
+    som_deceive_clear(&deceive);deceive_live=0;
+    memset(bunshin_booms,0,sizeof(bunshin_booms));
+    for(unsigned i=0;i<SOM_BOLTS;i++)
+        if(mage_bolts[i].kind==SOM_BOLT_STAR)memset(&mage_bolts[i],0,sizeof(mage_bolts[i]));
+    if(had)fprintf(stderr,"[som-ai] BUNSHIN clones dismissed (%s)\n",why);
+}
+/* Debug (Phase F-I 27): every pool, its clones and the beliefs in them. */
+static void som_bunshin_inspect(void){
+    const uint8_t *ram=som_live_wram();
+    for(unsigned w=0;w<SOM_PARTY_MEMBERS;w++){
+        const SomBunshin *p=&bunshin[w];
+        if(!som_bun_alive(p)){fprintf(stderr,"[som-ai] BUNSHIN POOL %s: none\n",som_party_names[w]);continue;}
+        fprintf(stderr,"[som-ai] BUNSHIN POOL %s: cast %u map %u%s, %lu frames left, unseen %u\n",som_party_names[w],
+                (unsigned)p->gen,p->map,p->shunshin?" shunshin":"",
+                p->until>frame_number?p->until-frame_number:0ul,p->unseen);
+        for(unsigned k=0;k<SOM_BUN_COUNT;k++)
+            if(p->alive[k])fprintf(stderr,"[som-ai] BUNSHIN POOL %s clone %u id %u at %d,%d\n",
+                                   som_party_names[w],k,(unsigned)p->id[k],p->x[k],p->y[k]);
+    }
+    for(unsigned s=0;s<SOM_DECEIVE_FOES;s++){
+        const int f=deceive.belief[s];
+        if(!deceive_live||!ram)break;
+        if(f>=0)fprintf(stderr,"[som-ai] BUNSHIN BELIEF slot %u: %s's clone %d id %u since f%lu\n",s,
+                        som_party_names[(unsigned)f/SOM_DECEIVE_PER],f%(int)SOM_DECEIVE_PER,
+                        (unsigned)deceive.belief_id[s],deceive.since[s]);
+        else fprintf(stderr,"[som-ai] BUNSHIN BELIEF slot %u: %s\n",s,f==SOM_DECEIVE_HERO?"the real hero":"none");
+    }
+}
+static void som_bunshin_frame(uint8_t *ram){
+    if(!ram)return;
+    for(unsigned who=0;who<SOM_PARTY_MEMBERS;who++)som_bunshin_pool_frame(ram,who);
 }
 static int som_bunshin_booming(void){
     for(unsigned i=0;i<SOM_BUN_BOOMS;i++)
         if(bunshin_booms[i].start&&frame_number-bunshin_booms[i].start<SOM_BUN_BOOM_FRAMES)return 1;
     return 0;
 }
-/* Clones and explosions on the frame copy; (hero_x, hero_y) = the hero on
- * the base screen. */
+/* On the frame copy: owner 0-2: that hero's clones; SOM_PARTY_MEMBERS:
+ * Kawarimi logs and explosions. (hero_x, hero_y) = the hero on the base screen. */
 static void som_bunshin_draw(uint8_t *pixels,unsigned width,unsigned height,size_t pitch,
-                             int hero_x,int hero_y){
+                             int hero_x,int hero_y,unsigned owner){
     if(!backend_retro_get_memory_data||!backend_retro_get_memory_size)return;
     const uint8_t *ram=backend_retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM);
     if(!ram||backend_retro_get_memory_size(RETRO_MEMORY_SYSTEM_RAM)!=SOM_WRAM_SIZE)return;
-    const uint8_t *hero=ram+0xE000u+0x200u*bunshin_owner;
-    const int hx=(int)som_bun_u16(hero+2),hy=(int)som_bun_u16(hero+4);
-    const uint8_t *vram=backend_retro_get_memory_size(RETRO_MEMORY_VIDEO_RAM)>=SOM_BUN_VRAM_SIZE?
-        backend_retro_get_memory_data(RETRO_MEMORY_VIDEO_RAM):NULL;
-    if(vram)
-        for(unsigned i=0;i<SOM_BUN_COUNT;i++)
-            if(bunshin.alive[i])
-                som_bun_draw_copy_oam(pixels,width,height,pitch,pixel_format,ram,
-                                      oam_shown_valid?oam_shown:ram+0x0800u,vram,bunshin_owner,
-                                      bunshin.x[i]-hx,bunshin.y[i]-hy);
+    if(owner<SOM_PARTY_MEMBERS){              /* one owner's clones (its own depth pass) */
+        const SomBunshin *pool=&bunshin[owner];
+        const uint8_t *hero=ram+0xE000u+0x200u*owner;
+        const int hx=(int)som_bun_u16(hero+2),hy=(int)som_bun_u16(hero+4);
+        const uint8_t *vram=backend_retro_get_memory_size(RETRO_MEMORY_VIDEO_RAM)>=SOM_BUN_VRAM_SIZE?
+            backend_retro_get_memory_data(RETRO_MEMORY_VIDEO_RAM):NULL;
+        if(vram&&pool->map==som_bun_u16(ram+0xDC))
+            for(unsigned i=0;i<SOM_BUN_COUNT;i++)
+                if(pool->alive[i])
+                    som_bun_draw_copy_oam(pixels,width,height,pitch,pixel_format,ram,
+                                          oam_shown_valid?oam_shown:ram+0x0800u,vram,owner,
+                                          pool->x[i]-hx,pool->y[i]-hy);
+        return;
+    }
+    /* (hero_x, hero_y) is hero 0 (E000) on screen: explosions sit relative to him */
+    const int hx=(int)som_bun_u16(ram+0xE002),hy=(int)som_bun_u16(ram+0xE004);
     for(unsigned who=0;who<3u;who++){
         SomKawarimi *k=&kawarimi[who];
         if(!k->log)continue;
@@ -6657,23 +6751,42 @@ static int som_jutsu_free(const uint8_t *ram){
 }
 /* A shadow clone on each side of the ninja, across his facing (clone,
  * ninja, clone): Kage Bunshin (long-range weapon, on A; swap) and Shunshin
- * (short-range weapon, AI; explosive, bunshin_shunshin). */
+ * (short-range weapon, AI; explosive, the pool's .shunshin). */
 static int som_clone_jutsu_raw(uint8_t *ram,const char *jutsu){
-    if(som_actor_locked(ram))return 0;              /* see SOM_STATUS_LOCKED */
+    if(som_actor_locked(ram)){                       /* see SOM_STATUS_LOCKED */
+        fprintf(stderr,"[som-ai] JUTSU %s refused: %s is held by a status\n",jutsu,som_party_names[som_actor%SOM_PARTY_MEMBERS]);
+        return 0;
+    }
     uint8_t *hero=SOM_ACT(ram);
-    const unsigned made=som_bun_spawn(&bunshin,ram,(int)som_bun_u16(hero+2),
+    const unsigned who=som_actor%SOM_PARTY_MEMBERS;
+    SomBunshin *pool=&bunshin[who];
+    /* his own pool only: a recast replaces his clones, never another
+     * Ninja's (6.1); the old ones go up in smoke */
+    if(som_bun_alive(pool)&&pool->map==som_bun_u16(ram+0xDC))
+        for(unsigned i=0;i<SOM_BUN_COUNT;i++)
+            if(pool->alive[i])som_bun_boom(bunshin_booms,pool->x[i],pool->y[i],1,frame_number);
+    const unsigned made=som_bun_spawn(pool,ram,(int)som_bun_u16(hero+2),
         (int)som_bun_u16(hero+4),hero[0x010],som_hero_place(hero),frame_number);
+    pool->owner=who;
     if(!made){
+        som_bun_clear(pool);
+        fprintf(stderr,"[som-ai] JUTSU %s %s: no open ground beside %d,%d\n",som_party_names[who],jutsu,
+                (int)som_bun_u16(hero+2),(int)som_bun_u16(hero+4));
         som_overlay_say(&overlay,"^No room|for shadow clones",SOM_MESSAGE_FRAMES/2u);
         return 0;
     }
-    for(unsigned i=0;i<SOM_BUN_COUNT;i++)
-        if(bunshin.alive[i])som_bun_boom(bunshin_booms,bunshin.x[i],bunshin.y[i],1,frame_number);
-    bunshin_owner=som_actor;
-    bunshin_shunshin=!strcmp(jutsu,"Shunshin no Jutsu");
+    pool->gen=++bunshin_next_gen;
+    for(unsigned i=0;i<SOM_BUN_COUNT;i++){
+        pool->id[i]=++bunshin_next_id;
+        if(pool->alive[i])som_bun_boom(bunshin_booms,pool->x[i],pool->y[i],1,frame_number);
+    }
+    pool->shunshin=!strcmp(jutsu,"Shunshin no Jutsu");
+    if(deceive_live)som_deceive_new_figures(&deceive);
     char title[40];snprintf(title,sizeof(title),"^%s",jutsu);
     som_overlay_say(&overlay,title,SOM_MESSAGE_FRAMES/2u);
     fprintf(stderr,"[som-ai] JUTSU %s: %u clone(s)\n",jutsu,made);
+    fprintf(stderr,"[som-ai] BUNSHIN %s pool cast %u: clones %u,%u\n",som_party_names[who],
+            (unsigned)pool->gen,(unsigned)pool->id[0],(unsigned)pool->id[1]);
     return 1;
 }
 /* Cartwheel evade (Martial Arts, Roguecraft; som_disc_dodge .cartwheel):
@@ -6971,10 +7084,9 @@ static int som_evade_start_raw(uint8_t *ram){
     if(!som_jutsu_free(ram))return 0;
     const int ninja=som_actor_class()==2u&&!evade_from_string;
     if(ninja&&som_actor==fuma.slot&&fuma.active&&frame_number>=fuma.start)return som_fuma_swap(ram);
-    if(ninja&&som_actor==bunshin_owner&&som_bun_alive(&bunshin)&&!bunshin_shunshin)
-        return som_bunshin_swap(ram,0,0,0,evade_dir_x,evade_dir_y);
-    if(ninja&&som_weapon_long_range(hero[0x1E4])&&
-       (!som_bun_alive(&bunshin)||som_actor==bunshin_owner))
+    if(ninja&&som_bun_alive(&bunshin[som_actor%SOM_PARTY_MEMBERS])&&!bunshin[som_actor%SOM_PARTY_MEMBERS].shunshin)
+        return som_bunshin_swap(ram,som_actor%SOM_PARTY_MEMBERS,0,0,0,evade_dir_x,evade_dir_y);
+    if(ninja&&som_weapon_long_range(hero[0x1E4]))
         return som_clone_jutsu(ram,"Kage Bunshin no Jutsu");
     const SomDodge dodge=som_disc_dodge(som_actor_class(),hero[0x1E4]);
     if(!dodge.speed)return 0;
@@ -7115,7 +7227,7 @@ static int som_kawarimi_arm_raw(uint8_t *ram){
 static int som_shunshin_start_raw(uint8_t *ram){
     if(som_actor_locked(ram))return 0;              /* see SOM_STATUS_LOCKED */
     if(!ram||evade_active||som_actor_class()!=2u||!som_weapon_short_range(SOM_ACT(ram)[0x1E4]))return 0;
-    if(som_bun_alive(&bunshin)||!som_jutsu_free(ram))return 0;
+    if(som_bun_alive(&bunshin[som_actor%SOM_PARTY_MEMBERS])||!som_jutsu_free(ram))return 0;
     return som_clone_jutsu(ram,"Shunshin no Jutsu");
 }
 /* Before each frame while Kawarimi is armed: a monster touching the hero,
@@ -7932,7 +8044,7 @@ static int som_companion_skill(uint8_t *ram,unsigned who){
         const unsigned pick=gear_throw[cls];
         if(near<=32&&!kawarimi[who].armed&&!kawarimi[who].guard)used=som_kawarimi_arm(ram);
         else if(pick>=3u&&pick<=6u)used=som_ninja_jutsu(ram,who,pick);
-        else if(crowd>=2u&&near<=48&&!som_bun_alive(&bunshin))used=som_shunshin_start(ram);
+        else if(crowd>=2u&&near<=48&&!som_bun_alive(&bunshin[som_actor%SOM_PARTY_MEMBERS]))used=som_shunshin_start(ram);
     }else if(cls==SOM_DISC_MARTIAL&&near<=32)used=som_hundred_start(ram);
     else if(cls==SOM_DISC_BUSHIDO&&near<=48)used=som_issen_start(ram);
     else if(cls==SOM_DISC_NECRO&&near<=96&&!reaper_on)used=som_class_move(ram);
@@ -9255,7 +9367,7 @@ static unsigned long phantom_cool[SOM_PARTY_MEMBERS];
 /* A monster set off a clone left by his retreat: the counter window. */
 static void som_false_opening_bite(unsigned who,int slot){
     phantom.who=who;phantom.slot=slot;phantom.stage=1;phantom.until=frame_number+SOM_PHANTOM_WINDOW;
-    phantom.first=&som_false_counter;false_open_until=0;
+    phantom.first=&som_false_counter;bunshin[who%SOM_PARTY_MEMBERS].false_open_until=0;
     som_overlay_say(&overlay,"^False Opening|toward+B: counter",SOM_MESSAGE_FRAMES/3u);
     fprintf(stderr,"[som-ai] FALSE OPENING: slot %d set off a clone; counter window open for %s\n",
             slot,som_party_names[who]);
@@ -9263,33 +9375,35 @@ static void som_false_opening_bite(unsigned who,int slot){
 /* His controlled retreat (a backward string move) with two clones standing:
  * they stay where he stood, and the monsters near him decide again. */
 static void som_false_opening_start(uint8_t *ram,unsigned who,const uint8_t *o,int hx,int hy){
-    if(who!=bunshin_owner||bunshin_shunshin||!som_bun_alive(&bunshin)||
-       bunshin.map!=som_bun_u16(ram+0xDC))return;
+    if(who>=SOM_PARTY_MEMBERS)return;
+    SomBunshin *pool=&bunshin[who];                          /* his own clones */
+    if(pool->shunshin||!som_bun_alive(pool)||pool->map!=som_bun_u16(ram+0xDC))return;
     unsigned standing=0;
-    for(unsigned k=0;k<SOM_BUN_COUNT;k++)standing+=bunshin.alive[k];
+    for(unsigned k=0;k<SOM_BUN_COUNT;k++)standing+=pool->alive[k];
     if(standing<2u)return;                                   /* the last clone is no lure */
     const int across=(o[0x10]&0x7Fu)==0x02u;                  /* facing left/right */
     const unsigned place=som_hero_place(o);
     unsigned left=0;
     for(unsigned k=0;k<SOM_BUN_COUNT;k++){
-        if(!bunshin.alive[k])continue;
+        if(!pool->alive[k])continue;
         const int off=k?16:-16,nx=hx+(across?0:off),ny=hy+(across?off:0);
-        if(!som_bun_spot_open(ram,nx,ny,place)||!som_bun_path_open(ram,bunshin.x[k],bunshin.y[k],nx,ny,place))continue;
-        bunshin.x[k]=nx;bunshin.y[k]=ny;left++;
+        if(!som_bun_spot_open(ram,nx,ny,place)||!som_bun_path_open(ram,pool->x[k],pool->y[k],nx,ny,place))continue;
+        pool->x[k]=nx;pool->y[k]=ny;left++;
         som_bun_boom(bunshin_booms,nx,ny,1,frame_number);
     }
     if(!left)return;
-    bunshin_pin_until=frame_number+SOM_FALSE_OPEN_PIN;false_open_until=frame_number+SOM_FALSE_OPEN_PIN;
-    false_open_reopen_at=frame_number+SOM_FALSE_OPEN_HOP;
+    pool->pin_until=frame_number+SOM_FALSE_OPEN_PIN;pool->false_open_until=frame_number+SOM_FALSE_OPEN_PIN;
+    pool->false_open_reopen_at=frame_number+SOM_FALSE_OPEN_HOP;
     fprintf(stderr,"[som-ai] FALSE OPENING: %u clone(s) left at %d,%d\n",left,hx,hy);
 }
 /* When his retreat hop is over, the monsters near him decide again (once
  * with no CLOSE rule): the clones he left now stand nearer them. */
-static void som_false_opening_reopen(uint8_t *ram){
-    if(!false_open_reopen_at||frame_number<false_open_reopen_at)return;
-    false_open_reopen_at=0;
+static void som_false_opening_reopen(uint8_t *ram,unsigned who){
+    SomBunshin *pool=&bunshin[who];
+    if(!pool->false_open_reopen_at||frame_number<pool->false_open_reopen_at)return;
+    pool->false_open_reopen_at=0;
     if(!deceive_live)return;
-    const uint8_t *o=ram+0xE000u+0x200u*bunshin_owner;
+    const uint8_t *o=ram+0xE000u+0x200u*who;
     const int hx=(int)som_bun_u16(o+2),hy=(int)som_bun_u16(o+4);
     unsigned again=0;
     for(unsigned s=0;s<SOM_DECEIVE_FOES;s++){
@@ -9450,7 +9564,7 @@ static int som_blade_play(uint8_t *ram,unsigned who,const SomBladeMove *m,int ca
         evade_dir_x=keep_x;evade_dir_y=keep_y;
         if(hopped&&m->hop==1u&&som_disc_member_class(&disciplines,who)==SOM_DISC_NINJUTSU)
             som_false_opening_start(ram,who,o,fx0,fy0);      /* a controlled retreat */
-        if(hopped&&m->hop==2u&&who==bunshin_owner)bunshin_advance_until=frame_number+SOM_BUN_ADVANCE_FRAMES;
+        if(hopped&&m->hop==2u&&who<SOM_PARTY_MEMBERS)bunshin[who].advance_until=frame_number+SOM_BUN_ADVANCE_FRAMES;
         if(hopped){blade_hop_move=m;blade_wait_at=frame_number;return 1;}
     }else if(m->hop&&!hop_done&&who&&who<SOM_PARTY_MEMBERS&&who!=som_pad1_member_in(ram)&&
              who!=som_pad2_member(ram)){
@@ -12610,6 +12724,16 @@ static int som_handle_command(const char *command){
     {const int r=som_sem_command(command);if(r>=0)return r;}
     if(!strcmp(command,"ecology_scan")){som_eco_scan_log();return 1;}   /* the encounter table */
     if(!strcmp(command,"combat_events")){som_combat_inspect();return 1;}
+    if(!strcmp(command,"bunshin_pools")){som_bunshin_inspect();return 1;}
+    {   /* "bunshin_cast_<hero>": Kage Bunshin for that hero, as if cast (tests) */
+        unsigned who;char tail;uint8_t *ram=som_live_wram();
+        if(sscanf(command,"bunshin_cast_%u%c",&who,&tail)==1){
+            if(!ram||who>=SOM_PARTY_MEMBERS)return 0;
+            const unsigned keep=som_actor;som_actor=who;
+            const int ok=som_clone_jutsu_raw(ram,"Kage Bunshin no Jutsu");
+            som_actor=keep;return ok;
+        }
+    }
     if(!strcmp(command,"combat_trace 1")||!strcmp(command,"combat_trace 0")){
         combat_trace=command[13]=='1';combat_trace_cursor=combat.next_seq?combat.next_seq-1u:0u;return 1;
     }
@@ -15633,7 +15757,7 @@ static void som_video_refresh_inner(const void *data,unsigned width,unsigned hei
     const char *class_title=party_hud_layer?"":NULL;
     char combo_text[24];som_combo_text_at(&combo,som_combo_effective_level(),combo_text);
     if(menu)combo_text[0]=0;
-    const int clones=!menu&&(som_bun_alive(&bunshin)||som_bunshin_booming()||som_bolts_active(mage_bolts)||som_orbs_shown()||
+    const int clones=!menu&&(som_bun_any()||som_bunshin_booming()||som_bolts_active(mage_bolts)||som_orbs_shown()||
                              som_kawarimi_visible()||frame_number<=trail_until);
     int hero_x=-1,hero_y=-1;
     const int hero_drawn=(combo_text[0]||clones)&&som_hero_screen(&hero_x,&hero_y);
@@ -15974,9 +16098,15 @@ static void som_video_refresh_inner(const void *data,unsigned width,unsigned hei
             som_trail_draw(overlay_frame,width,height,pitch);
             som_effect_occlude(overlay_frame,width,height,pitch,cam_bytes,effect_depth,depth_pitch,trail_owner);
         }
+        for(unsigned w=0;w<SOM_PARTY_MEMBERS;w++){          /* each owner behind his own depth */
+            if(!som_bun_alive(&bunshin[w]))continue;
+            if(effect_depth)som_effect_snapshot(overlay_frame,size);
+            som_bunshin_draw(overlay_frame,width,height,pitch,hero_x,hero_y,w);
+            som_effect_occlude(overlay_frame,width,height,pitch,cam_bytes,effect_depth,depth_pitch,w);
+        }
         if(effect_depth)som_effect_snapshot(overlay_frame,size);
-        som_bunshin_draw(overlay_frame,width,height,pitch,hero_x,hero_y);
-        som_effect_occlude(overlay_frame,width,height,pitch,cam_bytes,effect_depth,depth_pitch,bunshin_owner);
+        som_bunshin_draw(overlay_frame,width,height,pitch,hero_x,hero_y,SOM_PARTY_MEMBERS);
+        som_effect_occlude(overlay_frame,width,height,pitch,cam_bytes,effect_depth,depth_pitch,som_actor);
     }
     SOM_PROF_MARK(5);
     /* World objects and their debris: after the effects' depth mask (they
@@ -16396,7 +16526,6 @@ RETRO_API bool retro_load_game(const struct retro_game_info *game){
     kusarigama_release_requested=0;kusarigama_release_at=0;
     kusarigama_attack_who=0;kusarigama_attack_started=0;
     som_serpent_clear();som_phantom_clear();memset(phantom_cool,0,sizeof(phantom_cool));
-    shadow_x.slot=-1;bunshin_pin_until=false_open_until=false_open_reopen_at=bunshin_advance_until=0;
     evade_active=evade_a_hidden=0;a_running=0;a_hold_done=1;dda_down_prev=dda_down_last=0;evade_hp=0;evade_frames=0;trail_until=0;
     cartwheel_native=0;cartwheel_fallback=0;flykick.active=0;flykick_hid=0;bash_kick=0;
     memset(&ukemi_draw,0,sizeof(ukemi_draw));ukemi_hid=0;ukemi_map=0;
@@ -16404,7 +16533,7 @@ RETRO_API bool retro_load_game(const struct retro_game_info *game){
     memset(&portals,0,sizeof(portals));portal_x_used=0;monk_glove_raised=-1;
     som_tk_reset(&telekinesis);telekinesis_ready=0;memset(rescue_ready,0,sizeof(rescue_ready));tk_object=0;
     memset(trail_frame,0,sizeof(trail_frame));seal_mode=0;seal_count=0;x_cycled=0;
-    som_bun_clear(&bunshin);bunshin_shunshin=0;memset(bunshin_booms,0,sizeof(bunshin_booms));
+    som_bunshin_forget("reset");
     memset(mage_bolts,0,sizeof(mage_bolts));memset(mage_swing_prev,0,sizeof(mage_swing_prev));memset(mage_ally_next,0,sizeof(mage_ally_next));memset(kawarimi,0,sizeof(kawarimi));pad2_down_last=pad2_down_prev=0;
     memset(icpt_party,0,sizeof(icpt_party));memset(icpt_guard_until,0,sizeof(icpt_guard_until));memset(icpt_guard_hp,0,sizeof(icpt_guard_hp));
     evade_dir_x=evade_dir_y=0;bash_stage=SOM_BASH_NONE;bash_started=0;
@@ -16752,6 +16881,7 @@ RETRO_API bool retro_unserialize(const void *data,size_t size){
     memset(attack_dirs,0,sizeof(attack_dirs));      /* no stale directional request after a load */
     memset(arsenal,0,sizeof(arsenal));
     memset(rescue_ready,0,sizeof(rescue_ready));
+    som_bunshin_forget("a save state was loaded");
     load_backend();
     const size_t core=backend_retro_serialize_size?backend_retro_serialize_size():0;
     /* after the progression trailer: [environment] [world], each optional */
@@ -17423,8 +17553,8 @@ static void som_enemy_fight_frame(void){
         extra[who].guard=(uint8_t)som_guard_up(ram,who);
         extra[who].evade=(uint8_t)(evade_active&&som_actor==who);
     }
-    {unsigned clones=0;for(unsigned i=0;i<SOM_BUN_COUNT;i++)clones+=bunshin.alive[i]?1u:0u;
-     if(som_actor<SOM_TAC_HEROES)extra[som_actor].clones=(uint8_t)clones;}
+    for(unsigned w=0;w<SOM_TAC_HEROES&&w<SOM_PARTY_MEMBERS;w++)
+        extra[w].clones=(uint8_t)som_bun_alive(&bunshin[w]);
     const unsigned map=som_word(ram+0xDC)&0x1FFu;
     const int arena=map==SOM_ARENA_MAP;
     for(unsigned s=0;s<SOM_TAC_FOES;s++)fight.rank[s]=SOM_RANK_COMMON;
@@ -17475,33 +17605,51 @@ static int deceive_enabled=-1;            /* FLXTR_SOM_BUNSHIN_DECEIVE=0 turns i
 static void som_bunshin_deceive_frame(void){
     if(deceive_enabled<0){const char *e=getenv("FLXTR_SOM_BUNSHIN_DECEIVE");deceive_enabled=!(e&&!strcmp(e,"0"));}
     uint8_t *ram=som_field_ram();
-    const int on=deceive_enabled&&ram&&som_bun_alive(&bunshin)&&bunshin.map==som_bun_u16(ram+0xDC)&&
-                 ram[0xE4]==1&&ram[0xE6]==0x0F&&ram[0xD0]==0&&!bunshin_shunshin;
-    if(!on){
+    /* every owner's Kage Bunshin clones on this map: one set of figures */
+    SomDeceiveFigure clone[SOM_DECEIVE_CLONES];
+    memset(clone,0,sizeof(clone));
+    int any=0;
+    if(deceive_enabled&&ram&&ram[0xE4]==1&&ram[0xE6]==0x0F&&ram[0xD0]==0)
+        for(unsigned w=0;w<SOM_DECEIVE_OWNERS&&w<SOM_PARTY_MEMBERS;w++){
+            const SomBunshin *pool=&bunshin[w];
+            const int out=som_bun_alive(pool)&&!pool->shunshin&&pool->map==som_bun_u16(ram+0xDC);
+            for(unsigned k=0;k<SOM_DECEIVE_PER&&k<SOM_BUN_COUNT;k++){
+                SomDeceiveFigure *f=&clone[w*SOM_DECEIVE_PER+k];
+                f->alive=out&&pool->alive[k];f->x=pool->x[k];f->y=pool->y[k];f->owner=w;f->id=pool->id[k];
+                any|=f->alive;
+            }
+        }
+    if(!any){
         if(deceive_live){som_deceive_clear(&deceive);deceive_live=0;}
         return;
     }
     if(!deceive_live){som_deceive_clear(&deceive);deceive_live=1;}
-    som_false_opening_reopen(ram);
-    const uint8_t *hero=ram+0xE000u+0x200u*bunshin_owner;
-    const int hx=(int)som_bun_u16(hero+2),hy=(int)som_bun_u16(hero+4);
-    SomDeceiveFigure clone[SOM_DECEIVE_CLONES];
-    for(unsigned i=0;i<SOM_DECEIVE_CLONES;i++){
-        clone[i].alive=i<SOM_BUN_COUNT&&bunshin.alive[i];
-        clone[i].x=bunshin.x[i];clone[i].y=bunshin.y[i];
-    }
+    for(unsigned w=0;w<SOM_PARTY_MEMBERS;w++)som_false_opening_reopen(ram,w);
     for(unsigned s=0;s<SOM_DECEIVE_FOES;s++){
         uint8_t *o=ram+SOM_BUN_MONSTER_BASE+SOM_BUN_OBJECT*s;
         if((int)s==familiar.slot||!som_bun_monster_alive(o)){deceive.belief[s]=SOM_DECEIVE_NONE;continue;}
         const int mx=(int)som_bun_u16(o+2),my=(int)som_bun_u16(o+4);
+        /* the real figure: the nearest standing hero (a Ninja or not) */
+        int hx=0,hy=0,best=-1;unsigned real=0;
+        for(unsigned w=0;w<SOM_PARTY_MEMBERS;w++){
+            const uint8_t *h=ram+0xE000u+0x200u*w;
+            if(h[0]!=1u||!som_word(h+0x182))continue;
+            const int d=som_deceive_dist(mx,my,(int)som_bun_u16(h+2),(int)som_bun_u16(h+4));
+            if(best<0||d<best){best=d;hx=(int)som_bun_u16(h+2);hy=(int)som_bun_u16(h+4);real=w;}
+        }
+        if(best<0)continue;
+        if(som_deceive_expire(&deceive,s,frame_number))
+            fprintf(stderr,"[som-ai] BUNSHIN slot %u (%02X) sees through clone %u after %u frames\n",
+                    s,o[0x180],(unsigned)deceive.seen_id[s],SOM_DECEIVE_MAX_FRAMES);
         const int b=som_deceive_decide(&deceive,s,mx,my,hx,hy,clone);
-            if((uint8_t)b!=deceive.logged[s]&&b!=SOM_DECEIVE_NONE){
+        if((uint8_t)b!=deceive.logged[s]&&b!=SOM_DECEIVE_NONE){
             deceive.logged[s]=(uint8_t)b;
             if(b>=0)som_deceive_note(&deceive,s,frame_number,som_deceive_dist(mx,my,clone[b].x,clone[b].y));
-            if(b>=0)fprintf(stderr,"[som-ai] BUNSHIN deceives slot %u (%02X): goes for clone %d at %d,%d\n",
-                            s,o[0x180],b,clone[b].x,clone[b].y);
+            if(b>=0)fprintf(stderr,"[som-ai] BUNSHIN deceives slot %u (%02X): goes for %s's clone %d (id %u) at %d,%d\n",
+                            s,o[0x180],som_party_names[clone[b].owner%SOM_PARTY_MEMBERS],b%(int)SOM_DECEIVE_PER,
+                            (unsigned)clone[b].id,clone[b].x,clone[b].y);
             else fprintf(stderr,"[som-ai] BUNSHIN slot %u (%02X) goes for the real %s\n",
-                         s,o[0x180],som_party_names[bunshin_owner]);
+                         s,o[0x180],som_party_names[real]);
         }
         SomDeceiveAct a;
         if(!som_deceive_act(&deceive,s,mx,my,hx,hy,clone,&a))continue;
@@ -17513,6 +17661,7 @@ static void som_bunshin_deceive_frame(void){
  * while it still goes for its clone, or once it has sprung that clone (it
  * found only smoke); the clone's own blast is not the strike. Seen through
  * otherwise (it turned on him), the hit is plain. */
+static void som_shadow_exchange_owner(uint8_t *ram,SomShadowExchange *x);
 static void som_shadow_exchange_frame(void){
     uint8_t *ram=som_field_ram();
     if(ram&&phantom.stage&&phantom.who<SOM_PARTY_MEMBERS){        /* som_phantom_wait */
@@ -17520,38 +17669,44 @@ static void som_shadow_exchange_frame(void){
         if((o[0x01C]||o[0x061])&&phantom.until&&frame_number<=phantom.until)
             phantom.until=frame_number+SOM_PHANTOM_WINDOW;      /* the window waits for his recovery */
     }
-    if(shadow_x.slot<0)return;
-    uint8_t *m=ram?ram+SOM_BUN_MONSTER_BASE+SOM_BUN_OBJECT*(unsigned)shadow_x.slot:NULL;
-    if(!m||frame_number>shadow_x.until||!som_bun_monster_alive(m)){
-        fprintf(stderr,"[som-ai] SHADOW EXCHANGE window closed on slot %d\n",shadow_x.slot);
-        shadow_x.slot=-1;return;
+    for(unsigned w=0;w<SOM_PARTY_MEMBERS;w++)som_shadow_exchange_owner(ram,&shadow_x[w]);
+}
+static void som_shadow_exchange_owner(uint8_t *ram,SomShadowExchange *x){
+    if(x->slot<0)return;
+    uint8_t *m=ram?ram+SOM_BUN_MONSTER_BASE+SOM_BUN_OBJECT*(unsigned)x->slot:NULL;
+    if(!m||frame_number>x->until||!som_bun_monster_alive(m)){
+        fprintf(stderr,"[som-ai] SHADOW EXCHANGE window closed on slot %d\n",x->slot);
+        x->slot=-1;return;
     }
-    if(som_cev_gen(&combat,3u+(unsigned)shadow_x.slot)!=shadow_x.gen){   /* another monster in the slot now */
-        fprintf(stderr,"[som-ai] SHADOW EXCHANGE window closed on slot %d (a new occupant)\n",shadow_x.slot);
-        shadow_x.slot=-1;return;
+    if(som_cev_gen(&combat,3u+(unsigned)x->slot)!=x->gen){   /* another monster in the slot now */
+        fprintf(stderr,"[som-ai] SHADOW EXCHANGE window closed on slot %d (a new occupant)\n",x->slot);
+        x->slot=-1;return;
     }
     /* His own blow on that monster, as the game recorded it (his weapon) or
      * the proxy's own damage he owns; a clone's blast, a companion's arrow
      * or a spell is never the exchange strike (Phase F-I, Wave A 7). */
     const SomCombatEvent *e,*strike=NULL;
-    while((e=som_cev_next(&combat,&shadow_x.cursor))){
-        if(e->kind!=SOM_CEV_DAMAGE||e->target!=3u+(unsigned)shadow_x.slot||e->target_gen!=shadow_x.gen)continue;
-        if(e->owner!=shadow_x.who)continue;
+    while((e=som_cev_next(&combat,&x->cursor))){
+        if(e->kind!=SOM_CEV_DAMAGE||e->target!=3u+(unsigned)x->slot||e->target_gen!=x->gen)continue;
+        if(e->owner!=x->who)continue;
         if(e->src!=SOM_CSRC_WEAPON&&!(e->src==SOM_CSRC_PROXY&&e->ability!=SOM_ABIL_CLONE_BLAST&&
                                       e->ability!=SOM_ABIL_SHADOW_EXCHANGE))continue;
         strike=e;break;
     }
     if(!strike)return;
-    const int b=deceive.belief[shadow_x.slot];
-    if(shadow_x.sprung||(deceive_live&&b==shadow_x.clone&&b>=0&&bunshin.alive[b])){
+    const int f=deceive.belief[x->slot];       /* the figure: owner * PER + clone */
+    const unsigned w=x->who%SOM_PARTY_MEMBERS;
+    const int still=deceive_live&&f>=0&&(unsigned)f/SOM_DECEIVE_PER==w&&f%(int)SOM_DECEIVE_PER==x->clone&&
+                    bunshin[w].alive[x->clone]&&deceive.belief_id[x->slot]==bunshin[w].id[x->clone];
+    if(x->sprung||still){
         const unsigned bonus=som_stealth_sneak_bonus(strike->damage);
-        som_queue_damage(m,bonus,shadow_x.who,SOM_ABIL_SHADOW_EXCHANGE);
+        som_queue_damage(m,bonus,x->who,SOM_ABIL_SHADOW_EXCHANGE);
         som_overlay_say(&overlay,"^Shadow Exchange!",SOM_MESSAGE_FRAMES/3u);
         fprintf(stderr,"[som-ai] SHADOW EXCHANGE strike by %s on slot %d +%u\n",
-                som_party_names[shadow_x.who%SOM_PARTY_MEMBERS],shadow_x.slot,bonus);
+                som_party_names[x->who%SOM_PARTY_MEMBERS],x->slot,bonus);
     }else fprintf(stderr,"[som-ai] SHADOW EXCHANGE: slot %d was hit, but it no longer goes for the clone\n",
-                  shadow_x.slot);
-    shadow_x.slot=-1;
+                  x->slot);
+    x->slot=-1;
 }
 /* A newly elected general remembers the heroes (at 3/4 strength). */
 static void som_fight_general_elected(unsigned i){
@@ -19455,9 +19610,8 @@ static int som_flykick_start(uint8_t *ram){
     return ok;
 }
 static int som_clone_jutsu(uint8_t *ram,const char *jutsu){
-    /* The clone renderer already uses bunshin_owner's live OAM.
-     * Until clone groups become actor-local, do not steal another Ninja's group. */
-    if(!ram||som_actor>=3u||(som_bun_alive(&bunshin)&&bunshin_owner!=som_actor))return 0;
+    /* each hero casts into his own pool (Phase F-I 6.1) */
+    if(!ram||som_actor>=3u)return 0;
     if(!som_energy_pay(15u,0u,"clone jutsu"))return 0;
     const int ok=som_clone_jutsu_raw(ram,jutsu);
     if(ok)som_energy_spend(15u,0u);

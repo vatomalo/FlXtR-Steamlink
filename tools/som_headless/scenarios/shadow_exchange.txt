@@ -7,12 +7,12 @@
 # clone it chased (10, the blast is not the strike); once it has recovered (38 frames) his Up + B from the new
 # spot doubles (+21). Control first: an A swap before any monster is
 # committed opens no window (a plain swap).
-#! expect-log BUNSHIN swap: hero 500,506 -> clone \d at \d+,\d+\n(.*\n)*?.*BUNSHIN deceives slot 0
-#! expect-log SHADOW EXCHANGE: slot 0 still goes for clone 0; strike within 90 frames
-#! expect-log BUNSHIN swap: hero \d+,\d+ -> clone 1 at 476,522\n.*SHADOW EXCHANGE: slot 0 still goes for clone 0
+#! expect-log BUNSHIN BOY swap: hero 500,506 -> clone \d at \d+,\d+\n(.*\n)*?.*BUNSHIN deceives slot 0
+#! expect-log SHADOW EXCHANGE BOY: slot 0 still goes for clone 0; strike within 90 frames
+#! expect-log BUNSHIN BOY swap: hero \d+,\d+ -> clone 1 at 476,522\n.*SHADOW EXCHANGE BOY: slot 0 still goes for clone 0
 #! expect-log SHADOW EXCHANGE: slot 0 sprang clone 0(.*\n)*?.*SHADOW EXCHANGE strike by BOY on slot 0 \+\d+
 #! expect-no-log SHADOW EXCHANGE: slot 0 was hit, but
-#! expect-no-log BUNSHIN substitution
+#! expect-no-log BUNSHIN \w+ substitution
 #! start rabites.state
 expect u16 00DC == 130
 cmd camera_off

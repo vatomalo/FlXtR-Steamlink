@@ -7,9 +7,9 @@
 # it is not fooled: it goes for the real Ninja and the substitution swaps
 # him into the other clone, so he keeps his escape.
 #! expect-log JUTSU Kage Bunshin no Jutsu: 2 clone
-#! expect-log BUNSHIN deceives slot 0 \(..\): goes for clone 0 at 476,490\n(.*\n)*?.*BUNSHIN explosion at 476,490
-#! expect-log BUNSHIN explosion at 476,490(.*\n)*?.*BUNSHIN slot 0 \(..\) goes for the real BOY
-#! expect-log BUNSHIN substitution: hero 500,506 -> clone 1
+#! expect-log BUNSHIN deceives slot 0 \(..\): goes for BOY's clone 0 \(id \d+\) at 476,490\n(.*\n)*?.*BUNSHIN BOY explosion at 476,490
+#! expect-log BUNSHIN BOY explosion at 476,490(.*\n)*?.*BUNSHIN slot 0 \(..\) goes for the real BOY
+#! expect-log BUNSHIN BOY substitution: hero 500,506 -> clone 1
 #! expect-no-log goes for clone 1
 #! start rabites.state
 expect u16 00DC == 130

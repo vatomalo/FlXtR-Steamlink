@@ -1,0 +1,68 @@
+# Phase F-I Wave B (spec 6): three Ninjas, three clone pools. Each hero
+# casts Kage Bunshin into his own pool; the boy's recast replaces only his
+# clones (the girl keeps ids 3 and 4); a Rabite lured by a companion's
+# clone blows it up as that companion's (her blast, her combat event; the
+# companions walk back beside the boy, so which one is not pinned); a
+# Rabite at the sprite swaps him into one of his own clones, the boy's two
+# untouched. A save
+# state load dismisses every pool without a blast. Start: party_field.state
+# (the girl and sprite in play; in rabites.state they are not), then the
+# game's own map change to map 130: the camera follows (a position poke
+# leaves it behind, and figures off screen have their clones retired).
+#! start party_field.state
+#! expect-log BUNSHIN BOY pool cast \d+: clones 1,2
+#! expect-log BUNSHIN GIRL pool cast \d+: clones 3,4
+#! expect-log BUNSHIN SPRITE pool cast \d+: clones 5,6
+#! expect-log BUNSHIN BOY pool cast \d+: clones 7,8(.*\n)*?.*BUNSHIN POOL GIRL clone 0 id 3 (.*\n)*?.*BUNSHIN POOL SPRITE clone 0 id 5
+#! expect-log BUNSHIN deceives slot \d \(..\): goes for (GIRL|SPRITE)'s clone \d \(id [3-6]\)
+#! expect-log BUNSHIN (GIRL|SPRITE) explosion at
+#! expect-log CEV f\d+ damage proxy clone blast: (GIRL|SPRITE) -> monster \d
+#! expect-log BUNSHIN SPRITE substitution: (.*\n)*?.*BUNSHIN POOL BOY clone 1 id 8
+#! expect-no-log BUNSHIN BOY substitution
+#! expect-log BUNSHIN clones dismissed \(a save state was loaded\)(.*\n)*?.*BUNSHIN POOL BOY: none\n.*BUNSHIN POOL GIRL: none\n.*BUNSHIN POOL SPRITE: none
+#! expect-no-log BUNSHIN clones dismissed \(a save state was loaded\)(.*\n)*?.*BUNSHIN \w+ explosion
+cmd camera_off
+cmd combat_trace 1
+cmd class_2
+cmd ally_class_1_2
+cmd ally_class_2_2
+frames 30
+cmd goto_map 130
+frames 240
+hold LEFT 40
+frames 10
+monster 0 -300 -300
+monster 1 -300 300
+monster 2 300 -300
+hero 1 -72 0
+hero 2 72 0
+# all three face right: clones above and below each (32 px)
+poke E010 2
+poke E210 2
+poke E410 2
+frames 2
+bench 120
+cmd bunshin_cast_0
+cmd bunshin_cast_1
+cmd bunshin_cast_2
+frames 4
+peek
+cmd bunshin_pools
+# six clones on screen: the frame cost with all of them drawn
+bench 120
+# the boy recasts: his pool only
+cmd bunshin_cast_0
+cmd bunshin_pools
+# a Rabite left of the girl's upper clone (90 px), 122 px from her
+monster 1 -162 -32
+frames 150
+peek
+cmd bunshin_pools
+# a Rabite at the sprite: his substitution, into his own clone
+monster 2 72 0
+frames 30
+cmd bunshin_pools
+peek
+save three.state
+cmd bunshin_pools
+frames 60

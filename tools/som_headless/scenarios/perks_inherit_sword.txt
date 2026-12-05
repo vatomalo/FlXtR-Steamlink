@@ -4,6 +4,7 @@
 #! expect-log PERKS BOY equip 1108 Qi Burst: ok
 #! expect-log PERK BOY ATTACK_HIT fires: .*Qi Burst
 #! expect-log PERK\+ BOY Qi Burst: \+\d+ on monster \d
+#! start rabites.state
 expect u16 00DC == 130
 cmd camera_off
 # the save's progression is picked up on the first field frames: equip after it

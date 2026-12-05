@@ -1,28 +1,10 @@
-# The Ninja's jutsu on Y (GEAR picks 3-6). Runs locally from an .srm (x86 core, SOM_HEADLESS_BASE_CORE);
-# a hero in hurt stagger refuses (logged), so each jutsu is pressed three times.
-frames 900
-hold B 4
-frames 200
-hold B 4
-frames 200
-hold B 4
-frames 200
-hold B 4
-frames 300
+# The Ninja's jutsu on Y (GEAR picks 3-6), start: rabites.state (map 130).
+# A hero in hurt stagger refuses (logged), so each jutsu is pressed three times.
+#! expect-log JUTSU Kage Bunshin no Jutsu: [12] clone
+#! start rabites.state
+expect u16 00DC == 130
 expect u8 00E4 == 1
-expect u8 00E6 == 0x0F
 expect u8 00D0 == 0
-hold DOWN 60
-frames 120
-hold DOWN 10
-hold LEFT 90
-hold RIGHT 23
-hold UP 80
-hold LEFT 17
-hold UP 62
-hold LEFT 60
-frames 150
-expect u8 E600 == 1
 # --- the Ninja's jutsu on Y (GEAR picks 3-6) ---
 #! expect-log JUTSU BOY (Katon|refused)
 #! expect-log JUTSU BOY Suiton

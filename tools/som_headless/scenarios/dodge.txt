@@ -1,7 +1,11 @@
-# Kawarimi: A only arms it (no monster touches the hero here, so he stays put); no Barrel status.
-#! expect-log EVADE Kawarimi no Jutsu armed as Swordsmanship
+# Kawarimi: the Ninja's Down, Down + A only arms it (no monster touches the
+# hero here, so he stays put); no Barrel status. Kawarimi is the Ninja's
+# alone and on Down, Down + A since 11-26 (player's design); A alone is the
+# class's evade.
+#! expect-log KAWARIMI armed as Ninjutsu
 #! expect-no-log \] XP \w
 # Boot from the SRAM copy: title, Game Select (Game Files), first file, field.
+#! start field.srm
 frames 900
 hold B 4
 frames 200
@@ -14,11 +18,15 @@ frames 300
 expect u8 00E4 == 1
 expect u8 00E6 == 0x0F
 expect u8 00D0 == 0
-cmd class_0
+cmd class_2
 frames 30
 hold LEFT 30
 frames 5
 mark
+hold DOWN 2
+frames 4
+hold DOWN 2
+frames 2
 hold A 1
 frames 6
 expect u8 E191 == 0

@@ -8,6 +8,7 @@
 #! expect-log DARKNESS cast by hero 0
 #! expect-log STEALTH hero 0 hidden(.*\n)*?.*SNEAK ATTACK hero 0 on monster 0 \+\d+
 #! expect-log SNEAK ATTACK hero 0 on monster 0 \+\d+(.*\n)*?.*EVADE Ukemi as Ninjutsu
+#! start rabites.state
 expect u16 00DC == 130
 cmd camera_off
 frames 60

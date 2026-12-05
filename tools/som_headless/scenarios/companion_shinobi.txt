@@ -4,33 +4,15 @@
 #! expect-log COMPANION Bushido \(crowd
 #! expect-log COMPANION Roguecraft \(hero hurt
 #! expect-no-log COMPANION Ninjutsu \(
-# Route from the Potos inn save to map 130 (three Rabites); saves rabites.state,
-# fetched into the output folder (outside Git) for the combat scenarios.
-# Boot from the SRAM copy: title, Game Select (Game Files), first file, field.
-frames 900
-hold B 4
-frames 200
-hold B 4
-frames 200
-hold B 4
-frames 200
-hold B 4
-frames 300
-expect u8 00E4 == 1
-expect u8 00E6 == 0x0F
-expect u8 00D0 == 0
-hold DOWN 60
-frames 120
-hold DOWN 10
-hold LEFT 90
-hold RIGHT 23
-hold UP 80
-hold LEFT 17
-hold UP 62
-hold LEFT 60
-frames 150
+# Start: rabites.state (map 130). The hero's HP is set to 200/200 so the
+# start is not "hero hurt" whatever the save held.
+#! start rabites.state
 expect u16 00DC == 130
 expect u8 E600 == 1
+poke E182 200
+poke E183 0
+poke E184 200
+poke E185 0
 cmd class_2
 frames 10
 poke E600 0

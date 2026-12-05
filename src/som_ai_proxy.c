@@ -161,14 +161,12 @@ static uint8_t perk_monster_live[3];
 static uint8_t perk_monster_species[3];   /* what lived in each slot (Raise Dead) */
 static int last_kill_species=-1;
 #define SOM_KILL_CREDIT_FRAMES 120ul    /* a death this soon after our hit is our kill */
-static int perk_first_hit_used[3],perk_swing_done[3];
+static int perk_first_hit_used[3];
 static unsigned perk_hero_hp_prev[3],perk_last_hit_damage=8u;
 static unsigned monster_hit_who[3];       /* whose hit it was: his kill heal */
-static uint16_t perk_enemy_hp[3];
-static uint8_t perk_enemy_id[3];
 static int som_perk_of(unsigned who,unsigned effect);
 static unsigned som_perk_bonus(unsigned who,unsigned slot,unsigned damage,const char *what);
-static void som_perk_hit(uint8_t *ram,unsigned who,unsigned slot,unsigned drop,unsigned hp_after);
+static void som_perk_hit_exact(uint8_t *ram,unsigned who,unsigned slot,unsigned drop,unsigned hp_after);
 static void som_monster_hit(unsigned slot);
 static void som_judged_hit(uint8_t *ram,unsigned who,unsigned slot);
 static void som_whack_frame(const uint8_t *ram);
@@ -183,8 +181,7 @@ static SomTemporal temporal;
 static uint8_t perk_rt_weapon[3]={0xFFu,0xFFu,0xFFu},perk_rt_mon_state[3],perk_rt_mon_id[3];
 static uint16_t perk_rt_still[3],perk_rt_x[3],perk_rt_y[3];
 static unsigned long perk_rt_attack_end[3],perk_gen_frame[3],perk_say_at,perk_rt_guard_rise[3];
-static unsigned perk_owed[3],perk_slot_drop[3],perk_rt_last_drop=8u;
-static unsigned long perk_owed_at[3];
+static unsigned perk_slot_drop[3],perk_rt_last_drop=8u;
 static int perk_rt_revalidate,perk_feedback_off,perk_in_intercept;
 /* the runtime's own hit and kill credit: the lead's B-string hits reach the
  * runtime without going through the class passives (som_perk_hit), so those
@@ -192,7 +189,6 @@ static int perk_rt_revalidate,perk_feedback_off,perk_in_intercept;
 static unsigned long perk_rt_hit_frame[3];
 static unsigned perk_rt_hit_who[3];
 static uint8_t perk_rt_live[3],perk_rt_species[3];
-static void som_perk_rt_credit(uint8_t *ram,unsigned who,unsigned slot,unsigned drop);
 static unsigned super_meter[3],super_mask[3],super_last_weapon[3],super_class[3];
 static unsigned super_echo[3][3];
 static unsigned long super_pulse[3];
@@ -2476,13 +2472,31 @@ static void som_combo_frame(void){
     if(!field||som_manual_disciplines||disciplines.open){
         som_combo_clear();return;
     }
+    /* The chain's hits are the striker's own confirmed blows (shared combat
+     * events): his weapon, or the proxy's string/class damage he owns. An HP
+     * drop on a monster is not enough (a companion's arrow, a spell, a clone
+     * blast), and a killing blow counts though the slot empties at once. */
+    static uint32_t combo_cursor;
+    unsigned dealt[3]={0,0,0};
+    {
+        const unsigned striker=pad2_combo_actor<SOM_PARTY_MEMBERS?pad2_combo_actor:som_pad1_member_in(ram);
+        const SomCombatEvent *ev;
+        while((ev=som_cev_next(&combat,&combo_cursor))){
+            if(ev->kind!=SOM_CEV_DAMAGE||ev->target<3u||ev->target>=SOM_CEV_ACTORS||ev->owner!=striker)continue;
+            if(ev->src!=SOM_CSRC_WEAPON&&!(ev->src==SOM_CSRC_PROXY&&
+               (ev->ability==SOM_ABIL_STRING||ev->ability==SOM_ABIL_CLASS_ATTACK)))continue;
+            dealt[ev->target-3u]+=ev->damage?ev->damage:1u;
+        }
+    }
     for(unsigned i=0;i<3;i++){
         const uint8_t *e=ram+0xE600u+0x200u*i;
         const unsigned hp=(unsigned)e[0x182]|((unsigned)e[0x183]<<8);
         const int live=e[0]==1&&e[0x180]<0x80;
         const unsigned mixes_before=combo.mixes;
-        if(combo.pending&&live&&combo_live[i]&&(int)i!=familiar.slot&&
-           combo_ids[i]==e[0x180]&&hp<combo_hp[i]&&som_combo_on_hit(&combo,frame_number)){
+        /* Every confirmed blow of his earns its rewards (weapon XP, style,
+         * on-hit perks, Backstab), whether a B string or a plain swing landed
+         * it: strings clear the ladder below, which used to drop them. */
+        if(dealt[i]&&(int)i!=familiar.slot){
             last_attack_frame=frame_number;
             const unsigned weapon=ram[0xE1E4],sel=disciplines.selected;
             som_xp_give(sel==SOM_DISC_NINJUTSU&&weapon==0u?SOM_DISC_NINJUTSU:   /* Taijutsu */
@@ -2490,8 +2504,8 @@ static void som_combo_frame(void){
                             sel<SOM_DISCIPLINE_COUNT?som_disc_weapons[sel]:NULL),
                         SOM_XP_HIT,e[0x180],SOM_XPK_HIT,"weapon hit");
             som_style_give(e[0x180]);
-            som_perk_hit((uint8_t*)ram,pad2_combo_actor<SOM_PARTY_MEMBERS?pad2_combo_actor:
-                         som_pad1_member_in(ram),i,combo_hp[i]-hp,hp);
+            som_perk_hit_exact((uint8_t*)ram,pad2_combo_actor<SOM_PARTY_MEMBERS?pad2_combo_actor:
+                               som_pad1_member_in(ram),i,dealt[i],hp);
             if(sel==SOM_DISC_ROGUE&&frame_number<backstab_until){          /* Backstab */
                 uint8_t *m=(uint8_t*)ram+0xE600u+0x200u*i;
                 const unsigned bonus=12u+2u*disciplines.level[SOM_DISC_ROGUE];
@@ -2500,6 +2514,11 @@ static void som_combo_frame(void){
                 som_overlay_say(&overlay,"^Backstab!",SOM_MESSAGE_FRAMES/3u);
                 fprintf(stderr,"[som-ai] BACKSTAB: +%u on monster %u\n",bonus,i);
             }
+        }
+        /* The combo ladder (classes without a B string): a recorded swing
+         * that landed. */
+        if(combo.pending&&dealt[i]&&(int)i!=familiar.slot&&som_combo_on_hit(&combo,frame_number)){
+            const unsigned sel=disciplines.selected;
             if(sel==SOM_DISC_MARTIAL&&combo.hits&&combo.hits%3u==0u){   /* Rising Dragon */
                 uint8_t *m=(uint8_t*)ram+0xE600u+0x200u*i;
                 const unsigned bonus=8u+disciplines.level[SOM_DISC_MARTIAL];
@@ -2569,13 +2588,10 @@ static unsigned som_class_boost(unsigned cls){
     }
 }
 /* After a hero hit lowered monster `slot` by `drop` to `hp_after`. */
-static void som_perk_hit(uint8_t *ram,unsigned who,unsigned slot,unsigned drop,unsigned hp_after){
+/* A confirmed blow of `who` for exactly `drop` (a combat event: the proxy's
+ * own bonuses are separate events, so nothing is owed back here). */
+static void som_perk_hit_exact(uint8_t *ram,unsigned who,unsigned slot,unsigned drop,unsigned hp_after){
     if(!ram||slot>2u)return;
-    /* Bonus damage we added earlier lands as a drop too: it is not a new hit
-     * to earn a bonus on (it snowballed, 2026-11-25). */
-    if(frame_number-perk_owed_at[slot]>90ul)perk_owed[slot]=0;
-    const unsigned ours=perk_owed[slot]<drop?perk_owed[slot]:drop;
-    perk_owed[slot]-=ours;drop-=ours;
     if(drop){perk_last_hit_damage=drop;perk_slot_drop[slot]=drop;perk_gen_frame[slot]=0;
              perk_rt_hit_frame[slot]=frame_number;perk_rt_hit_who[slot]=who;perk_rt_last_drop=drop;}
     uint8_t *m=ram+SOM_BUN_MONSTER_BASE+SOM_BUN_OBJECT*slot;
@@ -2662,7 +2678,22 @@ static void som_perks_hero(uint8_t *ram,unsigned who){
     const unsigned hp=som_word(hero+0x182),max=som_word(hero+0x184),prev=perk_hero_hp_prev[who];
     if(hero[0]!=1||!max){perk_hero_hp_prev[who]=0;return;}
     const int hx=(int)som_bun_u16(hero+2),hy=(int)som_bun_u16(hero+4);
-    const int hurt=prev&&hp&&hp<prev&&!(evade_active&&som_actor==who);
+    /* A hit on him is a monster's blow or spell the game applied (shared
+     * combat events); an HP loss nobody dealt (a script, a test, poison
+     * ticking) is not "the first hit of the fight". The blow's monster is
+     * the one countered, not whoever stands nearest. */
+    static uint32_t hit_cursor[SOM_PARTY_MEMBERS];
+    int struck=0,striker=-1;
+    {
+        const SomCombatEvent *e;
+        while((e=som_cev_next(&combat,&hit_cursor[who]))){
+            if(e->kind!=SOM_CEV_DAMAGE||e->target!=who)continue;
+            if(e->src!=SOM_CSRC_MONSTER&&e->src!=SOM_CSRC_SPELL)continue;
+            struck=1;
+            if(e->src==SOM_CSRC_MONSTER&&e->owner>=3u&&e->owner<SOM_CEV_ACTORS)striker=(int)e->owner-3;
+        }
+    }
+    const int hurt=struck&&prev&&hp&&hp<prev&&!(evade_active&&som_actor==who);
     unsigned now_hp=hp;
     if(hurt&&!perk_first_hit_used[who]){
         perk_first_hit_used[who]=1;
@@ -2680,7 +2711,7 @@ static void som_perks_hero(uint8_t *ram,unsigned who){
     if(guarding&&!perk_rt_guarding[who])perk_rt_guard_rise[who]=frame_number;
     perk_rt_guarding[who]=(uint8_t)guarding;
     if(hurt&&now_hp<prev){
-        const int foe=som_bun_toucher(ram,hx,hy,SOM_BUN_HERO_TOUCH_X*2,SOM_BUN_HERO_TOUCH_Y*2,familiar.slot);
+        const int foe=striker>=0?striker:som_bun_toucher(ram,hx,hy,SOM_BUN_HERO_TOUCH_X*2,SOM_BUN_HERO_TOUCH_Y*2,familiar.slot);
         if(guarding){
             som_perk_rt_emit(ram,who,foe,SOM_PEV_BLOCK,prev-now_hp,0u);
             /* a just guard: raised at most 12 frames before the blow */
@@ -2730,7 +2761,7 @@ static void som_perks_hero(uint8_t *ram,unsigned who){
     const int counter=som_perk_of(who,SOM_EFFECT_GUARD_COUNTER);
     if(counter&&guarding&&frame_number>=tiger_ready&&
        (hurt||hero[0x059]||hero[0x1F1]||hero[0x1F2])){
-        const int foe=som_bun_toucher(ram,hx,hy,SOM_BUN_HERO_TOUCH_X*2,SOM_BUN_HERO_TOUCH_Y*2,
+        const int foe=striker>=0?striker:som_bun_toucher(ram,hx,hy,SOM_BUN_HERO_TOUCH_X*2,SOM_BUN_HERO_TOUCH_Y*2,
                                       familiar.slot);
         if(foe>=0){
             uint8_t *m=ram+SOM_BUN_MONSTER_BASE+SOM_BUN_OBJECT*(unsigned)foe;
@@ -2747,46 +2778,22 @@ static void som_perks_hero(uint8_t *ram,unsigned who){
     }
     perk_hero_hp_prev[who]=now_hp;
 }
-/* Hits the combo watcher does not see: a hero swinging near a monster that
- * lost HP. One credit per swing, so a bonus cannot feed itself. */
+/* Hits the combo watcher does not take (the companions', and the lead's
+ * when another hero is the striker): each confirmed weapon blow of a hero,
+ * or the string/class damage the proxy dealt for him, from the shared
+ * combat events. Who swung nearest never decides it (Phase F-I 3). */
 static void som_perks_swings(uint8_t *ram){
-    for(unsigned who=0;who<SOM_PARTY_MEMBERS;who++)
-        if(!(ram[0xE01Cu+0x200u*who]&0xA0u))perk_swing_done[who]=0;
-    for(unsigned slot=0;slot<3u;slot++){
+    static uint32_t cursor;
+    const unsigned striker=pad2_combo_actor<SOM_PARTY_MEMBERS?pad2_combo_actor:som_pad1_member_in(ram);
+    const SomCombatEvent *e;
+    while((e=som_cev_next(&combat,&cursor))){
+        if(e->kind!=SOM_CEV_DAMAGE||e->target<3u||e->target>=SOM_CEV_ACTORS||e->owner>=SOM_PARTY_MEMBERS)continue;
+        if(e->src!=SOM_CSRC_WEAPON&&!(e->src==SOM_CSRC_PROXY&&
+           (e->ability==SOM_ABIL_STRING||e->ability==SOM_ABIL_CLASS_ATTACK)))continue;
+        const unsigned slot=e->target-3u;
+        if(e->owner==striker||(int)slot==familiar.slot||e->target_gen!=som_cev_gen(&combat,e->target))continue;
         const uint8_t *m=ram+SOM_BUN_MONSTER_BASE+SOM_BUN_OBJECT*slot;
-        const unsigned hp=som_word(m+0x182),before=perk_enemy_hp[slot];
-        const int same=m[0x180]==perk_enemy_id[slot];
-        perk_enemy_hp[slot]=(uint16_t)hp;perk_enemy_id[slot]=m[0x180];
-        if(!same||hp>=before||(int)slot==familiar.slot||m[0]!=1||m[0x180]>=0x80u||
-           monster_hit_frame[slot]==frame_number)continue;
-        int best=-1;long best_d=0;
-        for(unsigned who=0;who<SOM_PARTY_MEMBERS;who++){
-            const uint8_t *o=ram+0xE000u+0x200u*who;
-            if(o[0]!=1||!(o[0x1C]&0xA0u)||perk_swing_done[who])continue;
-            const long d=labs((long)som_bun_u16(m+2)-(long)som_bun_u16(o+2))+
-                         labs((long)som_bun_u16(m+4)-(long)som_bun_u16(o+4));
-            if(d>(som_weapon_long_range(o[0x1E4])?160:64))continue;
-            if(best<0||d<best_d){best=(int)who;best_d=d;}
-        }
-        if(best<=0||som_pad1_member_in(ram)==(unsigned)best){   /* the lead: combo watcher */
-            /* ... unless it was a string move the watcher does not see: the
-             * nearest swinging hero, every HP drop (owed damage aside), goes
-             * to the perk runtime only; the class passives stay as they were */
-            int lead=-1;long lead_d=0;
-            for(unsigned who=0;who<SOM_PARTY_MEMBERS;who++){
-                const uint8_t *o=ram+0xE000u+0x200u*who;
-                if(o[0]!=1||!(o[0x1C]&0xA0u))continue;
-                const long d=labs((long)som_bun_u16(m+2)-(long)som_bun_u16(o+2))+
-                             labs((long)som_bun_u16(m+4)-(long)som_bun_u16(o+4));
-                if(d>(som_weapon_long_range(o[0x1E4])?160:64))continue;
-                if(lead<0||d<lead_d){lead=(int)who;lead_d=d;}
-            }
-            if(lead>=0&&(lead==0||som_pad1_member_in(ram)==(unsigned)lead))
-                som_perk_rt_credit(ram,(unsigned)lead,slot,before-hp);
-            continue;
-        }
-        perk_swing_done[best]=1;
-        som_perk_hit(ram,(unsigned)best,slot,before-hp,hp);
+        som_perk_hit_exact(ram,e->owner,slot,e->damage,som_word(m+0x182));
     }
 }
 static void som_perks_frame(uint8_t *ram){
@@ -7009,6 +7016,10 @@ static int som_evade_start_raw(uint8_t *ram){
     /* Mirrored to the left (player, 2026-11-21: both the cartwheel classes'
      * and Ukemi's faced the wrong way the other way round). */
     if(forward_cart)ukemi_draw.dir=dx<0?3u:2u;
+    /* He faces where he went (player, 2026-11-25): the drawn cartwheel hides
+     * the sprite, but the game's facing (+0x10) stayed the old way, so a
+     * held A's native run afterwards set off backwards (P0, 2026-12-05). */
+    if(forward_cart&&pressed_way)hero[0x010]=dx>0?0x02u:0x82u;
     /* Up/down (cartwheel classes): the game's own cartwheel, its front
      * picture going down and its back picture going up (player, 2026-11-25).
      * It travels away from the facing, so a pressed direction has its motion
@@ -8154,8 +8165,8 @@ static void som_reaper_frame(uint8_t *ram){
         if(abs((int)som_word(m+2)-hx)+abs((int)som_word(m+4)-hy)>192)continue;
         unsigned take=damage<hp?damage:hp;
         if(m[0x180]<0x57u&&max&&hp*100u<=max*threshold)take=hp;
-        if(take>255u){som_put_word(m+0x182,(uint16_t)(hp-(take-255u)));
-                      som_cev_proxy(&combat,3u+k,take-255u,reaper_who,SOM_ABIL_CLASS_ATTACK,frame_number);take=255u;}
+        /* the game's pending damage is a word (cap 999): a reap of any size
+         * goes through it whole (it used to be split at 255 into an HP write) */
         som_queue_damage(m,take,reaper_who,SOM_ABIL_CLASS_ATTACK);monster_hit_frame[k]=frame_number;monster_hit_who[k]=reaper_who;
         reaper_pending[k]=1;reaper_species[k]=m[0x180];
         som_bun_boom(bunshin_booms,som_word(m+2),som_word(m+4),2,frame_number);
@@ -8887,7 +8898,10 @@ static void som_intercept_frame(uint8_t *ram){
             for(unsigned k=0;k<3u;k++)state->prev[k]=ram[SOM_ICPT_MONSTERS+SOM_ICPT_OBJECT*k+0x1C];
             continue;
         }
+        unsigned long was[3];memcpy(was,state->opened,sizeof(was));
         som_icpt_scan(state,ram,o,frame_number,familiar.slot);
+        for(unsigned k=0;k<3u;k++)if(state->opened[k]&&!was[k])
+            fprintf(stderr,"[som-ai] INTERCEPT %s window: monster %u attacks\n",som_party_names[who],k);
         if(som_companion_ai_owned(ram,who)&&!o[0x1C]&&!o[0x60]&&
            frame_number>=state->locked_until&&som_icpt_target_live(state,ram,o,frame_number,familiar.slot)>=0)
             som_intercept_by(ram,who);
@@ -14117,6 +14131,22 @@ static void som_generals_frame(void){
             if(o[0]==1u){fell_x[i]=(int32_t)som_word(o+2);fell_y[i]=(int32_t)som_word(o+4);
                          fell_layer[i]=(uint8_t)((o[0x0B]&0x80u)?1u:0u);}
         }
+        /* Its damage by source from the shared combat events: a hero's
+         * weapon blow counts for the weapon he held, anything else (spells,
+         * the proxy's techniques, unknown) for no weapon (Phase F-I 3). The
+         * nemesis is the weapon that hurt it most, whoever swung it. */
+        {
+            static uint32_t gcur[SOM_GEN_MAX];
+            const SomCombatEvent *e;
+            while((e=som_cev_next(&combat,&gcur[i]))){
+                if(l->slot<0||e->kind!=SOM_CEV_DAMAGE||e->target!=3u+(unsigned)l->slot||
+                   e->target_gen!=som_cev_gen(&combat,e->target))continue;
+                if(e->src==SOM_CSRC_WEAPON&&e->owner<SOM_PARTY_MEMBERS)
+                    som_gen_credit(l,ram[0xE000u+0x200u*e->owner+0x1E4u]&7u,e->damage);
+                else som_gen_credit(l,SOM_GEN_SOURCE_UNKNOWN,e->damage);
+            }
+            l->fed=1;
+        }
         const unsigned gen_before=g->gen,rank_before=g->rank;
         int event=(i==0&&!g->id)||g->id?som_gen_elect(g,l,ram,frame_number,familiar.slot):SOM_GEN_NONE;
         if(event==SOM_GEN_ELECTED)som_fight_general_elected(i);
@@ -17767,11 +17797,9 @@ static void som_perk_rt_emit(const uint8_t *ram,unsigned who,int slot,unsigned t
 }
 static unsigned som_perk_owe(uint8_t *m,unsigned slot,unsigned amount,unsigned who){
     if(slot>2u||!amount)return 0;
-    if(frame_number-perk_owed_at[slot]>90ul)perk_owed[slot]=0;
+    /* its own proxy event: never read back as a new hit to earn a bonus on */
     const unsigned now=som_damage_pending(m),room=now<SOM_DMG_PENDING_CAP?SOM_DMG_PENDING_CAP-now:0u;
-    const unsigned added=som_damage_queue(m,amount<room?amount:room,who,SOM_ABIL_OTHER);
-    perk_owed[slot]+=added;perk_owed_at[slot]=frame_number;
-    return added;
+    return som_damage_queue(m,amount<room?amount:room,who,SOM_ABIL_OTHER);
 }
 /* The monster an action aims at, from the event's slot. */
 static int som_perk_rt_aim(const uint8_t *ram,const SomPerkAction *a,int k,unsigned who){
@@ -17957,17 +17985,6 @@ static void som_perk_rt_revalidate(uint8_t *ram){
         if(had)fprintf(stderr,"[som-ai] PERKS %s: %u equipped, %u dropped (locked, unavailable or over capacity %u)\n",
                        som_party_names[who],had-dropped,dropped,som_prt_capacity(v.hero_level));
     }
-}
-/* A hit the class passives do not see (the lead's B-string moves). */
-static void som_perk_rt_credit(uint8_t *ram,unsigned who,unsigned slot,unsigned drop){
-    if(slot>2u||who>=SOM_PARTY_MEMBERS)return;
-    if(frame_number-perk_owed_at[slot]>90ul)perk_owed[slot]=0;
-    const unsigned ours=perk_owed[slot]<drop?perk_owed[slot]:drop;
-    perk_owed[slot]-=ours;drop-=ours;
-    if(!drop)return;
-    perk_slot_drop[slot]=drop;perk_gen_frame[slot]=0;perk_rt_last_drop=drop;
-    perk_rt_hit_frame[slot]=frame_number;perk_rt_hit_who[slot]=who;
-    som_perk_rt_emit(ram,who,(int)slot,SOM_PEV_ATTACK_HIT,drop,0u);
 }
 /* Once a frame after the game ran: switches, stillness, monster attack
  * ends, the once-a-second passive, delayed damage, then the actions. */

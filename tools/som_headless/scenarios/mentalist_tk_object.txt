@@ -5,6 +5,7 @@
 #! expect-log TELEKINESIS pulling object 2 \(bag \(placeholder\)\), map 130
 #! expect-log TELEKINESIS object 2 delivered to pickup range
 #! expect-log pick up object 2 \(bag \(placeholder\)\): done
+#! start rabites.state
 expect u16 00DC == 130
 cmd class_15
 cmd camera_off

@@ -2,6 +2,7 @@
 # hit's Needle and Hammer request) does not survive loading a state saved
 # before it. Start: rabites.state.
 #! expect-no-log ARSENAL BOY chooses
+#! start rabites.state
 expect u16 00DC == 130
 cmd camera_off
 cmd class_0

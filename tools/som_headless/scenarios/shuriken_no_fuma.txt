@@ -1,6 +1,7 @@
 # The small Shuriken never calls the Fuma clone (player, 2026-11-27).
 #! expect-log SHURIKEN BOY: 1 thrown
 #! expect-no-log FUMA clone
+#! start rabites.state
 expect u16 00DC == 130
 frames 60
 cmd class_2

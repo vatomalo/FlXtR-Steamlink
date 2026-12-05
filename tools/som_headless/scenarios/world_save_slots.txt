@@ -15,11 +15,13 @@
 #! expect-log WORLD spawned barrel 1
 #! expect-log WORLD saved with the game \([0-9a-f]{16}\)
 #! expect-log WORLD spawned barrel 2
-#! expect-log WORLD save [0-9a-f]{16} loaded: its world restored \(1 objects\)
+# (the count includes what the map's population made: 6 on map 52 since Phase E)
+#! expect-log WORLD save [0-9a-f]{16} loaded: its world restored \([1-9][0-9]* objects\)
 #! expect-log WORLD object 1 wood barrel map [0-9]+ layer [01] at [0-9]+,[0-9]+ state 1 durability 4/4
 #! expect-no-log WORLD object 2 wood barrel
 #! expect-log WORLD validate: ok
-#! expect-log WORLD restored from the save state: 1 objects
+#! expect-log WORLD restored from the save state: [1-9][0-9]* objects
+#! start field.srm
 frames 900
 hold B 4
 frames 200

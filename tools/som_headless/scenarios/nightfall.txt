@@ -7,6 +7,7 @@
 #! expect-log STEALTH hero 0 seen.*\n(.*\n)*?.*LIGHTS 1 put out by hero 0\n(.*\n)*?.*STEALTH hero 0 hidden
 #! expect-log STEALTH hero 0 hidden(.*\n)*?.*SNEAK ATTACK hero 0 on monster 0 \+\d+
 #! expect-log SNEAK ATTACK hero 0 on monster 0 \+\d+\n(.*\n)*?.*STEALTH hero 0 seen
+#! start rabites.state
 expect u16 00DC == 130
 cmd camera_off
 frames 60

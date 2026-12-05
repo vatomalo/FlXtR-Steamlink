@@ -5,6 +5,7 @@
 #! expect-log SERPENT window 1 open for BOY on slot 0\n(.*\n)*?.*SERPENT Serpent Coil
 #! expect-log SERPENT Coil: slot 0 now at 5\d\d,\d+, BOY at 4\d\d,
 #! expect-log SERPENT window 2 open for BOY on slot 0
+#! start rabites.state
 expect u16 00DC == 130
 cmd camera_off
 frames 60

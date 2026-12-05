@@ -7,6 +7,7 @@
 #! expect-log ECOLOGY on: \d+ encounter\(s\) placed, 0 skipped
 #! expect-log ECOLOGY map 28: barrow of the restless, undead camp supplies: made [1-9]\d*, kept 0, refused \d+ \(moved \d+\); general \S+ .*\(alive, generation 0\)
 #! expect-log GENERAL \S+ .*\(undead Shaman, generation 0\) ELECTED in slot \d on map 28: species 35
+#! start field.srm
 frames 900
 hold B 4
 frames 200

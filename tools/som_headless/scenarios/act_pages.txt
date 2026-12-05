@@ -2,6 +2,7 @@
 # menu from the ring's ACT icon, then R1 through PERKS, GEAR, MUSIC and AI,
 # a screenshot of each.
 #! expect-log PARTY menu opened from the ring
+#! start rabites.state
 expect u16 00DC == 130
 cmd camera_off
 frames 60

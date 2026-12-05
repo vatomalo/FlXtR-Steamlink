@@ -1,7 +1,11 @@
-# The Necromancer's Grim Reaper (local x86, .srm: pad 1 plays the girl):
+# The Necromancer's Grim Reaper (local x86, .srm; Select hands pad 1 to the
+# girl, as monk_rock_girl does, so any field save works):
 # Necromancy 30, L2+X; the Reaper rises over her and reaps at 36 frames.
 #! expect-log GRIM REAPER rises over GIRL
-#! expect-log GRIM REAPER reaps
+# Since 83acdff the Reaper roams to a wounded monster within 192 px and
+# reaps it (its damage is the girl's, a shared combat event).
+#! expect-log CEV f\d+ damage proxy class attack: GIRL -> monster \d
+#! start field.srm
 frames 900
 hold START 4
 frames 200
@@ -15,6 +19,13 @@ cmd camera_off
 cmd party_class_1_13
 cmd class_level_13_30
 frames 30
+hold SELECT 2
+frames 90
+cmd combat_trace 1
+# slot 0 on map 52 is the Neko NPC (species 99): the target is slot 1
+monster 0 -150 150
+monster 2 -150 -150
+monster 1 30 0
 cmd class_move
 frames 4
 shot reaper_rise
@@ -25,3 +36,8 @@ shot reaper_strike
 frames 30
 shot reaper_fade
 frames 30
+monster 1 30 0
+frames 120
+monster 1 30 0
+frames 120
+shot reaper_late

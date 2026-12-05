@@ -15,6 +15,7 @@
 #! expect-log GENERAL FALK counter (lands|guarded) on hero 0: [1-9]
 #! expect-log GENERAL FALK \(Knight\) guard broken \(side or rear\)
 #! expect-no-log counter misses \(blocked\)
+#! start field.srm
 cmd combat_trace 1
 frames 900
 hold B 4

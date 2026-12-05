@@ -1,30 +1,7 @@
-# Tiger Drop: Martial Arts 8 guards (R) beside rabites; guarded hits are countered.
-#! expect-log PERK Tiger Drop: guarded hit countered for \d+ on monster 0
-# Route from the Potos inn save to map 130 (three Rabites); saves rabites.state,
-# fetched into the output folder (outside Git) for the combat scenarios.
-# Boot from the SRAM copy: title, Game Select (Game Files), first file, field.
-frames 900
-hold B 4
-frames 200
-hold B 4
-frames 200
-hold B 4
-frames 200
-hold B 4
-frames 300
-expect u8 00E4 == 1
-expect u8 00E6 == 0x0F
-expect u8 00D0 == 0
-hold DOWN 60
-frames 120
-hold DOWN 10
-hold LEFT 90
-hold RIGHT 23
-hold UP 80
-hold LEFT 17
-hold UP 62
-hold LEFT 60
-frames 150
+# Tiger Drop: Martial Arts 8 guards (R2 since 11-20) beside rabites; guarded hits are countered.
+#! expect-log PERK BOY Tiger Drop: guarded hit countered for \d+ on monster \d
+# Start: rabites.state (map 130).
+#! start rabites.state
 expect u16 00DC == 130
 expect u8 E600 == 1
 cmd class_1
@@ -34,11 +11,11 @@ hold RIGHT 2
 monster 1 -90 -60
 monster 2 -90 60
 monster 0 16 0
-hold R 120
+hold R2 120
 monster 0 16 0
-hold R 120
+hold R2 120
 monster 0 16 0
-hold R 120
+hold R2 120
 monster 0 16 0
-hold R 120
+hold R2 120
 peek

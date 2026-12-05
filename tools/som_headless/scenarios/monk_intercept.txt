@@ -1,7 +1,8 @@
 # Monk X = Intercept on map 130 (start: rabites.state): X every 31 frames near a Rabite;
 # a bite opens a window, X in it steps in and strikes first.
-#! expect-log INTERCEPT window: monster 0 attacks
+#! expect-log INTERCEPT BOY window: monster 0 attacks
 #! expect-log INTERCEPT BOY monster 0: .*Intercept
+#! start rabites.state
 expect u16 00DC == 130
 cmd camera_off
 cmd class_1

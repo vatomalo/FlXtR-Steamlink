@@ -4,6 +4,7 @@
 # Route from the Potos inn save to map 130 (three Rabites); saves rabites.state,
 # fetched into the output folder (outside Git) for the combat scenarios.
 # Boot from the SRAM copy: title, Game Select (Game Files), first file, field.
+#! start rabites.state
 frames 900
 hold B 4
 frames 200

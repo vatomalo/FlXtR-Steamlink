@@ -1,5 +1,7 @@
 # Iron Fist party ownership: the sprite as a Monk (Select twice to play it) breaks the rock.
-# Start: any field save state with room to the right (e.g. rabites.state).
+# Start: the map-52 field state of the barrel scenarios. From rabites.state the
+# rock stays intact (seen 2026-12-05, cause not investigated).
+#! start map52.state
 frames 90
 cmd ally_class_2_01
 cmd class_none

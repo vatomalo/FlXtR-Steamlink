@@ -9,6 +9,7 @@
 #! expect-log BOMB set at \d+,\d+, 0 left
 #! expect-log MINE set at \d+,\d+, 0 left
 #! expect-no-log HOLY WATER at \d+,\d+, 255 left
+#! start rabites.state
 expect u16 00DC == 130
 frames 60
 cmd class_11

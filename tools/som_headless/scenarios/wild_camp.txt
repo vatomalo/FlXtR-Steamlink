@@ -17,6 +17,7 @@
 #! expect-log ECOLOGY map 23: .*made 0, kept 8, refused 0 \(moved \d+\); general .*\(dead, generation 0\)
 #! expect-log ECOLOGY map 23: .*made 0, kept 8, refused 0 \(moved \d+\); general .*\(alive, generation 1\): a SUCCESSOR took the camp
 #! expect-log GENERAL \S+ .*generation 1\) ELECTED in slot \d on map 23
+#! start field.srm
 frames 900
 hold B 4
 frames 200
@@ -27,6 +28,9 @@ frames 200
 hold B 4
 frames 300
 cmd goto_map 23
+# the Swordsman (sword pinned): the save may hold another weapon (a bow
+# made the nemesis "bow", 2026-12-05)
+cmd class_0
 frames 300
 hold LEFT 230
 frames 5

@@ -2,10 +2,14 @@
 # 40 HP and die in two sword hits, so the chain moves from one to the next.
 #! expect-log XP Swordsmanship \+\d+ \(near miss\)
 #! expect-log XP Swordsmanship \+\d+ \(weapon hit\)
-#! expect-log COMBO 3 hits, 0 mixes: level 1 ready
-#! expect-log COMBO finisher: \d hits, level [12], B
+# Since f8b3149 (11-23) the Swordsman's B is his mixed-weapon string (four
+# strikes, a heavy move, a finisher), which replaced the combo ladder for him.
+#! expect-log STRING Swordsmanship: strike (.*\n)+?.*STRING Swordsmanship: strike (.*\n)+?.*STRING Swordsmanship: strike (.*\n)+?.*STRING Swordsmanship: strike (.*\n)+?.*STRING Swordsmanship: Axe Cleave
+#! expect-log CEV f\d+ damage weapon: BOY -> monster \d gen \d+, \d+ \[confirmed\]
+#! start rabites.state
 expect u16 00DC == 130
 cmd class_0
+cmd combat_trace 1
 frames 30
 # dodge with a Rabite beside the hero: near miss
 monster 2 12 0

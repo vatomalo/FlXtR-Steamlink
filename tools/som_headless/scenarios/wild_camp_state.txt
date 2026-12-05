@@ -5,7 +5,8 @@
 # 2. The boy kills the general: DEAD; the next visit finds it dead.
 # 3. Loading the state brings it back alive (1 alive, 0 before), and its
 #    encounter in progress is re-attached from the state's "--live" line:
-#    never elected (boosted) a second time, so its HP stays 369.
+#    never elected (boosted) a second time, so its HP stays what it was
+# (369 with the save this was written on; checked against itself now).
 # 4. The next visit elects generation 0 again, from its own HP.
 # The fight runs before any state is loaded: right after a reload the
 # scripted fight plays out differently (also without this change) and the
@@ -14,13 +15,14 @@
 #! expect-log harness\] snapshot camp_live.state \d+ bytes serialize 1
 #! expect-log GENERAL \S+ DEFEATED: .*nemesis sword.*DEAD
 #! expect-log ECOLOGY map 23: .*made 0, kept 8, refused 0 \(moved \d+\); general .*\(dead, generation 0\)
-#! expect-log GENERAL .+ re-attached in slot \d from the save state: HP 369/369
+#! expect-log ELECTED in slot \d on map 23: species 0E, HP (\d+)\b(.*\n)*?.*GENERAL .+ re-attached in slot \d from the save state: HP \1/\1
 #! expect-log GENERALS restored from the save state: 1 encounter general\(s\), 1 alive \(0 before\), 1 encounter\(s\) in progress
 #! expect-log harness\] load camp_live.state \d+ bytes ok
-#! expect-no-log ELECTED in slot \d on map 23: species 0E, HP (?!369\b)
+#! expect-no-log ELECTED in slot \d on map 23: species 0E, HP (\d+)\b(.*\n)*.*ELECTED in slot \d on map 23: species 0E, HP (?!\1\b)
 #! expect-no-log GENERALS did not fit in the save state
 #! expect-no-log GENERALS of the save state unreadable
 #! expect-no-log GENERALS this save state has none
+#! start field.srm
 frames 900
 hold B 4
 frames 200
@@ -31,6 +33,9 @@ frames 200
 hold B 4
 frames 300
 cmd goto_map 23
+# the Swordsman (sword pinned): the save may hold another weapon (a bow
+# made the nemesis "bow", 2026-12-05)
+cmd class_0
 frames 300
 hold LEFT 230
 frames 5

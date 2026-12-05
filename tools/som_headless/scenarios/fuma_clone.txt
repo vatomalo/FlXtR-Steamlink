@@ -1,5 +1,6 @@
 # The Fuma Shuriken calls the Fuma clone (start: rabites.state).
 #! expect-log FUMA clone at \d+,\d+ strikes monster 0: level \d+, \d+ damage \(boomerang hit \d+, BOY\)
+#! start rabites.state
 expect u16 00DC == 130
 frames 60
 cmd class_2

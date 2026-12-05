@@ -10,6 +10,7 @@
 #! expect-log GENERAL \S+ \(Monk\) intercepts the blow; riposte
 #! expect-log GENERAL \S+ \(Monk\) winds up a palm strike
 #! expect-log GENERAL \S+ palm strike (lands|breaks the guard|evaded) on hero
+#! start field.srm
 frames 900
 hold B 4
 frames 200

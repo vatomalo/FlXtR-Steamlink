@@ -12,6 +12,7 @@
 #! expect-no-log KAWARIMI exchanged with .*(chest|barrel 1)
 #! expect-no-log KAWARIMI anchor .*barrel 2 refused
 #! expect-log WORLD validate: ok
+#! start rabites.state
 expect u16 00DC == 130
 cmd camera_off
 frames 60

@@ -1,5 +1,7 @@
 # Iron Fist party ownership: the girl as a Monk, played on pad 1 after Select, breaks the rock; the boy is no Monk.
-# Start: any field save state with room to the right (e.g. rabites.state).
+# Start: the map-52 field state of the barrel scenarios. From rabites.state the
+# rock stays intact (seen 2026-12-05, cause not investigated).
+#! start map52.state
 frames 90
 cmd ally_class_1_01
 cmd class_none

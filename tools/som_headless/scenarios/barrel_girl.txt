@@ -2,6 +2,7 @@
 # Start: any field save state with room to the hero's right (e.g. rabites.state).
 #! expect-log WORLD GIRL \(Martial Arts, weapon type 0\) hit object 1 \(wood barrel\): destroyed
 #! expect-no-log WORLD BOY .*hit object
+#! start map52.state
 frames 90
 cmd ally_class_1_01
 cmd class_none

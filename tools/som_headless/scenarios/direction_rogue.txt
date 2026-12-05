@@ -6,6 +6,7 @@
 #! expect-log SHADOWSTEP BOY absolute: slot 1
 #! expect-log SHADOWSTEP BOY absolute: slot -1
 #! expect-no-log SHADOWSTEP BOY absolute: slot 0
+#! start rabites.state
 expect u16 00DC == 130
 cmd camera_off
 frames 60

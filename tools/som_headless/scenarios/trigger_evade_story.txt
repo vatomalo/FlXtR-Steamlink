@@ -1,7 +1,11 @@
 # Requires a stable map 128 (Potos Falls) save state.
 #! expect-log native movement handoff
+#! start potos_falls.state
 expect u16 00DC == 128
 expect u8 00D0 == 0
+# the gate's story event runs while 7E:CF10 is 0 (early story): set it, so a
+# map-128 state from later in the story works too
+poke CF10 0
 expect u8 CF10 == 0
 cmd class_0
 poke E002 0x88

@@ -1,6 +1,7 @@
 # The cartwheel classes' sideways evade is a jump like the up and down ones
 # (crouch 45, airborne 46), not the game's sideways flip (local x86, .srm:
 # the girl leads; she becomes a Swordsman and evades right, then left).
+#! start field.srm
 frames 900
 hold START 4
 frames 200

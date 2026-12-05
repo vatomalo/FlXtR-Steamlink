@@ -21,6 +21,7 @@
 #! expect-no-log WORLD object 2359920744 
 #! expect-log WORLD validate: ok
 #! expect-log WORLD stats: map 292, 7\/192 active
+#! start dwarf_inn.state
 cmd camera_off
 frames 90
 hold UP 24

@@ -6,12 +6,25 @@
 #! expect-log CREATOR appearance accepted
 #! expect-log PROGRESS new game: classless
 #! expect-log CREATOR first class BOY: Ninjutsu
+#! start blank.srm
 frames 900
 hold START 4
 frames 160
 hold B 4
 frames 160
 hold DOWN 4
+frames 4
+hold RIGHT 4
+frames 4
+hold RIGHT 4
+frames 4
+# six own styles (native, bald, short, long, ponytail, spiky) come first:
+# five more to the second game head (81)
+hold RIGHT 4
+frames 4
+hold RIGHT 4
+frames 4
+hold RIGHT 4
 frames 4
 hold RIGHT 4
 frames 4

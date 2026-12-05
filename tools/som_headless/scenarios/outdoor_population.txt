@@ -4,6 +4,7 @@
 # back makes nothing new (kept). Start: rabites.state.
 #! expect-log POPULATE map 130 profile forest: made [1-9]\d*, kept 0
 #! expect-log POPULATE map 130 profile forest: made 0, kept [1-9]
+#! start rabites.state
 expect u16 00DC == 130
 cmd camera_off
 frames 120

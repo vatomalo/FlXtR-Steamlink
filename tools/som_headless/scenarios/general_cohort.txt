@@ -13,6 +13,7 @@
 #! expect-log COHORT RAKKA: slot 1 \(species 0E, \d+% HP\) keep distance
 #! expect-log COHORT RAKKA: slot 2 \(species 0E, \d+% HP\) keep distance
 #! expect-log hold the line[\s\S]*RAKKA \(goblin, Monk\) orders the advance
+#! start field.srm
 frames 900
 hold B 4
 frames 200

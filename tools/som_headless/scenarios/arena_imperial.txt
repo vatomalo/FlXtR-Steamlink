@@ -9,6 +9,7 @@
 #! expect-log COHORT FALK: slot \d \(species 3E, \d+% HP\) hold the line
 #! expect-log hold the line[\s\S]*GENERAL FALK \(imperial, Knight\) orders the advance
 #! expect-log GENERAL FALK \(Knight\) raises its guard
+#! start field.srm
 frames 900
 hold B 4
 frames 200

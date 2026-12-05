@@ -1,5 +1,6 @@
 # Requires a stable map 128 (Potos Falls) save state.
 #! expect-log native movement handoff
+#! start potos_falls.state
 expect u16 00DC == 128
 expect u8 00D0 == 0
 expect u8 004D == 0xC0

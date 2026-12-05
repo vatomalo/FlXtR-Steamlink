@@ -763,11 +763,18 @@ int main(void){
     mocked_wram[0xE19C]=1;
     mocked_wram[0xE600]=1;mocked_wram[0xE780]=7;
     mocked_wram[0xE782]=100;mocked_wram[0xE783]=0;
+    mocked_wram[0xE600+0x1F0]=0xFF;
     som_combo_clear();frame_number=500;combo_input_held=0;
+    som_cev_clear(&combat);som_combat_observe(mocked_wram);
     som_combo_frame();
     for(unsigned h=0;h<5;h++){
         frame_number+=20;som_combo_swing(h==4?1u:0u);   /* the 5th hit mixes in Y */
+        /* the game's own record: the boy's blade overlaps (+0x059 bit 0),
+         * then the Rabite's tick resolves it (+0x1F0 = 0, HP lost) */
+        mocked_wram[0xE600+0x59]=1;som_combat_observe(mocked_wram);
+        mocked_wram[0xE600+0x59]=0;mocked_wram[0xE600+0x1F0]=0;
         mocked_wram[0xE782]--;
+        som_combat_observe(mocked_wram);
         som_combo_frame();
         assert(combo.hits==h+1);
     }
@@ -782,7 +789,10 @@ int main(void){
         assert(disciplines.experience[8]>0u&&disciplines.experience[8]<SOM_XP_FLOW);
     }
     {   char text[24];som_combo_text(&combo,text);assert(!strcmp(text,"5 HIT MIX LV3"));}
-    frame_number+=20;som_combo_swing(0);som_combo_frame();   /* no HP lost yet */
+    /* an HP loss nobody's record explains is not his hit */
+    frame_number+=20;som_combo_swing(0);mocked_wram[0xE782]--;som_combat_observe(mocked_wram);
+    som_combo_frame();assert(combo.hits==5&&combo.pending);
+    frame_number+=1;som_combo_frame();   /* no HP lost yet */
     assert(combo.hits==5&&combo.pending);
     combo_input_held=1;frame_number+=SOM_COMBO_HIT_WINDOW+1;som_combo_frame();
     assert(combo.hits==5);                                   /* holding: kept */
@@ -3037,14 +3047,16 @@ int main(void){
             assert(!evade_active&&!ukemi_draw.active&&!(hero[0x0E]&0x80u));
             assert(som_bun_u16(hero+2)==200+26&&hero[0x010]==0x02);
             /* Facing up, right + A: drawn facing where he goes (the game's
-             * cartwheel would turn him round); the facing is kept. Facing
-             * right, left + A: the same, only A alone jumps backward. */
+             * cartwheel would turn him round), and he is left facing that
+             * way (player's final rule 2026-11-25; a held A's run after it
+             * used to set off the old way, 2026-12-05). Facing right,
+             * left + A: the same, only A alone jumps backward. */
             hero[2]=200;hero[3]=0;hero[0x010]=0x00;hero[0x0E]=0;hero[0x1E5]=0xFF;
             mocked_buttons=(uint16_t)((1u<<RETRO_DEVICE_ID_JOYPAD_A)|(1u<<RETRO_DEVICE_ID_JOYPAD_RIGHT));
             som_input_poll();mocked_buttons=0;som_input_poll();
             assert(evade_active&&!cartwheel_native&&ukemi_draw.active&&ukemi_draw.dir==2u&&hop_dx==2);
             for(unsigned f=0;f<40u;f++){som_hop_step();som_ukemi_frame(ram);som_evade_tick();frame_number++;}
-            assert(!evade_active&&som_bun_u16(hero+2)==200+26&&hero[0x010]==0x00);
+            assert(!evade_active&&som_bun_u16(hero+2)==200+26&&hero[0x010]==0x02);
             hero[2]=200;hero[3]=0;hero[0x010]=0x02;hero[0x0E]=0;hero[0x1E5]=0xFF;
             mocked_buttons=(uint16_t)((1u<<RETRO_DEVICE_ID_JOYPAD_A)|(1u<<RETRO_DEVICE_ID_JOYPAD_LEFT));
             som_input_poll();mocked_buttons=0;som_input_poll();

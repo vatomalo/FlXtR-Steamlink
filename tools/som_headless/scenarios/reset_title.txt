@@ -5,6 +5,7 @@
 #! expect-log RESET: passing through
 #! expect-log RESET over after \d+ frames: the game is in the field again
 #! expect-no-log no real reset
+#! start field.srm
 frames 900
 hold B 4
 frames 200

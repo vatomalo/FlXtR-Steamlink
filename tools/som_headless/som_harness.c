@@ -10,6 +10,8 @@
  *   hold BTN[,BTN] N         hold buttons for N frames (B Y SELECT START UP
  *                            DOWN LEFT RIGHT A X L R L2 R2 L3 R3)
  *   hold2 BTN[,BTN] N        the same on player 2's pad
+ *   holdboth P1 P2 N         both pads in the same N frames (P1/P2: BTN[,BTN]
+ *                            or - for none): simultaneous P1/P2 input
  *   stick DIR N              push player 1's left analogue stick UP, DOWN,
  *                            LEFT or RIGHT (full) for N frames, then centre
  *   stick2 DIR N             the same on player 2's pad
@@ -451,6 +453,12 @@ int main(int argc,char **argv){
             buttons2=(uint16_t)m;
             for(unsigned long i=0;i<k;i++){run();frame++;}
             buttons2=0;
+        }else if(sscanf(line,"holdboth %63s %63s %lu",a,b,&k)==3){
+            const unsigned m1=strcmp(a,"-")?button_mask(a):0u,m2=strcmp(b,"-")?button_mask(b):0u;
+            if(m1==0xFFFFFFFFu||m2==0xFFFFFFFFu)return 2;
+            buttons=(uint16_t)m1;buttons2=(uint16_t)m2;
+            for(unsigned long i=0;i<k;i++){run();frame++;}
+            buttons=buttons2=0;
         }else if(sscanf(line,"stick %63s %lu",a,&k)==2||sscanf(line,"stick2 %63s %lu",a,&k)==2){
             const unsigned port=!strncmp(line,"stick2",6);
             int16_t x=0,y=0;

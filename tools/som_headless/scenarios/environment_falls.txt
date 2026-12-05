@@ -1,4 +1,5 @@
 # Requires the audited Turbo ROM, a stable map 128 save and
+#! env FLXTR_SOM_ENVIRONMENT=1
 # SOM_HEADLESS_ENV=FLXTR_SOM_ENVIRONMENT=1.
 #! expect-log environment tile=10,44 layer=1 surface=burning cost=2
 #! expect-log environment tile=10,44 layer=1 surface=wet cost=0
@@ -6,6 +7,7 @@
 #! expect-log environment tile=27,25 layer=1 surface=charged cost=3
 #! expect-log environment map=129 .* cells=0
 #! expect-log save env_fire.state .* serialize 1 reload 1
+#! start potos_falls.state
 expect u16 00DC == 128
 cmd env_impact_0_10_44
 save env_fire.state

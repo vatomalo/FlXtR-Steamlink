@@ -3,6 +3,7 @@
 #! expect-log SPRITE ATLAS rendered party slot 1
 #! expect-log SPRITE ATLAS rendered party slot 2
 #! expect-log SPRITE ATLAS rendered party slot 3
+#! start field.srm
 frames 900
 hold B 4
 frames 200

@@ -1,5 +1,6 @@
 # Own-hair styles on the leader (local x86 from an .srm, FLXTR patched core):
 # Bald, Short, Long, Ponytail, Spiky, each facing down, right and up.
+#! start field.srm
 frames 900
 hold START 4
 frames 200

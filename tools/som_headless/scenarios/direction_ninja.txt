@@ -4,6 +4,7 @@
 #! expect-log SHURIKEN BOY flies right
 #! expect-no-log SHURIKEN BOY flies left
 #! expect-log DIRECTION BOY absolute faces left
+#! start rabites.state
 expect u16 00DC == 130
 cmd camera_off
 frames 60

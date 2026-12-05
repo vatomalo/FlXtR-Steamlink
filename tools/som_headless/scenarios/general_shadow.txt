@@ -16,6 +16,7 @@
 #! expect-log GENERAL FUMI \(Shadow\) vanishes aside
 #! expect-log COHORT FUMI: slot \d \(species 48, \d+% HP\) flank
 #! expect-no-log COHORT FUMI: .* keep distance
+#! start field.srm
 frames 900
 hold B 4
 frames 200

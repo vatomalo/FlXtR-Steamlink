@@ -8,6 +8,7 @@
 #! expect-log PHANTOM Phantom Pursuit\n(.*\n)*?.*STRING Ninjutsu: Phantom Pursuit
 #! expect-log PHANTOM window 2 open for BOY on slot 0\n(.*\n)*?.*STRING Ninjutsu: Phantom Fade
 #! expect-log SHURIKEN BOY: 2 clone star\(s\) \(7 each\)
+#! start rabites.state
 expect u16 00DC == 130
 cmd camera_off
 frames 60

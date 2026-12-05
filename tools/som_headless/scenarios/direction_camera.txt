@@ -11,6 +11,7 @@
 #! expect-no-log DIRECTION BOY locked
 #! expect-no-log LOCK on monster
 #! expect-no-log ARSENAL BOY .* lands on monster 2
+#! start rabites.state
 expect u16 00DC == 130
 
 cmd class_0

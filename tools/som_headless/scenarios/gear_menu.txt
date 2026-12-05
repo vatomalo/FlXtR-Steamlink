@@ -4,6 +4,7 @@
 #! expect-log PARTY menu opened from the ring
 #! expect-log STYLE BOY Ninjutsu: Kunai
 #! expect-log GEAR BOY Ninjutsu throws: Fuma Shuriken
+#! start rabites.state
 expect u16 00DC == 130
 cmd camera_off
 frames 60

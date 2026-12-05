@@ -6,6 +6,7 @@
 #! expect-log WORLD (GIRL|SPRITE) gathers object 1 \(Chocolate\): done
 #! expect-no-log WORLD BOY gathers
 #! expect-no-log gathers object 2
+#! start party_field.state
 cmd camera_off
 monster 0 -300 300
 monster 1 -300 -300

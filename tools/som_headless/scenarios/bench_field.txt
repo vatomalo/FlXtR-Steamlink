@@ -1,5 +1,6 @@
 # CPU benchmark: field play from the save, class chosen (label drawn), 1200 frames.
 # Boot from the SRAM copy: title, Game Select (Game Files), first file, field.
+#! start field.srm
 frames 900
 hold B 4
 frames 200

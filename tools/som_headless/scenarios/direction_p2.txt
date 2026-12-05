@@ -7,6 +7,7 @@
 #! expect-log DIRECTION GIRL absolute faces left
 #! expect-log DIRECTION BOY absolute faces right
 #! expect-no-log DIRECTION GIRL autonomous
+#! start party_field.state
 cmd camera_off
 cmd ally_class_1_0
 cmd class_0

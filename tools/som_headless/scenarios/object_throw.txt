@@ -7,6 +7,7 @@
 #! expect-log WORLD BOY threw object 1 \(barrel\) at monster 1
 #! expect-log pick up object 2 \(stone \(placeholder\)\): done
 #! expect-log WORLD BOY threw object 2 \(stone\) at monster 1
+#! start rabites.state
 cmd camera_off
 frames 60
 cmd class_0

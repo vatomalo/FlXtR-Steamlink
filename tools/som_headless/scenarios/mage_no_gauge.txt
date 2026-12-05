@@ -1,6 +1,7 @@
 # A caster does not wait for the weapon gauge (start: rabites.state): a Mage
 # with MP casts two bolts 30 frames apart (the gauge alone takes ~60).
 #! expect-log ORB BOY .*
+#! start rabites.state
 expect u16 00DC == 130
 frames 60
 cmd class_3

@@ -2,6 +2,7 @@
 # unlit, next to the boy. Start: a field state (e.g. to_rabites' rabites.state).
 #! expect-log light object 1 \(torch \(placeholder\)\): done
 #! expect-log light object 2 \(campfire \(placeholder\)\): done
+#! start rabites.state
 cmd camera_off
 frames 60
 monster 0 -200 200

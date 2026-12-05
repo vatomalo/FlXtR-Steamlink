@@ -1,5 +1,6 @@
 #! expect-log CREATOR opened for party slot 1
 #! expect-log CREATOR appearance accepted; native name entry resumed
+#! start blank.srm
 frames 900
 hold START 4
 frames 160

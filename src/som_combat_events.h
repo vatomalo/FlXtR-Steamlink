@@ -204,6 +204,13 @@ static inline void som_cev_observe(SomCombat *c,const SomCevActorView v[SOM_CEV_
         const int hero=i<3u;
         const unsigned base=hero?3u:0u;           /* the other side's first actor */
         int fresh=0;
+        /* A monster that leaves its slot dying (the game can empty the slot,
+         * or turn it into its death sprite, in the very tick its HP reaches
+         * 0): defeated, credited as below, before the occupant changes. */
+        if(!hero&&s->present&&s->alive&&!new_map&&(!x->active||x->species!=s->species)&&
+           (x->hp==0u||s->hp==0u||x->pending>=x->hp||s->pending>=s->hp))
+            som_cev_emit(c,SOM_CEV_DEFEATED,SOM_CSRC_UNKNOWN,s->last_owner,i,0,0,
+                         s->last_owner!=SOM_CEV_NOBODY?SOM_CEVF_CONFIRMED:0u,0,frame);
         if(!x->active){
             if(s->present&&!hero)s->gen++;
             s->present=0;s->alive=0;s->credit=0;

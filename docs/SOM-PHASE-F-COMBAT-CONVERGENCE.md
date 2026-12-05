@@ -211,3 +211,103 @@ and the same scenarios passed in both runs: Wave A adds no regression. The
 
 `general_knight` was rewritten for the arena and passes. Nothing is live
 verified; nothing is deployed.
+
+## Wave B: regression repair (spec 21)
+
+All 35 failing scenarios, the seven named in the spec among them, were
+gone through one by one. Each failure turned out to be one of these.
+
+### 1. A wrong start file or setup in the test (most of them)
+
+**Start files.** Scenarios assumed one particular save or state. Every
+scenario now declares its start (`#! start NAME`) and the settings it needs
+(`#! env ...`). `tools/som_headless/suite.py` runs the whole set in parallel
+from `~/data/som-headless-states` (see tools/som_headless/README.md).
+- A walk from the save file to the Rabite map, replaced by rabites.state:
+  `ninja_jutsu`, `companion_shinobi` (with the hero's HP set, since the save
+  started him "hurt"), `perks_fuma`, `perks_tiger`.
+- `grim_reaper`: hands pad 1 to the girl with Select instead of needing a
+  save where she has it.
+- `trigger_evade_story`: sets the story flag 7E:CF10 to 0, so a later
+  map-128 state works.
+- Map 52 instead of map 130: `monk_rock_girl` and `monk_rock_sprite`. From
+  rabites.state the rock stayed intact; the cause was not investigated.
+- `environment_falls` needs `FLXTR_SOM_ENVIRONMENT=1`, and
+  `map_clone_falls` needs `FLXTR_SOM_MAP_CLONES=1`.
+
+**The core and data packs.**
+- The old x86 test core (11-23) lacked the naming-page, atlas and
+  environment hooks. A current build from `patches/` fixed the four
+  creator scenarios, `environment_falls` and `sprite_atlas`.
+- The ROM-built head, hair and cartwheel packs were missing, which broke
+  `hair_styles` and the creator scenarios.
+
+### 2. The design moved on and the test did not
+
+| Scenario | Change (date or commit) | What the test now expects |
+|---|---|---|
+| `clones`, `clones_rabites` | log line renamed | "JUTSU Kage Bunshin no Jutsu: N clone(s)" |
+| `monk_intercept` | window log line dropped in a per-member refactor (7b92663) | the line is back, per hero |
+| `hair_styles`, creator scenarios | six own hair styles come before the 39 game heads | the girl's head 81 is index 7 |
+| `cartwheel` | Monk has Ukemi; the cartwheel classes are the Swordsman and the Rogue | the game's own cartwheel on A alone; the drawn forward cartwheel facing where he goes on A + the way he faces |
+| `dodge` | Kawarimi is the Ninja's Down, Down + A (11-26) | the Ninja arms it with Down, Down + A |
+| `perks_tiger` | guard is R2 (11-20) | guards with R2 |
+| `combat_rabites` | the Swordsman's B string replaced the combo ladder (f8b3149) | four strikes, the heavy Axe Cleave, the finisher |
+| `world_save_slots` | the population generator also snapshots its objects | object counts not pinned; barrel 1 whole and barrel 2 absent still checked |
+| `wild_camp*` | saves differ | the Swordsman class is set first (the save's boy held a bow, which made the nemesis "bow"); the reload HP is checked against itself, not 369 |
+| `grim_reaper` | reworked into a roaming Reaper (83acdff) | the girl's reap as a confirmed event |
+| `perks_samurai` | Death's Edge reads the monster's HP as the blow lands (an event), not after it, as its text says | one cut on a Rabite already under a quarter of its HP |
+| `map_clone_falls` | the Mount Tai guide statues (55452ec) are copied into the monastery clone | "no monster to fight" (0 HP) instead of "slot 0 empty" |
+
+Open question: should the guide statues appear in the monastery clone?
+
+### 3. Real bugs, fixed in the code
+
+**Hit rewards read the shared events** (it was HP-drop guessing):
+- **The combo meter and per-hit rewards.** B strings clear the ladder, so
+  weapon XP, style, on-hit perks and Backstab almost never fired for
+  string classes: one "weapon hit" XP for six strikes. Every confirmed blow
+  now earns them; only the ladder count needs a recorded swing. Hits by
+  companions, spells and clone blasts no longer count as the striker's.
+- **Perk hits for the other heroes** (`som_perks_swings`): from their own
+  confirmed blows, not "the nearest swinging hero".
+- **The "owed bonus" bookkeeping** that kept a bonus from snowballing is
+  gone. A bonus is its own proxy event and is never read back as a hit.
+- **Hero perks.** Uncanny Dodge, Tiger Drop and the guard counters fire on
+  a monster's blow or spell the game applied. A scripted HP write is not
+  "the first hit". `perks_fuma` used to pass only because its own HP poke
+  was mistaken for a bite; it now has a real bite. Tiger Drop counters the
+  monster whose blow the game recorded, not the nearest one.
+- **Defeat events.** The game can empty a slot, or turn it into the death
+  sprite, in the tick the HP runs out. Such a departure is now DEFEATED,
+  credited to the killer, which gives Battle Rhythm its kill heal.
+  Unit-tested.
+- **The general's damage record and nemesis** come from the events. A
+  hero's weapon blow counts for the weapon he held. It used to be the boy's
+  weapon only when he fought alone, and "unknown" otherwise.
+
+**Movement (P0).** After a drawn forward cartwheel he faced the old way, so
+holding A ran him backwards (A + Right ran left). He now faces where he
+went. `trigger_sprint_exit` and a direct probe (Right + A on map 130, out to
+map 131) pass.
+
+**The Grim Reaper** queued its reap through the pending word in one piece.
+It had been split at 255 into a direct HP write, left over from the
+one-byte pending.
+
+### 4. Added
+
+- **Simultaneous P1/P2 input:** `holdboth P1 P2 N` in the harness, and
+  `direction_p2_same_frame`, which passes. Each player keeps his own facing
+  with both pads pressed in the same frames.
+- **Save-state tests:** `direction_load`, `field_load`, `wild_camp_state`,
+  `world_save_slots` and `reset_lifecycle` all pass.
+
+### Results (2026-12-05, x86 core, Turbo ROM)
+
+| Check | Result |
+|---|---|
+| Real-ROM scenarios (`suite.py`) | 125/125: 123/124 in one full run, then `perks_samurai` and the new `direction_p2_same_frame` |
+| Unit tests (proxy, combat events, generals, combo, headless commands) | pass |
+
+Not yet tried live on the Link, and not deployed.

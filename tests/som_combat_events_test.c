@@ -79,6 +79,21 @@ int main(void){
         e=find(&k,&kc,SOM_CEV_DEFEATED);assert(e&&e->owner==2&&(e->flags&SOM_CEVF_CONFIRMED));
         reset();
     }
+    /* killed by a big queued blow: the slot empties in the tick the HP runs
+     * out, never observed at HP 0; still defeated, the killer credited */
+    {
+        SomCombat k;som_cev_clear(&k);uint32_t kc=0;
+        reset();som_cev_observe(&k,V,A,130,1);
+        som_cev_proxy(&k,3,196,0,SOM_CEV_KINDS,2);V[3].pending=196;
+        som_cev_observe(&k,V,A,130,2);
+        V[3].active=0;V[3].alive=0;V[3].species=0xF9;som_cev_observe(&k,V,A,130,3);
+        e=find(&k,&kc,SOM_CEV_DEFEATED);assert(e&&e->owner==0&&e->target==3&&(e->flags&SOM_CEVF_CONFIRMED));
+        /* walking off alive (no damage owed) is no defeat */
+        reset();SomCombat w;som_cev_clear(&w);uint32_t wc=0;som_cev_observe(&w,V,A,130,1);
+        V[3].active=0;som_cev_observe(&w,V,A,130,2);
+        assert(!find(&w,&wc,SOM_CEV_DEFEATED));
+        reset();
+    }
     /* the slot is reused: a new generation; the old ref stays dead */
     V[3].active=0;som_cev_observe(&c,V,A,130,19);
     V[3].active=1;V[3].alive=1;V[3].hp=100;V[3].species=0x11;V[3].last=0xFF;som_cev_observe(&c,V,A,130,20);

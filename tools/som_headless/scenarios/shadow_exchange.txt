@@ -13,6 +13,7 @@
 #! expect-log SHADOW EXCHANGE: slot 0 sprang clone 0(.*\n)*?.*SHADOW EXCHANGE strike by BOY on slot 0 \+\d+
 #! expect-no-log SHADOW EXCHANGE: slot 0 was hit, but
 #! expect-no-log BUNSHIN substitution
+#! start rabites.state
 expect u16 00DC == 130
 cmd camera_off
 frames 60

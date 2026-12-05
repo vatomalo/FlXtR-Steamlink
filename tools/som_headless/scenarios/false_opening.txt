@@ -15,6 +15,7 @@
 #! expect-log FALSE OPENING: slot 0 set off a clone; counter window open for BOY
 #! expect-log PHANTOM False Opening\n(.*\n)*?.*STRING Ninjutsu: False Opening
 #! expect-no-log PHANTOM Phantom Pursuit(.*\n)*?.*BUNSHIN (swap|substitution)(.*\n)*?.*STRING Ninjutsu: False Opening
+#! start rabites.state
 expect u16 00DC == 130
 cmd camera_off
 frames 60

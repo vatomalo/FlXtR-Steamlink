@@ -3,6 +3,7 @@
 #! expect-log hit object 1 \(wood barrel\): damaged, durability 3/4
 #! expect-log hit object 1 \(wood barrel\): damaged, durability 2/4
 #! expect-no-log hit object 1 .*destroyed
+#! start map52.state
 frames 90
 cmd class_none
 cmd equip_glove

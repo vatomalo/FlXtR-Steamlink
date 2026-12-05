@@ -6,6 +6,7 @@
 #! expect-log GENERAL \S+ .*\(wolf Hunter, generation 0\) ELECTED in slot \d on map 31: species 1F
 #! expect-log GENERAL \S+ \(Hunter\) marks the isolated hero
 #! expect-log GENERAL \S+ \(Hunter\) (strikes and withdraws|withdraws from a swing)
+#! start field.srm
 frames 900
 hold B 4
 frames 200

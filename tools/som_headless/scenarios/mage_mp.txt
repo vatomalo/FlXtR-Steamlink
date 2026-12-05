@@ -2,6 +2,7 @@
 # throws one bolt (class level 1: 1 MP); the next B is refused.
 #! expect-log ORB BOY
 #! expect-log MAGE BOLT BOY refused: MP 0 < 1
+#! start rabites.state
 expect u16 00DC == 130
 frames 60
 cmd class_3

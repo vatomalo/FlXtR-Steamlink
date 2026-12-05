@@ -1,6 +1,7 @@
 # The draw cap: 30 objects on screen, only the nearest 16 drawn; the one carried is always drawn.
 #! expect-log drawing the nearest 16
 #! expect-log pick up object 1 \(stone \(placeholder\)\): done
+#! start rabites.state
 cmd camera_off
 frames 60
 monster 0 -200 200

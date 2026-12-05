@@ -21,6 +21,7 @@
 #! expect-log ELECTED in slot \d on map 85: species 0B
 #! expect-log ECOLOGY map 61: restless barrow, undead camp .*\[generated\]
 #! expect-log ELECTED in slot \d on map 61: species 35
+#! start field.srm
 frames 900
 hold B 4
 frames 200

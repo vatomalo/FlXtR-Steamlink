@@ -13,6 +13,7 @@
 #! expect-log ARSENAL BOY plays (Shatter and Pierce|Breaker's Pursuit|Pierce|Iron Needle): sword
 #! expect-log ARSENAL BOY committed: the axe missed
 #! expect-log ARSENAL BOY press held back
+#! start rabites.state
 expect u16 00DC == 130
 cmd camera_off
 cmd class_0

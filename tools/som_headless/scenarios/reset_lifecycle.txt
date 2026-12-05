@@ -4,6 +4,7 @@
 # proxy is awake at once and the field is played. Start: the boot .srm.
 #! expect-log RESET over after \d+ frames: the game is in the field again
 #! expect-no-log no real reset
+#! start field.srm
 frames 900
 hold B 4
 frames 200

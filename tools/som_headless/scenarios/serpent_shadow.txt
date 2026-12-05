@@ -12,6 +12,7 @@
 #! expect-log SERPENT window 1 open for BOY on slot 0\n(.*\n)*?.*SERPENT Serpent Fang
 #! expect-log SERPENT window 2 open for BOY on slot 0\n(.*\n)*?.*SERPENT Serpent Slip\n.*EVADE Ukemi as Ninjutsu: 2,0
 #! expect-no-log JUTSU Kage Bunshin
+#! start rabites.state
 expect u16 00DC == 130
 cmd camera_off
 frames 60

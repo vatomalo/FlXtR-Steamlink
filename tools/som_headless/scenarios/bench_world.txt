@@ -6,6 +6,7 @@
 # world_stats reports the write time.
 #! expect-log POPULATE map 52 profile inn: made
 #! expect-log WORLD validate: ok
+#! start map52.state
 frames 90
 monster 0 -200 200
 monster 1 -200 -200

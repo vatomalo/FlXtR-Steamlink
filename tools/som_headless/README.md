@@ -27,6 +27,30 @@ ROM-free checks: `PYTHONPATH=tools python3 -m unittest tools/test_som_headless.p
 Headless results are not hardware play: they use scripted input and no monsters are near
 the save's inn.
 
+## The whole suite (local x86)
+
+Every scenario names its start file with a `#! start NAME` line, and the settings it needs
+with `#! env FLXTR_...=...` lines (run.py passes them on). `suite.py` runs all of them, or
+the named ones, in parallel:
+
+    python3 tools/som_headless/suite.py --rom turbo.smc -j 12 [name ...]
+
+NAME is looked up in `~/data/som-headless-states` (`--states`; outside Git, since the files
+come from the ROM and a player's save; its README lists them). That folder can also hold
+`snes9x2005_plus_x86_libretro.so` and `data/`. They are used when `FLXTR_AI_BASE_CORE` and
+`SOM_HEADLESS_DATA` are not set:
+- **The core:** an x86 build of the patched core (`scripts/build-cores.sh`'s revision plus
+  every `patches/snes9x2005-*.patch`). An older core lacks the naming, atlas and environment
+  hooks, so the creator and environment scenarios fail there.
+- **`data/`:** `som_heads.bin`, `som_hair_bald.bin` and `som_cartwheel_frames.bin`, built
+  from the ROM by `tools/som_head_pack.py`, `som_hair_frames.py` and `som_cartwheel.py`.
+
+`sprite_atlas` gets its diagnostic fixture made on the fly.
+
+`holdboth P1 P2 N` presses both pads in the same frames (`direction_p2_same_frame`).
+
+Never run the suite on the Link while the game runs there: it has one core.
+
 ## Boss training
 
 Use `--train-boss` in place of a scenario and pass an existing state from

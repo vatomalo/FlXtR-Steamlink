@@ -1,6 +1,7 @@
 # No free XP: swinging and dodging in a room with no monsters awards nothing.
 #! expect-no-log \] XP \w
 # Boot from the SRAM copy: title, Game Select (Game Files), first file, field.
+#! start field.srm
 frames 900
 hold B 4
 frames 200

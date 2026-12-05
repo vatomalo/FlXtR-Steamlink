@@ -5,6 +5,7 @@
 #! expect-log DIRECTION BOY locked faces left
 #! expect-log LOCK off \(monster slot 1\): L1 let go
 #! expect-log DIRECTION BOY absolute faces right
+#! start rabites.state
 expect u16 00DC == 130
 cmd camera_off
 cmd class_0

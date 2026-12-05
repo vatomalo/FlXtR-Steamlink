@@ -11,6 +11,7 @@
 #! expect-log QUICK BOY uses Royal Jam
 #! expect-log QUICK BOY throws: Fuma Shuriken
 #! expect-log QUICK BOY item: Candy
+#! start party_field.state
 cmd camera_off
 monster 0 -300 300
 monster 1 -300 -300

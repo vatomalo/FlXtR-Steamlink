@@ -4,6 +4,7 @@
 # 2 Shuriken Volley: three small stars in a fan.
 #! expect-log SHURIKEN BOY: 1 thrown
 #! expect-log SHURIKEN BOY: 3 thrown
+#! start rabites.state
 expect u16 00DC == 130
 frames 60
 cmd class_2

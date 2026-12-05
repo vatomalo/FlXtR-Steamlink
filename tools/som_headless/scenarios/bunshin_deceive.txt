@@ -11,6 +11,7 @@
 #! expect-log BUNSHIN explosion at 476,490(.*\n)*?.*BUNSHIN slot 0 \(..\) goes for the real BOY
 #! expect-log BUNSHIN substitution: hero 500,506 -> clone 1
 #! expect-no-log goes for clone 1
+#! start rabites.state
 expect u16 00DC == 130
 cmd camera_off
 frames 60

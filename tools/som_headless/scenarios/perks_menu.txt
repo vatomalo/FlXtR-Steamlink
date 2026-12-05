@@ -4,6 +4,7 @@
 # the Samurai list, B equips Iaijutsu Focus, Left back to Equipped.
 #! expect-log PARTY menu opened from the ring
 #! expect-log PERKS BOY 2001 Iaijutsu Focus: Equipped
+#! start rabites.state
 expect u16 00DC == 130
 cmd camera_off
 frames 60

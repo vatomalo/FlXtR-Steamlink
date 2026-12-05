@@ -1,8 +1,9 @@
 # The creator's hair rows on the naming page (New Game, blank SRAM): Down to
-# HAIR, Right twice to the second game head (the girl's, 81); Down to
+# HAIR, Right x7 to the second game head (the girl's, 81); Down to
 # COLOUR, Right x4 to BLONDE; accept. Needs som_heads.bin.
 #! expect-log CREATOR opened for party slot 1
 #! expect-log CREATOR hair head 81 BLONDE
+#! start blank.srm
 frames 900
 hold START 4
 frames 160
@@ -10,6 +11,18 @@ hold B 4
 frames 160
 shot creator_open
 hold DOWN 4
+frames 4
+hold RIGHT 4
+frames 4
+hold RIGHT 4
+frames 4
+# six own styles (native, bald, short, long, ponytail, spiky) come first:
+# five more to the second game head (81)
+hold RIGHT 4
+frames 4
+hold RIGHT 4
+frames 4
+hold RIGHT 4
 frames 4
 hold RIGHT 4
 frames 4

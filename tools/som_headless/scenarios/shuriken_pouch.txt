@@ -3,6 +3,7 @@
 #! expect-log SHURIKEN BOY: 2 thrown \(\d+ each\), 0 left
 #! expect-log SHURIKEN BOY: pouch empty
 #! expect-log SHURIKEN BOY: 2 gathered, 2 in the pouch
+#! start rabites.state
 expect u16 00DC == 130
 frames 60
 cmd class_2

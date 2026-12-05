@@ -4,6 +4,7 @@
 # rabites.state comes from an early save that owns no axe, and the switch was
 # refused as "not owned" (logged as "row needs native rebuild" before 12-04).
 #! expect-log WEAPON equipped without the ring: axe
+#! start rabites.state
 frames 90
 cmd class_none
 cmd give_axe

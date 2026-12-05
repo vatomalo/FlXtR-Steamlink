@@ -1,5 +1,6 @@
 # Iron Fist (src/som_monk_rock.h): a non-Monk's fists do not.
 # Start: any field save state with room to the hero's right (e.g. rabites.state).
+#! start rabites.state
 frames 90
 cmd class_none
 cmd equip_glove

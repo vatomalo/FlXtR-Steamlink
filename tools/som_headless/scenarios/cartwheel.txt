@@ -1,11 +1,15 @@
-# Monk A on a combat map = the game's own cartwheel (miss reaction pose 0x93),
-# 25 px away from the facing; a held direction turns him first (held LEFT:
-# facing right, so it goes left). The game moves him: walls and monsters stop it.
+# Swordsman A on a combat map = the game's own cartwheel (miss reaction pose
+# 0x93), 25 px away from the facing (the cartwheel classes are the Swordsman
+# and the Rogue; the Monk has Ukemi since 11-20). With a direction he faces
+# where he goes (player, 2026-11-25): A + the way he faces is the drawn
+# forward cartwheel, not the game's (which only travels away from the facing).
 # Start: rabites.state (map 130, from to_rabites.txt).
-#! expect-log EVADE Cartwheel as Martial Arts: the game's own
+#! expect-log EVADE Cartwheel as Swordsmanship: the game's own
+#! expect-log EVADE Cartwheel as Swordsmanship: -2,0 px per frame
 #! expect-no-log cartwheel did not start
+#! start rabites.state
 expect u16 00DC == 130
-cmd class_1
+cmd class_0
 # the class change equips the glove a little later; let it land first
 frames 120
 mark
@@ -23,8 +27,8 @@ mark
 hold A,LEFT 1
 frames 8
 peek
-expect u8 E011 == 0x93
-expect u8 E010 == 0x02
+expect u8 E011 != 0x93
+expect u8 E010 == 0x82
 frames 40
 peek
 expect-moved 15 40

@@ -8,6 +8,7 @@
 #! expect-log LOCK off \(monster slot 1\): left the circle
 #! expect-log LOCK off \(monster slot \d\): L1 let go
 #! expect-log LOCK not taken for BOY: only L1 locks on
+#! start rabites.state
 expect u16 00DC == 130
 cmd camera_off
 frames 60

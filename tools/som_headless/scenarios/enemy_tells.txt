@@ -5,6 +5,7 @@
 # FLXTR_SOM_ENEMY_TELLS=0: the boy's HP loss must stay close).
 # Start: rabites.state (to_rabites.txt).
 #! expect-log TELLS: [1-9]\d* wind-ups shown, [1-9]\d* recovery windows
+#! start rabites.state
 frames 30
 peek
 monster 0 20 0

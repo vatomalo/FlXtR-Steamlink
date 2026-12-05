@@ -1,5 +1,6 @@
 # Requires a stable map 130 (Crossroads) save state.
 #! expect-log native movement handoff at 527,504 on map 130
+#! start rabites.state
 expect u16 00DC == 130
 expect u8 00D0 == 0
 cmd class_0

@@ -1,5 +1,8 @@
+# Map clones (Mountain Monastery from Potos Falls) need FLXTR_SOM_MAP_CLONES=1.
+#! env FLXTR_SOM_MAP_CLONES=1
 #! expect-log clone 497 Mountain Monastery \(template 128\), returning to 128
 #! expect-log save monastery.state .* serialize 1 reload 1
+#! start potos_falls.state
 expect u16 00DC == 128
 expect u8 00D0 == 0
 # Activate the fixture's initialized companion records in this private run.
@@ -12,7 +15,10 @@ expect u16 00DC == 497
 expect u16 00C0 == 896
 expect u16 00C2 == 1312
 expect u16 CE08 == 128
-expect u8 E600 == 0
+# no monster to fight on arrival: slots 0-1 may hold the Mount Tai guide
+# statues (object kind 0xEC, 0 HP) copied from map 128 since 55452ec
+expect u16 E782 == 0
+expect u16 E982 == 0
 expect u8 E000 == 1
 expect u8 E200 == 1
 expect u8 E400 == 1

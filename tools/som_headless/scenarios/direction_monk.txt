@@ -3,6 +3,7 @@
 #! expect-log DIRECTION BOY absolute faces right
 #! expect-log DIRECTION BOY absolute faces up
 #! expect-no-log DIRECTION BOY locked
+#! start rabites.state
 expect u16 00DC == 130
 cmd camera_off
 frames 60

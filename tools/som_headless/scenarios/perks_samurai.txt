@@ -1,6 +1,8 @@
 # Inherited perks on the real ROM (start: rabites.state from to_rabites.txt): a
 # Samurai equips Iaijutsu Focus, Death's Edge, Zanshin and Duelist (capacity 6),
-# then cuts isolated Rabites (40 HP, two sword hits each).
+# then cuts isolated Rabites (40 HP, two sword hits each). Death's Edge reads
+# the monster's HP when the blow lands (before it, a combat event since Phase
+# F-I Wave B), so the last cut is on a Rabite already at a fifth of its HP.
 #! expect-log PERKS BOY equip 2001 Iaijutsu Focus: ok
 #! expect-log PERKS BOY equip 2004 Duelist: ok
 #! expect-log PERK BOY ATTACK_HIT fires: .*Iaijutsu Focus
@@ -8,6 +10,7 @@
 #! expect-log PERK BOY ATTACK_HIT fires: .*Death's Edge
 #! expect-log PERK BOY ENEMY_KILLED fires: Zanshin
 #! expect-log PERK\+ BOY .*: \+\d+ on monster \d
+#! start rabites.state
 expect u16 00DC == 130
 cmd camera_off
 # the save's progression is picked up on the first field frames: equip after it
@@ -34,6 +37,11 @@ monster 0 20 0
 hold B 2
 frames 60
 monster 0 20 0
+hold B 2
+frames 60
+monster 0 20 0
+poke E782 8
+poke E783 0
 hold B 2
 frames 60
 peek

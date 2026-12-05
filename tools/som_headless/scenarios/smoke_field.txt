@@ -9,6 +9,7 @@
 #! expect-log WORLD object 1 wood torch \(placeholder\) map 130 layer 0 at \d+,\d+ state 1 durability \d+/\d+ contents 255 released 0 where ground holder 0 parent 0 flags 0
 #! expect-log DARKNESS cast by hero 0
 #! expect-log STEALTH hero 0 hidden
+#! start rabites.state
 expect u16 00DC == 130
 cmd camera_off
 frames 60

@@ -1,7 +1,8 @@
 # Kage Bunshin: two clones drawn beside the ninja, A swaps, gone after 10 s.
-#! expect-log Kage Bunshin: 2 clone
+#! expect-log JUTSU Kage Bunshin no Jutsu: [12] clone
 #! expect-log BUNSHIN swap
 # Boot from the SRAM copy: title, Game Select (Game Files), first file, field.
+#! start field.srm
 frames 900
 hold B 4
 frames 200

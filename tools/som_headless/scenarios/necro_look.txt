@@ -1,6 +1,7 @@
 # The Necromancer's look on all three heroes (start: rabites.state): pale
 # skin, black hair, grey and black clothes, no hat, a long robe.
 #! expect-log DISCIPLINE selected=13
+#! start rabites.state
 expect u16 00DC == 130
 cmd camera_off
 frames 60

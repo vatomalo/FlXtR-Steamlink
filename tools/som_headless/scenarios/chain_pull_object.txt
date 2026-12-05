@@ -9,6 +9,7 @@
 #! expect-log WORLD object 1 wood barrel map 130 layer 0 at 468,506 state [12] durability [1-4]/4 contents 3
 #! expect-no-log CHAIN pulls chest
 #! expect-log WORLD object 2 wood chest map 130 layer 0 at 428,506 state [12]
+#! start rabites.state
 expect u16 00DC == 130
 cmd camera_off
 frames 60

@@ -12,6 +12,7 @@
 #! expect-log PHANTOM window 2 open for GIRL on slot 0\n(.*\n)*?.*ALLY GIRL hops back for Phantom Fade\n(.*\n)*?.*STRING Ninjutsu: Phantom Fade
 #! expect-no-log PHANTOM (window \d open|Phantom).*BOY
 #! expect-no-log STRING Ninjutsu: Phantom Fade(.*\n)*?.*STRING Ninjutsu: Phantom Fade
+#! start party_field.state
 cmd camera_off
 cmd ally_class_1_2
 frames 30

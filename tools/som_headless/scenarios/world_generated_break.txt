@@ -18,6 +18,7 @@
 #! expect-log POPULATE map 52 profile inn: made 0, kept 2
 #! expect-log WORLD stats: map 52, .* 1 compacted to keys
 #! expect-log WORLD validate: ok
+#! start map52.state
 frames 90
 cmd world_debug on
 cmd populate_map inn

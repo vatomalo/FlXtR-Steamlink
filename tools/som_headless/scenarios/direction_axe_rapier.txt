@@ -6,6 +6,7 @@
 #! expect-log ARSENAL BOY window: axe hit
 #! expect-log ARSENAL BOY plays (Shatter and Pierce|Breaker's Pursuit|Pierce|Iron Needle): sword
 #! expect-log DIRECTION BOY absolute faces up
+#! start rabites.state
 expect u16 00DC == 130
 cmd camera_off
 cmd class_0

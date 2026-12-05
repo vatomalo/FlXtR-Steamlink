@@ -6,6 +6,7 @@
 #! expect-log MIND BOY Misdirection on monster 0 \(marks 3\)
 #! expect-log MIND monster 0 strikes monster 1
 #! expect-log MIND BOY Sleep Paralysis on monster 0
+#! start rabites.state
 expect u16 00DC == 130
 cmd class_15
 frames 120

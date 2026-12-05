@@ -5,6 +5,7 @@
 # lock comes back to that same Rabite. Start: rabites.state.
 #! expect-log LOCK on monster slot 1 for BOY
 #! expect-log LOCK off \(monster slot 1\): L1 let go
+#! start rabites.state
 expect u16 00DC == 130
 cmd camera_off
 cmd class_0

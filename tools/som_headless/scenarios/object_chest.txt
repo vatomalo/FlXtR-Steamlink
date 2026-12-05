@@ -12,6 +12,7 @@
 #! expect-log where inside
 #! expect-no-log chest art not found
 #! expect-no-log item icons not found
+#! start rabites.state
 cmd camera_off
 frames 60
 cmd class_1

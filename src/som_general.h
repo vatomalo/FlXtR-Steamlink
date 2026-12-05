@@ -76,6 +76,8 @@ typedef struct {
     unsigned prev_hp;
     unsigned damage[8];               /* this encounter, by the boy's weapon */
     unsigned unknown_damage;          /* this encounter, source not verifiable */
+    int fed;                          /* the caller credits damage from attributed hits
+                                       * (shared combat events): no HP-drop guess here */
     int done;                         /* fell or won this visit: no new election */
     int hero_was_down;
     int backing;                      /* currently backing away (for the log) */
@@ -330,7 +332,7 @@ static inline int som_gen_tick(SomGeneral *g,SomGeneralLive *l,uint8_t *ram,unsi
             l->slot=-1;l->done=1;
             return SOM_GEN_VANISHED;
         }
-        if(l->prev_hp)som_gen_credit(l,weapon,l->prev_hp);   /* the killing blow */
+        if(l->prev_hp&&!l->fed)som_gen_credit(l,weapon,l->prev_hp);   /* the killing blow */
         som_gen_conclude(g,l,SOM_GEN_DEFEATED);
         return SOM_GEN_DEFEATED;
     }
@@ -341,7 +343,7 @@ static inline int som_gen_tick(SomGeneral *g,SomGeneralLive *l,uint8_t *ram,unsi
         som_gen_put16(o+0x184,l->max_hp);
     }
     const unsigned hp=som_gen_u16(o+0x182);
-    if(hp<l->prev_hp)som_gen_credit(l,weapon,l->prev_hp-hp);
+    if(hp<l->prev_hp&&!l->fed)som_gen_credit(l,weapon,l->prev_hp-hp);
     l->prev_hp=hp;
     const int hero_down=som_gen_party_down(ram);
     if(hero_down&&!l->hero_was_down){

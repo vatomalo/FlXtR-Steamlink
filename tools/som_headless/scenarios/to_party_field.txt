@@ -2,6 +2,7 @@
 # (e.g. a copy of the live Link save), go to map 130 (the Rabite field) with the
 # developer command, and save party_field.state into the output folder (outside
 # Git) for scenarios that need the girl or the sprite (Select, barrel_girl).
+#! start party_field.state
 frames 900
 hold B 4
 frames 200

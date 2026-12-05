@@ -11,6 +11,7 @@
 #! expect-log COHORT FENRA: slot \d \(species 1F, \d+% HP\) press
 #! expect-log COHORT FENRA: slot \d \(species 1F, \d+% HP\) flank
 #! expect-no-log COHORT FENRA: .* hold the line
+#! start field.srm
 frames 900
 hold B 4
 frames 200

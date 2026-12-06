@@ -14592,6 +14592,41 @@ static int som_strike_line_open(const uint8_t *ram,int x,int y,int tx,int ty,uns
     return 1;
 }
 static uint8_t gd_anchor_set[SOM_GEN_MAX];
+/* Monster slot k (object m) is a soldier of general g's own camp: a native
+ * monster of the map is not. A member the game promoted in place (a Chobin
+ * Hood made a Ma Goblin: record link 0) counts by its camp's species. */
+static int som_gd_camp_member(uint8_t *ram,const SomGeneral *g,int k,const uint8_t *m){
+    const SomEcoEncounter *e=NULL;
+    if(som_gen_arena(g)){                     /* the arena stand-in: its camp's species */
+        e=som_eco_by_id(g->id^SOM_GEN_ARENA_KEY);
+        return e&&som_eco_member_species(e,m[0x180]);
+    }
+    if(!ecology_applied)return 0;
+    const int rec=som_eco_actor_record(ram,(unsigned)k);
+    if(rec>=0)return som_eco_member_of(som_gen_map(ram),rec,ecology_live,&e)&&e&&e->id==g->id;
+    e=som_eco_by_id(g->id);
+    return e&&som_eco_member_species(e,m[0x180]);
+}
+/* Shaman support (Wave E): HP given back to monster slot k, from its
+ * pending damage first, then its HP (never above its max, never to a dead
+ * one), owned by `owner`. Returns what came back. */
+static unsigned som_gd_give_back(uint8_t *ram,unsigned k,unsigned r,unsigned owner){
+    uint8_t *o=som_gen_object(ram,(int)k);
+    if(!o||!som_gen_alive(o)||!som_word(o+0x182)||!r)return 0;
+    const unsigned pend=som_word(o+0x1F1),q=pend<r?pend:r;
+    som_put_word(o+0x1F1,(uint16_t)(pend-q));r-=q;
+    unsigned back=0;
+    if(r){
+        const unsigned was=som_word(o+0x182),mx=som_word(o+0x184);
+        unsigned hp=was+r;if(hp>mx)hp=mx;
+        som_put_word(o+0x182,(uint16_t)hp);back=hp-was;
+    }
+    som_cev_restore(&combat,3u+k,q,back,owner,SOM_ABIL_GENERAL_SUPPORT,frame_number);
+    return q+back;
+}
+static unsigned long gd_ward_until[3];
+static uint32_t gd_ward_gen[3];
+static uint8_t gd_ward_by[3];
 static int gd_anchor_x[SOM_GEN_MAX],gd_anchor_y[SOM_GEN_MAX];
 static void som_general_disciplines(uint8_t *ram){
     static unsigned long epoch[SOM_GEN_MAX];
@@ -14618,6 +14653,12 @@ static void som_general_disciplines(uint8_t *ram){
                e->target_gen!=som_cev_gen(&combat,e->target))continue;
             if(e->ability==SOM_ABIL_GENERAL_GUARD)continue;
             const unsigned k=e->target-3u;
+            if(frame_number<gd_ward_until[k]&&e->target_gen==gd_ward_gen[k]&&e->damage){
+                /* a Shaman's ward: a share of the blow given back */
+                unsigned r=e->damage*SOM_GD_WARD_PCT/100u;if(!r)r=1;
+                const unsigned got=som_gd_give_back(ram,k,r,gd_ward_by[k]);
+                if(got)fprintf(stderr,"[som-ai] WARD slot %u takes %u of %u back (Shaman slot %u)\n",k,got,e->damage,gd_ward_by[k]-3u);
+            }
             const int who=e->owner<3u?(int)e->owner:-1;
             const int kind=e->src==SOM_CSRC_WEAPON&&who>=0?SOM_GD_HIT_WEAPON:
                            e->src==SOM_CSRC_PROXY&&who>=0?SOM_GD_HIT_PROXY:
@@ -14667,6 +14708,15 @@ static void som_general_disciplines(uint8_t *ram){
             const unsigned sp=m[0x180];
             if(!(som_eco_species_caps(sp)&SOM_SPC_RANGED)&&!(sp<SOM_TAC_SPECIES&&(som_species_table[sp].caps&SOM_SP_PROJ)))continue;
             v.ward=1;v.wx=(int)som_word(m+2);v.wy=(int)som_word(m+4);break;
+        }
+        for(int k=0;k<3;k++){                 /* its own camp's members (Shaman support) */
+            if(k==l->slot||k==familiar.slot)continue;
+            const uint8_t *m=som_gen_object(ram,k);
+            if(!som_gen_alive(m)||!som_gen_u16(m+0x182)||m[0x180]>=0x54u||((m[0x0B]^o[0x0B])&0x80u))continue;
+            const int x=(int)som_word(m+2),y=(int)som_word(m+4);
+            if(abs(x-v.mx)+abs(y-v.my)>192||!som_gd_camp_member(ram,g,k,m))continue;
+            v.ally_ok[k]=1;v.ally_x[k]=x;v.ally_y[k]=y;
+            v.ally_hp[k]=som_gd_effective_hp(m);v.ally_max[k]=som_word(m+0x184);
         }
         SomGdAct act;
         som_gd_frame(d,g->gclass,&v,frame_number,&act);
@@ -14731,6 +14781,26 @@ static void som_general_disciplines(uint8_t *ram){
             fprintf(stderr,"[som-ai] GENERAL %s %s %s on hero %u: %u damage\n",g->name,
                     kinds[act.kind>=0&&act.kind<4?act.kind:0],how,act.strike_hero,dmg);
         }
+        if(act.heal&&act.heal_slot<3u&&(int)act.heal_slot!=familiar.slot){
+            uint8_t *m=som_gen_object(ram,(int)act.heal_slot);
+            if(som_gen_alive(m)&&som_word(m+0x182)){
+                const unsigned was=som_word(m+0x182),mx=som_word(m+0x184);
+                unsigned hp=was+act.heal_amount;if(hp>mx)hp=mx;
+                som_put_word(m+0x182,(uint16_t)hp);
+                som_cev_heal(&combat,3u+act.heal_slot,hp-was,3u+gslot,SOM_ABIL_GENERAL_SUPPORT,frame_number);
+                fprintf(stderr,"[som-ai] GENERAL %s heals slot %u: +%u (%u -> %u of %u) [heal %u of %u]\n",g->name,
+                        act.heal_slot,hp-was,was,hp,mx,d->heals,SOM_GD_HEAL_BUDGET);
+            }
+        }
+        if(act.ward_mask){
+            for(unsigned k=0;k<3u;k++)if(act.ward_mask&(1u<<k)){
+                gd_ward_until[k]=frame_number+SOM_GD_WARD_FRAMES;gd_ward_gen[k]=som_cev_gen(&combat,3u+k);
+                gd_ward_by[k]=(uint8_t)(3u+gslot);
+            }
+            fprintf(stderr,"[som-ai] GENERAL %s wards slots%s%s%s for %lu frames (%d%% less damage)\n",g->name,
+                    act.ward_mask&1u?" 0":"",act.ward_mask&2u?" 1":"",act.ward_mask&4u?" 2":"",
+                    SOM_GD_WARD_FRAMES,SOM_GD_WARD_PCT);
+        }
         if(act.event)
             fprintf(stderr,"[som-ai] GENERAL %s (%s) %s [f%lu hp %u, blocked %u, broken %u, struck %u, missed %u, mark %d, withdrawn %u, intercepted %u, palms %u, evaded %u, ambushes %u]\n",
                     g->name,som_gclass_names[g->gclass<SOM_GCLASS_COUNT?g->gclass:0],act.event,
@@ -14749,20 +14819,7 @@ static void som_general_disciplines(uint8_t *ram){
             if(!som_gen_alive(m)||!som_gen_u16(m+0x182)||m[0x180]>=0x54u||((m[0x0B]^o[0x0B])&0x80u))continue;
             const int x=(int)som_word(m+2),y=(int)som_word(m+4);
             if(abs(x-v.mx)+abs(y-v.my)>192)continue;
-            {   /* its own camp only: a native monster of the map is no soldier of
-                 * it. A member the game promoted in place (a Chobin Hood made a
-                 * Ma Goblin: record link 0) counts by its camp's species. */
-                const SomEcoEncounter *e=NULL;
-                if(som_gen_arena(g)){                 /* the arena stand-in: its camp's species */
-                    e=som_eco_by_id(g->id^SOM_GEN_ARENA_KEY);
-                    if(!e||!som_eco_member_species(e,m[0x180]))continue;
-                }else{
-                if(!ecology_applied)continue;
-                const int rec=som_eco_actor_record(ram,(unsigned)k);
-                if(rec>=0){if(!som_eco_member_of(som_gen_map(ram),rec,ecology_live,&e)||!e||e->id!=g->id)continue;}
-                else{e=som_eco_by_id(g->id);if(!e||!som_eco_member_species(e,m[0x180]))continue;}
-                }
-            }
+            if(!som_gd_camp_member(ram,g,k,m))continue;
             const unsigned sp=m[0x180],mx=som_word(m+0x184);
             SomGdMember *me=&mem[n-1];
             me->live=1;me->x=x;me->y=y;me->busy=m[0x1C]==0x20u||m[0x1C]==0x80u;
@@ -16935,6 +16992,8 @@ static void som_video_refresh_inner(const void *data,unsigned width,unsigned hei
                           gd_tell[general_shown]==SOM_GD_TELL_CUE?"!! COUNTER":
                           gd_tell[general_shown]==SOM_GD_TELL_PALM?"!!! PALM":
                           gd_tell[general_shown]==SOM_GD_TELL_BEHIND?"!! BEHIND":
+                          gd_tell[general_shown]==SOM_GD_TELL_HEAL?"HEALING...":
+                          gd_tell[general_shown]==SOM_GD_TELL_WARD?"WARDING...":
                           gd_tell[general_shown]==SOM_GD_TELL_READ?"READS YOU":
                           gd_tell[general_shown]==SOM_GD_TELL_HUNT?"HUNTING":
                           gd_tell[general_shown]==SOM_GD_TELL_ADVANCE?"ADVANCE!":"GUARD",
@@ -16943,6 +17002,8 @@ static void som_video_refresh_inner(const void *data,unsigned width,unsigned hei
                           gd_tell[general_shown]==SOM_GD_TELL_BEHIND?
                               som_overlay_color(pixel_format,255,60,40):
                           gd_tell[general_shown]==SOM_GD_TELL_READ?som_overlay_color(pixel_format,90,255,220):
+                          gd_tell[general_shown]==SOM_GD_TELL_HEAL?som_overlay_color(pixel_format,90,255,110):
+                          gd_tell[general_shown]==SOM_GD_TELL_WARD?som_overlay_color(pixel_format,170,140,255):
                           gd_tell[general_shown]==SOM_GD_TELL_HUNT?som_overlay_color(pixel_format,255,150,40):
                           gd_tell[general_shown]==SOM_GD_TELL_ADVANCE?som_overlay_color(pixel_format,255,255,120):
                                                                  som_overlay_color(pixel_format,120,180,255));

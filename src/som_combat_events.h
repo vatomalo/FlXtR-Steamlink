@@ -53,6 +53,7 @@ enum {
     SOM_CEV_INTERCEPT,       /* caller */
     SOM_CEV_GUARD_BROKEN,    /* caller */
     SOM_CEV_OBJECT_HIT,      /* caller: target = object index (no generation) */
+    SOM_CEV_HEALED,          /* caller: HP given back by a support effect (owner = its giver) */
     SOM_CEV_KINDS
 };
 enum {
@@ -159,6 +160,15 @@ static inline void som_cev_restore(SomCombat *c,unsigned target,unsigned pending
     s->pending=s->pending>pending?s->pending-pending:0u;
     s->hp+=hp;
     som_cev_emit(c,SOM_CEV_BLOCKED,SOM_CSRC_PROXY,owner,target,pending+hp,ability,SOM_CEVF_CONFIRMED,0u,frame);
+}
+
+/* A support effect gave `hp` back to `target` (already written): the
+ * baseline follows, and the heal is recorded with its giver. */
+static inline void som_cev_heal(SomCombat *c,unsigned target,unsigned hp,unsigned owner,
+                                unsigned ability,unsigned long frame){
+    if(target>=SOM_CEV_ACTORS||!hp)return;
+    c->a[target].hp+=hp;
+    som_cev_emit(c,SOM_CEV_HEALED,SOM_CSRC_PROXY,owner,target,hp,ability,SOM_CEVF_CONFIRMED,0u,frame);
 }
 
 /* The proxy set HP or pending itself for a reason that is not damage
@@ -285,6 +295,6 @@ static inline int som_cev_resolving(const SomCevActorView v[SOM_CEV_ACTORS],unsi
 }
 
 static const char *const som_cev_kind_names[SOM_CEV_KINDS]={"-","connected","damage","missed","defeated",
-    "blocked","parry","intercept","guard broken","object hit"};
+    "blocked","parry","intercept","guard broken","object hit","healed"};
 static const char *const som_cev_src_names[SOM_CSRC_KINDS]={"unknown","weapon","monster","spell","proxy"};
 #endif

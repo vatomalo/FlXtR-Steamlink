@@ -36,13 +36,14 @@ enum {
     SOM_ABIL_GENERAL_GUARD,   /* a general's guard taking a blow back (refund) */
     SOM_ABIL_SNEAK,           /* the stealth sneak-attack bonus */
     SOM_ABIL_PARRY,           /* a Swordsman's timed parry taking a blow back (refund) */
+    SOM_ABIL_GENERAL_SUPPORT, /* a general's support: a heal, a ward's refund */
     SOM_ABIL_OTHER,
     SOM_ABIL_COUNT
 };
 static const char *const som_abil_names[SOM_ABIL_COUNT]={"native","clone blast","familiar","mage bolt",
     "mentalist","raid","arsenal bonus","backstab","guard counter","tiger drop","class attack","fuma","issen",
     "ally tech","hundred fists","intercept","shadow exchange","psi reflect","shuriken","object","string",
-    "general strike","general guard","sneak attack","parry","other"};
+    "general strike","general guard","sneak attack","parry","general support","other"};
 
 typedef void (*SomDamageHook)(uint8_t *actor,unsigned added,unsigned owner,unsigned ability);
 static SomDamageHook som_damage_hook;

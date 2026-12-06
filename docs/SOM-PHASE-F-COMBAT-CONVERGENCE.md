@@ -835,3 +835,49 @@ and the AI Swordsman are built. Still open: Twin Arsenal links not yet shown
 headless (Falling Steel, Breaker's Pursuit, Iron Needle); the long level-4
 moves (the string's Thrust, Duelist's Reversal, Shatter and Pierce lock the
 hero for ~120 frames); play on the Link.
+
+## Wave E: enemy disciplines
+
+### E1: the Shaman general (spec 12, built)
+
+The goblin woodland camp and the barrow of the restless already elect Shaman
+generals, but until now the class did nothing; only its cohort orders existed
+(melee members guard it). `som_gd_shaman` in `src/som_general_discipline.h`
+now gives it its own support behaviour, and the proxy applies it.
+
+| Behaviour | Rule |
+|---|---|
+| Heal | A member of its own camp under 60 % HP, within 112 px. A 45-frame chant (**HEALING...** in green over it), then 30 % of the member's max HP, at most what it lost. |
+| Ward | Members within 80 px, once a hero is within 48 px of one of them. A 30-frame chant (**WARDING...**), then for 300 frames they take 25 % less: a share of each blow is given back. |
+| Distance | Closer than 44 px to a hero, it steps away without swinging. Farther than 112 px, it comes back into support range. In between, it holds and doesn't melee. |
+| Alone | With its band dead, it falls back from heroes within 96 px. |
+
+It stays bounded:
+- **Interruptible.** Any blow on it during a chant breaks the chant: nothing
+  happens, and it waits 120 frames before chanting again.
+- **Limited.** Heals cool down for 240 frames, and there are at most 3 per
+  election. Wards cool down for 720 frames.
+- **Alive targets only.** It never heals a dead actor or a monster that isn't
+  in its camp. A patient that dies mid-chant gets nothing ("its patient is
+  gone"). A ward follows the actor generation, so a new occupant of the slot
+  isn't warded.
+- **Owned.** A heal is a new `SOM_CEV_HEALED` combat event (`som_cev_heal`),
+  owned by the Shaman. A ward's give-back is a restore event. Both use the new
+  ability `SOM_ABIL_GENERAL_SUPPORT`.
+
+Real ROM (field.srm, `arena_camp 0`: Mogg the Firebrand, Ma Goblin 0E, with
+Chobin Hood archers):
+
+| Scenario | What it shows |
+|---|---|
+| `shaman_heal` | The archer in slot 1 at 70/240 HP: chant, then +72 (70 -> 142) |
+| `shaman_break` | The boy strikes it mid-chant: "healing chant broken", nothing healed |
+| `shaman_ward` | Wards slots 0 and 1; the boy's 51-damage blow on a warded archer gives 12 back |
+| (trial run) | With its archers dead, it falls back |
+
+Not built:
+- **Native magic.** No monster spell cast has been verified on the Turbo ROM,
+  so the heal is the bounded proxy effect that spec 12 allows.
+- **Environmental materials.**
+
+Not verified: the undead barrow's Shaman; play on the Link.

@@ -304,6 +304,76 @@ int main(void){
     /* other classes: nothing yet, HP still tracked */
     som_gd_clear(&g);v=view(130,100,0,123);som_gd_frame(&g,0u,&v,1ul,&a);
     assert(!a.event&&g.hp==123u);
+
+    /* ---- Shaman (Wave E, spec 12) ---- */
+    {
+        /* hero 80 px away; a hurt member (slot 1, 30 of 100) 40 px away */
+        som_gd_clear(&g);g.hp=200;
+        v=view(180,100,0,200);
+        v.ally_ok[1]=1;v.ally_x[1]=140;v.ally_y[1]=100;v.ally_hp[1]=30;v.ally_max[1]=100;
+        som_gd_frame(&g,1u,&v,1000ul,&a);
+        assert(g.stage==SOM_GD_CHANT&&g.kind==SOM_GD_CHANT_HEAL&&g.target==1u&&a.tell==SOM_GD_TELL_HEAL&&a.hold);
+        assert(a.event&&!strcmp(a.event,"begins a healing chant")&&!a.heal);
+        for(unsigned long f=1001ul;f<1000ul+SOM_GD_HEAL_CHANT;f++){som_gd_frame(&g,1u,&v,f,&a);assert(!a.heal&&a.tell==SOM_GD_TELL_HEAL);}
+        som_gd_frame(&g,1u,&v,1000ul+SOM_GD_HEAL_CHANT,&a);
+        assert(a.heal&&a.heal_slot==1u&&a.heal_amount==30u&&g.heals==1u&&g.stage==SOM_GD_IDLE);
+        /* the heal never exceeds what was lost */
+        som_gd_clear(&g);g.hp=200;v.ally_hp[1]=50;v.ally_max[1]=60;   /* 83 %: not hurt enough */
+        som_gd_frame(&g,1u,&v,10ul,&a);assert(!(g.stage==SOM_GD_CHANT&&g.kind==SOM_GD_CHANT_HEAL));
+        v.ally_hp[1]=20;v.ally_max[1]=40;som_gd_clear(&g);g.hp=200;  /* 50 %: heals 12 of 20 lost */
+        som_gd_frame(&g,1u,&v,10ul,&a);som_gd_frame(&g,1u,&v,10ul+SOM_GD_HEAL_CHANT,&a);
+        assert(a.heal&&a.heal_amount==12u);
+        /* cooldown: no new chant at once */
+        v.ally_hp[1]=10;som_gd_frame(&g,1u,&v,11ul+SOM_GD_HEAL_CHANT,&a);assert(g.stage!=SOM_GD_CHANT);
+        /* a blow on it breaks the chant: nothing healed */
+        som_gd_clear(&g);g.hp=200;v.ally_hp[1]=10;v.ally_max[1]=40;
+        som_gd_frame(&g,1u,&v,500ul,&a);assert(g.stage==SOM_GD_CHANT);
+        v.hp=180;som_gd_frame(&g,1u,&v,510ul,&a);
+        assert(!a.heal&&g.stage==SOM_GD_IDLE&&g.chants_broken==1u&&!strcmp(a.event,"healing chant broken"));
+        v.hp=180;som_gd_frame(&g,1u,&v,520ul,&a);assert(g.stage!=SOM_GD_CHANT);   /* broken: a pause */
+        /* its patient dies during the chant: no heal on a dead actor */
+        som_gd_clear(&g);g.hp=180;
+        som_gd_frame(&g,1u,&v,900ul,&a);assert(g.stage==SOM_GD_CHANT);
+        v.ally_hp[1]=0;som_gd_frame(&g,1u,&v,900ul+SOM_GD_HEAL_CHANT,&a);
+        assert(!a.heal&&!strcmp(a.event,"healing chant fades: its patient is gone"));
+        v.ally_ok[1]=0;
+        /* the budget: three heals per election */
+        som_gd_clear(&g);g.hp=180;v.ally_ok[2]=1;v.ally_x[2]=120;v.ally_y[2]=100;v.ally_max[2]=100;
+        unsigned long f=2000ul;
+        for(unsigned n=0;n<5u;n++){
+            v.ally_hp[2]=10;
+            som_gd_frame(&g,1u,&v,f,&a);som_gd_frame(&g,1u,&v,f+SOM_GD_HEAL_CHANT,&a);
+            f+=SOM_GD_HEAL_CHANT+SOM_GD_HEAL_COOL+1ul;
+        }
+        assert(g.heals==SOM_GD_HEAL_BUDGET);
+        v.ally_ok[2]=0;
+    }
+    {
+        /* ward: a member 30 px from it with a hero beside that member */
+        som_gd_clear(&g);g.hp=200;
+        v=view(150,100,0,200);              /* hero 50 px: in support range */
+        v.ally_ok[0]=1;v.ally_x[0]=130;v.ally_y[0]=100;v.ally_hp[0]=90;v.ally_max[0]=100;
+        som_gd_frame(&g,1u,&v,100ul,&a);
+        assert(g.stage==SOM_GD_CHANT&&g.kind==SOM_GD_CHANT_WARD&&a.tell==SOM_GD_TELL_WARD);
+        som_gd_frame(&g,1u,&v,100ul+SOM_GD_WARD_CHANT,&a);
+        assert(a.ward_mask==1u&&g.wards==1u);
+        som_gd_frame(&g,1u,&v,200ul,&a);assert(g.stage!=SOM_GD_CHANT);   /* ward cooldown */
+    }
+    {
+        /* distance: a hero in melee range: it steps away, no swing */
+        som_gd_clear(&g);g.hp=200;
+        v=view(120,100,0,200);v.ally_ok[0]=1;v.ally_x[0]=40;v.ally_y[0]=100;v.ally_hp[0]=90;v.ally_max[0]=100;
+        som_gd_frame(&g,1u,&v,10ul,&a);
+        assert(a.sx==-1&&a.sy==0&&a.walk==1&&a.hold&&!strcmp(a.event,"keeps its distance"));
+        /* far: back into support range */
+        v=view(260,100,0,200);v.ally_ok[0]=1;v.ally_x[0]=40;v.ally_y[0]=100;v.ally_hp[0]=90;v.ally_max[0]=100;
+        som_gd_frame(&g,1u,&v,11ul,&a);assert(a.sx==1&&a.walk==1);
+        /* alone: it falls back, even out of a hurt pose */
+        som_gd_clear(&g);g.hp=200;v=view(160,100,0,200);
+        som_gd_frame(&g,1u,&v,12ul,&a);
+        assert(a.sx==-1&&a.walk==2&&!strcmp(a.event,"its band is gone: falls back"));
+        som_gd_frame(&g,1u,&v,13ul,&a);assert(!a.event&&a.walk==2);
+    }
     puts("som_general_discipline_test: ok");
     return 0;
 }

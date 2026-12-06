@@ -1,0 +1,32 @@
+# Wave E (spec 12): the Shaman wards its band once the fight reaches them:
+# a 30-frame chant (WARDING...), then for 300 frames its members near it
+# take 25 % less: a share of each blow given back, owned by the Shaman.
+# The boy then strikes a warded archer. Start: the same .srm as
+# arena_imperial.txt.
+#! expect-log GENERAL MOGG \(Shaman\) begins a warding chant
+#! expect-log GENERAL MOGG wards slots 0 1 for 300 frames \(25% less damage\)
+#! expect-log WARD slot 1 takes \d+ of \d+ back \(Shaman slot 2\)
+#! start field.srm
+frames 900
+hold B 4
+frames 200
+hold B 4
+frames 200
+hold B 4
+frames 200
+hold B 4
+frames 300
+cmd arena_camp 0
+frames 320
+hold RIGHT 2
+monster 2 64 0
+monster 1 24 0
+monster 0 64 40
+frames 34
+monster 1 24 0
+hold B 4
+frames 40
+monster 1 24 0
+hold B 4
+frames 60
+shot shaman_ward

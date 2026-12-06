@@ -85,12 +85,35 @@ enum {SOM_GD_HIT_NONE,SOM_GD_HIT_WEAPON,SOM_GD_HIT_PROXY,SOM_GD_HIT_MAGIC,SOM_GD
 #define SOM_GD_AMBUSH_COOL 200ul
 #define SOM_GD_VANISH_FRAMES 16ul /* the dash away after the strike */
 
+/* Shaman (Phase F-I Wave E, spec 12): a support general. It heals a hurt
+ * member of its own camp and wards the members around it, each after a
+ * visible chant that a blow on it breaks; it keeps out of melee and falls
+ * back when its band is gone. Both effects are bounded (cooldowns, a heal
+ * budget per election), owned by it, and never touch a dead actor. */
+#define SOM_GD_SHAMAN_NEAR 44     /* px: closer than this, it steps away */
+#define SOM_GD_SHAMAN_FAR 112     /* px: farther than this, it comes back into support range */
+#define SOM_GD_ALONE_RUN 96       /* px: with no band left, it falls back from a hero this close */
+#define SOM_GD_HEAL_PCT 60        /* a member under this % of its HP */
+#define SOM_GD_HEAL_RANGE 112
+#define SOM_GD_HEAL_CHANT 45ul    /* the telegraph: frames of chanting before the heal */
+#define SOM_GD_HEAL_SHARE 30      /* % of the member's max HP, at most what it lost */
+#define SOM_GD_HEAL_COOL 240ul
+#define SOM_GD_HEAL_BUDGET 3u     /* heals per election */
+#define SOM_GD_CHANT_BROKEN_COOL 120ul
+#define SOM_GD_WARD_CHANT 30ul
+#define SOM_GD_WARD_FRAMES 300ul  /* a ward lasts */
+#define SOM_GD_WARD_COOL 720ul
+#define SOM_GD_SHAMAN_WARD_REACH 80 /* members this close to it are warded */
+#define SOM_GD_WARD_PCT 25        /* a warded member takes this % less */
+#define SOM_GD_WARD_ENGAGED 48    /* a member with a hero this close is in the fight */
+enum {SOM_GD_CHANT_HEAL,SOM_GD_CHANT_WARD};
+
 enum {SOM_GD_IDLE,SOM_GD_GUARD,SOM_GD_CUE,SOM_GD_PROTECT,SOM_GD_STALK,SOM_GD_WITHDRAW,SOM_GD_READ,SOM_GD_PRESS,
-      SOM_GD_LURK,SOM_GD_EVADE,SOM_GD_AMBUSH,SOM_GD_STAGES};
+      SOM_GD_LURK,SOM_GD_EVADE,SOM_GD_AMBUSH,SOM_GD_CHANT,SOM_GD_STAGES};
 static const char *const som_gd_stage_names[SOM_GD_STAGES]={"idle","guard","cue","protect","stalk","withdraw",
-    "read","press","lurk","evade","ambush"};
+    "read","press","lurk","evade","ambush","chant"};
 enum {SOM_GD_TELL_NONE,SOM_GD_TELL_GUARD,SOM_GD_TELL_CUE,SOM_GD_TELL_HUNT,SOM_GD_TELL_READ,SOM_GD_TELL_PALM,
-      SOM_GD_TELL_ADVANCE,SOM_GD_TELL_BEHIND};
+      SOM_GD_TELL_ADVANCE,SOM_GD_TELL_BEHIND,SOM_GD_TELL_HEAL,SOM_GD_TELL_WARD};
 enum {SOM_GD_STRIKE_COUNTER,SOM_GD_STRIKE_RIPOSTE,SOM_GD_STRIKE_PALM,SOM_GD_STRIKE_AMBUSH};
 
 typedef struct {
@@ -108,6 +131,8 @@ typedef struct {
     int8_t dx,dy;                  /* Shadow: dash direction */
     int bx,by;                     /* ambush: the spot behind the hero */
     unsigned evaded,ambushes;
+    unsigned heals,wards,chants_broken;   /* Shaman */
+    unsigned long ward_cool_until,run_logged_until;
 } SomGdLive;
 
 typedef struct {
@@ -128,6 +153,10 @@ typedef struct {
     int hit_kind;                  /* SOM_GD_HIT_* */
     int reach_ok[3];               /* hero h stands on its layer with open ground between them:
                                     * a strike can reach (no strike through walls, 8.2) */
+    /* Its own camp's members by monster slot (Shaman support): alive, on
+     * its layer, near; HP now (effective) and max. */
+    int ally_ok[3],ally_x[3],ally_y[3];
+    unsigned ally_hp[3],ally_max[3];
 } SomGdView;
 
 typedef struct {
@@ -146,6 +175,9 @@ typedef struct {
     int heavy;                     /* the strike ignores the hero's guard (a Monk's palm) */
     int kind;                      /* SOM_GD_STRIKE_* */
     int tell;                      /* SOM_GD_TELL_*: the cue drawn this frame */
+    int heal;                      /* Shaman: heal member `heal_slot` by `heal_amount` now */
+    unsigned heal_slot,heal_amount;
+    unsigned ward_mask;            /* Shaman: ward these member slots now (bit = slot) */
     const char *event;             /* something happened (for the log), else NULL */
 } SomGdAct;
 
@@ -773,11 +805,110 @@ static inline int som_gd_order_target(const unsigned score[3],const int eligible
     return who;
 }
 
+
+static inline void som_gd_away(const SomGdView *v,SomGdAct *a){
+    a->sx=-som_gd_sign(v->hx-v->mx);a->sy=-som_gd_sign(v->hy-v->my);
+    if(!a->sx&&!a->sy)a->sx=1;
+}
+static inline int som_gd_ward_targets(const SomGdView *v){
+    unsigned mask=0;
+    for(int k=0;k<3;k++)
+        if(v->ally_ok[k]&&v->ally_hp[k]&&abs(v->ally_x[k]-v->mx)+abs(v->ally_y[k]-v->my)<=SOM_GD_SHAMAN_WARD_REACH)
+            mask|=1u<<k;
+    return (int)mask;
+}
+static inline void som_gd_shaman(SomGdLive *g,const SomGdView *v,unsigned long frame,SomGdAct *a){
+    memset(a,0,sizeof(*a));
+    const int struck=v->hp<g->hp;
+    g->hp=v->hp;
+    if(g->stage==SOM_GD_CHANT){
+        if(struck){                                    /* interrupted: nothing happens */
+            g->stage=SOM_GD_IDLE;g->chants_broken++;g->cool_until=frame+SOM_GD_CHANT_BROKEN_COOL;
+            if(g->kind==SOM_GD_CHANT_WARD)g->ward_cool_until=frame+SOM_GD_CHANT_BROKEN_COOL;
+            a->event=g->kind==SOM_GD_CHANT_HEAL?"healing chant broken":"warding chant broken";
+            return;
+        }
+        if(frame<g->until){
+            a->tell=g->kind==SOM_GD_CHANT_HEAL?SOM_GD_TELL_HEAL:SOM_GD_TELL_WARD;
+            a->hold=(unsigned)(g->until-frame);    /* it stands and chants: no swing */
+            return;
+        }
+        g->stage=SOM_GD_IDLE;
+        if(g->kind==SOM_GD_CHANT_HEAL){
+            const unsigned k=g->target;
+            g->cool_until=frame+SOM_GD_HEAL_COOL;
+            if(k<3u&&v->ally_ok[k]&&v->ally_hp[k]&&v->ally_hp[k]<v->ally_max[k]){
+                unsigned amount=v->ally_max[k]*SOM_GD_HEAL_SHARE/100u;
+                if(!amount)amount=1;
+                if(amount>v->ally_max[k]-v->ally_hp[k])amount=v->ally_max[k]-v->ally_hp[k];
+                a->heal=1;a->heal_slot=k;a->heal_amount=amount;g->heals++;a->event="heals";
+            }else a->event="healing chant fades: its patient is gone";
+        }else{
+            g->ward_cool_until=frame+SOM_GD_WARD_COOL;
+            a->ward_mask=(unsigned)som_gd_ward_targets(v);
+            if(a->ward_mask){g->wards++;a->event="wards its band";}
+            else a->event="warding chant fades: nobody near";
+        }
+        return;
+    }
+    if(v->hero<0){g->stage=SOM_GD_IDLE;return;}
+    if(v->busy)return;
+    int allies=0;
+    for(int k=0;k<3;k++)allies+=v->ally_ok[k]&&v->ally_hp[k];
+    /* heal the most hurt member in reach */
+    if(frame>=g->cool_until&&g->heals<SOM_GD_HEAL_BUDGET){
+        int pick=-1;unsigned worst=101;
+        for(int k=0;k<3;k++){
+            if(!v->ally_ok[k]||!v->ally_hp[k]||!v->ally_max[k])continue;
+            const unsigned pct=v->ally_hp[k]*100u/v->ally_max[k];
+            if(pct>=SOM_GD_HEAL_PCT||abs(v->ally_x[k]-v->mx)+abs(v->ally_y[k]-v->my)>SOM_GD_HEAL_RANGE)continue;
+            if(pct<worst){worst=pct;pick=k;}
+        }
+        if(pick>=0){
+            g->stage=SOM_GD_CHANT;g->kind=SOM_GD_CHANT_HEAL;g->target=(uint8_t)pick;g->until=frame+SOM_GD_HEAL_CHANT;
+            a->tell=SOM_GD_TELL_HEAL;a->hold=(unsigned)SOM_GD_HEAL_CHANT;a->event="begins a healing chant";
+            return;
+        }
+    }
+    /* ward the members around it once the fight reaches them */
+    if(allies&&frame>=g->ward_cool_until&&frame>=g->cool_until){
+        int engaged=0;
+        const unsigned mask=(unsigned)som_gd_ward_targets(v);
+        for(int k=0;k<3&&!engaged;k++){
+            if(!(mask&(1u<<k)))continue;
+            for(int h=0;h<3;h++)
+                if(v->present[h]&&abs(v->ax[h]-v->ally_x[k])+abs(v->ay[h]-v->ally_y[k])<=SOM_GD_WARD_ENGAGED)engaged=1;
+        }
+        if(engaged){
+            g->stage=SOM_GD_CHANT;g->kind=SOM_GD_CHANT_WARD;g->until=frame+SOM_GD_WARD_CHANT;
+            a->tell=SOM_GD_TELL_WARD;a->hold=(unsigned)SOM_GD_WARD_CHANT;a->event="begins a warding chant";
+            return;
+        }
+    }
+    if(!allies){                                       /* alone: it runs */
+        /* hysteresis: once running, it stops only well clear */
+        if(v->d<SOM_GD_ALONE_RUN||(g->stage==SOM_GD_WITHDRAW&&v->d<SOM_GD_ALONE_RUN+32)){
+            if(g->stage!=SOM_GD_WITHDRAW&&frame>=g->run_logged_until)a->event="its band is gone: falls back";
+            g->stage=SOM_GD_WITHDRAW;g->run_logged_until=frame+120ul;
+            som_gd_away(v,a);a->walk=2;a->hold=30u;
+        }else g->stage=SOM_GD_IDLE;
+        return;
+    }
+    if(v->d<SOM_GD_SHAMAN_NEAR||(g->stage==SOM_GD_WITHDRAW&&v->d<SOM_GD_SHAMAN_NEAR+12)){   /* out of melee */
+        if(g->stage!=SOM_GD_WITHDRAW){a->event="keeps its distance";g->withdrawn++;}
+        g->stage=SOM_GD_WITHDRAW;som_gd_away(v,a);a->walk=1;a->hold=20u;
+    }else if(v->d>SOM_GD_SHAMAN_FAR){
+        g->stage=SOM_GD_STALK;
+        a->sx=som_gd_sign(v->hx-v->mx);a->sy=som_gd_sign(v->hy-v->my);a->walk=1;a->hold=20u;
+    }else{g->stage=SOM_GD_IDLE;a->hold=12u;}            /* in support range: no melee */
+}
+
 /* One general, its class (SOM_GCLASS_* of som_ecology.h). Classes not
  * built yet do nothing (the tactics layer still runs for them). */
 static inline void som_gd_frame(SomGdLive *g,unsigned gclass,const SomGdView *v,unsigned long frame,SomGdAct *a){
     memset(a,0,sizeof(*a));
     switch(gclass){
+    case 1u:som_gd_shaman(g,v,frame,a);break;          /* SOM_GCLASS_SHAMAN */
     case 2u:som_gd_hunter(g,v,frame,a);break;          /* SOM_GCLASS_HUNTER */
     case 3u:som_gd_knight(g,v,frame,a);break;          /* SOM_GCLASS_KNIGHT */
     case 4u:som_gd_shadow(g,v,frame,a);break;          /* SOM_GCLASS_SHADOW */

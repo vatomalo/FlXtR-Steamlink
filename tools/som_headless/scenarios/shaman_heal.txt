@@ -1,0 +1,31 @@
+# Wave E (spec 12): the goblin woodland camp's Shaman general (encounter #0,
+# Ma Goblin 0E, Chobin Hood archers) in Watts' arena heals a hurt member of
+# its camp: a 45-frame chant (HEALING... over it), then 30 % of the
+# member's max HP back, at most what it lost, owned by the Shaman (a HEALED
+# combat event). The archer in slot 1 is set to 70 of 240 HP, out of the
+# party's reach. Start: the same .srm as arena_imperial.txt.
+#! expect-log GENERAL MOGG THE FIREBRAND \(goblin Shaman, arena stand-in for goblin woodland camp\) ELECTED in slot 2
+#! expect-log GENERAL MOGG \(Shaman\) begins a healing chant
+#! expect-log GENERAL MOGG heals slot 1: \+72 \(70 -> 142 of 240\) \[heal 1 of 3\]
+#! expect-no-log healing chant broken
+#! start field.srm
+frames 900
+hold B 4
+frames 200
+hold B 4
+frames 200
+hold B 4
+frames 200
+hold B 4
+frames 300
+cmd arena_camp 0
+frames 320
+monster 2 60 0
+monster 1 90 0
+monster 0 90 40
+poke E982 70
+poke E983 0
+frames 20
+shot shaman_chant
+frames 60
+expect u16 E982 == 142

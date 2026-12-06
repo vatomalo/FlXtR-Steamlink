@@ -1,0 +1,65 @@
+# Phase F-I acceptance scenario A: simultaneous combat ownership. Three
+# heroes with different disciplines hit one monster (party_field.state): the boy a
+# Swordsman (pad 1, B), the girl a Monk and the sprite a Ninja (AI
+# companions, their own attacks). Its HP is raised to 999 so it
+# lives through it, then an audit (combat_audit_begin / combat_audit)
+# totals every shared combat event on that occupant by owner. Checked:
+# each hero's damage is theirs (all three > 0); in every frame it lived the
+# events add up to the HP it lost plus the damage the game has queued
+# (+0x1F1: blows are queued and applied later, so the queue of a dying
+# monster can pass its HP; measured 2026-12-06: 315 queued on 209 HP), so
+# nothing is counted twice or missed and no bonus is invented; no
+# duplicate event; at most one defeat; nothing lost from the event ring.
+#! expect-log AUDIT begins on monster slot 2 \(generation \d+, HP 999\)
+#! expect-log AUDIT monster slot 2 generation \d+: damage BOY [1-9]\d*, GIRL [1-9]\d*, SPRITE [1-9]\d*, monsters 0, unknown 0
+#! expect-log AUDIT .*healed 0; defeated [01]; duplicates 0; .*missed by the audit 0; .*in (\d+) of \1 living frames: CONSISTENT
+#! start party_field.state
+cmd camera_off
+cmd class_0
+cmd ally_class_1_1
+cmd ally_class_2_2
+frames 60
+hold B 2
+frames 40
+monster 1 -300 300
+monster 0 300 -300
+monster 2 -20 0
+hero 1 -40 -16
+hero 2 -40 16
+poke EB82 0xE7
+poke EB83 0x03
+poke EB84 0xE7
+poke EB85 0x03
+frames 2
+cmd combat_audit_begin 2
+monster 2 -20 0
+hold LEFT 2
+hold B 2
+frames 36
+monster 2 -20 0
+hold LEFT 2
+hold B 2
+frames 36
+monster 2 -20 0
+hold LEFT 2
+hold B 2
+frames 36
+monster 2 -20 0
+hold LEFT 2
+hold B 2
+frames 36
+monster 2 -20 0
+hold LEFT 2
+hold B 2
+frames 36
+monster 2 -20 0
+hold LEFT 2
+hold B 2
+frames 36
+monster 2 -20 0
+hold LEFT 2
+hold B 2
+frames 36
+frames 30
+cmd combat_audit
+cmd combat_events

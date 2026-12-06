@@ -1163,3 +1163,50 @@ Not built:
 - The cohort order "guard supplies" (spec 19).
 - Supplies feeding anything but the general's strength and heals.
 - A living camp restocking its own supplies.
+
+## Acceptance scenarios (spec 26)
+
+**The audit** (`combat_audit_begin <slot>`, `combat_audit`) follows one
+monster occupant from a mark: every shared combat event on it, read as it
+is emitted and totalled by owner (`SomCevAudit`, `src/som_combat_events.h`).
+Each frame it lives, it checks that the events' total equals the HP it lost
+plus the damage the game has queued (`+0x1F1`) plus HP given back. It also
+counts duplicates, defeats, and events the ring dropped before it could read
+them.
+
+**Measured** (2026-12-06): the game queues blows and applies them later, so
+a dying monster's queue can pass its HP. A Rabite with 209 HP had 315
+queued. So there is no "killing blow" to check: the per-frame identity is
+the check.
+
+| Scenario | Coverage |
+|---|---|
+| A simultaneous ownership | `combat_ownership_three` (below) |
+| B recycled slot | `combat_recycled_slot` (below) |
+| C three Ninjas | `bunshin_three_ninjas` |
+| D deception vs general | `intent_hunter_bunshin` |
+| E Swordsman mastery | parts: `footwork_*`, `parry_*`, `arsenal_rapier_axe`, `mastery`; not yet one populated fight |
+| F Knight | `general_knight` |
+| G Monk | `general_monk` |
+| H Ninja | `general_shadow` |
+| I Shaman | `shaman_heal`, `shaman_break`, `shaman_ward`, `camp_provisions` |
+| J Mentalist | `mentalist_throw`, `mentalist_evade`, `mentalist_pull`, `mentalist_push` |
+| K mixed party | not yet |
+| L natural combat | not yet |
+| M persistence | `wild_camp`, `wild_camp_time_state` |
+| N Steam Link performance | needs the Link (never while the game runs there) |
+
+**A, `combat_ownership_three`** (party_field.state):
+- The setup: the boy (Swordsman, pad 1), the girl (Monk, AI) and the sprite
+  (Ninja, AI) fight one Rabite with 999 HP.
+- Credited damage: BOY 44, GIRL 654, SPRITE 407. Nothing unknown, no
+  duplicates, one defeat.
+- Events matched the HP in 254 of 254 living frames.
+
+**B, `combat_recycled_slot`** (rabites.state):
+- Arsenal Mastery on a 60 HP Rabite: the third strike kills it. Mastery
+  ends: "the target is gone (no other is taken)".
+- The game puts a new Rabite (generation 4) in the slot, and it is placed
+  right in front of the boy.
+- It takes no damage from the boy, and no Mastery strike plays after the
+  end.

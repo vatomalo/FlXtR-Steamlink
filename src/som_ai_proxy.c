@@ -1502,6 +1502,9 @@ static const char *som_combat_actor_name(unsigned a,char *buf,size_t n){
     if(a<SOM_CEV_ACTORS){snprintf(buf,n,"monster %u",a-3u);return buf;}
     return "?";
 }
+/* Acceptance scenario A (tests): one monster's events since a mark. */
+static SomCevAudit combat_audit;
+static unsigned combat_audit_hp;
 static void som_combat_log_event(const SomCombatEvent *e){
     char a[16],b[16];
     fprintf(stderr,"[som-ai] CEV f%u %s %s%s%s: %s -> %s gen %u, %u%s%s\n",(unsigned)e->frame,
@@ -1529,6 +1532,12 @@ static void som_combat_observe(uint8_t *ram){
         attacking[i]=x->active&&(o[0x1C]==0x20u||o[0x1C]==0x80u);
     }
     som_cev_observe(&combat,combat_view,attacking,som_word(ram+0xDC),frame_number);
+    som_cev_audit_feed(&combat_audit,&combat);
+    if(combat_audit.on&&som_cev_gen(&combat,combat_audit.target)==combat_audit.gen&&combat.a[combat_audit.target].alive){
+        const unsigned k=combat_audit.target-3u;
+        som_cev_audit_observe(&combat_audit,(long)combat_audit_hp-(long)som_word(ram+0xE782u+0x200u*k)+
+                              (long)som_word(ram+0xE7F1u+0x200u*k)+(long)combat_audit.healed);
+    }
     if(combat_trace){
         const SomCombatEvent *e;
         while((e=som_cev_next(&combat,&combat_trace_cursor)))som_combat_log_event(e);
@@ -13437,6 +13446,37 @@ static int som_handle_command(const char *command){
             const unsigned keep=som_actor;som_actor=who;
             const int ok=som_clone_jutsu_raw(ram,"Kage Bunshin no Jutsu");
             som_actor=keep;return ok;
+        }
+    }
+    {   /* combat_audit_begin <slot> / combat_audit: one monster's damage by owner (scenario A) */
+        unsigned k;uint8_t *ram=som_live_wram();
+        if(sscanf(command,"combat_audit_begin %u",&k)==1){
+            if(!ram||k>2u)return 0;
+            som_cev_audit_begin(&combat_audit,&combat,3u+k,som_cev_gen(&combat,3u+k));
+            combat_audit_hp=som_word(ram+0xE782u+0x200u*k);
+            fprintf(stderr,"[som-ai] AUDIT begins on monster slot %u (generation %u, HP %u)\n",k,
+                    (unsigned)combat_audit.gen,combat_audit_hp);
+            return 1;
+        }
+        if(!strcmp(command,"combat_audit")){
+            if(!ram||!combat_audit.on)return 0;
+            som_cev_audit_feed(&combat_audit,&combat);
+            const unsigned k=combat_audit.target-3u;
+            const int same=som_cev_gen(&combat,combat_audit.target)==combat_audit.gen&&combat.a[combat_audit.target].alive;
+            const unsigned total=som_cev_audit_total(&combat_audit);
+            /* HP it lost (with damage still pending), heals given back */
+            const unsigned *d=combat_audit.damage;
+            fprintf(stderr,"[som-ai] AUDIT monster slot %u generation %u: damage BOY %u, GIRL %u, SPRITE %u, monsters %u,"
+                    " unknown %u (proxy %u); total %u; %s; healed %u; defeated %u; duplicates %u; events %u,"
+                    " missed by the audit %u; total matches HP lost + queued in %u of %u living frames: %s\n",k,
+                    (unsigned)combat_audit.gen,d[0],d[1],d[2],d[3]+d[4]+d[5],d[SOM_CEV_ACTORS],combat_audit.proxy,total,
+                    same?"alive":"gone",combat_audit.healed,combat_audit.defeated,combat_audit.duplicates,combat_audit.events,
+                    (unsigned)combat_audit.lost_events,combat_audit.frames-combat_audit.mismatches,combat_audit.frames,
+                    !combat_audit.mismatches&&combat_audit.frames&&!combat_audit.duplicates&&combat_audit.defeated<=1u&&
+                    !combat_audit.lost_events?"CONSISTENT":"INCONSISTENT");
+            if(combat_audit.mismatches)fprintf(stderr,"[som-ai] AUDIT first mismatch: events %u, HP shows %ld\n",
+                                               combat_audit.first_bad_total,combat_audit.first_bad_seen);
+            return 1;
         }
     }
     if(!strcmp(command,"combat_trace 1")||!strcmp(command,"combat_trace 0")){

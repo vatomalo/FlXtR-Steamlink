@@ -1,0 +1,42 @@
+# Wave F 6 on the real ROM: territory resources. The goblin woodland camp
+# of map 23 (same boot as wild_camp). First visit: all supplies whole, the
+# Shaman general is elected at full strength. Four of its supplies are
+# broken (camp_supplies_destroy); on the next visit the general is elected
+# again (it was never killed) with 10% max HP less per lost supply, 4 at
+# most: 60% of its full strength. The companions may gather more of the
+# camp's items meanwhile; the loss counts only up to 4. Then both soldiers
+# are hurt (HP pokes): the Shaman heals one, and the heal uses up one of
+# the camp's whole supplies (heals allowed: the whole supplies, 3 at most).
+#! expect-log PROVISIONS \S+: 8 of 8 supplies whole: well supplied; max HP (\d+)(.*\n)*?.*CAMP 4 supplies destroyed(.*\n)*?.*PROVISIONS \S+: [0-4] of 8 supplies whole: the camp went short; max HP (\d+)
+#! expect-log PROVISIONS \S+: 8 of 8 supplies whole: well supplied; max HP 450
+#! expect-log PROVISIONS \S+: [0-4] of 8 supplies whole: the camp went short; max HP 270
+#! expect-log GENERAL \S+ heals slot \d: \+\d+ .*\[heal 1 of [1-3]\]
+#! expect-log PROVISIONS \S+: the heal used up a supply \((chest|barrel|crate|pot|item|[a-z ]+)\)
+#! start field.srm
+frames 900
+hold B 4
+frames 200
+hold B 4
+frames 200
+hold B 4
+frames 200
+hold B 4
+frames 300
+cmd goto_map 23
+cmd class_0
+frames 300
+hold LEFT 230
+frames 60
+cmd camp_supplies_destroy 4
+frames 30
+cmd goto_map 16
+frames 300
+cmd goto_map 23
+frames 300
+hold LEFT 230
+frames 60
+poke E782 0x05
+poke E783 0x00
+poke EB82 0x05
+poke EB83 0x00
+frames 400

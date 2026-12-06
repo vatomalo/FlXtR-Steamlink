@@ -1133,3 +1133,33 @@ Not built:
 - Faction conditions beyond supplies: no pace per faction, no war between
   factions (spec: not before these foundations).
 - Restocking a living camp's supplies.
+
+### F6: initial territory resource consequences (built)
+
+A camp's supplies (the generated props of the general's generation) are
+its provisions, and losing them now matters while its general lives.
+
+- **A weaker general:** when the general is elected, each supply of its
+  generation already lost (broken, taken, gathered or used) costs it 10% of
+  its max HP, up to 4 lost (-40%). This applies only to a real election.
+  Re-attaching from a save state skips it, since the state's RAM already
+  holds the reduced HP. Log: `PROVISIONS <name>: w of n supplies whole: ...;
+  max HP h`.
+- **Fewer Shaman heals:** a Shaman's heals per election are limited to the
+  camp's whole supplies, and never more than the old budget of 3. Each heal
+  uses up the whole supply nearest the Shaman: consumed, and nothing spills.
+  Arena stand-ins have no camp and keep the full budget.
+- With the succession rules (F5), supplies lost before the camp takes stock
+  also delay the successor. A successor's camp is stocked anew.
+
+Real ROM, `camp_provisions` (map 23):
+- First election: 8 of 8 whole, 450 HP.
+- 4 supplies broken, leave, return: 4 of 8 whole, the same general
+  re-elected at 270 HP.
+- Both soldiers hurt: the Shaman heals slot 0 (+91), and the heal uses up
+  a chest.
+
+Not built:
+- The cohort order "guard supplies" (spec 19).
+- Supplies feeding anything but the general's strength and heals.
+- A living camp restocking its own supplies.

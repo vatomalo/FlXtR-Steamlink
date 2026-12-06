@@ -14455,6 +14455,61 @@ static unsigned som_eco_destroy_supplies(unsigned n){
     if(done)som_world_touch(&world);
     return done;
 }
+/* Camp supplies of generation `gen` placed and still whole: its provisions. */
+static unsigned som_eco_supplies_whole(const SomEcoEncounter *e,unsigned gen,unsigned *placed){
+    unsigned whole=0,n=0;
+    for(unsigned i=0;i<e->props;i++){
+        const uint32_t key=som_eco_prop_key_gen(e,i,gen);
+        if(!som_world_was_placed(&world,key))continue;
+        n++;whole+=som_world_origin_whole(key);
+    }
+    if(placed)*placed=n;
+    return whole;
+}
+/* The camp uses up one of its supplies (a Shaman's heal): the whole one
+ * nearest (x,y) on the loaded map is consumed, contents and all (nothing
+ * spills: it was eaten). Returns its kind name, or NULL when none is left. */
+static const char *som_eco_use_supply(const SomEcoEncounter *e,unsigned gen,int x,int y){
+    SomWorldObject *best=NULL;int bd=0x7FFFFFFF;
+    for(unsigned i=0;i<SOM_OBJ_MAX;i++){
+        SomWorldObject *o=&world.obj[i];
+        if(!o->origin||!som_obj_live(o))continue;
+        int mine=0;
+        for(unsigned k=0;k<e->props&&!mine;k++)mine=o->origin==som_eco_prop_key_gen(e,k,gen);
+        if(!mine)continue;
+        const int d=abs((int)o->x-x)+abs((int)o->y-y);
+        if(d<bd){bd=d;best=o;}
+    }
+    if(!best)return NULL;
+    best->durability=0;best->state=SOM_OBJ_DESTROYED;best->broke_at=frame_number;
+    som_world_touch(&world);
+    return som_obj_kind(best->kind)->name;
+}
+/* Territory resources (Wave F 6): a camp general elected with supplies of
+ * its generation already lost (broken, taken, used) is weaker: max HP -10%
+ * per lost supply, up to 4 (-40%). A Shaman's heals are limited to the
+ * whole supplies left (each heal uses one). Not on a state's re-attach:
+ * the state's RAM already holds the reduced HP. */
+#define SOM_ECO_LOST_HP_PCT 10u
+#define SOM_ECO_LOST_HP_MAX 4u
+static void som_eco_provisions_elected(SomGeneral *g,SomGeneralLive *l,uint8_t *ram){
+    if(!g->id||som_gen_arena(g)||l->slot<0||!world_loaded)return;
+    const SomEcoEncounter *e=som_eco_by_id(g->id);
+    if(!e)return;
+    unsigned placed=0;
+    const unsigned whole=som_eco_supplies_whole(e,g->gen,&placed);
+    unsigned lost=placed-whole;if(lost>SOM_ECO_LOST_HP_MAX)lost=SOM_ECO_LOST_HP_MAX;
+    uint8_t *o=som_gen_object(ram,l->slot);
+    if(lost){
+        unsigned mx=som_gen_u16(o+0x184)*(100u-SOM_ECO_LOST_HP_PCT*lost)/100u;
+        if(!mx)mx=1;
+        som_gen_put16(o+0x184,mx);
+        if(som_gen_u16(o+0x182)>mx)som_gen_put16(o+0x182,mx);
+        l->max_hp=mx;l->prev_hp=som_gen_u16(o+0x182);
+    }
+    fprintf(stderr,"[som-ai] PROVISIONS %s: %u of %u supplies whole: %s; max HP %u\n",g->name,whole,placed,
+            lost?"the camp went short":"well supplied",som_gen_u16(o+0x184));
+}
 static void som_eco_encounter_entered(unsigned map,const SomSemMap *m,const SomEcoEncounter *e){
     const unsigned layer=m->walk_layer>=2u?1u:0u;
     unsigned made=0,kept=0,refused=0,moved=0,ntaken=0;
@@ -15040,6 +15095,8 @@ static void som_general_disciplines(uint8_t *ram){
          * discipline, no cohort under it */
         if(l->slot==familiar.slot){gd_anchor_set[i]=0;continue;}
         if(epoch[i]!=l->elected_at){epoch[i]=l->elected_at;som_gd_clear(d);d->hp=som_gd_effective_hp(o);
+                                    {const SomEcoEncounter *ce=som_gen_arena(g)?NULL:som_eco_by_id(g->id);
+                                     if(ce&&world_loaded){d->heal_capped=1;d->heal_cap=som_eco_supplies_whole(ce,g->gen,NULL);}}
                                     memset(&gd_cohort[i],0,sizeof(gd_cohort[i]));gd_advance_shown[i]=0;}
         SomGdView v;memset(&v,0,sizeof(v));
         v.mx=(int)som_word(o+2);v.my=(int)som_word(o+4);v.hero=-1;v.d=0x7FFF;
@@ -15171,7 +15228,12 @@ static void som_general_disciplines(uint8_t *ram){
                 som_put_word(m+0x182,(uint16_t)hp);
                 som_cev_heal(&combat,3u+act.heal_slot,hp-was,3u+gslot,SOM_ABIL_GENERAL_SUPPORT,frame_number);
                 fprintf(stderr,"[som-ai] GENERAL %s heals slot %u: +%u (%u -> %u of %u) [heal %u of %u]\n",g->name,
-                        act.heal_slot,hp-was,was,hp,mx,d->heals,SOM_GD_HEAL_BUDGET);
+                        act.heal_slot,hp-was,was,hp,mx,d->heals,som_gd_heal_budget(d));
+                if(d->heal_capped){
+                    const SomEcoEncounter *ce=som_eco_by_id(g->id);
+                    const char *used=ce?som_eco_use_supply(ce,g->gen,(int)som_word(o+2),(int)som_word(o+4)):NULL;
+                    fprintf(stderr,"[som-ai] PROVISIONS %s: the heal used up a supply (%s)\n",g->name,used?used:"none left");
+                }
             }
         }
         if(act.ward_mask){
@@ -15417,7 +15479,7 @@ static void som_generals_frame(void){
         }
         const unsigned gen_before=g->gen,rank_before=g->rank;
         int event=(i==0&&!g->id)||g->id?som_gen_elect(g,l,ram,frame_number,familiar.slot):SOM_GEN_NONE;
-        if(event==SOM_GEN_ELECTED)som_fight_general_elected(i);
+        if(event==SOM_GEN_ELECTED){som_eco_provisions_elected(g,l,ram);som_fight_general_elected(i);}
         if(event==SOM_GEN_NONE)event=som_gen_tick(g,l,ram,frame_number);
         if(event==SOM_GEN_DEFEATED||event==SOM_GEN_WON||event==SOM_GEN_ESCAPED)
             som_fight_general_concluded(i);

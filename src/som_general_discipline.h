@@ -156,6 +156,8 @@ typedef struct {
     int bx,by;                     /* ambush: the spot behind the hero */
     unsigned evaded,ambushes;
     unsigned heals,wards,chants_broken;   /* Shaman */
+    uint8_t heal_capped;                  /* heals limited by its camp's provisions (Wave F): */
+    unsigned heal_cap;                    /* ...this many (each heal uses one supply up) */
     unsigned long ward_cool_until,run_logged_until;
     uint32_t tk_obj;                      /* Mentalist: the object it works on (world object id) */
     uint32_t tk_skip;                     /* ...one it could not pull (blocked): not chosen again */
@@ -222,6 +224,11 @@ typedef struct {
 } SomGdAct;
 
 static inline void som_gd_clear(SomGdLive *g){memset(g,0,sizeof(*g));g->mark=0xFFu;}
+/* Heals allowed to a Shaman this election: SOM_GD_HEAL_BUDGET, or fewer
+ * when its camp's provisions run short (an arena stand-in has no camp: full). */
+static inline unsigned som_gd_heal_budget(const SomGdLive *g){
+    return g->heal_capped&&g->heal_cap<SOM_GD_HEAL_BUDGET?g->heal_cap:SOM_GD_HEAL_BUDGET;
+}
 static inline int som_gd_sign(int v){return v>0?1:v<0?-1:0;}
 /* (hx,hy) is in front of a guard at (mx,my) facing (gx,gy): within the
  * quarter that direction faces. */
@@ -896,7 +903,7 @@ static inline void som_gd_shaman(SomGdLive *g,const SomGdView *v,unsigned long f
     int allies=0;
     for(int k=0;k<3;k++)allies+=v->ally_ok[k]&&v->ally_hp[k];
     /* heal the most hurt member in reach */
-    if(frame>=g->cool_until&&g->heals<SOM_GD_HEAL_BUDGET){
+    if(frame>=g->cool_until&&g->heals<som_gd_heal_budget(g)){
         int pick=-1;unsigned worst=101;
         for(int k=0;k<3;k++){
             if(!v->ally_ok[k]||!v->ally_hp[k]||!v->ally_max[k])continue;

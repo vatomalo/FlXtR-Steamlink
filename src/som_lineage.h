@@ -22,10 +22,11 @@
 /* px: how far the actor may be from where it stood the frame before. The
  * promotion moves it: on map 286 (2026-12-06) the Chobin Hood in slot 1
  * stood at (424,308) and the Ma Goblin it became at (408,334), 42 px, in
- * the same frame. A slot reused by another monster is expected to pass
- * through an empty or dead frame first, which clears the slot here (assumed
- * from how the game frees slots, not measured); this limit and the verified
- * pair table are the guard against an unrelated jump. */
+ * the same frame. A slot can be reused WITHOUT an empty frame (map 23,
+ * 2026-12-07: a Rabite replaced by another Rabite in one frame, 230 px
+ * away), but such a newcomer is made from a record (+0x034 set), and a
+ * lineage needs the record link gone; with this limit and the verified
+ * pair table, that is the guard against an unrelated occupant. */
 #define SOM_LINEAGE_STILL 48
 
 /* Transformations seen on the real ROM (from, to species). */

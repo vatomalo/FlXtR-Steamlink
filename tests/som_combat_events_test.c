@@ -141,6 +141,20 @@ int main(void){
         }
         assert(som_cev_audit_total(&a)==3u*SOM_CEV_CAP&&!a.lost_events&&!a.duplicates);
     }
+    {   /* the game replaces a live monster with one of the same species in one
+         * frame (another record): a new generation, and its fresh HP is no hit */
+        SomCombat k;som_cev_clear(&k);
+        SomCevActorView v[SOM_CEV_ACTORS];int att[SOM_CEV_ACTORS];memset(v,0,sizeof(v));memset(att,0,sizeof(att));
+        v[3].active=1;v[3].alive=1;v[3].species=1;v[3].hp=241;v[3].record=0x110;
+        som_cev_observe(&k,v,att,23,1);
+        const uint32_t g0=k.a[3].gen;const uint32_t before=k.next_seq;
+        v[3].hp=130;v[3].record=0x120;
+        som_cev_observe(&k,v,att,23,2);
+        assert(k.a[3].gen==g0+1u&&k.next_seq==before);     /* new occupant, no damage event */
+        v[3].hp=241;som_cev_observe(&k,v,att,23,3);       /* raised by the level hold: no event either */
+        v[3].hp=200;som_cev_observe(&k,v,att,23,4);
+        assert(k.next_seq==before+1u&&k.ring[(before-1u)%SOM_CEV_CAP].damage==41u&&k.a[3].gen==g0+1u);
+    }
     puts("som_combat_events_test: ok");
     return 0;
 }

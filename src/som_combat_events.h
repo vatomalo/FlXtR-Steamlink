@@ -30,8 +30,12 @@
  * given to a hero (section 3.3: unknown is preferable to incorrect).
  *
  * Generations: a monster slot is reused by the game; every new occupant
- * (active again, another species, alive again, another map) gets a new
- * generation. A SomActorRef names one occupant; som_cev_ref_live() refuses
+ * (active again, another species, alive again, another map, another record
+ * link +0x034) gets a new generation. The game can put a new monster of
+ * the same species into a live slot within one frame, never empty: on map
+ * 23 (2026-12-07) slot 0 went from record 0x110 at (596,862) to record
+ * 0x120 at (408,996) with fresh HP; without the record check that was one
+ * occupant and its HP reset a 111-point hit of nobody's. A SomActorRef names one occupant; som_cev_ref_live() refuses
  * it once the slot holds another.
  *
  * Pure, bounded: a ring of SOM_CEV_CAP events, overwritten oldest first
@@ -92,12 +96,13 @@ typedef struct {
 typedef struct {
     int active,alive;
     unsigned species,hp,pending,last,mask,touched,map;   /* pending: the +0x1F1 word */
+    unsigned record;         /* monsters: the record link +0x034 (0 heroes) */
 } SomCevActorView;
 
 typedef struct {
     uint32_t gen,attacks;
     unsigned last_owner;     /* owner of the last attributed blow on this occupant (kill credit) */
-    unsigned hp,pending,last,mask,touched,species;
+    unsigned hp,pending,last,mask,touched,species,record;
     int present,alive,attacking;
     unsigned credit;         /* proxy damage queued since the last observation */
 } SomCevActor;
@@ -217,7 +222,7 @@ static inline void som_cev_observe(SomCombat *c,const SomCevActorView v[SOM_CEV_
         /* A monster that leaves its slot dying (the game can empty the slot,
          * or turn it into its death sprite, in the very tick its HP reaches
          * 0): defeated, credited as below, before the occupant changes. */
-        if(!hero&&s->present&&s->alive&&!new_map&&(!x->active||x->species!=s->species)&&
+        if(!hero&&s->present&&s->alive&&!new_map&&(!x->active||x->species!=s->species||x->record!=s->record)&&
            (x->hp==0u||s->hp==0u||x->pending>=x->hp||s->pending>=s->hp))
             som_cev_emit(c,SOM_CEV_DEFEATED,SOM_CSRC_UNKNOWN,s->last_owner,i,0,0,
                          s->last_owner!=SOM_CEV_NOBODY?SOM_CEVF_CONFIRMED:0u,0,frame);
@@ -226,11 +231,11 @@ static inline void som_cev_observe(SomCombat *c,const SomCevActorView v[SOM_CEV_
             s->present=0;s->alive=0;s->credit=0;
             continue;
         }
-        if(!s->present||(!hero&&(new_map||x->species!=s->species))||(!s->alive&&x->alive&&x->hp>0u))fresh=1;
+        if(!s->present||(!hero&&(new_map||x->species!=s->species||x->record!=s->record))||(!s->alive&&x->alive&&x->hp>0u))fresh=1;
         if(fresh){
             if(!hero||!s->present||!s->alive)s->gen++;
             s->present=1;s->alive=x->alive;s->hp=x->hp;s->pending=x->pending;s->last=x->last;
-            s->mask=x->mask;s->touched=x->touched;s->species=x->species;s->credit=0;s->last_owner=SOM_CEV_NOBODY;
+            s->mask=x->mask;s->touched=x->touched;s->species=x->species;s->record=x->record;s->credit=0;s->last_owner=SOM_CEV_NOBODY;
             continue;
         }
         /* touches on i: its hit mask +0x059 newly set (the universal record:

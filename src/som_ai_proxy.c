@@ -1505,6 +1505,56 @@ static const char *som_combat_actor_name(unsigned a,char *buf,size_t n){
 /* Acceptance scenario A (tests): one monster's events since a mark. */
 static SomCevAudit combat_audit;
 static unsigned combat_audit_hp;
+/* combat_audit_all: every occupant of the three monster slots, each audited
+ * from its first living frame (scenarios K and L: natural fights). */
+static SomCevAudit audit_slot[3];
+/* The baseline of an audit: what the occupant showed when it began, so
+ * damage queued before the mark is not counted; a change of its max HP
+ * (the proxy's scaling, level hold, a general's election or provisions:
+ * no damage) moves the baseline with it. */
+typedef struct {long hp,pend;unsigned max;} SomAuditBase;
+static SomAuditBase audit_slot_base[3],combat_audit_base;
+static void som_audit_base_set(SomAuditBase *b,const uint8_t *ram,unsigned k){
+    const uint8_t *m=ram+0xE600u+0x200u*k;
+    b->hp=(long)som_word(m+0x182);b->pend=(long)som_word(m+0x1F1);b->max=som_word(m+0x184);
+}
+/* What the occupant shows now as lost since the mark (+ the heals). */
+static long som_audit_seen(SomAuditBase *b,const uint8_t *ram,unsigned k,unsigned healed){
+    const uint8_t *m=ram+0xE600u+0x200u*k;
+    const unsigned max=som_word(m+0x184);
+    if(max!=b->max){b->hp+=(long)max-(long)b->max;b->max=max;}
+    return b->hp-(long)som_word(m+0x182)+(long)som_word(m+0x1F1)-b->pend+(long)healed;
+}
+static int audit_all;
+typedef struct {unsigned damage[SOM_CEV_ACTORS+1u],occupants,frames,mismatches,duplicates,lost,multi_defeats,defeated,proxy;} SomAuditSum;
+static SomAuditSum audit_sum;
+static void som_audit_all_flush(const SomCevAudit *a){
+    for(unsigned i=0;i<=SOM_CEV_ACTORS;i++)audit_sum.damage[i]+=a->damage[i];
+    audit_sum.occupants++;audit_sum.frames+=a->frames;audit_sum.mismatches+=a->mismatches;
+    audit_sum.duplicates+=a->duplicates;audit_sum.lost+=a->lost_events;audit_sum.defeated+=a->defeated;
+    audit_sum.multi_defeats+=a->defeated>1u;audit_sum.proxy+=a->proxy;
+}
+static void som_audit_all_frame(const uint8_t *ram){
+    if(!audit_all)return;
+    for(unsigned k=0;k<3u;k++){
+        SomCevAudit *a=&audit_slot[k];
+        const unsigned t=3u+k;
+        som_cev_audit_feed(a,&combat);
+        const uint32_t gen=som_cev_gen(&combat,t);
+        const int alive=combat.a[t].present&&combat.a[t].alive&&(int)k!=familiar.slot;
+        if(a->on&&a->gen!=gen){som_audit_all_flush(a);a->on=0;}
+        if(!a->on&&alive){som_cev_audit_begin(a,&combat,t,gen);som_audit_base_set(&audit_slot_base[k],ram,k);}
+        else if(a->on&&alive){
+            const unsigned before=a->mismatches;
+            som_cev_audit_observe(a,som_audit_seen(&audit_slot_base[k],ram,k,a->healed));
+            if(!before&&a->mismatches)
+                fprintf(stderr,"[som-ai] AUDIT ALL slot %u generation %u species %02X: first mismatch f%lu: events %u,"
+                        " HP shows %ld (HP %u of max %u, queued %u, began at %u)\n",k,(unsigned)a->gen,combat.a[t].species,
+                        frame_number,a->first_bad_total,a->first_bad_seen,som_word(ram+0xE782u+0x200u*k),
+                        som_word(ram+0xE784u+0x200u*k),som_word(ram+0xE7F1u+0x200u*k),(unsigned)audit_slot_base[k].hp);
+        }
+    }
+}
 static void som_combat_log_event(const SomCombatEvent *e){
     char a[16],b[16];
     fprintf(stderr,"[som-ai] CEV f%u %s %s%s%s: %s -> %s gen %u, %u%s%s\n",(unsigned)e->frame,
@@ -1528,15 +1578,16 @@ static void som_combat_observe(uint8_t *ram){
         x->active=field&&o[0]==1u;
         x->species=i<3u?i:o[0x180];
         x->hp=som_word(o+0x182);x->pending=som_word(o+0x1F1);x->last=o[0x1F0];x->mask=o[0x059];x->touched=o[0x05A];
+        x->record=i<3u?0u:som_word(o+0x34);
         x->alive=x->active&&x->hp>0u&&(i<3u||!(o[0x191]&0x80u));
         attacking[i]=x->active&&(o[0x1C]==0x20u||o[0x1C]==0x80u);
     }
     som_cev_observe(&combat,combat_view,attacking,som_word(ram+0xDC),frame_number);
     som_cev_audit_feed(&combat_audit,&combat);
+    som_audit_all_frame(ram);
     if(combat_audit.on&&som_cev_gen(&combat,combat_audit.target)==combat_audit.gen&&combat.a[combat_audit.target].alive){
         const unsigned k=combat_audit.target-3u;
-        som_cev_audit_observe(&combat_audit,(long)combat_audit_hp-(long)som_word(ram+0xE782u+0x200u*k)+
-                              (long)som_word(ram+0xE7F1u+0x200u*k)+(long)combat_audit.healed);
+        som_cev_audit_observe(&combat_audit,som_audit_seen(&combat_audit_base,ram,k,combat_audit.healed));
     }
     if(combat_trace){
         const SomCombatEvent *e;
@@ -13453,9 +13504,30 @@ static int som_handle_command(const char *command){
         if(sscanf(command,"combat_audit_begin %u",&k)==1){
             if(!ram||k>2u)return 0;
             som_cev_audit_begin(&combat_audit,&combat,3u+k,som_cev_gen(&combat,3u+k));
-            combat_audit_hp=som_word(ram+0xE782u+0x200u*k);
+            combat_audit_hp=som_word(ram+0xE782u+0x200u*k);som_audit_base_set(&combat_audit_base,ram,k);
             fprintf(stderr,"[som-ai] AUDIT begins on monster slot %u (generation %u, HP %u)\n",k,
                     (unsigned)combat_audit.gen,combat_audit_hp);
+            return 1;
+        }
+        if(!strcmp(command,"combat_audit_all")){
+            if(!ram)return 0;
+            memset(audit_slot,0,sizeof(audit_slot));memset(&audit_sum,0,sizeof(audit_sum));audit_all=1;
+            fprintf(stderr,"[som-ai] AUDIT ALL begins: every monster occupant from now\n");
+            return 1;
+        }
+        if(!strcmp(command,"combat_audit_all_report")){
+            if(!audit_all)return 0;
+            const unsigned saved_occ=audit_sum.occupants;
+            const SomAuditSum keep=audit_sum;
+            for(unsigned k=0;k<3u;k++)if(audit_slot[k].on){som_cev_audit_feed(&audit_slot[k],&combat);som_audit_all_flush(&audit_slot[k]);}
+            const unsigned *d=audit_sum.damage;
+            fprintf(stderr,"[som-ai] AUDIT ALL: %u occupants (%u ended), %u defeated; damage BOY %u, GIRL %u, SPRITE %u,"
+                    " monsters %u, unknown %u (proxy %u); duplicates %u; repeated defeats %u; missed by the audit %u;"
+                    " total matches HP lost + queued in %u of %u living frames: %s\n",audit_sum.occupants,saved_occ,
+                    audit_sum.defeated,d[0],d[1],d[2],d[3]+d[4]+d[5],d[SOM_CEV_ACTORS],audit_sum.proxy,audit_sum.duplicates,
+                    audit_sum.multi_defeats,audit_sum.lost,audit_sum.frames-audit_sum.mismatches,audit_sum.frames,
+                    !audit_sum.mismatches&&!audit_sum.duplicates&&!audit_sum.multi_defeats&&!audit_sum.lost?"CONSISTENT":"INCONSISTENT");
+            audit_sum=keep;
             return 1;
         }
         if(!strcmp(command,"combat_audit")){
@@ -15511,7 +15583,12 @@ static void som_generals_frame(void){
             while((e=som_cev_next(&combat,&gcur[i]))){
                 if(l->slot<0||e->kind!=SOM_CEV_DAMAGE||e->target!=3u+(unsigned)l->slot||
                    e->target_gen!=som_cev_gen(&combat,e->target))continue;
-                if(e->src==SOM_CSRC_WEAPON&&e->owner<SOM_PARTY_MEMBERS)
+                /* a hero's blow or technique (proxy damage with its owner:
+                 * the Monk's palms, a clone's cut, a bolt) is that hero's
+                 * weapon's; "unknown" is only damage of no known hero
+                 * (found in a natural camp fight, 2026-12-07: 298 of the
+                 * Monk girl's technique damage was filed as unknown) */
+                if((e->src==SOM_CSRC_WEAPON||e->src==SOM_CSRC_PROXY)&&e->owner<SOM_PARTY_MEMBERS)
                     som_gen_credit(l,ram[0xE000u+0x200u*e->owner+0x1E4u]&7u,e->damage);
                 else som_gen_credit(l,SOM_GEN_SOURCE_UNKNOWN,e->damage);
             }

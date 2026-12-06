@@ -1,0 +1,55 @@
+# Wave D (src/som_fencing.h): the Swordsman's footwork, R2 held + a D-pad
+# tap, no lock (absolute input). Facing right (E010 = 02) all along: an
+# Advance right, a Retreat left and a Passing step down never turn him; a
+# second left tap while retreating is a Disengage (farther); an UP tap
+# inside a step is a Pivot (facing up, 00, no move).
+# Start: rabites.state (to_rabites.txt), the boy on map 130.
+#! expect-log FOOTWORK BOY Advance \(1,0\), facing 02 kept
+#! expect-log FOOTWORK BOY Retreat \(-1,0\), facing 02 kept
+#! expect-log FOOTWORK BOY Passing step \(0,1\), facing 02 kept
+#! expect-log FOOTWORK BOY Disengage
+#! expect-log FOOTWORK BOY Pivot: facing 02 -> 00
+#! start rabites.state
+expect u16 00DC == 130
+cmd camera_off
+cmd class_0
+frames 60
+hold RIGHT 2
+frames 10
+monster 0 -200 -200
+monster 1 -200 200
+monster 2 200 -200
+expect u8 E010 == 02
+mark
+hold R2,RIGHT 2
+hold R2 14
+expect-moved 18 24
+expect u8 E010 == 02
+frames 20
+mark
+hold R2,LEFT 2
+hold R2 14
+expect-moved 15 21
+expect u8 E010 == 02
+frames 20
+mark
+hold R2,DOWN 2
+hold R2 14
+expect-moved 15 21
+expect u8 E010 == 02
+frames 20
+mark
+hold R2,LEFT 2
+hold R2 3
+hold R2,LEFT 2
+hold R2 16
+expect-moved 33 52
+expect u8 E010 == 02
+frames 20
+mark
+hold R2,RIGHT 2
+hold R2 2
+hold R2,UP 2
+hold R2 10
+expect u8 E010 == 00
+frames 20

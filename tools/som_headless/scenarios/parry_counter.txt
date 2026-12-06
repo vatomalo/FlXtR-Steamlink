@@ -3,7 +3,7 @@
 # Start: rabites.state (to_rabites.txt), the boy on map 130.
 #! expect-log PARRY BOY catches monster 0
 #! expect-log ARSENAL BOY chooses Sword Counter
-#! expect-log ARSENAL BOY plays Sword Counter: sword level 4
+#! expect-log ARSENAL BOY plays Sword Counter: sword level 2
 #! expect-log ARSENAL BOY Sword Counter lands on monster 0
 #! start rabites.state
 expect u16 00DC == 130

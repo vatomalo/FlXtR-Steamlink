@@ -73,6 +73,19 @@ int main(void){
     CHECK(som_parry_front(1,0,8,8));
     CHECK(!som_parry_front(1,0,0,8));
     CHECK(!som_parry_front(-1,0,8,0));
+    /* footwork: absolute classification against the facing (right) */
+    CHECK(som_fence_rel(1,0,1,0)==SOM_FREL_TOWARD&&som_fence_rel(-1,0,1,0)==SOM_FREL_AWAY);
+    CHECK(som_fence_rel(0,1,1,0)==SOM_FREL_SIDE&&som_fence_rel(0,0,1,0)==SOM_FREL_NONE);
+    CHECK(som_fence_rel(1,1,1,0)==SOM_FREL_TOWARD);                       /* a diagonal forward */
+    CHECK(som_step_pick(SOM_FREL_TOWARD,0,0,0,0)==SOM_STEP_ADVANCE);
+    CHECK(som_step_pick(SOM_FREL_AWAY,0,0,0,0)==SOM_STEP_RETREAT);
+    CHECK(som_step_pick(SOM_FREL_SIDE,0,0,0,1)==SOM_STEP_PASS);
+    CHECK(som_step_pick(SOM_FREL_AWAY,1,SOM_STEP_RETREAT,8,0)==SOM_STEP_DISENGAGE);
+    CHECK(som_step_pick(SOM_FREL_AWAY,1,SOM_STEP_RETREAT,30,0)==SOM_STEP_PIVOT);
+    CHECK(som_step_pick(SOM_FREL_SIDE,1,SOM_STEP_ADVANCE,3,0)==SOM_STEP_PIVOT);   /* pivot only mid-step */
+    CHECK(som_step_pick(SOM_FREL_SIDE,1,SOM_STEP_ADVANCE,3,1)==SOM_STEP_NONE);    /* a lock: no pivot */
+    CHECK(som_steps[SOM_STEP_DISENGAGE].speed*som_steps[SOM_STEP_DISENGAGE].frames>
+          som_steps[SOM_STEP_RETREAT].speed*som_steps[SOM_STEP_RETREAT].frames);
     if(!failures)puts("som_fencing: ok");
     return failures!=0;
 }

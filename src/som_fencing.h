@@ -152,4 +152,57 @@ static inline const char *som_parry_refusal(unsigned why){
     default: return "ok";
     }
 }
+
+/* ---- Footwork (spec 14): R2 held + a D-pad tap ----------------------------
+ * The direction pressed is classified against the stance's forward: his
+ * facing without a lock (absolute input: the step goes exactly the way
+ * pressed and never turns him), the locked target with L1.
+ *   toward         Advance: a short deliberate step; B after it is the
+ *                  Advance Thrust (the precision follow-up)
+ *   away           Retreat: a short step back; B after it is the Stop
+ *                  Thrust (the defensive thrust)
+ *   sideways       Passing step: changes the angle of engagement
+ *   away again     Disengage: a second back tap while retreating turns it
+ *                  into a longer withdrawal, the facing kept
+ *   any, mid-step  Pivot (no lock): the facing turns to the tap, no move;
+ *                  only inside a step or its recovery
+ * R2 held + B: toward = Fleche (a committed lunge, swept collision, then a
+ * thrust; a miss commits him), away = Retreating Thrust (a step back, then
+ * a thrust). */
+enum {SOM_FREL_NONE,SOM_FREL_TOWARD,SOM_FREL_AWAY,SOM_FREL_SIDE};
+enum {SOM_STEP_NONE,SOM_STEP_ADVANCE,SOM_STEP_RETREAT,SOM_STEP_PASS,SOM_STEP_DISENGAGE,SOM_STEP_PIVOT,
+      SOM_STEP_KINDS};
+typedef struct {
+    uint8_t speed;        /* px per frame on each pressed axis */
+    uint8_t frames;       /* moving frames */
+    uint8_t recovery;     /* after it: no new step (a pivot is allowed) */
+    const char *name;
+} SomStepSpec;
+static const SomStepSpec som_steps[SOM_STEP_KINDS]={
+    {0,0,0,""},
+    {3,7,6,"Advance"},
+    {3,6,6,"Retreat"},
+    {3,6,6,"Passing step"},
+    {4,8,8,"Disengage"},
+    {0,0,4,"Pivot"},
+};
+#define SOM_STEP_FOLLOW 18u        /* B within this after a step: its follow-up */
+#define SOM_DISENGAGE_GAP 14u      /* a second back tap this soon after a retreat */
+
+/* The pressed direction (px,py in -1..1) against forward (fx,fy). */
+static inline unsigned som_fence_rel(int px,int py,int fx,int fy){
+    if(!px&&!py)return SOM_FREL_NONE;
+    const int along=px*fx+py*fy;
+    return along>0?SOM_FREL_TOWARD:along<0?SOM_FREL_AWAY:SOM_FREL_SIDE;
+}
+/* What an R2 + direction tap does. in_step: a step moves or recovers;
+ * stepping: its kind; since: frames since it began; locked: L1 held. */
+static inline unsigned som_step_pick(unsigned rel,int in_step,unsigned stepping,uint32_t since,int locked){
+    if(rel==SOM_FREL_NONE)return SOM_STEP_NONE;
+    if(in_step){
+        if(rel==SOM_FREL_AWAY&&stepping==SOM_STEP_RETREAT&&since<=SOM_DISENGAGE_GAP)return SOM_STEP_DISENGAGE;
+        return locked?SOM_STEP_NONE:SOM_STEP_PIVOT;     /* a lock keeps him on the target */
+    }
+    return rel==SOM_FREL_TOWARD?SOM_STEP_ADVANCE:rel==SOM_FREL_AWAY?SOM_STEP_RETREAT:SOM_STEP_PASS;
+}
 #endif

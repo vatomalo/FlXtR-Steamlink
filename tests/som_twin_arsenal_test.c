@@ -40,6 +40,11 @@ int main(void){
     CHECK(som_arsenal_next(1,SOM_AEV_PARRY,SOM_AIN_Y,SOM_ADIR_AWAY)->weapon==2u);
     CHECK(som_arsenal_next(1,SOM_AEV_PARRY,SOM_AIN_B,SOM_ADIR_NONE)->weapon==1u);
     CHECK(tech(1,SOM_AEV_GUARD,SOM_AIN_B,SOM_ADIR_TOWARD)==SOM_ATECH_REVERSAL);
+    /* footwork moves: the Fleche walks first and commits on a miss */
+    CHECK(som_footwork_links[SOM_FW_FLECHE].level==1u&&som_footwork_links[SOM_FW_FLECHE].pursue&&som_footwork_links[SOM_FW_FLECHE].technique==SOM_ATECH_FLECHE);
+    CHECK(som_arsenal_commits_after(1,SOM_AEV_WHIFF,SOM_ATECH_FLECHE));
+    CHECK(!som_arsenal_commits_after(1,SOM_AEV_WHIFF,SOM_ATECH_STOP_THRUST));
+    CHECK(!som_arsenal_commits_after(1,SOM_AEV_HIT,SOM_ATECH_FLECHE));
     /* the HUD hint */
     unsigned in=9;
     CHECK(!strcmp(som_arsenal_hint(1,SOM_AEV_HIT,&in),"Needle and Hammer")&&in==SOM_AIN_Y);

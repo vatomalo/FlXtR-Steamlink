@@ -252,6 +252,9 @@ static int som_fence_guard_down(unsigned who);
 static int som_fence_native_off(unsigned who);
 static void som_fence_press(uint8_t *ram,unsigned who);
 static int som_fence_riposte_open(unsigned who);
+static int som_fence_step_input(uint8_t *ram,unsigned who,uint16_t dirs);
+static int som_fence_b(uint8_t *ram,unsigned who,uint16_t dirs);
+static int som_fence_stepping(unsigned who);
 static const char *som_facing_name(uint8_t f){return f==0x02u?"right":f==0x82u?"left":f==0x01u?"down":"up";}
 static void som_direction_apply(const uint8_t *ram,unsigned who,uint8_t *o);
 static void som_combo_clear(void){som_combo_reset(&combo);}
@@ -3299,7 +3302,15 @@ static void som_pad2_poll(void){
     const uint16_t p2dirs=(uint16_t)(raw&((1u<<RETRO_DEVICE_ID_JOYPAD_UP)|(1u<<RETRO_DEVICE_ID_JOYPAD_DOWN)|
         (1u<<RETRO_DEVICE_ID_JOYPAD_LEFT)|(1u<<RETRO_DEVICE_ID_JOYPAD_RIGHT)));
     if(pad2_pressed&(b|y))som_attack_request(who,p2dirs);                 /* P2's own direction */
-    if(cls==SOM_DISC_SWORD&&!(raw&(l2|r2|l3))&&!special_suppress){        /* Twin Arsenal, P2's tracker */
+    if(cls==SOM_DISC_SWORD&&(raw&r2)&&!(raw&(l2|l3))&&!special_suppress){   /* Wave D stance: footwork */
+        static int p2_fence_b_held;
+        if(!(raw&b))p2_fence_b_held=0;
+        if((pad2_pressed&p2dirs)&&!(pad2_pressed&b))som_fence_step_input(ram,who,(uint16_t)(pad2_pressed&p2dirs));
+        if((pad2_pressed&b)&&!som_fence_riposte_open(who)&&som_fence_b(ram,who,p2dirs))p2_fence_b_held=1;
+        pad2_wanted&=(uint16_t)~p2dirs;                         /* the stance moves him, not the game */
+        if(p2_fence_b_held){pad2_wanted&=(uint16_t)~b;return;}
+    }
+    if(cls==SOM_DISC_SWORD&&!(raw&(l2|l3))&&(!(raw&r2)||som_fence_riposte_open(who))&&!special_suppress){        /* Twin Arsenal, P2's tracker */
         int took=0;
         if(som_arsenal_press(ram,who,SOM_AIN_Y,p2dirs,(uint16_t)(pad2_pressed&y),(uint16_t)(raw&y))){
             pad2_wanted&=(uint16_t)~y;took=1;
@@ -3631,6 +3642,18 @@ static int16_t som_input_state(unsigned port,unsigned device,unsigned index,unsi
             if(bitmask)actual=(int16_t)(actual|(1<<RETRO_DEVICE_ID_JOYPAD_R));
             else if(id==RETRO_DEVICE_ID_JOYPAD_R)actual=1;
         }
+        /* The Swordsman's stance (R2) and his steps: the D-pad is his
+         * footwork, the game never turns or walks him with it. */
+        if(!ring_ai_enabled&&!som_manual_disciplines&&som_overlay_field()&&
+           (som_fence_stepping(som_pad1_member())||
+            ((last_physical_buttons&(1u<<RETRO_DEVICE_ID_JOYPAD_R2))&&
+             !(last_physical_buttons&(1u<<RETRO_DEVICE_ID_JOYPAD_L2))&&
+             som_disc_member_class(&disciplines,som_pad1_member())==SOM_DISC_SWORD))){
+            const uint16_t dp=(uint16_t)((1u<<RETRO_DEVICE_ID_JOYPAD_UP)|(1u<<RETRO_DEVICE_ID_JOYPAD_DOWN)|
+                (1u<<RETRO_DEVICE_ID_JOYPAD_LEFT)|(1u<<RETRO_DEVICE_ID_JOYPAD_RIGHT));
+            if(bitmask)actual=(int16_t)((uint16_t)actual&~dp);
+            else if(id<16u&&(dp&(1u<<id)))actual=0;
+        }
     }
     if((start_ring_held||frame_number<start_ring_until)&&port==0&&
        (device&RETRO_DEVICE_MASK)==RETRO_DEVICE_JOYPAD&&index==0){
@@ -3853,6 +3876,10 @@ static void som_input_poll(void){
         /* Wave D: a Swordsman's new R2 press is a timed parry (som_fencing.h). */
         if(wram&&!ring_ai_enabled&&!som_manual_disciplines&&(pressed&r2)&&!(current&l2_bit))
             som_fence_press(wram,som_pad1_member_in(wram));
+        /* ... and R2 held + a D-pad tap is his footwork. */
+        const int fence_stance=wram&&!ring_ai_enabled&&!som_manual_disciplines&&(current&r2)&&!(current&l2_bit)&&
+            som_disc_member_class(&disciplines,som_pad1_member_in(wram))==SOM_DISC_SWORD;
+        if(fence_stance&&(pressed&dpad)&&!(pressed&b_bit))som_fence_step_input(wram,som_pad1_member_in(wram),(uint16_t)(pressed&dpad));
         /* Samurai's throw: R2 (block) + D-pad away from the facing. */
         if(wram&&som_actor_class()==SOM_DISC_BUSHIDO&&!ring_ai_enabled&&
            (current&r2)&&(pressed&dpad)&&
@@ -3860,7 +3887,7 @@ static void som_input_poll(void){
             som_throw_start(wram);
         /* Locked on: the D-pad strafes round the target (not with L2's seals). */
         if(lock_slot<0||lock_who==som_pad1_member())
-            som_lock_steer(!(current&l2_bit)?basic:NULL,(uint16_t)(current&dpad));
+            som_lock_steer(!(current&l2_bit)?basic:NULL,fence_stance?0u:(uint16_t)(current&dpad));
         /* Ordinary attacks follow the controller binding. The proxy move
          * owner can still be finishing a move on a different party member. */
         const unsigned driver=som_pad1_member_in(attack_ram);
@@ -3888,6 +3915,15 @@ static void som_input_poll(void){
         /* Twin Arsenal (som_twin_arsenal.h): inside a transition window a
          * press plays the technique; after a missed axe it is held back. */
         int arsenal_claimed=0;
+        /* Wave D: R2 held + B is the Fleche (toward) or the Retreating
+         * Thrust (away), or a step's follow-up; a parry's window first. */
+        {   static int fence_b_held;
+            if(!(current&b_bit))fence_b_held=0;
+            if(attack_ram&&driver_cls==SOM_DISC_SWORD&&!ring_ai_enabled&&!som_manual_disciplines&&
+               (current&r2)&&!(current&l2_bit)&&(pressed&b_bit)&&!som_fence_riposte_open(driver)&&
+               som_fence_b(attack_ram,driver,(uint16_t)(current&dpad)))fence_b_held=1;
+            if(fence_b_held){b_weapon_blocked=1;arsenal_claimed=1;}
+        }
         if(attack_ram&&(pressed&(b_bit|y_bit)))som_attack_request(driver,(uint16_t)(current&dpad));
         if(attack_ram&&driver_cls==SOM_DISC_SWORD&&!ring_ai_enabled&&!som_manual_disciplines&&
            !retired_ring_chord&&!style_b_hidden&&!special_suppress&&!(current&l2_bit)&&
@@ -10117,13 +10153,15 @@ static void som_arsenal_take_events(uint8_t *ram,unsigned who,int counting){
  * a missed axe commits the hero. */
 static void som_arsenal_finalize(uint8_t *ram,unsigned who){
     SomArsenalHero *a=&arsenal[who];
+    const unsigned tech=a->live?a->live->technique:SOM_ATECH_NONE;
     a->resolving=0;a->live=NULL;
     if(!(a->events&SOM_AEV_HIT))a->events|=SOM_AEV_WHIFF;
     a->said_commit=0;
-    if(som_arsenal_commits(a->weapon,a->events)){
+    if(som_arsenal_commits_after(a->weapon,a->events,tech)){
         a->buffered=0;
         a->commit_until=frame_number+SOM_ARSENAL_COMMIT;a->window_until=0;a->links=0;
-        fprintf(stderr,"[som-ai] ARSENAL %s committed: the axe missed\n",som_party_names[who]);
+        fprintf(stderr,"[som-ai] ARSENAL %s committed: the %s missed\n",som_party_names[who],
+                tech==SOM_ATECH_FLECHE?"Fleche":"axe");
     }else if(a->links<SOM_ARSENAL_MAX_LINKS){
         a->window_until=frame_number+SOM_ARSENAL_WINDOW;
         char ev[64];som_arsenal_events_text(a->events,ev,sizeof(ev));
@@ -10221,7 +10259,14 @@ static int som_fence_guard_down(unsigned who){
     return who<SOM_PARTY_MEMBERS&&som_parry_guard_down(&parry[who],(uint32_t)frame_number);
 }
 static int som_fence_native_off(unsigned who){
-    return who<SOM_PARTY_MEMBERS&&som_parry_native_off(&parry[who],(uint32_t)frame_number);
+    if(who>=SOM_PARTY_MEMBERS)return 0;
+    /* No block pose over a move he plays: a power thrust under it never
+     * ends (+0x1C stays 0x80 with the block cel until the next B; measured
+     * 2026-12-06 after a Fleche with R2 held). */
+    const SomArsenalHero *a=&arsenal[who];
+    if(som_disc_member_class(&disciplines,who)==SOM_DISC_SWORD&&
+       (a->queued||a->live||a->swinging||a->resolving))return 1;
+    return som_parry_native_off(&parry[who],(uint32_t)frame_number);
 }
 /* R2 still down for hero `who` (P1's pad, P2's pad). */
 static int som_fence_held(const uint8_t *ram,unsigned who){
@@ -10237,7 +10282,7 @@ static void som_fence_press(uint8_t *ram,unsigned who){
        ram[0xE4]!=1u||ram[0xE6]!=0x0Fu||ram[0xD0]!=0u)return;
     const uint8_t *o=ram+0xE000u+0x200u*who;
     const int busy=o[0]!=1u||o[0x01C]||som_status_locked(o)||(evade_active&&som_actor==who)||
-                   arsenal[who].queued||arsenal[who].swinging;
+                   arsenal[who].queued||arsenal[who].swinging||som_fence_stepping(who);
     const unsigned why=som_parry_press(&parry[who],(uint32_t)frame_number,busy);
     if(why!=SOM_PARRY_OK){
         if(why!=SOM_PARRY_NO_AGAIN)
@@ -10292,6 +10337,134 @@ static int som_fence_catch(uint8_t *ram,unsigned who,int foe,unsigned kind){
             frame_number-(unsigned long)p->start,SOM_ARSENAL_PARRY_WINDOW);
     return 1;
 }
+/* ---- Wave D: footwork (som_fencing.h) -------------------------------------
+ * A step moves him a few px per frame through som_ally_step (the map's
+ * collision and the environment; a wall ends it), his facing kept. B
+ * within SOM_STEP_FOLLOW frames after an Advance or a Retreat plays its
+ * follow-up; a step can carry a move to play when it ends (the Retreating
+ * Thrust). The moves go through the Twin Arsenal's queue (som_arsenal_run:
+ * the same art, recovery and link rules). */
+typedef struct {
+    uint8_t kind,frames,last;              /* moving kind, moving frames left, the last step's kind */
+    int8_t sx,sy;
+    unsigned long began,recover_until,follow_until;
+    const SomArsenalLink *then;uint16_t then_dirs;
+} SomFenceStep;
+static SomFenceStep fence_step[SOM_PARTY_MEMBERS];
+static int som_fence_stepping(unsigned who){
+    return who<SOM_PARTY_MEMBERS&&fence_step[who].frames>0u;
+}
+/* The stance's forward: the locked target, else his facing. */
+static int som_fence_forward(const uint8_t *ram,unsigned who,int *fx,int *fy){
+    const uint8_t *o=ram+0xE000u+0x200u*who;
+    if(som_direction_mode(ram,who)==SOM_DIRECTION_TARGET_RELATIVE){
+        const uint8_t *m=som_combo_locked_enemy(ram,who);
+        if(m){
+            const int dx=(int)som_word(m+2)-(int)som_word(o+2),dy=(int)som_word(m+4)-(int)som_word(o+4);
+            *fx=abs(dx)>=abs(dy)?(dx>0)-(dx<0):0;*fy=abs(dx)>=abs(dy)?0:(dy>0)-(dy<0);
+            return 1;
+        }
+    }
+    som_facing_vector(o[0x010],fx,fy);
+    return 0;
+}
+static void som_fence_dirs(uint16_t dirs,int *x,int *y){
+    *x=(dirs&(1u<<RETRO_DEVICE_ID_JOYPAD_RIGHT))?1:(dirs&(1u<<RETRO_DEVICE_ID_JOYPAD_LEFT))?-1:0;
+    *y=(dirs&(1u<<RETRO_DEVICE_ID_JOYPAD_DOWN))?1:(dirs&(1u<<RETRO_DEVICE_ID_JOYPAD_UP))?-1:0;
+}
+static int som_fence_free(const uint8_t *ram,unsigned who){
+    const uint8_t *o=ram+0xE000u+0x200u*who;
+    return ram[0xE4]==1u&&ram[0xE6]==0x0Fu&&ram[0xD0]==0u&&o[0]==1u&&!o[0x01C]&&!som_status_locked(o)&&
+           !(evade_active&&som_actor==who)&&!arsenal[who].queued&&!arsenal[who].swinging&&
+           frame_number>=arsenal[who].commit_until&&
+           som_disc_member_class(&disciplines,who)==SOM_DISC_SWORD;
+}
+static void som_fence_step_begin(unsigned who,unsigned kind,int px,int py){
+    SomFenceStep *st=&fence_step[who];
+    const SomStepSpec *sp=&som_steps[kind];
+    st->kind=(uint8_t)kind;st->last=(uint8_t)kind;st->frames=sp->frames;
+    st->sx=(int8_t)(px*sp->speed);st->sy=(int8_t)(py*sp->speed);
+    if(kind!=SOM_STEP_DISENGAGE)st->began=frame_number;
+    st->recover_until=0;st->follow_until=0;st->then=NULL;
+}
+static int som_fence_step_input(uint8_t *ram,unsigned who,uint16_t dirs){
+    if(!ram||who>=SOM_PARTY_MEMBERS||!dirs)return 0;
+    SomFenceStep *st=&fence_step[who];
+    const int in_step=st->frames>0u||frame_number<st->recover_until;
+    if(!in_step&&!som_fence_free(ram,who))return 0;
+    int px,py,fx,fy;som_fence_dirs(dirs,&px,&py);
+    const int locked=som_fence_forward(ram,who,&fx,&fy);
+    const unsigned rel=som_fence_rel(px,py,fx,fy);
+    const unsigned kind=som_step_pick(rel,in_step,st->kind?st->kind:st->last,
+                                      (uint32_t)(frame_number-st->began),locked);
+    uint8_t *o=ram+0xE000u+0x200u*who;
+    if(kind==SOM_STEP_NONE)return 0;
+    if(kind==SOM_STEP_PIVOT){
+        const uint8_t was=o[0x010];
+        o[0x010]=som_dirs_facing(dirs,o[0x010]);
+        st->frames=0;st->kind=SOM_STEP_NONE;st->recover_until=frame_number+som_steps[SOM_STEP_PIVOT].recovery;
+        fprintf(stderr,"[som-ai] FOOTWORK %s Pivot: facing %02X -> %02X\n",som_party_names[who],was,o[0x010]);
+        return 1;
+    }
+    som_fence_step_begin(who,kind,px,py);
+    fprintf(stderr,"[som-ai] FOOTWORK %s %s (%d,%d), facing %02X kept\n",som_party_names[who],
+            som_steps[kind].name,px,py,o[0x010]);
+    return 1;
+}
+/* R2 held + B: 1 = footwork took it. */
+static int som_fence_b(uint8_t *ram,unsigned who,uint16_t dirs){
+    if(!ram||who>=SOM_PARTY_MEMBERS)return 0;
+    SomFenceStep *st=&fence_step[who];
+    /* a step's follow-up: B after an Advance or a Retreat (as it ends) */
+    if((st->frames||frame_number<=st->follow_until)&&
+       (st->last==SOM_STEP_ADVANCE||st->last==SOM_STEP_RETREAT||st->last==SOM_STEP_DISENGAGE)){
+        const SomArsenalLink *l=&som_footwork_links[st->last==SOM_STEP_ADVANCE?SOM_FW_ADVANCE_THRUST:SOM_FW_STOP_THRUST];
+        if(st->frames){st->then=l;st->then_dirs=0;}
+        else som_arsenal_queue(ram,who,l,0);
+        st->follow_until=0;
+        fprintf(stderr,"[som-ai] FOOTWORK %s follow-up: %s\n",som_party_names[who],l->name);
+        return 1;
+    }
+    if(st->frames||!som_fence_free(ram,who))return 0;
+    int px,py,fx,fy;som_fence_dirs(dirs,&px,&py);
+    (void)som_fence_forward(ram,who,&fx,&fy);
+    const unsigned rel=som_fence_rel(px,py,fx,fy);
+    if(rel==SOM_FREL_TOWARD){
+        som_arsenal_queue(ram,who,&som_footwork_links[SOM_FW_FLECHE],dirs);
+        som_overlay_say(&overlay,"^Fleche!",SOM_MESSAGE_FRAMES/5u);
+        return 1;
+    }
+    if(rel==SOM_FREL_AWAY){
+        som_fence_step_begin(who,SOM_STEP_RETREAT,px,py);
+        st->then=&som_footwork_links[SOM_FW_RETREAT_THRUST];st->then_dirs=0;
+        fprintf(stderr,"[som-ai] FOOTWORK %s Retreating Thrust: back (%d,%d), then thrust\n",
+                som_party_names[who],px,py);
+        return 1;
+    }
+    return 0;
+}
+/* After each frame: move the steps. */
+static void som_fence_steps(uint8_t *ram,unsigned who){
+    SomFenceStep *st=&fence_step[who];
+    if(!st->frames)return;
+    uint8_t *o=ram+0xE000u+0x200u*who;
+    if(o[0x01C]==0x40u||som_status_locked(o)){              /* struck mid-step: it ends */
+        fprintf(stderr,"[som-ai] FOOTWORK %s %s cut short\n",som_party_names[who],som_steps[st->kind].name);
+        st->frames=0;st->kind=SOM_STEP_NONE;st->then=NULL;return;
+    }
+    int moved=som_ally_step(ram,o,st->sx,st->sy);
+    if(!moved&&st->sx&&st->sy)moved=som_ally_step(ram,o,st->sx,0)||som_ally_step(ram,o,0,st->sy);
+    o[0x006]=o[0x007]=0;
+    st->frames=moved?(uint8_t)(st->frames-1u):0u;
+    if(st->frames)return;
+    const unsigned kind=st->kind;
+    st->kind=SOM_STEP_NONE;
+    st->recover_until=frame_number+som_steps[kind].recovery;
+    st->follow_until=frame_number+SOM_STEP_FOLLOW;
+    fprintf(stderr,"[som-ai] FOOTWORK %s %s ends at %u,%u%s\n",som_party_names[who],som_steps[kind].name,
+            (unsigned)som_word(o+2),(unsigned)som_word(o+4),moved?"":" (blocked)");
+    if(st->then){som_arsenal_queue(ram,who,st->then,st->then_dirs);st->then=NULL;st->follow_until=0;}
+}
 /* After each frame (after the combat observer, before the guard halves
  * anything): native blows on a parrying Swordsman, and the parry's clock. */
 static void som_fence_after(uint8_t *ram){
@@ -10301,8 +10474,10 @@ static void som_fence_after(uint8_t *ram){
         uint8_t *o=field?ram+0xE000u+0x200u*who:NULL;
         if(!o||o[0]!=1u||som_disc_member_class(&disciplines,who)!=SOM_DISC_SWORD){
             if(p->open||p->guard_down_until||p->locked_until)som_parry_reset(p);
+            memset(&fence_step[who],0,sizeof(fence_step[who]));
             parry_hp_prev[who]=0;continue;
         }
+        som_fence_steps(ram,who);
         const unsigned hp=som_word(o+0x182);
         if(som_parry_phase(p,(uint32_t)frame_number)==SOM_PARRY_ACTIVE_PHASE){
             /* Who touched him: his hit mask names the monster (bit k = slot

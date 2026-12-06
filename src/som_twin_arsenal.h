@@ -65,6 +65,10 @@ enum {
     SOM_ATECH_RIPOSTE,          /* parry -> B: the rapier's fast riposte */
     SOM_ATECH_SWORD_COUNTER,    /* parry -> direction + B: balanced, where pressed */
     SOM_ATECH_AXE_REVERSAL,     /* parry -> Y: slower, heavier */
+    SOM_ATECH_FLECHE,           /* R2 + toward + B: the committed lunge */
+    SOM_ATECH_RETREAT_THRUST,   /* R2 + away + B: step back, then thrust */
+    SOM_ATECH_ADVANCE_THRUST,   /* Advance, then B */
+    SOM_ATECH_STOP_THRUST,      /* Retreat, then B */
     SOM_ATECH_COUNT
 };
 
@@ -88,7 +92,7 @@ static const SomArsenalLink som_arsenal_links[]={
      * quick precise cut, the sword counter a thrust the way pressed, the
      * axe reversal a heavy blow. */
     {SOM_ARSENAL_ANY_WEAPON,SOM_AEV_PARRY,SOM_AIN_B,SOM_ADIR_NONE,  1,0,1,0,0,0,80,SOM_ATECH_RIPOSTE,"Riposte"},
-    {SOM_ARSENAL_ANY_WEAPON,SOM_AEV_PARRY,SOM_AIN_B,SOM_ADIR_ANY,   1,4,0,0,0,0,60,SOM_ATECH_SWORD_COUNTER,"Sword Counter"},
+    {SOM_ARSENAL_ANY_WEAPON,SOM_AEV_PARRY,SOM_AIN_B,SOM_ADIR_ANY,   1,2,0,0,0,0,60,SOM_ATECH_SWORD_COUNTER,"Sword Counter"},
     {SOM_ARSENAL_ANY_WEAPON,SOM_AEV_PARRY,SOM_AIN_Y,SOM_ADIR_ANY,   2,3,0,0,0,0,90,SOM_ATECH_AXE_REVERSAL,"Axe Reversal"},
     /* C: Duelist's Reversal - the rapier's riposte, or the slower axe. */
     {SOM_ARSENAL_ANY_WEAPON,SOM_AEV_GUARD,SOM_AIN_B,SOM_ADIR_ANY, 1,4,0,0,0,0,50,SOM_ATECH_REVERSAL,"Duelist's Reversal"},
@@ -120,9 +124,26 @@ static inline const SomArsenalLink *som_arsenal_next(unsigned from,unsigned even
     }
     return NULL;
 }
+/* Footwork's moves (som_fencing.h): played through the same queue as a
+ * link, never chosen by events. Sword power levels play for long (measured
+ * 2026-12-06 on the Turbo ROM: level 1 ~50 frames, 2 ~65, 3 ~80, 4 ~120),
+ * so the thrusts are level 1 and the Stop Thrust the quick level-0 cut. The Fleche's lunge is the Pursuit walk
+ * (swept collision, stops at a foe just ahead). */
+static const SomArsenalLink som_footwork_links[]={
+    {SOM_ARSENAL_ANY_WEAPON,0,SOM_AIN_B,SOM_ADIR_ANY, 1,1,0,0,1,0,40,SOM_ATECH_FLECHE,"Fleche"},
+    {SOM_ARSENAL_ANY_WEAPON,0,SOM_AIN_B,SOM_ADIR_ANY, 1,1,0,0,0,0,20,SOM_ATECH_RETREAT_THRUST,"Retreating Thrust"},
+    {SOM_ARSENAL_ANY_WEAPON,0,SOM_AIN_B,SOM_ADIR_ANY, 1,1,0,0,0,0,30,SOM_ATECH_ADVANCE_THRUST,"Advance Thrust"},
+    {SOM_ARSENAL_ANY_WEAPON,0,SOM_AIN_B,SOM_ADIR_ANY, 1,0,1,0,0,0,25,SOM_ATECH_STOP_THRUST,"Stop Thrust"},
+};
+enum {SOM_FW_FLECHE,SOM_FW_RETREAT_THRUST,SOM_FW_ADVANCE_THRUST,SOM_FW_STOP_THRUST};
 /* A missed heavy blow keeps its recovery. */
 static inline int som_arsenal_commits(unsigned from,unsigned events){
     return from==2u&&(events&SOM_AEV_WHIFF)&&!(events&SOM_AEV_GUARD);
+}
+/* A missed Fleche commits too (the lunge's risk). */
+static inline int som_arsenal_commits_after(unsigned from,unsigned events,unsigned technique){
+    return som_arsenal_commits(from,events)||
+           (technique==SOM_ATECH_FLECHE&&(events&SOM_AEV_WHIFF)&&!(events&SOM_AEV_GUARD));
 }
 /* The press the window waits for, for the HUD ("" none). */
 static inline const char *som_arsenal_hint(unsigned from,unsigned events,unsigned *input){

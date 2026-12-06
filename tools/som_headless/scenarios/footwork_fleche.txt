@@ -1,0 +1,45 @@
+# Wave D (src/som_fencing.h): R2 held + toward + B is the Fleche, a lunge
+# (the Pursuit walk: swept collision, stops at a foe just ahead) into a
+# thrust; a Rabite 60 px in front takes it. Then, nobody near: R2 + away + B
+# is the Retreating Thrust (a step back, then the thrust), and an Advance
+# followed by B is the Advance Thrust. Last, a Fleche into empty air
+# misses and commits him (the next B is held back). R2 stays held.
+# Start: rabites.state (to_rabites.txt), the boy on map 130.
+#! expect-log ARSENAL BOY plays Fleche: sword level 1
+#! expect-log ARSENAL BOY Fleche lands on monster 0
+#! expect-log FOOTWORK BOY Retreating Thrust: back
+#! expect-log ARSENAL BOY plays Retreating Thrust: sword level 1
+#! expect-log FOOTWORK BOY follow-up: Advance Thrust
+#! expect-log ARSENAL BOY plays Advance Thrust: sword level 1
+#! expect-log ARSENAL BOY committed: the Fleche missed
+#! start rabites.state
+expect u16 00DC == 130
+cmd camera_off
+cmd class_0
+frames 60
+hold RIGHT 2
+frames 10
+monster 1 -200 200
+monster 2 200 -200
+monster 0 60 0
+poke E782 240
+mark
+hold R2,RIGHT,B 2
+hold R2 50
+expect-moved 20 48
+expect u8 E010 == 02
+frames 60
+monster 0 -200 -200
+mark
+hold R2,LEFT,B 2
+hold R2 50
+expect u8 E010 == 02
+frames 60
+hold R2,RIGHT 2
+hold R2 8
+hold R2,B 2
+hold R2 50
+frames 60
+hold R2,RIGHT,B 2
+hold R2 60
+shot footwork_fleche

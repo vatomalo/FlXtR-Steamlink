@@ -630,8 +630,9 @@ Controls (player's choice 2026-12-06, "R2 stance"; other classes unchanged):
 |---|---|
 | R2 tap | Parry: 2 startup frames, 8 active, a whiff drops the guard 16 frames |
 | R2 hold | The ordinary guard (the game's block pose + the proxy's halving) |
-| R2 + D-pad tap | Footwork: advance / retreat / passing step (not built yet) |
-| R2 + forward + B / back + B | Fleche / retreating thrust (not built yet) |
+| R2 + D-pad tap | Footwork: Advance / Retreat / Passing step; back twice = Disengage; mid-step = Pivot |
+| R2 + forward + B / back + B | Fleche / Retreating Thrust |
+| B after an Advance / a Retreat | Advance Thrust / Stop Thrust |
 | After a parry | B Riposte, direction + B Sword Counter, Y Axe Reversal |
 | R2 + A | Bash (unchanged) |
 
@@ -656,7 +657,7 @@ Rules: `src/som_fencing.h` (pure, `make test-som-fencing`). Runtime:
   the Twin Arsenal.
 - **The answers** (Twin Arsenal links, at most the usual 3 in a row):
   - B, no direction: **Riposte**, the rapier's quick cut, +80 % on its first hit.
-  - B with a direction: **Sword Counter**, a thrust the way pressed, +60 %.
+  - B with a direction: **Sword Counter**, a sword power-2 cut the way pressed, +60 %.
   - Y: **Axe Reversal**, a heavy axe blow, +90 %.
 
   R2 may still be held when the answer is pressed. Without a lock the answer
@@ -690,10 +691,64 @@ Real ROM (rabites.state; a Rabite placed 24 px in front bites at frame
 | Scenario | What it shows |
 |---|---|
 | `parry_riposte` | R2 tap at 118: caught on parry frame 7, HP stays 98; B: Riposte lands 7 + 5 |
-| `parry_counter` | the same catch; RIGHT+B: Sword Counter lands 55 + 33 |
+| `parry_counter` | the same catch; RIGHT+B: Sword Counter (level 2 since the footwork slice; level 4 lasted ~120 frames) |
 | `parry_axe` | the same catch; Y: Axe Reversal (axe art clean, 51 on screen) |
 | `parry_whiff` | tap at 104 misses; a re-press at 118 is refused (recovering); the bite lands in full, 98 -> 72, no "Block!" |
 | `parry_hold_guard` | pressed at 108 and held: becomes the guard, no recovery; the game's block takes the bite |
 
 Not verified: hardware play on the Link and its frame time; projectiles; P2 on
 real input (no P2 scenario yet).
+
+### D1: footwork (built)
+
+Rules: `src/som_fencing.h` (`som_fence_rel`, `som_step_pick`, `som_steps`).
+Moves: `som_footwork_links` in `src/som_twin_arsenal.h`. Runtime:
+`som_fence_step_input`, `som_fence_b` and `som_fence_steps` in
+`src/som_ai_proxy.c`.
+
+**Stance forward.** It is his facing without a lock; with L1 held, it is the
+locked target. The direction pressed is classified against it as toward, away
+or sideways.
+- Without a lock the step goes exactly the way pressed, and his facing never
+  changes. P0 holds: nothing turns him toward a monster.
+- With a lock, the classification is against the target, so footwork stays
+  target-relative.
+
+**While R2 is held, the D-pad belongs to the stance.** The game doesn't see it
+(no walking, no turning), and the lock's strafe is off.
+
+| Input | Move |
+|---|---|
+| tap toward | **Advance**: 3 px x 7 frames, 6 frames of recovery |
+| tap away | **Retreat**: 3 px x 6 frames |
+| tap sideways | **Passing step**: 3 px x 6 frames |
+| a second tap away within 14 frames of a Retreat | **Disengage**: 4 px x 8 frames from there, facing kept |
+| any tap during a step or its recovery (no lock) | **Pivot**: the facing turns to the tap, no movement. Only in that phase; a lock keeps him on the target. |
+| B during an Advance or up to 18 frames after it | **Advance Thrust**: sword level 1, +30 % |
+| B during a Retreat or Disengage or up to 18 frames after it | **Stop Thrust**: the rapier's quick cut, +25 % |
+| R2 + toward + B | **Fleche**: the Pursuit walk (3 px per frame, at most 48 px, swept collision, stops at a foe just ahead), then a sword level 1 thrust, +40 %. **A Fleche that hits nothing commits him for 22 frames**, like a missed axe. |
+| R2 + away + B | **Retreating Thrust**: a Retreat, then a sword level 1 thrust, +20 % |
+
+- **Collision:** steps move through `som_ally_step`, which uses the map
+  collision and the environment. A wall ends the step early (logged
+  "blocked"); a diagonal falls back to the open axis.
+- **Interruptions:** a hit (hurt pose) cuts a step short. A step can't start
+  during a swing, a queued move, a dodge or the Arsenal's commit. No parry
+  while a step moves.
+- **Pressing order:** if a direction and B are pressed on the same frame, B
+  wins: you get the Fleche, not an Advance followed by its follow-up.
+- **Thrust length:** the thrusts are level 1 because sword power levels play
+  for a long time. Measured on the Turbo ROM: level 1 about 50 frames, level 2
+  about 65, level 3 about 80, level 4 about 120. The level-4 Thrust kept him
+  busy for 2 seconds.
+- **P1 and P2:** P2 now also gets the parry answers with R2 still held.
+
+Real ROM (rabites.state):
+
+| Scenario | What it shows |
+|---|---|
+| `footwork_steps` | Advance 21 px, Retreat 18, Passing step 15 (a wall), Disengage 47; facing right throughout; a mid-step UP tap pivots |
+| `footwork_fleche` | Fleche from 60 px: walks 29 px, lands 45 + 18; Retreating Thrust; Advance + B; a Fleche into empty air commits |
+
+Not built yet: Arsenal Mastery (spec 16), AI Swordsman footwork and parry
+(D7).

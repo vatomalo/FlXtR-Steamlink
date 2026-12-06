@@ -1,0 +1,20 @@
+--- a/src/lib/SDL2/sdl2.pas
++++ b/src/lib/SDL2/sdl2.pas
+@@ -139,2 +139,2 @@
+-  {$IFDEF LINUX}
++  {$IF DEFINED(LINUX) AND NOT DEFINED(STEAMLINK)}
+     uses
+--- a/src/lib/SDL2/sdlsyswm.inc
++++ b/src/lib/SDL2/sdlsyswm.inc
+@@ -7,3 +7,3 @@
+ {$IFNDEF DARWIN}
+-   {$IF DEFINED (LINUX) OR DEFINED(UNIX)}
++   {$IF (DEFINED(LINUX) OR DEFINED(UNIX)) AND NOT DEFINED(STEAMLINK)}
+       {$DEFINE SDL_VIDEO_DRIVER_X11}
+--- a/src/lib/dglOpenGL/dglOpenGL.pas
++++ b/src/lib/dglOpenGL/dglOpenGL.pas
+@@ -167,3 +167,3 @@
+ // detecting Linux
+-{$IFDEF linux}          // Linux
++{$IF DEFINED(LINUX) AND NOT DEFINED(STEAMLINK)}
+   {$DEFINE DGL_LINUX}

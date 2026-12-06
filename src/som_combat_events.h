@@ -30,8 +30,12 @@
  * given to a hero (section 3.3: unknown is preferable to incorrect).
  *
  * Generations: a monster slot is reused by the game; every new occupant
- * (active again, another species, alive again, another map) gets a new
- * generation. A SomActorRef names one occupant; som_cev_ref_live() refuses
+ * (active again, another species, alive again, another map, another record
+ * link +0x034) gets a new generation. The game can put a new monster of
+ * the same species into a live slot within one frame, never empty: on map
+ * 23 (2026-12-07) slot 0 went from record 0x110 at (596,862) to record
+ * 0x120 at (408,996) with fresh HP; without the record check that was one
+ * occupant and its HP reset a 111-point hit of nobody's. A SomActorRef names one occupant; som_cev_ref_live() refuses
  * it once the slot holds another.
  *
  * Pure, bounded: a ring of SOM_CEV_CAP events, overwritten oldest first
@@ -92,12 +96,13 @@ typedef struct {
 typedef struct {
     int active,alive;
     unsigned species,hp,pending,last,mask,touched,map;   /* pending: the +0x1F1 word */
+    unsigned record;         /* monsters: the record link +0x034 (0 heroes) */
 } SomCevActorView;
 
 typedef struct {
     uint32_t gen,attacks;
     unsigned last_owner;     /* owner of the last attributed blow on this occupant (kill credit) */
-    unsigned hp,pending,last,mask,touched,species;
+    unsigned hp,pending,last,mask,touched,species,record;
     int present,alive,attacking;
     unsigned credit;         /* proxy damage queued since the last observation */
 } SomCevActor;
@@ -217,7 +222,7 @@ static inline void som_cev_observe(SomCombat *c,const SomCevActorView v[SOM_CEV_
         /* A monster that leaves its slot dying (the game can empty the slot,
          * or turn it into its death sprite, in the very tick its HP reaches
          * 0): defeated, credited as below, before the occupant changes. */
-        if(!hero&&s->present&&s->alive&&!new_map&&(!x->active||x->species!=s->species)&&
+        if(!hero&&s->present&&s->alive&&!new_map&&(!x->active||x->species!=s->species||x->record!=s->record)&&
            (x->hp==0u||s->hp==0u||x->pending>=x->hp||s->pending>=s->hp))
             som_cev_emit(c,SOM_CEV_DEFEATED,SOM_CSRC_UNKNOWN,s->last_owner,i,0,0,
                          s->last_owner!=SOM_CEV_NOBODY?SOM_CEVF_CONFIRMED:0u,0,frame);
@@ -226,11 +231,11 @@ static inline void som_cev_observe(SomCombat *c,const SomCevActorView v[SOM_CEV_
             s->present=0;s->alive=0;s->credit=0;
             continue;
         }
-        if(!s->present||(!hero&&(new_map||x->species!=s->species))||(!s->alive&&x->alive&&x->hp>0u))fresh=1;
+        if(!s->present||(!hero&&(new_map||x->species!=s->species||x->record!=s->record))||(!s->alive&&x->alive&&x->hp>0u))fresh=1;
         if(fresh){
             if(!hero||!s->present||!s->alive)s->gen++;
             s->present=1;s->alive=x->alive;s->hp=x->hp;s->pending=x->pending;s->last=x->last;
-            s->mask=x->mask;s->touched=x->touched;s->species=x->species;s->credit=0;s->last_owner=SOM_CEV_NOBODY;
+            s->mask=x->mask;s->touched=x->touched;s->species=x->species;s->record=x->record;s->credit=0;s->last_owner=SOM_CEV_NOBODY;
             continue;
         }
         /* touches on i: its hit mask +0x059 newly set (the universal record:
@@ -297,4 +302,63 @@ static inline int som_cev_resolving(const SomCevActorView v[SOM_CEV_ACTORS],unsi
 static const char *const som_cev_kind_names[SOM_CEV_KINDS]={"-","connected","damage","missed","defeated",
     "blocked","parry","intercept","guard broken","object hit","healed"};
 static const char *const som_cev_src_names[SOM_CSRC_KINDS]={"unknown","weapon","monster","spell","proxy"};
+/* An audit of one occupant (Phase F-I acceptance scenario A): every event
+ * on target `target` of generation `gen`, read as it is emitted (fed every
+ * frame: the ring is short), totalled by owner. A duplicate is an event
+ * equal to one before it in kind, frame, owner, damage and attack id. */
+typedef struct {
+    int on;
+    unsigned target;
+    uint32_t gen,cursor,lost_events;
+    unsigned damage[SOM_CEV_ACTORS+1u];  /* by owner; [SOM_CEV_ACTORS]: nobody (unknown) */
+    unsigned healed,defeated,duplicates,events,proxy;
+    SomCombatEvent last[8];
+    unsigned nlast;
+    /* Checked every frame while the occupant lives (som_cev_audit_observe):
+     * the events' total against what its HP shows (HP lost + damage the
+     * game has queued, +0x1F1, + HP given back). The game queues blows and
+     * applies them later, so a dying monster's queue can exceed its HP:
+     * only the per-frame identity holds, not a "killing blow". */
+    unsigned frames,mismatches;
+    long first_bad_seen;
+    unsigned first_bad_total;
+} SomCevAudit;
+static inline void som_cev_audit_begin(SomCevAudit *a,const SomCombat *c,unsigned target,uint32_t gen){
+    memset(a,0,sizeof(*a));a->on=1;a->target=target;a->gen=gen;
+    a->cursor=c->next_seq?c->next_seq-1u:0u;
+}
+static inline void som_cev_audit_feed(SomCevAudit *a,SomCombat *c){
+    if(!a->on)return;
+    const uint32_t before=c->overflow;
+    const SomCombatEvent *e;
+    while((e=som_cev_next(c,&a->cursor))){
+        if(e->target!=a->target||e->target_gen!=a->gen)continue;
+        a->events++;
+        int dup=0;
+        for(unsigned k=0;k<a->nlast&&!dup;k++){
+            const SomCombatEvent *p=&a->last[k];
+            dup=p->kind==e->kind&&p->frame==e->frame&&p->owner==e->owner&&p->damage==e->damage&&
+                p->attack_id==e->attack_id&&p->ability==e->ability&&p->src==e->src;
+        }
+        a->last[a->nlast%8u]=*e;if(a->nlast<8u)a->nlast++;else a->nlast=8u;
+        if(dup){a->duplicates++;continue;}
+        if(e->kind==SOM_CEV_DAMAGE){
+            a->damage[e->owner<SOM_CEV_ACTORS?e->owner:SOM_CEV_ACTORS]+=e->damage;
+            if(e->src==SOM_CSRC_PROXY)a->proxy+=e->damage;
+        }else if(e->kind==SOM_CEV_HEALED)a->healed+=e->damage;
+        else if(e->kind==SOM_CEV_DEFEATED)a->defeated++;
+    }
+    a->lost_events+=c->overflow-before;
+}
+static inline unsigned som_cev_audit_total(const SomCevAudit *a){
+    unsigned t=0;for(unsigned i=0;i<=SOM_CEV_ACTORS;i++)t+=a->damage[i];return t;
+}
+/* One frame of the living occupant: `seen` = HP at the start - HP now +
+ * queued damage + HP given back (the caller adds a->healed). */
+static inline void som_cev_audit_observe(SomCevAudit *a,long seen){
+    if(!a->on)return;
+    a->frames++;
+    const unsigned t=som_cev_audit_total(a);
+    if((long)t!=seen){if(!a->mismatches){a->first_bad_seen=seen;a->first_bad_total=t;}a->mismatches++;}
+}
 #endif

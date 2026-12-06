@@ -1,0 +1,283 @@
+# Phase F-I acceptance scenarios K and L: a mixed party in a natural fight.
+# The boy a Swordsman (pad 1: walks in, swings B, nothing else), the girl a
+# Monk and the sprite a Ninja (AI companions) take on the goblin woodland
+# camp of map 23 (its Shaman general and soldiers, the camp's own spawns).
+# No HP pokes, no forced monster positions, no invulnerability, no debug
+# spawning; only the trip to the map is a command. Every monster occupant
+# is audited from the map's entry (combat_audit_all): each living frame its
+# events' total must equal the HP it lost plus the game's queued damage.
+# Measured 2026-12-07: 21 occupants, 9 defeated, all three heroes credited,
+# nothing unknown, consistent in every living frame; the girl's palms
+# killed the general (nemesis glove, 0 damage of unknown source). Two
+# defects this fight found are fixed: a same-species slot replacement in
+# one frame (a new record) is a new generation now, and a general credits
+# a hero's technique damage to that hero's weapon instead of "unknown".
+#! expect-log GENERAL \S+ .*\(goblin Shaman, generation 0\) ELECTED in slot \d on map 23
+#! expect-log GENERAL \S+ DEFEATED: .* 0 damage of unknown source; DEAD
+#! expect-log AUDIT ALL: \d+ occupants \(\d+ ended\), [1-9]\d* defeated; damage BOY [1-9]\d*, GIRL [1-9]\d*, SPRITE [1-9]\d*, monsters \d+, unknown 0
+#! expect-log AUDIT ALL: .*duplicates 0; repeated defeats 0; missed by the audit 0; .*in (\d+) of \1 living frames: CONSISTENT
+#! expect-no-log AUDIT ALL: .*INCONSISTENT
+#! start field.srm
+frames 900
+hold B 4
+frames 200
+hold B 4
+frames 200
+hold B 4
+frames 200
+hold B 4
+frames 300
+cmd goto_map 23
+cmd combat_audit_all
+cmd class_0
+cmd ally_class_1_1
+cmd ally_class_2_2
+frames 300
+hold LEFT 200
+frames 20
+hold LEFT 6
+hold B 2
+frames 30
+hold UP 4
+hold B 2
+frames 30
+hold LEFT 6
+hold B 2
+frames 30
+hold UP 4
+hold B 2
+frames 30
+hold LEFT 6
+hold B 2
+frames 30
+hold UP 4
+hold B 2
+frames 30
+hold LEFT 6
+hold B 2
+frames 30
+hold UP 4
+hold B 2
+frames 30
+hold LEFT 6
+hold B 2
+frames 30
+hold UP 4
+hold B 2
+frames 30
+hold LEFT 6
+hold B 2
+frames 30
+hold UP 4
+hold B 2
+frames 30
+hold LEFT 6
+hold B 2
+frames 30
+hold UP 4
+hold B 2
+frames 30
+hold LEFT 6
+hold B 2
+frames 30
+hold UP 4
+hold B 2
+frames 30
+hold LEFT 6
+hold B 2
+frames 30
+hold UP 4
+hold B 2
+frames 30
+hold LEFT 6
+hold B 2
+frames 30
+hold UP 4
+hold B 2
+frames 30
+cmd combat_audit_all_report
+hold LEFT 6
+hold B 2
+frames 30
+hold UP 4
+hold B 2
+frames 30
+hold LEFT 6
+hold B 2
+frames 30
+hold UP 4
+hold B 2
+frames 30
+hold LEFT 6
+hold B 2
+frames 30
+hold UP 4
+hold B 2
+frames 30
+hold LEFT 6
+hold B 2
+frames 30
+hold UP 4
+hold B 2
+frames 30
+hold LEFT 6
+hold B 2
+frames 30
+hold UP 4
+hold B 2
+frames 30
+hold LEFT 6
+hold B 2
+frames 30
+hold UP 4
+hold B 2
+frames 30
+hold LEFT 6
+hold B 2
+frames 30
+hold UP 4
+hold B 2
+frames 30
+hold LEFT 6
+hold B 2
+frames 30
+hold UP 4
+hold B 2
+frames 30
+hold LEFT 6
+hold B 2
+frames 30
+hold UP 4
+hold B 2
+frames 30
+hold LEFT 6
+hold B 2
+frames 30
+hold UP 4
+hold B 2
+frames 30
+cmd combat_audit_all_report
+hold LEFT 6
+hold B 2
+frames 30
+hold UP 4
+hold B 2
+frames 30
+hold LEFT 6
+hold B 2
+frames 30
+hold UP 4
+hold B 2
+frames 30
+hold LEFT 6
+hold B 2
+frames 30
+hold UP 4
+hold B 2
+frames 30
+hold LEFT 6
+hold B 2
+frames 30
+hold UP 4
+hold B 2
+frames 30
+hold LEFT 6
+hold B 2
+frames 30
+hold UP 4
+hold B 2
+frames 30
+hold LEFT 6
+hold B 2
+frames 30
+hold UP 4
+hold B 2
+frames 30
+hold LEFT 6
+hold B 2
+frames 30
+hold UP 4
+hold B 2
+frames 30
+hold LEFT 6
+hold B 2
+frames 30
+hold UP 4
+hold B 2
+frames 30
+hold LEFT 6
+hold B 2
+frames 30
+hold UP 4
+hold B 2
+frames 30
+hold LEFT 6
+hold B 2
+frames 30
+hold UP 4
+hold B 2
+frames 30
+cmd combat_audit_all_report
+hold LEFT 6
+hold B 2
+frames 30
+hold UP 4
+hold B 2
+frames 30
+hold LEFT 6
+hold B 2
+frames 30
+hold UP 4
+hold B 2
+frames 30
+hold LEFT 6
+hold B 2
+frames 30
+hold UP 4
+hold B 2
+frames 30
+hold LEFT 6
+hold B 2
+frames 30
+hold UP 4
+hold B 2
+frames 30
+hold LEFT 6
+hold B 2
+frames 30
+hold UP 4
+hold B 2
+frames 30
+hold LEFT 6
+hold B 2
+frames 30
+hold UP 4
+hold B 2
+frames 30
+hold LEFT 6
+hold B 2
+frames 30
+hold UP 4
+hold B 2
+frames 30
+hold LEFT 6
+hold B 2
+frames 30
+hold UP 4
+hold B 2
+frames 30
+hold LEFT 6
+hold B 2
+frames 30
+hold UP 4
+hold B 2
+frames 30
+hold LEFT 6
+hold B 2
+frames 30
+hold UP 4
+hold B 2
+frames 30
+cmd combat_audit_all_report
+cmd combat_audit_all_report
+cmd combat_events

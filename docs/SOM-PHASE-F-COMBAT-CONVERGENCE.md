@@ -1163,3 +1163,84 @@ Not built:
 - The cohort order "guard supplies" (spec 19).
 - Supplies feeding anything but the general's strength and heals.
 - A living camp restocking its own supplies.
+
+## Acceptance scenarios (spec 26)
+
+**The audit** (`combat_audit_begin <slot>`, `combat_audit`) follows one
+monster occupant from a mark: every shared combat event on it, read as it
+is emitted and totalled by owner (`SomCevAudit`, `src/som_combat_events.h`).
+Each frame it lives, it checks that the events' total equals the HP it lost
+plus the damage the game has queued (`+0x1F1`) plus HP given back. It also
+counts duplicates, defeats, and events the ring dropped before it could read
+them.
+
+**Measured** (2026-12-06): the game queues blows and applies them later, so
+a dying monster's queue can pass its HP. A Rabite with 209 HP had 315
+queued. So there is no "killing blow" to check: the per-frame identity is
+the check.
+
+| Scenario | Coverage |
+|---|---|
+| A simultaneous ownership | `combat_ownership_three` (below) |
+| B recycled slot | `combat_recycled_slot` (below) |
+| C three Ninjas | `bunshin_three_ninjas` |
+| D deception vs general | `intent_hunter_bunshin` |
+| E Swordsman mastery | parts: `footwork_*`, `parry_*`, `arsenal_rapier_axe`, `mastery`; not yet one populated fight |
+| F Knight | `general_knight` |
+| G Monk | `general_monk` |
+| H Ninja | `general_shadow` |
+| I Shaman | `shaman_heal`, `shaman_break`, `shaman_ward`, `camp_provisions` |
+| J Mentalist | `mentalist_throw`, `mentalist_evade`, `mentalist_pull`, `mentalist_push` |
+| K mixed party | `natural_mixed_camp` (below) |
+| L natural combat | `natural_mixed_camp`: one representative camp; more encounters still to add |
+| M persistence | `wild_camp`, `wild_camp_time_state` |
+| N Steam Link performance | needs the Link (never while the game runs there) |
+
+**A, `combat_ownership_three`** (party_field.state):
+- The setup: the boy (Swordsman, pad 1), the girl (Monk, AI) and the sprite
+  (Ninja, AI) fight one Rabite with 999 HP.
+- Credited damage: BOY 44, GIRL 654, SPRITE 407. Nothing unknown, no
+  duplicates, one defeat.
+- Events matched the HP in 254 of 254 living frames.
+
+**B, `combat_recycled_slot`** (rabites.state):
+- Arsenal Mastery on a 60 HP Rabite: the third strike kills it. Mastery
+  ends: "the target is gone (no other is taken)".
+- The game puts a new Rabite (generation 4) in the slot, and it is placed
+  right in front of the boy.
+- It takes no damage from the boy, and no Mastery strike plays after the
+  end.
+
+**K + L, `natural_mixed_camp`** (field.srm, map 23):
+- The setup: the boy (Swordsman), the girl (Monk) and the sprite (Ninja)
+  take on the goblin woodland camp.
+- Natural: the boy only walks and swings. There are no HP pokes, no forced
+  positions and no debug spawns.
+- `combat_audit_all` audits every monster occupant from the map's entry.
+- Result (2026-12-07):
+  - 21 occupants, 9 defeated.
+  - BOY 356, GIRL 2385, SPRITE 1815, nothing unknown.
+  - Consistent in 6563 of 6563 living frames.
+  - The general fell to the girl's palms, with 0 damage of unknown source.
+
+**Defects this natural fight found (fixed):**
+- **Same-species replacement:** the game can put a new monster of the same
+  species into a live slot within one frame, without the slot ever being
+  empty. On map 23, slot 0 went from record 0x110 at (596,862) to 0x120 at
+  (408,996), with fresh HP.
+  - Before: it stayed one occupant (one generation), and the HP reset was
+    logged as a 111-point hit from nobody.
+  - Now: a change of the record link (`+0x034`) starts a new generation
+    (`som_cev_observe`, unit-tested).
+  - It also disproves F4's assumption that a reused slot always passes
+    through an empty frame. Lineage is still safe: such a newcomer has a
+    record link, and lineage requires the link to be gone.
+- **General's damage memory:** a general filed every non-weapon blow as
+  "unknown source", including the techniques of a known hero (the Monk's
+  palms, clone cuts, bolts): 298 in this fight. Now a hero's technique
+  damage counts for that hero's weapon (glove for the Monk's palms).
+  "Unknown" is only damage from no known hero.
+
+**The audit baseline** includes damage already queued when the audit
+begins. A change of max HP (the proxy's scaling, level hold, a general's
+election, provisions) moves the baseline instead of counting as damage.

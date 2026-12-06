@@ -117,6 +117,44 @@ int main(void){
     for(unsigned k=0;k<SOM_CEV_CAP*2u;k++)som_cev_proxy(&c,3,1,0,1,30+k);
     unsigned n=0;while(som_cev_next(&c,&slow))n++;
     assert(n==SOM_CEV_CAP&&c.overflow>0u);
+    {   /* the audit: totals by owner for one occupant, duplicates, other generations left out */
+        SomCombat k;som_cev_clear(&k);SomCevAudit a;
+        som_cev_audit_begin(&a,&k,3u,7u);
+        som_cev_emit(&k,SOM_CEV_DAMAGE,SOM_CSRC_WEAPON,0u,3u,10u,0u,SOM_CEVF_CONFIRMED,1u,100u);
+        k.ring[0].target_gen=7u;
+        SomCombatEvent *e=(SomCombatEvent*)som_cev_emit(&k,SOM_CEV_DAMAGE,SOM_CSRC_WEAPON,1u,3u,12u,0u,SOM_CEVF_CONFIRMED,2u,100u);e->target_gen=7u;
+        e=(SomCombatEvent*)som_cev_emit(&k,SOM_CEV_DAMAGE,SOM_CSRC_WEAPON,1u,3u,12u,0u,SOM_CEVF_CONFIRMED,2u,100u);e->target_gen=7u;  /* duplicate */
+        e=(SomCombatEvent*)som_cev_emit(&k,SOM_CEV_DAMAGE,SOM_CSRC_PROXY,2u,3u,5u,3u,SOM_CEVF_CONFIRMED,3u,101u);e->target_gen=7u;
+        e=(SomCombatEvent*)som_cev_emit(&k,SOM_CEV_DAMAGE,SOM_CSRC_WEAPON,0u,3u,99u,0u,SOM_CEVF_CONFIRMED,4u,102u);e->target_gen=8u;   /* another occupant */
+        e=(SomCombatEvent*)som_cev_emit(&k,SOM_CEV_DAMAGE,SOM_CSRC_UNKNOWN,SOM_CEV_NOBODY,3u,4u,0u,0u,0u,103u);e->target_gen=7u;
+        e=(SomCombatEvent*)som_cev_emit(&k,SOM_CEV_DEFEATED,SOM_CSRC_UNKNOWN,0u,3u,0u,0u,SOM_CEVF_CONFIRMED,0u,104u);e->target_gen=7u;
+        som_cev_audit_feed(&a,&k);
+        assert(a.damage[0]==10u&&a.damage[1]==12u&&a.damage[2]==5u&&a.damage[SOM_CEV_ACTORS]==4u&&a.proxy==5u);
+        assert(a.duplicates==1u&&a.defeated==1u&&som_cev_audit_total(&a)==31u&&!a.lost_events);
+        som_cev_audit_observe(&a,31);assert(!a.mismatches&&a.frames==1u);
+        som_cev_audit_observe(&a,40);assert(a.mismatches==1u&&a.first_bad_seen==40&&a.first_bad_total==31u);
+        /* fed each frame, a long fight loses nothing although the ring is short */
+        som_cev_audit_begin(&a,&k,4u,1u);
+        for(unsigned f=0;f<3u*SOM_CEV_CAP;f++){
+            e=(SomCombatEvent*)som_cev_emit(&k,SOM_CEV_DAMAGE,SOM_CSRC_WEAPON,f%3u,4u,1u,0u,SOM_CEVF_CONFIRMED,f+10u,200u+f);e->target_gen=1u;
+            som_cev_audit_feed(&a,&k);
+        }
+        assert(som_cev_audit_total(&a)==3u*SOM_CEV_CAP&&!a.lost_events&&!a.duplicates);
+    }
+    {   /* the game replaces a live monster with one of the same species in one
+         * frame (another record): a new generation, and its fresh HP is no hit */
+        SomCombat k;som_cev_clear(&k);
+        SomCevActorView v[SOM_CEV_ACTORS];int att[SOM_CEV_ACTORS];memset(v,0,sizeof(v));memset(att,0,sizeof(att));
+        v[3].active=1;v[3].alive=1;v[3].species=1;v[3].hp=241;v[3].record=0x110;
+        som_cev_observe(&k,v,att,23,1);
+        const uint32_t g0=k.a[3].gen;const uint32_t before=k.next_seq;
+        v[3].hp=130;v[3].record=0x120;
+        som_cev_observe(&k,v,att,23,2);
+        assert(k.a[3].gen==g0+1u&&k.next_seq==before);     /* new occupant, no damage event */
+        v[3].hp=241;som_cev_observe(&k,v,att,23,3);       /* raised by the level hold: no event either */
+        v[3].hp=200;som_cev_observe(&k,v,att,23,4);
+        assert(k.next_seq==before+1u&&k.ring[(before-1u)%SOM_CEV_CAP].damage==41u&&k.a[3].gen==g0+1u);
+    }
     puts("som_combat_events_test: ok");
     return 0;
 }

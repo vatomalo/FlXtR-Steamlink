@@ -1,0 +1,43 @@
+# Phase F-I acceptance scenario B: a recycled native slot. The boy starts
+# Arsenal Mastery (a queued five-strike follow-up bound to its target's
+# generation) on a Rabite with 60 HP: the third strike kills it, so the
+# rest of the queue is never played: "the target is gone (no other is
+# taken)". The game puts another Rabite in the same slot (a new
+# generation); it is placed right in front of the boy, where the queue
+# would have struck, and audited: no damage of the boy's reaches it, and
+# no Mastery strike plays after the end. Start: rabites.state.
+#! expect-log MASTERY BOY begins on monster 0 \(in front\)
+#! expect-log MASTERY BOY ends after [1-4] of 5 strikes: the target is gone \(no other is taken\)
+#! expect-log CEV f\d+ defeated \S+: BOY -> monster 0 gen 1
+#! expect-log AUDIT begins on monster slot 0 \(generation ([2-9]|\d\d+), HP \d+\)
+#! expect-log AUDIT monster slot 0 generation ([2-9]|\d\d+): damage BOY 0, GIRL 0, SPRITE 0
+#! expect-log AUDIT .*duplicates 0; .*missed by the audit 0; .*in (\d+) of \1 living frames: CONSISTENT
+#! expect-log MASTERY BOY ends(.*\n)*?.*AUDIT begins
+#! expect-no-log MASTERY BOY ends(.*\n)*?.*ARSENAL BOY plays Mastery
+#! start rabites.state
+expect u16 00DC == 130
+cmd camera_off
+cmd class_0
+frames 60
+hold RIGHT 2
+frames 10
+monster 1 -200 200
+monster 2 200 -200
+monster 0 40 0
+poke E782 60
+poke E783 0
+cmd super_full
+hold X 2
+frames 20
+monster 0 40 0
+hold X 2
+frames 250
+expect u8 E600 == 1
+expect u16 E782 > 60
+cmd combat_events
+cmd combat_audit_begin 0
+monster 0 30 0
+frames 4
+monster 0 30 0
+frames 200
+cmd combat_audit

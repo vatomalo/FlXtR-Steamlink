@@ -85,6 +85,7 @@ static int render_budget_enabled=-1;
 #include "som_twin_arsenal.h"
 #include "som_fencing.h"
 #include "som_gather.h"
+#include "som_lineage.h"
 #include "som_combat_events.h"
 static void som_fight_configure(void);
 static void som_fight_set_level(unsigned level);
@@ -14748,9 +14749,31 @@ static int som_strike_line_open(const uint8_t *ram,int x,int y,int tx,int ty,uns
     return 1;
 }
 static uint8_t gd_anchor_set[SOM_GEN_MAX];
-/* Monster slot k (object m) is a soldier of general g's own camp: a native
- * monster of the map is not. A member the game promoted in place (a Chobin
- * Hood made a Ma Goblin: record link 0) counts by its camp's species. */
+/* Transformation lineage (Wave F, som_lineage.h): fed every field frame. */
+static SomLineageTrack lineage;
+static int lineage_ready;
+static void som_lineage_frame(uint8_t *ram){
+    if(!lineage_ready){som_lineage_init(&lineage);lineage_ready=1;}
+    const unsigned map=som_gen_map(ram);
+    for(unsigned k=0;k<3u;k++){
+        const uint8_t *m=som_gen_object(ram,(int)k);
+        const int alive=(int)k!=familiar.slot&&som_gen_alive(m)&&som_gen_u16(m+0x182)!=0u;
+        const SomEcoEncounter *e=NULL;
+        const int rec=alive&&ecology_applied?som_eco_actor_record(ram,k):-1;
+        if(rec>=0&&!som_eco_member_of(map,rec,ecology_live,&e))e=NULL;
+        const uint32_t gen=som_cev_gen(&combat,3u+k);
+        if(som_lineage_observe(&lineage,map,k,alive,m[0x180],(int)som_word(m+2),(int)som_word(m+4),
+                               e?e->id:0u,e?rec:-1,gen)){
+            const SomEcoEncounter *from=som_eco_by_id(lineage.l[k].enc);
+            fprintf(stderr,"[som-ai] LINEAGE slot %u: species %02X (record %d of %s) became %02X in place: keeps its camp\n",
+                    k,lineage.l[k].from,lineage.l[k].record,from?from->what:"?",lineage.l[k].species);
+        }
+    }
+}
+/* Monster slot k (object m) is a soldier of general g's own camp: made from
+ * one of its records, or (a transformation the game made in place: the
+ * record link is gone) by verified lineage from such a member. A native
+ * monster of the map is not, whatever its species. */
 static int som_gd_camp_member(uint8_t *ram,const SomGeneral *g,int k,const uint8_t *m){
     const SomEcoEncounter *e=NULL;
     if(som_gen_arena(g)){                     /* the arena stand-in: its camp's species */
@@ -14760,8 +14783,7 @@ static int som_gd_camp_member(uint8_t *ram,const SomGeneral *g,int k,const uint8
     if(!ecology_applied)return 0;
     const int rec=som_eco_actor_record(ram,(unsigned)k);
     if(rec>=0)return som_eco_member_of(som_gen_map(ram),rec,ecology_live,&e)&&e&&e->id==g->id;
-    e=som_eco_by_id(g->id);
-    return e&&som_eco_member_species(e,m[0x180]);
+    return lineage_ready&&som_lineage_enc(&lineage,(unsigned)k,som_cev_gen(&combat,3u+(unsigned)k))==g->id;
 }
 /* Shaman support (Wave E): HP given back to monster slot k, from its
  * pending damage first, then its HP (never above its max, never to a dead
@@ -14902,6 +14924,7 @@ static void som_general_disciplines(uint8_t *ram){
         }
     }
     if(!som_gen_field(ram))return;
+    som_lineage_frame(ram);
     for(unsigned i=0;i<general_count;i++){
         SomGeneralLive *l=&generals_live[i];SomGeneral *g=&generals[i];SomGdLive *d=&gd_live[i];
         gd_tell[i]=SOM_GD_TELL_NONE;

@@ -1036,3 +1036,40 @@ Real ROM (party_field.state):
 Not built:
 - Routing around walls: a straight open line is required.
 - Picking items for usefulness: the nearest one the ring can take is taken.
+
+### F4: native transformation lineage (spec 22 and 4, built)
+
+The game changes some monsters in place. A Goblin turns the Chobin Hood beside
+it into a Ma Goblin. The new actor's record link (`+0x034`) reads 0, so record
+ownership (`som_eco_actor_record`) rightly no longer ties it to its camp.
+- **Before:** the cohort fell back to species. Any monster whose species the
+  camp uses counted, a native Ma Goblin of the map included.
+- **Now:** `src/som_lineage.h` keeps lineage beside the record check, which
+  is unchanged.
+
+A slot's occupant gets lineage when all of these hold:
+- It was a verified member: made from one of the encounter's records.
+- It changes species while alive, on the same map.
+- It stays within 48 px of where it stood.
+- The change is a verified pair. Only one is verified so far: 03 Chobin Hood
+  -> 0E Ma Goblin.
+
+Its camp is kept for that occupant's combat-event generation. It ends when the
+occupant dies, the slot gets another occupant, or the map changes.
+`som_gd_camp_member` uses this lineage in place of the species fallback. The
+arena stand-ins still go by the camp's species, since their monsters aren't
+made from the camp's records.
+
+**Measured on map 286** (2026-12-06): the promotion moves the actor, from
+(424,308) to (408,334), 42 px, in the same frame. A first version required
+8 px and missed it.
+
+**Assumed, not measured:** a slot reused by another monster passes through
+an empty or dead frame first.
+
+Real ROM: `general_cohort` now expects the line `LINEAGE slot 1: species 03
+(record 5 of goblin war band) became 0E in place: keeps its camp`. The
+promoted Ma Goblin then takes its role ("keep distance") under the chief.
+
+Not changed: a lineage member is still never elected general, and isn't
+held to the camp's level (as before).

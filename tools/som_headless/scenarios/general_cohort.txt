@@ -5,11 +5,12 @@
 # hurt; then he orders the advance (ADVANCE! over him) and they take roles.
 # Ma Goblins throw (SOM_SP_PROJ): they keep their distance (48-80 px). The
 # game promotes the camp's Chobin Hood into a Ma Goblin in place; it stays
-# in the cohort. Press and flank: general_pack.txt (melee wolves).
+# in the cohort by verified lineage (Wave F, src/som_lineage.h), not by species. Press and flank: general_pack.txt (melee wolves).
 # Start: the same .srm as wild_war_band.txt.
 #! expect-log GENERAL RAKKA TOTEM WARDEN \(goblin Monk, generation 0\) ELECTED in slot 0 on map 286
 #! expect-log COHORT RAKKA: slot \d \(species 0E, \d+% HP\) hold the line
 #! expect-log GENERAL RAKKA \(goblin, Monk\) orders the advance
+#! expect-log LINEAGE slot 1: species 03 \(record \d+ of goblin war band\) became 0E in place: keeps its camp
 #! expect-log COHORT RAKKA: slot 1 \(species 0E, \d+% HP\) keep distance
 #! expect-log COHORT RAKKA: slot 2 \(species 0E, \d+% HP\) keep distance
 #! expect-log hold the line[\s\S]*RAKKA \(goblin, Monk\) orders the advance

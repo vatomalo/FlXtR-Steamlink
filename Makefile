@@ -584,6 +584,11 @@ test-som-enemy-intent:
 
 .PHONY: test-som-enemy-intent
 
+test-som-lineage:
+	@mkdir -p build
+	$(CC) $(CFLAGS) tests/som_lineage_test.c -o build/som-lineage-test
+	./build/som-lineage-test
+
 test-som-gather:
 	@mkdir -p build
 	$(CC) $(CFLAGS) tests/som_gather_test.c -o build/som-gather-test

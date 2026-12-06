@@ -1185,7 +1185,7 @@ the check.
 | B recycled slot | `combat_recycled_slot` (below) |
 | C three Ninjas | `bunshin_three_ninjas` |
 | D deception vs general | `intent_hunter_bunshin` |
-| E Swordsman mastery | parts: `footwork_*`, `parry_*`, `arsenal_rapier_axe`, `mastery`; not yet one populated fight |
+| E Swordsman mastery | `swordsman_mastery_fight` (below) |
 | F Knight | `general_knight` |
 | G Monk | `general_monk` |
 | H Ninja | `general_shadow` |
@@ -1244,3 +1244,26 @@ the check.
 **The audit baseline** includes damage already queued when the audit
 begins. A change of max HP (the proxy's scaling, level hold, a general's
 election, provisions) moves the baseline instead of counting as damage.
+
+**E, `swordsman_mastery_fight`** (rabites.state, map 130):
+- The setup: one fight with all three Rabites in it, none sent away. No
+  lock: every attack goes where the boy faces, and the run checks that he is
+  never turned for him.
+- In order:
+  1. Parry catches a bite, and the Riposte lands.
+  2. Advance and Retreat (R2 + D-pad), facing kept.
+  3. Needle and Hammer (rapier hit, then the axe).
+  4. Shatter and Pierce.
+  5. A missed axe commits, and the next press is held back.
+  6. Arsenal Mastery: 5 of 5 strikes landed.
+- Real-ROM notes (2026-12-07):
+  - A Rabite that has been hit hangs back: no bite in 200 frames. So the
+    parry comes first, on a fresh one.
+  - Shatter and Pierce needs an axe stagger *without* knockback (the
+    Rabite moving 8+ px away). A hurt Rabite jumps away, which gives
+    Breaker's Pursuit instead, so the axe chain uses another fresh Rabite.
+  - The chain carries the boy near map 130's right exit (x 525). The
+    scenario steps him left before the miss and Mastery. A Mastery pressed
+    during the axe recovery is refused ("busy"), so it waits 60 frames.
+- Controlled, not natural: monsters are placed and given HP, which spec 26
+  allows for E. Natural evidence is scenario L.

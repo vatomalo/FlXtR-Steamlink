@@ -1,0 +1,107 @@
+# Phase F-I acceptance scenario E: Swordsman mastery, rapier and axe, in one
+# populated fight on map 130 (three Rabites, none sent away: the two not
+# in play stand about 90 px off, in the fight). No lock: every attack
+# goes the way the boy faces (absolute direction; never turned for him).
+# In order:
+# 1. Parry: a fresh Rabite in front bites; R2 at the measured moment
+#    catches it, and B in the window is the rapier's Riposte.
+# 2. Footwork: R2 + Right advances, R2 + Left retreats, facing kept.
+# 3. Needle and Hammer: a rapier hit, then Y: the axe cleave.
+# 4. Shatter and Pierce: B after the axe staggered the Rabite without
+#    throwing it back (a thrown one gives Breaker's Pursuit instead).
+# 5. Committed axe recovery: an axe swing with nobody in reach commits,
+#    and the next press is held back.
+# 6. Arsenal Mastery: five strikes, all landed.
+# Order matters on the real ROM (measured 2026-12-07): a Rabite that has
+# been hit hangs back (no bite in 200 frames), so the parry comes first on
+# a fresh one, and the axe chain uses another fresh one. The Shatter chain
+# carries the boy toward map 130's right exit, so he steps left before the
+# miss and Mastery.
+#! expect-log PARRY BOY catches monster 0
+#! expect-log ARSENAL BOY Riposte lands on monster 0
+#! expect-log FOOTWORK BOY Advance \(1,0\), facing 02 kept
+#! expect-log FOOTWORK BOY Retreat \(-1,0\), facing 02 kept
+#! expect-log ARSENAL BOY Needle and Hammer lands on monster 2
+#! expect-log ARSENAL BOY Shatter and Pierce lands on monster 2
+#! expect-log ARSENAL BOY committed: the axe missed
+#! expect-log ARSENAL BOY press held back
+#! expect-log MASTERY BOY begins on monster 0 \(in front\)
+#! expect-log MASTERY BOY complete: 5 of 5 strikes landed
+#! expect-log DIRECTION BOY absolute faces right
+#! expect-no-log DIRECTION BOY autonomous
+#! expect-no-log MASTERY BOY refused
+#! start rabites.state
+expect u16 00DC == 130
+cmd camera_off
+cmd class_0
+cmd give_axe
+frames 60
+hold RIGHT 2
+frames 10
+monster 1 -70 -60
+monster 2 70 60
+monster 0 24 0
+frames 46
+hold R2 2
+frames 12
+hold B 2
+frames 60
+mark
+hold R2,RIGHT 2
+hold R2 14
+expect-moved 10 30
+frames 20
+mark
+hold R2,LEFT 2
+hold R2 14
+expect-moved 10 30
+frames 30
+hold RIGHT 2
+frames 10
+monster 0 -70 -60
+monster 1 70 60
+monster 2 26 0
+poke EB82 240
+poke EB83 0
+hold B 2
+frames 30
+monster 2 26 0
+hold Y 2
+frames 50
+monster 2 30 0
+hold B 2
+frames 90
+monster 0 200 -200
+monster 1 -200 -200
+monster 2 -200 200
+frames 30
+hold LEFT 40
+frames 10
+hold RIGHT 2
+frames 20
+expect u16 00DC == 130
+monster 0 90 -70
+monster 1 -90 -70
+monster 2 -90 70
+frames 60
+hold RIGHT 2
+hold Y 2
+frames 40
+hold B 2
+frames 60
+hold RIGHT 2
+frames 10
+monster 0 40 0
+monster 1 -70 -60
+monster 2 70 60
+poke E782 240
+poke E783 3
+frames 60
+cmd super_full
+hold X 2
+frames 30
+monster 0 40 0
+hold X 2
+frames 420
+expect u16 00DC == 130
+expect u8 E010 == 02

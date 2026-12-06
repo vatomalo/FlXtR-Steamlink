@@ -233,6 +233,13 @@ static inline uint32_t som_eco_prop_key(const SomEcoEncounter *e,unsigned i){
     uint32_t h=som_eco_mix(e->id,0xCA4B0000u|i);
     return h|1u;
 }
+/* The key of camp prop `i` under general generation `gen`: a successor's
+ * camp is stocked anew (generation 0 keeps the original key, so camps
+ * placed before world time keep their supplies). */
+static inline uint32_t som_eco_prop_key_gen(const SomEcoEncounter *e,unsigned i,unsigned gen){
+    if(!gen)return som_eco_prop_key(e,i);
+    return som_eco_mix(e->id^(gen*0x9E3779B1u),0xCA4B0000u|i)|1u;
+}
 
 /* ROM layout (unheadered offsets, Turbo 4 MB and the 2 MB original alike):
  * header table 0x87000 (word per map) into bank 0x80000; 8-byte header,

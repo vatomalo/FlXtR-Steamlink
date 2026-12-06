@@ -38,7 +38,8 @@
 #define SOM_GEN_PALETTE 0xDFA0u
 #define SOM_GEN_KEEP_AWAY 40          /* px (Manhattan) it keeps from a nemesis weapon */
 #define SOM_GEN_RETINT_FRAMES 60ul
-#define SOM_GEN_FILE_TAG "SOMGENERALS 3"
+#define SOM_GEN_FILE_TAG "SOMGENERALS 4"
+#define SOM_GEN_FILE_TAG_V3 "SOMGENERALS 3"
 #define SOM_GEN_FILE_TAG_V2 "SOMGENERALS 2"
 #define SOM_GEN_FILE_TAG_V1 "SOMGENERALS 1"
 #define SOM_GEN_HEROES 3u
@@ -54,11 +55,18 @@ typedef struct {
     /* v3: identity of an encounter general (Wild Kingdom). id 0 = a legacy
      * general (the Rabbite Elite): defeats raise its rank and it returns.
      * An encounter general (id != 0) that is killed stays dead; its camp
-     * names a successor (gen + 1, another name) after SOM_GEN_SUCCESSOR_VISITS
-     * visits to the map. */
+     * names a successor (gen + 1, another name) once enough world time has
+     * passed (v4, below; v3 counted visits, which re-entry could farm). */
     uint32_t id;
-    unsigned faction,gclass,status,gen,visits_dead;
+    unsigned faction,gclass,status,gen,visits_dead;   /* visits_dead: v3 only, read and ignored */
     char title[32];
+    /* v4: world time (frames of the world clock, som_gen_died) of a dead
+     * encounter general: when it fell, when its camp has recovered (counts
+     * its lost supplies and starts recruiting), when recruiting is done, and
+     * when the successor takes the camp. `recovered`: the recovery is done
+     * (recruit_at and successor_at are then final). */
+    uint32_t died_at,recover_at,recruit_at,successor_at;
+    unsigned recovered,lost;
 } SomGeneral;
 enum {SOM_GEN_ALIVE=0,SOM_GEN_DEAD=1};
 /* An arena stand-in for a camp's general (the arena_camp test command):
@@ -68,7 +76,15 @@ enum {SOM_GEN_ALIVE=0,SOM_GEN_DEAD=1};
 #define SOM_GEN_ARENA_MAP 361u
 #define SOM_GEN_ARENA_KEY 0x00A12E7Au
 static inline int som_gen_arena(const SomGeneral *g){return g->id&&g->home_map==SOM_GEN_ARENA_MAP;}
-#define SOM_GEN_SUCCESSOR_VISITS 2u
+/* World time of succession, in frames of the world clock (60 a second of
+ * field play; the clock is saved with the save and with every save state,
+ * so neither re-entering a map nor loading a state makes time pass). */
+#define SOM_GEN_MINUTE 3600u
+#define SOM_GEN_RECOVER (10u*SOM_GEN_MINUTE)          /* death -> the camp takes stock */
+#define SOM_GEN_RECRUIT (5u*SOM_GEN_MINUTE)           /* recovery -> recruits gathered, with all supplies */
+#define SOM_GEN_RECRUIT_PER_LOST (5u*SOM_GEN_MINUTE)  /* + per camp supply lost (broken, taken) */
+#define SOM_GEN_RECRUIT_LOST_MAX 4u                   /* counted up to this many */
+#define SOM_GEN_SUCCESSOR_GAP (5u*SOM_GEN_MINUTE)     /* recruits -> the successor takes the camp */
 
 typedef struct {
     int slot;                         /* monster slot 0-2, -1 = not on the field */
@@ -145,45 +161,89 @@ static inline int som_gen_for_encounter(SomGeneral *g,unsigned *count,unsigned m
     som_gen_name_generation(n,e,seed);
     return (int)(*count)++;
 }
-/* The party entered the general's home map. A dead general's camp names a
- * successor after SOM_GEN_SUCCESSOR_VISITS visits: a new generation with
- * another name, rank 1 and no memory of the party. Returns 1 then. */
-static inline int som_gen_visit(SomGeneral *g,const SomEcoEncounter *e,uint32_t seed){
-    if(!g->id||g->status!=SOM_GEN_DEAD)return 0;
-    if(++g->visits_dead<SOM_GEN_SUCCESSOR_VISITS)return 0;
+/* An encounter general fell at world time `now`: dead in this timeline,
+ * with its camp's provisional deadlines (recovery fixes the last two). */
+static inline void som_gen_died(SomGeneral *g,uint32_t now){
+    g->status=SOM_GEN_DEAD;g->visits_dead=0;
+    g->died_at=now;g->recover_at=now+SOM_GEN_RECOVER;
+    g->recruit_at=g->recover_at+SOM_GEN_RECRUIT;g->successor_at=g->recruit_at+SOM_GEN_SUCCESSOR_GAP;
+    g->recovered=0;g->lost=0;
+}
+/* A dead general from before world time (a v3 file or save): its deadlines
+ * start now, so an old save gives no instant successor. */
+static inline void som_gen_migrate(SomGeneral *g,uint32_t now){
+    if(g->id&&g->status==SOM_GEN_DEAD&&!g->died_at&&!g->recover_at)som_gen_died(g,now);
+}
+enum {SOM_GEN_TIME_NONE=0,SOM_GEN_TIME_RECOVERED=1,SOM_GEN_TIME_SUCCESSOR=2};
+/* The camp of dead general g at world time `now`, analytically (its map
+ * need not be loaded: nothing of an unloaded camp changes while it is not
+ * loaded, so how many supplies it lost is known when it is next entered).
+ * `lost`: the camp's supplies broken or taken (used only when the recovery
+ * is reached here). Returns a mask of SOM_GEN_TIME_*: the recovery reached
+ * (recruit_at, successor_at fixed: each lost supply delays the recruits),
+ * and a successor made (a new generation with another name, rank 1, no
+ * memory of the party; the dead general's identity is not reused). */
+static inline unsigned som_gen_advance(SomGeneral *g,const SomEcoEncounter *e,uint32_t now,unsigned lost,uint32_t seed){
+    if(!g->id||g->status!=SOM_GEN_DEAD)return SOM_GEN_TIME_NONE;
+    unsigned what=SOM_GEN_TIME_NONE;
+    if(!g->recovered&&now>=g->recover_at){
+        if(lost>SOM_GEN_RECRUIT_LOST_MAX)lost=SOM_GEN_RECRUIT_LOST_MAX;
+        g->recovered=1;g->lost=lost;
+        g->recruit_at=g->recover_at+SOM_GEN_RECRUIT+lost*SOM_GEN_RECRUIT_PER_LOST;
+        g->successor_at=g->recruit_at+SOM_GEN_SUCCESSOR_GAP;
+        what|=SOM_GEN_TIME_RECOVERED;
+    }
+    if(!g->recovered||now<g->successor_at)return what;
     const uint32_t id=g->id;const unsigned gen=g->gen+1u;
     const unsigned species=g->species,map=g->home_map,faction=g->faction,gclass=g->gclass;
     memset(g,0,sizeof(*g));
     g->id=id;g->gen=gen;g->species=species;g->home_map=map;g->faction=faction;g->gclass=gclass;
     g->rank=1;g->nemesis=-1;g->status=SOM_GEN_ALIVE;
     som_gen_name_generation(g,e,seed);
-    return 1;
+    return what|SOM_GEN_TIME_SUCCESSOR;
 }
 
 /* Text: the tag line, then one general per line:
  * species map rank encounters defeats wins escapes d0..d7 nemesis
  *   h<24 hex bytes: 3 heroes x 8 habits>                          (v2)
- *   e<id hex>.<faction>.<class>.<status>.<gen>.<visits> name|title (v3)
- * Version 1 and 2 files still load (no habits / no identity: legacy). */
-static inline size_t som_gen_format(const SomGeneral *g,unsigned count,char *out,size_t size){
-    size_t n=(size_t)snprintf(out,size,"%s\n",SOM_GEN_FILE_TAG);
+ *   e<id hex>.<faction>.<class>.<status>.<gen>.<visits>              (v3)
+ *   t<died>.<recover>.<recruit>.<successor>.<recovered>.<lost> (hex) (v4)
+ *   name|title
+ * Version 4 has a second line "C <world clock>" (som_gen_parse_clock).
+ * Version 1-3 files still load (no habits / no identity: legacy; no world
+ * time: a dead general's deadlines start when it is read, som_gen_migrate). */
+static inline size_t som_gen_format_clock(const SomGeneral *g,unsigned count,uint32_t clock,char *out,size_t size){
+    size_t n=(size_t)snprintf(out,size,"%s\nC %lu\n",SOM_GEN_FILE_TAG,(unsigned long)clock);
     for(unsigned i=0;i<count&&n<size;i++){
         const SomGeneral *e=&g[i];
         char habits[2u*SOM_GEN_HEROES*SOM_GEN_HABITS+1u];
         for(unsigned k=0;k<SOM_GEN_HEROES*SOM_GEN_HABITS;k++)
             snprintf(habits+2u*k,3,"%02X",e->habit[k/SOM_GEN_HABITS][k%SOM_GEN_HABITS]);
-        n+=(size_t)snprintf(out+n,size-n,"%u %u %u %u %u %u %u %u %u %u %u %u %u %u %u %d h%s e%08X.%u.%u.%u.%u.%u %s|%s\n",
+        n+=(size_t)snprintf(out+n,size-n,"%u %u %u %u %u %u %u %u %u %u %u %u %u %u %u %d h%s e%08X.%u.%u.%u.%u.%u"
+            " t%lX.%lX.%lX.%lX.%u.%u %s|%s\n",
             e->species,e->home_map,e->rank,e->encounters,e->defeats,e->wins,e->escapes,
             e->damage[0],e->damage[1],e->damage[2],e->damage[3],e->damage[4],e->damage[5],
             e->damage[6],e->damage[7],e->nemesis,habits,(unsigned)e->id,e->faction,e->gclass,e->status,
-            e->gen,e->visits_dead,e->name,e->title);
+            e->gen,e->visits_dead,(unsigned long)e->died_at,(unsigned long)e->recover_at,
+            (unsigned long)e->recruit_at,(unsigned long)e->successor_at,e->recovered,e->lost,e->name,e->title);
     }
     return n<size?n:size;
+}
+static inline size_t som_gen_format(const SomGeneral *g,unsigned count,char *out,size_t size){
+    return som_gen_format_clock(g,count,0u,out,size);
+}
+/* The world clock of a v4 text; 0 (and *found 0) when it has none. */
+static inline uint32_t som_gen_parse_clock(const char *text,int *found){
+    unsigned long c=0;const char *l=text?strchr(text,'\n'):NULL;
+    const int ok=l&&!strncmp(text,SOM_GEN_FILE_TAG "\n",sizeof(SOM_GEN_FILE_TAG))&&sscanf(l+1,"C %lu",&c)==1;
+    if(found)*found=ok;
+    return ok?(uint32_t)c:0u;
 }
 /* Number of generals read (0 on a bad tag or no valid line). */
 static inline unsigned som_gen_parse(const char *text,SomGeneral *g,unsigned max){
     if(!text)return 0;
-    const int v3=strncmp(text,SOM_GEN_FILE_TAG "\n",sizeof(SOM_GEN_FILE_TAG))==0;
+    const int v4=strncmp(text,SOM_GEN_FILE_TAG "\n",sizeof(SOM_GEN_FILE_TAG))==0;
+    const int v3=v4||strncmp(text,SOM_GEN_FILE_TAG_V3 "\n",sizeof(SOM_GEN_FILE_TAG_V3))==0;
     const int v2=v3||strncmp(text,SOM_GEN_FILE_TAG_V2 "\n",sizeof(SOM_GEN_FILE_TAG_V2))==0;
     if(!v2&&strncmp(text,SOM_GEN_FILE_TAG_V1 "\n",sizeof(SOM_GEN_FILE_TAG_V1))!=0)return 0;
     const char *line=strchr(text,'\n');
@@ -218,6 +278,13 @@ static inline unsigned som_gen_parse(const char *text,SomGeneral *g,unsigned max
                 if(sscanf(p,"e%8X.%u.%u.%u.%u.%u %n",&id,&f,&c,&st,&gen,&vis,&got)==6&&got>0&&
                    f<SOM_FAC_COUNT&&c<SOM_GCLASS_COUNT&&st<=SOM_GEN_DEAD){
                     e.id=id;e.faction=f;e.gclass=c;e.status=st;e.gen=gen;e.visits_dead=vis;p+=got;
+                }
+            }
+            if(v4&&*p=='t'){
+                unsigned long d=0,r=0,q=0,sc=0;unsigned rc=0,lo=0;int got=0;
+                if(sscanf(p,"t%lX.%lX.%lX.%lX.%u.%u %n",&d,&r,&q,&sc,&rc,&lo,&got)==6&&got>0&&rc<=1u){
+                    e.died_at=(uint32_t)d;e.recover_at=(uint32_t)r;e.recruit_at=(uint32_t)q;e.successor_at=(uint32_t)sc;
+                    e.recovered=rc;e.lost=lo;p+=got;
                 }
             }
             size_t k=0;
@@ -311,7 +378,8 @@ static inline void som_gen_conclude(SomGeneral *g,SomGeneralLive *l,int outcome)
         if(heaviest>=0)g->nemesis=heaviest;
     }else if(outcome==SOM_GEN_WON)g->wins++;
     else if(outcome==SOM_GEN_ESCAPED)g->escapes++;
-    if(outcome==SOM_GEN_DEFEATED&&g->id){g->status=SOM_GEN_DEAD;g->visits_dead=0;}   /* killed: stays dead */
+    if(outcome==SOM_GEN_DEFEATED&&g->id){g->status=SOM_GEN_DEAD;g->visits_dead=0;}   /* killed: stays dead (the
+                                                    * caller stamps the world time: som_gen_died) */
     else if((outcome==SOM_GEN_DEFEATED||outcome==SOM_GEN_WON)&&g->rank<SOM_GEN_MAX_RANK)g->rank++;
     l->slot=-1;l->done=1;
 }

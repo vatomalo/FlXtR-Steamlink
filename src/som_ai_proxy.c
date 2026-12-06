@@ -1101,6 +1101,12 @@ static void som_world_file_save(void){som_world_file_save_due(1);}
 /* The game wrote save slot `fp`: the world belongs to that save now. */
 static void som_generals_on_save(const char *path);
 static void som_generals_on_load(const char *path);
+/* World time (spec 23): frames of field play in this timeline. Saved in the
+ * generals text (the save's file and every save state), so loading a state
+ * or a save brings its own time back; deterministic and core-local. */
+static uint32_t world_clock;
+static void som_generals_save(void);
+static unsigned som_eco_destroy_supplies(unsigned n);
 static void som_world_on_save(uint64_t fp){
     if(!world_loaded)som_world_file_load();
     world.owner=fp;
@@ -13380,6 +13386,28 @@ static int som_handle_command(const char *command){
     {const int r=som_sem_command(command);if(r>=0)return r;}
     if(!strcmp(command,"ecology_scan")){som_eco_scan_log();return 1;}   /* the encounter table */
     if(!strcmp(command,"combat_events")){som_combat_inspect();return 1;}
+    if(!strcmp(command,"time_now")){
+        fprintf(stderr,"[som-ai] WORLD TIME %lu (%lu min)\n",(unsigned long)world_clock,(unsigned long)(world_clock/SOM_GEN_MINUTE));
+        return 1;
+    }
+    {   /* "time_add <minutes>" (tests): time passes, as if played elsewhere */
+        unsigned mins;
+        if(sscanf(command,"time_add %u",&mins)==1){
+            if(!test_enabled||mins>100000u)return 0;
+            world_clock+=mins*SOM_GEN_MINUTE;som_generals_save();
+            fprintf(stderr,"[som-ai] WORLD TIME +%u min (test): now %lu min\n",mins,(unsigned long)(world_clock/SOM_GEN_MINUTE));
+            return 1;
+        }
+    }
+    {   /* "camp_supplies_destroy <n>" (tests): n whole supplies of this map's camps broken */
+        unsigned n;
+        if(sscanf(command,"camp_supplies_destroy %u",&n)==1){
+            if(!test_enabled)return 0;
+            const unsigned done=som_eco_destroy_supplies(n);
+            fprintf(stderr,"[som-ai] CAMP %u supplies destroyed (test)\n",done);
+            return done!=0;
+        }
+    }
     {   /* "general_class <n>": the generals on this map fight as class n (tests) */
         unsigned c;uint8_t *ram=som_live_wram();
         if(sscanf(command,"general_class %u",&c)==1){
@@ -14322,11 +14350,18 @@ static void som_raid_frame(uint8_t *ram){
             g->name,g->rank,map,placed,raid.slot[0],raid.slot[1],raid.palette[0],raid.palette[1],ram[0xED]);
 }
 #define SOM_GEN_TEXT 24576u          /* up to SOM_GEN_MAX generals of ~250 bytes */
-static unsigned som_generals_read(const char *path,SomGeneral *out){
+static unsigned som_generals_read_clock(const char *path,SomGeneral *out,uint32_t *clock,int *has_clock){
     static char text[SOM_GEN_TEXT];text[0]=0;
     FILE *f=fopen(path,"r");
     if(f){size_t n=fread(text,1,sizeof(text)-1,f);text[n]=0;fclose(f);}
+    int found=0;const uint32_t c=som_gen_parse_clock(text,&found);
+    if(clock)*clock=c;
+    if(has_clock)*has_clock=found;
     return som_gen_parse(text,out,SOM_GEN_MAX);
+}
+/* Dead generals from before world time get their deadlines from now. */
+static void som_generals_migrate(void){
+    for(unsigned i=0;i<general_count;i++)som_gen_migrate(&generals[i],world_clock);
 }
 static void som_generals_load(void){
     generals_on=access(general_enable_file,F_OK)==0;
@@ -14334,7 +14369,8 @@ static void som_generals_load(void){
     general_count=0;
     for(unsigned i=0;i<SOM_GEN_MAX;i++)som_gen_reset_live(&generals_live[i]);
     if(!generals_on&&!ecology_on)return;
-    general_count=som_generals_read(general_file,generals);
+    general_count=som_generals_read_clock(general_file,generals,&world_clock,NULL);
+    som_generals_migrate();
     if(!generals_on){                       /* only the encounter generals */
         unsigned n=0;
         for(unsigned i=0;i<general_count;i++)if(generals[i].id)generals[n++]=generals[i];
@@ -14350,7 +14386,7 @@ static void som_generals_load(void){
 }
 static int som_generals_write(const char *path,const SomGeneral *g,unsigned count){
     static char text[SOM_GEN_TEXT];
-    const size_t n=som_gen_format(g,count,text,sizeof(text));
+    const size_t n=som_gen_format_clock(g,count,world_clock,text,sizeof(text));
     char temp[512];snprintf(temp,sizeof(temp),"%s.tmp",path);
     FILE *f=fopen(temp,"w");
     if(!f)return 0;
@@ -14378,13 +14414,80 @@ static void som_generals_on_save(const char *path){
  * encounter camp gets its supplies (once: keyed world objects, so a broken
  * barrel or a taken item stays gone), and its general an identity. */
 static int som_eco_sem_open(const void *ctx,unsigned tx,unsigned ty){return som_sem_open((const SomSemMap*)ctx,tx,ty);}
+/* The world object placed under `key` is still there, whole (loaded or
+ * archived): not broken, not taken. */
+static int som_world_origin_whole(uint32_t key){
+    for(unsigned i=0;i<SOM_OBJ_MAX;i++){
+        const SomWorldObject *o=&world.obj[i];
+        if(o->origin==key&&(o->state==SOM_OBJ_INTACT||o->state==SOM_OBJ_DAMAGED))return 1;
+    }
+    for(unsigned i=0;i<world.archived;i++){
+        const SomWorldRecord *r=&world.archive[i];
+        if(r->origin==key&&(r->state==SOM_OBJ_INTACT||r->state==SOM_OBJ_DAMAGED))return 1;
+    }
+    return 0;
+}
+/* Camp supplies of generation `gen` that were placed and are gone. */
+static unsigned som_eco_supplies_lost(const SomEcoEncounter *e,unsigned gen){
+    unsigned lost=0;
+    for(unsigned i=0;i<e->props;i++){
+        const uint32_t key=som_eco_prop_key_gen(e,i,gen);
+        if(som_world_was_placed(&world,key)&&!som_world_origin_whole(key))lost++;
+    }
+    return lost;
+}
+static unsigned som_eco_destroy_supplies(unsigned n){
+    uint8_t *ram=som_live_wram();
+    if(!ram||!ecology_applied)return 0;
+    const unsigned map=som_gen_map(ram);
+    unsigned done=0;
+    for(unsigned i=0;i<SOM_OBJ_MAX&&done<n;i++){
+        SomWorldObject *o=&world.obj[i];
+        if(!o->origin||o->map!=map||!som_obj_live(o)||o->where!=SOM_AT_GROUND)continue;
+        int camp=0;
+        for(const SomEcoEncounter *e=som_eco_for_map(map);e&&!camp;e=som_eco_next_for_map(map,e))
+            for(unsigned k=0;k<e->props&&!camp;k++)
+                for(unsigned g=0;g<4u&&!camp;g++)camp=o->origin==som_eco_prop_key_gen(e,k,g);
+        if(!camp)continue;
+        o->durability=0;o->state=SOM_OBJ_DESTROYED;o->broke_at=frame_number;
+        som_world_spill(&world,o);done++;
+    }
+    if(done)som_world_touch(&world);
+    return done;
+}
 static void som_eco_encounter_entered(unsigned map,const SomSemMap *m,const SomEcoEncounter *e){
     const unsigned layer=m->walk_layer>=2u?1u:0u;
     unsigned made=0,kept=0,refused=0,moved=0,ntaken=0;
     uint8_t taken[2*SOM_ECO_PROPS];
+    /* The general first: world time decides its camp (spec 23). The camp's
+     * supplies belong to its generation; a successor is stocked anew. */
+    const int gi=som_gen_for_encounter(generals,&general_count,SOM_GEN_MAX,e,world.seed);
+    unsigned time_event=SOM_GEN_TIME_NONE;
+    if(gi>=0){
+        SomGeneral *g=&generals[gi];
+        const unsigned lost=g->status==SOM_GEN_DEAD&&!g->recovered?som_eco_supplies_lost(e,g->gen):0u;
+        const unsigned gen_before=g->gen;
+        SomGeneral stock=*g;                  /* its recovery alone, for the log (a successor replaces g) */
+        if(stock.status==SOM_GEN_DEAD&&!stock.recovered)som_gen_advance(&stock,e,stock.recover_at,lost,world.seed);
+        time_event=som_gen_advance(g,e,world_clock,lost,world.seed);
+        if(time_event&SOM_GEN_TIME_RECOVERED)
+            fprintf(stderr,"[som-ai] SUCCESSION %s: the camp took stock at %lu min, %u supplies lost: recruits by %lu min,"
+                    " a successor at %lu min\n",e->what,(unsigned long)(stock.recover_at/SOM_GEN_MINUTE),stock.lost,
+                    (unsigned long)(stock.recruit_at/SOM_GEN_MINUTE),(unsigned long)(stock.successor_at/SOM_GEN_MINUTE));
+        if(time_event&SOM_GEN_TIME_SUCCESSOR)
+            fprintf(stderr,"[som-ai] SUCCESSION %s: %s %s (generation %u) takes the camp at %lu min (generation %u fell)\n",
+                    e->what,g->name,g->title,g->gen,(unsigned long)(world_clock/SOM_GEN_MINUTE),gen_before);
+        else if(g->status==SOM_GEN_DEAD)
+            fprintf(stderr,"[som-ai] SUCCESSION %s: leaderless at %lu min (fell at %lu min; %s at %lu min)\n",e->what,
+                    (unsigned long)(world_clock/SOM_GEN_MINUTE),(unsigned long)(g->died_at/SOM_GEN_MINUTE),
+                    g->recovered?"a successor":"the camp takes stock",
+                    (unsigned long)((g->recovered?g->successor_at:g->recover_at)/SOM_GEN_MINUTE));
+        som_generals_save();
+    }
+    const unsigned stock_gen=gi>=0?generals[gi].gen:0u;
     for(unsigned i=0;i<e->props;i++){
         const SomEcoProp *p=&e->p[i];
-        const uint32_t key=som_eco_prop_key(e,i);
+        const uint32_t key=som_eco_prop_key_gen(e,i,stock_gen);
         if(som_world_was_placed(&world,key)){kept++;continue;}
         int32_t x=0,y=0;
         const int where=som_eco_place_prop(e,i,som_eco_sem_open,m,taken,ntaken,&x,&y);
@@ -14397,9 +14500,7 @@ static void som_eco_encounter_entered(unsigned map,const SomSemMap *m,const SomE
         o->origin=key;som_world_mark_placed(&world,key);made++;moved+=where==2;
         taken[2*ntaken]=(uint8_t)(x>>4);taken[2*ntaken+1]=(uint8_t)(y>>4);ntaken++;
     }
-    const int i=som_gen_for_encounter(generals,&general_count,SOM_GEN_MAX,e,world.seed);
-    int successor=0;
-    if(i>=0){successor=som_gen_visit(&generals[i],e,world.seed);som_generals_save();}
+    const int i=gi,successor=(time_event&SOM_GEN_TIME_SUCCESSOR)!=0;
     fprintf(stderr,"[som-ai] ECOLOGY map %u: %s, %s camp supplies: made %u, kept %u, refused %u (moved %u);"
             " general %s %s (%s, generation %u)%s%s\n",map,e->what,som_fac_names[e->faction],made,kept,refused,moved,
             i>=0?generals[i].name:"-",i>=0?generals[i].title:"",i>=0&&generals[i].status==SOM_GEN_DEAD?"dead":"alive",
@@ -14420,9 +14521,13 @@ static void som_generals_replace_own(const SomGeneral *own,unsigned got){
 }
 static void som_generals_on_load(const char *path){
     SomGeneral own[SOM_GEN_MAX];
-    const unsigned got=path?som_generals_read(path,own):0u;
+    uint32_t clock=0;int has=0;
+    const unsigned got=path?som_generals_read_clock(path,own,&clock,&has):0u;
+    world_clock=clock;                       /* the save's own time (a new game, an old save: 0) */
+    for(unsigned i=0;i<got;i++)som_gen_migrate(&own[i],world_clock);
     som_generals_replace_own(own,got);
-    fprintf(stderr,"[som-ai] GENERALS of the loaded save: %u encounter general(s)\n",got);
+    fprintf(stderr,"[som-ai] GENERALS of the loaded save: %u encounter general(s), world time %lu%s\n",got,
+            (unsigned long)world_clock,path&&got&&!has?" (an older save: deadlines start now)":"");
 }
 /* The encounter generals as text (som_general.h), for a save state, then
  * the encounters in progress after a "--live" line, one per general:
@@ -14433,7 +14538,7 @@ static void som_generals_on_load(const char *path){
 static size_t som_generals_own_text(char *text,size_t cap){
     SomGeneral own[SOM_GEN_MAX];unsigned n=0;
     for(unsigned i=0;i<general_count;i++)if(generals[i].id&&!som_gen_arena(&generals[i]))own[n++]=generals[i];
-    size_t len=som_gen_format(own,n,text,cap);
+    size_t len=som_gen_format_clock(own,n,world_clock,text,cap);
     if(len+sizeof(SOM_GEN_LIVE_MARK)>cap)return len;
     memcpy(text+len,SOM_GEN_LIVE_MARK,sizeof(SOM_GEN_LIVE_MARK)-1u);len+=sizeof(SOM_GEN_LIVE_MARK)-1u;
     for(unsigned i=0;i<general_count&&len<cap;i++){
@@ -15284,6 +15389,7 @@ static void som_generals_frame(void){
     if((!generals_on&&!ecology_applied)||!game_loaded||!on_turbo||!backend_retro_get_memory_data||
        backend_retro_get_memory_size(RETRO_MEMORY_SYSTEM_RAM)!=SOM_WRAM_SIZE)return;
     uint8_t *ram=(uint8_t*)backend_retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM);
+    if(som_gen_field(ram))world_clock++;       /* world time: field play only */
     if(ecology_applied&&som_gen_field(ram))som_eco_hold_levels(ram);
     static int32_t fell_x[SOM_GEN_MAX],fell_y[SOM_GEN_MAX];static uint8_t fell_layer[SOM_GEN_MAX];
     for(unsigned i=0;i<general_count;i++){
@@ -15315,6 +15421,13 @@ static void som_generals_frame(void){
         if(event==SOM_GEN_NONE)event=som_gen_tick(g,l,ram,frame_number);
         if(event==SOM_GEN_DEFEATED||event==SOM_GEN_WON||event==SOM_GEN_ESCAPED)
             som_fight_general_concluded(i);
+        if(event==SOM_GEN_DEFEATED&&g->id&&g->status==SOM_GEN_DEAD){
+            som_gen_died(g,world_clock);
+            fprintf(stderr,"[som-ai] GENERAL %s fell at world time %lu (%lu min): its camp takes stock at %lu min,"
+                    " a successor at %lu min at the earliest\n",g->name,(unsigned long)world_clock,
+                    (unsigned long)(world_clock/SOM_GEN_MINUTE),(unsigned long)(g->recover_at/SOM_GEN_MINUTE),
+                    (unsigned long)(g->successor_at/SOM_GEN_MINUTE));
+        }
         if(event==SOM_GEN_DEFEATED&&g->id&&world_loaded)som_eco_drop_loot(g,l,gen_before,rank_before,
                                                                          fell_x[i],fell_y[i],fell_layer[i]);
         if(event==SOM_GEN_NONE)continue;
@@ -17842,17 +17955,22 @@ static void som_generals_state_read(const uint8_t *in,size_t cap){
     if(live){live[1]=0;live+=sizeof(SOM_GEN_LIVE_MARK);}
     SomGeneral own[SOM_GEN_MAX];
     const unsigned got=som_gen_parse(text,own,SOM_GEN_MAX);
-    if(!got&&strncmp(text,SOM_GEN_FILE_TAG "\n",sizeof(SOM_GEN_FILE_TAG))){
+    int has_clock=0;const uint32_t clock=som_gen_parse_clock(text,&has_clock);
+    if(!got&&strncmp(text,SOM_GEN_FILE_TAG "\n",sizeof(SOM_GEN_FILE_TAG))&&strncmp(text,SOM_GEN_FILE_TAG_V3 "\n",sizeof(SOM_GEN_FILE_TAG_V3))){
         fprintf(stderr,"[som-ai] GENERALS of the save state unreadable: generals kept\n");
         return;
     }
     unsigned alive_before=0,alive=0;
     for(unsigned i=0;i<general_count;i++)if(generals[i].id&&generals[i].status==SOM_GEN_ALIVE)alive_before++;
     for(unsigned i=0;i<got;i++)if(own[i].id&&own[i].status==SOM_GEN_ALIVE)alive++;
+    if(has_clock)world_clock=clock;          /* the state's time: loading it never makes time pass */
+    for(unsigned i=0;i<got;i++)som_gen_migrate(&own[i],world_clock);
     som_generals_replace_own(own,got);
     const unsigned attached=live?som_generals_live_restore(live):0u;
     fprintf(stderr,"[som-ai] GENERALS restored from the save state: %u encounter general(s), %u alive (%u before), %u encounter(s) in progress\n",
             got,alive,alive_before,attached);
+    fprintf(stderr,"[som-ai] WORLD TIME of the save state: %lu (%lu min)%s\n",(unsigned long)world_clock,
+            (unsigned long)(world_clock/SOM_GEN_MINUTE),has_clock?"":" (an older state: time kept)");
 }
 RETRO_API size_t retro_serialize_size(void){
     load_backend();

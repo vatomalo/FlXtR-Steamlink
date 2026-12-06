@@ -31,11 +31,11 @@ int main(void){
     assert(som_gen_parse(text,back,SOM_GEN_MAX)==1);
     assert(!strcmp(back[0].name,"RABBITE ELITE")&&back[0].damage[2]==17&&back[0].nemesis==2&&
            back[0].wins==1&&back[0].rank==1&&back[0].home_map==130&&back[0].species==0);
-    assert(som_gen_parse("SOMGENERALS 4\n0 130 1 0 0 0 0 0 0 0 0 0 0 0 0 -1 X\n",back,8)==0); /* future */
+    assert(som_gen_parse("SOMGENERALS 5\n0 130 1 0 0 0 0 0 0 0 0 0 0 0 0 -1 X\n",back,8)==0); /* future */
     /* v2 keeps the habits per hero; v1 files still load, with none. */
     g[0].habit[1][3]=0xC8;g[0].habit[2][7]=0x05;
     som_gen_format(g,1,text,sizeof(text));
-    assert(!strncmp(text,"SOMGENERALS 3\n",14)&&strstr(text," h00"));
+    assert(!strncmp(text,"SOMGENERALS 4\nC 0\n",18)&&strstr(text," h00"));
     memset(back,0xEE,sizeof(back));
     assert(som_gen_parse(text,back,SOM_GEN_MAX)==1&&back[0].habit[1][3]==0xC8&&back[0].habit[2][7]==5&&
            back[0].habit[0][0]==0&&!strcmp(back[0].name,"RABBITE ELITE"));
@@ -160,11 +160,38 @@ int main(void){
         assert(r[0].status==SOM_GEN_DEAD&&r[0].rank==1);
         field(23);ram[0xE780]=0x0E;som_gen_reset_live(&gl);
         assert(som_gen_elect(&r[0],&gl,ram,10,-1)==SOM_GEN_NONE);     /* the dead stay dead */
-        assert(!som_gen_visit(&r[0],e,1234u)&&r[0].status==SOM_GEN_DEAD);
-        assert(som_gen_visit(&r[0],e,1234u)&&r[0].status==SOM_GEN_ALIVE&&r[0].gen==1&&
-               r[0].id==e->id&&strcmp(r[0].name,first)&&!r[0].defeats);
+        /* world time (spec 23): it fell at 1000; entering its map again and
+         * again (any number of visits) makes no successor before its time */
+        som_gen_died(&r[0],1000u);
+        for(int v=0;v<50;v++)assert(som_gen_advance(&r[0],e,1000u+(uint32_t)v,0,1234u)==SOM_GEN_TIME_NONE);
+        assert(r[0].status==SOM_GEN_DEAD&&r[0].recover_at==1000u+SOM_GEN_RECOVER);
+        /* persisted with the clock: a save (or state) written now and read back */
+        som_gen_format_clock(r,n,5000u,text,sizeof(text));
+        {int found=0;assert(som_gen_parse_clock(text,&found)==5000u&&found);}
+        assert(som_gen_parse(text,b,4)==1&&b[0].status==SOM_GEN_DEAD&&b[0].died_at==1000u&&
+               b[0].recover_at==r[0].recover_at&&b[0].successor_at==r[0].successor_at&&!b[0].recovered);
+        /* recovery: two supplies lost, each delays the recruits */
+        const uint32_t rec=r[0].recover_at;
+        assert(som_gen_advance(&r[0],e,rec,2,1234u)==SOM_GEN_TIME_RECOVERED&&r[0].recovered&&r[0].lost==2&&
+               r[0].recruit_at==rec+SOM_GEN_RECRUIT+2u*SOM_GEN_RECRUIT_PER_LOST&&
+               r[0].successor_at==r[0].recruit_at+SOM_GEN_SUCCESSOR_GAP);
+        /* a later loss changes nothing any more (the recovery is done) */
+        const uint32_t due=r[0].successor_at;
+        assert(som_gen_advance(&r[0],e,due-1u,4,1234u)==SOM_GEN_TIME_NONE&&r[0].successor_at==due);
+        assert(som_gen_advance(&r[0],e,due,0,1234u)==SOM_GEN_TIME_SUCCESSOR&&r[0].status==SOM_GEN_ALIVE&&
+               r[0].gen==1&&r[0].id==e->id&&strcmp(r[0].name,first)&&!r[0].defeats&&!r[0].died_at);
         som_gen_format(r,n,text,sizeof(text));
         assert(som_gen_parse(text,b,4)==1&&b[0].gen==1&&b[0].status==SOM_GEN_ALIVE);
+        /* a long absence: recovery and successor in one analytic step */
+        {SomGeneral z=b[0];som_gen_died(&z,0u);
+         assert(som_gen_advance(&z,e,10u*SOM_GEN_RECOVER,0,1234u)==(SOM_GEN_TIME_RECOVERED|SOM_GEN_TIME_SUCCESSOR)&&z.gen==2);}
+        /* a v3 file's dead general (no world time): its deadlines start when read */
+        {SomGeneral z=b[0];z.status=SOM_GEN_DEAD;z.died_at=z.recover_at=0;som_gen_migrate(&z,777u);
+         assert(z.died_at==777u&&z.recover_at==777u+SOM_GEN_RECOVER);
+         som_gen_migrate(&z,9999u);assert(z.died_at==777u);}
+        {const char *v3="SOMGENERALS 3\n14 23 1 0 0 0 0 0 0 0 0 0 0 0 0 -1 eEC286001.1.0.1.0.1 OLD|ONE\n";
+         int found=1;assert(som_gen_parse(v3,b,4)==1&&b[0].status==SOM_GEN_DEAD&&!b[0].died_at&&
+                            !som_gen_parse_clock(v3,&found)&&!found);}
         /* a non-Rabite general's +0x1ED is never touched */
         /* record identity: a Ma Goblin from another record is not the general */
         ram[0xE634]=0x90;ram[0xE635]=0;ram[0xC890]=0x81;ram[0xC892]=0;ram[0xC893]=0x06;

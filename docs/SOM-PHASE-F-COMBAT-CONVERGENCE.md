@@ -1073,3 +1073,63 @@ promoted Ma Goblin then takes its role ("keep distance") under the chief.
 
 Not changed: a lineage member is still never elected general, and isn't
 held to the camp's level (as before).
+
+### F5: world time and general succession (spec 23, built)
+
+Succession by visit count is gone. Before, a camp named a successor on the
+second visit after its general fell, so walking in and out made generals.
+
+**The world clock** (`world_clock`, proxy):
+- It counts frames of field play: 60 a second, core-local and
+  deterministic, with no outside service.
+- It is saved in the generals text, which goes into the save's
+  `.generals` file and every save state. The text is now version 4: a
+  `C <clock>` line, plus a `t...` block per general.
+- Loading a save or a state brings back that timeline's own time. A new
+  game starts at 0. An older state without a clock keeps the current time.
+
+**Per dead encounter general, all saved:**
+- death time;
+- recovery deadline;
+- recruitment deadline;
+- successor deadline;
+- whether recovery happened, and the supplies lost.
+
+Territory identity is the encounter id, which the successor keeps. The
+successor gets a new generation and another name, so the dead general's
+identity isn't reused.
+
+| step | world time | what happens |
+|---|---|---|
+| death | T | dead in this timeline (never elected again) |
+| recovery | T + 10 min | the camp counts its lost supplies (broken or taken, up to 4) |
+| recruits | recovery + 5 min + 5 min per lost supply | |
+| successor | recruits + 5 min | a new generation takes the camp, at rank 1, with no memory of the party |
+
+**Analytic update:** nothing changes in a camp while its map isn't loaded,
+so `som_gen_advance` runs when the map is entered and can cover recovery
+and succession in one step after a long absence.
+
+**Supplies:** camp supplies belong to a generation (`som_eco_prop_key_gen`;
+generation 0 keeps its old keys). A successor's camp is stocked anew.
+Supplies broken or taken before recovery delay the successor.
+
+**Older saves:** a dead general with no world time gets its deadlines from
+the moment it is read, so an old save gives no instant successor.
+
+**Test commands:**
+- `time_add <minutes>`: time passes, as if played elsewhere.
+- `time_now`: prints the clock.
+- `camp_supplies_destroy <n>`: breaks n of this map's camp supplies.
+
+Real ROM:
+
+| Scenario | What it shows |
+|---|---|
+| `wild_camp` (scenario M) | The general is killed and 2 supplies are broken. Three visits find the camp leaderless (the old code named a successor on the second). At +10 min it takes stock: 4 lost, because the fight also cost a chest, a barrel and two items the girl gathered. At 23 min it is still leaderless; at 41 min a successor takes the camp, stocked anew (made 8). |
+| `wild_camp_time_state` | A state is saved after the kill. +50 min: successor. Loading the state brings back 0 min and the dead general; the next visit finds the camp leaderless. |
+
+Not built:
+- Faction conditions beyond supplies: no pace per faction, no war between
+  factions (spec: not before these foundations).
+- Restocking a living camp's supplies.

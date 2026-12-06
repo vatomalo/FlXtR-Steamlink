@@ -7,15 +7,28 @@
 # The party walks in, the camp's supplies appear (keyed world objects), the
 # general is named and elected; the boy kills it with his sword (kept alive
 # by HP pokes, the general held next to him by `monster`, as the archers
-# would win otherwise). Leaving and coming back: supplies kept, the general
-# stays dead; the next visit names a successor with another name.
+# would win otherwise). Spec 23 (scenario M, world-time succession): two of
+# its supplies are broken; leaving and coming back three times (the old
+# visit count named a successor on the second) finds it dead, the camp
+# leaderless. World time passes (time_add: as if played elsewhere):
+# at 10 min the camp takes stock of its lost supplies, 5 min of recruiting
+# each (the 2 broken here, plus what the fight cost: on 2026-12-06 the boy
+# broke a chest and a barrel and the girl gathered two items, so 4, the
+# cap: a successor at 40 min); at 23 min it is still leaderless; at 41 min
+# a successor with another name takes the camp, stocked anew (made 8).
 #! expect-log ECOLOGY on: \d+ encounter\(s\) placed, 0 skipped
 #! expect-log ECOLOGY map 23: goblin woodland camp, goblin camp supplies: made 8, kept 0, refused 0 \(moved \d+\); general \S+ .*\(alive, generation 0\)
 #! expect-log GENERAL \S+ .*\(goblin Shaman, generation 0\) ELECTED in slot \d on map 23: species 0E
 #! expect-log GENERAL \S+ DEFEATED: .*nemesis sword.*DEAD
 #! expect-log LOOT \S+ dropped (Chocolate|Candy|Medical Herb) on map 23
+#! expect-log GENERAL \S+ fell at world time \d+ \(0 min\): its camp takes stock at 10 min, a successor at 20 min at the earliest
+#! expect-log CAMP 2 supplies destroyed \(test\)
+#! expect-log SUCCESSION goblin woodland camp: leaderless at 0 min \(fell at 0 min; the camp takes stock at 10 min\)(.*\n)*?.*SUCCESSION goblin woodland camp: leaderless at 0 min(.*\n)*?.*SUCCESSION goblin woodland camp: leaderless at 0 min
 #! expect-log ECOLOGY map 23: .*made 0, kept 8, refused 0 \(moved \d+\); general .*\(dead, generation 0\)
-#! expect-log ECOLOGY map 23: .*made 0, kept 8, refused 0 \(moved \d+\); general .*\(alive, generation 1\): a SUCCESSOR took the camp
+#! expect-log SUCCESSION goblin woodland camp: the camp took stock at 10 min, [2-4] supplies lost: recruits by (25|30|35) min, a successor at (30|35|40) min
+#! expect-log SUCCESSION goblin woodland camp: leaderless at 2\d min \(fell at 0 min; a successor at (30|35|40) min\)
+#! expect-log SUCCESSION goblin woodland camp: \S+ .*\(generation 1\) takes the camp at 4\d min \(generation 0 fell\)
+#! expect-log ECOLOGY map 23: .*made 8, kept 0, refused 0 \(moved \d+\); general .*\(alive, generation 1\): a SUCCESSOR took the camp
 #! expect-log GENERAL \S+ .*generation 1\) ELECTED in slot \d on map 23
 #! start field.srm
 frames 900
@@ -306,6 +319,8 @@ hold B 2
 frames 28
 frames 60
 shot camp_after_fight
+cmd camp_supplies_destroy 2
+frames 30
 cmd goto_map 16
 frames 300
 cmd goto_map 23
@@ -313,6 +328,25 @@ frames 300
 shot camp_revisit
 cmd goto_map 16
 frames 300
+cmd goto_map 23
+frames 300
+cmd goto_map 16
+frames 300
+cmd goto_map 23
+frames 300
+cmd goto_map 16
+frames 300
+cmd time_add 10
+cmd goto_map 23
+frames 300
+cmd goto_map 16
+frames 300
+cmd time_add 12
+cmd goto_map 23
+frames 300
+cmd goto_map 16
+frames 300
+cmd time_add 18
 cmd goto_map 23
 frames 400
 hold LEFT 230

@@ -1,5 +1,19 @@
 # Karaoke on Steam Link
 
+## FlXtR menu
+
+Open **Settings → Karaoke** on Steam Link. Use **SingStar Channels** to assign
+the receiver's left and right channels or keep the UltraStar assignment.
+**Mic Playback**, **Mic Delay**, and **Vocals Volume** are saved in FlXtR
+and applied when you select **Open UltraStar**. Exiting UltraStar returns
+to the Karaoke tab.
+
+Extract the portable Steam Link package into the FlXtR app folder so it
+contains `ultrastardx/run.sh` beside `greenlink.sh`. Put exported song folders
+in `ultrastardx/songs/`. The menu shows **Install Player** while that runtime
+is missing. UltraStar opens the song library, runs scoring, and handles
+in-song original/accompaniment switching.
+
 ## Generate a chart
 
 For a song with singing but no chart, run the generator on a desktop with
@@ -138,5 +152,5 @@ ID shown by `cat /proc/asound/cards`.
 ./steamlink-singstar-probe hw:CARD=Mic121114882,DEV=0
 ```
 
-The probe measures capture levels only. Live vocal monitoring, pitch scoring,
-and switching vocal mixes during playback still need player integration.
+The probe measures capture levels. Full singing sessions with monitoring and
+scoring still need validation on the Steam Link.

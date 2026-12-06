@@ -1,7 +1,7 @@
 #ifndef FLXTR_SETTINGS_TABS_H
 #define FLXTR_SETTINGS_TABS_H
 enum { SETTINGS_VIDEO,SETTINGS_MUSIC,SETTINGS_ROMS,
-       SETTINGS_TV,SETTINGS_SERVICES,SETTINGS_GENERAL,SETTINGS_STREAMING,
+       SETTINGS_TV,SETTINGS_SERVICES,SETTINGS_GENERAL,SETTINGS_STREAMING,SETTINGS_KARAOKE,
 #if defined(FLXTR_DESKTOP) || defined(_WIN32) || defined(__ANDROID__)
        SETTINGS_TABS=SETTINGS_STREAMING };
 #else
@@ -15,7 +15,8 @@ static const SettingsTab settings_tabs[]={
     {"TV",5,{7,8,12,13,14}},
     {"SERVICES",8,{23,24,25,15,18,30,33,34}},
     {"GENERAL",7,{3,9,16,40,41,42,35}},
-    {"STREAM",5,{35,36,37,38,39}}
+    {"STREAM",5,{35,36,37,38,39}},
+    {"KARAOKE",5,{43,44,45,46,47}}
 };
 static int settings_tab,settings_row=-1;
 static void settings_switch(int step){

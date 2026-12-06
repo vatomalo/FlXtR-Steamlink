@@ -1,0 +1,29 @@
+# Wave E (spec 13): a throw can be evaded. The barrel is aimed where the
+# boy stood when it left; he walks out of its line while it flies: it
+# misses and comes to rest on the ground.
+# Start: the same .srm as arena_imperial.txt (field.srm). The goblin
+# woodland camp (encounter #0) in Watts' arena, its general made a
+# Mentalist (general_class 6), a barrel spawned (object_spawn).
+#! expect-log MENTALIST MOGG hurls object \d+ \(barrel\) at hero 0
+#! expect-log MENTALIST MOGG's barrel comes to rest at \d+,\d+: on the ground
+#! expect-no-log MENTALIST MOGG's barrel strikes hero 0
+#! start field.srm
+frames 900
+hold B 4
+frames 200
+hold B 4
+frames 200
+hold B 4
+frames 200
+hold B 4
+frames 300
+cmd arena_camp 0
+frames 320
+cmd general_class 6
+monster 0 -150 60
+monster 1 -150 -60
+monster 2 90 0
+cmd object_spawn barrel rel 60 0
+frames 46
+hold DOWN 40
+frames 120

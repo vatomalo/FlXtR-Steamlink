@@ -108,12 +108,36 @@ enum {SOM_GD_HIT_NONE,SOM_GD_HIT_WEAPON,SOM_GD_HIT_PROXY,SOM_GD_HIT_MAGIC,SOM_GD
 #define SOM_GD_WARD_ENGAGED 48    /* a member with a hero this close is in the fight */
 enum {SOM_GD_CHANT_HEAL,SOM_GD_CHANT_WARD};
 
+/* Mentalist (Phase F-I Wave E, spec 13): telekinesis on the world's own
+ * objects (som_world_objects.h). It identifies a throwable object near it,
+ * telegraphs (the object shakes, TELEKINESIS over it), lifts it, and hurls
+ * the same object at a hero, who can step out of its line or strike the
+ * Mentalist to break its focus (the object drops where it is). A hero who
+ * comes close gets the nearest object pushed at them; an object out of
+ * reach is pulled in first. The object's owner is the caster's record in
+ * the proxy, never the heroes' holder fields. */
+#define SOM_GD_TK_REACH 120       /* px: an object this close to it can be lifted */
+#define SOM_GD_TK_FAR 200         /* px: farther ones (up to this) are pulled in first */
+#define SOM_GD_TK_PULL_STOP 32    /* px: a pull stops this close to it */
+#define SOM_GD_TK_PULL_FRAMES 60ul
+#define SOM_GD_TK_FOCUS 30ul      /* the telegraph */
+#define SOM_GD_TK_LIFT 16ul
+#define SOM_GD_TK_COOL 240ul
+#define SOM_GD_TK_DROP_COOL 150ul
+#define SOM_GD_TK_HERO_MAX 160    /* px: it throws at heroes this close */
+#define SOM_GD_TK_PUSH_NEAR 40    /* px: a hero this close: a push */
+#define SOM_GD_TK_PUSH_REACH 40   /* px: an object this close to it can be pushed */
+#define SOM_GD_TK_PUSH_COOL 300ul
+#define SOM_GD_TK_OBJECTS 4
+enum {SOM_GD_TK_NONE,SOM_GD_TK_FOCUS_OP,SOM_GD_TK_LIFT_OP,SOM_GD_TK_THROW,SOM_GD_TK_PUSH,SOM_GD_TK_PULL,
+      SOM_GD_TK_DROP};
+
 enum {SOM_GD_IDLE,SOM_GD_GUARD,SOM_GD_CUE,SOM_GD_PROTECT,SOM_GD_STALK,SOM_GD_WITHDRAW,SOM_GD_READ,SOM_GD_PRESS,
-      SOM_GD_LURK,SOM_GD_EVADE,SOM_GD_AMBUSH,SOM_GD_CHANT,SOM_GD_STAGES};
+      SOM_GD_LURK,SOM_GD_EVADE,SOM_GD_AMBUSH,SOM_GD_CHANT,SOM_GD_FOCUS,SOM_GD_LIFT,SOM_GD_PULL,SOM_GD_STAGES};
 static const char *const som_gd_stage_names[SOM_GD_STAGES]={"idle","guard","cue","protect","stalk","withdraw",
-    "read","press","lurk","evade","ambush","chant"};
+    "read","press","lurk","evade","ambush","chant","focus","lift","pull"};
 enum {SOM_GD_TELL_NONE,SOM_GD_TELL_GUARD,SOM_GD_TELL_CUE,SOM_GD_TELL_HUNT,SOM_GD_TELL_READ,SOM_GD_TELL_PALM,
-      SOM_GD_TELL_ADVANCE,SOM_GD_TELL_BEHIND,SOM_GD_TELL_HEAL,SOM_GD_TELL_WARD};
+      SOM_GD_TELL_ADVANCE,SOM_GD_TELL_BEHIND,SOM_GD_TELL_HEAL,SOM_GD_TELL_WARD,SOM_GD_TELL_TK};
 enum {SOM_GD_STRIKE_COUNTER,SOM_GD_STRIKE_RIPOSTE,SOM_GD_STRIKE_PALM,SOM_GD_STRIKE_AMBUSH};
 
 typedef struct {
@@ -133,6 +157,11 @@ typedef struct {
     unsigned evaded,ambushes;
     unsigned heals,wards,chants_broken;   /* Shaman */
     unsigned long ward_cool_until,run_logged_until;
+    uint32_t tk_obj;                      /* Mentalist: the object it works on (world object id) */
+    uint32_t tk_skip;                     /* ...one it could not pull (blocked): not chosen again */
+    int tk_sx,tk_sy;                      /* where a pull began */
+    unsigned throws,pushes,pulls,drops;
+    unsigned long push_cool_until;
 } SomGdLive;
 
 typedef struct {
@@ -157,6 +186,13 @@ typedef struct {
      * its layer, near; HP now (effective) and max. */
     int ally_ok[3],ally_x[3],ally_y[3];
     unsigned ally_hp[3],ally_max[3];
+    /* Mentalist: throwable objects on the ground on its map and floor within
+     * SOM_GD_TK_FAR, nearest first; and its current object (tk_obj) is
+     * still its to move (on the map, whole, not in a hero's hands), where. */
+    int tk_n;
+    uint32_t tk_id[SOM_GD_TK_OBJECTS];
+    int tk_x[SOM_GD_TK_OBJECTS],tk_y[SOM_GD_TK_OBJECTS];
+    int tk_ok,tk_cx,tk_cy;
 } SomGdView;
 
 typedef struct {
@@ -178,6 +214,10 @@ typedef struct {
     int heal;                      /* Shaman: heal member `heal_slot` by `heal_amount` now */
     unsigned heal_slot,heal_amount;
     unsigned ward_mask;            /* Shaman: ward these member slots now (bit = slot) */
+    int tk_op;                     /* Mentalist: SOM_GD_TK_* on object tk_obj this frame */
+    uint32_t tk_obj;
+    int tk_tx,tk_ty;               /* a throw or push: aimed at this point (the hero's feet) */
+    unsigned tk_hero;
     const char *event;             /* something happened (for the log), else NULL */
 } SomGdAct;
 
@@ -903,6 +943,83 @@ static inline void som_gd_shaman(SomGdLive *g,const SomGdView *v,unsigned long f
     }else{g->stage=SOM_GD_IDLE;a->hold=12u;}            /* in support range: no melee */
 }
 
+static inline int som_gd_tk_pick(const SomGdLive *g,const SomGdView *v,int reach){
+    for(int i=0;i<v->tk_n;i++)                         /* nearest first */
+        if(v->tk_id[i]!=g->tk_skip&&abs(v->tk_x[i]-v->mx)+abs(v->tk_y[i]-v->my)<=reach)return i;
+    return -1;
+}
+static inline void som_gd_mentalist(SomGdLive *g,const SomGdView *v,unsigned long frame,SomGdAct *a){
+    memset(a,0,sizeof(*a));
+    const int struck=v->hp<g->hp;
+    g->hp=v->hp;
+    if(g->stage==SOM_GD_FOCUS||g->stage==SOM_GD_LIFT||g->stage==SOM_GD_PULL){
+        a->tk_obj=g->tk_obj;
+        if(!v->tk_ok){                                 /* taken, broken, gone */
+            g->stage=SOM_GD_IDLE;g->cool_until=frame+SOM_GD_TK_DROP_COOL;
+            a->tk_op=SOM_GD_TK_DROP;a->event="loses its object";return;
+        }
+        if(struck&&g->stage!=SOM_GD_PULL){              /* interrupted: the object drops */
+            g->stage=SOM_GD_IDLE;g->drops++;g->cool_until=frame+SOM_GD_TK_DROP_COOL;
+            a->tk_op=SOM_GD_TK_DROP;a->event="focus broken: drops the object";return;
+        }
+        if(g->stage==SOM_GD_FOCUS){
+            a->tell=SOM_GD_TELL_TK;
+            if(frame<g->until){a->tk_op=SOM_GD_TK_FOCUS_OP;a->hold=(unsigned)(g->until-frame)+SOM_GD_TK_LIFT;return;}
+            g->stage=SOM_GD_LIFT;g->until=frame+SOM_GD_TK_LIFT;
+            a->tk_op=SOM_GD_TK_LIFT_OP;a->hold=(unsigned)SOM_GD_TK_LIFT;a->event="lifts the object";return;
+        }
+        if(g->stage==SOM_GD_LIFT){
+            a->tell=SOM_GD_TELL_TK;
+            if(frame<g->until){a->tk_op=SOM_GD_TK_LIFT_OP;a->hold=(unsigned)(g->until-frame);return;}
+            g->stage=SOM_GD_IDLE;g->cool_until=frame+SOM_GD_TK_COOL;
+            if(v->hero<0){a->tk_op=SOM_GD_TK_DROP;a->event="no target: lets the object down";return;}
+            a->tk_op=SOM_GD_TK_THROW;a->tk_tx=v->hx;a->tk_ty=v->hy;a->tk_hero=(unsigned)v->hero;
+            g->throws++;a->event="hurls the object";return;
+        }
+        /* pull */
+        if(frame<g->until&&abs(v->tk_cx-v->mx)+abs(v->tk_cy-v->my)>SOM_GD_TK_PULL_STOP){
+            a->tk_op=SOM_GD_TK_PULL;a->hold=12u;return;
+        }
+        g->stage=SOM_GD_IDLE;
+        if(abs(v->tk_cx-g->tk_sx)+abs(v->tk_cy-g->tk_sy)<8){   /* it did not budge: blocked */
+            g->tk_skip=g->tk_obj;g->cool_until=frame+SOM_GD_TK_DROP_COOL;a->event="cannot move the object";
+        }
+        return;                                         /* in reach now: the next decision lifts it */
+    }
+    if(v->hero<0){g->stage=SOM_GD_IDLE;return;}
+    if(v->busy)return;
+    if(v->d<SOM_GD_TK_PUSH_NEAR&&frame>=g->push_cool_until){   /* too close: shove something at it */
+        const int i=som_gd_tk_pick(g,v,SOM_GD_TK_PUSH_REACH);
+        if(i>=0){
+            a->tk_op=SOM_GD_TK_PUSH;a->tk_obj=v->tk_id[i];a->tk_tx=v->hx;a->tk_ty=v->hy;a->tk_hero=(unsigned)v->hero;
+            g->pushes++;g->push_cool_until=frame+SOM_GD_TK_PUSH_COOL;a->event="pushes an object at the hero";
+            return;
+        }
+    }
+    if(frame>=g->cool_until&&v->d<=SOM_GD_TK_HERO_MAX){
+        int i=som_gd_tk_pick(g,v,SOM_GD_TK_REACH);
+        if(i>=0){
+            g->stage=SOM_GD_FOCUS;g->tk_obj=v->tk_id[i];g->until=frame+SOM_GD_TK_FOCUS;
+            a->tk_op=SOM_GD_TK_FOCUS_OP;a->tk_obj=g->tk_obj;a->tell=SOM_GD_TELL_TK;
+            a->hold=(unsigned)(SOM_GD_TK_FOCUS+SOM_GD_TK_LIFT);a->event="focuses on an object";return;
+        }
+        i=som_gd_tk_pick(g,v,SOM_GD_TK_FAR);
+        if(i>=0){
+            g->stage=SOM_GD_PULL;g->tk_obj=v->tk_id[i];g->until=frame+SOM_GD_TK_PULL_FRAMES;g->pulls++;
+            g->tk_sx=v->tk_x[i];g->tk_sy=v->tk_y[i];
+            a->tk_op=SOM_GD_TK_PULL;a->tk_obj=g->tk_obj;a->hold=12u;a->event="pulls an object closer";return;
+        }
+    }
+    /* a caster: out of melee, back into range */
+    if(v->d<SOM_GD_SHAMAN_NEAR||(g->stage==SOM_GD_WITHDRAW&&v->d<SOM_GD_SHAMAN_NEAR+12)){
+        if(g->stage!=SOM_GD_WITHDRAW){a->event="keeps its distance";g->withdrawn++;}
+        g->stage=SOM_GD_WITHDRAW;som_gd_away(v,a);a->walk=1;a->hold=20u;
+    }else if(v->d>SOM_GD_TK_HERO_MAX){
+        g->stage=SOM_GD_STALK;
+        a->sx=som_gd_sign(v->hx-v->mx);a->sy=som_gd_sign(v->hy-v->my);a->walk=1;a->hold=20u;
+    }else{g->stage=SOM_GD_IDLE;a->hold=12u;}
+}
+
 /* One general, its class (SOM_GCLASS_* of som_ecology.h). Classes not
  * built yet do nothing (the tactics layer still runs for them). */
 static inline void som_gd_frame(SomGdLive *g,unsigned gclass,const SomGdView *v,unsigned long frame,SomGdAct *a){
@@ -913,6 +1030,7 @@ static inline void som_gd_frame(SomGdLive *g,unsigned gclass,const SomGdView *v,
     case 3u:som_gd_knight(g,v,frame,a);break;          /* SOM_GCLASS_KNIGHT */
     case 4u:som_gd_shadow(g,v,frame,a);break;          /* SOM_GCLASS_SHADOW */
     case 5u:som_gd_monk(g,v,frame,a);break;            /* SOM_GCLASS_MONK */
+    case 6u:som_gd_mentalist(g,v,frame,a);break;       /* SOM_GCLASS_MENTALIST */
     default:g->hp=v->hp;break;
     }
 }

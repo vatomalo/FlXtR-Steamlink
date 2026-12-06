@@ -23,6 +23,11 @@ static int open_at(void *ctx,int x,int y,unsigned layer){(void)ctx;(void)y;(void
 static int monster_at(void *ctx,int x,int y,unsigned layer){
     (void)ctx;(void)layer;return (x>=392&&x<=408&&y>=390&&y<=416)?1:-1;
 }
+/* a hero standing at x 440 (index 2) */
+static int hero_at(void *ctx,int x,int y,unsigned layer){
+    (void)ctx;(void)layer;
+    return abs(x-440)<=8&&y>=410-24&&y<=410+6?2:-1;
+}
 static SomObjActor actor(unsigned who,int32_t x,int32_t y,int dx,int dy,unsigned strength){
     SomObjActor a;memset(&a,0,sizeof(a));
     a.who=who;a.map=52;a.layer=0;a.x=x;a.y=y;a.dx=dx;a.dy=dy;a.strength=strength;return a;
@@ -211,7 +216,7 @@ int main(void){
 
     /* flight: a stone flies, lands, takes its place on the ground */
     SomWorld f;som_world_init(&f);
-    const SomObjEnv env={NULL,open_at,monster_at};
+    const SomObjEnv env={NULL,open_at,monster_at,NULL};
     SomFlightEvent ev[8];
     SomWorldObject *st=som_world_spawn(&f,SOM_OBJ_KIND_STONE,52,0,112,410,SOM_OBJ_NONE);
     SomObjActor t=actor(0,100,410,1,0,120);
@@ -224,6 +229,28 @@ int main(void){
         for(unsigned i=0;i<n;i++)landed|=(ev[i].what&SOM_FLY_LANDED)!=0;
     }
     assert(landed&&st->where==SOM_AT_GROUND&&st->x>150&&st->x<300&&frames>10);
+    /* an enemy's telekinesis (Wave E): a lifted object stays where the proxy
+     * holds it; thrown (foe) it passes monsters and strikes a hero; it lands
+     * as an ordinary object again */
+    {
+        SomWorld g;som_world_init(&g);
+        const SomObjEnv fenv={NULL,open_at,monster_at,hero_at};
+        SomWorldObject *b=som_world_spawn(&g,SOM_OBJ_KIND_STONE,52,0,330,410,SOM_OBJ_NONE);
+        b->where=SOM_AT_FLYING;b->lifted=1;b->fx=330*16;b->fy=410*16;b->fz=20*16;
+        for(unsigned k=0;k<30;k++)assert(!som_world_flight_step(&g,52,&fenv,k,ev,8));
+        assert(b->x==330&&b->fz==20*16&&b->where==SOM_AT_FLYING);
+        b->lifted=0;b->foe=1;b->thrower=0xFF;b->vx=48;b->vy=0;b->vz=50;
+        int hero=-1,mon=0;landed=0;
+        for(unsigned k=0;k<200&&!landed;k++){
+            const unsigned n=som_world_flight_step(&g,52,&fenv,100+k,ev,8);
+            for(unsigned i=0;i<n;i++){
+                if(ev[i].what&SOM_FLY_HERO){hero=ev[i].hero;assert(ev[i].foe);}
+                mon|=(ev[i].what&SOM_FLY_MONSTER)!=0;
+                landed|=(ev[i].what&SOM_FLY_LANDED)!=0;
+            }
+        }
+        assert(hero==2&&!mon&&landed&&b->where==SOM_AT_GROUND&&!b->foe&&b->x>=430&&b->x<=450);
+    }
     /* no tunnelling: thrown at the 2-px wall at x 300 it stops before it */
     st->x=262;st->y=410;
     t=actor(0,250,410,1,0,120);
@@ -327,7 +354,7 @@ int main(void){
         som_world_spawn(&tw,SOM_OBJ_KIND_BAG,52,1,140,100,SOM_OBJ_NONE);        /* other floor */
         assert(som_obj_tk_pick(&tw,52,0,100,100,160,28)==bag->id&&near);          /* 10 px: already in reach */
         assert(!som_obj_tk_pick(&tw,52,0,100,100,60,28)&&!som_obj_tk_pick(&tw,53,0,100,100,160,28));
-        const SomObjEnv env={NULL,test_open_tk,NULL};
+        const SomObjEnv env={NULL,test_open_tk,NULL,NULL};
         int r=0,frames=0;
         while((r=som_obj_tk_step(&tw,bag->id,52,0,100,100,3,28,&env))==1)frames++;
         assert(r==2&&bag->x<=128&&bag->x>=126&&bag->y==100&&frames<30);

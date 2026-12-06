@@ -1,0 +1,32 @@
+# Wave E (spec 13): the Mentalist general throws a real world object.
+# It identifies the barrel (it shakes, !! TELEKINESIS), lifts it, hurls the
+# same barrel at the boy: the hit is the caster's (owner), and the barrel
+# ends on the ground, whole.
+# Start: the same .srm as arena_imperial.txt (field.srm). The goblin
+# woodland camp (encounter #0) in Watts' arena, its general made a
+# Mentalist (general_class 6), a barrel spawned (object_spawn).
+#! expect-log GENERAL MOGG \(Mentalist\) focuses on an object
+#! expect-log GENERAL MOGG \(Mentalist\) lifts the object
+#! expect-log MENTALIST MOGG hurls object \d+ \(barrel\) at hero 0
+#! expect-log MENTALIST MOGG's barrel strikes hero 0: \d+ damage \(owner the caster\)
+#! expect-log MENTALIST MOGG's barrel comes to rest at \d+,\d+: on the ground
+#! start field.srm
+frames 900
+hold B 4
+frames 200
+hold B 4
+frames 200
+hold B 4
+frames 200
+hold B 4
+frames 300
+cmd arena_camp 0
+frames 320
+cmd general_class 6
+monster 0 -150 60
+monster 1 -150 -60
+monster 2 90 0
+cmd object_spawn barrel rel 60 0
+frames 40
+shot tk_lift
+frames 260

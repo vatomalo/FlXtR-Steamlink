@@ -881,3 +881,77 @@ Not built:
 - **Environmental materials.**
 
 Not verified: the undead barrow's Shaman; play on the Link.
+
+### E2: the Mentalist general (spec 13, built)
+
+A new general class, `SOM_GCLASS_MENTALIST` (6). It fights with telekinesis
+on the world's own objects (`som_world_objects.h`).
+- **Logic:** `som_gd_mentalist` in `src/som_general_discipline.h`.
+- **Applying it:** `som_tk_apply` and `som_tk_hit` in `src/som_ai_proxy.c`.
+
+**Where Mentalists come from** (player's choice 2026-12-06, "variant"):
+- About one generated goblin or undead camp in four is led by a Mentalist.
+  This is a separate roll in `som_eco_compile`.
+- Every camp's map and members stay as they were.
+- The general keeps its template species, and a general already in a save
+  keeps its saved class. A Kimono Wizard general was planned, but it would have
+  split saved generals from their camp's monster, so the species is unchanged.
+
+**The throw**, following the spec's acceptance list:
+
+| Step | What happens |
+|---|---|
+| 1. Identify | The nearest throwable object within 120 px: on the ground, on its floor, whole, not in a hero's hands, not another caster's |
+| 2. Telegraph | 30 frames: the object trembles, **!! TELEKINESIS** in magenta over the general, and it stands still |
+| 3. Lift | 16 frames: the object rises 20 px. It is now `FLYING` with `lifted` set, so the proxy holds it and no flight step runs |
+| 4. Throw | The same object flies at the point where the target hero stands at release, on an arc that comes down there. It is marked `foe`, so it strikes heroes, not monsters |
+| 5. Damage | The caster's blow: a dodge and the Swordsman's parry (as a projectile) cancel it, and a guard halves it. Owned by the caster's actor while that actor lives |
+| 6. Rest | It lands as an ordinary ground object, or breaks and spills its contents if the hit destroys it |
+
+**Counterplay:**
+- **Dodge:** walk out of the line while the object flies (it is aimed at
+  where the hero stood).
+- **Interrupt:** strike the Mentalist during the focus or lift. The object
+  drops where it is.
+
+**Other telekinesis:**
+- **Push:** a hero within 40 px gets the nearest object beside the Mentalist
+  shoved at them at once, with no lift. 300-frame cooldown.
+- **Pull** (environmental): with nothing in reach, it slides an object from
+  up to 200 px away toward itself at 2 px a frame, over open ground only. An
+  object that doesn't budge (blocked) is given up and never pulled again.
+
+**Ownership:** each thrown object has a cast record in the proxy (`tk_casts`:
+object id, monster slot, actor generation, caster name).
+- The heroes' `holder` and `thrower` fields are never used for it.
+  `thrower` = 0xFF, and an enemy throw doesn't break other objects as if a
+  hero hit them.
+- The new runtime fields `lifted` and `foe` are never saved. A save during a
+  lift stores the object on the ground.
+
+**Pacing:** after a throw it waits 240 frames, and 150 after a lost or broken
+focus. Between throws it keeps its distance like the Shaman.
+
+**Test hooks:**
+- `cmd general_class <n>` switches the generals on the current map to class n.
+- `cmd object_spawn barrel rel dx dy` places a barrel.
+
+Real ROM (field.srm, `arena_camp 0`, `general_class 6`):
+
+| Scenario | What it shows |
+|---|---|
+| `mentalist_throw` | focus, lift, hurl the barrel at the boy (35 damage, owner the caster); the barrel comes to rest on the ground |
+| `mentalist_interrupt` | the boy strikes it during the focus: "focus broken", nothing thrown |
+| `mentalist_evade` | the boy walks out of the line: the barrel misses him and lands |
+| `mentalist_pull` | the barrel 180 px away is pulled in, then focused on, lifted and thrown |
+| `mentalist_push` | the boy close: the barrel beside it is pushed at him |
+
+Not built:
+- **Temporal pressure** (spec 13): the temporal infrastructure is the
+  player's own (Mentalist perks), and it needs its own enemy-owned design.
+- **Moving obstacles to reshape the field** beyond the pull.
+
+Not verified:
+- A Mentalist met in a generated camp in the field.
+- The stone (placeholder art).
+- Play on the Link.

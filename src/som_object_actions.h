@@ -204,7 +204,7 @@ static inline SomObjResult som_object_interact(SomWorld *w,const SomObjActor *a,
         if(!(d->caps&SOM_OBJ_THROWABLE))return SOM_OBJ_CANNOT;
         /* lighter flies faster; 4 px a frame at most (one sweep step) */
         const int32_t speed=d->weight<=60u?64:d->weight<=140u?48:36;
-        o->where=SOM_AT_FLYING;o->thrower=(uint8_t)a->who;
+        o->where=SOM_AT_FLYING;o->thrower=(uint8_t)a->who;o->lifted=o->foe=0;
         o->map=(uint16_t)a->map;o->layer=(uint8_t)a->layer;
         o->fx=a->x*16;o->fy=a->y*16;o->fz=SOM_OBJ_THROW_Z*16;   /* let go at chest height */
         o->vx=a->dx*speed;o->vy=a->dy*speed;o->vz=d->weight<=60u?20:12;
@@ -299,8 +299,9 @@ typedef struct {
     void *ctx;
     int (*open)(void *ctx,int x,int y,unsigned layer);
     int (*monster)(void *ctx,int x,int y,unsigned layer);
+    int (*hero)(void *ctx,int x,int y,unsigned layer);   /* an enemy's throw (o->foe): the hero struck, -1 */
 } SomObjEnv;
-enum {SOM_FLY_LANDED=1u,SOM_FLY_WALL=2u,SOM_FLY_MONSTER=4u,SOM_FLY_OBJECT=8u,SOM_FLY_BROKE=16u};
+enum {SOM_FLY_LANDED=1u,SOM_FLY_WALL=2u,SOM_FLY_MONSTER=4u,SOM_FLY_OBJECT=8u,SOM_FLY_BROKE=16u,SOM_FLY_HERO=32u};
 typedef struct {
     uint32_t object;        /* the thrown object */
     uint8_t what;           /* SOM_FLY_* bits */
@@ -308,6 +309,8 @@ typedef struct {
     uint8_t thrower;
     uint32_t struck;        /* object struck, 0 */
     uint8_t struck_result;  /* SOM_HIT_* of that object */
+    int8_t hero;            /* an enemy's throw: hero struck, -1 */
+    uint8_t foe;            /* it was an enemy's throw */
 } SomFlightEvent;
 #define SOM_FLY_GRAVITY 3   /* 1/16 px per frame per frame */
 #define SOM_FLY_STEP 16     /* 1 px: every pixel of the path is tested (no 2-px wall is skipped) */
@@ -329,18 +332,24 @@ static inline unsigned som_world_flight_step(SomWorld *w,unsigned map,const SomO
     for(unsigned i=0;i<SOM_OBJ_MAX;i++){
         SomWorldObject *o=&w->obj[i];
         if(o->state==SOM_OBJ_FREE||o->where!=SOM_AT_FLYING)continue;
-        if(o->map!=map){o->where=SOM_AT_GROUND;o->vx=o->vy=0;continue;}   /* left behind on a map change */
-        SomFlightEvent e={o->id,0,-1,o->thrower,0,0};
+        if(o->map!=map){o->where=SOM_AT_GROUND;o->vx=o->vy=0;o->lifted=o->foe=0;o->fz=0;continue;}   /* left behind on a map change */
+        if(o->lifted)continue;                                       /* held by telekinesis: the proxy moves it */
+        SomFlightEvent e={o->id,0,-1,o->thrower,0,0,-1,o->foe};
         /* horizontal, one pixel at a time */
         int32_t left_x=o->vx,left_y=o->vy;
-        while((left_x||left_y)&&!(e.what&(SOM_FLY_WALL|SOM_FLY_MONSTER|SOM_FLY_OBJECT))){
+        while((left_x||left_y)&&!(e.what&(SOM_FLY_WALL|SOM_FLY_MONSTER|SOM_FLY_OBJECT|SOM_FLY_HERO))){
             const int32_t sx=left_x>SOM_FLY_STEP?SOM_FLY_STEP:left_x<-SOM_FLY_STEP?-SOM_FLY_STEP:left_x;
             const int32_t sy=left_y>SOM_FLY_STEP?SOM_FLY_STEP:left_y<-SOM_FLY_STEP?-SOM_FLY_STEP:left_y;
             left_x-=sx;left_y-=sy;
             const int nx=(int)((o->fx+sx)>>4),ny=(int)((o->fy+sy)>>4);
             if(env&&env->open&&!env->open(env->ctx,nx,ny,o->layer)){e.what|=SOM_FLY_WALL;break;}
             o->fx+=sx;o->fy+=sy;
-            if(o->fz<28*16&&env&&env->monster){
+            if(o->foe){
+                if(o->fz<28*16&&env&&env->hero){
+                    const int h=env->hero(env->ctx,nx,ny,o->layer);
+                    if(h>=0){e.what|=SOM_FLY_HERO;e.hero=(int8_t)h;break;}
+                }
+            }else if(o->fz<28*16&&env&&env->monster){
                 const int m=env->monster(env->ctx,nx,ny,o->layer);
                 if(m>=0){e.what|=SOM_FLY_MONSTER;e.monster=(int8_t)m;break;}
             }
@@ -356,8 +365,9 @@ static inline unsigned som_world_flight_step(SomWorld *w,unsigned map,const SomO
                 if(nx<=t->x-td->body_w||nx>=t->x+td->body_w||ny<=t->y-8||ny>=t->y+6||
                    (o->fz>>4)>td->body_h)continue;
                 e.what|=SOM_FLY_OBJECT;e.struck=t->id;
-                if(som_obj_caps(t)&SOM_OBJ_DESTRUCTIBLE){
-                    /* the impact as a hit of the thrower: heavy things hit like an axe */
+                if((som_obj_caps(t)&SOM_OBJ_DESTRUCTIBLE)&&!o->foe){
+                    /* the impact as a hit of the thrower: heavy things hit like an axe
+                     * (an enemy's throw has no hero thrower: only the thrown object bumps) */
                     SomEnvAttack hit;memset(&hit,0,sizeof(hit));
                     hit.attacker=o->thrower<3u?o->thrower:0u;hit.layer=o->layer;
                     hit.x=nx;hit.y=ny-4;hit.w=8;hit.h=8;
@@ -369,7 +379,7 @@ static inline unsigned som_world_flight_step(SomWorld *w,unsigned map,const SomO
                 break;
             }
         }
-        if(e.what&(SOM_FLY_WALL|SOM_FLY_MONSTER|SOM_FLY_OBJECT)){
+        if(e.what&(SOM_FLY_WALL|SOM_FLY_MONSTER|SOM_FLY_OBJECT|SOM_FLY_HERO)){
             o->vx=o->vy=0;
             if(o->vz>0)o->vz=0;
             if(som_fly_bump(w,o,frame))e.what|=SOM_FLY_BROKE;
@@ -380,6 +390,7 @@ static inline unsigned som_world_flight_step(SomWorld *w,unsigned map,const SomO
         if(o->state==SOM_OBJ_DESTROYED||o->fz<=0){
             o->fz=0;o->vx=o->vy=o->vz=0;
             if(o->where==SOM_AT_FLYING)o->where=SOM_AT_GROUND;
+            o->foe=0;
             e.what|=SOM_FLY_LANDED;
             som_world_touch(w);
         }

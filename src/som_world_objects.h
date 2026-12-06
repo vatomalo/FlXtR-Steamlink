@@ -68,6 +68,11 @@ typedef struct {
     uint8_t hit_by;                  /* last attacker slot */
     int32_t fx,fy,fz,vx,vy,vz;       /* flight, 1/16 px; z is height above the ground */
     uint8_t thrower;                 /* party member who threw it */
+    /* An enemy's telekinesis (Wave E Mentalist). Its logical owner (the
+     * general and its monster slot) is the proxy's cast record, never the
+     * hero-only holder/thrower fields. */
+    uint8_t lifted;                  /* held up in the air (where = FLYING): the proxy moves it, no flight step */
+    uint8_t foe;                     /* in flight from an enemy: it strikes heroes, not monsters */
     uint8_t undrawn;                 /* on screen but past the draw cap last frame: does not block */
 } SomWorldObject;
 

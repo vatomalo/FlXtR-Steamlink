@@ -1,0 +1,31 @@
+# Wave E (spec 13): the Mentalist's focus is interruptible. The boy
+# strikes it while it focuses on the barrel: the focus breaks, the barrel
+# is never thrown and stays on the ground where it was.
+# Start: the same .srm as arena_imperial.txt (field.srm). The goblin
+# woodland camp (encounter #0) in Watts' arena, its general made a
+# Mentalist (general_class 6), a barrel spawned (object_spawn).
+#! expect-log GENERAL MOGG \(Mentalist\) focuses on an object
+#! expect-log GENERAL MOGG \(Mentalist\) focus broken: drops the object
+#! expect-no-log MENTALIST MOGG hurls
+#! start field.srm
+frames 900
+hold B 4
+frames 200
+hold B 4
+frames 200
+hold B 4
+frames 200
+hold B 4
+frames 300
+cmd arena_camp 0
+frames 320
+cmd general_class 6
+monster 0 -150 60
+monster 1 -150 -60
+hold RIGHT 2
+monster 2 24 0
+cmd object_spawn barrel rel 84 0
+frames 2
+monster 2 24 0
+hold B 4
+frames 40

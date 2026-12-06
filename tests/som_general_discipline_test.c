@@ -374,6 +374,63 @@ int main(void){
         assert(a.sx==-1&&a.walk==2&&!strcmp(a.event,"its band is gone: falls back"));
         som_gd_frame(&g,1u,&v,13ul,&a);assert(!a.event&&a.walk==2);
     }
+
+    /* ---- Mentalist (Wave E, spec 13) ---- */
+    {
+        /* hero 90 px away, a stone 50 px from it */
+        som_gd_clear(&g);g.hp=200;
+        v=view(190,100,0,200);
+        v.tk_n=1;v.tk_id[0]=77;v.tk_x[0]=60;v.tk_y[0]=110;v.tk_ok=1;v.tk_cx=60;v.tk_cy=110;
+        som_gd_frame(&g,6u,&v,100ul,&a);
+        assert(g.stage==SOM_GD_FOCUS&&a.tk_op==SOM_GD_TK_FOCUS_OP&&a.tk_obj==77u&&a.tell==SOM_GD_TELL_TK&&a.hold);
+        for(unsigned long f=101ul;f<100ul+SOM_GD_TK_FOCUS;f++){som_gd_frame(&g,6u,&v,f,&a);assert(a.tk_op==SOM_GD_TK_FOCUS_OP);}
+        som_gd_frame(&g,6u,&v,100ul+SOM_GD_TK_FOCUS,&a);
+        assert(g.stage==SOM_GD_LIFT&&a.tk_op==SOM_GD_TK_LIFT_OP&&!strcmp(a.event,"lifts the object"));
+        unsigned long f=101ul+SOM_GD_TK_FOCUS;
+        for(;f<100ul+SOM_GD_TK_FOCUS+SOM_GD_TK_LIFT;f++){som_gd_frame(&g,6u,&v,f,&a);assert(a.tk_op==SOM_GD_TK_LIFT_OP);}
+        v.hx=185;v.ax[0]=185;                           /* aimed where the hero stands at the release */
+        som_gd_frame(&g,6u,&v,f,&a);
+        assert(a.tk_op==SOM_GD_TK_THROW&&a.tk_obj==77u&&a.tk_tx==185&&a.tk_ty==100&&a.tk_hero==0u&&g.throws==1u);
+        /* cooldown */
+        som_gd_frame(&g,6u,&v,f+1,&a);assert(a.tk_op==SOM_GD_TK_NONE);
+        /* a blow during the focus: the object drops, a pause */
+        som_gd_clear(&g);g.hp=200;
+        som_gd_frame(&g,6u,&v,500ul,&a);assert(g.stage==SOM_GD_FOCUS);
+        v.hp=170;som_gd_frame(&g,6u,&v,510ul,&a);
+        assert(a.tk_op==SOM_GD_TK_DROP&&a.tk_obj==77u&&g.drops==1u&&!strcmp(a.event,"focus broken: drops the object"));
+        som_gd_frame(&g,6u,&v,520ul,&a);assert(a.tk_op==SOM_GD_TK_NONE);
+        /* the object taken away during the lift: it lets go */
+        som_gd_clear(&g);g.hp=170;
+        som_gd_frame(&g,6u,&v,900ul,&a);som_gd_frame(&g,6u,&v,900ul+SOM_GD_TK_FOCUS,&a);assert(g.stage==SOM_GD_LIFT);
+        v.tk_ok=0;som_gd_frame(&g,6u,&v,901ul+SOM_GD_TK_FOCUS,&a);
+        assert(a.tk_op==SOM_GD_TK_DROP&&!strcmp(a.event,"loses its object"));
+        v.tk_ok=1;
+        /* out of reach: pulled in first, then lifted */
+        som_gd_clear(&g);g.hp=170;
+        v.tk_x[0]=-80;v.tk_y[0]=100;v.tk_cx=-80;v.tk_cy=100;   /* 180 px */
+        som_gd_frame(&g,6u,&v,2000ul,&a);
+        assert(g.stage==SOM_GD_PULL&&a.tk_op==SOM_GD_TK_PULL&&g.pulls==1u);
+        som_gd_frame(&g,6u,&v,2001ul,&a);assert(a.tk_op==SOM_GD_TK_PULL);
+        v.tk_x[0]=v.tk_cx=80;                           /* arrived (20 px) */
+        som_gd_frame(&g,6u,&v,2002ul,&a);assert(g.stage==SOM_GD_IDLE);
+        som_gd_frame(&g,6u,&v,2003ul,&a);assert(g.stage==SOM_GD_FOCUS);
+        /* a pull that cannot move the object (a wall): it gives that object up */
+        som_gd_clear(&g);g.hp=170;
+        v.tk_x[0]=v.tk_cx=-80;v.tk_y[0]=v.tk_cy=100;
+        som_gd_frame(&g,6u,&v,4000ul,&a);assert(g.stage==SOM_GD_PULL);
+        som_gd_frame(&g,6u,&v,4000ul+SOM_GD_TK_PULL_FRAMES,&a);
+        assert(g.stage==SOM_GD_IDLE&&g.tk_skip==77u&&!strcmp(a.event,"cannot move the object"));
+        som_gd_frame(&g,6u,&v,5000ul,&a);assert(g.stage!=SOM_GD_PULL);   /* not again */
+        /* a hero too close: the nearest object pushed at it */
+        som_gd_clear(&g);g.hp=170;
+        v=view(130,100,0,170);v.tk_n=1;v.tk_id[0]=78;v.tk_x[0]=110;v.tk_y[0]=100;v.tk_ok=1;
+        som_gd_frame(&g,6u,&v,3000ul,&a);
+        assert(a.tk_op==SOM_GD_TK_PUSH&&a.tk_obj==78u&&a.tk_tx==130&&g.pushes==1u);
+        som_gd_frame(&g,6u,&v,3001ul,&a);assert(a.tk_op!=SOM_GD_TK_PUSH);   /* push cooldown */
+        /* nothing to move: a caster keeps its distance */
+        som_gd_clear(&g);g.hp=170;v=view(120,100,0,170);
+        som_gd_frame(&g,6u,&v,10ul,&a);assert(a.sx==-1&&a.walk==1&&a.tk_op==SOM_GD_TK_NONE);
+    }
     puts("som_general_discipline_test: ok");
     return 0;
 }

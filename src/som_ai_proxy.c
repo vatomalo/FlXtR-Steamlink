@@ -257,6 +257,7 @@ static int som_fence_b(uint8_t *ram,unsigned who,uint16_t dirs);
 static int som_fence_stepping(unsigned who);
 static int som_mastery_active(unsigned who);
 static int som_mastery_start(uint8_t *ram,unsigned who);
+static unsigned som_gd_set_class(uint8_t *ram,unsigned c);
 static void som_fence_ai(uint8_t *ram,unsigned who);
 static int som_fence_ai_fleche(uint8_t *ram,unsigned who);
 static const char *som_facing_name(uint8_t f){return f==0x02u?"right":f==0x82u?"left":f==0x01u?"down":"up";}
@@ -11819,6 +11820,54 @@ static int som_world_env_monster(void *ctx,int x,int y,unsigned layer){
     }
     return -1;
 }
+/* ---- Wave E: a Mentalist general's telekinesis (spec 13) ------------------
+ * An object an enemy throws strikes heroes (o->foe). Who owns it is this
+ * cast record (the general's monster slot and actor generation), kept apart
+ * from the heroes' holder and thrower fields. One per object in flight. */
+typedef struct {uint32_t obj;uint8_t slot,live;uint32_t gen;char name[24];} SomTkCast;
+#define SOM_TK_CASTS 8u
+static SomTkCast tk_casts[SOM_TK_CASTS];
+static SomTkCast *som_tk_cast_of(uint32_t obj){
+    for(unsigned i=0;i<SOM_TK_CASTS;i++)if(tk_casts[i].live&&tk_casts[i].obj==obj)return &tk_casts[i];
+    return NULL;
+}
+static void som_tk_cast_begin(uint32_t obj,unsigned slot,const char *name){
+    SomTkCast *c=som_tk_cast_of(obj);
+    for(unsigned i=0;!c&&i<SOM_TK_CASTS;i++)if(!tk_casts[i].live)c=&tk_casts[i];
+    if(!c)c=&tk_casts[0];                              /* (8 objects in flight at once: never seen) */
+    c->obj=obj;c->slot=(uint8_t)slot;c->live=1;c->gen=som_cev_gen(&combat,3u+slot);
+    if(!name)name="?";
+    size_t k=0;for(;k+1u<sizeof(c->name)&&name[k];k++)c->name[k]=name[k];
+    c->name[k]=0;
+}
+static int som_world_env_hero(void *ctx,int x,int y,unsigned layer){
+    const uint8_t *ram=(const uint8_t*)ctx;
+    for(int h=0;h<3;h++){
+        const uint8_t *a=ram+0xE000u+0x200u*(unsigned)h;
+        if(a[0]!=1u||!som_word(a+0x182)||((a[0x0B]&0x80u)?1u:0u)!=layer)continue;
+        const int hx=(int)som_word(a+2),hy=(int)som_word(a+4);
+        if(abs(hx-x)<=8&&y>=hy-20&&y<=hy+6)return h;
+    }
+    return -1;
+}
+/* An enemy's thrown object struck hero h: the caster's blow (evade, parry
+ * as a projectile, guard), owned by the caster. */
+static void som_tk_hit(uint8_t *ram,const SomWorldObject *o,unsigned h){
+    SomTkCast *c=som_tk_cast_of(o->id);
+    uint8_t *a=ram+0xE000u+0x200u*(h%3u);
+    unsigned dmg=4u+som_obj_def(o->kind)->weight/16u+som_word(a+0x184)/12u;
+    const char *how="strikes";
+    if(evade_active&&h==som_actor){dmg=0;how="is evaded by";}
+    else if(c&&som_fence_catch(ram,h,c->slot,SOM_PARRY_HIT_PROJECTILE)){dmg=0;how="is parried by";}
+    else if(som_guard_up(ram,h)){dmg=(dmg+1u)/2u;how="is guarded by";}
+    /* the owner: its caster while that actor lives; else nobody known */
+    const unsigned owner=c&&c->gen==som_cev_gen(&combat,3u+c->slot)?3u+c->slot:SOM_CEV_NOBODY;
+    if(dmg)som_queue_damage(a,dmg,owner,SOM_ABIL_OBJECT);
+    som_bun_boom(bunshin_booms,(int)som_word(a+2),(int)som_word(a+4)-12,2,frame_number);
+    if(dmg)som_cam_impact(&camera,30u,80u);
+    fprintf(stderr,"[som-ai] MENTALIST %s's %s %s hero %u: %u damage (owner %s)\n",c?c->name:"?",
+            som_obj_kind(o->kind)->name,how,h,dmg,owner==SOM_CEV_NOBODY?"unknown":"the caster");
+}
 /* Damage a thrown object does: its weight and the thrower's strength
  * (power +0x198), like the Samurai's throw. */
 static unsigned som_world_throw_damage(const uint8_t *ram,const SomWorldObject *o,unsigned who){
@@ -12039,13 +12088,23 @@ static void som_world_frame_after(void){
         }
     }
     if(som_world_flying(&world,map)){
-        const SomObjEnv env={ram,som_world_env_open,som_world_env_monster};
+        const SomObjEnv env={ram,som_world_env_open,som_world_env_monster,som_world_env_hero};
         SomFlightEvent ev[8];
         const unsigned n=som_world_flight_step(&world,map,&env,frame_number,ev,8u);
         for(unsigned i=0;i<n;i++){
             SomWorldObject *o=som_world_find(&world,ev[i].object);
             if(!o)continue;
             const unsigned who=ev[i].thrower%3u;
+            if(ev[i].what&SOM_FLY_HERO)som_tk_hit(ram,o,(unsigned)ev[i].hero);
+            if(ev[i].foe&&(ev[i].what&(SOM_FLY_LANDED|SOM_FLY_BROKE))){
+                SomTkCast *c=som_tk_cast_of(o->id);
+                if(c){
+                    fprintf(stderr,"[som-ai] MENTALIST %s's %s comes to rest at %ld,%ld: %s\n",c->name,
+                            som_obj_kind(o->kind)->name,(long)o->x,(long)o->y,
+                            o->state==SOM_OBJ_DESTROYED?"broken, contents spilled":"on the ground");
+                    c->live=0;
+                }
+            }
             if(ev[i].what&SOM_FLY_MONSTER){
                 uint8_t *m=ram+SOM_BUN_MONSTER_BASE+SOM_BUN_OBJECT*(unsigned)ev[i].monster;
                 const unsigned dmg=som_world_throw_damage(ram,o,who);
@@ -13232,6 +13291,15 @@ static int som_handle_command(const char *command){
     {const int r=som_sem_command(command);if(r>=0)return r;}
     if(!strcmp(command,"ecology_scan")){som_eco_scan_log();return 1;}   /* the encounter table */
     if(!strcmp(command,"combat_events")){som_combat_inspect();return 1;}
+    {   /* "general_class <n>": the generals on this map fight as class n (tests) */
+        unsigned c;uint8_t *ram=som_live_wram();
+        if(sscanf(command,"general_class %u",&c)==1){
+            if(!ram||c>=SOM_GCLASS_COUNT)return 0;
+            const unsigned n=som_gd_set_class(ram,c);
+            fprintf(stderr,"[som-ai] GENERAL class %s for %u general(s) on this map (test)\n",som_gclass_names[c],n);
+            return n!=0;
+        }
+    }
     /* Test: the pad-1 hero's super meter full (Arsenal Mastery scenarios). */
     if(!strcmp(command,"super_full")){
         const unsigned who=som_pad1_member();
@@ -14624,6 +14692,84 @@ static unsigned som_gd_give_back(uint8_t *ram,unsigned k,unsigned r,unsigned own
     som_cev_restore(&combat,3u+k,q,back,owner,SOM_ABIL_GENERAL_SUPPORT,frame_number);
     return q+back;
 }
+/* Mentalist (Wave E): an object it may move: whole, on this map and floor,
+ * on the ground (or held up by it), not in anyone's hands, not already
+ * another caster's throw. */
+static int som_tk_movable(const SomWorldObject *ob,unsigned map,unsigned layer){
+    if(!ob||!som_obj_live(ob)||ob->map!=map||ob->layer!=layer)return 0;
+    if(!(som_obj_caps(ob)&SOM_OBJ_THROWABLE))return 0;
+    return ob->where==SOM_AT_GROUND||(ob->where==SOM_AT_FLYING&&ob->lifted);
+}
+/* Aim a released object at (tx, ty): `speed` 1/16 px a frame, an arc that
+ * comes down there from its height. */
+static void som_tk_launch(SomWorldObject *ob,int tx,int ty,int32_t speed){
+    const int dx=tx-(int)ob->x,dy=ty-(int)ob->y;
+    int len=(int)sqrt((double)dx*dx+(double)dy*dy);if(len<1)len=1;
+    ob->vx=dx*speed/len;ob->vy=dy*speed/len;
+    int t=len*16/speed+3;if(t<4)t=4;                    /* frames to get there, a little long: it reaches */
+    int32_t vz=SOM_FLY_GRAVITY*t/2-ob->fz/t;
+    ob->vz=vz<0?0:vz>80?80:vz;
+    ob->lifted=0;ob->foe=1;ob->thrower=0xFFu;
+}
+static void som_tk_apply(uint8_t *ram,unsigned gslot,const SomGeneral *g,const SomGdAct *act){
+    if(act->tk_op==SOM_GD_TK_NONE)return;
+    SomWorldObject *ob=som_world_find(&world,act->tk_obj);
+    const uint8_t *o=som_gen_object(ram,(int)gslot);
+    const unsigned map=som_word(ram+0xDC),layer=(o[0x0B]&0x80u)?1u:0u;
+    if(!som_tk_movable(ob,map,layer))return;
+    const unsigned weight=som_obj_def(ob->kind)->weight;
+    switch(act->tk_op){
+    case SOM_GD_TK_FOCUS_OP:
+        ob->shake_until=frame_number+2ul;              /* it trembles: the object it chose */
+        break;
+    case SOM_GD_TK_LIFT_OP:
+        if(ob->where==SOM_AT_GROUND){
+            ob->where=SOM_AT_FLYING;ob->lifted=1;ob->fx=ob->x*16;ob->fy=ob->y*16;ob->fz=0;
+            ob->vx=ob->vy=ob->vz=0;som_world_touch(&world);
+        }
+        if(ob->fz<20*16)ob->fz+=20;                    /* rises 20 px */
+        ob->shake_until=frame_number+2ul;
+        break;
+    case SOM_GD_TK_THROW:case SOM_GD_TK_PUSH:
+        if(ob->where==SOM_AT_GROUND){
+            ob->where=SOM_AT_FLYING;ob->fx=ob->x*16;ob->fy=ob->y*16;
+            ob->fz=act->tk_op==SOM_GD_TK_PUSH?6*16:8*16;
+        }
+        som_tk_launch(ob,act->tk_tx,act->tk_ty,act->tk_op==SOM_GD_TK_PUSH?64:weight<=60u?64:weight<=140u?56:44);
+        som_tk_cast_begin(ob->id,gslot,g->name);
+        som_world_touch(&world);
+        fprintf(stderr,"[som-ai] MENTALIST %s %s object %lu (%s) at hero %u (%d,%d)\n",g->name,
+                act->tk_op==SOM_GD_TK_PUSH?"pushes":"hurls",(unsigned long)ob->id,som_obj_kind(ob->kind)->name,
+                act->tk_hero,act->tk_tx,act->tk_ty);
+        break;
+    case SOM_GD_TK_PULL:
+        if(ob->where==SOM_AT_GROUND){
+            const int sx=som_gd_sign((int)som_word(o+2)-(int)ob->x),sy=som_gd_sign((int)som_word(o+4)-(int)ob->y);
+            int moved=0;
+            for(int k=0;k<2;k++){                       /* 2 px a frame, open ground only */
+                if(sx&&som_world_env_open(ram,(int)ob->x+sx,(int)ob->y,layer)){ob->x+=sx;moved=1;}
+                if(sy&&som_world_env_open(ram,(int)ob->x,(int)ob->y+sy,layer)){ob->y+=sy;moved=1;}
+            }
+            if(moved)som_world_touch(&world);
+            ob->shake_until=frame_number+2ul;
+        }
+        break;
+    case SOM_GD_TK_DROP:
+        if(ob->where==SOM_AT_FLYING&&ob->lifted){      /* let go: it falls where it is */
+            ob->lifted=0;ob->foe=0;ob->vx=ob->vy=ob->vz=0;
+            fprintf(stderr,"[som-ai] MENTALIST %s drops object %lu (%s)\n",g->name,(unsigned long)ob->id,
+                    som_obj_kind(ob->kind)->name);
+        }
+        break;
+    default:break;
+    }
+}
+static unsigned som_gd_set_class(uint8_t *ram,unsigned c){
+    unsigned n=0;
+    for(unsigned i=0;i<general_count;i++)
+        if(generals[i].id&&generals_live[i].map==som_gen_map(ram)){generals[i].gclass=c;som_gd_clear(&gd_live[i]);n++;}
+    return n;
+}
 static unsigned long gd_ward_until[3];
 static uint32_t gd_ward_gen[3];
 static uint8_t gd_ward_by[3];
@@ -14718,8 +14864,28 @@ static void som_general_disciplines(uint8_t *ram){
             v.ally_ok[k]=1;v.ally_x[k]=x;v.ally_y[k]=y;
             v.ally_hp[k]=som_gd_effective_hp(m);v.ally_max[k]=som_word(m+0x184);
         }
+        if(g->gclass==SOM_GCLASS_MENTALIST){   /* the objects it can move, nearest first */
+            const unsigned map=som_word(ram+0xDC),layer=(o[0x0B]&0x80u)?1u:0u;
+            int dist[SOM_GD_TK_OBJECTS];
+            for(unsigned q=0;q<SOM_OBJ_MAX;q++){
+                const SomWorldObject *ob=&world.obj[q];
+                if(!som_tk_movable(ob,map,layer)||ob->where!=SOM_AT_GROUND)continue;
+                const int dd=abs((int)ob->x-v.mx)+abs((int)ob->y-v.my);
+                if(dd>SOM_GD_TK_FAR)continue;
+                int at=v.tk_n<SOM_GD_TK_OBJECTS?v.tk_n:SOM_GD_TK_OBJECTS-1;
+                if(v.tk_n>=SOM_GD_TK_OBJECTS&&dd>=dist[at])continue;
+                while(at>0&&dist[at-1]>dd){dist[at]=dist[at-1];v.tk_id[at]=v.tk_id[at-1];
+                                           v.tk_x[at]=v.tk_x[at-1];v.tk_y[at]=v.tk_y[at-1];at--;}
+                dist[at]=dd;v.tk_id[at]=ob->id;v.tk_x[at]=(int)ob->x;v.tk_y[at]=(int)ob->y;
+                if(v.tk_n<SOM_GD_TK_OBJECTS)v.tk_n++;
+            }
+            const SomWorldObject *cur=d->tk_obj?som_world_find(&world,d->tk_obj):NULL;
+            v.tk_ok=som_tk_movable(cur,map,layer)&&!som_tk_cast_of(cur->id);
+            if(cur){v.tk_cx=(int)cur->x;v.tk_cy=(int)cur->y;}
+        }
         SomGdAct act;
         som_gd_frame(d,g->gclass,&v,frame_number,&act);
+        som_tk_apply(ram,(unsigned)l->slot,g,&act);
         gd_tell[i]=(uint8_t)act.tell;
         if(act.refund){
             unsigned r=act.refund;
@@ -16994,6 +17160,7 @@ static void som_video_refresh_inner(const void *data,unsigned width,unsigned hei
                           gd_tell[general_shown]==SOM_GD_TELL_BEHIND?"!! BEHIND":
                           gd_tell[general_shown]==SOM_GD_TELL_HEAL?"HEALING...":
                           gd_tell[general_shown]==SOM_GD_TELL_WARD?"WARDING...":
+                          gd_tell[general_shown]==SOM_GD_TELL_TK?"!! TELEKINESIS":
                           gd_tell[general_shown]==SOM_GD_TELL_READ?"READS YOU":
                           gd_tell[general_shown]==SOM_GD_TELL_HUNT?"HUNTING":
                           gd_tell[general_shown]==SOM_GD_TELL_ADVANCE?"ADVANCE!":"GUARD",
@@ -17004,6 +17171,7 @@ static void som_video_refresh_inner(const void *data,unsigned width,unsigned hei
                           gd_tell[general_shown]==SOM_GD_TELL_READ?som_overlay_color(pixel_format,90,255,220):
                           gd_tell[general_shown]==SOM_GD_TELL_HEAL?som_overlay_color(pixel_format,90,255,110):
                           gd_tell[general_shown]==SOM_GD_TELL_WARD?som_overlay_color(pixel_format,170,140,255):
+                          gd_tell[general_shown]==SOM_GD_TELL_TK?som_overlay_color(pixel_format,255,90,220):
                           gd_tell[general_shown]==SOM_GD_TELL_HUNT?som_overlay_color(pixel_format,255,150,40):
                           gd_tell[general_shown]==SOM_GD_TELL_ADVANCE?som_overlay_color(pixel_format,255,255,120):
                                                                  som_overlay_color(pixel_format,120,180,255));
@@ -19509,7 +19677,7 @@ static int som_class_x_raw(uint8_t *ram){
 static void som_class_x_frame(uint8_t *ram){
     if(tk_object){
         const uint8_t *hero=ram+0xE000u+0x200u*(tk_object_source%3u);
-        const SomObjEnv env={ram,som_world_env_open,NULL};
+        const SomObjEnv env={ram,som_world_env_open,NULL,NULL};
         int ax=0,ay=0;som_ahead(hero,SOM_TK_OBJ_AHEAD,&ax,&ay);
         const int result=!som_tk_field(ram)||hero[0]!=1u||frame_number-tk_object_start>SOM_TK_MAX_FRAMES?-1:
             som_obj_tk_step(&world,tk_object,som_bun_u16(ram+0xDC),(hero[0x0B]&0x80u)?1u:0u,

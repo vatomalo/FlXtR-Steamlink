@@ -38,8 +38,9 @@ static const char *const som_eco_role_names[SOM_ROLE_COUNT]={"general","warrior"
 /* General disciplines (labels and tactics personality; no hero-only code). */
 /* Appended only: the generals file stores the number. */
 enum {SOM_GCLASS_WARLORD,SOM_GCLASS_SHAMAN,SOM_GCLASS_HUNTER,SOM_GCLASS_KNIGHT,SOM_GCLASS_SHADOW,SOM_GCLASS_MONK,
-      SOM_GCLASS_COUNT};
-static const char *const som_gclass_names[SOM_GCLASS_COUNT]={"Warlord","Shaman","Hunter","Knight","Shadow","Monk"};
+      SOM_GCLASS_MENTALIST,SOM_GCLASS_COUNT};
+static const char *const som_gclass_names[SOM_GCLASS_COUNT]={"Warlord","Shaman","Hunter","Knight","Shadow","Monk",
+    "Mentalist"};
 
 /* Verified species capabilities. */
 enum {SOM_SPC_FIGHTS=1u,SOM_SPC_HUMANOID=2u,SOM_SPC_RANGED=4u,SOM_SPC_BITE_GAUGE=8u,SOM_SPC_UNDEAD=16u};
@@ -551,6 +552,12 @@ static inline unsigned som_eco_compile(const uint8_t *rom,size_t size,uint32_t s
             const SomEcoTemplate *t=&som_eco_templates[fit[som_eco_mix(layout,map*4u+c)%nf]];
             e->id=0xD0000000u|(som_eco_mix(layout,map*64u+e->m[0].index)&0x0FFFFFFFu);
             e->what=t->what;e->map=(uint16_t)map;e->faction=t->faction;e->gclass=t->gclass;
+            /* Wave E (2026-12-06): about one goblin or undead camp in four is
+             * led by a Mentalist. A separate roll: the template choice, and
+             * so every camp's place, stays as before; the general's species
+             * stays the template's (a general saved under it keeps its class). */
+            if((t->faction==SOM_FAC_GOBLIN||t->faction==SOM_FAC_UNDEAD)&&
+               som_eco_mix(layout,map*4u+c+0x3E7A0000u)%4u==0u)e->gclass=SOM_GCLASS_MENTALIST;
             e->level_band=2;e->generated=1;
             for(unsigned i=0;i<e->members;i++){
                 e->m[i].to_kind=i?t->member[i-1u]:t->general;

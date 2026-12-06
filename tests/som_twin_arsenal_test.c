@@ -45,6 +45,12 @@ int main(void){
     CHECK(som_arsenal_commits_after(1,SOM_AEV_WHIFF,SOM_ATECH_FLECHE));
     CHECK(!som_arsenal_commits_after(1,SOM_AEV_WHIFF,SOM_ATECH_STOP_THRUST));
     CHECK(!som_arsenal_commits_after(1,SOM_AEV_HIT,SOM_ATECH_FLECHE));
+    /* Arsenal Mastery: rapier, rapier, axe, axe, rapier; only the opener walks */
+    CHECK(SOM_MASTERY_STEPS==5u);
+    CHECK(som_mastery_links[0].pursue&&!som_mastery_links[1].pursue&&!som_mastery_links[4].pursue);
+    CHECK(som_mastery_links[0].weapon==1u&&som_mastery_links[2].weapon==2u&&som_mastery_links[3].weapon==2u&&
+          som_mastery_links[4].weapon==1u);
+    for(size_t i=0;i<SOM_MASTERY_STEPS;i++)CHECK(som_mastery_links[i].level<=2u);   /* no 2-second level 4 */
     /* the HUD hint */
     unsigned in=9;
     CHECK(!strcmp(som_arsenal_hint(1,SOM_AEV_HIT,&in),"Needle and Hammer")&&in==SOM_AIN_Y);

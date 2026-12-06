@@ -1,0 +1,33 @@
+# Wave D (spec 16): Arsenal Mastery. A full meter (test command), X starts
+# the Swordsman's BERSERK, X again plays Arsenal Mastery on the Rabite in
+# front (no lock: the one his facing points at, never turned to): five
+# strikes, rapier, rapier, axe, axe, rapier, through the Twin Arsenal queue.
+# Start: rabites.state (to_rabites.txt), the boy on map 130.
+#! expect-log MASTERY BOY begins on monster 0 \(in front\)
+#! expect-log ARSENAL BOY plays Mastery: Needle: sword level 1
+#! expect-log ARSENAL BOY plays Mastery: Flurry: sword level 0
+#! expect-log ARSENAL BOY plays Mastery: Turn of Steel: axe level 1
+#! expect-log ARSENAL BOY plays Mastery: Cleave: axe level 2
+#! expect-log ARSENAL BOY plays Mastery: Last Light: sword level 2
+#! expect-log MASTERY BOY complete
+#! expect-no-log Cataclysm
+#! start rabites.state
+expect u16 00DC == 130
+cmd camera_off
+cmd class_0
+frames 60
+hold RIGHT 2
+frames 10
+monster 1 -200 200
+monster 2 200 -200
+monster 0 40 0
+poke E782 240
+poke E783 3
+cmd super_full
+hold X 2
+frames 20
+monster 0 40 0
+hold X 2
+frames 420
+expect u8 E010 == 02
+shot mastery

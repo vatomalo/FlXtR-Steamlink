@@ -255,6 +255,10 @@ static int som_fence_riposte_open(unsigned who);
 static int som_fence_step_input(uint8_t *ram,unsigned who,uint16_t dirs);
 static int som_fence_b(uint8_t *ram,unsigned who,uint16_t dirs);
 static int som_fence_stepping(unsigned who);
+static int som_mastery_active(unsigned who);
+static int som_mastery_start(uint8_t *ram,unsigned who);
+static void som_fence_ai(uint8_t *ram,unsigned who);
+static int som_fence_ai_fleche(uint8_t *ram,unsigned who);
 static const char *som_facing_name(uint8_t f){return f==0x02u?"right":f==0x82u?"left":f==0x01u?"down":"up";}
 static void som_direction_apply(const uint8_t *ram,unsigned who,uint8_t *o);
 static void som_combo_clear(void){som_combo_reset(&combo);}
@@ -10282,7 +10286,7 @@ static void som_fence_press(uint8_t *ram,unsigned who){
        ram[0xE4]!=1u||ram[0xE6]!=0x0Fu||ram[0xD0]!=0u)return;
     const uint8_t *o=ram+0xE000u+0x200u*who;
     const int busy=o[0]!=1u||o[0x01C]||som_status_locked(o)||(evade_active&&som_actor==who)||
-                   arsenal[who].queued||arsenal[who].swinging||som_fence_stepping(who);
+                   arsenal[who].queued||arsenal[who].swinging||som_fence_stepping(who)||som_mastery_active(who);
     const unsigned why=som_parry_press(&parry[who],(uint32_t)frame_number,busy);
     if(why!=SOM_PARRY_OK){
         if(why!=SOM_PARRY_NO_AGAIN)
@@ -10376,7 +10380,7 @@ static int som_fence_free(const uint8_t *ram,unsigned who){
     const uint8_t *o=ram+0xE000u+0x200u*who;
     return ram[0xE4]==1u&&ram[0xE6]==0x0Fu&&ram[0xD0]==0u&&o[0]==1u&&!o[0x01C]&&!som_status_locked(o)&&
            !(evade_active&&som_actor==who)&&!arsenal[who].queued&&!arsenal[who].swinging&&
-           frame_number>=arsenal[who].commit_until&&
+           frame_number>=arsenal[who].commit_until&&!som_mastery_active(who)&&
            som_disc_member_class(&disciplines,who)==SOM_DISC_SWORD;
 }
 static void som_fence_step_begin(unsigned who,unsigned kind,int px,int py){
@@ -10465,6 +10469,164 @@ static void som_fence_steps(uint8_t *ram,unsigned who){
             (unsigned)som_word(o+2),(unsigned)som_word(o+4),moved?"":" (blocked)");
     if(st->then){som_arsenal_queue(ram,who,st->then,st->then_dirs);st->then=NULL;st->follow_until=0;}
 }
+/* ---- Wave D: Arsenal Mastery (spec 16) -------------------------------------
+ * The Swordsman's ultimate, in the existing super framework: his BERSERK
+ * runs (X at a full meter), and X again plays Arsenal Mastery in place of
+ * the generic Cataclysm blast. Five strikes (som_mastery_links) on ONE
+ * target through the Twin Arsenal's queue: the same direct weapon switch
+ * and art checks, legal movement (the opener's walk is the swept Pursuit),
+ * damage owned by him (each strike's bonus once, on its first hit).
+ * Target: the L1 lock; without a lock the nearest monster in front of his
+ * facing (nobody in front: it does not start, BERSERK keeps running); an
+ * AI companion the nearest. It ends safely when the target dies or a new
+ * occupant takes its slot, when the opening thrust misses, when he is hurt
+ * or locked, when a strike is refused, or after SOM_MASTERY_FRAMES. It
+ * never moves on to another monster. Per hero, independent. */
+#define SOM_MASTERY_RANGE 96
+#define SOM_MASTERY_FRAMES 420ul
+#define SOM_MASTERY_WAIT 90ul          /* a strike that never starts within this ends it */
+typedef struct {
+    uint8_t step,target;               /* step: 1.. next strike to play; 0 idle */
+    uint32_t gen;
+    unsigned long until,queued_at,landed;
+} SomMastery;
+static SomMastery mastery[SOM_PARTY_MEMBERS];
+static int som_mastery_active(unsigned who){return who<SOM_PARTY_MEMBERS&&mastery[who].step!=0u;}
+static uint16_t som_facing_dirs(uint8_t facing){
+    switch(facing){
+    case 0x00u: return (uint16_t)(1u<<RETRO_DEVICE_ID_JOYPAD_UP);
+    case 0x01u: return (uint16_t)(1u<<RETRO_DEVICE_ID_JOYPAD_DOWN);
+    case 0x02u: return (uint16_t)(1u<<RETRO_DEVICE_ID_JOYPAD_RIGHT);
+    case 0x82u: return (uint16_t)(1u<<RETRO_DEVICE_ID_JOYPAD_LEFT);
+    default: return 0u;
+    }
+}
+static void som_mastery_end(unsigned who,const char *why){
+    SomMastery *ms=&mastery[who];
+    fprintf(stderr,"[som-ai] MASTERY %s ends after %u of %u strikes: %s\n",som_party_names[who],
+            ms->step?ms->step-1u:0u,(unsigned)SOM_MASTERY_STEPS,why);
+    ms->step=0;
+}
+/* 1 = it started (the super's X is spent). */
+static int som_mastery_start(uint8_t *ram,unsigned who){
+    if(!ram||who>=SOM_PARTY_MEMBERS||som_disc_member_class(&disciplines,who)!=SOM_DISC_SWORD)return 0;
+    const uint8_t *o=ram+0xE000u+0x200u*who;
+    if(ram[0xCC54u+1u]==0xFFu||ram[0xCC54u+2u]==0xFFu){
+        fprintf(stderr,"[som-ai] MASTERY %s refused: needs both the sword and the axe\n",som_party_names[who]);
+        som_overlay_say(&overlay,"^Arsenal Mastery|needs sword and axe",SOM_MESSAGE_FRAMES/3u);
+        return 0;
+    }
+    if(o[0]!=1u||o[0x01C]||som_status_locked(o)||arsenal[who].queued||som_fence_stepping(who)){
+        fprintf(stderr,"[som-ai] MASTERY %s refused: busy\n",som_party_names[who]);return 0;
+    }
+    const SomDirectionMode mode=som_direction_mode(ram,who);
+    const uint8_t *lock=mode==SOM_DIRECTION_TARGET_RELATIVE?som_combo_locked_enemy(ram,who):NULL;
+    int fx,fy;som_facing_vector(o[0x010],&fx,&fy);
+    int pick=-1,best=0;
+    for(unsigned k=0;k<3u;k++){
+        const uint8_t *m=ram+0xE600u+0x200u*k;
+        if(!som_arsenal_foe(ram,o,k)||!som_word(m+0x182))continue;
+        if(mode==SOM_DIRECTION_TARGET_RELATIVE){if(m==lock)pick=(int)k;continue;}
+        const int dx=(int)som_word(m+2)-(int)som_word(o+2),dy=(int)som_word(m+4)-(int)som_word(o+4);
+        const int d=abs(dx)+abs(dy);
+        if(d>SOM_MASTERY_RANGE)continue;
+        if(mode==SOM_DIRECTION_ABSOLUTE&&!som_parry_front(fx,fy,dx,dy))continue;   /* where he faces only */
+        if(pick<0||d<best){pick=(int)k;best=d;}
+    }
+    if(pick<0){
+        fprintf(stderr,"[som-ai] MASTERY %s refused: no target %s\n",som_party_names[who],
+                mode==SOM_DIRECTION_TARGET_RELATIVE?"(the lock)":"in front within reach");
+        som_overlay_say(&overlay,"^Arsenal Mastery|no target in front",SOM_MESSAGE_FRAMES/4u);
+        return 0;
+    }
+    SomMastery *ms=&mastery[who];
+    ms->step=1;ms->target=(uint8_t)pick;ms->gen=som_cev_gen(&combat,3u+(unsigned)pick);
+    ms->until=frame_number+SOM_MASTERY_FRAMES;ms->queued_at=0;ms->landed=0;
+    som_overlay_say(&overlay,"^ARSENAL MASTERY",SOM_MESSAGE_FRAMES/2u);
+    fprintf(stderr,"[som-ai] MASTERY %s begins on monster %d (%s)\n",som_party_names[who],pick,
+            mode==SOM_DIRECTION_TARGET_RELATIVE?"the lock":mode==SOM_DIRECTION_ABSOLUTE?"in front":"nearest");
+    return 1;
+}
+/* After each frame: the next strike once the last is over. */
+static void som_mastery_frame(uint8_t *ram,unsigned who){
+    SomMastery *ms=&mastery[who];
+    if(!ms->step)return;
+    uint8_t *o=ram+0xE000u+0x200u*who;
+    SomArsenalHero *a=&arsenal[who];
+    if(o[0]!=1u||!som_word(o+0x182)){som_mastery_end(who,"he fell");return;}
+    if(o[0x01C]==0x40u||som_status_locked(o)){a->queued=NULL;som_mastery_end(who,"interrupted (hurt or held)");return;}
+    if(frame_number>ms->until){som_mastery_end(who,"out of time");return;}
+    if(a->queued){
+        if(frame_number-ms->queued_at>SOM_MASTERY_WAIT){a->queued=NULL;som_mastery_end(who,"a strike could not start");}
+        return;
+    }
+    if(a->swinging||a->resolving||o[0x01C])return;                 /* the strike plays */
+    if(ms->queued_at){                                             /* the last strike is over */
+        if(a->swing_at<ms->queued_at){som_mastery_end(who,"a strike was refused");return;}
+        if(a->events&SOM_AEV_HIT)ms->landed++;
+        else if(ms->step==2u){som_mastery_end(who,"the opening thrust missed");return;}
+    }
+    if(ms->step>SOM_MASTERY_STEPS){
+        fprintf(stderr,"[som-ai] MASTERY %s complete: %lu of %u strikes landed\n",som_party_names[who],
+                ms->landed,(unsigned)SOM_MASTERY_STEPS);
+        ms->step=0;return;
+    }
+    const SomActorRef r={1,(uint8_t)(3u+ms->target),0,(uint16_t)combat.map,ms->gen};
+    if(!som_arsenal_foe(ram,o,ms->target)||!som_cev_ref_live(&combat,&r)||
+       !som_word(ram+0xE600u+0x200u*ms->target+0x182)){
+        som_mastery_end(who,"the target is gone (no other is taken)");return;
+    }
+    const SomArsenalLink *l=&som_mastery_links[ms->step-1u];
+    som_arsenal_queue(ram,who,l,som_facing_dirs(o[0x010]));
+    if(a->mode!=SOM_DIRECTION_ABSOLUTE){a->target=ms->target;a->target_gen=ms->gen;}
+    a->links=0;                                                    /* its own count, not the graph's */
+    ms->queued_at=frame_number;
+    if(ms->step==SOM_MASTERY_STEPS)som_cam_finisher_near(ram,who);
+    ms->step++;
+}
+/* ---- Wave D D7: the AI companion Swordsman's fencing ----------------------
+ * The same rules as a press, nothing extra. Parry: a monster in front of
+ * her facing within SOM_FENCE_AI_PARRY_PX begins an attack (its +0x01C =
+ * 0x20 or 0x80, the native committed states) and her parry is free: she
+ * opens one (the parry's own lockout limits misses). Her PARRY window is
+ * then taken by som_arsenal_ai like any other. Fleche: a lone monster
+ * 48-80 px away and nearly in line, nobody closer: she lunges (the Pursuit
+ * walk to it, swept collision). An AI has no game block pose, so a blow it
+ * parries may already have played its hurt reaction (the HP comes back). */
+#define SOM_FENCE_AI_PARRY_PX 28
+static void som_fence_ai(uint8_t *ram,unsigned who){
+    const uint8_t *o=ram+0xE000u+0x200u*who;
+    if(o[0]!=1u||o[0x01C]||som_parry_phase(&parry[who],(uint32_t)frame_number)!=SOM_PARRY_IDLE)return;
+    int fx,fy;som_facing_vector(o[0x010],&fx,&fy);
+    for(unsigned k=0;k<3u;k++){
+        const uint8_t *m=ram+0xE600u+0x200u*k;
+        if(!som_arsenal_foe(ram,o,k)||(m[0x01C]!=0x20u&&m[0x01C]!=0x80u))continue;
+        const int dx=(int)som_word(m+2)-(int)som_word(o+2),dy=(int)som_word(m+4)-(int)som_word(o+4);
+        if(abs(dx)+abs(dy)>SOM_FENCE_AI_PARRY_PX||!som_parry_front(fx,fy,dx,dy))continue;
+        fprintf(stderr,"[som-ai] ALLY %s parries monster %u's attack (%d,%d)\n",som_party_names[who],k,dx,dy);
+        som_fence_press(ram,who);
+        return;
+    }
+}
+static int som_fence_ai_fleche(uint8_t *ram,unsigned who){
+    uint8_t *o=ram+0xE000u+0x200u*who;
+    if(!som_fence_free(ram,who)||som_arsenal_window(who))return 0;
+    int pick=-1,best=0;
+    for(unsigned k=0;k<3u;k++){
+        const uint8_t *m=ram+0xE600u+0x200u*k;
+        if(!som_arsenal_foe(ram,o,k))continue;
+        const int dx=(int)som_word(m+2)-(int)som_word(o+2),dy=(int)som_word(m+4)-(int)som_word(o+4);
+        const int d=abs(dx)+abs(dy);
+        if(d<48){return 0;}                               /* someone close: the string's job */
+        if(d>80||(abs(dx)<abs(dy)?abs(dx):abs(dy))>12)continue;
+        if(pick<0||d<best){pick=(int)k;best=d;}
+    }
+    if(pick<0||som_equip_ally_weapon(ram,who,1u)!=SOM_EQUIP_OK)return 0;
+    som_arsenal_queue(ram,who,&som_footwork_links[SOM_FW_FLECHE],0);
+    som_arsenal_set_target(&arsenal[who],(unsigned)pick);
+    fprintf(stderr,"[som-ai] ALLY %s lunges at monster %d (%d px): Fleche\n",som_party_names[who],pick,best);
+    return 1;
+}
 /* After each frame (after the combat observer, before the guard halves
  * anything): native blows on a parrying Swordsman, and the parry's clock. */
 static void som_fence_after(uint8_t *ram){
@@ -10475,9 +10637,11 @@ static void som_fence_after(uint8_t *ram){
         if(!o||o[0]!=1u||som_disc_member_class(&disciplines,who)!=SOM_DISC_SWORD){
             if(p->open||p->guard_down_until||p->locked_until)som_parry_reset(p);
             memset(&fence_step[who],0,sizeof(fence_step[who]));
+            if(mastery[who].step)som_mastery_end(who,"left the field or the class");
             parry_hp_prev[who]=0;continue;
         }
         som_fence_steps(ram,who);
+        som_mastery_frame(ram,who);
         const unsigned hp=som_word(o+0x182);
         if(som_parry_phase(p,(uint32_t)frame_number)==SOM_PARRY_ACTIVE_PHASE){
             /* Who touched him: his hit mask names the monster (bit k = slot
@@ -11102,6 +11266,13 @@ static int som_super_x(uint8_t *ram,unsigned who){
     uint8_t *o=ram+0xE000u+0x200u*who;
     if(o[0]!=1||som_status_locked(o)||ram[0xE4]!=1||ram[0xD0]!=0)return 0;
     if(frame_number<super_until[who]){
+        /* The Swordsman's finisher is Arsenal Mastery (Wave D, spec 16). */
+        if(cls==SOM_DISC_SWORD){
+            if(som_mastery_active(who))return 1;
+            if(!som_mastery_start(ram,who))return 1;              /* refused: BERSERK keeps running */
+            super_until[who]=0;super_meter[who]=super_mask[who]=0;
+            return 1;
+        }
         unsigned n=0;for(unsigned b=super_mask[who];b;b>>=1)n+=b&1u;
         unsigned damage=30u+3u*disciplines.level[cls]+(cls==SOM_DISC_WEAPON_FLOW?8u*n:20u);
         int x=som_word(o+2),y=som_word(o+4);
@@ -13061,6 +13232,15 @@ static int som_handle_command(const char *command){
     {const int r=som_sem_command(command);if(r>=0)return r;}
     if(!strcmp(command,"ecology_scan")){som_eco_scan_log();return 1;}   /* the encounter table */
     if(!strcmp(command,"combat_events")){som_combat_inspect();return 1;}
+    /* Test: the pad-1 hero's super meter full (Arsenal Mastery scenarios). */
+    if(!strcmp(command,"super_full")){
+        const unsigned who=som_pad1_member();
+        if(who>=3u)return 0;
+        som_super_sync(who,som_disc_member_class(&disciplines,who));
+        super_meter[who]=100u;
+        fprintf(stderr,"[som-ai] SUPER %s meter full (test)\n",som_party_names[who]);
+        return 1;
+    }
     if(!strcmp(command,"bunshin_pools")){som_bunshin_inspect();return 1;}
     if(!strcmp(command,"enemy_intents")||!strcmp(command,"enemy_arbitration")){som_enemy_intents_inspect();return 1;}
     if(!strcmp(command,"general_guard")||!strcmp(command,"general_guard 1")){som_general_guard_command(command[13]==' ');return 1;}
@@ -19030,6 +19210,7 @@ RETRO_API void retro_run(void){
                 som_string_context(who,0);
                 som_monk_chain_frame(ram);
                 if(who!=som_pad1_member_in(ram)&&who!=som_pad2_member(ram)&&cls==SOM_DISC_SWORD){
+                    som_fence_ai(ram,who);
                     som_arsenal_ai(ram,who);
                     som_arsenal_run(ram,who);
                 }
@@ -19056,6 +19237,8 @@ RETRO_API void retro_run(void){
                             next[who]=frame_number+30ul;
                         }else if(som_equip_ally_weapon(ram,who,1u)==SOM_EQUIP_OK&&som_monk_chain_press(ram,who,0))
                             next[who]=frame_number+12ul;
+                    }else if(!near&&cls==SOM_DISC_SWORD&&som_fence_ai_fleche(ram,who)){
+                        next[who]=frame_number+90ul;
                     }else if(cls==SOM_DISC_NINJUTSU&&som_ninja_ally(ram,who,near)){
                         next[who]=frame_number+12ul;
                     }else if(near&&cls==SOM_DISC_MARTIAL_ARTS){

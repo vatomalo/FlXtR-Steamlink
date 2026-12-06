@@ -750,5 +750,88 @@ Real ROM (rabites.state):
 | `footwork_steps` | Advance 21 px, Retreat 18, Passing step 15 (a wall), Disengage 47; facing right throughout; a mid-step UP tap pivots |
 | `footwork_fleche` | Fleche from 60 px: walks 29 px, lands 45 + 18; Retreating Thrust; Advance + B; a Fleche into empty air commits |
 
-Not built yet: Arsenal Mastery (spec 16), AI Swordsman footwork and parry
-(D7).
+### D6: Arsenal Mastery (built)
+
+The Swordsman's ultimate is built into the existing super framework; there is
+no new engine.
+- **To use it:** hits fill the meter. X at 100 starts his BERSERK (+25 %
+  attack, 480 frames), as before. X again, during BERSERK, plays **Arsenal
+  Mastery** in place of the generic Cataclysm blast.
+- **Code:** `som_mastery_*` in `src/som_ai_proxy.c`; strikes in
+  `som_mastery_links` (`src/som_twin_arsenal.h`).
+
+Five strikes on one target, through the Twin Arsenal queue: the same direct
+weapon switch and art checks, recovery rules and damage ownership. Each
+strike's bonus applies once, on its first hit.
+
+| # | Strike | Move | Bonus |
+|---|---|---|---|
+| 1 | Needle | sword level 1, after the swept Pursuit walk (the precision advancing thrust) | 50 % |
+| 2 | Flurry | the rapier's quick cut | 40 % |
+| 3 | Turn of Steel | axe level 1 (the weapon transition) | 50 % |
+| 4 | Cleave | axe level 2 | 90 % |
+| 5 | Last Light | sword level 2, with the finisher camera | 140 % |
+
+- **Ownership:** he must own both the sword and the axe (`7E:CC55` and `CC56`
+  not FF). Each weapon's art is checked by the same direct switch as any
+  string move.
+- **Target:**
+  - With L1 held: the lock.
+  - Without a lock: the nearest monster within 96 px in front of his facing.
+    Nothing turns him; with nobody in front, it doesn't start and BERSERK keeps
+    running.
+  - An AI companion: the nearest monster.
+  - The target is remembered by slot and generation.
+- **It ends safely, and never moves on to another monster,** when:
+  - the target dies, or a new occupant takes its slot;
+  - the opening thrust misses;
+  - he is hurt or held;
+  - a strike is refused or doesn't start within 90 frames;
+  - 420 frames pass.
+
+  Every end is logged with its reason (`MASTERY ... ends after N of 5
+  strikes: ...`).
+- **Bounded:** at most five strikes and five bonuses. It's per hero:
+  independent for P1, P2 and companions, and it doesn't take control away
+  from the other pad.
+- **Test hook:** `cmd super_full` fills the pad-1 hero's meter.
+
+Real ROM (rabites.state):
+
+| Scenario | What it shows |
+|---|---|
+| `mastery` | Rabite 40 px in front, no lock: all five strikes land (44+22, 22+8, 35+17, 47+42, 44+61); facing right; clean sword art afterwards |
+| `mastery_refused` | Rabite behind him: "no target in front", no strike, no turn |
+
+Not verified: the target dying mid-sequence; a lock on a monster that isn't in
+front; P2; play on the Link.
+
+### D7: the autonomous Swordsman (built; the parry is not yet seen in play)
+
+`som_fence_ai` and `som_fence_ai_fleche` in `src/som_ai_proxy.c`. An AI
+companion Swordsman (not a pad's hero) uses the same rules as a press, with
+nothing extra:
+- **Parry.** When a monster in front of her facing, within 28 px, enters its
+  committed attack state (`+0x1C = 0x20/0x80`), she opens a parry. The parry's
+  own miss lockout limits it.
+  - Measured: a Rabite's attack state begins 8 frames before its bite lands
+    (0x80 at frame 117, HP lost at 125). A parry opened then is active over
+    frames 119-126, which covers the bite.
+  - Her PARRY window is taken by `som_arsenal_ai` (Y first: the Axe Reversal).
+  - An AI companion has no game block pose, so a blow she parries may already
+    have played her hurt reaction. The HP and the monster's opening still
+    apply.
+- **Fleche.** With a lone monster 48-80 px away, nearly in line (within
+  12 px), and nobody closer, she lunges: the Pursuit walk to it, then the
+  thrust. After that she waits 90 frames before deciding again.
+
+Real ROM: `ally_fleche` (party_field.state): she lunges at a Rabite 80 px
+away and lands 134 + 53, then fights on with her links.
+- **Parry not observed:** the AI parry has not been seen headless. Her own
+  string keeps the Rabite staggered, so it never attacks while she's free.
+
+Wave D status: footwork, parry, riposte, directional defence, Arsenal Mastery
+and the AI Swordsman are built. Still open: Twin Arsenal links not yet shown
+headless (Falling Steel, Breaker's Pursuit, Iron Needle); the long level-4
+moves (the string's Thrust, Duelist's Reversal, Shatter and Pierce lock the
+hero for ~120 frames); play on the Link.

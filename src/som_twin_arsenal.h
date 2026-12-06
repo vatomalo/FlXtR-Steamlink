@@ -69,6 +69,7 @@ enum {
     SOM_ATECH_RETREAT_THRUST,   /* R2 + away + B: step back, then thrust */
     SOM_ATECH_ADVANCE_THRUST,   /* Advance, then B */
     SOM_ATECH_STOP_THRUST,      /* Retreat, then B */
+    SOM_ATECH_MASTERY,          /* Arsenal Mastery's strikes (the ultimate) */
     SOM_ATECH_COUNT
 };
 
@@ -135,6 +136,16 @@ static const SomArsenalLink som_footwork_links[]={
     {SOM_ARSENAL_ANY_WEAPON,0,SOM_AIN_B,SOM_ADIR_ANY, 1,1,0,0,0,0,30,SOM_ATECH_ADVANCE_THRUST,"Advance Thrust"},
     {SOM_ARSENAL_ANY_WEAPON,0,SOM_AIN_B,SOM_ADIR_ANY, 1,0,1,0,0,0,25,SOM_ATECH_STOP_THRUST,"Stop Thrust"},
 };
+/* Arsenal Mastery (spec 16, the Swordsman's ultimate: BERSERK's finisher):
+ * five strikes on one target, through the same queue. */
+static const SomArsenalLink som_mastery_links[]={
+    {SOM_ARSENAL_ANY_WEAPON,0,SOM_AIN_B,SOM_ADIR_ANY, 1,1,0,0,1,0, 50,SOM_ATECH_MASTERY,"Mastery: Needle"},
+    {SOM_ARSENAL_ANY_WEAPON,0,SOM_AIN_B,SOM_ADIR_ANY, 1,0,1,0,0,0, 40,SOM_ATECH_MASTERY,"Mastery: Flurry"},
+    {SOM_ARSENAL_ANY_WEAPON,0,SOM_AIN_Y,SOM_ADIR_ANY, 2,1,0,0,0,0, 50,SOM_ATECH_MASTERY,"Mastery: Turn of Steel"},
+    {SOM_ARSENAL_ANY_WEAPON,0,SOM_AIN_Y,SOM_ADIR_ANY, 2,2,0,0,0,0, 90,SOM_ATECH_MASTERY,"Mastery: Cleave"},
+    {SOM_ARSENAL_ANY_WEAPON,0,SOM_AIN_B,SOM_ADIR_ANY, 1,2,0,0,0,0,140,SOM_ATECH_MASTERY,"Mastery: Last Light"},
+};
+#define SOM_MASTERY_STEPS (sizeof(som_mastery_links)/sizeof(som_mastery_links[0]))
 enum {SOM_FW_FLECHE,SOM_FW_RETREAT_THRUST,SOM_FW_ADVANCE_THRUST,SOM_FW_STOP_THRUST};
 /* A missed heavy blow keeps its recovery. */
 static inline int som_arsenal_commits(unsigned from,unsigned events){

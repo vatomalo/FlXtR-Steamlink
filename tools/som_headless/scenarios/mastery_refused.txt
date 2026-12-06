@@ -1,0 +1,22 @@
+# Wave D (spec 16): no lock and nobody in front: Arsenal Mastery does not
+# start (it never turns him to the Rabite behind him), BERSERK keeps running.
+# Start: rabites.state (to_rabites.txt), the boy on map 130.
+#! expect-log MASTERY BOY refused: no target in front within reach
+#! expect-no-log MASTERY BOY begins
+#! start rabites.state
+expect u16 00DC == 130
+cmd camera_off
+cmd class_0
+frames 60
+hold RIGHT 2
+frames 10
+monster 1 -200 200
+monster 2 200 -200
+monster 0 -40 0
+cmd super_full
+hold X 2
+frames 20
+monster 0 -40 0
+hold X 2
+frames 30
+expect u8 E010 == 02

@@ -1,0 +1,24 @@
+# Wave D D7: the AI companion Swordsman lunges. The girl (a Swordsman, the
+# game's ally AI) has a lone Rabite 70-80 px in front of her, in line,
+# nobody closer: she plays the Fleche (the Pursuit walk to it, swept
+# collision, then the thrust) through her own Twin Arsenal tracker, then
+# fights on with her links. Start: party_field.state (the full party on
+# map 130; the girl at 496,186 facing left, 31 px left of the boy).
+#! expect-log ALLY GIRL lunges at monster 0
+#! expect-log ARSENAL GIRL plays Fleche: sword level 1
+#! expect-log ARSENAL GIRL Fleche lands on monster 0
+#! expect-no-log ARSENAL BOY plays
+#! start party_field.state
+cmd camera_off
+cmd ally_class_1_0
+frames 30
+monster 1 -300 300
+monster 2 300 -300
+monster 0 -101 0
+poke E782 0xE7
+poke E783 0x03
+frames 150
+poke E782 0xE7
+poke E783 0x03
+frames 150
+shot ally_fleche

@@ -1,0 +1,28 @@
+# Wave D (src/som_fencing.h): a mistimed parry costs the guard. The same
+# Rabite bite as parry_riposte (connects at frame 125). A 2-frame R2 tap at
+# 104: its active window (106-113) catches nothing and R2 was let go, so it
+# is a whiff: the guard stays down 16 frames (114-129). R2 pressed again at
+# 118 and held: no new parry (recovering) and no guard, no game block pose
+# either, so the bite lands in full (98 -> 72) with no "Block!".
+# Start: rabites.state (to_rabites.txt), the boy on map 130.
+#! expect-log PARRY BOY opens
+#! expect-log PARRY BOY missed: guard down 16 frames
+#! expect-log PARRY BOY refused: recovering from a missed parry
+#! expect-no-log PARRY BOY catches
+#! expect-no-log GUARD player 1
+#! start rabites.state
+expect u16 00DC == 130
+cmd camera_off
+cmd class_0
+frames 60
+hold RIGHT 2
+frames 10
+monster 1 -200 200
+monster 2 200 -200
+monster 0 24 0
+frames 32
+hold R2 2
+frames 12
+hold R2 20
+expect u16 E182 == 72
+frames 20

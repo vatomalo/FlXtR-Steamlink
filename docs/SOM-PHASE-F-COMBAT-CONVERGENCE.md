@@ -621,3 +621,79 @@ faction roles (hold the line, press, flank, keep distance, fall back).
 | x86 frame cost (`bunshin_three_ninjas` bench) | 1.07 ms with no clones, 1.17 ms with six (Wave B: 1.09 / 1.20) |
 
 Not yet tried live on the Link, and not deployed.
+
+## Wave D: complete Swordsman (spec 14, 15, 16)
+
+Controls (player's choice 2026-12-06, "R2 stance"; other classes unchanged):
+
+| Input | Swordsman |
+|---|---|
+| R2 tap | Parry: 2 startup frames, 8 active, a whiff drops the guard 16 frames |
+| R2 hold | The ordinary guard (the game's block pose + the proxy's halving) |
+| R2 + D-pad tap | Footwork: advance / retreat / passing step (not built yet) |
+| R2 + forward + B / back + B | Fleche / retreating thrust (not built yet) |
+| After a parry | B Riposte, direction + B Sword Counter, Y Axe Reversal |
+| R2 + A | Bash (unchanged) |
+
+### D2 + D3: timed parry and riposte (built)
+
+Rules: `src/som_fencing.h` (pure, `make test-som-fencing`). Runtime:
+`som_fence_*` in `src/som_ai_proxy.c`. Answers: three PARRY links in
+`src/som_twin_arsenal.h`.
+
+- **Only a new R2 press opens a parry.** A guard held from before is never a
+  parry. No parry from a swing, a hurt reaction, a dodge or a queued
+  Arsenal move (it never cancels an attack's recovery).
+- **Active frames 2-9 after the press.** A blow is caught when the monster that
+  touched him (his hit mask `+0x059`, or this frame's damage event) stands in
+  front of his facing (a 127-degree cone). Spells and guard breakers (a
+  general's palm) are never caught. A blow from the side or behind isn't caught.
+- **A catch** takes the blow out of his hit mask and pending damage before the
+  game resolves it, and gives back any HP it already took (`som_cev_restore`,
+  ability `parry`). It also emits `SOM_CEV_PARRY` and the perk event
+  `PERFECT_BLOCK`. The monster's next attack waits 40 frames (its `+0x1ED`).
+  "Parry!" shows with the counter camera, and a 32-frame PARRY window opens on
+  the Twin Arsenal.
+- **The answers** (Twin Arsenal links, at most the usual 3 in a row):
+  - B, no direction: **Riposte**, the rapier's quick cut, +80 % on its first hit.
+  - B with a direction: **Sword Counter**, a thrust the way pressed, +60 %.
+  - Y: **Axe Reversal**, a heavy axe blow, +90 %.
+
+  R2 may still be held when the answer is pressed. Without a lock the answer
+  goes along his facing; it never turns him toward a monster.
+- **The window ends with nothing caught:**
+  - R2 already let go (a tap): a **whiff**. For 16 frames the guard is down: no
+    halving, no game block pose, and a new press opens no parry.
+  - R2 still held: it **becomes the ordinary guard**, with no recovery.
+
+  Either way it counts as a miss. Three misses within 120 frames lock the parry
+  out for 60 frames, so press-hold-let-go cannot fish for parries. While locked
+  out, R2 is still a guard.
+- **The game's block pose plays during the parry**, and the parry needs it.
+  Under the pose, a blow resolves about 4 frames after it connects (Rabite bite:
+  connect 125, resolve 129), which is when the parry takes it back cleanly.
+  Without the pose, the game resolves the blow (HP lost, hurt reaction) on the
+  frame it connects.
+  - Cost: the pose is a ~15-frame animation from the press (hero `+0x11 = 0x11`,
+    three 5-frame cels, measured), and the proxy doesn't cut it short. So a
+    whiffed tap still blocks for about the first 5 frames of its recovery; the
+    remaining ~11 frames are unguarded.
+- **The proxy's own strikes:** a general's counter, riposte or ambush on a
+  parrying Swordsman is parried. A palm (heavy) is not.
+- **HUD:** the weapon line shows `B:RIPOSTE` in gold during the window, and
+  `GUARD DOWN` in red during a whiff's recovery.
+- **P1 and P2** each have their own parry. AI companions: not yet (D7).
+
+Real ROM (rabites.state; a Rabite placed 24 px in front bites at frame
+124-125, measured without R2):
+
+| Scenario | What it shows |
+|---|---|
+| `parry_riposte` | R2 tap at 118: caught on parry frame 7, HP stays 98; B: Riposte lands 7 + 5 |
+| `parry_counter` | the same catch; RIGHT+B: Sword Counter lands 55 + 33 |
+| `parry_axe` | the same catch; Y: Axe Reversal (axe art clean, 51 on screen) |
+| `parry_whiff` | tap at 104 misses; a re-press at 118 is refused (recovering); the bite lands in full, 98 -> 72, no "Block!" |
+| `parry_hold_guard` | pressed at 108 and held: becomes the guard, no recovery; the game's block takes the bite |
+
+Not verified: hardware play on the Link and its frame time; projectiles; P2 on
+real input (no P2 scenario yet).

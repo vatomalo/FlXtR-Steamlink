@@ -32,11 +32,20 @@ int main(void){
     CHECK(som_arsenal_commits(2,SOM_AEV_WHIFF));
     CHECK(!som_arsenal_commits(1,SOM_AEV_WHIFF));
     CHECK(!som_arsenal_commits(2,SOM_AEV_HIT));
+    /* Wave D: a parry's answers; the held guard's Reversal never answers a parry */
+    CHECK(tech(1,SOM_AEV_PARRY,SOM_AIN_B,SOM_ADIR_NONE)==SOM_ATECH_RIPOSTE);
+    CHECK(tech(2,SOM_AEV_PARRY,SOM_AIN_B,SOM_ADIR_TOWARD)==SOM_ATECH_SWORD_COUNTER);
+    CHECK(tech(1,SOM_AEV_PARRY,SOM_AIN_B,SOM_ADIR_ANY)==SOM_ATECH_SWORD_COUNTER);   /* sideways */
+    CHECK(tech(1,SOM_AEV_PARRY,SOM_AIN_Y,SOM_ADIR_NONE)==SOM_ATECH_AXE_REVERSAL);
+    CHECK(som_arsenal_next(1,SOM_AEV_PARRY,SOM_AIN_Y,SOM_ADIR_AWAY)->weapon==2u);
+    CHECK(som_arsenal_next(1,SOM_AEV_PARRY,SOM_AIN_B,SOM_ADIR_NONE)->weapon==1u);
+    CHECK(tech(1,SOM_AEV_GUARD,SOM_AIN_B,SOM_ADIR_TOWARD)==SOM_ATECH_REVERSAL);
     /* the HUD hint */
     unsigned in=9;
     CHECK(!strcmp(som_arsenal_hint(1,SOM_AEV_HIT,&in),"Needle and Hammer")&&in==SOM_AIN_Y);
     CHECK(!strcmp(som_arsenal_hint(2,SOM_AEV_HIT|SOM_AEV_STAGGER,&in),"Shatter and Pierce")&&in==SOM_AIN_B);
     CHECK(!*som_arsenal_hint(2,SOM_AEV_WHIFF,&in));
+    CHECK(!strcmp(som_arsenal_hint(2,SOM_AEV_PARRY,&in),"Riposte")&&in==SOM_AIN_B);
     /* every link plays a sword or an axe move with a name */
     for(size_t i=0;i<SOM_ARSENAL_LINKS;i++){
         CHECK(som_arsenal_links[i].weapon==1u||som_arsenal_links[i].weapon==2u);

@@ -1,0 +1,24 @@
+# Wave D (src/som_fencing.h): the same caught bite as parry_riposte; in the
+# PARRY window RIGHT+B (a direction held) is the Sword Counter, a thrust the way pressed.
+# Start: rabites.state (to_rabites.txt), the boy on map 130.
+#! expect-log PARRY BOY catches monster 0
+#! expect-log ARSENAL BOY chooses Sword Counter
+#! expect-log ARSENAL BOY plays Sword Counter: sword level 4
+#! expect-log ARSENAL BOY Sword Counter lands on monster 0
+#! start rabites.state
+expect u16 00DC == 130
+cmd camera_off
+cmd class_0
+frames 60
+hold RIGHT 2
+frames 10
+monster 1 -200 200
+monster 2 200 -200
+monster 0 24 0
+frames 46
+hold R2 2
+frames 12
+expect u16 E182 == 98
+hold RIGHT,B 2
+frames 70
+shot parry_counter

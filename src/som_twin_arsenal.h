@@ -13,6 +13,8 @@
  *   MULTI      two or more monsters were struck by the one swing
  *   GUARD      the hero blocked a hit (the guard's "Block!")
  *   WHIFF      the swing struck nothing
+ *   PARRY      a timed parry caught a blow (som_fencing.h, Wave D): only
+ *              the riposte links answer it, not the held guard's Reversal
  * For a short window after the swing, a press (B: the B weapon, the rapier
  * style of the sword; Y: the axe) with a held direction relative to the
  * target picks the first link below whose conditions hold. No link: the
@@ -32,6 +34,8 @@
 #define SOM_AEV_MULTI     0x08u
 #define SOM_AEV_GUARD     0x10u
 #define SOM_AEV_WHIFF     0x20u
+#define SOM_AEV_PARRY     0x40u
+#define SOM_AEV_KINDS 7u
 
 #define SOM_AIN_B 0u
 #define SOM_AIN_Y 1u
@@ -44,6 +48,7 @@
 #define SOM_ARSENAL_ANY_WEAPON 0xFFu
 #define SOM_ARSENAL_WINDOW 28u          /* frames after the swing ends */
 #define SOM_ARSENAL_GUARD_WINDOW 40u    /* after a block */
+#define SOM_ARSENAL_PARRY_WINDOW 32u    /* after a parry: the riposte's opening */
 #define SOM_ARSENAL_COMMIT 22u          /* a missed axe: presses held back */
 #define SOM_ARSENAL_MAX_LINKS 3u
 #define SOM_ARSENAL_PURSUE_PX 48        /* Breaker's Pursuit: at most this far */
@@ -57,6 +62,9 @@ enum {
     SOM_ATECH_FALLING_STEEL,    /* E: axe hit, away -> retreating cut */
     SOM_ATECH_IRON_NEEDLE,      /* F: axe on a crowd -> thrust on the weakest */
     SOM_ATECH_FOLLOW,           /* an axe hit -> quick rapier follow-up */
+    SOM_ATECH_RIPOSTE,          /* parry -> B: the rapier's fast riposte */
+    SOM_ATECH_SWORD_COUNTER,    /* parry -> direction + B: balanced, where pressed */
+    SOM_ATECH_AXE_REVERSAL,     /* parry -> Y: slower, heavier */
     SOM_ATECH_COUNT
 };
 
@@ -76,6 +84,12 @@ typedef struct {
 
 /* Most specific first: the first match wins. */
 static const SomArsenalLink som_arsenal_links[]={
+    /* Wave D, spec 15: a timed parry's answers. The rapier's riposte is a
+     * quick precise cut, the sword counter a thrust the way pressed, the
+     * axe reversal a heavy blow. */
+    {SOM_ARSENAL_ANY_WEAPON,SOM_AEV_PARRY,SOM_AIN_B,SOM_ADIR_NONE,  1,0,1,0,0,0,80,SOM_ATECH_RIPOSTE,"Riposte"},
+    {SOM_ARSENAL_ANY_WEAPON,SOM_AEV_PARRY,SOM_AIN_B,SOM_ADIR_ANY,   1,4,0,0,0,0,60,SOM_ATECH_SWORD_COUNTER,"Sword Counter"},
+    {SOM_ARSENAL_ANY_WEAPON,SOM_AEV_PARRY,SOM_AIN_Y,SOM_ADIR_ANY,   2,3,0,0,0,0,90,SOM_ATECH_AXE_REVERSAL,"Axe Reversal"},
     /* C: Duelist's Reversal - the rapier's riposte, or the slower axe. */
     {SOM_ARSENAL_ANY_WEAPON,SOM_AEV_GUARD,SOM_AIN_B,SOM_ADIR_ANY, 1,4,0,0,0,0,50,SOM_ATECH_REVERSAL,"Duelist's Reversal"},
     {SOM_ARSENAL_ANY_WEAPON,SOM_AEV_GUARD,SOM_AIN_Y,SOM_ADIR_ANY, 2,3,0,0,0,0,70,SOM_ATECH_REVERSAL,"Reversal Hammer"},
@@ -112,7 +126,12 @@ static inline int som_arsenal_commits(unsigned from,unsigned events){
 }
 /* The press the window waits for, for the HUD ("" none). */
 static inline const char *som_arsenal_hint(unsigned from,unsigned events,unsigned *input){
-    const SomArsenalLink *l=som_arsenal_next(from,events,SOM_AIN_Y,SOM_ADIR_ANY);
+    const SomArsenalLink *l;
+    if(events&SOM_AEV_PARRY){            /* the riposte is the parry's first answer */
+        l=som_arsenal_next(from,events,SOM_AIN_B,SOM_ADIR_NONE);
+        if(l){*input=SOM_AIN_B;return l->name;}
+    }
+    l=som_arsenal_next(from,events,SOM_AIN_Y,SOM_ADIR_ANY);
     if(l){*input=SOM_AIN_Y;return l->name;}
     l=som_arsenal_next(from,events,SOM_AIN_B,SOM_ADIR_ANY);
     if(l){*input=SOM_AIN_B;return l->name;}

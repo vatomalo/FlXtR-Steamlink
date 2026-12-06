@@ -83,6 +83,7 @@ static int render_budget_enabled=-1;
 #include "som_perk_menu.h"
 #include "som_gear_menu.h"
 #include "som_twin_arsenal.h"
+#include "som_fencing.h"
 #include "som_combat_events.h"
 static void som_fight_configure(void);
 static void som_fight_set_level(unsigned level);
@@ -247,6 +248,10 @@ static void som_arsenal_guard(unsigned who);
 static void som_attack_request(unsigned who,uint16_t dirs);
 typedef enum {SOM_DIRECTION_ABSOLUTE,SOM_DIRECTION_TARGET_RELATIVE,SOM_DIRECTION_AUTONOMOUS} SomDirectionMode;
 static SomDirectionMode som_direction_mode(const uint8_t *ram,unsigned who);
+static int som_fence_guard_down(unsigned who);
+static int som_fence_native_off(unsigned who);
+static void som_fence_press(uint8_t *ram,unsigned who);
+static int som_fence_riposte_open(unsigned who);
 static const char *som_facing_name(uint8_t f){return f==0x02u?"right":f==0x82u?"left":f==0x01u?"down":"up";}
 static void som_direction_apply(const uint8_t *ram,unsigned who,uint8_t *o);
 static void som_combo_clear(void){som_combo_reset(&combo);}
@@ -2644,9 +2649,10 @@ static void som_perk_hit_exact(uint8_t *ram,unsigned who,unsigned slot,unsigned 
 }
 /* The guard is up: the AI's block action, or physical R2. */
 static int som_guarding(void){
-    return (armed&&!cancelled&&!completed&&active_action==SOM_ACT_BLOCK&&
-            frame_number>=start_frame&&frame_number-start_frame<action_frames)||
-           (!ring_ai_enabled&&(last_physical_buttons&(1u<<RETRO_DEVICE_ID_JOYPAD_R2)));
+    return ((armed&&!cancelled&&!completed&&active_action==SOM_ACT_BLOCK&&
+             frame_number>=start_frame&&frame_number-start_frame<action_frames)||
+            (!ring_ai_enabled&&(last_physical_buttons&(1u<<RETRO_DEVICE_ID_JOYPAD_R2))))&&
+           !som_fence_guard_down(som_pad1_member());      /* a missed parry drops it (Wave D) */
 }
 /* R2 also holds the game's own R on the player's pad: its block pose, and
  * its block. What still gets through is halved here. Guard stays on the
@@ -3261,9 +3267,11 @@ static void som_pad2_poll(void){
         fprintf(stderr,"[som-ai] PLAYER 2 START: leaving the party\n");
 
     const uint8_t *hero=ram+0xE000u+0x200u*who;
-    if(raw&r2){
+    /* Wave D: a Swordsman's new R2 press is a timed parry. */
+    if((pad2_pressed&r2)&&!(raw&l2))som_fence_press(ram,who);
+    if((raw&r2)&&!som_fence_guard_down(who)){
         pad2_guard_hp=som_word(hero+0x182);pad2_guard_map=som_word(ram+0xDC);
-        if(!(raw&l2))pad2_wanted|=r1;      /* the game's block pose */
+        if(!(raw&l2)&&!som_fence_native_off(who))pad2_wanted|=r1;      /* the game's block pose */
     }
     const unsigned cls=som_disc_member_class(&disciplines,who);
     if(cls>=SOM_DISCIPLINE_COUNT&&(!(raw&l2)||(raw&r2)||!(raw&(l1|r1)))){
@@ -3618,7 +3626,8 @@ static int16_t som_input_state(unsigned port,unsigned device,unsigned index,unsi
         else if(id<16u&&(hidden&(1u<<id)))actual=0;
         if(!ring_ai_enabled&&!som_manual_disciplines&&som_overlay_field()&&
            (last_physical_buttons&(1u<<RETRO_DEVICE_ID_JOYPAD_R2))&&
-           !(last_physical_buttons&(1u<<RETRO_DEVICE_ID_JOYPAD_L2))){   /* the block pose */
+           !(last_physical_buttons&(1u<<RETRO_DEVICE_ID_JOYPAD_L2))&&
+           !som_fence_native_off(som_pad1_member())){   /* the block pose (not while a parry is open or recovering) */
             if(bitmask)actual=(int16_t)(actual|(1<<RETRO_DEVICE_ID_JOYPAD_R));
             else if(id==RETRO_DEVICE_ID_JOYPAD_R)actual=1;
         }
@@ -3841,6 +3850,9 @@ static void som_input_poll(void){
             som_style_cycle(-1,som_pad1_member());
         if(style_b_hidden&&(pressed&b_bit))som_style_cycle(-1,som_pad1_member());
         if(style_b_hidden)b_weapon_blocked=1;
+        /* Wave D: a Swordsman's new R2 press is a timed parry (som_fencing.h). */
+        if(wram&&!ring_ai_enabled&&!som_manual_disciplines&&(pressed&r2)&&!(current&l2_bit))
+            som_fence_press(wram,som_pad1_member_in(wram));
         /* Samurai's throw: R2 (block) + D-pad away from the facing. */
         if(wram&&som_actor_class()==SOM_DISC_BUSHIDO&&!ring_ai_enabled&&
            (current&r2)&&(pressed&dpad)&&
@@ -3878,7 +3890,8 @@ static void som_input_poll(void){
         int arsenal_claimed=0;
         if(attack_ram&&(pressed&(b_bit|y_bit)))som_attack_request(driver,(uint16_t)(current&dpad));
         if(attack_ram&&driver_cls==SOM_DISC_SWORD&&!ring_ai_enabled&&!som_manual_disciplines&&
-           !retired_ring_chord&&!style_b_hidden&&!special_suppress&&!(current&(l2_bit|r2))){
+           !retired_ring_chord&&!style_b_hidden&&!special_suppress&&!(current&l2_bit)&&
+           (!(current&r2)||som_fence_riposte_open(driver))){      /* R2 still held after a parry */
             if(som_arsenal_press(attack_ram,driver,SOM_AIN_Y,(uint16_t)(current&dpad),
                                  (uint16_t)(pressed&y_bit),(uint16_t)(current&y_bit))){
                 y_weapon_blocked=1;y_weapon_swap=0;arsenal_claimed=1;
@@ -9878,10 +9891,10 @@ static const SomArsenalLink som_arsenal_plain[2]={
     {SOM_ARSENAL_ANY_WEAPON,0,SOM_AIN_B,SOM_ADIR_ANY,1,0,1,0,0,0,0,SOM_ATECH_NONE,"Rapier strike"},
     {SOM_ARSENAL_ANY_WEAPON,0,SOM_AIN_Y,SOM_ADIR_ANY,2,0,0,0,0,0,0,SOM_ATECH_NONE,"Axe swing"}};
 static SomBladeMove arsenal_move[SOM_PARTY_MEMBERS];
-static const char *const som_arsenal_event_names[6]={"hit","stagger","knockback","crowd","block","miss"};
+static const char *const som_arsenal_event_names[SOM_AEV_KINDS]={"hit","stagger","knockback","crowd","block","miss","parry"};
 static void som_arsenal_events_text(unsigned ev,char *out,size_t n){
     out[0]=0;
-    for(unsigned b=0;b<6u;b++)if(ev&(1u<<b)){
+    for(unsigned b=0;b<SOM_AEV_KINDS;b++)if(ev&(1u<<b)){
         const size_t l=strlen(out);snprintf(out+l,n-l,"%s%s",l?"+":"",som_arsenal_event_names[b]);
     }
 }
@@ -10177,7 +10190,7 @@ static void som_arsenal_frame(uint8_t *ram){
 static void som_arsenal_ai(uint8_t *ram,unsigned who){
     SomArsenalHero *a=&arsenal[who];
     if(!som_arsenal_window(who)||frame_number-a->end_at<SOM_ARSENAL_AI_DELAY||
-       !(a->events&(SOM_AEV_HIT|SOM_AEV_GUARD)))return;
+       !(a->events&(SOM_AEV_HIT|SOM_AEV_GUARD|SOM_AEV_PARRY)))return;
     const SomArsenalLink *l=som_arsenal_next(a->weapon,a->events,SOM_AIN_Y,SOM_ADIR_NONE);
     if(!l)l=som_arsenal_next(a->weapon,a->events,SOM_AIN_B,SOM_ADIR_NONE);
     if(l)som_arsenal_queue(ram,who,l,0);
@@ -10188,8 +10201,150 @@ static const char *som_arsenal_hint_for(unsigned who,unsigned *input,int *commit
     if(who>=SOM_PARTY_MEMBERS)return "";
     const SomArsenalHero *a=&arsenal[who];
     if(frame_number<a->commit_until){*committed=1;return "Committed";}
+    if(som_fence_guard_down(who)){*committed=1;return "Guard down";}
     if(!som_arsenal_window(who))return "";
     return som_arsenal_hint(a->weapon,a->events,input);
+}
+/* ---- Wave D: the Swordsman's timed parry (som_fencing.h) ---------------
+ * A new R2 press (P1, P2; the AI in som_fence_ai) opens a parry. A blow
+ * that touches him from in front inside its active window is caught: the
+ * hit is taken out of his hit mask and pending damage before the game
+ * resolves it (as the Iai counter does), any HP it already took comes
+ * back, the attacker's next attack waits (the opening), and the Twin
+ * Arsenal opens a PARRY window: B riposte, direction + B sword counter,
+ * Y axe reversal. A window that catches nothing drops his guard for
+ * SOM_PARRY_RECOVERY frames. Spells and guard breakers are never caught. */
+#define SOM_PARRY_OPENING 40u           /* the parried monster's attack waits this long */
+static SomParry parry[SOM_PARTY_MEMBERS];
+static uint16_t parry_hp_prev[SOM_PARTY_MEMBERS];
+static int som_fence_guard_down(unsigned who){
+    return who<SOM_PARTY_MEMBERS&&som_parry_guard_down(&parry[who],(uint32_t)frame_number);
+}
+static int som_fence_native_off(unsigned who){
+    return who<SOM_PARTY_MEMBERS&&som_parry_native_off(&parry[who],(uint32_t)frame_number);
+}
+/* R2 still down for hero `who` (P1's pad, P2's pad). */
+static int som_fence_held(const uint8_t *ram,unsigned who){
+    const uint16_t r2=(uint16_t)(1u<<RETRO_DEVICE_ID_JOYPAD_R2);
+    if(!ring_ai_enabled&&som_pad1_member_in(ram)==who&&(last_physical_buttons&r2))return 1;
+    return pad2_actor==who&&som_pad2_member(ram)==who&&(pad2_raw&r2);
+}
+static int som_fence_riposte_open(unsigned who){
+    return who<SOM_PARTY_MEMBERS&&(arsenal[who].events&SOM_AEV_PARRY)&&som_arsenal_window(who);
+}
+static void som_fence_press(uint8_t *ram,unsigned who){
+    if(!ram||who>=SOM_PARTY_MEMBERS||som_disc_member_class(&disciplines,who)!=SOM_DISC_SWORD||
+       ram[0xE4]!=1u||ram[0xE6]!=0x0Fu||ram[0xD0]!=0u)return;
+    const uint8_t *o=ram+0xE000u+0x200u*who;
+    const int busy=o[0]!=1u||o[0x01C]||som_status_locked(o)||(evade_active&&som_actor==who)||
+                   arsenal[who].queued||arsenal[who].swinging;
+    const unsigned why=som_parry_press(&parry[who],(uint32_t)frame_number,busy);
+    if(why!=SOM_PARRY_OK){
+        if(why!=SOM_PARRY_NO_AGAIN)
+            fprintf(stderr,"[som-ai] PARRY %s refused: %s\n",som_party_names[who],som_parry_refusal(why));
+        return;
+    }
+    parry_hp_prev[who]=som_word(o+0x182);
+    fprintf(stderr,"[som-ai] PARRY %s opens (facing %02X, active frames %u-%u)\n",som_party_names[who],
+            o[0x010],SOM_PARRY_STARTUP,SOM_PARRY_STARTUP+SOM_PARRY_ACTIVE-1u);
+}
+/* The parry's PARRY window on the Twin Arsenal: a player without a lock
+ * answers along his facing (the attacker was in front of it), a lock or
+ * the AI answers the parried monster. */
+static void som_arsenal_parry(const uint8_t *ram,unsigned who,unsigned foe){
+    SomArsenalHero *a=&arsenal[who];
+    const uint8_t *o=ram+0xE000u+0x200u*who;
+    a->events=SOM_AEV_PARRY;a->weapon=o[0x1E4];a->links=0;a->commit_until=0;a->buffered=0;
+    a->window_until=frame_number+SOM_ARSENAL_PARRY_WINDOW;a->facing=o[0x010];a->target=0xFF;
+    const SomDirectionMode mode=som_direction_mode(ram,who);
+    if(mode==SOM_DIRECTION_TARGET_RELATIVE){
+        const uint8_t *lock=som_combo_locked_enemy(ram,who);
+        for(unsigned k=0;k<3u;k++)if(ram+0xE600u+0x200u*k==lock&&som_arsenal_foe(ram,o,k))som_arsenal_set_target(a,k);
+    }else if(mode==SOM_DIRECTION_AUTONOMOUS&&foe<3u)som_arsenal_set_target(a,foe);
+}
+/* A blow from monster `foe` (kind SOM_PARRY_HIT_*) about to land on hero
+ * `who`: 1 = his parry caught it (the caller deals nothing). Used for the
+ * proxy's own strikes (a general's); native blows go through som_fence_after. */
+static int som_fence_catch(uint8_t *ram,unsigned who,int foe,unsigned kind){
+    if(!ram||who>=SOM_PARTY_MEMBERS||foe<0||foe>2||som_disc_member_class(&disciplines,who)!=SOM_DISC_SWORD)return 0;
+    SomParry *p=&parry[who];
+    if(som_parry_phase(p,(uint32_t)frame_number)!=SOM_PARRY_ACTIVE_PHASE)return 0;
+    uint8_t *o=ram+0xE000u+0x200u*who,*m=ram+0xE600u+0x200u*(unsigned)foe;
+    int fx,fy;som_facing_vector(o[0x010],&fx,&fy);
+    const int dx=(int)som_word(m+2)-(int)som_word(o+2),dy=(int)som_word(m+4)-(int)som_word(o+4);
+    if(!som_parry_can_catch(p,(uint32_t)frame_number,kind,fx,fy,dx,dy)){
+        static const char *const kinds[4]={"blow","projectile","spell","guard breaker"};
+        fprintf(stderr,"[som-ai] PARRY %s does not catch monster %d's %s (%s)\n",som_party_names[who],foe,
+                kinds[kind&3u],kind==SOM_PARRY_HIT_SPELL||kind==SOM_PARRY_HIT_HEAVY?"cannot be parried":
+                "not from in front");
+        return 0;
+    }
+    som_parry_caught(p,(uint32_t)frame_number);
+    if(m[0x1ED]<SOM_PARRY_OPENING)m[0x1ED]=(uint8_t)SOM_PARRY_OPENING;
+    som_cev_emit(&combat,SOM_CEV_PARRY,SOM_CSRC_PROXY,who,3u+(unsigned)foe,0u,SOM_ABIL_PARRY,SOM_CEVF_CONFIRMED,0u,
+                 frame_number);
+    som_arsenal_parry(ram,who,(unsigned)foe);
+    som_perk_rt_emit(ram,who,foe,SOM_PEV_PERFECT_BLOCK,1u,0u);
+    som_overlay_say(&overlay,"^Parry!",SOM_MESSAGE_FRAMES/4u);
+    som_cam_counter(&camera,m);
+    fprintf(stderr,"[som-ai] PARRY %s catches monster %d (%d,%d from him, frame %lu of the parry): "
+            "riposte window %u frames\n",som_party_names[who],foe,dx,dy,
+            frame_number-(unsigned long)p->start,SOM_ARSENAL_PARRY_WINDOW);
+    return 1;
+}
+/* After each frame (after the combat observer, before the guard halves
+ * anything): native blows on a parrying Swordsman, and the parry's clock. */
+static void som_fence_after(uint8_t *ram){
+    const int field=ram&&ram[0xE4]==1u&&ram[0xE6]==0x0Fu&&ram[0xD0]==0u;
+    for(unsigned who=0;who<SOM_PARTY_MEMBERS;who++){
+        SomParry *p=&parry[who];
+        uint8_t *o=field?ram+0xE000u+0x200u*who:NULL;
+        if(!o||o[0]!=1u||som_disc_member_class(&disciplines,who)!=SOM_DISC_SWORD){
+            if(p->open||p->guard_down_until||p->locked_until)som_parry_reset(p);
+            parry_hp_prev[who]=0;continue;
+        }
+        const unsigned hp=som_word(o+0x182);
+        if(som_parry_phase(p,(uint32_t)frame_number)==SOM_PARRY_ACTIVE_PHASE){
+            /* Who touched him: his hit mask names the monster (bit k = slot
+             * k); with none, this frame's damage event does. A spell has no
+             * blow to stop. */
+            int foe=-1;unsigned kind=SOM_PARRY_HIT_MELEE;
+            const unsigned mask=o[0x059]&7u;
+            const unsigned pend=(unsigned)o[0x1F1]|((unsigned)o[0x1F2]<<8);
+            if(mask){for(unsigned k=0;k<3u;k++)if(mask&(1u<<k)){foe=(int)k;break;}}
+            else if(pend||(parry_hp_prev[who]&&hp<parry_hp_prev[who])){
+                for(uint32_t q=combat.next_seq-1u;q>=1u&&foe==-1;q--){   /* this frame's, newest first */
+                    const SomCombatEvent *e=&combat.ring[(q-1u)%SOM_CEV_CAP];
+                    if(e->seq!=q||e->frame!=(uint32_t)frame_number)break;
+                    if(e->kind!=SOM_CEV_DAMAGE||e->target!=who)continue;
+                    if(e->src==SOM_CSRC_SPELL){kind=SOM_PARRY_HIT_SPELL;foe=-2;}
+                    else if(e->src==SOM_CSRC_MONSTER&&e->owner>=3u&&e->owner<SOM_CEV_ACTORS)foe=(int)e->owner-3;
+                }
+                if(foe==-2){
+                    fprintf(stderr,"[som-ai] PARRY %s does not catch a spell\n",som_party_names[who]);
+                    foe=-1;
+                }
+            }
+            if(foe>=0&&(int)foe!=familiar.slot&&som_fence_catch(ram,who,foe,kind)){
+                o[0x059]&=(uint8_t)~(1u<<(unsigned)foe);
+                unsigned taken=0,back=0;
+                if(!(o[0x059]&7u)&&pend){taken=pend;o[0x1F1]=o[0x1F2]=0;}
+                if(parry_hp_prev[who]&&hp<parry_hp_prev[who]){
+                    back=parry_hp_prev[who]-hp;som_put_word(o+0x182,parry_hp_prev[who]);
+                }
+                som_cev_restore(&combat,who,taken,back,3u+(unsigned)foe,SOM_ABIL_PARRY,frame_number);
+                if(taken||back)
+                    fprintf(stderr,"[som-ai] PARRY %s: the blow's %u pending + %u HP taken back\n",
+                            som_party_names[who],taken,back);
+            }
+        }
+        const int tick=som_parry_tick(p,(uint32_t)frame_number,som_fence_held(ram,who));
+        if(tick)
+            fprintf(stderr,"[som-ai] PARRY %s missed: %s%s\n",som_party_names[who],
+                    tick==SOM_PARRY_TICK_WHIFF?"guard down 16 frames":"R2 held, the ordinary guard",
+                    frame_number<p->locked_until?" (parry locked out: too many misses)":"");
+        parry_hp_prev[who]=som_word(o+0x182);
+    }
 }
 /* An AI companion Ninja (Wave C 7). Her shuriken are the game's own throws
  * with the shuriken in hand (the proxy turns them into stars, her own: a hit
@@ -14215,6 +14370,7 @@ static void som_general_disciplines(uint8_t *ram){
             const char *how="lands";
             static const char *const kinds[4]={"counter","riposte","palm strike","ambush"};
             if(evade_active&&act.strike_hero==som_actor){dmg=0;how="evaded";}
+            else if(som_fence_catch(ram,act.strike_hero,l->slot,act.heavy?SOM_PARRY_HIT_HEAVY:SOM_PARRY_HIT_MELEE)){dmg=0;how="parried";}
             else if(som_guard_up(ram,act.strike_hero)){if(!act.heavy){dmg=(dmg+1u)/2u;how="guarded";}else how="breaks the guard";}
             if(dmg)som_queue_damage(a,dmg,3u+(unsigned)l->slot,SOM_ABIL_GENERAL_STRIKE);
             fprintf(stderr,"[som-ai] GENERAL %s %s %s on hero %u: %u damage\n",g->name,
@@ -18655,6 +18811,7 @@ RETRO_API void retro_run(void){
     if(turbo_test)som_shuriken_throw(post_ram);
     if(turbo_test)som_combo_spacing_after(post_ram,combo_map,combo_pos);
     if(on_turbo)som_auto_target_frame(post_ram);
+    if(turbo_test&&post_ram)som_fence_after(post_ram);   /* a parry first: the guard never halves a caught blow */
     som_guard_finish();
     som_pad2_guard_finish();
     if(turbo_test)som_revival_frame(post_ram);

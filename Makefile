@@ -618,3 +618,10 @@ test-som-twin-arsenal:
 	./build/som-twin-arsenal-test
 
 .PHONY: test-som-twin-arsenal
+
+test-som-fencing:
+	@mkdir -p build
+	$(CC) $(CFLAGS) tests/som_fencing_test.c -o build/som-fencing-test
+	./build/som-fencing-test
+
+.PHONY: test-som-fencing

@@ -73,7 +73,9 @@ typedef struct {
      * hero-only holder/thrower fields. */
     uint8_t lifted;                  /* held up in the air (where = FLYING): the proxy moves it, no flight step */
     uint8_t foe;                     /* in flight from an enemy: it strikes heroes, not monsters */
-    uint8_t undrawn;                 /* on screen but past the draw cap last frame: does not block */
+    uint8_t undrawn;                 /* on screen but not drawn last frame (rendering only: it still blocks;
+                                      * only decorative, non-solid objects are ever left undrawn) */
+    uint8_t ignore;                  /* a caller's temporary: left out of its own collision test */
 } SomWorldObject;
 
 /* An object of a map that is not loaded: only what persists, 32 bytes.
@@ -356,7 +358,8 @@ static inline void som_world_before(SomWorld *w,const uint8_t *ram){
 typedef struct {unsigned layer;int32_t x,y;} SomWorldPoint;
 static inline int som_world_blocks_visit(void *ctx,SomWorldObject *o){
     const SomWorldPoint *p=(const SomWorldPoint*)ctx;
-    return som_obj_live(o)&&!o->undrawn&&(som_obj_caps(o)&SOM_OBJ_SOLID)&&o->layer==p->layer&&
+    /* physics never depends on what was drawn (Wave F, spec 22) */
+    return som_obj_live(o)&&!o->ignore&&(som_obj_caps(o)&SOM_OBJ_SOLID)&&o->layer==p->layer&&
            som_obj_foot_inside(o,p->x,p->y);
 }
 static inline int som_world_blocks(SomWorld *w,unsigned map,unsigned layer,int32_t x,int32_t y){

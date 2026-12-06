@@ -955,3 +955,84 @@ Not verified:
 - A Mentalist met in a generated camp in the field.
 - The stone (placeholder art).
 - Play on the Link.
+
+## Wave F: living-world convergence
+
+### F1: rendering-independent collision (spec 22, built)
+
+Before, an on-screen object past the 16-object draw budget was marked
+`undrawn` and stopped blocking ("no invisible walls"). Physics changed with
+the camera and the clutter on screen. Now:
+- **Collision never reads rendering.** `som_world_blocks` ignores `undrawn`.
+  The two callers that left an object out of its own collision test (a
+  substitution spot check, the chain pull's sweep) use a new runtime flag,
+  `ignore`.
+- **Solid objects always show.** The draw order is still carried and flying
+  objects, then solid ones nearest the pad-1 hero, then decorative ones. The
+  first 16 get the full picture: per-pixel depth and actor overlap, about
+  0.5 ms on the A9.
+  - A solid object past the budget is drawn simplified with
+    `som_fx_draw_object_simple`: the same cached ROM art, flat, with no depth,
+    overlap, crack or shake work.
+  - Only decorative (non-solid) objects are ever left out. They still mark
+    `undrawn`, which only Kawarimi reads: it won't swap with something the
+    player can't see.
+- **Log:** one line when the count changes, e.g. `WORLD 21 objects on screen:
+  16 in full, 3 solid simplified, 2 decorative left out`.
+
+Real ROM: `world_density` (map52.state):
+- 19 barrels near the boy. The one straight ahead, past the budget, is
+  simplified. He walks right and stops at it: 42 px, against 114 px in a run
+  without that barrel.
+
+Pre-existing, not changed: on that map, some full-art barrels are hidden by
+the ground tiles' depth (the purple flower bed is drawn in front).
+
+Not done:
+- **Placement density limits.** Population places objects without a
+  per-screen limit; the cost of the simplified path bounds them instead.
+- **Frame-time-adaptive budgets.**
+
+### F2 + F3: companion item navigation and inventory retry (spec 22, built)
+
+`src/som_gather.h` holds the rules (pure); the proxy applies them in
+`som_world_gather_frame` (twice a second) and `som_world_gather_trips` (every
+frame). It replaces the old list that refused an item for the whole map.
+
+**Retry, against the real ring** (`7E:CC48`, 11 slots, the game's rule: a
+stack up to 7, else an empty slot):
+- A "ring full" refusal stores a signature of the ring. The item is tried
+  again only when the ring has changed **and** can now take that item.
+- A change that still leaves no room is noted, so the next try waits for
+  another change. It never retries every tick.
+- Other refusals (way blocked, trip too long) are final for the map.
+- Refused items no longer hide other items nearby: the choice skips them.
+  Before, a refused nearest item meant nothing else was gathered.
+
+**Navigation:**
+- An idle AI companion looks for the nearest native item within 96 px that
+  isn't refused and isn't reserved by the other companion.
+  - Within 24 px: it picks the item up, as before.
+  - Farther, when the ring has room, the straight way is open and no monster
+    is within 64 px of it or the item: it reserves the item and walks there.
+  - At arrival it picks the item up, and the game's own following takes over
+    again.
+- **Speed:** 4 px a frame. At 2 px the game's follow pulled her back exactly
+  as far each frame (measured: stuck 24 px below the leader).
+- **The trip ends** (logged as `GATHER ... ends the trip`) when a monster
+  comes near, she is busy (a swing, a hit, the player takes her), the item is
+  gone, the way is blocked (6 steps that can't move), or 150 frames pass. A
+  blocked or too-long trip refuses the item for the map.
+- An item the ring has no room for isn't walked to at all.
+
+Real ROM (party_field.state):
+
+| Scenario | What it shows |
+|---|---|
+| `companion_fetch` | A Chocolate 70 px away: the sprite goes for it and picks it up; the ring goes 6 -> 7 (`CC4B` = E1) |
+| `companion_retry` | A Candy beside her with the Candy stack full: refused once, not retried while the ring is unchanged; one Candy used (`CC4D` set to 6): tried again and gathered (back to 7) |
+| `companion_gather` | The older test still passes |
+
+Not built:
+- Routing around walls: a straight open line is required.
+- Picking items for usefulness: the nearest one the ring can take is taken.

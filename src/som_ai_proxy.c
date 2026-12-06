@@ -84,6 +84,7 @@ static int render_budget_enabled=-1;
 #include "som_gear_menu.h"
 #include "som_twin_arsenal.h"
 #include "som_fencing.h"
+#include "som_gather.h"
 #include "som_combat_events.h"
 static void som_fight_configure(void);
 static void som_fight_set_level(unsigned level);
@@ -7328,9 +7329,9 @@ static SomWorldObject *som_kawarimi_anchor(uint8_t *ram,unsigned who,int x0,int 
                                 familiar.slot)>=0)why="a monster there";
         else if(som_world_blocks(&world,map,layer,x0,y0))why="his spot is taken";
         else{
-            o->undrawn=1;                  /* itself does not count */
+            o->ignore=1;                   /* itself does not count */
             const int taken=som_world_blocks(&world,map,layer,(int32_t)o->x,(int32_t)o->y);
-            o->undrawn=0;
+            o->ignore=0;
             if(taken)why="another object there";
         }
         if(!why)return o;
@@ -9542,9 +9543,9 @@ static void som_chain_pull_object(uint8_t *ram,unsigned who){
     const int nx=x-fx*step,ny=y-fy*step;
     char buf[48];
     if(!som_bun_path_open(ram,x,y,nx,ny,place))return;
-    best->undrawn=1;
+    best->ignore=1;
     const int blocked=som_world_sweep(&world,map,layer,x,y,nx,ny,NULL,NULL);
-    best->undrawn=0;
+    best->ignore=0;
     if(blocked)return;
     best->x=nx;best->y=ny;som_world_touch(&world);
     if(chain_pull_logged!=best->id){
@@ -11993,48 +11994,127 @@ static void som_world_load_watch(void){
 }
 /* After the frame: the game's weapon boxes reach objects, objects block,
  * carried ones follow, thrown ones fly, contents are given, changes saved. */
-/* Idle AI companions pick up native items lying beside them (loot,
- * population items) into the ring, twice a second at most. */
-#define SOM_GATHER_RADIUS 24
-#define SOM_GATHER_REFUSED 16
-static uint32_t gather_refused[SOM_GATHER_REFUSED];   /* not tried again on this map (ring full...) */
-static unsigned gather_refused_map=0xFFFFu;
-static int som_gather_was_refused(uint32_t id){
-    for(unsigned i=0;i<SOM_GATHER_REFUSED;i++)if(gather_refused[i]==id)return 1;
+/* Companions and items on the map (Wave F, spec 22; som_gather.h): an idle
+ * AI companion picks up a native item beside it, or walks to one within
+ * SOM_GATHER_SEEK px when that is safe, then goes back to following. A
+ * ring-full refusal is retried only after the ring really changed and has
+ * room for it; other refusals are final for the map. */
+static SomGather gather;
+static int gather_ready;
+static int som_gather_threat(const uint8_t *ram,int x,int y,unsigned place){
+    for(unsigned slot=0;slot<3u;slot++){
+        const uint8_t *m=ram+SOM_BUN_MONSTER_BASE+slot*SOM_BUN_OBJECT;
+        if((int)slot==familiar.slot||!som_bun_monster_alive(m)||((m[0x0B]^place)&0x80u))continue;
+        if(abs((int)som_word(m+2)-x)+abs((int)som_word(m+4)-y)<=SOM_GATHER_SAFE)return 1;
+    }
     return 0;
 }
+/* Pick item `id` up (in reach): into the ring, or the refusal remembered. */
+static SomObjResult som_gather_take(uint8_t *ram,unsigned who,uint32_t id){
+    SomWorldObject *o=som_world_find(&world,id);
+    if(!o)return SOM_OBJ_CANNOT;
+    SomObjActor t=som_world_actor_of(ram,who);
+    const int dx=(int)o->x-(int)t.x,dy=(int)o->y-(int)t.y;
+    if(abs(dx)>=abs(dy)){t.dx=dx>=0?1:-1;t.dy=0;}else{t.dx=0;t.dy=dy>=0?1:-1;}
+    char buf[40];char keep[40];snprintf(keep,sizeof(keep),"%s",som_world_name(o,buf,sizeof(buf)));
+    const unsigned item=o->item;
+    const SomObjBridge bridge={ram,som_world_give_item};
+    const SomObjResult r=som_object_interact(&world,&t,id,SOM_OBJACT_PICKUP,0,&bridge);
+    fprintf(stderr,"[som-ai] WORLD %s gathers object %lu (%s): %s\n",som_party_names[who],
+            (unsigned long)id,keep,som_obj_result_names[r]);
+    if(r==SOM_OBJ_OK){
+        char text[64];snprintf(text,sizeof(text),"^%s|picked up %s",som_party_names[who],keep);
+        som_overlay_say(&overlay,text,SOM_MESSAGE_FRAMES/3u);
+        som_world_touch(&world);
+    }else som_gather_refuse(&gather,id,item,r==SOM_OBJ_RING_FULL?SOM_GATHER_WHY_RING:SOM_GATHER_WHY_OTHER,
+                            som_gather_ring_sig(ram+0xCC48u));
+    return r;
+}
+static int som_gather_field(const uint8_t *ram){
+    return !ring_ai_enabled&&ram[0xE000]==1&&ram[0xE4]==1&&ram[0xE6]==0x0F&&ram[0xD0]==0&&ram[0x7D]!=1;
+}
+/* Every frame: companions on a trip walk to their item. */
+static void som_world_gather_trips(uint8_t *ram){
+    if(!gather_ready){som_gather_init(&gather);gather_ready=1;}
+    const int field=som_gather_field(ram);
+    som_gather_map(&gather,som_word(ram+0xDC));
+    for(unsigned who=1;who<SOM_PARTY_MEMBERS;who++){
+        SomGatherTrip *t=&gather.trip[who];
+        if(!t->id)continue;
+        uint8_t *o=ram+0xE000u+0x200u*who;
+        const char *why=NULL;
+        SomWorldObject *ob=som_world_find(&world,t->id);
+        const int x=(int)som_word(o+2),y=(int)som_word(o+4);
+        if(!field||!som_companion_ai_owned(ram,who)||!som_ally_idle(ram,who))why="busy: back to the party";
+        else if(!ob||!som_obj_on_ground(ob)||!som_obj_live(ob)||ob->map!=gather.map)why="the item is gone";
+        else if(som_gather_threat(ram,x,y,o[0x0B])||som_gather_threat(ram,(int)ob->x,(int)ob->y,o[0x0B]))
+            why="a monster near: back to the fight";
+        else if(frame_number-t->started>SOM_GATHER_TRIP_FRAMES){
+            why="too long: gives up on it";
+            som_gather_refuse(&gather,t->id,ob->item,SOM_GATHER_WHY_OTHER,0);
+        }
+        if(why){
+            fprintf(stderr,"[som-ai] GATHER %s ends the trip for object %lu: %s\n",som_party_names[who],
+                    (unsigned long)t->id,why);
+            som_gather_end(&gather,who,0);continue;
+        }
+        int sx,sy;
+        if(!som_gather_heading(x,y,(int)ob->x,(int)ob->y,&sx,&sy)){        /* there */
+            const uint32_t id=t->id;
+            const SomObjResult r=som_gather_take(ram,who,id);
+            som_gather_end(&gather,who,r==SOM_OBJ_OK);
+            continue;
+        }
+        int moved=0;
+        if(sx)moved|=som_ally_step(ram,o,sx,0);
+        if(sy)moved|=som_ally_step(ram,o,0,sy);
+        o[0x10]=abs((int)ob->x-x)>=abs((int)ob->y-y)?((int)ob->x>=x?0x02u:0x82u):((int)ob->y>=y?0x01u:0x00u);
+        if(moved)t->blocked=0;
+        else if(++t->blocked>6u){
+            fprintf(stderr,"[som-ai] GATHER %s ends the trip for object %lu: the way is blocked\n",
+                    som_party_names[who],(unsigned long)t->id);
+            som_gather_refuse(&gather,t->id,ob->item,SOM_GATHER_WHY_OTHER,0);
+            som_gather_end(&gather,who,0);
+        }
+    }
+}
+/* Twice a second: an idle companion without a trip looks for an item. */
 static void som_world_gather_frame(uint8_t *ram){
-    if(ring_ai_enabled||frame_number%30ul!=0ul||ram[0xE000]!=1||ram[0xE4]!=1||ram[0xE6]!=0x0F||
-       ram[0xD0]!=0||ram[0x7D]==1)return;
+    if(frame_number%30ul!=0ul||!som_gather_field(ram))return;
+    if(!gather_ready){som_gather_init(&gather);gather_ready=1;}
     const unsigned map=som_word(ram+0xDC);
-    if(map!=gather_refused_map){memset(gather_refused,0,sizeof(gather_refused));gather_refused_map=map;}
+    som_gather_map(&gather,map);
+    const uint8_t *ring=ram+0xCC48u;
     for(unsigned who=1;who<SOM_PARTY_MEMBERS;who++){
         /* AI-owned, on the map and standing (som_ally_idle: actor present,
-         * joined, alive, no swing, no hit reaction, no status lock). An
-         * earlier version dropped the presence test after measuring +0x000 = 0
-         * on rabites.state, whose "girl" has stats but no actor on the map
-         * (not joined yet); in a full party (Link save, 2026-12-04) it is 1. */
-        if(!som_companion_ai_owned(ram,who)||!som_ally_idle(ram,who))continue;
-        const SomObjActor a=som_world_actor_of(ram,who);
-        SomObjActor t;
-        const uint32_t id=som_obj_gather_pick(&world,&a,SOM_GATHER_RADIUS,&t);
-        if(!id||som_gather_was_refused(id))continue;
-        SomWorldObject *o=som_world_find(&world,id);
-        char buf[40];const char *name=o?som_world_name(o,buf,sizeof(buf)):"?";
-        char keep[40];snprintf(keep,sizeof(keep),"%s",name);
-        const SomObjBridge bridge={ram,som_world_give_item};
-        const SomObjResult r=som_object_interact(&world,&t,id,SOM_OBJACT_PICKUP,0,&bridge);
-        fprintf(stderr,"[som-ai] WORLD %s gathers object %lu (%s): %s\n",som_party_names[who],
-                (unsigned long)id,keep,som_obj_result_names[r]);
-        if(r!=SOM_OBJ_OK){                              /* once a map; the oldest goes when full */
-            memmove(gather_refused+1,gather_refused,sizeof(gather_refused)-sizeof(gather_refused[0]));
-            gather_refused[0]=id;
+         * joined, alive, no swing, no hit reaction, no status lock). */
+        if(gather.trip[who].id||!som_companion_ai_owned(ram,who)||!som_ally_idle(ram,who))continue;
+        const uint8_t *o=ram+0xE000u+0x200u*who;
+        const int x=(int)som_word(o+2),y=(int)som_word(o+4);
+        const unsigned layer=(o[0x0B]&0x80u)?1u:0u;
+        SomWorldObject *best=NULL;long nearest=(long)SOM_GATHER_SEEK*SOM_GATHER_SEEK+1;
+        for(unsigned i=0;i<SOM_OBJ_MAX;i++){
+            SomWorldObject *it=&world.obj[i];
+            if(it->state==SOM_OBJ_FREE||!som_obj_on_ground(it)||!som_obj_live(it)||it->map!=map||
+               it->layer!=layer||!(som_obj_caps(it)&SOM_OBJ_NATIVE_ITEM))continue;
+            const long dx=(long)it->x-x,dy=(long)it->y-y,d=dx*dx+dy*dy;
+            if(d>=nearest||som_gather_reserved(&gather,it->id,who)||!som_gather_may_try(&gather,it->id,ring))continue;
+            nearest=d;best=it;
         }
-        if(r==SOM_OBJ_OK){
-            char text[64];snprintf(text,sizeof(text),"^%s|picked up %s",som_party_names[who],keep);
-            som_overlay_say(&overlay,text,SOM_MESSAGE_FRAMES/3u);
-            som_world_touch(&world);
+        if(!best)continue;
+        if(nearest<=(long)SOM_GATHER_REACH*SOM_GATHER_REACH){som_gather_take(ram,who,best->id);return;}
+        if(!som_gather_ring_can_take(ring,best->item)){   /* no room: not worth the walk */
+            som_gather_refuse(&gather,best->id,best->item,SOM_GATHER_WHY_RING,som_gather_ring_sig(ring));
+            fprintf(stderr,"[som-ai] GATHER %s leaves object %lu: the ring has no room for it\n",
+                    som_party_names[who],(unsigned long)best->id);
+            continue;
         }
+        if(som_gather_threat(ram,x,y,o[0x0B])||som_gather_threat(ram,(int)best->x,(int)best->y,o[0x0B]))continue;
+        if(!som_bun_path_open(ram,x,y,(int)best->x,(int)best->y,o[0x0B]))continue;
+        som_gather_start(&gather,who,best->id,frame_number);
+        char buf[40];
+        fprintf(stderr,"[som-ai] GATHER %s goes for object %lu (%s), %d px away\n",som_party_names[who],
+                (unsigned long)best->id,som_world_name(best,buf,sizeof(buf)),(int)sqrt((double)nearest));
         return;                                       /* one a tick */
     }
 }
@@ -12053,6 +12133,7 @@ static void som_world_frame_after(void){
                     map,pg.out,pg.in,pg.left?", some left archived: slots full":"",som_world_active_count(&world),world.archived);
         som_world_file_save_due(1);
     }else if(frame_number%60ul==0ul)som_world_compact(&world,frame_number);
+    som_world_gather_trips(ram);
     som_world_gather_frame(ram);
     for(unsigned who=0;who<SOM_PARTY_MEMBERS;who++){
         const uint8_t *h=ram+0xE000u+0x200u*who;
@@ -12142,11 +12223,13 @@ static void som_world_frame_after(void){
     som_world_file_save_due(0);
 }
 /* Draw this map's objects and debris into the native-space frame. */
-/* At most this many objects are drawn a frame: carried and flying ones
- * always, then solid ones nearest the pad-1 hero, then the rest nearest
- * him. A9 cost of 16: about 0.5 ms (1 ms HD) against 2 ms (4.5 ms HD) for
- * all 64. An on-screen object left undrawn is marked `undrawn` and does not
- * block (no invisible walls); it can still be hit and picked up. */
+/* What is drawn a frame (Wave F, spec 22: physics never depends on it).
+ * Order: carried and flying ones, then solid ones nearest the pad-1 hero,
+ * then decorative ones nearest him. The first SOM_OBJ_DRAW_MAX get the full
+ * picture (depth and actor overlap per pixel: A9 about 0.5 ms for 16, 1 ms
+ * HD). A solid object past that is still drawn, simplified (the same cached
+ * art, flat: no depth or overlap tests), so nothing that blocks is ever
+ * invisible. Decorative objects past the budget are left out (`undrawn`). */
 #define SOM_OBJ_DRAW_MAX 16u
 static unsigned world_culled_logged;
 static void som_world_draw(uint8_t *frame,unsigned width,unsigned height,size_t pitch,
@@ -12187,15 +12270,19 @@ static void som_world_draw(uint8_t *frame,unsigned width,unsigned height,size_t 
                1u+near+((som_obj_caps(o)&SOM_OBJ_SOLID)?0u:0x80000000u);      /* solid ones first */
         pick[i]=1;seen++;
     }
-    if(seen>SOM_OBJ_DRAW_MAX){                           /* drop the farthest until the cap */
+    if(seen>SOM_OBJ_DRAW_MAX){                           /* past the budget: simplified, or left out */
+        unsigned simple=0,left=0;
         for(unsigned drop=seen-SOM_OBJ_DRAW_MAX;drop;drop--){
             unsigned far=SOM_OBJ_MAX;
-            for(unsigned i=0;i<SOM_OBJ_MAX;i++)if(pick[i]&&(far==SOM_OBJ_MAX||key[i]>key[far]))far=i;
-            pick[far]=0;world.obj[far].undrawn=1u;
+            for(unsigned i=0;i<SOM_OBJ_MAX;i++)if(pick[i]==1u&&(far==SOM_OBJ_MAX||key[i]>key[far]))far=i;
+            if(far==SOM_OBJ_MAX)break;
+            if(som_obj_caps(&world.obj[far])&SOM_OBJ_SOLID){pick[far]=2u;simple++;}   /* it blocks: it shows */
+            else{pick[far]=0;world.obj[far].undrawn=1u;left++;}
         }
         if(world_culled_logged!=seen){
             world_culled_logged=seen;
-            fprintf(stderr,"[som-ai] WORLD %u objects on screen: drawing the nearest %u\n",seen,SOM_OBJ_DRAW_MAX);
+            fprintf(stderr,"[som-ai] WORLD %u objects on screen: %u in full, %u solid simplified, %u decorative left out\n",
+                    seen,seen-simple-left,simple,left);
         }
     }
     for(unsigned i=0;i<SOM_OBJ_MAX;i++){
@@ -12230,7 +12317,8 @@ static void som_world_draw(uint8_t *frame,unsigned width,unsigned height,size_t 
              * top may be drawn in front of sprites), behind actors only */
             const uint8_t *keep_depth=t.depth;
             if(o->flags&SOM_OBJF_SURFACE)t.depth=NULL;
-            som_fx_draw_object(&t,art,o,fx,fy,frame_number);
+            if(pick[i]==2u)som_fx_draw_object_simple(&t,art,o,fx,fy);
+            else som_fx_draw_object(&t,art,o,fx,fy,frame_number);
             t.depth=keep_depth;
             t.front=NULL;t.fronts=0;
         }

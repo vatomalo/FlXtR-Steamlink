@@ -584,6 +584,11 @@ test-som-enemy-intent:
 
 .PHONY: test-som-enemy-intent
 
+test-som-gather:
+	@mkdir -p build
+	$(CC) $(CFLAGS) tests/som_gather_test.c -o build/som-gather-test
+	./build/som-gather-test
+
 test-som-general-discipline:
 	@mkdir -p build
 	$(CC) $(CFLAGS) tests/som_general_discipline_test.c -o build/som-general-discipline-test

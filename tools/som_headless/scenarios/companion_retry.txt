@@ -1,0 +1,56 @@
+# Wave F (spec 22): companion inventory retry. A Candy lies beside the
+# girl, but the ring's Candy stack is full (7, slot 5 = 7E:CC4D): refused,
+# and not tried again while the ring stays the same. One Candy is used (the
+# ring byte set to 6): the ring changed and has room, so the Candy is tried
+# again and gathered.
+# Start: party_field.state (ring: e4 26 e5 c1 e2 e0 29 ff ff ff ff).
+#! expect-log WORLD (GIRL|SPRITE) gathers object 1 \(Candy\): item ring full
+#! expect-log item ring full[\s\S]*WORLD (GIRL|SPRITE) gathers object 1 \(Candy\): done
+#! expect-no-log item ring full[\s\S]*item ring full
+#! start party_field.state
+cmd camera_off
+monster 0 -300 300
+monster 1 -300 -300
+monster 2 300 -300
+frames 30
+monster 0 -300 300
+monster 1 -300 -300
+monster 2 300 -300
+frames 30
+monster 0 -300 300
+monster 1 -300 -300
+monster 2 300 -300
+frames 30
+monster 0 -300 300
+monster 1 -300 -300
+monster 2 300 -300
+frames 30
+expect u16 E202 == 496
+cmd object_spawn item candy 496 202
+monster 0 -300 300
+monster 1 -300 -300
+monster 2 300 -300
+frames 40
+monster 0 -300 300
+monster 1 -300 -300
+monster 2 300 -300
+frames 40
+monster 0 -300 300
+monster 1 -300 -300
+monster 2 300 -300
+frames 40
+monster 0 -300 300
+monster 1 -300 -300
+monster 2 300 -300
+frames 40
+expect u8 CC4D == 0xE0
+poke CC4D 0xC0
+monster 0 -300 300
+monster 1 -300 -300
+monster 2 300 -300
+frames 40
+monster 0 -300 300
+monster 1 -300 -300
+monster 2 300 -300
+frames 40
+expect u8 CC4D == 0xE0

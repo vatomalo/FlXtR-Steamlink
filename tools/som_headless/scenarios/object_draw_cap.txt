@@ -1,5 +1,5 @@
-# The draw cap: 30 objects on screen, only the nearest 16 drawn; the one carried is always drawn.
-#! expect-log drawing the nearest 16
+# The draw cap: 30 objects on screen, 16 drawn in full (nearest, solid first); solid ones past that are drawn simplified (Wave F: never invisible, still blocking), decorative ones left out; the one carried is always drawn.
+#! expect-log objects on screen: 16 in full, \d+ solid simplified, \d+ decorative left out
 #! expect-log pick up object 1 \(stone \(placeholder\)\): done
 #! start rabites.state
 cmd camera_off

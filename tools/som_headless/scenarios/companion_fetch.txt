@@ -1,0 +1,49 @@
+# Wave F (spec 22): companion item navigation. A Chocolate lies 70 px from
+# the girl, out of reach. An idle AI companion reserves it, walks there
+# (open ground, no monster near), picks it up and goes back to following.
+# Start: party_field.state (as companion_gather.txt; monsters kept away).
+#! expect-log GATHER (GIRL|SPRITE) goes for object 1 \(Chocolate\), \d+ px away
+#! expect-log WORLD (GIRL|SPRITE) gathers object 1 \(Chocolate\): done
+#! expect-no-log GATHER .* ends the trip
+#! start party_field.state
+cmd camera_off
+monster 0 -300 300
+monster 1 -300 -300
+monster 2 300 -300
+frames 30
+monster 0 -300 300
+monster 1 -300 -300
+monster 2 300 -300
+frames 30
+monster 0 -300 300
+monster 1 -300 -300
+monster 2 300 -300
+frames 30
+monster 0 -300 300
+monster 1 -300 -300
+monster 2 300 -300
+frames 30
+expect u16 E202 == 496
+cmd object_spawn item chocolate 496 256
+monster 0 -300 300
+monster 1 -300 -300
+monster 2 300 -300
+frames 40
+monster 0 -300 300
+monster 1 -300 -300
+monster 2 300 -300
+frames 40
+monster 0 -300 300
+monster 1 -300 -300
+monster 2 300 -300
+frames 40
+monster 0 -300 300
+monster 1 -300 -300
+monster 2 300 -300
+frames 40
+monster 0 -300 300
+monster 1 -300 -300
+monster 2 300 -300
+frames 40
+shot fetched
+expect u8 CC4B == 0xE1

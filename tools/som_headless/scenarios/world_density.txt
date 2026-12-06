@@ -1,0 +1,38 @@
+# Wave F (spec 22): collision never depends on rendering. 19 barrels on
+# screen, more than the 16 drawn in full: the farthest, straight ahead of
+# the boy, is drawn simplified (the same cached art, flat) and still blocks
+# him: he walks right and stops at it (42 px; 114 px without that barrel).
+# Start: map52.state (as barrel_glove.txt).
+#! expect-log WORLD \d+ objects on screen: 16 in full, [1-9]\d* solid simplified
+#! start map52.state
+frames 90
+monster 0 -200 200
+monster 1 -200 -200
+monster 2 200 200
+hold RIGHT 8
+frames 30
+cmd object_spawn barrel rel -40 -22
+cmd object_spawn barrel rel -40 22
+cmd object_spawn barrel rel -30 -22
+cmd object_spawn barrel rel -30 22
+cmd object_spawn barrel rel -20 -22
+cmd object_spawn barrel rel -20 22
+cmd object_spawn barrel rel -10 -22
+cmd object_spawn barrel rel -10 22
+cmd object_spawn barrel rel 0 -22
+cmd object_spawn barrel rel 0 22
+cmd object_spawn barrel rel 10 -22
+cmd object_spawn barrel rel 10 22
+cmd object_spawn barrel rel 20 -22
+cmd object_spawn barrel rel 20 22
+cmd object_spawn barrel rel 30 -22
+cmd object_spawn barrel rel 30 22
+cmd object_spawn barrel rel 40 -22
+cmd object_spawn barrel rel 40 22
+cmd object_spawn barrel rel 52 0
+frames 4
+shot density
+mark
+hold RIGHT 60
+expect-moved 30 50
+shot density_after

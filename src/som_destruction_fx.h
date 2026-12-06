@@ -193,6 +193,36 @@ static inline void som_fx_draw_object(const SomFxTarget *t,const SomObjArt *art,
         }
     }
 }
+/* The same cached picture, flat: no depth, overlap, crack or shake work
+ * (a solid object past the full-draw budget: visible, cheap). */
+static inline void som_fx_draw_object_simple(const SomFxTarget *t,const SomObjArt *art,const SomWorldObject *o,
+                                             int fx,int fy){
+    (void)o;
+    if(!art->ready)return;
+    const int left=fx-SOM_OBJ_ART_W/2,top=fy-art->bottom-1;
+    uint32_t ink[16];
+    for(unsigned i=0;i<16u;i++)ink[i]=som_overlay_color(t->format,art->rgb[i][0],art->rgb[i][1],art->rgb[i][2]);
+    const int vw=(int)(t->width/t->sx),vh=(int)(t->height/t->sy);
+    int x0=left<0?-left:0,x1=left+SOM_OBJ_ART_W>vw?vw-left:SOM_OBJ_ART_W;
+    int y0=top<0?-top:0,y1=top+SOM_OBJ_ART_H>vh?vh-top:SOM_OBJ_ART_H;
+    if(t->clip_y>0&&top+y1>t->clip_y)y1=t->clip_y-top;
+    if(x0<art->left)x0=art->left;
+    if(x1>art->right+1)x1=art->right+1;
+    if(y0<art->top)y0=art->top;
+    for(int y=y0;y<y1;y++){
+        const unsigned sy=(unsigned)(top+y);
+        for(unsigned r=0;r<t->sy;r++){
+            uint8_t *line=t->frame+(size_t)(sy*t->sy+r)*t->pitch;
+            for(int x=x0;x<x1;x++){
+                const unsigned v=art->px[y][x];
+                if(!v)continue;
+                const unsigned px=(unsigned)(left+x)*t->sx;
+                if(t->format==1){uint32_t *p=(uint32_t*)(void*)line+px;p[0]=ink[v];if(t->sx>1u)p[1]=ink[v];}
+                else{uint16_t *p=(uint16_t*)(void*)line+px;p[0]=(uint16_t)ink[v];if(t->sx>1u)p[1]=(uint16_t)ink[v];}
+            }
+        }
+    }
+}
 /* One shatter; world_to_screen offsets (cam_x, cam_y) of its layer. */
 static inline void som_fx_draw_shatter(const SomFxTarget *t,const SomObjArt *art,const SomFxShatter *f,
                                        int cam_x,int cam_y,unsigned long frame){

@@ -43,8 +43,12 @@ int main(void){
     assert(!som_world_spawn(&w,SOM_OBJ_KINDS,52,0,0,0,0));
     /* past the draw cap (undrawn): a solid barrel does not block, no invisible wall */
     assert(som_world_blocks(&w,52,0,212,410));
-    b->undrawn=1;assert(!som_world_blocks(&w,52,0,212,410));
-    b->undrawn=0;assert(som_world_blocks(&w,52,0,212,410));
+    /* Wave F (spec 22): rendering never changes physics: undrawn, it still blocks */
+    b->undrawn=1;assert(som_world_blocks(&w,52,0,212,410));
+    b->undrawn=0;
+    /* a caller's own exclusion (ignore) is the only way out of the test */
+    b->ignore=1;assert(!som_world_blocks(&w,52,0,212,410));
+    b->ignore=0;assert(som_world_blocks(&w,52,0,212,410));
 
     /* materials: data, not branches */
     assert(som_material_damage(SOM_MATERIAL_WOOD,0,0)==1u);                                   /* fists */

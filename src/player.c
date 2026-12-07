@@ -95,9 +95,9 @@ static int apply_view(int notify) {
     if(!rc)rc=getenv("FLXTR_YOUTUBE_PLAYBACK")?hardware_youtube_viewport(&rect,screen_w,screen_h,source_w,source_h):
         hardware_viewport(&rect,screen_w,screen_h,source_w,source_h);
     if(rc){if(notify){fprintf(stderr,"Viewing mode unavailable: %s\n",view_names[viewing]);show_view("VIEW MODE UNAVAILABLE");}}
-    else {
+    else if(notify){
         fprintf(stderr,"Viewport %s: %d,%d %dx%d (readback verified)\n",view_names[viewing],rect.x,rect.y,rect.w,rect.h);
-        if(notify)show_view(view_names[viewing]);
+        show_view(view_names[viewing]);
     }
     return rc;
 }
@@ -128,7 +128,7 @@ static void playback_banner_poll(Uint32 now){
         for(int x=0;x<496;x++)row[x]=playback_panel_pixel(x,y,496,62,0);
     }
     char display[40];
-    snprintf(display,sizeof(display),"%s",title);
+    snprintf(display,sizeof(display),"%.39s",title);
     if(strlen(title)>=sizeof(display))memcpy(display+36,"...",4);
     panel_text(pixels,pitch,10,display,39,0xffffffff);
     panel_text(pixels,pitch,37,detail,39,0xffd5eaff);
@@ -318,7 +318,8 @@ static void adaptive_evaluate(int64_t starvation){
 static void timing_poll(void){
     if(!av_sync.initialized)return;
     sync_video_hold_poll();
-    static unsigned seen_frames,seen_resets,view_attempts;
+    static unsigned seen_frames,seen_resets;
+    static int64_t fast_view_until;
     static int64_t next_view_attempt;
     static int64_t next_log;static int reported_error;static unsigned seen_epoch,seen_underflows;
     pthread_mutex_lock(&av_sync.mutex);
@@ -337,14 +338,15 @@ static void timing_poll(void){
         playback_mark_started(timing_position());
         banner_until=SDL_GetTicks()+PLAYBACK_BANNER_SECONDS*1000;
         banner_next=0;
-        view_attempts=8;next_view_attempt=now;
+        fast_view_until=now+2000000;next_view_attempt=now;
         if(adaptive_on){adaptive_decoding_since=now;adaptive_begin(timing_actual,timing_target,timing_available);}
     }
-    if(resets!=seen_resets&&frames){view_attempts=8;next_view_attempt=now;}
-    if(frames&&view_attempts&&now>=next_view_attempt){
-        view_attempts--;
-        if(!apply_view(0))view_attempts=0;
-        next_view_attempt=now+125000;
+    if(resets!=seen_resets&&frames){fast_view_until=now+2000000;next_view_attempt=now;}
+    /* SLVideo can reconfigure its scaler after an initially successful
+     * readback or during playback. Reconcile against the live rectangles. */
+    if(frames&&now>=next_view_attempt){
+        apply_view(0);
+        next_view_attempt=now+(now<fast_view_until?125000:1000000);
     }
     if(now>=next_log||error){
         next_log=now+1000000;

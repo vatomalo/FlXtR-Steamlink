@@ -24,6 +24,13 @@ int main(void){
     assert(!hardware_viewport(&r,1920,1080,1280,720)&&output.h==1080);
     assert(!video_rect(VIEW_PIXEL,1280,534,1,1,1920,1080,&r));
     assert(!hardware_viewport(&r,1920,1080,1280,720)&&output.x==320&&output.y==273&&output.w==1280);
+    int writes=calls;
+    assert(!hardware_viewport(&r,1920,1080,1280,720)&&calls==writes);
+    /* The decoder can restore the default output after a successful apply. */
+    output=(VideoRect){0,0,1920,1080};
+    assert(!hardware_viewport(&r,1920,1080,1280,720)&&calls==writes+1);
+    assert(output.x==320&&output.w==1280);
+    output=(VideoRect){0,0,1920,1080};
     fail_set=1;assert(hardware_viewport(&r,1920,1080,1280,720)<0);fail_set=0;
     restore_viewport();assert(!viewport_handle&&input.w==1280&&input.x==12&&output.w==1920&&output.h==1080);
     assert(hardware_viewport(&r,1920,1080,1280,720)<0);

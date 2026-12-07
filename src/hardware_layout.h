@@ -61,6 +61,8 @@ static int hardware_viewport_apply(VideoRect *rect,int display_w,int display_h,i
     mapped=(VideoRect){(int16_t)left,(int16_t)top,(int16_t)(right-left),(int16_t)(bottom-top)};
     }
     if(mapped.w<=0||mapped.h<=0)return -1;
+    if(!memcmp(&source,&before_source,sizeof(source))&&
+       !memcmp(&mapped,&before_output,sizeof(mapped)))return 0;
     fprintf(stderr,"Video scaler: input %d,%d %dx%d / original output %d,%d %dx%d / requested %d,%d %dx%d / mapped %d,%d %dx%d / display %dx%d / coordinates=%s\n",
         source.x,source.y,source.w,source.h,
         native.x,native.y,native.w,native.h,

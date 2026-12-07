@@ -21,7 +21,7 @@ if [ -x build/moonlight/moonlight ]; then
     cp build/moonlight/moonlight build/moonlight/flxtr-audio-test build/moonlight/LICENSE build/moonlight/BUILD.txt build/moonlight/SHA256SUMS "$app/moonlight/"
     cp dist/core-sources/moonlight-flxtr-source.tar.gz "$app/sources/"
 fi
-cp packaging/moonlight-run.sh packaging/karaoke-run.sh "$app/"
+cp packaging/moonlight-run.sh "$app/"
 if [ -f build/greenlink-handoff-game-arm ]; then
     cp build/greenlink-handoff-game-arm "$app/greenlink-handoff-game"
     mkdir -p "$app/cores" "$app/sources"
@@ -129,7 +129,7 @@ chmod +x "$app/greenlink" "$app/greenlink.sh"
 printf '%s\n' "$version" > "$app/build-version.txt"
 git diff --quiet && git diff --cached --quiet && source_dirty=0 || source_dirty=1
 printf '%s\n' "$source_dirty" > "$app/build-source-dirty.txt"
-(cd "$app"; for part in moonlight-run.sh karaoke-run.sh moonlight/moonlight moonlight/flxtr-audio-test moonlight/LICENSE moonlight/BUILD.txt moonlight/SHA256SUMS sources/moonlight-flxtr-source.tar.gz greenlink greenlink-catalog greenlink-player greenlink.sh power-activity.sh tools/usb_setup.py tools/usb_mount_template.sh assets/som-ai-proxy-required-v1 greenlink-handoff-game tools/handoff.py tools/rom_transfer.py tools/tailscale_link.py tailscale-arm.json cores/experimental/som_ai_proxy_libretro.so cores/gambatte_handoff_libretro.so cores/gambatte-handoff.json cores/GAMBATTE-COPYING.txt sources/gambatte-handoff-source.tar.gz cores/fceumm_handoff_libretro.so cores/fceumm-handoff.json cores/FCEUMM-COPYING.txt sources/fceumm-handoff-source.tar.gz; do
+(cd "$app"; for part in moonlight-run.sh moonlight/moonlight moonlight/flxtr-audio-test moonlight/LICENSE moonlight/BUILD.txt moonlight/SHA256SUMS sources/moonlight-flxtr-source.tar.gz greenlink greenlink-catalog greenlink-player greenlink.sh power-activity.sh tools/usb_setup.py tools/usb_mount_template.sh assets/som-ai-proxy-required-v1 greenlink-handoff-game tools/handoff.py tools/rom_transfer.py tools/tailscale_link.py tailscale-arm.json cores/experimental/som_ai_proxy_libretro.so cores/gambatte_handoff_libretro.so cores/gambatte-handoff.json cores/GAMBATTE-COPYING.txt sources/gambatte-handoff-source.tar.gz cores/fceumm_handoff_libretro.so cores/fceumm-handoff.json cores/FCEUMM-COPYING.txt sources/fceumm-handoff-source.tar.gz; do
     if [ -f "$part" ]; then sha256sum "$part"; fi
 done) > "$app/build-sha256.txt"
 tar -C dist/steamlink/apps -czf dist/greenlink.tgz greenlink

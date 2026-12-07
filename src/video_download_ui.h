@@ -18,6 +18,29 @@ static int video_download_offer(const Title *title){
 }
 static void video_download_list(void){
     count=0;memset(titles,0,sizeof(titles));
+    if(browse.id==1){
+        DIR *songs=opendir("phone-files");
+        struct dirent *entry;
+        if(songs){
+            while(count<MAX_TITLES&&(entry=readdir(songs))){
+                if(!phone_filename(entry->d_name))continue;
+                char video[128],guide[128];
+                snprintf(video,sizeof(video),"phone-files/%.100s",entry->d_name);
+                const char *extension=strrchr(entry->d_name,'.');
+                if(!karaoke_guide_path(video,guide,sizeof(guide))&&
+                   (strncmp(entry->d_name,"karaoke-",8)||!extension||strcasecmp(extension,".mp4")||
+                    !phone_local_media(video)))continue;
+                Title *song=&titles[count++];
+                snprintf(song->title,sizeof(song->title),"%.79s",entry->d_name);
+                snprintf(song->url,sizeof(song->url),"%s",video);
+                strcpy(song->kind,"karaoke");strcpy(song->meta,"KARAOKE / LOCAL VIDEO");
+            }
+            closedir(songs);
+        }
+        filter();listing_total=total;listing_pages=1;
+        snprintf(status,sizeof(status),total?"A PLAY KARAOKE / START PLAYBACK MENU":"ADD A VIDEO AND MATCHING FLXGUIDE USING PHONE SETUP");
+        return;
+    }
     DIR *dir=opendir("video-downloads");struct dirent *entry;
     if(dir){while(count<MAX_TITLES&&(entry=readdir(dir))){
         if(strlen(entry->d_name)!=20||strcmp(entry->d_name+16,".tsv"))continue;

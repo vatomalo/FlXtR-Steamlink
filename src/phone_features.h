@@ -75,10 +75,11 @@ static int phone_filename(const char *name){
     size_t n=strlen(name);if(!n||n>100||flxtr_reserved_basename(name)||name[0]=='.'||strstr(name,".."))return 0;
     for(size_t i=0;i<n;i++)if(!isalnum((unsigned char)name[i])&&name[i]!='.'&&name[i]!='-'&&name[i]!='_')return 0;
     const char *ext=strrchr(name,'.');if(!ext)return 0;
-    const char *allowed[]={".mp4",".mkv",".webm",".avi",".mov",".srt",".vtt",".nes",".sfc",".smc",".gb",".gbc",".gba",".zip",".md",".gen",".smd",".sms",".gg",".cue",".pbp",".chd",".m3u",".a26",".bin",".iso"};
+    const char *allowed[]={".mp4",".mkv",".webm",".avi",".mov",".flxguide",".srt",".vtt",".nes",".sfc",".smc",".gb",".gbc",".gba",".zip",".md",".gen",".smd",".sms",".gg",".cue",".pbp",".chd",".m3u",".a26",".bin",".iso"};
     for(size_t i=0;i<sizeof(allowed)/sizeof(allowed[0]);i++)if(!strcasecmp(ext,allowed[i]))return 1;
     return 0;
 }
+static int phone_is_guide(const char *name){const char *e=strrchr(name,'.');return e&&!strcasecmp(e,".flxguide");}
 static int phone_is_sub(const char *name){const char *e=strrchr(name,'.');return e&&(!strcasecmp(e,".srt")||!strcasecmp(e,".vtt"));}
 static int phone_is_rom(const char *name){
     const char *e=strrchr(name,'.');if(!e)return 0;
@@ -93,7 +94,7 @@ static void phone_upload_abort(void){
     phone_temp[0]=0;phone_upload_left=0;
 }
 static int phone_upload_begin(const char *name,size_t length){
-    if(!phone_filename(name)||!length||length>512u*1024u*1024u)return -1;
+    if(!phone_filename(name)||!length||length>512u*1024u*1024u||(phone_is_guide(name)&&length>512u*1024u))return -1;
     flxtr_path_mkdir("phone-files");flxtr_path_mkdir("roms");flxtr_path_mkdir("roms/phone");
     const char *dir=phone_is_rom(name)?"roms/phone":"phone-files";
     uint64_t available;if(flxtr_disk_free(dir,&available)||available<length+16u*1024u*1024u)return -2;
@@ -157,7 +158,7 @@ static int phone_command(const char *field,const char *encoded,char *reply,size_
     if(strcmp(field,"play")&&strcmp(field,"url")&&strcmp(field,"control")&&strcmp(field,"music"))return 400;
     if(phone_pending[0])return 409;
     if(!strcmp(field,"play")){
-        if(!phone_filename(value)||phone_is_rom(value)||phone_is_sub(value))return 400;
+        if(!phone_filename(value)||phone_is_rom(value)||phone_is_sub(value)||phone_is_guide(value))return 400;
         char path[256];snprintf(path,sizeof(path),"phone-files/%.100s",value);if(flxtr_path_access(path,R_OK))return 404;
     }else if(!strcmp(field,"music")){
         /* Public YouTube URLs, searches and Spotify playlist links.
@@ -189,7 +190,7 @@ static void phone_state(char *out,size_t size){
     for(int i=0;i<phone_party.count&&n<size;i++)n+=(size_t)snprintf(out+n,size-n,"%s{\"name\":\"%s\",\"score\":%d,\"gain\":%d,\"answered\":%d}",i?",":"",phone_party.players[i].name,phone_party.players[i].score,phone_party.phase==2?phone_party.players[i].gain:0,phone_party.players[i].answer>=0);
     if(n<size)n+=(size_t)snprintf(out+n,size-n,"],\"files\":[");
     DIR *d=opendir("phone-files");int count=0;
-    if(d){struct dirent *e;while((e=readdir(d))&&count<32&&n+180<size){if(!phone_filename(e->d_name))continue;n+=(size_t)snprintf(out+n,size-n,"%s\"%s\"",count++?",":"",e->d_name);}closedir(d);}
+    if(d){struct dirent *e;while((e=readdir(d))&&count<32&&n+180<size){if(!phone_filename(e->d_name)||phone_is_guide(e->d_name))continue;n+=(size_t)snprintf(out+n,size-n,"%s\"%s\"",count++?",":"",e->d_name);}closedir(d);}
     if(n<size)snprintf(out+n,size-n,"]}");
 }
 #endif

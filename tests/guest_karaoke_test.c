@@ -61,7 +61,25 @@ int main(void){
     request("POST","","add=2%3Aabcdefghijk",409);
     request("GET","results/9999999999","",404);
 
-    guest_reset();api_setup_close();SDL_Quit();
+    guest_reset();api_setup_close();
+
+    /* The regular controller Start route and menu-key aliases reach the player. */
+    int controls[2];assert(!pipe(controls));
+    player_pid=123;player_menu=1;player_control=controls[1];
+    action(SDLK_i);action(SDLK_TAB);action(SDLK_F5);
+    char commands[3];assert(read(controls[0],commands,sizeof(commands))==3);
+    assert(!memcmp(commands,"mmm",3));
+    close(controls[0]);close(controls[1]);player_pid=0;player_control=-1;
+
+    assert(!mkdir("phone-files",0700));
+    const char *video="phone-files/local-song.mp4",*chart="phone-files/local-song.flxguide";
+    FILE *file=fopen(video,"w");assert(file);fclose(file);
+    file=fopen(chart,"w");assert(file);fclose(file);
+    browse=(Browse){OFFLINE_MODE,1,1,0,0,0,"",""};
+    video_download_list();assert(count==1&&!strcmp(titles[0].url,video));
+    unlink(video);unlink(chart);rmdir("phone-files");
+
+    SDL_Quit();
     unlink("music-cache/guest-search.log");rmdir("music-cache");
     unlink("scripts/music-runtime.sh");rmdir("scripts");
     assert(!chdir("/tmp")&&!rmdir(temp));

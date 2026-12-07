@@ -1,0 +1,32 @@
+#define _POSIX_C_SOURCE 200809L
+#include <assert.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#include "../src/karaoke_guide.h"
+
+int main(void){
+    char temp[]="/tmp/flxtr-native-karaoke-XXXXXX";assert(mkdtemp(temp));assert(!chdir(temp));
+    assert(!mkdir("phone-files",0700));
+    const char *video="phone-files/karaoke-example.mp4",*guide="phone-files/karaoke-example.flxguide";
+    FILE *file=fopen(video,"w");assert(file);fclose(file);
+    file=fopen(guide,"w");assert(file);
+    fputs("FLXTR-KARAOKE-1\nL\t0\t4000\tSing with me\n"
+          "N\t500\t2500\t0\nC\t3100\t4400\tC\n"
+          "N\t1000\t3000\t7\nN\t4100\t5000\t700\n",file);
+    fclose(file);
+
+    static KaraokeGuide chart;
+    char path[256];
+    assert(karaoke_guide_path(video,path,sizeof(path))&&!strcmp(path,guide));
+    assert(!karaoke_guide_path(guide,path,sizeof(path)));
+    assert(!karaoke_guide_path("https://example.org/karaoke-example.mp4",path,sizeof(path)));
+    assert(karaoke_guide_load(&chart,guide,KARAOKE_ALL)==3);
+    assert(chart.cues[0].kind=='L'&&!strcmp(chart.cues[0].text,"Sing with me"));
+    assert(chart.cues[1].kind=='N'&&chart.cues[1].pitch==0);
+    assert(chart.cues[2].kind=='C'&&!strcmp(chart.cues[2].text,"C"));
+    assert(karaoke_guide_load(&chart,guide,KARAOKE_CHORDS)==3&&chart.features==KARAOKE_CHORDS);
+    assert(!karaoke_guide_load(&chart,guide,0));
+    unlink(video);unlink(guide);rmdir("phone-files");assert(!chdir("/tmp"));assert(!rmdir(temp));
+    puts("PASS: native karaoke matching, lyric/pitch/chord input, malformed timing and independent guide settings");
+    return 0;
+}

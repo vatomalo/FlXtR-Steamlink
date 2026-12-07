@@ -1,0 +1,56 @@
+/* FlXtR timed guide data. The media file remains independently playable. */
+#ifndef FLXTR_KARAOKE_GUIDE_H
+#define FLXTR_KARAOKE_GUIDE_H
+#include "phone_media.h"
+#include <stdio.h>
+#include <stdlib.h>
+#include <strings.h>
+
+enum { KARAOKE_LYRICS=1, KARAOKE_PITCH=2, KARAOKE_CHORDS=4, KARAOKE_ALL=7 };
+#define KARAOKE_GUIDE_HEADER "FLXTR-KARAOKE-1"
+#define KARAOKE_GUIDE_LIMIT 4096
+typedef struct {int start,end,pitch;char kind,text[81];} KaraokeCue;
+typedef struct {KaraokeCue cues[KARAOKE_GUIDE_LIMIT];int count,features;} KaraokeGuide;
+
+static inline int karaoke_guide_path(const char *video,char *out,size_t capacity){
+    if(!phone_local_media(video))return 0;
+    const char *extension=strrchr(video,'.');
+    if(!extension||(strcasecmp(extension,".mp4")&&strcasecmp(extension,".mkv")))return 0;
+    int n=snprintf(out,capacity,"%.*s.flxguide",(int)(extension-video),video);
+    return n>0&&(size_t)n<capacity&&phone_local_media(out);
+}
+static inline int karaoke_guide_load(KaraokeGuide *guide,const char *path,int features){
+    guide->count=0;guide->features=features&KARAOKE_ALL;
+    if(!guide->features)return 0;
+    FILE *file=fopen(path,"r");
+    if(!file)return 0;
+    char line[256];
+    if(!fgets(line,sizeof(line),file)||strcspn(line,"\r\n")!=sizeof(KARAOKE_GUIDE_HEADER)-1||
+       strncmp(line,KARAOKE_GUIDE_HEADER,sizeof(KARAOKE_GUIDE_HEADER)-1)){
+        fclose(file);return 0;
+    }
+    int previous=-1;
+    while(guide->count<KARAOKE_GUIDE_LIMIT&&fgets(line,sizeof(line),file)){
+        if(!strchr(line,'\n')&&!feof(file)){
+            int c;while((c=fgetc(file))!='\n'&&c!=EOF){}
+            continue;
+        }
+        KaraokeCue cue={0};
+        int used=0;
+        if(sscanf(line,"%c\t%7d\t%7d\t%n",&cue.kind,&cue.start,&cue.end,&used)!=3||!used||
+           cue.start<previous||cue.start<0||cue.end<=cue.start||cue.end>3600000)continue;
+        char *value=line+used;
+        value[strcspn(value,"\r\n")]=0;
+        if(cue.kind=='N'){
+            char *end;
+            long pitch=strtol(value,&end,10);
+            if(end==value||*end||pitch< -48||pitch>67)continue;
+            cue.pitch=(int)pitch;
+        }else if((cue.kind=='L'||cue.kind=='C')&&*value){
+            snprintf(cue.text,sizeof(cue.text),"%.80s",value);
+        }else continue;
+        previous=cue.start;guide->cues[guide->count++]=cue;
+    }
+    fclose(file);return guide->count;
+}
+#endif

@@ -34,6 +34,7 @@ static inline void guest_overlay_compose(uint32_t *pixels,int stride,int width,i
     for(int y=0;y<height;y++)memset(pixels+y*stride,0,(size_t)width*sizeof(*pixels));
     if(panel)guest_overlay_blit(pixels,stride,panel);
     if(notice)guest_overlay_blit(pixels,stride,notice);
+    if(!modules)return;
     int cells=modules+2*GUEST_QR_BORDER;
     for(int y=0;y<qr_height;y++){
         uint32_t *row=pixels+(qr_y+y)*stride+qr_x;

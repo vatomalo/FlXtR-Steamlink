@@ -153,8 +153,6 @@ def generate(args):
             transcript = work / "vocal.json"
         chart, scored, freestyle = build_chart(
             transcript_phrases(transcript), samples, args.title, args.artist)
-        if not scored:
-            raise ValueError("No stable vocal pitches were detected. Use an aligned recording with singing")
         return chart, scored, freestyle
 
 

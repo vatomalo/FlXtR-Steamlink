@@ -67,13 +67,6 @@ while :; do
     ./greenlink "$@" >>greenlink.log 2>&1
     code=$?
     if [ -r ./power-activity.sh ]; then sh ./power-activity.sh --idle >power-activity.log 2>&1 || true; fi
-    if [ "$code" -eq 49 ]; then
-        mkdir -p handoff; : >handoff/busy
-        sh ./karaoke-run.sh >karaoke.log 2>&1
-        printf '%d\n' "$?" >karaoke-exit-status
-        set -- --settings-tab KARAOKE
-        continue
-    fi
     if [ "$code" -eq 45 ]; then
         mkdir -p moonlight handoff; : >handoff/busy
         sh ./moonlight-run.sh test >moonlight/audio-test.log 2>&1

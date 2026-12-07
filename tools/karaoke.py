@@ -9,6 +9,7 @@ from fractions import Fraction
 from pathlib import Path
 import subprocess
 import tempfile
+from typing import NamedTuple
 
 
 ASS_HEADER = """[Script Info]
@@ -22,10 +23,19 @@ ScaledBorderAndShadow: yes
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
 Style: P1,{font},48,&H0000DFFF,&H00FFFFFF,&H00101010,&H80000000,-1,0,0,0,100,100,0,0,1,3,1,2,48,48,32,1
 Style: P2,{font},48,&H00FFFF64,&H00FFFFFF,&H00101010,&H80000000,-1,0,0,0,100,100,0,0,1,3,1,2,48,48,92,1
+Style: Guide,{font},20,&H00FFFFFF,&H00FFFFFF,&H00101010,&H80000000,-1,0,0,0,100,100,0,0,1,0,0,7,0,0,0,1
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 """
+
+
+class ChartNote(NamedTuple):
+    beat: int
+    length: int
+    pitch: int
+    lyric: str
+    kind: str
 
 
 def parse_chart(path, source):
@@ -59,11 +69,12 @@ def parse_chart(path, source):
         elif line and line[0] in ":*FfRrGg":
             try:
                 # Consume one separator after the pitch and preserve lyric spaces.
-                match = re.fullmatch(r"[:*FfRrGg]\s+(-?\d+)\s+(\d+)\s+-?\d+[ \t](.*)", raw.lstrip())
-                if match is None or int(match[2]) <= 0:
+                match = re.fullmatch(r"([:*FfRrGg])\s+(-?\d+)\s+(\d+)\s+(-?\d+)[ \t](.*)", raw.lstrip())
+                if match is None or int(match[3]) <= 0:
                     raise ValueError
+                note = ChartNote(int(match[2]), int(match[3]), int(match[4]), match[5], match[1])
                 for player in players:
-                    lines[player].append((int(match[1]), int(match[2]), match[3]))
+                    lines[player].append(note)
             except ValueError as error:
                 raise ValueError(f"{path}:{number}: invalid UltraStar note") from error
     finish()
@@ -85,7 +96,45 @@ def ass_time(ticks):
     return f"{hours}:{minute:02}:{sec:02}.{cs:02}"
 
 
-def chart_ass(path, encoding, font, offset_ms):
+def pitch_guide_events(player, first, end, notes):
+    pitches = [pitch for _, _, pitch in notes]
+    if not pitches:
+        return []
+    left, right = 132, 1168
+    top = 32 if player == "P1" else 148
+    low, high = min(pitches), max(pitches)
+    pitch_span = max(12, high - low)
+    middle = (high + low) / 2
+    accent = "00DFFF" if player == "P1" else "FFFF64"
+
+    def x_at(tick):
+        return left + round((right - left) * (tick - first) / (end - first))
+
+    def event(layer, start, stop, text):
+        return f"Dialogue: {layer},{ass_time(start)},{ass_time(stop)},Guide,,0,0,0,,{text}\n"
+
+    def bar(x, y, width, height, color, alpha="00"):
+        return (r"{\an7\pos(%d,%d)\1c&H%s&\1a&H%s&\p1}" % (x, y, color, alpha)
+                + f"m 0 0 l {width} 0 {width} {height} 0 {height}" + r"{\p0}")
+
+    events = [
+        event(0, first, end, bar(64, top, 1120, 104, "201810", "20")),
+        event(2, first, end, r"{\an7\pos(80,%d)\1c&H%s&}%s" % (top + 40, accent, player)),
+    ]
+    for start, stop, pitch in notes:
+        x = x_at(start)
+        y = top + 46 - round(72 * (pitch - middle) / pitch_span)
+        width = max(1, x_at(stop) - x)
+        events.append(event(1, first, end, bar(x, y, width, 10, "DED2C5", "30")))
+        events.append(event(2, start, stop, bar(x, y, width, 10, accent)))
+
+    cursor = (r"{\an7\move(%d,%d,%d,%d)\1c&HFFFFFF&\1a&H30&\p1}"
+              % (left, top + 8, right, top + 8) + r"m 0 0 l 2 0 2 88 0 88{\p0}")
+    events.append(event(3, first, end, cursor))
+    return events
+
+
+def chart_ass(path, encoding, font, offset_ms, pitch_guide=False):
     if any(char in font for char in ",\r\n") or not font.strip():
         raise ValueError("Choose a font family without commas or line breaks")
     phrases, bpm, gap = parse_chart(path, path.read_text(encoding=encoding))
@@ -94,16 +143,21 @@ def chart_ass(path, encoding, font, offset_ms):
         return round((gap + offset_ms) / 10 + beat * 1500 / bpm)
 
     output = [ASS_HEADER.format(font=font)]
+    previous_end = defaultdict(int)
     for player, notes in phrases:
-        notes.sort(key=lambda note: note[0])
-        first = max(0, tick(notes[0][0]))
-        end = first
+        notes.sort(key=lambda note: note.beat)
+        first = max(0, tick(notes[0].beat))
+        preview = first
+        if pitch_guide:
+            preview = min(first, max(first - 150, previous_end[player]))
+        end = preview
         parts = []
-        for index, (beat, length, lyric) in enumerate(notes):
+        pitched_notes = []
+        for index, (beat, length, pitch, lyric, kind) in enumerate(notes):
             start = max(end, tick(beat))
             stop = tick(beat + length)
             if index + 1 < len(notes):
-                stop = min(stop, tick(notes[index + 1][0]))
+                stop = min(stop, tick(notes[index + 1].beat))
             if stop <= start:
                 continue
             if start > end:
@@ -111,12 +165,17 @@ def chart_ass(path, encoding, font, offset_ms):
             lyric = lyric.translate(str.maketrans({"\\": "＼", "{": "｛", "}": "｝"}))
             # ASS ignores leading ASCII spaces. Preserve word separators.
             parts.append(r"{\kf%d}" % (stop - start) + lyric.replace(" ", r"\h"))
+            if kind in ":*Gg":
+                pitched_notes.append((start, stop, pitch))
             end = stop
         if parts:
             output.append(
-                f"Dialogue: 0,{ass_time(first)},{ass_time(end)},{player},,0,0,0,,"
+                f"Dialogue: 0,{ass_time(preview)},{ass_time(end)},{player},,0,0,0,,"
                 + "".join(parts) + "\n"
             )
+            if pitch_guide:
+                output.extend(pitch_guide_events(player, preview, end, pitched_notes))
+            previous_end[player] = max(previous_end[player], end)
     if len(output) == 1:
         raise ValueError("The lyric cues end before video playback")
     return "".join(output)
@@ -127,6 +186,20 @@ def audio_filters(selection):
         channel = {"left": "FL", "right": "FR"}[selection]
         return ["-af", f"pan=stereo|FL={channel}|FR={channel}"]
     return []
+
+
+def video_filters(args, source, ffmpeg, staging):
+    filters = [VIDEO_SCALE]
+    if args.chord_guide:
+        from karaoke_chords import write_chords
+
+        if write_chords(source, args.audio_track, ffmpeg, Path(staging) / "chords.srt"):
+            # FFmpeg's SRT converter uses SSA's middle-right alignment.
+            # Reserve the top and bottom for UltraStar's score and lyrics.
+            filters.append("subtitles=chords.srt:force_style='Alignment=11,FontSize=24,MarginR=48,Outline=3'")
+        else:
+            print("No confident chord cues detected")
+    return filters
 
 
 def export_ultrastar(args, source, destination, ffmpeg):
@@ -166,7 +239,7 @@ def export_ultrastar(args, source, destination, ffmpeg):
         song.mkdir()
         media = [ffmpeg, "-nostdin", "-i", str(source)]
         subprocess.run(media + [
-            "-map", "0:v:0", "-an", "-vf", VIDEO_SCALE,
+            "-map", "0:v:0", "-an", "-vf", ",".join(video_filters(args, source, ffmpeg, song)),
             "-c:v", "libx264", "-preset", "fast", "-crf", "19", "-pix_fmt", "yuv420p",
             "-movflags", "+faststart", "video.mp4",
         ], cwd=song, check=True)
@@ -196,6 +269,39 @@ VIDEO_SCALE = (
 )
 
 
+def write_native_guide(args, source, ffmpeg, output):
+    phrases, bpm, gap = parse_chart(args.chart, args.chart.read_text(encoding=args.encoding))
+
+    def milliseconds(beat):
+        return round(gap + args.offset_ms + beat * 15000 / bpm)
+
+    cues = []
+    for _, phrase in phrases:
+        notes = sorted(phrase, key=lambda note: note.beat)
+        lyric = " ".join("".join(note.lyric for note in notes).split())
+        if lyric:
+            cues.append((milliseconds(notes[0].beat),
+                         max(milliseconds(note.beat + note.length) for note in notes),
+                         "L", lyric[:80]))
+        for note in notes:
+            if note.kind in ":*Gg" and -48 <= note.pitch <= 67:
+                cues.append((milliseconds(note.beat), milliseconds(note.beat + note.length),
+                             "N", str(note.pitch)))
+    if args.chord_guide:
+        from karaoke_chords import read_chords
+
+        for start, end, chord in read_chords(source, args.audio_track, ffmpeg):
+            cues.append((round(start * 1000), round(end * 1000), "C", chord))
+    lines = ["FLXTR-KARAOKE-1\n"]
+    for start, end, kind, text in sorted(cues):
+        start = max(0, start)
+        if start < end <= 3600000:
+            lines.append(f"{kind}\t{start}\t{end}\t{text}\n")
+    if len(lines) <= 1 or len(lines) > 4097:
+        raise ValueError("The FlXtR guide must have between 1 and 4096 timed cues")
+    output.write_text("".join(lines), encoding="utf-8")
+
+
 def prepare(args):
     source = args.video.resolve()
     destination = args.output.parent.resolve() / args.output.name
@@ -208,6 +314,13 @@ def prepare(args):
     if args.accompaniment_track is not None and args.accompaniment_track < 0:
         raise ValueError("Accompaniment track index must be zero or greater")
     ffmpeg = str(Path(args.ffmpeg).resolve()) if os.sep in args.ffmpeg else args.ffmpeg
+    if args.pitch_guide and (not args.chart or args.ultrastar):
+        raise ValueError("--pitch-guide requires --chart and MP4 output")
+    guide = destination.with_suffix(".flxguide") if args.native_guide else None
+    if guide and (not args.chart or args.ultrastar or args.pitch_guide):
+        raise ValueError("--native-guide requires a chart and an MP4 output")
+    if guide and (guide.exists() or guide.is_symlink()):
+        raise FileExistsError(f"Guide already exists: {guide}")
     if args.ultrastar:
         export_ultrastar(args, source, destination, ffmpeg)
         return
@@ -219,10 +332,12 @@ def prepare(args):
     # Fixed ASS basename avoids the multiple levels of FFmpeg filter escaping.
     with tempfile.TemporaryDirectory(prefix=".karaoke-", dir=destination.parent) as staging:
         command = [ffmpeg, "-nostdin", "-i", str(source)]
-        filters = [VIDEO_SCALE]
-        if args.chart:
+        filters = [VIDEO_SCALE] if guide else video_filters(args, source, ffmpeg, staging)
+        if guide:
+            write_native_guide(args, source, ffmpeg, Path(staging) / "song.flxguide")
+        elif args.chart:
             (Path(staging) / "lyrics.ass").write_text(
-                chart_ass(args.chart, args.encoding, args.font, args.offset_ms),
+                chart_ass(args.chart, args.encoding, args.font, args.offset_ms, args.pitch_guide),
                 encoding="utf-8",
             )
             filters.append("ass=lyrics.ass")
@@ -236,7 +351,14 @@ def prepare(args):
         command.extend(["-movflags", "+faststart", "song.mp4"])
         subprocess.run(command, cwd=staging, check=True)
         # Publish atomically and fail if another import created the destination.
-        destination.hardlink_to(Path(staging) / "song.mp4")
+        if guide:
+            guide.hardlink_to(Path(staging) / "song.flxguide")
+        try:
+            destination.hardlink_to(Path(staging) / "song.mp4")
+        except OSError:
+            if guide:
+                guide.unlink()
+            raise
 
 
 def main():
@@ -248,6 +370,9 @@ def main():
     parser.add_argument("--accompaniment-channel", choices=("left", "right"),
                         help="UltraStar accompaniment channel in a split-stereo mix")
     parser.add_argument("--chart", type=Path, help="UltraStar v1 TXT with absolute timing")
+    parser.add_argument("--native-guide", action="store_true", help="Export a switchable FlXtR guide beside the MP4")
+    parser.add_argument("--pitch-guide", action="store_true", help="Render target vocal notes above the timed lyrics")
+    parser.add_argument("--chord-guide", action="store_true", help="Estimate and display chords from the selected audio stream")
     parser.add_argument("--encoding", default="utf-8-sig", help="Chart encoding, e.g. gb18030 or big5")
     parser.add_argument("--font", default="Noto Sans CJK SC", help="Installed ASS font family")
     parser.add_argument("--offset-ms", type=int, default=0, help="Additional lyric delay in milliseconds")

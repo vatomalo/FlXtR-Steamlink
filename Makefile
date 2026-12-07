@@ -330,7 +330,7 @@ build/greenlink-catalog: src/rom_state_preferences.h src/rom_state_runtime.h
 build/greenlink-catalog: src/catalog.c src/rom_cover_preferences.h src/rom_cheat_runtime.h src/series_navigation.h src/response_cache.h src/romsgames.h src/games.h src/game_scaling.h src/rom_core_preferences.h src/core_geometry.h src/vendor/libretro.h src/kissanime.h src/nineanime.h src/animekai.h src/hianime.h src/anime_alternatives.h src/megaplay.h src/archive.h src/tv_catalog.h src/tv_schedule.h src/tv_progress.h src/tv_history.h src/tv_play_history.h src/game_output.h src/browse_filters.h
 	mkdir -p build
 	$(CC) $(CFLAGS) $(SDL_CFLAGS) src/catalog.c -o $@ $(SDL_LIBS) -lSDL2_image -lcurl -ljson-c -lcrypto
-build/greenlink: src/shell.c src/rom_assets_ui.h src/desktop_theme.h src/youtube_video.h src/music_ui.h src/child_process.h src/platform_process.h src/platform_files.h src/platform_paths.h src/platform_net.h src/platform_pipe.h src/api_setup.h src/guest_karaoke.h src/phone_features.h src/server_preferences.h src/mtv_preferences.h src/preview_inset.h src/party_questions.h src/wifi_pairing.h src/vendor/qrcodegen.c src/vendor/qrcodegen.h src/font.h src/video_layout.h src/tv_schedule.h src/tv_airing.h src/tv_progress.h src/tv_history.h src/tv_play_history.h src/game_output.h src/settings_tabs.h src/settings_services.h src/rom_core_preferences.h src/game_scaling.h src/browse_filters.h
+build/greenlink: src/shell.c src/rom_assets_ui.h src/desktop_theme.h src/youtube_video.h src/music_ui.h src/child_process.h src/platform_process.h src/platform_files.h src/platform_paths.h src/platform_net.h src/platform_pipe.h src/api_setup.h src/karaoke_guide.h src/guest_karaoke.h src/phone_features.h src/server_preferences.h src/mtv_preferences.h src/preview_inset.h src/party_questions.h src/wifi_pairing.h src/vendor/qrcodegen.c src/vendor/qrcodegen.h src/font.h src/video_layout.h src/tv_schedule.h src/tv_airing.h src/tv_progress.h src/tv_history.h src/tv_play_history.h src/game_output.h src/settings_tabs.h src/settings_services.h src/rom_core_preferences.h src/game_scaling.h src/browse_filters.h
 	mkdir -p build
 	$(CC) $(CFLAGS) $(SDL_CFLAGS) src/shell.c -o $@ $(SDL_LIBS) -lSDL2_image -lcurl
 
@@ -383,6 +383,8 @@ test: all
 	./build/phone-state-test
 	$(CC) $(CFLAGS) $(SDL_CFLAGS) tests/guest_karaoke_test.c -o build/guest-karaoke-test $(SDL_LIBS) -lSDL2_image -lcurl
 	./build/guest-karaoke-test
+	$(CC) $(CFLAGS) tests/karaoke_guide_test.c -o build/karaoke-guide-test
+	./build/karaoke-guide-test
 	$(CC) $(CFLAGS) $(SDL_CFLAGS) tests/phone_playback_test.c -o build/phone-playback-test $(SDL_LIBS)
 	./build/phone-playback-test
 	$(CC) $(CFLAGS) tests/resolver_test.c -o build/resolver-test -lcurl -ljson-c -lcrypto

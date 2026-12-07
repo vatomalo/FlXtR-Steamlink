@@ -125,6 +125,7 @@ static int apply_view(int notify) {
 #include "playback_menu.h"
 #include "playback_started.h"
 #include "guest_karaoke_qr.h"
+#include "karaoke_guide.h"
 static Uint32 banner_until,banner_next;
 static void playback_banner_poll(Uint32 now){
     const char *title=banner_title;
@@ -161,13 +162,62 @@ static uint32_t guest_menu_frame[MENU_OVERLAY_HEIGHT][MENU_OVERLAY_WIDTH];
 static uint32_t guest_view_frame[64][480];
 static float guest_menu_width;
 static Uint32 guest_next_refresh;
+static KaraokeGuide karaoke_guide;
+
+static void karaoke_block(uint32_t *pixels,int pitch,int x,int y,int width,int height,uint32_t color){
+    for(int row=0;row<height;row++){
+        uint32_t *line=(uint32_t*)((char*)pixels+(y+row)*pitch)+x;
+        for(int col=0;col<width;col++)line[col]=color;
+    }
+}
+static void karaoke_draw(uint32_t *pixels,int pitch,int time_ms){
+    const KaraokeCue *lyrics=NULL,*chord=NULL;
+    const int features=karaoke_guide.features;
+    for(int i=0;i<karaoke_guide.count;i++){
+        const KaraokeCue *cue=&karaoke_guide.cues[i];
+        if(cue->start>time_ms)break;
+        if(cue->end<=time_ms)continue;
+        if(cue->kind=='L'&&(features&KARAOKE_LYRICS))lyrics=cue;
+        if(cue->kind=='C'&&(features&KARAOKE_CHORDS))chord=cue;
+    }
+    if(features&KARAOKE_PITCH){
+        const int lookahead=4000;
+        int showing=0,reference=0;
+        for(int i=0;i<karaoke_guide.count;i++){
+            const KaraokeCue *cue=&karaoke_guide.cues[i];
+            if(cue->start>=time_ms+lookahead)break;
+            if(cue->kind!='N'||cue->end<=time_ms)continue;
+            if(!showing){
+                reference=cue->pitch;
+                karaoke_block(pixels,pitch,80,355,800,68,0xc0142852);
+                showing=1;
+            }
+            int x=80+(cue->start>time_ms?cue->start-time_ms:0)/5;
+            int right=80+(cue->end<time_ms+lookahead?cue->end-time_ms:lookahead)/5;
+            int note=cue->pitch-reference;
+            if(note<-8)note=-8;
+            if(note>8)note=8;
+            if(right>x)karaoke_block(pixels,pitch,x,384-note*3,right-x,6,
+                                      cue->start<=time_ms?0xfff9d277:0xff8ab8ff);
+        }
+    }
+    if(lyrics){
+        karaoke_block(pixels,pitch,0,456,GUEST_OVERLAY_WIDTH,41,0xe0142852);
+        panel_text(pixels,pitch,468,lyrics->text,76,0xffffffff);
+    }
+    if(chord){
+        char label[32];snprintf(label,sizeof(label),"CHORD %.24s",chord->text);
+        karaoke_block(pixels,pitch,0,426,200,25,0xe0142852);
+        panel_text(pixels,pitch,431,label,15,0xfff9d277);
+    }
+}
 
 static int guest_overlay_ready(void){
     if(!guest_code_checked){
         guest_code_checked=1;
         guest_code_size=guest_qr_encode(guest_code);
     }
-    if(guest_code_size&&view_context&&!guest_overlay)
+    if((guest_code_size||karaoke_guide.count)&&view_context&&!guest_overlay)
         guest_overlay=SLVideo_CreateOverlay(view_context,GUEST_OVERLAY_WIDTH,GUEST_OVERLAY_HEIGHT);
     return guest_overlay!=NULL;
 }
@@ -182,7 +232,7 @@ static void guest_overlay_present(void){
         qr_width=(int)((int64_t)GUEST_QR_HEIGHT*screen_h*GUEST_OVERLAY_WIDTH/(screen_w*(int64_t)GUEST_OVERLAY_HEIGHT));
     if(qr_width<1||qr_width>GUEST_OVERLAY_WIDTH/3)qr_width=GUEST_QR_HEIGHT;
     const int qr_x=GUEST_OVERLAY_WIDTH-19-qr_width,qr_y=16;
-    int menu_area=qr_x-16;
+    int menu_area=guest_code_size?qr_x-16:GUEST_OVERLAY_WIDTH;
     int menu_width=(int)(guest_menu_width*GUEST_OVERLAY_WIDTH);
     if(menu_width>menu_area)menu_width=menu_area;
     GuestOverlayPanel panel={
@@ -191,11 +241,13 @@ static void guest_overlay_present(void){
     };
     GuestOverlayPanel notice={&guest_view_frame[0][0],480,64,48,448,480,64};
     guest_overlay_compose(pixels,pitch/(int)sizeof(*pixels),GUEST_OVERLAY_WIDTH,GUEST_OVERLAY_HEIGHT,
-                          menu_width?&panel:NULL,overlay_until?&notice:NULL,
+                          menu_width?&panel:NULL,NULL,
                           guest_code,guest_code_size,qr_x,qr_y,qr_width,GUEST_QR_HEIGHT);
+    if(karaoke_guide.count&&!menu_width)karaoke_draw(pixels,pitch,(int)(playback_position()*1000));
+    if(overlay_until)guest_overlay_blit(pixels,pitch/(int)sizeof(*pixels),&notice);
     SLVideo_SetOverlayDisplayArea(guest_overlay,0,0,1,1);
     SLVideo_ShowOverlay(guest_overlay);
-    guest_next_refresh=SDL_GetTicks()+1000;
+    guest_next_refresh=SDL_GetTicks()+(karaoke_guide.count&&!menu_width?80:1000);
 }
 static uint32_t *guest_view_pixels(void){
     return guest_overlay_ready()?&guest_view_frame[0][0]:NULL;
@@ -249,7 +301,7 @@ static void playback_controls(void) {
         menu_next_refresh=menu_now+1000;
         menu_draw();
     }
-    if(!menu_open&&!overlay_until&&!guest_code_size)subtitle_draw();
+    if(!menu_open&&!overlay_until&&!guest_code_size&&!karaoke_guide.count)subtitle_draw();
     if(change_view&&view_context){change_view=0;viewing=(viewing+1)%VIEW_COUNT;apply_view(1);}
     if(overlay_until&&(Sint32)(menu_now-overlay_until)>=0)view_notice_expire();
     if(guest_overlay_ready()){
@@ -551,6 +603,10 @@ int main(int argc,char **argv) {
     if(probe&&argc<3)return 2;
     const char *url=probe?argv[2]:argv[1];
     local_media=phone_local_media(url)||youtube_cache_file(url,".mp4")?url:NULL;
+    char guide_path[256];
+    const char *guide_features=getenv("FLXTR_KARAOKE_FEATURES");
+    if(!probe&&karaoke_guide_path(url,guide_path,sizeof(guide_path)))
+        karaoke_guide_load(&karaoke_guide,guide_path,guide_features?atoi(guide_features):KARAOKE_ALL);
     ca_file=access("certs/cacert.pem",R_OK)?"/etc/ssl/certs/ca-certificates.crt":"certs/cacert.pem";
     for(int i=probe?3:2;i<argc;i++){
         if(!strcmp(argv[i],"--adaptive")){adaptive_on=1;continue;}
@@ -790,7 +846,7 @@ int main(int argc,char **argv) {
             break;
         }
         int track=packet->stream_index;
-        if(track==subtitle_stream&&subtitle_decoder){subtitle_decode(subtitle_decoder,fmt->streams[track],packet);av_packet_unref(packet);if(!menu_open&&!guest_code_size)subtitle_draw();continue;}
+        if(track==subtitle_stream&&subtitle_decoder){subtitle_decode(subtitle_decoder,fmt->streams[track],packet);av_packet_unref(packet);if(!menu_open&&!guest_code_size&&!karaoke_guide.count)subtitle_draw();continue;}
         if(track!=vi&&track!=ai){av_packet_unref(packet);continue;}
         /* Log anomalous decode/presentation timestamp separation without
          * changing decode-order submission to the H.264 hardware. */

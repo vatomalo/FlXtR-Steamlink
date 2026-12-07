@@ -1,18 +1,26 @@
 # Karaoke on Steam Link
 
-## FlXtR menu
+## FlXtR player on Steam Link
 
-Open **Settings → Karaoke** on Steam Link. Use **SingStar Channels** to assign
-the receiver's left and right channels or keep the UltraStar assignment.
-**Mic Playback**, **Mic Delay**, and **Vocals Volume** are saved in FlXtR
-and applied when you select **Open UltraStar**. Exiting UltraStar returns
-to the Karaoke tab.
+Open **Settings → Karaoke → Karaoke Library** to play imported songs. The
+same settings tab lets you turn **Lyric Guide**, **Pitch Guide**, and
+**Chord Guide** on or off independently. The playback menu opens with
+**Start** on a controller or **Tab** on a keyboard.
 
-Extract the portable Steam Link package into the FlXtR app folder so it
-contains `ultrastardx/run.sh` beside `greenlink.sh`. Put exported song folders
-in `ultrastardx/songs/`. The menu shows **Install Player** while that runtime
-is missing. UltraStar opens the song library, runs scoring, and handles
-in-song original/accompaniment switching.
+Generate a matching video and FlXtR timing file in one command. The job uses
+FFmpeg, NumPy, and Whisper with its local model. A timed Whisper JSON file can
+be reused with `--transcript`. Choose an ASCII basename for the two files.
+
+```sh
+python3 tools/karaoke_job.py source.mp4 karaoke-example.mp4 \
+  --native-guide --title 'Song' --artist 'Artist'
+```
+
+Upload both `karaoke-example.mp4` and `karaoke-example.flxguide` through
+FlXtR's regular phone setup. Keep the basenames identical. The player draws
+upcoming pitch bars, the current lyric phrase, and chord labels from the
+guide. Use the video export with burned-in lyrics for scripts the Steam
+Link pixel font cannot display.
 
 ## Guest video queue
 
@@ -60,6 +68,49 @@ python3 tools/karaoke_chart.py '歌曲.txt' --title '歌曲' --artist '歌手' \
 Pass the resulting TXT to the importer with `--chart`. For a backing track
 with no captions, use the aligned original vocal recording to generate the
 chart. Videos with lyrics already on screen can be played directly.
+
+## Generate a karaoke video on SkyLoft
+
+With FFmpeg and Whisper installed on SkyLoft, copy the completed yt-dlp
+download there and generate the lyrics, pitch bars, chord cues, and practice video with
+one command. The command also works on another machine with those dependencies.
+
+```sh
+python3 tools/karaoke_job.py song.mp4 karaoke-song.mp4 \
+  --title 'Song' --artist 'Artist' --language en
+```
+
+The job estimates major and minor chord labels from the playback mix and
+shows them in the video. It leaves uncertain sections blank. Lyrics and
+vocal notes are drafts, and phrases with uncertain pitch use freestyle timing.
+
+To make a native, scorable UltraStar song folder in the same job, use
+`--ultrastar` with a new directory as the output.
+
+```sh
+python3 tools/karaoke_job.py song.mp4 "$HOME/Karaoke/Song" \
+  --ultrastar --title 'Song' --artist 'Artist' --language en
+```
+
+Use `--vocals` for a separate aligned vocal stem, or `--vocal-track` to
+analyze a different audio stream. Use `--audio-track` to choose which stream
+plays in the output. Copy the result into the Steam Link app's `phone-files/`
+directory when running the local-file job directly.
+
+For a URL, SkyLoft can download, render, and send the result to Steam Link
+in one command:
+
+```sh
+/opt/dockers/storage/projects/FlXtR/karaoke/bin/karaoke-send 'VIDEO_URL' --language en
+```
+
+The SkyLoft installation uses the existing SSH login for the Steam Link and
+puts the finished MP4 in the FlXtR phone remote's file list. Omit
+`--language` to let Whisper detect it. `tools/karaoke_send.py` can also
+run on a self-hosted machine with yt-dlp, FFmpeg, FFprobe, the karaoke job,
+and an SSH login for its own Steam Link. Pass `--ultrastar` to the sender
+to deliver the generated song directly to the UltraStar library instead of
+the FlXtR file list.
 
 ## UltraStar Deluxe
 
@@ -125,6 +176,18 @@ FFmpeg renders the lyrics into the video, so the Steam Link needs no CJK fonts.
 ```sh
 yt-dlp --no-playlist -o '%(title)s.%(ext)s' 'VIDEO_URL'
 python3 tools/karaoke.py '歌曲.mkv' karaoke-song.mp4 --chart '歌曲.txt'
+```
+
+Add `--pitch-guide` to show the chart's target vocal notes above the timed
+lyrics. Higher bars represent higher notes, bar length shows how long to hold
+each note, and a moving line tracks the current time. Each duet part has its
+own lane. Upcoming lyrics and notes can appear up to 1.5 seconds ahead of the
+first note. Caption-only charts still show lyrics. The MP4 uses the chart's
+target pitches for practice. Use a native UltraStar export for microphone
+feedback and scoring.
+
+```sh
+python3 tools/karaoke.py '歌曲.mkv' karaoke-practice.mp4 --chart '歌曲.txt' --pitch-guide
 ```
 
 Leave out `--chart` for a KTV video with lyrics already on screen. The importer

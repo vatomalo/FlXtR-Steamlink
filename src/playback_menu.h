@@ -61,17 +61,38 @@ static void panel_text(uint32_t *pixels,int pitch,int y,const char *label,int li
 static void menu_text(uint32_t *pixels,int pitch,int y,const char *label,uint32_t color){
     panel_text(pixels,pitch,y,label,58,color);
 }
+enum { MENU_OVERLAY_WIDTH=740,MENU_OVERLAY_HEIGHT=416 };
+static void menu_show(float width){
+#ifdef PLAYBACK_MENU_COMPOSITE
+    if(PLAYBACK_MENU_COMPOSITE(width))return;
+#endif
+    SLVideo_SetOverlayDisplayArea(menu_overlay,(1-width)/2,0.06f,width,0.88f);
+    SLVideo_ShowOverlay(menu_overlay);
+}
+static void menu_hide(void){
+#ifdef PLAYBACK_MENU_CLEAR
+    PLAYBACK_MENU_CLEAR();
+#endif
+    if(menu_overlay)SLVideo_HideOverlay(menu_overlay);
+}
 static void menu_draw(void){
     if(!view_context)return;
-    if(!menu_overlay)menu_overlay=SLVideo_CreateOverlay(view_context,740,416);
-    if(!menu_overlay)return;
     if(banner_visible){SLVideo_HideOverlay(banner_overlay);banner_visible=0;}
     if(view_overlay)SLVideo_HideOverlay(view_overlay);
     if(subtitle_overlay)SLVideo_HideOverlay(subtitle_overlay);
     overlay_until=0;subtitle_visible=-2;
     /* Keep the overlay visible while repainting to avoid a blank-frame flash. */
-    uint32_t *pixels=NULL;int pitch=0;SLVideo_GetOverlayPixels(menu_overlay,&pixels,&pitch);
-    if(!pixels||pitch<740*4)return;
+    int pitch=MENU_OVERLAY_WIDTH*(int)sizeof(uint32_t);
+    uint32_t *pixels=NULL;
+#ifdef PLAYBACK_MENU_PIXELS
+    pixels=PLAYBACK_MENU_PIXELS();
+#endif
+    if(!pixels){
+        if(!menu_overlay)menu_overlay=SLVideo_CreateOverlay(view_context,MENU_OVERLAY_WIDTH,MENU_OVERLAY_HEIGHT);
+        if(!menu_overlay)return;
+        SLVideo_GetOverlayPixels(menu_overlay,&pixels,&pitch);
+        if(!pixels||pitch<MENU_OVERLAY_WIDTH*(int)sizeof(*pixels))return;
+    }
     Uint32 flip_elapsed=menu_flipping?SDL_GetTicks()-menu_flip_started:PLAYBACK_FLIP_MS;
     if(flip_elapsed>=PLAYBACK_FLIP_MS)menu_flipping=0;
     float width=0.74f*(float)playback_flip_width(flip_elapsed);
@@ -103,7 +124,7 @@ static void menu_draw(void){
             }
         }
         menu_text(pixels,pitch,383,"A / B / START   PLAYBACK CONTROLS",0xffd5eaff);
-        SLVideo_SetOverlayDisplayArea(menu_overlay,(1-width)/2,0.06f,width,0.88f);SLVideo_ShowOverlay(menu_overlay);
+        menu_show(width);
         return;
     }
     char rows[MENU_ROW_COUNT][80];
@@ -163,7 +184,7 @@ static void menu_draw(void){
     snprintf(heading,sizeof(heading),"PLAYBACK   %s",timeline);
     menu_text(pixels,pitch,16,heading,0xffd5eaff);
     menu_text(pixels,pitch,386,"DPAD / A CHANGE / X NEXT EP / B CLOSE",0xffd5eaff);
-    SLVideo_SetOverlayDisplayArea(menu_overlay,(1-width)/2,0.06f,width,0.88f);SLVideo_ShowOverlay(menu_overlay);
+    menu_show(width);
 }
 static void menu_restart(int action,double position){
     MENU_KEEP_SUBTITLES();
@@ -231,7 +252,7 @@ static void menu_command(char c){
     if(seek_scrubbing&&(c=='b'||c=='m')){seek_cancel();menu_draw();return;}
     if(c=='m'||(c=='b'&&menu_open)){
         menu_open=!menu_open;
-        if(!menu_open){if(menu_overlay)SLVideo_HideOverlay(menu_overlay);subtitle_visible=-2;menu_apply_subtitles();}else menu_draw();
+        if(!menu_open){menu_hide();subtitle_visible=-2;menu_apply_subtitles();}else menu_draw();
         return;
     }
     if(c=='b'){menu_restart(7,playback_position());return;}

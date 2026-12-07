@@ -14,7 +14,7 @@
 /* Exists only while the API accounts screen is open. No daemon or passwords. */
 static struct {
     FlxtrSocket listener,client;
-    int network_active,draining;
+    int network_active,draining,guest;
     uint32_t drain_started;
     uint32_t started,connected;
     size_t used,sent,length;
@@ -30,7 +30,7 @@ static void api_client_close(void){
 }
 static void api_setup_close(void){
     api_client_close();if(flxtr_socket_valid(api_setup.listener))flxtr_socket_close(api_setup.listener);
-    api_setup.listener=FLXTR_INVALID_SOCKET;
+    api_setup.listener=FLXTR_INVALID_SOCKET;api_setup.guest=0;
     if(api_setup.network_active){flxtr_network_stop();api_setup.network_active=0;}api_setup.url[0]=api_setup.path[0]=0;
     memset(&phone_party,0,sizeof(phone_party));phone_pending[0]=0;
 }
@@ -90,7 +90,7 @@ static int api_key_save(const char *field,const char *encoded){
 static void api_reply_type(int code,const char *body,const char *type){
     int n=snprintf(api_setup.output,sizeof(api_setup.output),
         "HTTP/1.1 %d %s\r\nContent-Type: %s; charset=utf-8\r\nContent-Length: %zu\r\nConnection: close\r\nCache-Control: no-store\r\nReferrer-Policy: same-origin\r\nX-Content-Type-Options: nosniff\r\nContent-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; script-src 'self'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'\r\n\r\n%s",
-        code,code==200?"OK":"Error",type,strlen(body),body);
+        code,code==200?"OK":code==202?"Accepted":"Error",type,strlen(body),body);
     api_setup.length=n>0&&(size_t)n<sizeof(api_setup.output)?(size_t)n:0;
     memset(api_setup.input,0,sizeof(api_setup.input));
 }
@@ -141,6 +141,18 @@ static void api_request(void){
     }
     if(!host){api_reply(403,"Missing host");return;}
     api_setup.started=phone_now;
+#ifdef FLXTR_GUEST_GET
+    if(api_setup.guest&&!strcmp(method,"GET")){
+        if(!*route)api_asset("assets/guest-karaoke.html","text/html");
+        else if(!strcmp(route,"guest.js"))api_asset("assets/guest-karaoke.js","application/javascript");
+        else{
+            char body[4608]="";
+            int code=FLXTR_GUEST_GET(route,body,sizeof(body));
+            api_reply_type(code,body,"text/plain");
+        }
+        return;
+    }
+#endif
     if(!strcmp(method,"GET")){
         if(!*route)api_page("Sign in on the provider website, then return here to paste your key.");
         else if(!strcmp(route,"phone"))api_asset("assets/phone.html","text/html");
@@ -152,6 +164,7 @@ static void api_request(void){
     if(strcmp(method,"POST")||!content||!type||!length){api_reply(400,"Use the API key form.");return;}
     size_t offset=(size_t)(end+4-api_setup.input);
     if(upload){
+        if(api_setup.guest){api_reply(403,"Guest sessions only accept song requests.");return;}
         int result=phone_upload_begin(route+7,length);
         if(result){api_reply(result==-3?409:result==-2?507:400,"Upload refused: check file type, name, free space and whether it exists.");return;}
         result=phone_upload_write(end+4,api_setup.used-offset);
@@ -166,6 +179,13 @@ static void api_request(void){
     char *body=end+4,*equals=strchr(body,'=');
     if(!equals||strchr(body,'&')){api_reply(400,"Submit one key at a time.");return;}
     *equals=0;
+#ifdef FLXTR_GUEST_POST
+    if(api_setup.guest){
+        char response[160]="Request rejected";
+        int code=FLXTR_GUEST_POST(body,equals+1,response,sizeof(response));
+        api_reply_type(code,response,"text/plain");return;
+    }
+#endif
     if(strcmp(body,"subdl")&&strcmp(body,"gamesdb")){
         char response[160]="Request rejected";int code=phone_command(body,equals+1,response,sizeof(response));
         api_reply_type(code,response,"text/plain");return;
@@ -178,7 +198,7 @@ static void api_request(void){
 static void api_setup_tick(uint32_t now){
     phone_party_tick(now);
     if(!flxtr_socket_valid(api_setup.listener))return;
-    if(now-api_setup.started>=600000){api_setup_close();strcpy(api_setup.message,"SETUP EXPIRED - PRESS A FOR A NEW CODE");return;}
+    if(!api_setup.guest&&now-api_setup.started>=600000){api_setup_close();strcpy(api_setup.message,"SETUP EXPIRED - PRESS A FOR A NEW CODE");return;}
     if(!flxtr_socket_valid(api_setup.client)){
         api_setup.client=accept(api_setup.listener,NULL,NULL);
         if(!flxtr_socket_valid(api_setup.client))return;

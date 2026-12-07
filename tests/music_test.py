@@ -14,6 +14,20 @@ music = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(music)
 
 class MusicTest(unittest.TestCase):
+    def test_guest_karaoke_search_keeps_multilingual_titles_and_unique_videos(self):
+        entries = [{'id': 'abcdefghijk', 'title': '歌曲\t伴奏'},
+                   {'id': 'abcdefghijk', 'title': 'Duplicate'},
+                   {'id': 'lmnopqrstuv', 'title': 'Live', 'is_live': True}]
+        class Client:
+            def extract_info(self, query, download):
+                assert query == 'ytsearch12:歌曲 karaoke lyrics' and not download
+                return {'entries': entries}
+        with tempfile.TemporaryDirectory() as root, patch.object(music, 'CACHE', Path(root)):
+            with patch.object(music, 'youtube_client', return_value=contextlib.nullcontext(Client())):
+                with contextlib.redirect_stdout(io.StringIO()) as output:
+                    music.run(['guest-karaoke', '歌曲'])
+        self.assertEqual(output.getvalue(), 'abcdefghijk\t歌曲 伴奏\n')
+
     def test_saved_library_tracks_are_links(self):
         with tempfile.TemporaryDirectory() as root, patch.object(music, 'CACHE', Path(root)), patch.object(music.os, 'walk', return_value=[]):
             (Path(root) / 'saved.tsv').write_text('video\tabcdefghijk\tMy saved song\tArtist\n')

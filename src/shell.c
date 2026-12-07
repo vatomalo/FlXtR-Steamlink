@@ -43,6 +43,11 @@
 #include "phone_media.h"
 #include "native_sdl_runtime.h"
 static int phone_dispatch(char *reply,size_t size);
+static int guest_get(const char *route,char *out,size_t size);
+static int guest_post(const char *field,const char *encoded,char *out,size_t size);
+static void guest_reset(void);
+#define FLXTR_GUEST_GET guest_get
+#define FLXTR_GUEST_POST guest_post
 #define FLXTR_PHONE_DISPATCH phone_dispatch
 #include "api_setup.h"
 #include "vendor/qrcodegen.c"
@@ -81,7 +86,9 @@ static void tailscale_request(const char *command){
     FILE *f=fopen("tailscale/request.next","w");if(f){fprintf(f,"%s\n",command);if(!fclose(f))rename("tailscale/request.next","tailscale/request");}
 #endif
 }
+enum { GUEST_KARAOKE = 5 };
 static void accounts_open(int party){
+    if(api_setup.guest)guest_reset();
     if(party==4){api_setup_close();accounts_on=1;party_entry=4;wifi_qr_valid=0;tailscale_auth[0]=0;tailscale_read_tick=0;tailscale_refresh();return;}
     if(party==3){
         api_setup_close();accounts_on=1;party_entry=3;wifi_qr_valid=0;
@@ -101,10 +108,12 @@ static void accounts_open(int party){
     if(api_lan_ip(ip,sizeof(ip))||api_setup_start(ip,SDL_GetTicks())){
         api_setup_close();strcpy(api_setup.message,"NO LAN ADDRESS - CONNECT TO YOUR HOME NETWORK");return;
     }
-    char qr_url[512];snprintf(qr_url,sizeof(qr_url),"%s%s%s",api_setup.url,party_entry==2?"phone#rom=":party_entry?"phone#party":"",party_entry==2?rom_phone_path:"");
+    api_setup.guest=party==GUEST_KARAOKE;
+    char qr_url[512];snprintf(qr_url,sizeof(qr_url),"%s%s%s",api_setup.url,party_entry==2?"phone#rom=":party_entry&&!api_setup.guest?"phone#party":"",party_entry==2?rom_phone_path:"");
     if(!qrcodegen_encodeText(qr_url,temp,accounts_qr,qrcodegen_Ecc_MEDIUM,1,16,qrcodegen_Mask_AUTO,true)){
         api_setup_close();strcpy(api_setup.message,"COULD NOT CREATE QR CODE - PRESS A TO RETRY");
     }
+    if(api_setup.guest){wifi_qr_valid=0;return;}
     char payload[800];uint8_t wifi_temp[sizeof(wifi_qr)];
     wifi_qr_valid=!wifi_payload(payload,sizeof(payload))&&qrcodegen_encodeText(payload,wifi_temp,wifi_qr,qrcodegen_Ecc_LOW,1,8,qrcodegen_Mask_AUTO,false);
     memset(payload,0,sizeof(payload));memset(wifi_temp,0,sizeof(wifi_temp));
@@ -1704,6 +1713,7 @@ static void start_update(void) {
 #include "preview_inset.h"
 #include "rom_assets_ui.h"
 #include "youtube_video.h"
+#include "guest_karaoke.h"
 #include "power_activity.h"
 #include "settings_services.h"
 #include "usb_setup_ui.h"
@@ -1854,7 +1864,7 @@ static void draw(Uint32 tick) {
     text(30,379,ui_hint("[SELECT] SETTINGS","F10 SETTINGS / F1 HELP"),1,dim,22);text(30,402,ui_hint("[X] LIBRARY","F2 LIBRARY"),1,dim,22);text(30,421,browse.mode==22&&browse.id==11?ui_hint("[Y] GAME OPTIONS","F6 GAME OPTIONS"):browse.mode==1||browse.mode==2||browse.mode==7?ui_hint("[Y] GENRE / SECTION","F6 GENRE / SECTION"):browse.mode==14?ui_hint("[L2] ROM FOLDERS","F8 ROM FOLDERS"):total&&(!strcmp(titles[visible[selection]].kind,"game")||!strcmp(titles[visible[selection]].kind,"game-zip"))?"[Y] RENAME ROM / START OPTIONS":browse.mode==28?"[Y] DELETE ZIP":browse.mode==OFFLINE_MODE?"[Y] DELETE / CANCEL":total&&video_download_supported(&titles[visible[selection]])?"[Y] DOWNLOAD TO LOCAL":browse.mode==21?"[A] OPEN FOLDER":background?"WHITE METAL":"[Y] STARS",1,dim,22);text(30,440,browse.mode==22&&browse.id==11?ui_hint("[START] GAME OPTIONS","F3 GAME OPTIONS"):browse.mode==1||browse.mode==2||browse.mode==7||browse.mode==9||browse.mode==17||browse.mode==31?ui_hint("[START] SEARCH","F3 SEARCH"):browse.mode==14?ui_hint("[START] GET GAMES","F3 GET GAMES"):browse.mode==21?ui_hint("[START] GET GAMES","F3 GET GAMES"):ui_hint("[START] ABOUT","F1 HELP / I ABOUT"),1,dim,22);text(30,459,browse.mode==14||browse.mode==21||browse.mode==22||browse.mode==26||browse.mode==28?"B BACK / L2 REFRESH FOLDERS":ui_hint("B BACK / L3 FAVORITE","ESC BACK / F FAVORITE"),1,dim,22);
     if(accounts_on){
         rect(184,80,746,410,(SDL_Color){12,20,14,255},1);
-text(204,96,party_entry==4?"TAILSCALE":party_entry==3?"CONTINUE ON TV":party_entry==2?"ROMSGAMES / PHONE IMPORT":phone_party.phase||party_entry?"POCKET QUIZ":"PHONE / API ACCOUNTS",3,(SDL_Color){140,240,150,255},40);
+text(204,96,party_entry==GUEST_KARAOKE?"KARAOKE / GUEST QUEUE":party_entry==4?"TAILSCALE":party_entry==3?"CONTINUE ON TV":party_entry==2?"ROMSGAMES / PHONE IMPORT":phone_party.phase||party_entry?"POCKET QUIZ":"PHONE / API ACCOUNTS",3,(SDL_Color){140,240,150,255},40);
         if(party_entry==4){
             text(204,128,"TAILSCALE / PRIVATE REMOTE PLAY",2,green,48);
             if(tailscale_auth[0]){int size=qrcodegen_getSize(accounts_qr),scale=4;rect(204,160,(size+8)*scale,(size+8)*scale,(SDL_Color){255,255,255,255},1);
@@ -1912,6 +1922,16 @@ text(204,96,party_entry==4?"TAILSCALE":party_entry==3?"CONTINUE ON TV":party_ent
             for(int y=0;y<size;y++)for(int x=0;x<size;x++)if(qrcodegen_getModule(accounts_qr,x,y))
                 rect(left+(x+4)*scale,top+(y+4)*scale,scale,scale,(SDL_Color){0,0,0,255},1);
             text(524,155,"SCAN WITH YOUR PHONE",2,(SDL_Color){255,255,255,255},32);
+            if(api_setup.guest){
+                wrap(524,195,"SEARCH AND ADD SONGS FROM YOUR PHONE ON THE SAME WI-FI.",30,4,white);
+                char queued[48];
+                snprintf(queued,sizeof(queued),"%d SONGS IN QUEUE",guest_count);
+                text(524,267,queued,2,green,28);
+                if(guest_count)wrap(524,301,guest_queue[0].title,32,2,white);
+                text(524,360,"A PLAY NEXT / X SKIP",1,green,44);
+                text(524,384,"B CLOSE GUEST SESSION",1,dim,44);
+                text(204,454,status,1,dim,90);
+            }else{
             wrap(524,195,party_entry==2?"OPEN THE GAME LINK ON YOUR PHONE. DOWNLOAD THERE, RETURN TO THE PHONE REMOTE, THEN UPLOAD THE ROM.":party_entry?"JOIN POCKET QUIZ ON YOUR PHONE. ENTER YOUR NAME, THEN START WHEN EVERYONE IS READY.":"API KEYS, VIDEO UPLOADS, A PHONE REMOTE AND POCKET QUIZ. OPEN THE PHONE REMOTE LINK.",30,5,(SDL_Color){220,230,220,255});
             text(524,315,party_entry==2?"KEEP THIS SCREEN OPEN":party_entry?"1-8 PLAYERS / EIGHT ROUNDS":access("subdl-api-key.txt",R_OK)?"SUBDL: NOT SET":"SUBDL: KEY SAVED",2,(SDL_Color){140,240,150,255},32);
             text(524,348,party_entry==2?"B CLOSE AND IMPORT":party_entry?"NO API KEY NEEDED":access("thegamesdb.key",R_OK)?"THEGAMESDB: NOT SET":"THEGAMESDB: KEY SAVED",2,(SDL_Color){140,240,150,255},32);
@@ -1923,6 +1943,7 @@ text(204,96,party_entry==4?"TAILSCALE":party_entry==3?"CONTINUE ON TV":party_ent
                 text(360,359,"CONTAINS WI-FI PASSWORD",1,(SDL_Color){220,230,220,255},28);
             }else if(party_entry!=2)text(204,370,"WI-FI QR UNAVAILABLE",1,(SDL_Color){220,230,220,255},40);
             text(524,402,api_setup.url,1,(SDL_Color){220,230,220,255},65);
+            }
         }
         if(party_entry!=4){
             text(204,443,api_setup.message,1,(SDL_Color){140,240,150,255},90);
@@ -1977,11 +1998,11 @@ text(204,96,party_entry==4?"TAILSCALE":party_entry==3?"CONTINUE ON TV":party_ent
         text(194,474,status,1,green,86);
     }else if(settings_on){
 #ifdef FLXTR_DESKTOP
-const char *labels[]={"QUALITY TARGET","PREBUFFER","RAM LIMIT","LIBRARY VIEW","SUBTITLES","SUBTITLE SIZE","SUBTITLE DELAY","TV SCHEDULE","TV COMMERCIALS","MENU THEME","GAME BIOS","GAME AUTO RESUME","TV RATING WEIGHT","TV POPULARITY WEIGHT","TV VARIETY WEIGHT","API ACCOUNTS","PARTY GAMES","AUTOPLAY SERIES","AUTO UPDATES","GAME OUTPUT","AUTOPLAY NEXT SONG","MUSIC PLAYER","GAME SCALING","SAMBA DOWNLOAD","SAMBA PASSWORD","SAMBA SHARING","VIDEO SCALING","DEFAULT CORES","ROM PERFORMANCE","MTV GENRE","USB STORAGE SETUP","MTV GENRE WEIGHTS","FUSION GENRE","CONTINUE ON TV","TAILSCALE","AUDIO OUTPUT","TEST AUDIO OUTPUT","STREAM RESOLUTION","STREAM FRAME RATE","STREAM BITRATE","BACKGROUND EFFECT","EFFECT DENSITY","EFFECT SPEED","OPEN ULTRASTAR","SINGSTAR CHANNELS","MIC PLAYBACK","MIC DELAY","VOCALS VOLUME"};
+const char *labels[]={"QUALITY TARGET","PREBUFFER","RAM LIMIT","LIBRARY VIEW","SUBTITLES","SUBTITLE SIZE","SUBTITLE DELAY","TV SCHEDULE","TV COMMERCIALS","MENU THEME","GAME BIOS","GAME AUTO RESUME","TV RATING WEIGHT","TV POPULARITY WEIGHT","TV VARIETY WEIGHT","API ACCOUNTS","PARTY GAMES","AUTOPLAY SERIES","AUTO UPDATES","GAME OUTPUT","AUTOPLAY NEXT SONG","MUSIC PLAYER","GAME SCALING","SAMBA DOWNLOAD","SAMBA PASSWORD","SAMBA SHARING","VIDEO SCALING","DEFAULT CORES","ROM PERFORMANCE","MTV GENRE","USB STORAGE SETUP","MTV GENRE WEIGHTS","FUSION GENRE","CONTINUE ON TV","TAILSCALE","AUDIO OUTPUT","TEST AUDIO OUTPUT","STREAM RESOLUTION","STREAM FRAME RATE","STREAM BITRATE","BACKGROUND EFFECT","EFFECT DENSITY","EFFECT SPEED","OPEN ULTRASTAR","SINGSTAR CHANNELS","MIC PLAYBACK","MIC DELAY","VOCALS VOLUME","GUEST KARAOKE"};
 #else
-const char *labels[]={"QUALITY TARGET","RAM PREBUFFER","RAM LIMIT","LIBRARY VIEW","SUBTITLES","SUBTITLE SIZE","SUBTITLE DELAY","TV SCHEDULE","TV COMMERCIALS","MENU THEME","GAME BIOS","GAME AUTO RESUME","TV RATING WEIGHT","TV POPULARITY WEIGHT","TV VARIETY WEIGHT","API ACCOUNTS","PARTY GAMES","AUTOPLAY SERIES","AUTO UPDATES","GAME OUTPUT","AUTOPLAY NEXT SONG","MUSIC PLAYER","GAME SCALING","SAMBA DOWNLOAD","SAMBA PASSWORD","SAMBA SHARING","VIDEO SCALING","DEFAULT CORES","ROM PERFORMANCE","MTV GENRE","USB STORAGE SETUP","MTV GENRE WEIGHTS","FUSION GENRE","CONTINUE ON TV","TAILSCALE","AUDIO OUTPUT","TEST AUDIO OUTPUT","STREAM RESOLUTION","STREAM FRAME RATE","STREAM BITRATE","BACKGROUND EFFECT","EFFECT DENSITY","EFFECT SPEED","OPEN ULTRASTAR","SINGSTAR CHANNELS","MIC PLAYBACK","MIC DELAY","VOCALS VOLUME"};
+const char *labels[]={"QUALITY TARGET","RAM PREBUFFER","RAM LIMIT","LIBRARY VIEW","SUBTITLES","SUBTITLE SIZE","SUBTITLE DELAY","TV SCHEDULE","TV COMMERCIALS","MENU THEME","GAME BIOS","GAME AUTO RESUME","TV RATING WEIGHT","TV POPULARITY WEIGHT","TV VARIETY WEIGHT","API ACCOUNTS","PARTY GAMES","AUTOPLAY SERIES","AUTO UPDATES","GAME OUTPUT","AUTOPLAY NEXT SONG","MUSIC PLAYER","GAME SCALING","SAMBA DOWNLOAD","SAMBA PASSWORD","SAMBA SHARING","VIDEO SCALING","DEFAULT CORES","ROM PERFORMANCE","MTV GENRE","USB STORAGE SETUP","MTV GENRE WEIGHTS","FUSION GENRE","CONTINUE ON TV","TAILSCALE","AUDIO OUTPUT","TEST AUDIO OUTPUT","STREAM RESOLUTION","STREAM FRAME RATE","STREAM BITRATE","BACKGROUND EFFECT","EFFECT DENSITY","EFFECT SPEED","OPEN ULTRASTAR","SINGSTAR CHANNELS","MIC PLAYBACK","MIC DELAY","VOCALS VOLUME","GUEST KARAOKE"};
 #endif
-char values[48][40];if(quality_setting==3)snprintf(values[0],40,"AUTO / %dP",adaptive_height);else snprintf(values[0],40,"%dP",qualities[quality_setting]);snprintf(values[1],40,"%d SECONDS",buffer_seconds[buffer_setting]);
+char values[49][40];if(quality_setting==3)snprintf(values[0],40,"AUTO / %dP",adaptive_height);else snprintf(values[0],40,"%dP",qualities[quality_setting]);snprintf(values[1],40,"%d SECONDS",buffer_seconds[buffer_setting]);
         snprintf(values[2],40,"%d MB",disk_megabytes[disk_setting]);snprintf(values[3],40,"%s",coverflow?"COVERFLOW":"SIX-COVER WALL");
         snprintf(values[4],40,"%s",subtitle_setting==1?"AUTOMATIC":subtitle_language_table[subtitle_setting].name);snprintf(values[5],40,"%s",subtitle_scale==2?"NORMAL":"LARGE");snprintf(values[6],40,"%+d SECONDS",subtitle_delay);
         snprintf(values[7],40,"EDIT HOURS / GENRES");snprintf(values[8],40,"%s",tv_breaks?"BETWEEN PROGRAMS":"OFF");snprintf(values[9],40,"%s",menu_theme_names[menu_theme]);snprintf(values[10],40,"VIEW BIOS STATUS");snprintf(values[11],40,"%s",game_autostate?"ON":"OFF");
@@ -2022,6 +2043,7 @@ char values[48][40];if(quality_setting==3)snprintf(values[0],40,"AUTO / %dP",ada
         snprintf(values[45],40,"%s",karaoke_monitor?"ON":"OFF");
         snprintf(values[46],40,"%d MS",karaoke_delay);
         snprintf(values[47],40,"%d%%",karaoke_vocals);
+        snprintf(values[48],40,"SCAN QR / VIDEO QUEUE");
         text(194,94,"SETTINGS",3,green,40);
         for(int i=0;i<SETTINGS_TABS;i++){
             int width=SETTINGS_TABS>7?91:103;
@@ -2748,20 +2770,22 @@ static void launch_player(const Title *t) {
         const char *modes[]={"fit","stretch","pixel"};
         /* Keep externally supplied caption URLs separate from media URLs.
          * The player chooses a track according to the subtitle setting. */
-        if(t->subs_eng[0])setenv("FLXTR_SUBTITLE_ENGLISH",t->subs_eng,1);
+        if(!api_setup.guest&&t->subs_eng[0])setenv("FLXTR_SUBTITLE_ENGLISH",t->subs_eng,1);
         else unsetenv("FLXTR_SUBTITLE_ENGLISH");
-        if(t->subs_spa[0])setenv("FLXTR_SUBTITLE_SPANISH",t->subs_spa,1);
+        if(!api_setup.guest&&t->subs_spa[0])setenv("FLXTR_SUBTITLE_SPANISH",t->subs_spa,1);
         else unsetenv("FLXTR_SUBTITLE_SPANISH");
-        if(t->subs_nor[0])setenv("FLXTR_SUBTITLE_NORWEGIAN",t->subs_nor,1);
+        if(!api_setup.guest&&t->subs_nor[0])setenv("FLXTR_SUBTITLE_NORWEGIAN",t->subs_nor,1);
         else unsetenv("FLXTR_SUBTITLE_NORWEGIAN");
         char subtitle_tracks_file[96];
         subtitle_tracks_path(t->url,subtitle_tracks_file,sizeof(subtitle_tracks_file));
-        if(t->url[0]&&!access(subtitle_tracks_file,R_OK))setenv("FLXTR_SUBTITLE_TRACKS",subtitle_tracks_file,1);
+        if(!api_setup.guest&&t->url[0]&&!access(subtitle_tracks_file,R_OK))setenv("FLXTR_SUBTITLE_TRACKS",subtitle_tracks_file,1);
         else unsetenv("FLXTR_SUBTITLE_TRACKS");
         /* Metadata is passed to the video child via environment, never via
          * the video URL. Prefer parent-series synopsis for an episode. */
         setenv("FLXTR_VIDEO_TITLE",t->title,1);
         setenv("FLXTR_VIDEO_KIND",t->kind,1);
+        if(api_setup.guest)setenv("FLXTR_GUEST_KARAOKE_URL",api_setup.url,1);
+        else unsetenv("FLXTR_GUEST_KARAOKE_URL");
         char auto_mask[16];snprintf(auto_mask,sizeof(auto_mask),"%d",tv_preloading?0:adaptive_blocked);
         setenv("FLXTR_ADAPTIVE_BLOCKED",auto_mask,1);
         setenv("FLXTR_ADAPTIVE_RESOLVE",!strcmp(t->kind,"youtube")&&t->meta[0]?"1":"0",1);
@@ -2810,7 +2834,7 @@ static void launch_player(const Title *t) {
         snprintf(gate_arg,sizeof(gate_arg),"%d",gate[0]);
         const char *control_option="--control-fd",*gate_option="--preload-fd";
 #endif
-        char *args[30]={"greenlink-player",(char*)t->url,"--view",(char*)modes[viewing],"--height",height,"--buffer-seconds",buffer,"--buffer-mb",disk,"--subtitles",(char*)subtitle_language_table[subtitle_setting].code,"--subtitle-size",scale,"--subtitle-delay",delay,(char*)control_option,control,"--start",start,NULL,NULL,NULL};
+        char *args[30]={"greenlink-player",(char*)t->url,"--view",(char*)modes[viewing],"--height",height,"--buffer-seconds",buffer,"--buffer-mb",disk,"--subtitles",(char*)(api_setup.guest?"off":subtitle_language_table[subtitle_setting].code),"--subtitle-size",scale,"--subtitle-delay",delay,(char*)control_option,control,"--start",start,NULL,NULL,NULL};
         int n=20;
 #ifndef FLXTR_DESKTOP
         if(quality_setting==3)args[n++]="--adaptive";
@@ -3232,6 +3256,14 @@ static void action(SDL_Keycode key) {
         return;
     }
     if(accounts_on&&!player_pid){
+        if(party_entry==GUEST_KARAOKE){
+            if(key==SDLK_RETURN){if(api_setup.guest)guest_play_next();else accounts_open(GUEST_KARAOKE);}
+            else if(key==SDLK_x||key==SDLK_F2)guest_remove_next();
+            else if(key==SDLK_ESCAPE||key==SDLK_BACKSPACE||key==SDLK_F5){
+                guest_reset();api_setup_close();accounts_on=0;party_entry=0;
+            }
+            return;
+        }
         if(party_entry==4){if(key==SDLK_RETURN)tailscale_request("connect");else if(key==SDLK_x||key==SDLK_F2)tailscale_request("disconnect");else if(key==SDLK_y||key==SDLK_F6)tailscale_request("logout");else if(key==SDLK_ESCAPE||key==SDLK_BACKSPACE||key==SDLK_F5){accounts_on=0;party_entry=0;}return;}
         if(party_entry==3&&(key==SDLK_y||key==SDLK_F6)){handoff_remote=!handoff_remote;accounts_open(3);return;}
 if(party_entry==3&&(key==SDLK_x||key==SDLK_F2)){FILE *last=fopen("handoff/last","r");char id[40]={0};if(last){if(!fgets(id,sizeof(id),last))id[0]=0;fclose(last);id[strcspn(id,"\r\n")]=0;}if(strlen(id)==32&&strspn(id,"0123456789abcdef")==32){FILE *pending=fopen("handoff/pending","w");if(pending){fprintf(pending,"game\t%s\n",id);fclose(pending);}}return;}
@@ -3540,6 +3572,7 @@ if(party_entry==3&&(key==SDLK_x||key==SDLK_F2)){FILE *last=fopen("handoff/last",
                 case 46:
                     if(karaoke_delay+step*10>=0&&karaoke_delay+step*10<=500)karaoke_delay+=step*10;
                     break;
+                case 48:if(key==SDLK_RETURN)accounts_open(GUEST_KARAOKE);break;
                 case 47:
                     if(karaoke_vocals+step*5>=0&&karaoke_vocals+step*5<=100)karaoke_vocals+=step*5;
                     break;
@@ -3689,6 +3722,7 @@ static void desktop_key(SDL_Keycode key,SDL_Keymod modifiers){
     if((key==SDLK_SPACE||key==SDLK_k)&&music_job==3){kill(music_pid,SIGUSR1);music_paused=!music_paused;return;}
     if(key==SDLK_F10){music_on=0;settings_on=1;about=0;return;}
     if(key==SDLK_F4){menu_theme=(menu_theme+1)%MENU_THEMES;monochrome_menu=menu_theme==1;load_menu_background();save_settings();return;}
+    if(key==SDLK_k&&(modifiers&KMOD_CTRL)){music_on=0;accounts_open(GUEST_KARAOKE);return;}
     if(key==SDLK_p&&(modifiers&KMOD_CTRL)){music_on=0;accounts_open(0);return;}
     if(key==SDLK_f&&(modifiers&KMOD_CTRL)){action(SDLK_F3);return;}
     if(!music_on&&!settings_on&&!rom_options_menu&&!rom_core_menu&&!accounts_on&&!catalog_pid&&(key==SDLK_t||key==SDLK_g)){
@@ -3810,6 +3844,7 @@ int main(int argc,char **argv) {
     else if(music_on)music_open();
     while(running) {
         handoff_poll();
+        if(api_setup.guest)guest_poll();
         if(accounts_on){if(party_entry==4)tailscale_refresh();else api_setup_tick(SDL_GetTicks());if(SDL_GetTicks()-last_draw>=100)dirty=1;}
         SDL_Event event;
         /* Worker completion has no SDL event: poll it promptly without a busy loop. */
@@ -3924,6 +3959,7 @@ int main(int argc,char **argv) {
     if(!game_exit||!game_music_keep||!music_rom_handoff())music_stop();
     youtube_stop();
     tv_cancel_prepared();
+    if(api_setup.guest)guest_reset();
     api_setup_close();
     pid_t children[]={player_pid,catalog_pid,download_bg_pid,prefetch_pid,idle_pid,update_pid,samba_pid,power_pid,video_download_pid,favorite_art_pid,rom_send_pid};
     shutdown_children(children,sizeof(children)/sizeof(children[0]));

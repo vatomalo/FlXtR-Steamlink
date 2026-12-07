@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FlXtR Karaoke</title>
+<style>
+body{background:#0a1327;color:#f5f8ff;font:17px system-ui,sans-serif;margin:0 auto;max-width:34rem;padding:1.25rem}
+h1{font-size:2rem;margin:.5rem 0 1.25rem}
+h2{font-size:1.2rem;margin:1.7rem 0 .65rem}
+form,.song{display:flex;gap:.65rem;align-items:center}
+input,button{font:inherit;padding:.68rem;border:1px solid #708dcd;border-radius:.45rem}
+input{background:#111f3f;color:inherit;min-width:0;flex:1}
+button{background:#d3e2ff;color:#0d234c;font-weight:650;cursor:pointer}
+button:disabled{opacity:.65}
+:focus-visible{outline:3px solid #91bdff;outline-offset:3px}
+ol{padding-left:1.65rem}li{margin:.5rem 0;padding:.4rem 0;border-bottom:1px solid #2c4169}
+.song span{flex:1;overflow-wrap:anywhere}
+[role=status],#empty{color:#c6d5ed}
+</style>
+<script src="guest.js" defer></script>
+</head>
+<body>
+<h1>FlXtR Karaoke</h1>
+<label for="query">Find a song</label>
+<form id="search">
+<input id="query" type="search" maxlength="120" placeholder="Song or artist" required>
+<button id="submit">Search</button>
+</form>
+<p id="status" role="status"></p>
+<section id="matches" hidden>
+<h2>Search results</h2>
+<ol id="results"></ol>
+</section>
+<section>
+<h2>Up next <span id="count"></span></h2>
+<p id="empty">The queue is empty. Add a song from the search results.</p>
+<ol id="queue"></ol>
+</section>
+</body>
+</html>

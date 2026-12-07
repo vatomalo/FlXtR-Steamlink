@@ -14,6 +14,21 @@ in `ultrastardx/songs/`. The menu shows **Install Player** while that runtime
 is missing. UltraStar opens the song library, runs scoring, and handles
 in-song original/accompaniment switching.
 
+## Guest video queue
+
+On Steam Link, select **Settings → Karaoke → Guest Karaoke**. On desktop,
+use **Settings → Music → Guest Karaoke** or **Ctrl+K**. Everyone on the
+same network can scan the code, search for karaoke videos, and add songs
+to the shared queue. Phones show the upcoming songs as the queue changes.
+
+Press **A** on the TV to play the next song, **X** to skip the queued song,
+or **B** between videos to close the guest session. The QR remains in the
+top-right corner during FlXtR karaoke video playback, including when the
+playback menu is open.
+
+This session plays karaoke videos through FlXtR. The separate UltraStar
+Deluxe song library uses its own player and scoring.
+
 ## Generate a chart
 
 For a song with singing but no chart, run the generator on a desktop with

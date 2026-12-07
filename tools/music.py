@@ -639,6 +639,24 @@ def atomic(path, text):
 
 def run(args):
     CACHE.mkdir(mode=0o700, exist_ok=True)
+    if len(args) == 2 and args[0] == 'guest-karaoke':
+        query = args[1].strip()[:120]
+        if not query:
+            raise ValueError('Enter a song or artist')
+        with youtube_client(True) as ydl:
+            listing = ydl.extract_info('ytsearch12:' + query + ' karaoke lyrics', download=False)
+            seen = set()
+            for item in islice(listing.get('entries', []), 12):
+                if not item or item.get('is_live'):
+                    continue
+                ident = item.get('id') or ''
+                title = ' '.join(str(item.get('title') or '').split())
+                title = ''.join(char for char in title if char.isprintable())
+                title = title.encode('utf-8')[:159].decode('utf-8', 'ignore')
+                if title and re.fullmatch(r'[A-Za-z0-9_-]{11}', ident) and ident not in seen:
+                    seen.add(ident)
+                    print(ident + '\t' + title)
+        return
     if args == ['library']:
         for row in library_rows():
             print('\t'.join(row))

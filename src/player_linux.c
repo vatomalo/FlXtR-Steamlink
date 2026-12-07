@@ -15,6 +15,7 @@
 #include "youtube_cache.h"
 #include "playback_started.h"
 #include "playback_banner.h"
+#include "guest_karaoke_qr.h"
 static mpv_handle *mpv;
 static volatile sig_atomic_t stop;
 static FlxtrPipeHandle fd=FLXTR_INVALID_PIPE;
@@ -48,6 +49,31 @@ static void playback_title(char out[160]){
 static void panel_overlay(const char *data){
     const char *args[]={"osd-overlay","1","ass-events",data,"1280","720",NULL};
     if(mpv_command(mpv,args)>=0)banner_visible=1;
+}
+static void show_guest_qr(void){
+    uint8_t code[GUEST_QR_BUFFER];
+    int modules=guest_qr_encode(code);
+    if(!modules)return;
+    const int unit=3,side=(modules+2*GUEST_QR_BORDER)*unit;
+    char data[35000];
+    int x=1252-side;
+    size_t used=(size_t)snprintf(data,sizeof(data),
+        "{\\an7\\pos(%d,22)\\bord0\\shad0\\1c&HFFFFFF&\\p1}m 0 0 l %d 0 %d %d 0 %d{\\p0}\n"
+        "{\\an7\\pos(%d,%d)\\bord0\\shad0\\1c&H000000&\\p1}",
+        x,side,side,side,side,x+GUEST_QR_BORDER*unit,22+GUEST_QR_BORDER*unit);
+    for(int y=0;y<modules;y++)for(int col=0;col<modules;){
+        if(!qrcodegen_getModule(code,col,y)){col++;continue;}
+        int first=col++;
+        while(col<modules&&qrcodegen_getModule(code,col,y))col++;
+        int n=snprintf(data+used,sizeof(data)-used,"m %d %d l %d %d %d %d %d %d ",
+            first*unit,y*unit,col*unit,y*unit,col*unit,(y+1)*unit,first*unit,(y+1)*unit);
+        if(n<0||(size_t)n>=sizeof(data)-used)return;
+        used+=(size_t)n;
+    }
+    if(used+5>=sizeof(data))return;
+    memcpy(data+used,"{\\p0}",6);
+    const char *args[]={"osd-overlay","2","ass-events",data,"1280","720",NULL};
+    mpv_command(mpv,args);
 }
 static void banner_poll(time_t now){
     if(menu)return;
@@ -370,7 +396,7 @@ mpv_set_option_string(mpv,"cache","yes");
         mpv_event *e=mpv_wait_event(mpv,0.02);
         if(e->event_id==MPV_EVENT_FILE_LOADED)sizing();
         if(e->event_id==MPV_EVENT_PLAYBACK_RESTART){
-            if(!playback_marked){playback_mark_started(position());playback_marked=1;}
+            if(!playback_marked){playback_mark_started(position());playback_marked=1;if(!headless)show_guest_qr();}
             if(!headless)banner_until=time(NULL)+PLAYBACK_BANNER_SECONDS;
         }
         if(menu&&(flip_started||(!menu_info&&mpv_get_time_us(mpv)>=menu_next_refresh)))draw();

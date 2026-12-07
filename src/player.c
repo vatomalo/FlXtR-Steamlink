@@ -66,13 +66,21 @@ static int64_t adaptive_decoding_since;
 #include "subtitles.h"
 static void stop(int sig) { (void)sig;stopped=1; }
 static void next_view(int sig) { (void)sig;change_view=1; }
+static uint32_t *guest_view_pixels(void);
+static void guest_overlay_present(void);
+static uint32_t *guest_menu_pixels(void);
+static int guest_menu_show(float width);
+static void guest_menu_clear(void);
 static void show_view(const char *label) {
-    if(!view_overlay)view_overlay=SLVideo_CreateOverlay(view_context,480,64);
-    if(!view_overlay)return;
-    uint32_t *pixels=NULL;int pitch=0;
-    SLVideo_HideOverlay(view_overlay);
-    SLVideo_GetOverlayPixels(view_overlay,&pixels,&pitch);
-    if(!pixels||pitch<480*4)return;
+    uint32_t *pixels=guest_view_pixels();
+    int guest=pixels!=NULL,pitch=480*(int)sizeof(*pixels);
+    if(!guest){
+        if(!view_overlay)view_overlay=SLVideo_CreateOverlay(view_context,480,64);
+        if(!view_overlay)return;
+        SLVideo_HideOverlay(view_overlay);
+        SLVideo_GetOverlayPixels(view_overlay,&pixels,&pitch);
+        if(!pixels||pitch<480*(int)sizeof(*pixels))return;
+    }
     for(int y=0;y<64;y++){
         uint32_t *row=(uint32_t*)((char*)pixels+y*pitch);
         for(int x=0;x<480;x++)row[x]=0xe8000000;
@@ -85,8 +93,12 @@ static void show_view(const char *label) {
             for(int dy=0;dy<2;dy++)for(int dx=0;dx<2;dx++)
                 ((uint32_t*)((char*)pixels+(24+y*2+dy)*pitch))[12+n*12+x*2+dx]=0xff74ff84;
     }
-    SLVideo_SetOverlayDisplayArea(view_overlay,0.05f,0.83f,0.5f,0.12f);
-    SLVideo_ShowOverlay(view_overlay);overlay_until=SDL_GetTicks()+2500;
+    overlay_until=SDL_GetTicks()+2500;
+    if(guest)guest_overlay_present();
+    else{
+        SLVideo_SetOverlayDisplayArea(view_overlay,0.05f,0.83f,0.5f,0.12f);
+        SLVideo_ShowOverlay(view_overlay);
+    }
 }
 static int apply_view(int notify) {
     if(view_context)SLVideo_GetDisplayResolution(view_context,&screen_w,&screen_h);
@@ -107,8 +119,12 @@ static int apply_view(int notify) {
 #define PLAYBACK_SUBTITLE_NAME(choice,out,size) subtitle_choice_name(choice,out,size)
 #define PLAYBACK_SUBTITLE_APPLY(choice) do{subtitle_choose(choice);menu_subtitles=subtitle_choice_language(subtitle_wanted);}while(0)
 #define MENU_KEEP_SUBTITLES() do{if(menu_subtitle_choice>=0){subtitle_choose(menu_subtitle_choice);menu_subtitle_choice=-1;menu_subtitles=subtitle_choice_language(subtitle_wanted);}}while(0)
+#define PLAYBACK_MENU_PIXELS() guest_menu_pixels()
+#define PLAYBACK_MENU_COMPOSITE(width) guest_menu_show(width)
+#define PLAYBACK_MENU_CLEAR() guest_menu_clear()
 #include "playback_menu.h"
 #include "playback_started.h"
+#include "guest_karaoke_qr.h"
 static Uint32 banner_until,banner_next;
 static void playback_banner_poll(Uint32 now){
     const char *title=banner_title;
@@ -134,6 +150,74 @@ static void playback_banner_poll(Uint32 now){
     panel_text(pixels,pitch,37,detail,39,0xffd5eaff);
     SLVideo_SetOverlayDisplayArea(banner_overlay,0.03f,subtitle_visible>=0?0.64f:0.85f,0.46f,0.1f);
     SLVideo_ShowOverlay(banner_overlay);banner_visible=1;banner_next=now+1000;
+}
+/* Keep the QR on the same hardware overlay as the menu and notices. The
+ * menu can animate in software without moving or shrinking the QR. */
+enum { GUEST_OVERLAY_WIDTH=960,GUEST_OVERLAY_HEIGHT=540,GUEST_QR_HEIGHT=108 };
+static CSLVideoOverlay *guest_overlay;
+static int guest_code_checked,guest_code_size;
+static uint8_t guest_code[GUEST_QR_BUFFER];
+static uint32_t guest_menu_frame[MENU_OVERLAY_HEIGHT][MENU_OVERLAY_WIDTH];
+static uint32_t guest_view_frame[64][480];
+static float guest_menu_width;
+static Uint32 guest_next_refresh;
+
+static int guest_overlay_ready(void){
+    if(!guest_code_checked){
+        guest_code_checked=1;
+        guest_code_size=guest_qr_encode(guest_code);
+    }
+    if(guest_code_size&&view_context&&!guest_overlay)
+        guest_overlay=SLVideo_CreateOverlay(view_context,GUEST_OVERLAY_WIDTH,GUEST_OVERLAY_HEIGHT);
+    return guest_overlay!=NULL;
+}
+static void guest_overlay_present(void){
+    if(!guest_overlay_ready())return;
+    uint32_t *pixels=NULL;
+    int pitch=0;
+    SLVideo_GetOverlayPixels(guest_overlay,&pixels,&pitch);
+    if(!pixels||pitch<GUEST_OVERLAY_WIDTH*(int)sizeof(*pixels))return;
+    int qr_width=GUEST_QR_HEIGHT;
+    if(screen_w>0&&screen_h>0)
+        qr_width=(int)((int64_t)GUEST_QR_HEIGHT*screen_h*GUEST_OVERLAY_WIDTH/(screen_w*(int64_t)GUEST_OVERLAY_HEIGHT));
+    if(qr_width<1||qr_width>GUEST_OVERLAY_WIDTH/3)qr_width=GUEST_QR_HEIGHT;
+    const int qr_x=GUEST_OVERLAY_WIDTH-19-qr_width,qr_y=16;
+    int menu_area=qr_x-16;
+    int menu_width=(int)(guest_menu_width*GUEST_OVERLAY_WIDTH);
+    if(menu_width>menu_area)menu_width=menu_area;
+    GuestOverlayPanel panel={
+        &guest_menu_frame[0][0],MENU_OVERLAY_WIDTH,MENU_OVERLAY_HEIGHT,
+        (menu_area-menu_width)/2,32,menu_width,475,
+    };
+    GuestOverlayPanel notice={&guest_view_frame[0][0],480,64,48,448,480,64};
+    guest_overlay_compose(pixels,pitch/(int)sizeof(*pixels),GUEST_OVERLAY_WIDTH,GUEST_OVERLAY_HEIGHT,
+                          menu_width?&panel:NULL,overlay_until?&notice:NULL,
+                          guest_code,guest_code_size,qr_x,qr_y,qr_width,GUEST_QR_HEIGHT);
+    SLVideo_SetOverlayDisplayArea(guest_overlay,0,0,1,1);
+    SLVideo_ShowOverlay(guest_overlay);
+    guest_next_refresh=SDL_GetTicks()+1000;
+}
+static uint32_t *guest_view_pixels(void){
+    return guest_overlay_ready()?&guest_view_frame[0][0]:NULL;
+}
+static uint32_t *guest_menu_pixels(void){
+    return guest_overlay_ready()?&guest_menu_frame[0][0]:NULL;
+}
+static int guest_menu_show(float width){
+    if(!guest_overlay)return 0;
+    guest_menu_width=width;
+    guest_overlay_present();
+    return 1;
+}
+static void guest_menu_clear(void){
+    if(!guest_overlay)return;
+    guest_menu_width=0;
+    guest_overlay_present();
+}
+static void view_notice_expire(void){
+    if(view_overlay&&!menu_open)SLVideo_HideOverlay(view_overlay);
+    overlay_until=0;subtitle_visible=-2;
+    if(guest_overlay)guest_overlay_present();
 }
 static void playback_controls(void) {
     int64_t controls_began=av_gettime_relative();
@@ -165,10 +249,12 @@ static void playback_controls(void) {
         menu_next_refresh=menu_now+1000;
         menu_draw();
     }
-    if(!menu_open&&!overlay_until)subtitle_draw();
+    if(!menu_open&&!overlay_until&&!guest_code_size)subtitle_draw();
     if(change_view&&view_context){change_view=0;viewing=(viewing+1)%VIEW_COUNT;apply_view(1);}
-    if(overlay_until&&(Sint32)(SDL_GetTicks()-overlay_until)>=0){if(!menu_open)SLVideo_HideOverlay(view_overlay);overlay_until=0;subtitle_visible=-2;}
-    playback_banner_poll(menu_now);
+    if(overlay_until&&(Sint32)(menu_now-overlay_until)>=0)view_notice_expire();
+    if(guest_overlay_ready()){
+        if(!guest_next_refresh||(Sint32)(menu_now-guest_next_refresh)>=0)guest_overlay_present();
+    }else playback_banner_poll(menu_now);
 }
 static int interrupt_io(void *opaque) { (void)opaque;return stopped||(deadline&&av_gettime_relative()>deadline); }
 /* Apply TLS verification to every HLS playlist, key and segment, not only the
@@ -378,7 +464,7 @@ static int playback_seek(double position){
     if(active_buffer&&position>playback_position()&&
        disk_seek_forward(active_buffer,(int64_t)(position*AV_TIME_BASE)+media_offset,&actual)){
         ram_seek=actual-media_offset;paused=0;seek_scrubbing=0;menu_open=0;
-        if(menu_overlay)SLVideo_HideOverlay(menu_overlay);
+        menu_hide();
         fprintf(stderr,"RAM seek: %.3f -> %.3f seconds; no network restart\n",position,(actual-media_offset)/(double)AV_TIME_BASE);
         return 1;
     }
@@ -696,7 +782,7 @@ int main(int argc,char **argv) {
         disk_read_wait_count=0;subtitle_buffering=0;
         rc=disk_packet(buffer,packet);
         if(ram_seek>=0){av_packet_unref(packet);continue;}
-        if(overlay_until&&frames==0){if(!menu_open)SLVideo_HideOverlay(view_overlay);overlay_until=0;subtitle_visible=-2;}
+        if(overlay_until&&frames==0)view_notice_expire();
         if(rc<0){
             char message[AV_ERROR_MAX_STRING_SIZE];
             av_strerror(rc,message,sizeof(message));
@@ -704,7 +790,7 @@ int main(int argc,char **argv) {
             break;
         }
         int track=packet->stream_index;
-        if(track==subtitle_stream&&subtitle_decoder){subtitle_decode(subtitle_decoder,fmt->streams[track],packet);av_packet_unref(packet);if(!menu_open)subtitle_draw();continue;}
+        if(track==subtitle_stream&&subtitle_decoder){subtitle_decode(subtitle_decoder,fmt->streams[track],packet);av_packet_unref(packet);if(!menu_open&&!guest_code_size)subtitle_draw();continue;}
         if(track!=vi&&track!=ai){av_packet_unref(packet);continue;}
         /* Log anomalous decode/presentation timestamp separation without
          * changing decode-order submission to the H.264 hardware. */
@@ -792,6 +878,7 @@ done:
     fprintf(stderr,"Audio samples queued: %llu\n",(unsigned long long)audio_samples);
     if(view_overlay){SLVideo_HideOverlay(view_overlay);SLVideo_FreeOverlay(view_overlay);view_overlay=NULL;}
     if(banner_overlay){SLVideo_HideOverlay(banner_overlay);SLVideo_FreeOverlay(banner_overlay);}
+    if(guest_overlay){SLVideo_HideOverlay(guest_overlay);SLVideo_FreeOverlay(guest_overlay);}
     restore_viewport();view_context=NULL;
     if(device)SDL_CloseAudioDevice(device);
     if(video)SLVideo_FreeStream(video);

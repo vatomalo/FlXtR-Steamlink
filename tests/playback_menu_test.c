@@ -7,6 +7,7 @@
 #include <assert.h>
 #include "../src/font.h"
 #include "../src/video_layout.h"
+#include "../src/guest_karaoke_qr.h"
 #define AV_TIME_BASE 1000000
 #define AV_NOPTS_VALUE INT64_MIN
 typedef int CSLVideoOverlay;
@@ -33,7 +34,32 @@ static double request(int expected){
     assert(fscanf(f,"%d %lf %d %d %d %d",&action,&pos,&v,&s,&z,&d)==6);fclose(f);
     assert(action==expected&&requested_action==40&&stopped);unlink("playback-request");stopped=requested_action=0;return pos;
 }
+static void check_guest_qr(void){
+    enum { WIDTH=256,HEIGHT=144,STRIDE=260,QR_X=190,QR_Y=8,QR_SIDE=60 };
+    static uint32_t idle[HEIGHT][STRIDE],shown[HEIGHT][STRIDE];
+    uint8_t code[GUEST_QR_BUFFER];
+    assert(!setenv("FLXTR_GUEST_KARAOKE_URL","http://192.168.1.8:1234/00112233445566778899AABBCCDDEEFF/",1));
+    int modules=guest_qr_encode(code);assert(modules>0);
+    unsetenv("FLXTR_GUEST_KARAOKE_URL");
+    const uint32_t blue=0xff223f82,green=0xff00ff00;
+    GuestOverlayPanel panel={&blue,1,1,10,8,175,126};
+    GuestOverlayPanel notice={&green,1,1,10,110,95,15};
+    guest_overlay_compose(&idle[0][0],STRIDE,WIDTH,HEIGHT,NULL,NULL,
+                          code,modules,QR_X,QR_Y,QR_SIDE,QR_SIDE);
+    int cells=modules+2*GUEST_QR_BORDER;
+    int finder=(GUEST_QR_BORDER*QR_SIDE+cells-1)/cells;
+    assert(idle[QR_Y][QR_X]==0xffffffff&&idle[QR_Y+finder][QR_X+finder]==0xff000000);
+    for(int width=175;width>0;width-=17){
+        panel.draw_width=width;
+        guest_overlay_compose(&shown[0][0],STRIDE,WIDTH,HEIGHT,&panel,&notice,
+                              code,modules,QR_X,QR_Y,QR_SIDE,QR_SIDE);
+        assert(shown[8][10]==blue&&shown[110][10]==green);
+        for(int y=QR_Y;y<QR_Y+QR_SIDE;y++)
+            assert(!memcmp(shown[y]+QR_X,idle[y]+QR_X,QR_SIDE*sizeof(uint32_t)));
+    }
+}
 int main(void){
+    check_guest_qr();
     char temp[]="/tmp/flxtr-menu-XXXXXX";assert(mkdtemp(temp));assert(!chdir(temp));
     VideoRect rect;assert(!video_rect(VIEW_FIT,640,360,1,1,1920,1080,&rect));assert(view_names[0]);
     media_duration=100;assert(playback_position()==10);
@@ -87,5 +113,5 @@ int main(void){
     menu_draw();assert(!menu_flipping&&menu_row==11);
     menu_command('b');assert(!menu_open&&!stopped);
     assert(!chdir("/tmp"));rmdir(temp);
-    puts("PASS: playback commands, seek bounds, pause clock, disabled actions, subtitle limits and control pipe");return 0;
+    puts("PASS: playback commands, seek bounds, pause clock, disabled actions, subtitle limits, control pipe and persistent karaoke QR");return 0;
 }

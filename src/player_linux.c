@@ -27,27 +27,37 @@ static void property(const char *name,const char *value){mpv_set_property_string
 static double position(void){double p=start;mpv_get_property(mpv,"time-pos",MPV_FORMAT_DOUBLE,&p);return p;}
 static time_t banner_until,banner_update;
 static int banner_visible;
+static void ass_safe(char *out,size_t size,const char *source){
+    size_t used=0;
+    while(source[used]&&used<size-4){
+        unsigned char c=(unsigned char)source[used];
+        out[used++]=(c<32||c==127||c=='{'||c=='}'||c=='\\')?' ':(char)c;
+    }
+    if(source[used]){
+        while(used&&((unsigned char)source[used]&0xc0)==0x80)used--;
+        memcpy(out+used,"...",4);
+    }else out[used]=0;
+}
+static void playback_title(char out[160]){
+    char *metadata=NULL;
+    const char *title=getenv("FLXTR_VIDEO_TITLE");
+    if(!title||!*title)title=metadata=mpv_get_property_string(mpv,"media-title");
+    ass_safe(out,160,title&&*title?title:"Unknown title");
+    mpv_free(metadata);
+}
+static void panel_overlay(const char *data){
+    const char *args[]={"osd-overlay","1","ass-events",data,"1280","720",NULL};
+    if(mpv_command(mpv,args)>=0)banner_visible=1;
+}
 static void banner_poll(time_t now){
-    if(menu||now>=banner_until){
+    if(menu)return;
+    if(now>=banner_until){
         if(banner_visible){command("osd-overlay","1","none");banner_visible=0;}
         return;
     }
     if(banner_visible&&now==banner_update)return;
-    char *metadata=NULL;
-    const char *title=getenv("FLXTR_VIDEO_TITLE");
-    if(!title||!*title)title=metadata=mpv_get_property_string(mpv,"media-title");
-    if(!title||!*title){mpv_free(metadata);return;}
-    char safe[160];size_t used=0;
-    for(size_t i=0;title[i]&&used<sizeof(safe)-4;i++){
-        unsigned char c=(unsigned char)title[i];
-        if(c<32||c==127||c=='{'||c=='}'||c=='\\')c=' ';
-        safe[used++]=(char)c;
-    }
-    if(title[used]){
-        while(used&&((unsigned char)title[used]&0xc0)==0x80)used--;
-        memcpy(safe+used,"...",4);
-    }else safe[used]=0;
-    mpv_free(metadata);
+    char safe[160];
+    playback_title(safe);
     double duration=0,speed=1;int paused=0;
     double pos=position();
     mpv_get_property(mpv,"duration",MPV_FORMAT_DOUBLE,&duration);
@@ -59,12 +69,11 @@ static void banner_poll(time_t now){
     const int y=caption&&*caption?615:650;
     mpv_free(caption);
     snprintf(data,sizeof(data),
-        "{\\an7\\pos(28,%d)\\bord0\\shad0\\1c&H814713&\\p1}m 0 0 l 560 0 560 52 0 52{\\p0}\n"
+        "{\\an7\\pos(28,%d)\\bord2\\3c&HEFFFE2&\\shad0\\1c&H60220D&\\p1}m 0 0 l 560 0 560 52 0 52{\\p0}\n"
         "{\\an7\\pos(42,%d)\\clip(42,%d,574,%d)\\bord0\\shad0\\fs23\\b1\\q2}%s\n"
-        "{\\an7\\pos(42,%d)\\bord0\\shad0\\fs17\\1c&HFFE6C9&}%s",
+        "{\\an7\\pos(42,%d)\\bord0\\shad0\\fs17\\1c&HFFEAD5&}%s",
         y,y+3,y,y+27,safe,y+29,detail);
-    const char *args[]={"osd-overlay","1","ass-events",data,"1280","720",NULL};
-    if(mpv_command(mpv,args)>=0)banner_visible=1;
+    panel_overlay(data);
     banner_update=now;
 }
 static void request(int action,double p){
@@ -78,8 +87,58 @@ static void sizing(void){
     property("keepaspect",view==1?"no":"yes");
     property("video-unscaled",view==2?"yes":"no");
 }
+static int menu_info;
+static int64_t flip_started;
 static void draw(void){
-    char lines[11][96],text[1500];int paused=0;mpv_get_property(mpv,"pause",MPV_FORMAT_FLAG,&paused);
+    double elapsed=flip_started?(mpv_get_time_us(mpv)-flip_started)/1000.0:PLAYBACK_FLIP_MS;
+    if(elapsed>=PLAYBACK_FLIP_MS)flip_started=0;
+    double width=playback_flip_width(elapsed);
+    int info=menu_info!=(elapsed<PLAYBACK_FLIP_MS/2);
+    int half=(int)(420*width);
+    int left=640-half;
+    int inset=(int)(24*width);
+    char data[4096];
+    size_t used=(size_t)snprintf(data,sizeof(data),
+        "{\\an7\\pos(%d,83)\\bord2\\3c&HEFFFE2&\\shad0\\1c&H6E2A14&\\p1}m 0 0 l %d 0 %d 554 0 554{\\p0}\n"
+        "{\\an7\\pos(%d,101)\\bord0\\shad0\\fs30\\b1\\fscx%.2f}%s\n",
+        left,2*half,2*half,left+inset,width*100,info?"Now Playing":"Playback");
+    if(info){
+        char title[160],synopsis[960];
+        playback_title(title);
+        const char *description=getenv("FLXTR_VIDEO_SYNOPSIS");
+        ass_safe(synopsis,sizeof(synopsis),description&&*description?description:"Description not cached");
+        char wrapped[1024];
+        const char *source=synopsis;
+        size_t length=0;
+        while(*source&&length<sizeof(wrapped)-76){
+            size_t count=strlen(source);
+            if(count>62){
+                size_t split=62;
+                while(split&&source[split]!=' ')split--;
+                if(split)count=split;
+                else{
+                    count=62;
+                    while(((unsigned char)source[count]&0xc0)==0x80)count--;
+                }
+            }
+            memcpy(wrapped+length,source,count);
+            length+=count;
+            source+=count;
+            while(*source==' ')source++;
+            if(*source){wrapped[length++]='\\';wrapped[length++]='N';}
+        }
+        wrapped[length]=0;
+        snprintf(data+used,sizeof(data)-used,
+            "{\\an7\\pos(%d,160)\\clip(%d,152,%d,200)\\bord0\\shad0\\fs26\\fscx%.2f\\q2}%s\n"
+            "{\\an7\\pos(%d,220)\\clip(%d,218,%d,575)\\bord0\\shad0\\fs22\\fscx%.2f}%s\n"
+            "{\\an7\\pos(%d,599)\\bord0\\shad0\\fs20\\fscx%.2f}A / Back / Tab   Playback controls",
+            left+inset,left,640+half,100*width,title,
+            left+inset,left,640+half,100*width,wrapped,left+inset,100*width);
+        panel_overlay(data);
+        return;
+    }
+
+    char lines[12][96];int paused=0;mpv_get_property(mpv,"pause",MPV_FORMAT_FLAG,&paused);
     snprintf(lines[0],96,"%s",paused?"Resume":"Pause");
     snprintf(lines[1],96,"Seek: left -10s / right +10s");
     snprintf(lines[2],96,"Subtitles: %s",languages[subs]);
@@ -91,9 +150,25 @@ static void draw(void){
     snprintf(lines[8],96,"%s",music_video?"Previous video (unavailable)":episodes?"Previous episode":"Previous episode (unavailable)");
     snprintf(lines[9],96,"%s%s",music_video?"Next music video":"Next episode",episodes?"":" (unavailable)");
     snprintf(lines[10],96,"Stop playback");
-    size_t n=(size_t)snprintf(text,sizeof(text),"FlXtR  %.0f sec\n\n",position());
-    for(int i=0;i<11;i++)n+=(size_t)snprintf(text+n,sizeof(text)-n,"%c %s\n",row==i?'>':' ',lines[i]);
-    command("show-text",text,"60000");
+    snprintf(lines[11],96,"Now Playing / Synopsis");
+    for(int i=0;i<12;i++){
+        int y=151+i*34;
+        if(i==row)used+=(size_t)snprintf(data+used,sizeof(data)-used,
+            "{\\an7\\pos(%d,%d)\\bord0\\shad0\\1c&H944D30&\\p1}m 0 0 l %d 0 %d 33 0 33{\\p0}\n",
+            left+inset/2,y,2*half-inset,2*half-inset);
+        used+=(size_t)snprintf(data+used,sizeof(data)-used,
+            "{\\an7\\pos(%d,%d)\\bord0\\shad0\\fs24\\fscx%.2f}%s %s\n",
+            left+inset,y,width*100,i==row?">":" ",lines[i]);
+    }
+    snprintf(data+used,sizeof(data)-used,
+        "{\\an7\\pos(%d,599)\\bord0\\shad0\\fs20\\fscx%.2f}%.0f sec   /   Back or Tab to close",
+        left+inset,width*100,position());
+    panel_overlay(data);
+}
+static void flip(void){
+    menu_info=!menu_info;
+    flip_started=mpv_get_time_us(mpv);
+    draw();
 }
 static void key(char c){
     if(c=='q'){request(10,position());return;}
@@ -103,12 +178,23 @@ static void key(char c){
     if(c=='P'){command("cycle","pause",NULL);return;}
     if(c=='F'||c=='R'){command("seek",c=='F'?"10":"-10","relative");return;}
     if(c=='S'){request(7,position());return;}
-    if(c=='m'||(c=='b'&&menu)){menu=!menu;if(menu)draw();else command("show-text","","0");return;}
+    if(flip_started)return;
+    if(menu_info){if(c=='a'||c=='b'||c=='m')flip();return;}
+    if(c=='m'||(c=='b'&&menu)){
+        menu=!menu;
+        if(menu)draw();
+        else{
+            command("osd-overlay","1","none");
+            banner_visible=0;
+            banner_until=0;
+        }
+        return;
+    }
     if(c=='b'){request(7,position());return;}
     if(c=='v'){view=(view+1)%3;sizing();}
     if(!menu){if(c=='l'||c=='r')command("seek",c=='l'?"-10":"10","relative");return;}
-    if(c=='u')row=(row+10)%11;
-    if(c=='d')row=(row+1)%11;
+    if(c=='u')row=(row+11)%12;
+    if(c=='d')row=(row+1)%12;
     if(c=='a'||c=='l'||c=='r'){
         int d=c=='l'?-1:1;char value[32];
         switch(row){
@@ -123,6 +209,7 @@ static void key(char c){
         case 8:if(episodes&&!music_video)request(5,0);break;
         case 9:if(episodes)request(6,0);break;
         case 10:request(7,position());break;
+        case 11:flip();return;
         }
     }
     if(menu&&!stop)draw();
@@ -259,6 +346,7 @@ mpv_set_option_string(mpv,"cache","yes");
             if(!playback_marked){playback_mark_started(position());playback_marked=1;}
             if(!headless)banner_until=time(NULL)+PLAYBACK_BANNER_SECONDS;
         }
+        if(flip_started)draw();
         if(!headless)banner_poll(time(NULL));
         if(e->event_id==MPV_EVENT_CLIENT_MESSAGE){mpv_event_client_message *m=e->data;if(m->num_args==2&&!strcmp(m->args[0],"flxtr"))key(m->args[1][0]);}
         if(e->event_id==MPV_EVENT_END_FILE){

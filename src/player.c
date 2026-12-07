@@ -109,11 +109,7 @@ static int apply_view(int notify) {
 #define MENU_KEEP_SUBTITLES() do{if(menu_subtitle_choice>=0){subtitle_choose(menu_subtitle_choice);menu_subtitle_choice=-1;menu_subtitles=subtitle_choice_language(subtitle_wanted);}}while(0)
 #include "playback_menu.h"
 #include "playback_started.h"
-#include "playback_banner.h"
-static CSLVideoOverlay *banner_overlay;
 static Uint32 banner_until,banner_next;
-static int banner_visible;
-static char banner_title[160];
 static void playback_banner_poll(Uint32 now){
     const char *title=banner_title;
     if(!banner_until||(Sint32)(now-banner_until)>=0||menu_open||overlay_until){
@@ -127,23 +123,15 @@ static void playback_banner_poll(Uint32 now){
     SLVideo_GetOverlayPixels(banner_overlay,&pixels,&pitch);
     if(!pixels||pitch<496*4)return;
     char detail[64];playback_banner_detail(detail,time(NULL),media_duration,timing_position(),paused);
-    const char *lines[]={title,detail};
     for(int y=0;y<62;y++){
         uint32_t *row=(uint32_t*)((char*)pixels+y*pitch);
-        for(int x=0;x<496;x++)row[x]=x<4?0xff65b8ff:0xee134781;
+        for(int x=0;x<496;x++)row[x]=playback_panel_pixel(x,y,496,62,0);
     }
-    const int truncated=strlen(title)>39;
-    for(int row=0;row<2;row++)for(int n=0;n<39&&lines[row][n];n++){
-        int letter=toupper((unsigned char)lines[row][n]);
-        if(row==0&&n>=36&&truncated)letter='.';
-        for(size_t i=0;i<sizeof(glyphs)/sizeof(glyphs[0]);i++)if(glyphs[i].c==letter){
-            for(int y=0;y<7;y++)for(int x=0;x<5;x++)if(glyphs[i].row[y]&(16>>x))
-                for(int dy=0;dy<2;dy++)for(int dx=0;dx<2;dx++)
-                    ((uint32_t*)((char*)pixels+(10+row*27+y*2+dy)*pitch))[12+n*12+x*2+dx]=
-                        row?0xffc9e6ff:0xffffffff;
-            break;
-        }
-    }
+    char display[40];
+    snprintf(display,sizeof(display),"%s",title);
+    if(strlen(title)>=sizeof(display))memcpy(display+36,"...",4);
+    panel_text(pixels,pitch,10,display,39,0xffffffff);
+    panel_text(pixels,pitch,37,detail,39,0xffd5eaff);
     SLVideo_SetOverlayDisplayArea(banner_overlay,0.03f,subtitle_visible>=0?0.64f:0.85f,0.46f,0.1f);
     SLVideo_ShowOverlay(banner_overlay);banner_visible=1;banner_next=now+1000;
 }

@@ -5,6 +5,22 @@
 #include <time.h>
 
 #define PLAYBACK_BANNER_SECONDS 8
+#define PLAYBACK_FLIP_MS 240
+
+/* Compress around the center, swap faces edge-on, then open out. */
+static inline double playback_flip_width(double elapsed_ms){
+    if(elapsed_ms>=PLAYBACK_FLIP_MS)return 1.0;
+    double distance=1.0-2.0*elapsed_ms/PLAYBACK_FLIP_MS;
+    return 0.04+0.96*(distance<0?-distance:distance);
+}
+
+static inline unsigned playback_panel_pixel(int x,int y,int width,int height,int preview){
+    if(x<2||y<2)return 0xffe2efff;
+    if(x>=width-2||y>=height-2)return 0xff829abe;
+    unsigned shade=(unsigned)(height-1-y)*44/(unsigned)(height-1);
+    return (preview?0x98000000u:0xf5000000u)|
+           ((9+shade/4)<<16)|((20+shade/2)<<8)|(66+shade);
+}
 
 static inline void playback_banner_detail(char out[64],time_t now,double duration,
                                           double position,int paused){

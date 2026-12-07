@@ -18,17 +18,23 @@
 #endif
 /* Single hardware overlay plane: the menu owns it while visible. */
 #include <sys/stat.h>
+#include <ctype.h>
+#include "playback_banner.h"
 /* A restart for another reason (quality, server) carries the choice along. */
 #ifndef MENU_KEEP_SUBTITLES
 #define MENU_KEEP_SUBTITLES() do{if(menu_subtitle_choice>=0){menu_subtitles=menu_subtitle_choice;menu_subtitle_choice=-1;}}while(0)
 #endif
 static int control_fd=-1,menu_open,menu_row,menu_info,paused,requested_action;
+static Uint32 menu_flip_started;
+static int menu_flipping;
 static int menu_height=720,menu_subtitles,menu_subtitle_choice=-1,menu_episodes,menu_servers;
 static int seek_scrubbing,seek_was_paused;
 static double seek_target;
 static double playback_start,media_duration;
 static SDL_AudioDeviceID menu_audio;
-static CSLVideoOverlay *menu_overlay;
+static CSLVideoOverlay *menu_overlay,*banner_overlay;
+static int banner_visible;
+static char banner_title[160];
 static int64_t pause_started;
 static double playback_position(void){
 #ifdef PLAYBACK_POSITION
@@ -39,33 +45,47 @@ static double playback_position(void){
     return p<0?0:p;
 #endif
 }
-static void menu_text(uint32_t *pixels,int pitch,int y,const char *label,uint32_t color){
-    for(int n=0;label[n]&&n<58;n++){
-        size_t i;for(i=0;i<sizeof(glyphs)/sizeof(glyphs[0]);i++)if(glyphs[i].c==label[n])break;
+static void panel_text(uint32_t *pixels,int pitch,int y,const char *label,int limit,uint32_t color){
+    for(int n=0;label[n]&&n<limit;n++){
+        int letter=toupper((unsigned char)label[n]);
+        size_t i;for(i=0;i<sizeof(glyphs)/sizeof(glyphs[0]);i++)if(glyphs[i].c==letter)break;
         if(i==sizeof(glyphs)/sizeof(glyphs[0]))continue;
         for(int yy=0;yy<7;yy++)for(int x=0;x<5;x++)if(glyphs[i].row[yy]&(16>>x))
             for(int dy=0;dy<2;dy++)for(int dx=0;dx<2;dx++)
                 ((uint32_t*)((char*)pixels+(y+yy*2+dy)*pitch))[16+n*12+x*2+dx]=color;
     }
 }
+static void menu_text(uint32_t *pixels,int pitch,int y,const char *label,uint32_t color){
+    panel_text(pixels,pitch,y,label,58,color);
+}
 static void menu_draw(void){
     if(!view_context)return;
     if(!menu_overlay)menu_overlay=SLVideo_CreateOverlay(view_context,740,416);
     if(!menu_overlay)return;
+    if(banner_visible){SLVideo_HideOverlay(banner_overlay);banner_visible=0;}
     if(view_overlay)SLVideo_HideOverlay(view_overlay);
     if(subtitle_overlay)SLVideo_HideOverlay(subtitle_overlay);
     overlay_until=0;subtitle_visible=-2;
     /* Keep the overlay visible while repainting to avoid a blank-frame flash. */
     uint32_t *pixels=NULL;int pitch=0;SLVideo_GetOverlayPixels(menu_overlay,&pixels,&pitch);
     if(!pixels||pitch<740*4)return;
-    for(int y=0;y<416;y++)for(int x=0;x<740;x++)((uint32_t*)((char*)pixels+y*pitch))[x]=seek_scrubbing?0x38000000:0xe8000000;
-    if(menu_info){
-        const char *title=getenv("FLXTR_VIDEO_TITLE"),*synopsis=getenv("FLXTR_VIDEO_SYNOPSIS");
-        menu_text(pixels,pitch,22,"NOW PLAYING / VIDEO INFO",0xff74ff84);
-        if(title&&*title)menu_text(pixels,pitch,68,title,0xffd4e2d6);
-        else menu_text(pixels,pitch,68,"UNKNOWN TITLE",0xffd4e2d6);
-        menu_text(pixels,pitch,117,"SYNOPSIS",0xff74ff84);
-        if(!synopsis||!*synopsis)menu_text(pixels,pitch,157,"DESCRIPTION NOT CACHED",0xffd4e2d6);
+    Uint32 flip_elapsed=menu_flipping?SDL_GetTicks()-menu_flip_started:PLAYBACK_FLIP_MS;
+    if(flip_elapsed>=PLAYBACK_FLIP_MS)menu_flipping=0;
+    float width=0.74f*(float)playback_flip_width(flip_elapsed);
+    int show_info=menu_info!=(flip_elapsed<PLAYBACK_FLIP_MS/2);
+    for(int y=0;y<416;y++){
+        uint32_t *line=(uint32_t*)((char*)pixels+y*pitch);
+        for(int x=0;x<740;x++)line[x]=playback_panel_pixel(x,y,740,416,seek_scrubbing);
+    }
+    if(show_info){
+        const char *synopsis=getenv("FLXTR_VIDEO_SYNOPSIS");
+        menu_text(pixels,pitch,22,"NOW PLAYING",0xffd5eaff);
+        menu_text(pixels,pitch,57,*banner_title?banner_title:"UNKNOWN TITLE",0xffffffff);
+        char detail[64];
+        playback_banner_detail(detail,time(NULL),media_duration,playback_position(),paused);
+        menu_text(pixels,pitch,82,detail,0xffd5eaff);
+        menu_text(pixels,pitch,117,"SYNOPSIS",0xffd5eaff);
+        if(!synopsis||!*synopsis)menu_text(pixels,pitch,157,"DESCRIPTION NOT CACHED",0xffffffff);
         else{
             int row=0;
             const char *p=synopsis;
@@ -74,17 +94,17 @@ static void menu_draw(void){
                 while(p[n]&&p[n]!='\n'&&n<49)n++;
                 if(n==49&&p[n]&&p[n]!=' '){int cut=n;while(cut>0&&p[cut]!=' ')cut--;if(cut>0)n=cut;}
                 memcpy(line,p,(size_t)n);line[n]=0;
-                menu_text(pixels,pitch,157+row*26,line,0xffd4e2d6);
+                menu_text(pixels,pitch,157+row*26,line,0xffffffff);
                 p+=n;while(*p==' '||*p=='\n')p++;
                 row++;
             }
         }
-        menu_text(pixels,pitch,383,"B / START RETURN TO PLAYBACK MENU",0xff74ff84);
-        SLVideo_SetOverlayDisplayArea(menu_overlay,0,0,1,1);SLVideo_ShowOverlay(menu_overlay);
+        menu_text(pixels,pitch,383,"A / B / START   PLAYBACK CONTROLS",0xffd5eaff);
+        SLVideo_SetOverlayDisplayArea(menu_overlay,(1-width)/2,0.06f,width,0.88f);SLVideo_ShowOverlay(menu_overlay);
         return;
     }
     char rows[16][80],heading[80];int seconds=(int)(seek_scrubbing?seek_target:playback_position());
-    snprintf(heading,sizeof(heading),"FLXTR  %02d:%02d:%02d / %d MIN",seconds/3600,seconds/60%60,seconds%60,(int)(media_duration/60));
+    snprintf(heading,sizeof(heading),"PLAYBACK  %02d:%02d:%02d / %d MIN",seconds/3600,seconds/60%60,seconds%60,(int)(media_duration/60));
     snprintf(rows[0],80,"%s",paused?"RESUME":"PAUSE");
     snprintf(rows[1],80,"%s",seek_scrubbing?"SEEK PREVIEW: LEFT/RIGHT / A PLAY / B CANCEL":"SEEK: LEFT/RIGHT PREVIEW / A PLAY");
     char language[60];
@@ -98,13 +118,22 @@ static void menu_draw(void){
     snprintf(rows[8],80,"%s",menu_episodes?"PREVIOUS EPISODE":"PREVIOUS EPISODE: NOT AVAILABLE");
     snprintf(rows[9],80,"%s",menu_episodes?"NEXT EPISODE":"NEXT EPISODE: NOT AVAILABLE");
     snprintf(rows[10],80,"%s",menu_episodes?"[EPISODES] SEASONS / EPISODES":"[EPISODES] NOT AVAILABLE");
-    snprintf(rows[11],80,"VIDEO INFO / SYNOPSIS");
+    snprintf(rows[11],80,"NOW PLAYING / SYNOPSIS");
     snprintf(rows[12],80,"SAVE BOOKMARK");
     snprintf(rows[13],80,"FREEZE TO BACKGROUND");
     snprintf(rows[14],80,"STOP PLAYBACK");
     snprintf(rows[15],80,"%s",access("gamez-last-request",R_OK)?"MOONLIGHT: LAUNCH A GAME FIRST":"SWITCH TO MOONLIGHT / SAVE VIDEO");
-    menu_text(pixels,pitch,16,heading,0xff74ff84);
-    for(int i=0;i<16;i++){char line[80];snprintf(line,sizeof(line),"%c %.70s",i==menu_row?'>':' ',rows[i]);menu_text(pixels,pitch,49+i*19,line,i==menu_row?0xff74ff84:0xffd4e2d6);}
+    menu_text(pixels,pitch,16,heading,0xffd5eaff);
+    for(int i=0;i<16;i++){
+        int y=49+i*19;
+        if(i==menu_row)for(int dy=-2;dy<16;dy++){
+            uint32_t *line=(uint32_t*)((char*)pixels+(y+dy)*pitch);
+            for(int x=10;x<730;x++)line[x]=0xff304d94;
+        }
+        char line[80];
+        snprintf(line,sizeof(line),"%c %.70s",i==menu_row?'>':' ',rows[i]);
+        menu_text(pixels,pitch,y,line,0xffffffff);
+    }
     /* Native overlay progress timeline. Clamp to the known duration;
      * unknown-length live streams show elapsed time without a false percentage. */
     double position=seek_scrubbing?seek_target:playback_position();
@@ -117,7 +146,7 @@ static void menu_draw(void){
     for(int y=bar_top;y<bar_top+bar_height;y++){
         uint32_t *line=(uint32_t*)((char*)pixels+y*pitch);
         for(int x=bar_left;x<bar_left+bar_width;x++)
-            line[x]=x<bar_left+filled?0xff74ff84:0xff394d42;
+            line[x]=x<bar_left+filled?0xffd5eaff:0xff314674;
     }
     char timeline[80];
     int elapsed=(int)position;
@@ -128,9 +157,9 @@ static void menu_draw(void){
             length/3600,length/60%60,length%60);
     }else snprintf(timeline,sizeof(timeline),"%02d:%02d:%02d / LIVE OR UNKNOWN",
         elapsed/3600,elapsed/60%60,elapsed%60);
-    menu_text(pixels,pitch,371,timeline,0xffd4e2d6);
-    menu_text(pixels,pitch,386,"DPAD / A CHANGE / X NEXT EP / B CLOSE",0xff74ff84);
-    SLVideo_SetOverlayDisplayArea(menu_overlay,0.0f,0.0f,1.0f,1.0f);SLVideo_ShowOverlay(menu_overlay);
+    menu_text(pixels,pitch,371,timeline,0xffffffff);
+    menu_text(pixels,pitch,386,"DPAD / A CHANGE / X NEXT EP / B CLOSE",0xffd5eaff);
+    SLVideo_SetOverlayDisplayArea(menu_overlay,(1-width)/2,0.06f,width,0.88f);SLVideo_ShowOverlay(menu_overlay);
 }
 static void menu_restart(int action,double position){
     MENU_KEEP_SUBTITLES();
@@ -172,8 +201,15 @@ static void menu_apply_subtitles(void){
     menu_subtitle_choice=-1;
     if(choice>=0&&choice!=PLAYBACK_SUBTITLE_CURRENT())PLAYBACK_SUBTITLE_APPLY(choice);
 }
+static void menu_flip(void){
+    menu_info=!menu_info;
+    menu_flip_started=SDL_GetTicks();
+    menu_flipping=1;
+    menu_draw();
+}
 static void menu_command(char c){
-    if(menu_info){if(c=='b'||c=='m'||c=='a'){menu_info=0;menu_draw();}return;}
+    if(menu_flipping&&SDL_GetTicks()-menu_flip_started<PLAYBACK_FLIP_MS)return;
+    if(menu_info){if(c=='b'||c=='m'||c=='a')menu_flip();return;}
     if(c=='n'){if(menu_episodes)menu_restart(6,0);return;}
     if(c=='P'){
         if(!paused){paused=1;pause_started=av_gettime_relative();}
@@ -244,7 +280,7 @@ static void menu_command(char c){
         case 8:if(menu_episodes)menu_restart(5,0);break;
         case 9:if(menu_episodes)menu_restart(6,0);break;
         case 10:if(menu_episodes)menu_restart(8,playback_position());break;
-        case 11:menu_info=1;break;
+        case 11:menu_flip();return;
         case 12:bookmark_save(playback_position());break;
         case 13:if(bookmark_save(playback_position()))menu_restart(9,playback_position());break;
         case 14:menu_restart(7,playback_position());break;
@@ -258,6 +294,7 @@ static void menu_poll(void){
         char commands[32];ssize_t n;
         while(control_fd>=0&&(n=read(control_fd,commands,sizeof(commands)))>0)
             for(ssize_t i=0;i<n&&!stopped;i++)menu_command(commands[i]);
+        if(menu_open&&menu_flipping&&!stopped)menu_draw();
         if(paused&&!stopped)SDL_Delay(20);
     }while(paused&&!stopped);
 }

@@ -13,14 +13,18 @@ typedef int CSLVideoOverlay;
 static int64_t now=20000000,origin=0,clock_start=10000000;
 static int64_t av_gettime_relative(void){return now;}
 static int stopped,viewing,subtitle_size=2,subtitle_delay,subtitle_visible;
+static int context;
 static int *view_context;
+static CSLVideoOverlay test_overlay;
+static uint32_t frame[416][740];
+static float panel_width;
 static CSLVideoOverlay *view_overlay,*subtitle_overlay;
 static Uint32 overlay_until;
-static CSLVideoOverlay *SLVideo_CreateOverlay(int *c,int w,int h){(void)c;(void)w;(void)h;return NULL;}
+static CSLVideoOverlay *SLVideo_CreateOverlay(int *c,int w,int h){assert(c&&w==740&&h==416);return &test_overlay;}
 static void SLVideo_HideOverlay(CSLVideoOverlay *p){(void)p;}
 static void SLVideo_ShowOverlay(CSLVideoOverlay *p){(void)p;}
-static void SLVideo_GetOverlayPixels(CSLVideoOverlay *p,uint32_t **pixels,int *pitch){(void)p;*pixels=NULL;*pitch=0;}
-static void SLVideo_SetOverlayDisplayArea(CSLVideoOverlay *p,float a,float b,float c,float d){(void)p;(void)a;(void)b;(void)c;(void)d;}
+static void SLVideo_GetOverlayPixels(CSLVideoOverlay *p,uint32_t **pixels,int *pitch){assert(p==&test_overlay);*pixels=&frame[0][0];*pitch=sizeof(frame[0]);}
+static void SLVideo_SetOverlayDisplayArea(CSLVideoOverlay *p,float a,float b,float c,float d){assert(p==&test_overlay);assert(a>0&&b>0&&d<1);panel_width=c;}
 static void show_view(const char *s){(void)s;}
 static void apply_view(int notify){(void)notify;}
 #include "../src/playback_menu.h"
@@ -67,6 +71,18 @@ int main(void){
      * fixture: m opens a CLOSED menu, and d selects the next row. */
     menu_open=0;menu_row=0;
     assert(write(fd[1],"md",2)==2);menu_poll();assert(menu_open&&menu_row==1);close(fd[0]);close(fd[1]);
+    /* Both faces use the same panel and meet at the edge of the flip. */
+    view_context=&context;
+    menu_row=11;
+    menu_command('a');assert(menu_info&&menu_flipping&&panel_width>0.65f);
+    menu_flip_started=SDL_GetTicks()-PLAYBACK_FLIP_MS/2;
+    menu_draw();assert(panel_width<0.12f);
+    menu_flip_started=SDL_GetTicks()-PLAYBACK_FLIP_MS;
+    menu_draw();assert(menu_info&&!menu_flipping&&panel_width>0.65f);
+    menu_command('b');assert(!menu_info&&menu_open&&menu_flipping);
+    menu_flip_started=SDL_GetTicks()-PLAYBACK_FLIP_MS;
+    menu_draw();assert(!menu_flipping&&menu_row==11);
+    menu_command('b');assert(!menu_open&&!stopped);
     assert(!chdir("/tmp"));rmdir(temp);
     puts("PASS: playback commands, seek bounds, pause clock, disabled actions, subtitle limits and control pipe");return 0;
 }

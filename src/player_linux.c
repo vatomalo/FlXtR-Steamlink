@@ -18,7 +18,7 @@
 static mpv_handle *mpv;
 static volatile sig_atomic_t stop;
 static FlxtrPipeHandle fd=FLXTR_INVALID_PIPE;
-static int menu,row,view,subs,scale=2,delay,height=720,episodes,servers,music_video,result=1;
+static int menu,row=1,view,subs,scale=2,delay,height=720,episodes,servers,music_video,result=1;
 static double start;
 static const char *languages[]={"off","auto","eng","nor"};
 static void signal_stop(int sig){(void)sig;stop=1;}
@@ -87,10 +87,14 @@ static void sizing(void){
     property("keepaspect",view==1?"no":"yes");
     property("video-unscaled",view==2?"yes":"no");
 }
+static const int menu_order[]={1,9,8,12,2,6,0,3,4,5,7,11,10};
+#define MENU_ROW_COUNT (sizeof(menu_order)/sizeof(menu_order[0]))
 static int menu_info;
-static int64_t flip_started;
+static int64_t flip_started,menu_next_refresh;
 static void draw(void){
-    double elapsed=flip_started?(mpv_get_time_us(mpv)-flip_started)/1000.0:PLAYBACK_FLIP_MS;
+    int64_t now=mpv_get_time_us(mpv);
+    double elapsed=flip_started?(now-flip_started)/1000.0:PLAYBACK_FLIP_MS;
+    menu_next_refresh=now+1000000;
     if(elapsed>=PLAYBACK_FLIP_MS)flip_started=0;
     double width=playback_flip_width(elapsed);
     int info=menu_info!=(elapsed<PLAYBACK_FLIP_MS/2);
@@ -138,21 +142,37 @@ static void draw(void){
         return;
     }
 
-    char lines[12][96];int paused=0;mpv_get_property(mpv,"pause",MPV_FORMAT_FLAG,&paused);
+    char lines[MENU_ROW_COUNT][96];int paused=0;mpv_get_property(mpv,"pause",MPV_FORMAT_FLAG,&paused);
     snprintf(lines[0],96,"%s",paused?"Resume":"Pause");
-    snprintf(lines[1],96,"Seek: left -10s / right +10s");
-    snprintf(lines[2],96,"Subtitles: %s",languages[subs]);
+    snprintf(lines[1],96,"Playback bar / Left -10s / Right +10s");
+    snprintf(lines[2],96,"Subtitle language: %s",languages[subs]);
     snprintf(lines[3],96,"Subtitle size: %d",scale);
     snprintf(lines[4],96,"Subtitle delay: %+d sec",delay);
     snprintf(lines[5],96,"Video size: %s",(const char*[]){"Fit","Stretch","1:1"}[view]);
-    snprintf(lines[6],96,"Quality limit: %dp",height);
+    snprintf(lines[6],96,"Resolution limit: %dp",height);
     snprintf(lines[7],96,"Next server%s",servers?"":" (unavailable)");
     snprintf(lines[8],96,"%s",music_video?"Previous video (unavailable)":episodes?"Previous episode":"Previous episode (unavailable)");
     snprintf(lines[9],96,"%s%s",music_video?"Next music video":"Next episode",episodes?"":" (unavailable)");
     snprintf(lines[10],96,"Stop playback");
     snprintf(lines[11],96,"Now Playing / Synopsis");
-    for(int i=0;i<12;i++){
-        int y=151+i*34;
+    snprintf(lines[12],96,"Open season / Episodes%s",episodes&&!music_video?"":" (unavailable)");
+
+    double current=position(),duration=0;
+    mpv_get_property(mpv,"duration",MPV_FORMAT_DOUBLE,&duration);
+    double fraction=duration>0&&isfinite(current)?current/duration:0;
+    int bar_width=2*(half-inset);
+    if(fraction<0)fraction=0;
+    if(fraction>1)fraction=1;
+    int filled=(int)(bar_width*fraction);
+    used+=(size_t)snprintf(data+used,sizeof(data)-used,
+        "{\\an7\\pos(%d,151)\\bord0\\shad0\\1c&H%s&\\p1}m 0 0 l %d 0 %d 8 0 8{\\p0}\n"
+        "{\\an7\\pos(%d,151)\\bord0\\shad0\\1c&HFFEAD5&\\p1}m 0 0 l %d 0 %d 8 0 8{\\p0}\n",
+        left+inset,row==1?"B67855":"744631",bar_width,bar_width,
+        left+inset,filled,filled);
+
+    for(size_t index=0;index<MENU_ROW_COUNT;index++){
+        int i=menu_order[index];
+        int y=173+(int)index*32;
         if(i==row)used+=(size_t)snprintf(data+used,sizeof(data)-used,
             "{\\an7\\pos(%d,%d)\\bord0\\shad0\\1c&H944D30&\\p1}m 0 0 l %d 0 %d 33 0 33{\\p0}\n",
             left+inset/2,y,2*half-inset,2*half-inset);
@@ -160,9 +180,12 @@ static void draw(void){
             "{\\an7\\pos(%d,%d)\\bord0\\shad0\\fs24\\fscx%.2f}%s %s\n",
             left+inset,y,width*100,i==row?">":" ",lines[i]);
     }
+    char clock[64];
+    if(duration>0)snprintf(clock,sizeof(clock),"%.0f / %.0f sec",current,duration);
+    else snprintf(clock,sizeof(clock),"%.0f sec",current);
     snprintf(data+used,sizeof(data)-used,
-        "{\\an7\\pos(%d,599)\\bord0\\shad0\\fs20\\fscx%.2f}%.0f sec   /   Back or Tab to close",
-        left+inset,width*100,position());
+        "{\\an7\\pos(%d,604)\\bord0\\shad0\\fs20\\fscx%.2f}%s   /   Back or Tab to close",
+        left+inset,width*100,clock);
     panel_overlay(data);
 }
 static void flip(void){
@@ -193,8 +216,11 @@ static void key(char c){
     if(c=='b'){request(7,position());return;}
     if(c=='v'){view=(view+1)%3;sizing();}
     if(!menu){if(c=='l'||c=='r')command("seek",c=='l'?"-10":"10","relative");return;}
-    if(c=='u')row=(row+11)%12;
-    if(c=='d')row=(row+1)%12;
+    if(c=='u'||c=='d'){
+        size_t index=0;
+        while(index+1<MENU_ROW_COUNT&&menu_order[index]!=row)index++;
+        row=menu_order[(index+(c=='u'?MENU_ROW_COUNT-1:1))%MENU_ROW_COUNT];
+    }
     if(c=='a'||c=='l'||c=='r'){
         int d=c=='l'?-1:1;char value[32];
         switch(row){
@@ -210,6 +236,7 @@ static void key(char c){
         case 9:if(episodes)request(6,0);break;
         case 10:request(7,position());break;
         case 11:flip();return;
+        case 12:if(episodes&&!music_video)request(8,position());break;
         }
     }
     if(menu&&!stop)draw();
@@ -346,7 +373,7 @@ mpv_set_option_string(mpv,"cache","yes");
             if(!playback_marked){playback_mark_started(position());playback_marked=1;}
             if(!headless)banner_until=time(NULL)+PLAYBACK_BANNER_SECONDS;
         }
-        if(flip_started)draw();
+        if(menu&&(flip_started||(!menu_info&&mpv_get_time_us(mpv)>=menu_next_refresh)))draw();
         if(!headless)banner_poll(time(NULL));
         if(e->event_id==MPV_EVENT_CLIENT_MESSAGE){mpv_event_client_message *m=e->data;if(m->num_args==2&&!strcmp(m->args[0],"flxtr"))key(m->args[1][0]);}
         if(e->event_id==MPV_EVENT_END_FILE){

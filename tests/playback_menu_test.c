@@ -46,6 +46,9 @@ int main(void){
     menu_row=7;menu_command('a');assert(!stopped);menu_servers=1;menu_command('a');assert(request(4)==10);
     menu_row=8;menu_command('a');assert(!stopped);menu_episodes=1;menu_command('a');assert(request(5)==0);
     menu_row=9;menu_command('a');assert(request(6)==0);
+    menu_command('d');assert(menu_row==8);
+    menu_command('d');assert(menu_row==10);
+    menu_command('a');assert(request(8)==10);
     /* Subtitles: changing them in the menu does nothing to the video; the
      * choice is applied once, when the menu closes. */
     menu_row=2;menu_command('l');assert(!stopped&&menu_subtitles==0&&menu_subtitle_choice==4);
@@ -69,8 +72,8 @@ int main(void){
     int fd[2];assert(!pipe(fd));control_fd=fd[0];assert(!fcntl(control_fd,F_SETFL,O_NONBLOCK));
     /* The previous test left the menu open after a Gamez request. Reset the
      * fixture: m opens a CLOSED menu, and d selects the next row. */
-    menu_open=0;menu_row=0;
-    assert(write(fd[1],"md",2)==2);menu_poll();assert(menu_open&&menu_row==1);close(fd[0]);close(fd[1]);
+    menu_open=0;menu_row=1;
+    assert(write(fd[1],"md",2)==2);menu_poll();assert(menu_open&&menu_row==9);close(fd[0]);close(fd[1]);
     /* Both faces use the same panel and meet at the edge of the flip. */
     view_context=&context;
     menu_row=11;

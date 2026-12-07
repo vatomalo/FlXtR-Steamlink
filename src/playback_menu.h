@@ -24,7 +24,10 @@
 #ifndef MENU_KEEP_SUBTITLES
 #define MENU_KEEP_SUBTITLES() do{if(menu_subtitle_choice>=0){menu_subtitles=menu_subtitle_choice;menu_subtitle_choice=-1;}}while(0)
 #endif
-static int control_fd=-1,menu_open,menu_row,menu_info,paused,requested_action;
+/* Display and navigation order, indexed by the existing playback actions. */
+static const int menu_order[]={1,9,8,10,2,6,0,3,4,5,7,11,12,13,15,14};
+#define MENU_ROW_COUNT (sizeof(menu_order)/sizeof(menu_order[0]))
+static int control_fd=-1,menu_open,menu_row=1,menu_info,paused,requested_action;
 static Uint32 menu_flip_started;
 static int menu_flipping;
 static int menu_height=720,menu_subtitles,menu_subtitle_choice=-1,menu_episodes,menu_servers;
@@ -103,29 +106,28 @@ static void menu_draw(void){
         SLVideo_SetOverlayDisplayArea(menu_overlay,(1-width)/2,0.06f,width,0.88f);SLVideo_ShowOverlay(menu_overlay);
         return;
     }
-    char rows[16][80],heading[80];int seconds=(int)(seek_scrubbing?seek_target:playback_position());
-    snprintf(heading,sizeof(heading),"PLAYBACK  %02d:%02d:%02d / %d MIN",seconds/3600,seconds/60%60,seconds%60,(int)(media_duration/60));
+    char rows[MENU_ROW_COUNT][80];
     snprintf(rows[0],80,"%s",paused?"RESUME":"PAUSE");
-    snprintf(rows[1],80,"%s",seek_scrubbing?"SEEK PREVIEW: LEFT/RIGHT / A PLAY / B CANCEL":"SEEK: LEFT/RIGHT PREVIEW / A PLAY");
+    snprintf(rows[1],80,"%s",seek_scrubbing?"PLAYBACK BAR: LEFT/RIGHT / A PLAY / B CANCEL":"PLAYBACK BAR: LEFT/RIGHT TO SEEK");
     char language[60];
     PLAYBACK_SUBTITLE_NAME(menu_subtitle_choice>=0?menu_subtitle_choice:PLAYBACK_SUBTITLE_CURRENT(),language,sizeof(language));
-    snprintf(rows[2],80,"SUBTITLES: %s",language);
+    snprintf(rows[2],80,"SUBTITLE LANGUAGE: %s",language);
     snprintf(rows[3],80,"SUBTITLE SIZE: %s",subtitle_size==2?"NORMAL":"LARGE");
     snprintf(rows[4],80,"SUBTITLE DELAY: %+d SEC",subtitle_delay);
     snprintf(rows[5],80,"VIDEO SIZE: %s",view_names[viewing]);
-    snprintf(rows[6],80,PLAYBACK_ADAPTIVE?"QUALITY: AUTO (%dP)":"QUALITY TARGET: %dP",menu_height);
+    snprintf(rows[6],80,PLAYBACK_ADAPTIVE?"RESOLUTION: AUTO (%dP)":"RESOLUTION: %dP",menu_height);
     snprintf(rows[7],80,"%s",menu_servers?"TRY NEXT SERVER":"NEXT SERVER: NOT AVAILABLE");
     snprintf(rows[8],80,"%s",menu_episodes?"PREVIOUS EPISODE":"PREVIOUS EPISODE: NOT AVAILABLE");
     snprintf(rows[9],80,"%s",menu_episodes?"NEXT EPISODE":"NEXT EPISODE: NOT AVAILABLE");
-    snprintf(rows[10],80,"%s",menu_episodes?"[EPISODES] SEASONS / EPISODES":"[EPISODES] NOT AVAILABLE");
+    snprintf(rows[10],80,"%s",menu_episodes?"OPEN SEASON / EPISODES":"OPEN SEASON: NOT AVAILABLE");
     snprintf(rows[11],80,"NOW PLAYING / SYNOPSIS");
     snprintf(rows[12],80,"SAVE BOOKMARK");
     snprintf(rows[13],80,"FREEZE TO BACKGROUND");
     snprintf(rows[14],80,"STOP PLAYBACK");
     snprintf(rows[15],80,"%s",access("gamez-last-request",R_OK)?"MOONLIGHT: LAUNCH A GAME FIRST":"SWITCH TO MOONLIGHT / SAVE VIDEO");
-    menu_text(pixels,pitch,16,heading,0xffd5eaff);
-    for(int i=0;i<16;i++){
-        int y=49+i*19;
+    for(size_t index=0;index<MENU_ROW_COUNT;index++){
+        int i=menu_order[index];
+        int y=63+(int)index*19;
         if(i==menu_row)for(int dy=-2;dy<16;dy++){
             uint32_t *line=(uint32_t*)((char*)pixels+(y+dy)*pitch);
             for(int x=10;x<730;x++)line[x]=0xff304d94;
@@ -141,12 +143,12 @@ static void menu_draw(void){
     double fraction=media_duration>0?position/media_duration:0;
     if(fraction<0)fraction=0;
     if(fraction>1)fraction=1;
-    const int bar_left=18,bar_top=359,bar_width=704,bar_height=9;
+    const int bar_left=18,bar_top=39,bar_width=704,bar_height=9;
     int filled=(int)(fraction*bar_width);
     for(int y=bar_top;y<bar_top+bar_height;y++){
         uint32_t *line=(uint32_t*)((char*)pixels+y*pitch);
         for(int x=bar_left;x<bar_left+bar_width;x++)
-            line[x]=x<bar_left+filled?0xffd5eaff:0xff314674;
+            line[x]=x<bar_left+filled?0xffd5eaff:menu_row==1?0xff5578b6:0xff314674;
     }
     char timeline[80];
     int elapsed=(int)position;
@@ -157,7 +159,9 @@ static void menu_draw(void){
             length/3600,length/60%60,length%60);
     }else snprintf(timeline,sizeof(timeline),"%02d:%02d:%02d / LIVE OR UNKNOWN",
         elapsed/3600,elapsed/60%60,elapsed%60);
-    menu_text(pixels,pitch,371,timeline,0xffffffff);
+    char heading[96];
+    snprintf(heading,sizeof(heading),"PLAYBACK   %s",timeline);
+    menu_text(pixels,pitch,16,heading,0xffd5eaff);
     menu_text(pixels,pitch,386,"DPAD / A CHANGE / X NEXT EP / B CLOSE",0xffd5eaff);
     SLVideo_SetOverlayDisplayArea(menu_overlay,(1-width)/2,0.06f,width,0.88f);SLVideo_ShowOverlay(menu_overlay);
 }
@@ -240,8 +244,11 @@ static void menu_command(char c){
         menu_row=1;
     }
     if(!menu_open)return;
-    if(c=='u'&&!seek_scrubbing)menu_row=(menu_row+15)%16;
-    if(c=='d'&&!seek_scrubbing)menu_row=(menu_row+1)%16;
+    if((c=='u'||c=='d')&&!seek_scrubbing){
+        size_t index=0;
+        while(index+1<MENU_ROW_COUNT&&menu_order[index]!=menu_row)index++;
+        menu_row=menu_order[(index+(c=='u'?MENU_ROW_COUNT-1:1))%MENU_ROW_COUNT];
+    }
     if(c=='a'||c=='l'||c=='r'){
         int direction=c=='l'?-1:1;
         switch(menu_row){

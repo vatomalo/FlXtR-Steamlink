@@ -55,6 +55,14 @@ public class ProviderParityTest {
         }finally{StreamResolver.extraBackend=saved;}
     }
 
+    @Test public void hiAnimeKeepsTheCaptionsListedBesideTheVideo() throws Exception {
+        StreamProtocol.Stream stream=AnimeAlternatives.zokoStream("<script>window.__P=\"FFYSGRYPX08KERBdBQtAWwQTFEAVAQdLEEgFRUAZABgBSBdDD1YRFVQdTQcUCQFEEQEHFkYXLUpNGAAFEg9fTwcLRgFUXQ4WBAdXF0coDAIIRAVZTVhDDxBLBBgOEUYXAkMaEU1JBl8GT1hHDFkCQRxOTkQQVQQAEgkBAwJUHABOGABPFkIHC0pbAkVNCTwW\";</script>");
+        assertEquals("https://example.test/master.m3u8",stream.url);
+        assertEquals(1,stream.subtitles.size());
+        assertEquals("en",stream.subtitles.get(0).language);
+        assertEquals("https://example.test/subs/en.vtt",stream.subtitles.get(0).url);
+    }
+
     @Test public void tvAndMovieLookupKeepNativeOrderAndCompatibleVariants() {
         assertEquals(Arrays.asList("echo","alpha","delta","fmovies","sflix"),
             StreamResolver.orderedServers(Arrays.asList("alpha","delta","echo","fmovies","alpha")));

@@ -151,8 +151,7 @@ final class AnimeAlternatives {
             String embed=links.optString(i);
             if(!embed.startsWith(ZOKO+"/stream/")||!CatalogItem.validStream(embed))continue;
             try{
-                String source=zokoSource(MediaHttp.text(embed,StreamProtocol.browserHeaders(HIANIME+"/"),2*1024*1024,request));
-                StreamProtocol.Stream stream=new StreamProtocol.Stream(source,"HiAnime");
+                StreamProtocol.Stream stream=zokoStream(MediaHttp.text(embed,StreamProtocol.browserHeaders(HIANIME+"/"),2*1024*1024,request));
                 stream.headers.clear();stream.headers.putAll(StreamProtocol.browserHeaders(ZOKO+"/"));
                 stream.headers.put("Origin",ZOKO);
                 StreamResolver.probe(stream,request);
@@ -161,14 +160,19 @@ final class AnimeAlternatives {
         }
         throw new IOException("HiAnime returned no playable subtitled stream");
     }
-    static String zokoSource(String html) throws Exception {
+    static String zokoSource(String html) throws Exception {return zokoStream(html).url;}
+    /* The player config lists caption files beside the video: keep them. */
+    static StreamProtocol.Stream zokoStream(String html) throws Exception {
         Matcher match=ZOKO_PAYLOAD.matcher(html);
         if(!match.find())throw new IOException("Missing HiAnime embed payload");
         byte[] key="otaku-embed-v1".getBytes(StandardCharsets.UTF_8),payload=KissAnime.decode(match.group(1));
         for(int i=0;i<payload.length;i++)payload[i]^=key[i%key.length];
-        String source=new JSONObject(new String(payload,StandardCharsets.UTF_8)).optString("src");
+        JSONObject config=new JSONObject(new String(payload,StandardCharsets.UTF_8));
+        String source=config.optString("src");
         if(!CatalogItem.validStream(source))throw new IOException("Invalid HiAnime stream");
-        return source;
+        StreamProtocol.Stream stream=new StreamProtocol.Stream(source,"HiAnime");
+        MediaCaptions.read(config,stream);
+        return stream;
     }
     private static JSONObject json(String url,String referer,StreamResolver.Request request) throws Exception {
         return new JSONObject(MediaHttp.text(url,StreamProtocol.browserHeaders(referer),2*1024*1024,request));

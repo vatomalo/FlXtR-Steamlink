@@ -105,6 +105,9 @@ static int hianime_stream(const char *embed,Entry *entry){
     const char *url=string(root,"src");
     int valid=!strncmp(url,"https://",8)&&strlen(url)<sizeof(entry->url)&&!strpbrk(url,"\r\n\t");
     if(valid)strcpy(entry->url,url);
+    /* The player config lists caption files beside the video. */
+    entry->subs_eng[0]=entry->subs_nor[0]=entry->subs_spa[0]=0;
+    if(valid)mega_find_subtitles(root,entry->subs_eng,entry->subs_nor,entry->subs_spa);
     if(root)json_object_put(root);
     return valid;
 }

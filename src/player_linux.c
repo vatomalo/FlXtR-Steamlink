@@ -14,6 +14,7 @@
 #endif
 #include "youtube_cache.h"
 #include "playback_started.h"
+#include "tv_runtime.h"
 #include "playback_banner.h"
 #include "guest_karaoke_qr.h"
 static mpv_handle *mpv;
@@ -390,10 +391,20 @@ mpv_set_option_string(mpv,"cache","yes");
     const char *external=getenv("FLXTR_SUBTITLE_ENGLISH");
     if(external&&*external)command("sub-add",external,"select");
     int playback_marked=0;
+    double runtime_budget=tv_runtime_budget(start);
     while(!stop){
         char keys[32];ptrdiff_t n;while(fd!=FLXTR_INVALID_PIPE&&(n=flxtr_pipe_read(fd,keys,sizeof(keys)))>0)for(ptrdiff_t i=0;i<n;i++)key(keys[i]);
         if(stop)break;
         mpv_event *e=mpv_wait_event(mpv,0.02);
+        if(runtime_budget>0&&!playback_marked&&
+           (e->event_id==MPV_EVENT_FILE_LOADED||e->event_id==MPV_EVENT_PLAYBACK_RESTART)){
+            double actual=0;
+            mpv_get_property(mpv,"duration",MPV_FORMAT_DOUBLE,&actual);
+            if(!tv_runtime_fits(actual,runtime_budget)){
+                fprintf(stderr,"TV runtime exceeds the estimate: %.0f seconds\n",actual);
+                result=TV_RUNTIME_REJECTED;break;
+            }
+        }
         if(e->event_id==MPV_EVENT_FILE_LOADED)sizing();
         if(e->event_id==MPV_EVENT_PLAYBACK_RESTART){
             if(!playback_marked){playback_mark_started(position());playback_marked=1;if(!headless)show_guest_qr();}

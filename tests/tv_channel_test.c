@@ -12,6 +12,16 @@ static int number(json_object *o,const char *k){return json_object_get_int(field
 static const char *string(json_object *o,const char *k){const char *s=json_object_get_string(field(o,k));return s?s:"";}
 static void clean(char *out,size_t n,const char *in){snprintf(out,n,"%s",in);}
 static json_object *get_json(const char *path){
+    if(strstr(path,"/discover/movie"))return json_tokener_parse(
+        "{\"results\":[{\"id\":101,\"title\":\"Too long\"},{\"id\":102,\"title\":\"Fits\"},"
+        "{\"id\":103,\"title\":\"Backup one\"},{\"id\":104,\"title\":\"Backup two\"}]}");
+    if(strstr(path,"/movie/101"))return json_tokener_parse("{\"runtime\":90}");
+    if(strstr(path,"/movie/"))return json_tokener_parse("{\"runtime\":89}");
+    if(strstr(path,"with_origin_country=JP"))return json_tokener_parse(
+        "{\"results\":[{\"id\":61,\"name\":\"Long anime\"},{\"id\":62,\"name\":\"Anime one\"},"
+        "{\"id\":63,\"name\":\"Anime two\"},{\"id\":64,\"name\":\"Anime three\"}]}");
+    if(strstr(path,"/tv/61/season/"))return json_tokener_parse("{\"episodes\":[{\"episode_number\":1,\"runtime\":60}]}");
+    if(strstr(path,"/tv/6")&&strstr(path,"/season/"))return json_tokener_parse("{\"episodes\":[{\"episode_number\":1,\"runtime\":24}]}");
     if(strstr(path,"/discover/"))return json_tokener_parse("{\"results\":[{\"id\":42,\"name\":\"Show\",\"vote_average\":8,\"vote_count\":1000}]}");
     if(strstr(path,"/season/2"))return json_tokener_parse("{\"episodes\":[{\"episode_number\":1,\"runtime\":50,\"name\":\"Season two\"}]}");
     if(strstr(path,"/season/"))return json_tokener_parse("{\"episodes\":[{\"episode_number\":1,\"runtime\":44},{\"episode_number\":2,\"runtime\":24},{\"episode_number\":3,\"runtime\":30}]}");
@@ -20,6 +30,14 @@ static json_object *get_json(const char *path){
 #include "../src/tv_catalog.h"
 int main(void){
     char dir[]="/tmp/flxtr-channel-XXXXXX";assert(mkdtemp(dir));assert(!chdir(dir));
+    assert(tv_runtime_fits(5399,3600)&&!tv_runtime_fits(5400,3600));
+    assert(tv_pick("18:100000:101800:0:0:0:0:0:0:105400",1,0)==0&&used==3);
+    for(int i=0;i<used;i++)assert(entries[i].id!=101&&!strcmp(entries[i].kind,"movie"));
+    tv_recent_add(102,0,0);
+    assert(tv_recent_movie_has(102)&&!tv_recent_has(102,0,0,1));
+    assert(tv_pick("18:100000:101800:0:0:0:0:0:0:105400",1,0)==0&&used==2);
+    assert(tv_pick("19:100000:101800:0:0:0:1:0:0:103600",1,0)==0&&used==3);
+    for(int i=0;i<used;i++)assert(entries[i].id!=61&&!strcmp(entries[i].kind,"episode"));
     TvAiring a;
     assert(tv_pick("2:100000:101800:1:1:1",1,0)==0); /* 15:00 -> 15:30 */
     assert(tv_airing_read(&a)&&a.start==100000&&a.episode==1);

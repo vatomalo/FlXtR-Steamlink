@@ -124,6 +124,7 @@ static int apply_view(int notify) {
 #define PLAYBACK_MENU_CLEAR() guest_menu_clear()
 #include "playback_menu.h"
 #include "playback_started.h"
+#include "tv_runtime.h"
 #include "guest_karaoke_qr.h"
 #include "karaoke_guide.h"
 static Uint32 banner_until,banner_next;
@@ -737,6 +738,10 @@ int main(int argc,char **argv) {
     }
     media_offset=fmt->start_time!=AV_NOPTS_VALUE?fmt->start_time:0;
     media_duration=fmt->duration>0?fmt->duration/(double)AV_TIME_BASE:0;
+    if(!probe&&!tv_runtime_fits(media_duration,tv_runtime_budget(playback_start))){
+        fprintf(stderr,"TV runtime exceeds the estimate: %.0f seconds\n",media_duration);
+        result=TV_RUNTIME_REJECTED;goto done;
+    }
     if(playback_start>0){
         deadline=av_gettime_relative()+20000000;
         rc=youtube_demux_seek(fmt,(int64_t)(playback_start*AV_TIME_BASE)+media_offset);
@@ -765,6 +770,10 @@ int main(int argc,char **argv) {
             SDL_Delay(50);
         }
         close(preload_fd);preload_fd=-1;if(!ready)goto done;
+        if(!tv_runtime_fits(media_duration,tv_runtime_budget(playback_start))){
+            fprintf(stderr,"TV runtime no longer fits the slot: %.0f seconds\n",media_duration);
+            result=TV_RUNTIME_REJECTED;goto done;
+        }
         playback_released=1;
         pthread_mutex_lock(&buffer->mutex);
         fprintf(stderr,"TV preload released: %d packets / %llu bytes; opening hardware decoder\n",buffer->count,(unsigned long long)buffer->write_bytes);

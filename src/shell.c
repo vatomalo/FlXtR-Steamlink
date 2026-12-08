@@ -29,6 +29,7 @@
 #include "coverflow_layout.h"
 #include "video_layout.h"
 #include "tv_schedule.h"
+#include "tv_runtime.h"
 #include "tv_airing.h"
 #include "tv_progress.h"
 #include "tv_history.h"
@@ -280,9 +281,12 @@ static void tv_stage_source(const Title *source);
 static int tv_joining,tv_preloading;
 static long long tv_air_start,tv_last_block;
 static Title tv_next_title,tv_last_title;
+static Title tv_shortlist[TV_SHORTLIST],tv_warm_shortlist[TV_SHORTLIST];
+static int tv_shortlist_count,tv_shortlist_index,tv_warm_count,tv_warm_index;
+static long long tv_shortlist_block;
 static pid_t tv_buffer_pid,tv_warm_pid;
 static Uint32 tv_warm_started,tv_warm_retry_at,tv_buffer_started;
-static long long tv_warm_block;
+static long long tv_warm_block,tv_warm_slot_start;
 static int tv_warm_duration,tv_warm_phase,tv_warm_page,tv_prefetched_episode;
 static int tv_warm_server_count;
 static char tv_warm_servers[40][32];
@@ -1300,6 +1304,7 @@ static void tv_source_failed(void){
         tv_play_append("failed","episode",auto_title.id,auto_title.season,auto_title.episode,0,key,auto_title.title);
     }
     tv_joining=0;
+    if(tv_shortlist_index<tv_shortlist_count)tv_next_at=0;
 }
 /* Player exit 48: the video host refused the link (HTTP 400, 401 or 403).
  * Flixer mirrors share hosts, so after three refusals skip the rest of them. */
@@ -1361,7 +1366,7 @@ static void auto_result(int success){
     }
     Title source=auto_title;
     int pages=auto_read_result("catalog-cache/result.tsv",pending.mode==5,&source,auto_servers,&auto_count);
-    if(source.url[0]){tv_quality_retry=0;if(tv_active&&tv_break_due&&tv_breaks){tv_stage_source(&source);return;}if(tv_active&&tv_joining){auto_resume=(double)(time(NULL)-tv_air_start);if(auto_resume<0)auto_resume=0;tv_joining=0;}else if(tv_active){TvAiring a;if(tv_airing_read(&a)&&a.id==auto_title.id){a.start=(long long)time(NULL);tv_airing_save(&a);}}subtitle_route_log("auto-result",&source);launch_player(&source);if(!player_pid)auto_active=0;return;}
+    if(source.url[0]){tv_quality_retry=0;if(tv_active&&tv_break_due&&tv_breaks){tv_stage_source(&source);return;}if(tv_active&&tv_joining){auto_resume=(double)(time(NULL)-tv_air_start);if(auto_resume<0)auto_resume=0;tv_joining=0;}else if(tv_active){TvAiring a;if(tv_airing_read(&a)&&a.id==auto_title.id){a.start=(long long)time(NULL);tv_airing_save(&a);}}subtitle_route_log("auto-result",&source);launch_player(&source);if(!player_pid){auto_active=0;tv_source_failed();}return;}
     if(pending.mode==6)fprintf(stderr,"Source lookup returned no usable URL for server %s\n",pending.query);
     if(pending.mode==5){
         if(pending.page<pages&&auto_count<40){Browse next=pending;next.page++;auto_request(next);}
@@ -2399,17 +2404,42 @@ static void play(void) {
     if(!t->url[0]) { snprintf(status,sizeof(status),"NO DIRECT STREAM - FLIXER RESOLUTION IS NOT CONNECTED YET");return; }
     launch_player(t);
 }
+static int tv_start_candidate(void){
+    time_t now=time(NULL);
+    if(tv_shortlist_block!=(long long)tv_block_start(tv_blocks,now))return 0;
+    while(tv_shortlist_index<tv_shortlist_count){
+        int first=tv_shortlist_index==0;
+        const Title *t=&tv_shortlist[tv_shortlist_index++];
+        int estimated=tv_estimated_seconds(t->meta);
+        if(!(first&&tv_joining)&&!tv_runtime_fits(estimated,difftime(tv_block_end(tv_blocks,now),now)))continue;
+        if(!first)tv_joining=0;
+        if(!tv_joining||!tv_air_start)tv_air_start=(long long)now;
+        if(estimated>0){
+            TvAiring airing={tv_shortlist_block,tv_air_start,t->id,t->season,t->episode,estimated};
+            tv_airing_save(&airing);
+        }
+        tv_recent_add(t->id,t->season,t->episode);
+        fprintf(stderr,"TV selected %d S%d E%d: %s\n",t->id,t->season,t->episode,t->title);
+        auto_title=*t;auto_count=auto_index=auto_refused=0;kiss_1080_pass=0;auto_resume=restart_position=0;
+        auto_active=1;
+        Browse next={5,1,t->id,t->season,t->episode,0,"",""};
+        snprintf(next.name,sizeof(next.name),"%s",t->title);auto_request(next);
+        return 1;
+    }
+    return 0;
+}
 static void tv_candidate(void){
     count=total=0;selection=0;memset(titles,0,sizeof(titles));read_catalog("catalog-cache/result.tsv");
-    if(!total)return;
-    Title *t=&titles[visible[0]];if(strcmp(t->kind,"episode")||t->id<1)return;
-    tv_recent_add(t->id,t->season,t->episode);
-    fprintf(stderr,"TV selected %d S%d E%d: %s\n",t->id,t->season,t->episode,t->title);
-    auto_title=*t;auto_count=auto_index=auto_refused=0;kiss_1080_pass=0;auto_resume=restart_position=0;
+    tv_shortlist_count=tv_shortlist_index=0;
+    tv_shortlist_block=(long long)tv_block_start(tv_blocks,time(NULL));
+    for(int i=0;i<count&&tv_shortlist_count<TV_SHORTLIST;i++){
+        const Title *t=&titles[i];
+        if((!strcmp(t->kind,"episode")||!strcmp(t->kind,"kiss-episode")||!strcmp(t->kind,"movie"))&&t->id>0)
+            tv_shortlist[tv_shortlist_count++]=*t;
+    }
     FILE *guide=fopen("catalog-cache/result.tsv","r");char guide_line[128];tv_air_start=(long long)time(NULL);
     if(guide){while(fgets(guide_line,sizeof(guide_line),guide))if(sscanf(guide_line,"# tv-start=%lld",&tv_air_start)==1)break;fclose(guide);}
-    auto_active=1;
-    Browse next={5,1,t->id,t->season,t->episode,0,"",""};snprintf(next.name,sizeof(next.name),"%s",t->title);auto_request(next);
+    tv_start_candidate();
 }
 static void tv_cancel_prepared(void){
     if(youtube_preparing){youtube_stop();youtube_preparing=0;}
@@ -2467,25 +2497,32 @@ static void tv_warm_spawn(const char *kind,int page,int id,int season,int episod
         tv_warm_retry_at=SDL_GetTicks()+30000;
     }
 }
-static int tv_warm_read_episode(void){
+static int tv_warm_read_programs(void){
     FILE *f=fopen(TV_WARM_RESULT,"r");if(!f)return 0;
-    char line[6000];int good=0;
-    tv_warm_duration=44*60;memset(&tv_warm_episode,0,sizeof(tv_warm_episode));
-    while(fgets(line,sizeof(line),f)){
-        int seconds;
-        if(sscanf(line,"# tv-duration=%d",&seconds)==1&&seconds>=60&&seconds<=14400)
-            tv_warm_duration=seconds;
+    char line[6000];int reported=0;
+    tv_warm_count=tv_warm_index=0;
+    while(tv_warm_count<TV_SHORTLIST&&fgets(line,sizeof(line),f)){
+        if(sscanf(line,"# tv-duration=%d",&reported)==1)continue;
         if(line[0]=='#')continue;
-        /* tv-pick prints empty poster and URL columns. */
-        Title *t=&tv_warm_episode;
-        if(sscanf(line,"%79[^\t]\t%95[^\t]\t\t\tepisode\t%d\t%d\t%d",
-                  t->title,t->meta,&t->id,&t->season,&t->episode)==5&&
-           t->id>0&&t->season>0&&t->episode>0&&
-           (t->id!=playing_title.id||t->season!=playing_title.season||t->episode!=playing_title.episode)){
-            strcpy(t->kind,"episode");good=1;break;
-        }
+        Title t={0};
+        if(sscanf(line,"%79[^\t]\t%95[^\t]\t\t\t%15[^\t]\t%d\t%d\t%d",
+                  t.title,t.meta,t.kind,&t.id,&t.season,&t.episode)!=6||
+           t.id<1||(strcmp(t.kind,"episode")&&strcmp(t.kind,"movie"))||
+           (!strcmp(t.kind,playing_title.kind)&&t.id==playing_title.id&&t.season==playing_title.season&&t.episode==playing_title.episode))continue;
+        if(!tv_estimated_seconds(t.meta)&&reported>=60&&reported<=14400)
+            snprintf(t.meta,sizeof(t.meta),"TV MODE / ~%d MIN",reported/60);
+        tv_warm_shortlist[tv_warm_count++]=t;
+        reported=0;
     }
-    fclose(f);return good;
+    fclose(f);return tv_warm_count;
+}
+static int tv_warm_start_candidate(void){
+    if(tv_warm_index>=tv_warm_count)return 0;
+    tv_warm_episode=tv_warm_shortlist[tv_warm_index++];
+    tv_warm_duration=tv_estimated_seconds(tv_warm_episode.meta);
+    tv_warm_phase=TV_WARM_SERVERS;tv_warm_page=1;tv_warm_server_count=0;
+    tv_warm_spawn("source",1,tv_warm_episode.id,tv_warm_episode.season,tv_warm_episode.episode,"");
+    return 1;
 }
 static void tv_warm_read_ad(void){
     FILE *f=fopen(TV_WARM_RESULT,"r");if(!f)return;
@@ -2517,7 +2554,7 @@ static void tv_warm_launch(const Title *source){
 }
 static void tv_warm_tick(void){
     if(!tv_active||tv_in_break||mtv_override||!player_pid||update_pid||
-       video_download_requested||strcmp(playing_title.kind,"episode"))return;
+       video_download_requested||(strcmp(playing_title.kind,"episode")&&strcmp(playing_title.kind,"movie")))return;
     static Uint32 next_check;
     Uint32 now_tick=SDL_GetTicks();
     if((Sint32)(now_tick-next_check)<0)return;
@@ -2538,7 +2575,8 @@ static void tv_warm_tick(void){
             }
         }
         if(waitpid(tv_buffer_pid,&code,WNOHANG)==tv_buffer_pid){
-            tv_buffer_pid=0;tv_cancel_prepared();tv_warm_retry_at=now_tick+30000;
+            tv_buffer_pid=0;tv_cancel_prepared();
+            if(!tv_warm_start_candidate())tv_warm_retry_at=now_tick+30000;
         }else if(now_tick-tv_buffer_started>600000)tv_cancel_prepared();
         return;
     }
@@ -2549,15 +2587,11 @@ static void tv_warm_tick(void){
         tv_warm_pid=0;
         int good=done>0&&WIFEXITED(code)&&!WEXITSTATUS(code);
         Title source=tv_warm_episode;
-        if(good&&tv_warm_phase==TV_WARM_PICK&&tv_warm_read_episode()){
-            tv_warm_phase=TV_WARM_SERVERS;tv_warm_page=1;tv_warm_server_count=0;
-            tv_warm_spawn("source",1,tv_warm_episode.id,tv_warm_episode.season,tv_warm_episode.episode,"");
-            return;
-        }
+        if(good&&tv_warm_phase==TV_WARM_PICK&&tv_warm_read_programs()&&tv_warm_start_candidate())return;
         if(good&&tv_warm_phase==TV_WARM_SERVERS){
             char preferred[32];
             int pages=auto_read_result(TV_WARM_RESULT,1,&source,tv_warm_servers,&tv_warm_server_count);
-            server_preference_read("episode",preferred);
+            server_preference_read(source.kind,preferred);
             if(playback_server[0])strcpy(preferred,playback_server);
             int pick=-1;
             for(int i=0;i<tv_warm_server_count;i++)if(!strcmp(tv_warm_servers[i],preferred))pick=i;
@@ -2584,6 +2618,7 @@ static void tv_warm_tick(void){
                 }
             }
         }
+        if((tv_warm_phase==TV_WARM_SERVERS||tv_warm_phase==TV_WARM_SOURCE)&&tv_warm_start_candidate())return;
         tv_warm_phase=0;tv_warm_retry_at=now_tick+30000;
         return;
     }
@@ -2592,18 +2627,22 @@ static void tv_warm_tick(void){
     if(!tv_airing_read(&airing)||airing.id!=playing_title.id||airing.season!=playing_title.season||
        airing.episode!=playing_title.episode||now<airing.start+15||
        now<airing.start+airing.seconds-480)return;
-    const int forced=tv_blocks[block].marathon&&airing.block==anchor?playing_title.id:0;
+    const int forced=tv_blocks[block].marathon&&airing.block==anchor&&playing_title.season>0?playing_title.id:0;
     char query[96];
-    snprintf(query,sizeof(query),"%d:%lld:%lld:0:%d:%d:1:%d:%d",tv_blocks[block].genre,
-             anchor,(long long)now,tv_blocks[block].marathon,tv_breaks,
-             playing_title.season,playing_title.episode+1);
+    tv_warm_slot_start=airing.start+airing.seconds;
+    if(tv_warm_slot_start<now)tv_warm_slot_start=now;
+    snprintf(query,sizeof(query),"%d:%lld:%lld:0:%d:%d:1:%d:%d:%lld",tv_blocks[block].genre,
+             anchor,tv_warm_slot_start,tv_blocks[block].marathon,tv_breaks,
+             playing_title.season,playing_title.episode+1,(long long)tv_block_end(tv_blocks,now));
     tv_warm_phase=TV_WARM_PICK;tv_warm_started=now_tick;tv_warm_block=anchor;
     tv_warm_ad.url[0]=0;
     tv_warm_spawn("tv-pick",1,tv_sequence("tv-sequence.txt"),forced,0,query);
 }
 static int tv_use_warmed_episode(void){
     if(tv_warm_phase!=TV_WARM_READY||!tv_prepared||!tv_buffer_pid)return 0;
-    if(tv_warm_block!=(long long)tv_block_start(tv_blocks,time(NULL))||
+    time_t now=time(NULL);
+    if(!tv_runtime_fits(tv_warm_duration,difftime(tv_block_end(tv_blocks,now),now)))return 0;
+    if(tv_warm_block!=(long long)tv_block_start(tv_blocks,now)||
        SDL_GetTicks()-tv_buffer_started>600000)return 0;
     int code;pid_t done=waitpid(tv_buffer_pid,&code,WNOHANG);
     if(done!=0){tv_buffer_pid=0;return 0;}
@@ -2626,10 +2665,11 @@ static void tv_tick(void){
         if(youtube_spawn(query,1))tv_active=0;
         return;
     }
-    int forced=tv_blocks[block].marathon&&tv_last_block==anchor?tv_last_title.id:0;
+    if(tv_start_candidate())return;
+    int forced=tv_blocks[block].marathon&&tv_last_block==anchor&&tv_last_title.season>0?tv_last_title.id:0;
     int seed=tv_joining?(int)(anchor/3600)%100000+tv_attempts-1:tv_sequence("tv-sequence.txt");
     Browse next={12,1,seed,forced,0,0,"",""};
-    snprintf(next.query,sizeof(next.query),"%d:%lld:%lld:%d:%d:%d",tv_blocks[block].genre,anchor,(long long)now,tv_joining,tv_blocks[block].marathon,tv_breaks);
+    snprintf(next.query,sizeof(next.query),"%d:%lld:%lld:%d:%d:%d:0:0:0:%lld",tv_blocks[block].genre,anchor,(long long)now,tv_joining,tv_blocks[block].marathon,tv_breaks,(long long)tv_block_end(tv_blocks,now));
     request_catalog(next,0,0);tv_next_at=SDL_GetTicks()+10000;
 }
 static void bookmark_path(const Title *t,char *path,size_t capacity){
@@ -2780,6 +2820,23 @@ static void launch_player(const Title *t) {
          * the video URL. Prefer parent-series synopsis for an episode. */
         setenv("FLXTR_VIDEO_TITLE",t->title,1);
         setenv("FLXTR_VIDEO_KIND",t->kind,1);
+        unsetenv("FLXTR_TV_RUNTIME_BUDGET");
+        unsetenv("FLXTR_TV_SLOT_END");
+        if(tv_active&&!tv_in_break){
+            const Title *estimate=tv_preloading&&tv_warm_phase?&tv_warm_episode:&auto_title;
+            int seconds=!strcmp(t->kind,"youtube")?0:tv_estimated_seconds(estimate->meta);
+            time_t now=time(NULL);
+            time_t end=tv_block_end(tv_blocks,now);
+            double budget=difftime(end,now)+restart_position;
+            if(tv_preloading&&tv_warm_phase&&tv_warm_slot_start>now)
+                budget-=tv_warm_slot_start-now;
+            if(budget<1)budget=1;
+            if(seconds>0&&seconds<budget)budget=seconds;
+            char limit[32];snprintf(limit,sizeof(limit),"%.3f",budget);
+            setenv("FLXTR_TV_RUNTIME_BUDGET",limit,1);
+            snprintf(limit,sizeof(limit),"%lld",(long long)end);
+            setenv("FLXTR_TV_SLOT_END",limit,1);
+        }
         char guides[8];snprintf(guides,sizeof(guides),"%d",karaoke_features&KARAOKE_ALL);
         setenv("FLXTR_KARAOKE_FEATURES",guides,1);
         if(api_setup.guest)setenv("FLXTR_GUEST_KARAOKE_URL",api_setup.url,1);
@@ -3008,6 +3065,12 @@ static void finish_player(int code){
         series_advance(command==5?-1:1);return;
     }
     tv_history_finish(!cancelled&&WIFEXITED(code)&&!WEXITSTATUS(code)?"completed":cancelled?"stopped":"failed",tv_history_last_position());
+    if(tv_active&&!cancelled&&WIFEXITED(code)&&WEXITSTATUS(code)==TV_RUNTIME_REJECTED){
+        if(auto_active)tv_source_failed();
+        tv_cancel_prepared();auto_active=0;tv_next_at=0;
+        snprintf(status,sizeof(status),"TV: PROGRAM TOO LONG / TRYING ANOTHER");
+        return;
+    }
     if(!strcmp(playing_title.kind,"youtube")){
         int eof=!cancelled&&WIFEXITED(code)&&!WEXITSTATUS(code);
         /* Standalone streams can terminate on expired/failed media URLs.
@@ -3084,8 +3147,10 @@ static void finish_player(int code){
     if(series_autoplay&&!tv_active&&!cancelled&&WIFEXITED(code)&&!WEXITSTATUS(code)&&
        (!strcmp(playing_title.kind,"episode")||!strcmp(playing_title.kind,"kiss-episode"))){series_advance(1);return;}
     if(tv_active&&!cancelled&&WIFEXITED(code)&&!WEXITSTATUS(code)){
+        tv_shortlist_count=tv_shortlist_index=0;
         tv_last_title=auto_title;TvAiring aired;if(tv_airing_read(&aired))tv_last_block=aired.block;
-        tv_progress_save(auto_title.id,auto_title.season,auto_title.episode);unlink("tv-resume.tsv");tv_attempts=0;tv_next_at=0;tv_break_due=tv_breaks;
+        if(auto_title.season>0)tv_progress_save(auto_title.id,auto_title.season,auto_title.episode);
+        unlink("tv-resume.tsv");tv_attempts=0;tv_next_at=0;tv_break_due=tv_breaks;
         fprintf(stderr,"TV completed %d S%d E%d\n",auto_title.id,auto_title.season,auto_title.episode);
         if(tv_use_warmed_episode())return;
         tv_cancel_prepared();
@@ -3629,7 +3694,7 @@ if(party_entry==3&&(key==SDLK_x||key==SDLK_F2)){FILE *last=fopen("handoff/last",
         }return;
     }
     if(browse.mode==11&&!about&&(key==SDLK_F6||key==SDLK_y)){mtv_override=!mtv_override;snprintf(status,sizeof(status),mtv_override?"MTV MUSIC VIDEOS / A START":"TV SCHEDULE / A START");return;}
-    if(browse.mode==11&&!about&&(key==SDLK_RETURN||key==SDLK_SPACE)){viewing=default_viewing;tv_cancel_prepared();tv_joining=1;tv_active=1;tv_attempts=0;tv_next_at=0;tv_break_due=tv_in_break=tv_prepared=0;tv_tick();return;}
+    if(browse.mode==11&&!about&&(key==SDLK_RETURN||key==SDLK_SPACE)){viewing=default_viewing;tv_cancel_prepared();tv_joining=1;tv_active=1;tv_shortlist_count=tv_shortlist_index=0;tv_attempts=0;tv_next_at=0;tv_break_due=tv_in_break=tv_prepared=0;tv_tick();return;}
     if(about&&(key==SDLK_UP||key==SDLK_DOWN)){about_row=!about_row;return;}
     if(about&&(key==SDLK_RETURN||key==SDLK_SPACE||key==SDLK_u)){if(about_row==1&&key!=SDLK_u)accounts_open(1);else start_update();return;}
     if(key==SDLK_u){start_update();return;}

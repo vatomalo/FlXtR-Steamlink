@@ -38,6 +38,22 @@ int main(void){
     Title prepared={.url="https://example.org/video.mp4",.kind="episode",.id=1396,.season=1,.episode=4};
     tv_stage_source(&prepared);assert(tv_buffer_pid&&catalog_pid&&tv_prepared);
     action(SDLK_ESCAPE);assert(!tv_buffer_pid&&!catalog_pid&&!tv_prepared&&!tv_active);
+    /* An oversized stream falls through to the queued title without another pick. */
+    script("greenlink-catalog","#!/bin/sh\ncase \"$1\" in\ntv-pick) printf 'FIRST\\tTV MODE / 10 MIN\\t\\t\\tepisode\\t1111\\t1\\t1\\nBACKUP\\tTV MODE / 10 MIN\\t\\t\\tepisode\\t2222\\t1\\t1\\n'; echo pick >> picks;;\nsource) printf 'alpha\\tSERVER\\t\\t\\tserver\\t%s\\t1\\t1\\n' \"$4\";;\nquality) printf 'AUTO\\tBEST\\t\\thttps://example.org/%s.mp4\\tsource\\t%s\\t1\\t1\\n' \"$4\" \"$4\";;\nesac\n");
+    script("greenlink-player","#!/bin/sh\ncase \"$1\" in */1111.mp4) exit 49;; esac\nexit 0\n");
+    tv_active=1;tv_attempts=0;tv_next_at=0;tv_break_due=0;tv_tick();
+    start=SDL_GetTicks();
+    int backup_finished=0;
+    while(!backup_finished){
+        assert(SDL_GetTicks()-start<5000);
+        if(catalog_pid)finish_catalog();
+        if(player_pid){int code;if(waitpid(player_pid,&code,WNOHANG)==player_pid)finish_player(code);}
+        for(int i=0,n=tv_progress_read(rows);i<n;i++)if(rows[i].id==2222)backup_finished=1;
+        if(!backup_finished)tv_tick();
+        SDL_Delay(1);
+    }
+    assert(tv_play_closed(1111,1,1));
+    f=fopen("picks","r");assert(f&&fgets(events,sizeof(events),f)&&!strcmp(events,"pick\n")&&fgetc(f)==EOF);fclose(f);
     tv_active=0;browse=(Browse){7,3,0,0,0,0,"",""};
     action(SDLK_y);assert(filters_on);action(SDLK_RIGHT);assert(browse.id==1&&browse.season==0);
     action(SDLK_DOWN);action(SDLK_RIGHT);assert(browse.id==1&&browse.season==1);

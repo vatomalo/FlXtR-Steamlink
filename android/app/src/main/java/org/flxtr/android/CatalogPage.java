@@ -32,6 +32,7 @@ final class CatalogPage {
             double vote=row.optDouble("vote_average",0);
             if(vote>0)meta+=(meta.isEmpty()?"":"  ·  ")+String.format(Locale.ROOT,"%.1f / 10",vote);
             String poster=row.optString(kind.equals("episode")?"still_path":"poster_path","");
+            if(kind.equals("tv"))SeriesNames.seen(id,title);
             items.add(new CatalogItem(kind,id,sn,ep,title,meta,row.optString("overview",""),CatalogItem.safePoster(poster)));
         }
         return new CatalogPage(items,kind.equals("season")||kind.equals("episode")?1:Math.max(1,Math.min(500,root.optInt("total_pages",1))));

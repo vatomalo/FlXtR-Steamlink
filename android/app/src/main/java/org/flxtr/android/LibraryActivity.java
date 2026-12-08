@@ -116,6 +116,7 @@ adapter=new CatalogAdapter();grid.setAdapter(adapter);grid.addOnLayoutChangeList
             catch(Exception failure){runOnUiThread(()->{if(!progress.isShowing()||destroyed)return;progress.dismiss();Gamepad.dialog(dialog().setTitle("Could not start episode").setMessage(failure.getMessage()).setPositiveButton("Browse episodes",(d,w)->browse(item)).setNegativeButton("Close",null).show());});}});
     }
     private void browse(CatalogItem item){
+        if(item.kind.equals("tv"))SeriesNames.remember(this,item.id,item.title);
         String target=null;if(item.kind.equals("tv"))target="season";if(item.kind.equals("season"))target="episode";if(item.kind.equals("kiss"))target="kiss-episodes";if(item.kind.equals("archive-folder"))target="archive";if(item.kind.equals("archive-item"))target="archive-files";
         if(target!=null){if(history.size()==10)history.removeFirst();history.addLast(navigation());kind=target;title=item.title;id=item.id;season=item.season;link=item.kind.equals("kiss")?item.title:item.link;query="";page=1;restorePosition=0;search.setText("");load();}else details(item);
     }

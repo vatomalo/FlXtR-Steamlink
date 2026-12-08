@@ -30,6 +30,8 @@
 #include "video_layout.h"
 #include "tv_schedule.h"
 #include "tv_runtime.h"
+#include "series_label.h"
+static char kiss_series[80];
 #include "tv_airing.h"
 #include "tv_progress.h"
 #include "tv_history.h"
@@ -2393,6 +2395,8 @@ static void play(void) {
     }
     if(!t->url[0]&&t->kind[0]){
         Browse next={0,1,t->id,t->season,t->episode,0,"",""};snprintf(next.name,sizeof(next.name),"%s",t->title);
+        if(!strcmp(t->kind,"tv"))series_name_save("tv",t->id,t->title);
+        if(!strcmp(t->kind,"kiss"))snprintf(kiss_series,sizeof(kiss_series),"%s",t->title);
         next.mode=!strcmp(t->kind,"kiss")?8:!strcmp(t->kind,"tv")?3:!strcmp(t->kind,"season")?4:!strcmp(t->kind,"server")?6:5;
         if(next.mode==6){snprintf(next.query,sizeof(next.query),"%.31s",t->title);snprintf(next.name,sizeof(next.name),"%s",browse.name);}
         if(next.mode==5){
@@ -2818,7 +2822,23 @@ static void launch_player(const Title *t) {
         else unsetenv("FLXTR_SUBTITLE_TRACKS");
         /* Metadata is passed to the video child via environment, never via
          * the video URL. Prefer parent-series synopsis for an episode. */
-        setenv("FLXTR_VIDEO_TITLE",t->title,1);
+        {
+            char known[80]="",series[80],label[96];
+            if(!strcmp(t->kind,"episode"))series_name_read("tv",t->id,known,sizeof(known));
+            else if(!strcmp(t->kind,"kiss-episode")&&!series_name_read("anime-episode",t->id,known,sizeof(known))&&
+                    browse.mode==8&&kiss_series[0]){
+                snprintf(known,sizeof(known),"%s",kiss_series);
+                series_name_save("anime-episode",t->id,known);
+            }
+            /* A source lookup can replace meta; TV mode keeps the episode there. */
+            const Title *about=tv_preloading&&tv_warm_phase?&tv_warm_episode:
+                auto_active&&auto_title.id==t->id&&!strcmp(auto_title.kind,t->kind)?&auto_title:t;
+            playback_labels(t->kind,t->title,about->meta,t->season,t->episode,known,
+                            series,sizeof(series),label,sizeof(label));
+            setenv("FLXTR_VIDEO_TITLE",label[0]?label:t->title,1);
+            if(series[0])setenv("FLXTR_VIDEO_SERIES",series,1);
+            else unsetenv("FLXTR_VIDEO_SERIES");
+        }
         setenv("FLXTR_VIDEO_KIND",t->kind,1);
         unsetenv("FLXTR_TV_RUNTIME_BUDGET");
         unsetenv("FLXTR_TV_SLOT_END");

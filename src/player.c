@@ -128,6 +128,7 @@ static int apply_view(int notify) {
 #include "guest_karaoke_qr.h"
 #include "karaoke_guide.h"
 static Uint32 banner_until,banner_next;
+static int banner_lines;
 static void playback_banner_poll(Uint32 now){
     const char *title=banner_title;
     if(!banner_until||(Sint32)(now-banner_until)>=0||menu_open||overlay_until){
@@ -135,22 +136,30 @@ static void playback_banner_poll(Uint32 now){
         return;
     }
     if(banner_visible&&(Sint32)(now-banner_next)<0)return;
-    if(!banner_overlay)banner_overlay=SLVideo_CreateOverlay(view_context,496,62);
+    /* With a series the banner grows a line: series, episode, end time. */
+    const int lines=*banner_series?3:2,height=lines==3?86:62;
+    if(banner_overlay&&banner_lines!=lines){SLVideo_HideOverlay(banner_overlay);SLVideo_FreeOverlay(banner_overlay);banner_overlay=NULL;banner_visible=0;}
+    if(!banner_overlay){banner_overlay=SLVideo_CreateOverlay(view_context,496,height);banner_lines=lines;}
     if(!banner_overlay)return;
     uint32_t *pixels=NULL;int pitch=0;
     SLVideo_GetOverlayPixels(banner_overlay,&pixels,&pitch);
     if(!pixels||pitch<496*4)return;
     char detail[64];playback_banner_detail(detail,time(NULL),media_duration,timing_position(),paused);
-    for(int y=0;y<62;y++){
+    for(int y=0;y<height;y++){
         uint32_t *row=(uint32_t*)((char*)pixels+y*pitch);
-        for(int x=0;x<496;x++)row[x]=playback_panel_pixel(x,y,496,62,0);
+        for(int x=0;x<496;x++)row[x]=playback_panel_pixel(x,y,496,height,0);
     }
     char display[40];
-    snprintf(display,sizeof(display),"%.39s",title);
-    if(strlen(title)>=sizeof(display))memcpy(display+36,"...",4);
-    panel_text(pixels,pitch,10,display,39,0xffffffff);
-    panel_text(pixels,pitch,37,detail,39,0xffd5eaff);
-    SLVideo_SetOverlayDisplayArea(banner_overlay,0.03f,subtitle_visible>=0?0.64f:0.85f,0.46f,0.1f);
+    int y=10;
+    if(lines==3){
+        playback_banner_fit(display,banner_series);
+        panel_text(pixels,pitch,y,display,39,0xffffffff);y+=24;
+    }
+    playback_banner_fit(display,title);
+    panel_text(pixels,pitch,y,display,39,lines==3?0xffd5eaff:0xffffffff);
+    panel_text(pixels,pitch,y+27,detail,39,0xffd5eaff);
+    const float area=0.1f*height/62.0f;
+    SLVideo_SetOverlayDisplayArea(banner_overlay,0.03f,(subtitle_visible>=0?0.74f:0.95f)-area,0.46f,area);
     SLVideo_ShowOverlay(banner_overlay);banner_visible=1;banner_next=now+1000;
 }
 /* Keep the QR on the same hardware overlay as the menu and notices. The
@@ -679,6 +688,8 @@ int main(int argc,char **argv) {
     const AVDictionaryEntry *embedded_title=av_dict_get(fmt->metadata,"title",NULL,0);
     snprintf(banner_title,sizeof(banner_title),"%s",display_title&&*display_title?display_title:
              embedded_title&&*embedded_title->value?embedded_title->value:"Video");
+    const char *series=getenv("FLXTR_VIDEO_SERIES");
+    snprintf(banner_series,sizeof(banner_series),"%s",series?series:"");
     int best_w=0,best_h=0,available=0;
     for(unsigned i=0;i<fmt->nb_streams;i++){
         AVCodecParameters *v=fmt->streams[i]->codecpar;const AVPixFmtDescriptor *p=av_pix_fmt_desc_get(v->format);

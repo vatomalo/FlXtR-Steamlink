@@ -37,7 +37,7 @@ static double playback_start,media_duration;
 static SDL_AudioDeviceID menu_audio;
 static CSLVideoOverlay *menu_overlay,*banner_overlay;
 static int banner_visible;
-static char banner_title[160];
+static char banner_title[160],banner_series[96];
 static int64_t pause_started;
 static double playback_position(void){
 #ifdef PLAYBACK_POSITION
@@ -104,12 +104,15 @@ static void menu_draw(void){
     if(show_info){
         const char *synopsis=getenv("FLXTR_VIDEO_SYNOPSIS");
         menu_text(pixels,pitch,22,"NOW PLAYING",0xffd5eaff);
-        menu_text(pixels,pitch,57,*banner_title?banner_title:"UNKNOWN TITLE",0xffffffff);
+        /* A series takes the first line and moves the rest down. */
+        const int below=*banner_series?22:0;
+        if(below)menu_text(pixels,pitch,57,banner_series,0xffffffff);
+        menu_text(pixels,pitch,57+below,*banner_title?banner_title:"UNKNOWN TITLE",below?0xffd5eaff:0xffffffff);
         char detail[64];
         playback_banner_detail(detail,time(NULL),media_duration,playback_position(),paused);
-        menu_text(pixels,pitch,82,detail,0xffd5eaff);
-        menu_text(pixels,pitch,117,"SYNOPSIS",0xffd5eaff);
-        if(!synopsis||!*synopsis)menu_text(pixels,pitch,157,"DESCRIPTION NOT CACHED",0xffffffff);
+        menu_text(pixels,pitch,82+below,detail,0xffd5eaff);
+        menu_text(pixels,pitch,117+below,"SYNOPSIS",0xffd5eaff);
+        if(!synopsis||!*synopsis)menu_text(pixels,pitch,157+below,"DESCRIPTION NOT CACHED",0xffffffff);
         else{
             int row=0;
             const char *p=synopsis;
@@ -118,7 +121,7 @@ static void menu_draw(void){
                 while(p[n]&&p[n]!='\n'&&n<49)n++;
                 if(n==49&&p[n]&&p[n]!=' '){int cut=n;while(cut>0&&p[cut]!=' ')cut--;if(cut>0)n=cut;}
                 memcpy(line,p,(size_t)n);line[n]=0;
-                menu_text(pixels,pitch,157+row*26,line,0xffffffff);
+                menu_text(pixels,pitch,157+below+row*26,line,0xffffffff);
                 p+=n;while(*p==' '||*p=='\n')p++;
                 row++;
             }

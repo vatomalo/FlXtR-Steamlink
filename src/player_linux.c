@@ -83,19 +83,28 @@ static void banner_poll(time_t now){
         return;
     }
     if(banner_visible&&now==banner_update)return;
-    char safe[160];
+    char safe[160],series[160];
     playback_title(safe);
+    const char *show=getenv("FLXTR_VIDEO_SERIES");
+    ass_safe(series,sizeof(series),show?show:"");
     double duration=0,speed=1;int paused=0;
     double pos=position();
     mpv_get_property(mpv,"duration",MPV_FORMAT_DOUBLE,&duration);
     mpv_get_property(mpv,"speed",MPV_FORMAT_DOUBLE,&speed);
     mpv_get_property(mpv,"pause",MPV_FORMAT_FLAG,&paused);
-    char detail[64],data[768];
+    char detail[64],data[1024];
     playback_banner_detail(detail,now,speed>0?(duration-pos)/speed:0,0,paused);
     char *caption=mpv_get_property_string(mpv,"sub-text");
-    const int y=caption&&*caption?615:650;
+    const int y=(caption&&*caption?615:650)-(*series?24:0);
     mpv_free(caption);
-    snprintf(data,sizeof(data),
+    /* A series gets its own line above the episode. */
+    if(*series)snprintf(data,sizeof(data),
+        "{\\an7\\pos(28,%d)\\bord2\\3c&HEFFFE2&\\shad0\\1c&H60220D&\\p1}m 0 0 l 560 0 560 76 0 76{\\p0}\n"
+        "{\\an7\\pos(42,%d)\\clip(42,%d,574,%d)\\bord0\\shad0\\fs23\\b1\\q2}%s\n"
+        "{\\an7\\pos(42,%d)\\clip(42,%d,574,%d)\\bord0\\shad0\\fs20\\1c&HFFEAD5&\\q2}%s\n"
+        "{\\an7\\pos(42,%d)\\bord0\\shad0\\fs17\\1c&HFFEAD5&}%s",
+        y,y+3,y,y+27,series,y+28,y+27,y+51,safe,y+53,detail);
+    else snprintf(data,sizeof(data),
         "{\\an7\\pos(28,%d)\\bord2\\3c&HEFFFE2&\\shad0\\1c&H60220D&\\p1}m 0 0 l 560 0 560 52 0 52{\\p0}\n"
         "{\\an7\\pos(42,%d)\\clip(42,%d,574,%d)\\bord0\\shad0\\fs23\\b1\\q2}%s\n"
         "{\\an7\\pos(42,%d)\\bord0\\shad0\\fs17\\1c&HFFEAD5&}%s",
@@ -134,8 +143,15 @@ static void draw(void){
         "{\\an7\\pos(%d,101)\\bord0\\shad0\\fs30\\b1\\fscx%.2f}%s\n",
         left,2*half,2*half,left+inset,width*100,info?"Now Playing":"Playback");
     if(info){
-        char title[160],synopsis[960];
+        char title[160],series[160],synopsis[960];
         playback_title(title);
+        const char *show=getenv("FLXTR_VIDEO_SERIES");
+        ass_safe(series,sizeof(series),show?show:"");
+        /* Series on the title line, the episode under it. */
+        char heading[360];
+        if(*series)snprintf(heading,sizeof(heading),"%s\\N{\\fs22\\b0}%s",series,title);
+        else snprintf(heading,sizeof(heading),"%s",title);
+        const int below=*series?26:0;
         const char *description=getenv("FLXTR_VIDEO_SYNOPSIS");
         ass_safe(synopsis,sizeof(synopsis),description&&*description?description:"Description not cached");
         char wrapped[1024];
@@ -160,11 +176,11 @@ static void draw(void){
         }
         wrapped[length]=0;
         snprintf(data+used,sizeof(data)-used,
-            "{\\an7\\pos(%d,160)\\clip(%d,152,%d,200)\\bord0\\shad0\\fs26\\fscx%.2f\\q2}%s\n"
-            "{\\an7\\pos(%d,220)\\clip(%d,218,%d,575)\\bord0\\shad0\\fs22\\fscx%.2f}%s\n"
+            "{\\an7\\pos(%d,160)\\clip(%d,152,%d,%d)\\bord0\\shad0\\fs26\\fscx%.2f\\q2}%s\n"
+            "{\\an7\\pos(%d,%d)\\clip(%d,%d,%d,575)\\bord0\\shad0\\fs22\\fscx%.2f}%s\n"
             "{\\an7\\pos(%d,599)\\bord0\\shad0\\fs20\\fscx%.2f}A / Back / Tab   Playback controls",
-            left+inset,left,640+half,100*width,title,
-            left+inset,left,640+half,100*width,wrapped,left+inset,100*width);
+            left+inset,left,640+half,200+below,100*width,heading,
+            left+inset,220+below,left,218+below,640+half,100*width,wrapped,left+inset,100*width);
         panel_overlay(data);
         return;
     }

@@ -27,6 +27,7 @@
 #include "browse_filters.h"
 #include "game_metadata.h"
 #include "display_text.h"
+#include "series_label.h"
 #define API "https://plsdontscrapemelove.flixer.gd/api/tmdb"
 #define PAGE_SIZE 6
 typedef struct {char title[80],meta[96],poster[512],url[2048],subs_eng[1024],subs_nor[1024],subs_spa[1024],kind[16];int id,season,episode;} Entry;
@@ -150,6 +151,7 @@ static void from_json(Entry *e,json_object *o,const char *kind,int id,int season
     const char *title=string(o,!strcmp(kind,"movie")?"title":"name");
     clean(e->title,sizeof(e->title),title);clean(e->kind,sizeof(e->kind),kind);
     e->id=id?id:number(o,"id");e->season=season;e->episode=0;
+    if(!strcmp(kind,"tv"))series_name_save("tv",e->id,e->title);
     /* Reuse descriptions already supplied by TMDB discover/results JSON.
      * Sidecar writes are local; no additional request delays page loading. */
     if((!strcmp(kind,"movie")||!strcmp(kind,"tv"))&&e->id>0){

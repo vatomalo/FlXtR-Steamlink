@@ -2,6 +2,7 @@
 #define FLXTR_PLAYBACK_BANNER_H
 #include <math.h>
 #include <stdio.h>
+#include <string.h>
 #include <time.h>
 
 #define PLAYBACK_BANNER_SECONDS 8
@@ -20,6 +21,12 @@ static inline unsigned playback_panel_pixel(int x,int y,int width,int height,int
     unsigned shade=(unsigned)(height-1-y)*44/(unsigned)(height-1);
     return (preview?0x98000000u:0xf5000000u)|
            ((9+shade/4)<<16)|((20+shade/2)<<8)|(66+shade);
+}
+
+/* Fit a line into the 39 glyphs of the Steam Link banner. */
+static inline void playback_banner_fit(char out[40],const char *text){
+    snprintf(out,40,"%.39s",text);
+    if(strlen(text)>=40)memcpy(out+36,"...",4);
 }
 
 static inline void playback_banner_detail(char out[64],time_t now,double duration,

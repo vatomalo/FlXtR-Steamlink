@@ -11,6 +11,7 @@ import java.util.*;
 import java.util.regex.*;
 
 final class StreamResolver {
+    private static final int ANIME_ATTEMPTS=5;
     private static final String FMOVIES_PLAYER="https://videm.buzz";
     interface Progress {void update(String message);}
     interface ExtraBackend {StreamProtocol.Stream resolve(CatalogItem item,int attempt,Request request,Progress progress) throws Exception;}
@@ -33,23 +34,46 @@ final class StreamResolver {
         StreamProtocol.Stream next(Request request,Progress progress) throws Exception {
             if(!item.kind.equals("movie")&&!item.kind.equals("episode")){
                 if(extraBackend==null)throw new IOException("Media backend unavailable");
-                int tries=0;boolean continuous=item.kind.equals("mtv-channel")||item.kind.equals("tv-channel");
-                while(tries++<2&&(continuous||next<2)){request.check();try{StreamProtocol.Stream result=extraBackend.resolve(item,next++,request,progress);if(result.offlineId==null&&CatalogItem.validStream(result.url)){probe(result,request);if(result.audioUrl!=null){StreamProtocol.Stream audio=new StreamProtocol.Stream(result.audioUrl,result.server);audio.headers.clear();audio.headers.putAll(result.headers);probe(audio,request);}}result.item=result.item==null?item:result.item;return result;}catch(Exception failure){request.check();}}
+                boolean continuous=item.kind.equals("mtv-channel")||item.kind.equals("tv-channel");
+                int attempts=item.kind.equals("kiss-episode")?ANIME_ATTEMPTS:2;
+                for(int tries=0;tries<attempts&&(continuous||next<attempts);tries++){
+                    request.check();
+                    try{
+                        int attempt=next++;
+                        StreamProtocol.Stream result=extraBackend.resolve(item,attempt,request,progress);
+                        if(result.offlineId==null&&CatalogItem.validStream(result.url)){
+                            if(!item.kind.equals("kiss-episode")||attempt<2)probe(result,request);
+                            if(result.audioUrl!=null){
+                                StreamProtocol.Stream audio=new StreamProtocol.Stream(result.audioUrl,result.server);
+                                audio.headers.clear();audio.headers.putAll(result.headers);probe(audio,request);
+                            }
+                        }
+                        result.item=result.item==null?item:result.item;
+                        return result;
+                    }catch(Exception failure){request.check();}
+                }
                 throw new IOException("No working media source was found");
             }
             String path=StreamProtocol.path(item);
             if(servers==null){
                 progress.update("Finding available servers…");
-                try{servers=new ArrayList<>(StreamProtocol.servers(lookup(path,"",request)));}catch(Exception unavailable){request.check();servers=new ArrayList<>();}
-                servers.add("fmovies");servers.add("sflix");
+                try{servers=new ArrayList<>(StreamProtocol.servers(lookup(path,"",request)));}catch(Exception|LinkageError unavailable){request.check();servers=new ArrayList<>();}
+                servers=orderedServers(servers);
             }
             while(next<servers.size()){
                 request.check();String server=servers.get(next++);progress.update("Opening server "+next+" of "+servers.size()+"…");
                 try{StreamProtocol.Stream stream=server.equals("fmovies")||server.equals("sflix")?web(item,server,request):StreamProtocol.stream(lookup(path,server,request),server);probe(stream,request);if(stream.subtitles.isEmpty())discoverCaptions(item,stream,request);request.check();stream.item=item;return stream;}
-                catch(Exception unavailable){request.check();/* Try the next provider; never log signed media URLs. */}
+                catch(Exception|LinkageError unavailable){request.check();/* Try the next provider; never log signed media URLs. */}
             }
             throw new IOException("No playable stream was returned. Please retry or choose another title.");
         }
+    }
+    static List<String> orderedServers(List<String> discovered){
+        ArrayList<String> ordered=new ArrayList<>(new LinkedHashSet<>(discovered));
+        ordered.remove("fmovies");ordered.remove("sflix");
+        if(ordered.remove("echo"))ordered.add(0,"echo");
+        ordered.add("fmovies");ordered.add("sflix");
+        return ordered;
     }
     private static void discoverCaptions(CatalogItem item,StreamProtocol.Stream stream,Request request) throws IOException {
         String path=item.kind.equals("movie")?"movie/"+item.id:"tv/"+item.id+"/"+item.season+"/"+item.episode;
@@ -63,21 +87,20 @@ final class StreamResolver {
     }
     private static StreamProtocol.Stream sflix(CatalogItem item,Request request) throws Exception {
         String path=item.kind.equals("movie")?"movie/"+item.id:"tv/"+item.id+"/"+item.season+"/"+item.episode;
-        Map<String,String> site=Collections.singletonMap("Referer","https://ssflix.pro/");
-        String page=text("https://vidspark.to/"+path,site,request,"SFlix player page request");
+        String page=webText("https://vidspark.to/"+path,"https://ssflix.pro/",request);
         Matcher asset=Pattern.compile("src=[\\\"']/assets/index-([A-Za-z0-9._-]+)[\\\"']").matcher(page);
         if(!asset.find())throw new IOException("SFlix player asset discovery failed");
-        String script=text("https://vidspark.to/assets/index-"+asset.group(1),Collections.singletonMap("Referer","https://vidspark.to/"),request,"SFlix player asset request");
+        String script=webText("https://vidspark.to/assets/index-"+asset.group(1),"https://vidspark.to/",request);
         Matcher key=Pattern.compile("var\\s+fz=`([0-9A-Fa-f]{16,127})`").matcher(script);if(!key.find())throw new IOException("SFlix player key discovery failed");
-        Map<String,String> headers=new HashMap<>();headers.put("Referer","https://vidspark.to/");headers.put("x-player-key",key.group(1));
-        JSONObject root=new JSONObject(text("https://vidspark.to/api/vidora/v1/"+path,headers,request,"SFlix source API request"));
+        Map<String,String> headers=StreamProtocol.browserHeaders("https://vidspark.to/");headers.put("x-player-key",key.group(1));
+        JSONObject root=new JSONObject(MediaHttp.text("https://vidspark.to/api/vidora/v1/"+path,headers,2*1024*1024,request));
         JSONArray sources=root.optJSONArray("sources");if(!root.optBoolean("result")||sources==null||sources.length()==0)throw new IOException("SFlix source API returned no source");
         return webStream(sources.getJSONObject(0),"SFLIX","https://vidspark.to");
     }
     private static StreamProtocol.Stream fmovies(CatalogItem item,Request request) throws Exception {
         String path=item.kind.equals("movie")?"/embed/movie/"+item.id:"/embed/tv/"+item.id+"/"+item.season+"/"+item.episode;
         String embed=FMOVIES_PLAYER+path;
-        JSONObject metadata=assignment(text(embed,Collections.singletonMap("Referer","https://www.f-moviess.org/"),request,"FMovies player page request"),"var Q = ");
+        JSONObject metadata=assignment(webText(embed,"https://www.f-moviess.org/",request),"var Q = ");
         String token=metadata.optString("t","");JSONObject ssr=metadata.optJSONObject("ssr");JSONArray rows=ssr==null?null:ssr.optJSONArray("servers");
         if(token.isEmpty()||rows==null)throw new IOException("FMovies player metadata was incomplete");
         Exception last=null;
@@ -85,11 +108,14 @@ final class StreamResolver {
             String ref=rows.optJSONObject(i)==null?"":rows.optJSONObject(i).optString("ref","");if(ref.isEmpty())continue;
             try{
                 String url=FMOVIES_PLAYER+"/api.php?a=play&ref="+MediaHttp.encode(ref)+"&t="+MediaHttp.encode(token);
-                JSONObject source=new JSONObject(text(url,Collections.singletonMap("Referer",embed),request,"FMovies source API request"));
+                JSONObject source=new JSONObject(webText(url,embed,request));
                 return webStream(source,"FMOVIES",FMOVIES_PLAYER);
             }catch(Exception failure){request.check();last=failure;}
         }
         throw new IOException("FMovies source API returned no compatible source",last);
+    }
+    private static String webText(String url,String referer,Request request) throws IOException {
+        return MediaHttp.text(url,StreamProtocol.browserHeaders(referer),2*1024*1024,request);
     }
     private static JSONObject assignment(String page,String marker) throws IOException {
         int start=page.indexOf(marker);if(start<0)throw new IOException("FMovies player metadata discovery failed");start+=marker.length();
@@ -104,7 +130,7 @@ final class StreamResolver {
     private static StreamProtocol.Stream webStream(JSONObject source,String provider,String origin) throws IOException {
         String url=source.optString("url",source.optString("file",""));if(url.startsWith("/")&&!url.startsWith("//"))url=origin+url;
         if(!CatalogItem.validStream(url))throw new IOException(provider+" returned no compatible HTTPS stream");
-        StreamProtocol.Stream stream=new StreamProtocol.Stream(url,provider);stream.headers.clear();stream.headers.put("User-Agent",StreamProtocol.UA);stream.headers.put("Origin",origin);stream.headers.put("Referer",origin+"/");
+        StreamProtocol.Stream stream=new StreamProtocol.Stream(url,provider);stream.headers.clear();stream.headers.putAll(StreamProtocol.browserHeaders(origin+"/"));
         MediaCaptions.read(source,stream);return stream;
     }
     private static JSONObject lookup(String path,String server,Request request) throws Exception {
@@ -158,13 +184,47 @@ final class StreamResolver {
             }
         }finally{request.connection=null;connection.disconnect();}
     }
-    static boolean compatibleHls(String playlist){
-        Matcher variants=Pattern.compile("RESOLUTION=([0-9]+)x([0-9]+)",Pattern.CASE_INSENSITIVE).matcher(playlist);boolean found=false;
-        while(variants.find()){found=true;try{if(Integer.parseInt(variants.group(1))<=1280&&Integer.parseInt(variants.group(2))<=720)return true;}catch(NumberFormatException invalid){return false;}}
-        return !found;
+    private static boolean compatibleVariant(String header){
+        String lower=header.toLowerCase(Locale.ROOT);
+        if((lower.contains("hvc1")||lower.contains("hev1")||lower.contains("av01"))&&
+           !lower.contains("avc1")&&!lower.contains("avc3")&&!lower.contains("h264"))return false;
+        Matcher size=Pattern.compile("RESOLUTION=([0-9]+)x([0-9]+)",Pattern.CASE_INSENSITIVE).matcher(header);
+        if(!size.find())return true;
+        try{
+            int width=Integer.parseInt(size.group(1)),height=Integer.parseInt(size.group(2));
+            return width>0&&width<=1920&&height>0&&height<=1080;
+        }catch(NumberFormatException invalid){return false;}
     }
-    static String firstHlsEntry(String playlist){for(String line:playlist.split("\\r?\\n")){line=line.trim();if(!line.isEmpty()&&!line.startsWith("#"))return line;}return null;}
-    private static void probe(StreamProtocol.Stream stream,Request request) throws IOException {probe(stream,stream.url,new HashMap<>(stream.headers),request,0);}
+    static List<String> hlsEntries(String playlist){
+        boolean master=playlist.contains("#EXT-X-STREAM-INF:");
+        ArrayList<String> entries=new ArrayList<>();
+        String variant=null;
+        for(String raw:playlist.split("\\r?\\n")){
+            String line=raw.trim();
+            if(line.startsWith("#EXT-X-STREAM-INF:")){variant=line;continue;}
+            if(line.isEmpty()||line.startsWith("#"))continue;
+            if(!master||variant!=null&&compatibleVariant(variant)){
+                entries.add(line);
+                if(!master||entries.size()==3)break;
+            }
+            variant=null;
+        }
+        return entries;
+    }
+    static boolean compatibleHls(String playlist){return !hlsEntries(playlist).isEmpty();}
+    static String firstHlsEntry(String playlist){
+        List<String> entries=hlsEntries(playlist);
+        return entries.isEmpty()?null:entries.get(0);
+    }
+    static boolean mediaPrefix(byte[] data,int length,String type){
+        String mime=type==null?"":type.toLowerCase(Locale.ROOT);
+        if(length==0||mime.startsWith("image/")||mime.startsWith("text/html"))return false;
+        if(length>=4&&(data[0]&255)==0x89&&data[1]=='P'&&data[2]=='N'&&data[3]=='G')return false;
+        if(length>=3&&(data[0]&255)==0xff&&(data[1]&255)==0xd8&&(data[2]&255)==0xff)return false;
+        String head=new String(data,0,Math.min(length,32),StandardCharsets.UTF_8).trim().toLowerCase(Locale.ROOT);
+        return !head.startsWith("gif87a")&&!head.startsWith("gif89a")&&!head.startsWith("<html")&&!head.startsWith("<!doc");
+    }
+    static void probe(StreamProtocol.Stream stream,Request request) throws IOException {probe(stream,stream.url,new HashMap<>(stream.headers),request,0);}
     private static void probe(StreamProtocol.Stream stream,String initialUrl,Map<String,String> headers,Request request,int depth) throws IOException {
         if(depth>3)throw new IOException("HLS playlist nesting exceeded");
         String url=initialUrl;headers.put("Range","bytes=0-65535");
@@ -179,12 +239,17 @@ final class StreamResolver {
                     byte[] prefix=new byte[32768];int used=0,n;while(used<prefix.length&&(n=in.read(prefix,used,prefix.length-used))>0){request.check();used+=n;}
                     String head=new String(prefix,0,used,StandardCharsets.UTF_8).trim();
                     if(head.startsWith("#EXTM3U")||(type!=null&&type.toLowerCase(Locale.ROOT).contains("mpegurl"))){
-                        String lower=head.toLowerCase(Locale.ROOT);if(!compatibleHls(head)||((lower.contains("hvc1")||lower.contains("hev1"))&&!lower.contains("avc1")&&!lower.contains("h264")))throw new IOException("Server has no compatible H.264 rendition");
+                        List<String> entries=hlsEntries(head);
+                        if(entries.isEmpty())throw new IOException("Server has no compatible H.264 rendition");
                         stream.mime="application/x-mpegURL";
-                        String entry=firstHlsEntry(head);if(entry==null)throw new IOException("HLS playlist has no media entries");
-                        probe(stream,new URL(new URL(url),entry).toString(),headers,request,depth+1);
+                        IOException last=null;
+                        for(String entry:entries){
+                            try{probe(stream,new URL(new URL(url),entry).toString(),headers,request,depth+1);return;}
+                            catch(IOException failure){request.check();last=failure;}
+                        }
+                        throw new IOException("No playable HLS media entry",last);
                     }
-                    else if(used<1||head.startsWith("<!DOCTYPE")||head.startsWith("<html")||(type!=null&&type.contains("text/html")))throw new IOException("Server returned a web page instead of video");
+                    if(!mediaPrefix(prefix,used,type))throw new IOException("Server returned a non-video response");
                     return;
                 }
             }finally{request.connection=null;connection.disconnect();}

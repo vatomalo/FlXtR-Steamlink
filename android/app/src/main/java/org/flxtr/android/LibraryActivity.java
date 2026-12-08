@@ -117,7 +117,7 @@ adapter=new CatalogAdapter();grid.setAdapter(adapter);grid.addOnLayoutChangeList
     }
     private void browse(CatalogItem item){
         String target=null;if(item.kind.equals("tv"))target="season";if(item.kind.equals("season"))target="episode";if(item.kind.equals("kiss"))target="kiss-episodes";if(item.kind.equals("archive-folder"))target="archive";if(item.kind.equals("archive-item"))target="archive-files";
-        if(target!=null){if(history.size()==10)history.removeFirst();history.addLast(navigation());kind=target;title=item.title;id=item.id;season=item.season;link=item.link;query="";page=1;restorePosition=0;search.setText("");load();}else details(item);
+        if(target!=null){if(history.size()==10)history.removeFirst();history.addLast(navigation());kind=target;title=item.title;id=item.id;season=item.season;link=item.kind.equals("kiss")?item.title:item.link;query="";page=1;restorePosition=0;search.setText("");load();}else details(item);
     }
     private void changePage(int step){if(page+step<1||page+step>pages||kind.equals("favorites"))return;page+=step;restorePosition=0;load();}
     private void goBack(){if(!history.isEmpty()){restore(history.removeLast());search.setText(query);load();}else if(!kind.equals("movie")||!query.isEmpty()||page!=1){root("movie","Movies");}else finish();}

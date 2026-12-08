@@ -12,6 +12,7 @@ import javax.crypto.spec.SecretKeySpec;
 final class StreamProtocol {
     static final String BASE="https://plsdontscrapemelove.flixer.gd";
     static final String UA="FlXtR Steamlink native protocol research";
+    static final String BROWSER_UA="Mozilla/5.0";
     static final String CANVAS="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg==";
     static String path(CatalogItem item) throws IOException {
         if(item.id<=0)throw new IOException("Invalid title identity");
@@ -45,6 +46,12 @@ final class StreamProtocol {
         final Map<String,String> headers=new HashMap<>();
         Stream(String url,String server){this.url=url;this.server=server;headers.put("User-Agent",UA);headers.put("Origin","https://flixer.gd");headers.put("Referer","https://flixer.gd/");}
     }
+    static Map<String,String> browserHeaders(String referer){
+        Map<String,String> headers=new HashMap<>();
+        headers.put("User-Agent",BROWSER_UA);
+        headers.put("Referer",referer);
+        return headers;
+    }
     static Stream stream(JSONObject root,String server) throws IOException {
         JSONObject selected=null;JSONArray list=root.optJSONArray("sources");
         if(list!=null)for(int i=0;i<list.length();i++){JSONObject row=list.optJSONObject(i);if(row!=null&&server.equals(row.optString("server"))){selected=row;break;}}
@@ -53,6 +60,7 @@ final class StreamProtocol {
         String url=selected.optString("url","");if(url.isEmpty())url=selected.optString("file","");
         if(!CatalogItem.validStream(url))throw new IOException("Server returned no compatible HTTPS stream");
         Stream result=new Stream(url,server);
+        result.headers.put("User-Agent",BROWSER_UA);
         JSONObject headers=selected.optJSONObject("headers");if(headers==null)headers=root.optJSONObject("headers");
         if(headers!=null){Iterator<String> keys=headers.keys();while(keys.hasNext()){
             String key=keys.next(),value=headers.optString(key,"");String name=key.equalsIgnoreCase("referer")?"Referer":key.equalsIgnoreCase("origin")?"Origin":key.equalsIgnoreCase("user-agent")?"User-Agent":null;

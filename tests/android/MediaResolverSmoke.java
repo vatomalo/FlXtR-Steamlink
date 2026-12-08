@@ -5,7 +5,10 @@ public final class MediaResolverSmoke {
   StreamResolver.Request request=new StreamResolver.Request();
   CatalogPage shows=KissAnime.list(1,"naruto","","popular",request);if(shows.items.isEmpty())throw new AssertionError("No anime search results");System.out.println("PASS: live anime search ("+shows.items.size()+" shows)");
   CatalogPage episodes=KissAnime.episodes(7365,1,request);if(episodes.items.isEmpty())throw new AssertionError("No anime episodes");System.out.println("PASS: live anime episode catalogue");
-  CatalogItem episode=episodes.items.get(0);StreamProtocol.Stream stream=KissAnime.resolve(episode,0,false,request);
+  CatalogItem episode=episodes.items.get(0);
+  StreamResolver.extraBackend=(item,attempt,cancel,progress)->attempt<2?
+      KissAnime.resolve(item,attempt,false,cancel):AnimeAlternatives.resolve(item,attempt-2,cancel);
+  StreamProtocol.Stream stream=new StreamResolver.Session(episode).next(request,System.out::println);
   System.out.println("Anime source host: "+new URL(stream.url).getHost()+"; captions: "+stream.subtitles.size());
 
   String playlist=MediaHttp.text(stream.url,stream.headers,1024*1024,request);if(!playlist.startsWith("#EXTM3U"))throw new AssertionError("Not HLS");String base=stream.url;

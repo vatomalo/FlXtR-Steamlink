@@ -43,8 +43,10 @@ final class MediaStart {
         throw new IOException("No episode is available. Hold this title and choose Browse episodes.");
     }
     private static CatalogItem title(CatalogItem group,CatalogItem episode){
-        if(episode.title.startsWith(group.title+" · "))return episode;
-        return new CatalogItem(episode.kind,episode.id,episode.season,episode.episode,group.title+" · "+episode.title,episode.meta,episode.overview,episode.poster,episode.link);
+        String title=episode.title.startsWith(group.title+" · ")?episode.title:group.title+" · "+episode.title;
+        String series=group.kind.equals("kiss")?group.title:episode.seriesTitle;
+        return new CatalogItem(episode.kind,episode.id,episode.season,episode.episode,title,
+            episode.meta,episode.overview,episode.poster,episode.link,series);
     }
     static long position(Context context,CatalogItem item){Object saved=context.getSharedPreferences("playback-progress",0).getAll().get("position:"+item.key());return saved instanceof Number?Math.max(0,((Number)saved).longValue()):0;}
 }

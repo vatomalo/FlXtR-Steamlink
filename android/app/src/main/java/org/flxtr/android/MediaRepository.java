@@ -38,7 +38,7 @@ final class MediaRepository {
             CatalogPage page;
             switch(q.kind){
                 case "kiss":page=KissAnime.list(q.page,q.text,KISS_GENRES[Math.max(0,Math.min(11,q.genre))],KISS_ORDERS[Math.max(0,Math.min(3,q.order))],job.media);break;
-                case "kiss-episodes":page=KissAnime.episodes(q.id,q.page,job.media);break;
+                case "kiss-episodes":page=KissAnime.episodes(q.id,q.page,q.link,job.media);break;
                 case "archive":page=ArchiveMedia.list(q.page,q.id,q.text,job.media);break;
                 case "archive-files":page=ArchiveMedia.files(q.link,q.page,job.media);break;
                 case "music":page=MusicEngine.search(context,q.text,q.page,job.media);break;

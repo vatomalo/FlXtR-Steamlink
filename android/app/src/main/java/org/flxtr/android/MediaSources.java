@@ -7,7 +7,15 @@ final class MediaSources {
     private static final Map<String,ArrayDeque<CatalogItem>> radio=new HashMap<>();
     static StreamProtocol.Stream resolve(Context context,CatalogItem item,int attempt,StreamResolver.Request request,StreamResolver.Progress progress) throws Exception {
         android.content.SharedPreferences prefs=context.getSharedPreferences("android-settings",Context.MODE_PRIVATE);
-        if(item.kind.equals("kiss-episode")){progress.update("Opening anime "+(prefs.getBoolean("anime-dub",false)?"DUB":"SUB")+"…");return KissAnime.resolve(item,attempt,prefs.getBoolean("anime-dub",false),request);}
+        if(item.kind.equals("kiss-episode")){
+            if(attempt<2){
+                boolean dub=prefs.getBoolean("anime-dub",false);
+                progress.update("Opening KissAnime "+((attempt==0?dub:!dub)?"DUB":"SUB")+"…");
+                return KissAnime.resolve(item,attempt,dub,request);
+            }
+            progress.update("Trying another anime source…");
+            return AnimeAlternatives.resolve(item,attempt-2,request);
+        }
         if(item.kind.equals("archive-file")||item.kind.equals("local")){
             if(item.kind.equals("local")&&!item.link.startsWith("content://"))throw new IOException("Choose a local media document");
             if(item.kind.equals("archive-file")&&!CatalogItem.validStream(item.link))throw new IOException("Invalid archive video");StreamProtocol.Stream stream=new StreamProtocol.Stream(item.link,"Local / Archive");stream.headers.clear();stream.headers.put("User-Agent","FlXtR-Android/0.4");stream.item=item;return stream;
@@ -34,7 +42,7 @@ final class MediaSources {
             }
         }
         if(item.kind.equals("kiss-episode")){
-            CatalogPage all=KissAnime.episodesHtml(MediaHttp.text(KissAnime.BASE+"/?post_type=anime&p="+item.season,request),item.season,0);
+            CatalogPage all=KissAnime.episodes(item.season,0,item.seriesTitle,request);
             for(int i=0;i<all.items.size()-1;i++)if(all.items.get(i).id==item.id)return all.items.get(i+1);
         }
         return null;

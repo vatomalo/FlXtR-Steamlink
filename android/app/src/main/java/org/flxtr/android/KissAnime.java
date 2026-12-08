@@ -28,14 +28,25 @@ final class KissAnime {
         boolean more=doc.select(".hpage a").stream().anyMatch(a->a.text().toLowerCase(Locale.ROOT).contains("next")||a.hasClass("r"));
         return new CatalogPage(rows,page+(more?1:0));
     }
-    static CatalogPage episodes(int id,int page,StreamResolver.Request request) throws Exception {return episodesHtml(MediaHttp.text(BASE+"/?post_type=anime&p="+id,request),id,page);}
-    static CatalogPage episodesHtml(String html,int parent,int page){
+    static CatalogPage episodes(int id,int page,StreamResolver.Request request) throws Exception {
+        return episodes(id,page,"",request);
+    }
+    static CatalogPage episodes(int id,int page,String series,StreamResolver.Request request) throws Exception {
+        return episodesHtml(MediaHttp.text(BASE+"/?post_type=anime&p="+id,request),id,page,series);
+    }
+    static CatalogPage episodesHtml(String html,int parent,int page){return episodesHtml(html,parent,page,"");}
+    private static CatalogPage episodesHtml(String html,int parent,int page,String knownSeries){
         Document doc=Jsoup.parse(html,BASE);Element meta=doc.selectFirst("meta[property=og:description],meta[name=description]");String overview=meta==null?"":meta.attr("content");Element synopsis=doc.selectFirst(".synp,.entry-content p");if(synopsis!=null)overview=synopsis.text();
+        Element title=doc.selectFirst("meta[property=og:title]");
+        String seriesTitle=title==null?"":title.attr("content").trim();
+        Element heading=doc.selectFirst("h1.entry-title");
+        if(heading!=null&&!heading.text().isEmpty())seriesTitle=heading.text().trim();
+        if(!knownSeries.isEmpty())seriesTitle=knownSeries;
         TreeMap<Double,CatalogItem> all=new TreeMap<>();
         for(Element a:doc.select("a.ep-item[data-id][data-number]")){
             int id=integer(a.attr("data-id"));double number;try{number=Double.parseDouble(a.attr("data-number"));}catch(Exception invalid){continue;}
             if(id<=0||number<0||all.size()>=5000)continue;
-            all.put(number,new CatalogItem("kiss-episode",id,parent,(int)number,"Episode "+a.attr("data-number"),"KissAnime · SUB / DUB",overview,""));
+            all.put(number,new CatalogItem("kiss-episode",id,parent,(int)number,"Episode "+a.attr("data-number"),"KissAnime · SUB / DUB",overview,"","",seriesTitle));
         }
         List<CatalogItem> sorted=new ArrayList<>(all.values());int from=page<=0?0:Math.min(sorted.size(),Math.max(0,page-1)*20),to=page<=0?sorted.size():Math.min(sorted.size(),from+20);
         return new CatalogPage(new ArrayList<>(sorted.subList(from,to)),Math.max(1,(sorted.size()+19)/20));
@@ -48,25 +59,58 @@ final class KissAnime {
         if(url.startsWith("https://gogoanime.com.by/"))url=url.replaceAll("([?&]type=)[^&]*","$1"+(useDub?"dub":"sub"));
         for(int hop=0;hop<3;hop++){
             if(!embed(url))throw new IOException("Unsupported anime video host");
-            Map<String,String> headers=Collections.singletonMap("Referer",referer);
+            Map<String,String> headers=StreamProtocol.browserHeaders(referer);
             String html=MediaHttp.text(url,headers,2*1024*1024,request);Document player=Jsoup.parse(html,url);referer=url;
             String direct=direct(html);
             StreamProtocol.Stream stream=null;
             if(!direct.isEmpty())stream=new StreamProtocol.Stream(direct,useDub?"DUB":"SUB");
-            else if(url.startsWith("https://megaplay.buzz/")){
-                Element element=player.selectFirst("#megaplay-player[data-id]");if(element==null)throw new IOException("Anime server is not ready");
-                String id=element.attr("data-id");if(!id.matches("[0-9]+"))throw new IOException("Invalid anime source identity");
-                Map<String,String> ajax=new HashMap<>();ajax.put("Referer",referer);ajax.put("Origin","https://megaplay.buzz");ajax.put("X-Requested-With","XMLHttpRequest");ajax.put("Accept","application/json");
-                for(String route:new String[]{"getSourcesNew","getSources"}){
-                    try{
-                        JSONObject root=new JSONObject(MediaHttp.text("https://megaplay.buzz/stream/"+route+"?id="+id+(route.equals("getSourcesNew")?"&platform=OTHER":""),ajax,65536,request));
-                        stream=mega(root,System.currentTimeMillis()/1000);if(stream!=null)break;
-                    }catch(Exception failure){request.check();}
-                }
-            }
-            if(stream!=null){stream.handoffProvider=url.startsWith("https://megaplay.buzz/")?"megaplay":"";stream.handoffVariant=useDub?"DUB":"SUB";stream.headers.clear();stream.headers.put("User-Agent",StreamProtocol.UA);stream.headers.put("Referer",url.startsWith("https://megaplay.buzz/")?"https://megaplay.buzz/":referer);stream.headers.put("Origin",url.startsWith("https://megaplay.buzz/")?"https://megaplay.buzz":BASE);return stream;}
+            else if(url.startsWith("https://megaplay.buzz/"))stream=resolveMega(player,referer,request);
+            if(stream!=null){stream.handoffProvider=url.startsWith("https://megaplay.buzz/")?"megaplay":"";stream.handoffVariant=useDub?"DUB":"SUB";stream.headers.clear();stream.headers.put("User-Agent",StreamProtocol.BROWSER_UA);stream.headers.put("Referer",url.startsWith("https://megaplay.buzz/")?"https://megaplay.buzz/":referer);stream.headers.put("Origin",url.startsWith("https://megaplay.buzz/")?"https://megaplay.buzz":BASE);return stream;}
             frame=player.selectFirst("iframe[src]");if(frame==null)break;url=frame.absUrl("src");
         }throw new IOException("No anime source is currently available");
+    }
+    static String originalSeriesTitle(CatalogItem item,StreamResolver.Request request) throws IOException {
+        if(!item.seriesTitle.isEmpty())return item.seriesTitle;
+        Document page=Jsoup.parse(MediaHttp.text(BASE+"/?p="+item.id,request),BASE);
+        Element meta=page.selectFirst("meta[property=og:title]");
+        String title=meta==null?"":meta.attr("content");
+        Matcher ep=Pattern.compile("\\s+Episode\\s+"+item.episode+"(?![0-9.])",Pattern.CASE_INSENSITIVE).matcher(title);
+        if(!ep.find())throw new IOException("Cannot establish the original series title");
+        return title.substring(0,ep.start()).trim();
+    }
+    static StreamProtocol.Stream megaEmbed(String embed,String referer,String provider,StreamResolver.Request request) throws Exception {
+        if(!embed.startsWith("https://megaplay.buzz/")||!CatalogItem.validStream(embed))
+            throw new IOException("Unsupported anime embed");
+        Document document=Jsoup.parse(MediaHttp.text(embed,StreamProtocol.browserHeaders(referer),2*1024*1024,request),embed);
+        StreamProtocol.Stream result=resolveMega(document,embed,request);
+        if(result==null)throw new IOException(provider+" returned no MegaPlay source");
+        StreamProtocol.Stream stream=new StreamProtocol.Stream(result.url,provider);
+        stream.headers.clear();stream.headers.putAll(StreamProtocol.browserHeaders("https://megaplay.buzz/"));
+        stream.headers.put("Origin","https://megaplay.buzz");
+        stream.handoffProvider="megaplay";stream.handoffVariant="SUB";
+        stream.subtitles.addAll(result.subtitles);
+        return stream;
+    }
+    private static StreamProtocol.Stream resolveMega(Document player,String embed,StreamResolver.Request request) throws Exception {
+        Element element=player.selectFirst("#megaplay-player[data-id]");
+        if(element==null)return null;
+        String id=element.attr("data-id");
+        if(!id.matches("[0-9]{1,32}"))return null;
+        Map<String,String> headers=StreamProtocol.browserHeaders(embed);
+        headers.put("Origin","https://megaplay.buzz");
+        headers.put("X-Requested-With","XMLHttpRequest");
+        headers.put("Accept","application/json");
+        StreamProtocol.Stream stream=null;
+        for(String route:new String[]{"getSourcesNew","getSources"}){
+            try{
+                String query=route.equals("getSourcesNew")?"&platform=OTHER":"";
+                JSONObject root=new JSONObject(MediaHttp.text("https://megaplay.buzz/stream/"+route+"?id="+id+query,headers,65536,request));
+                if(stream==null)stream=mega(root,System.currentTimeMillis()/1000);
+                else MediaCaptions.read(root,stream);
+                if(stream!=null&&!stream.subtitles.isEmpty())break;
+            }catch(Exception failure){request.check();}
+        }
+        return stream;
     }
     static boolean embed(String url){return url.startsWith("https://gogoanime.com.by/")||url.startsWith("https://megaplay.buzz/");}
     static String direct(String html){

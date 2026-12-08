@@ -98,11 +98,17 @@ def download_audio(url, folder, stem):
 
 def search_original(artist, song, duration):
     query = f"{artist} {song}".strip()
-    found = subprocess.run(
-        ["yt-dlp", "--flat-playlist", "--dump-single-json", "--no-warnings",
-         f"ytsearch12:{query} official audio"],
-        check=True, capture_output=True, text=True, timeout=120).stdout
-    entries = json.loads(found).get("entries") or []
+    entries, seen = [], set()
+    # The plain search often ranks the "Artist - Topic" upload first; the
+    # "official audio" search catches label uploads the plain one buries.
+    for phrase in (query, query + " official audio"):
+        found = subprocess.run(
+            ["yt-dlp", "--flat-playlist", "--dump-single-json", "--no-warnings", f"ytsearch10:{phrase}"],
+            check=True, capture_output=True, text=True, timeout=120).stdout
+        for entry in json.loads(found).get("entries") or []:
+            if entry.get("id") not in seen:
+                seen.add(entry.get("id"))
+                entries.append(entry)
     # Uploads put artist and song either way round: both names must appear,
     # in the title or as the channel (YouTube's "Artist - Topic").
     wanted = set(normal(song + " " + artist).split())

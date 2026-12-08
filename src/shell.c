@@ -1697,6 +1697,28 @@ static void draw_coverflow(void) {
     text(850,95,line,1,dim,12);
 }
 static int flow_animating(void){return coverflow&&!settings_on&&!about&&!search_on&&(browse.mode<5||browse.mode>=7)&&total&&flow_position!=(float)selection;}
+/* Ask SkyLoft for a karaoke guide in the background. The fetch script waits
+ * while the guide is made; the sh in between exits at once and is reaped. */
+static char karaoke_requested[16][12];
+static int karaoke_requested_next;
+static int karaoke_guide_requested(const char *id){
+    for(int i=0;i<16;i++)if(!strcmp(karaoke_requested[i],id))return 1;
+    return 0;
+}
+static void karaoke_guide_request(const char *id,const char *title){
+    if(!karaoke_guide_requested(id)){
+        snprintf(karaoke_requested[karaoke_requested_next],sizeof(karaoke_requested[0]),"%s",id);
+        karaoke_requested_next=(karaoke_requested_next+1)%16;
+    }
+#if defined(_WIN32) || defined(__ANDROID__)
+    (void)title;
+#else
+    if(access("./karaoke-guide-fetch.sh",R_OK))return;
+    const char *args[]={"sh","-c","sh ./karaoke-guide-fetch.sh \"$0\" \"$1\" </dev/null >>karaoke-guides.log 2>&1 &",id,title,NULL};
+    pid_t pid=shell_spawn("/bin/sh",args,NULL,NULL);
+    if(pid>0)waitpid(pid,NULL,0);
+#endif
+}
 static void start_update(void) {
 #ifdef __ANDROID__
     snprintf(status,sizeof(status),"ANDROID PREVIEW / INSTALL A NEW APK TO UPDATE");return;
@@ -1717,6 +1739,8 @@ static void start_update(void) {
 #include "preview_inset.h"
 #include "rom_assets_ui.h"
 #include "youtube_video.h"
+/* Guests queue karaoke songs: start their guides before they play. */
+#define GUEST_SONG_QUEUED(id,title) do{if(karaoke_features&KARAOKE_ALL)karaoke_guide_request(id,title);}while(0)
 #include "guest_karaoke.h"
 #include "power_activity.h"
 #include "settings_services.h"
@@ -2859,6 +2883,17 @@ static void launch_player(const Title *t) {
         }
         char guides[8];snprintf(guides,sizeof(guides),"%d",karaoke_features&KARAOKE_ALL);
         setenv("FLXTR_KARAOKE_FEATURES",guides,1);
+        /* YouTube karaoke: SkyLoft makes the sing guide; the player loads it
+         * when it lands, even after the song has started. MTV preloads come
+         * through here too, so the next song's guide starts early. */
+        unsetenv("FLXTR_KARAOKE_GUIDE");
+        if(!strcmp(t->kind,"youtube")&&(karaoke_features&KARAOKE_ALL)&&
+           !strncmp(t->meta,"https://www.youtube.com/watch?v=",32)&&strlen(t->meta+32)==11&&
+           (karaoke_video_title(t->title)||karaoke_guide_requested(t->meta+32))){
+            char guide[64];snprintf(guide,sizeof(guide),"karaoke-guides/%s.flxguide",t->meta+32);
+            setenv("FLXTR_KARAOKE_GUIDE",guide,1);
+            if(access(guide,R_OK))karaoke_guide_request(t->meta+32,t->title);
+        }
         if(api_setup.guest)setenv("FLXTR_GUEST_KARAOKE_URL",api_setup.url,1);
         else unsetenv("FLXTR_GUEST_KARAOKE_URL");
         char auto_mask[16];snprintf(auto_mask,sizeof(auto_mask),"%d",tv_preloading?0:adaptive_blocked);

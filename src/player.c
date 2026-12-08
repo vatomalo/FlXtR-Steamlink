@@ -173,6 +173,19 @@ static uint32_t guest_view_frame[64][480];
 static float guest_menu_width;
 static Uint32 guest_next_refresh;
 static KaraokeGuide karaoke_guide;
+/* A YouTube karaoke video's guide is made on SkyLoft while it plays; the
+ * shell names the file and the player picks it up once it lands. */
+static char karaoke_pending[160];
+static int karaoke_pending_features;
+static Uint32 karaoke_next_check,karaoke_give_up;
+static void karaoke_guide_poll(Uint32 now){
+    if(!karaoke_pending[0]||karaoke_guide.count||(Sint32)(now-karaoke_next_check)<0)return;
+    karaoke_next_check=now+2000;
+    if(karaoke_guide_load(&karaoke_guide,karaoke_pending,karaoke_pending_features)){
+        fprintf(stderr,"Karaoke guide loaded: %d cues\n",karaoke_guide.count);
+        karaoke_pending[0]=0;guest_next_refresh=0;
+    }else if((Sint32)(now-karaoke_give_up)>=0)karaoke_pending[0]=0;
+}
 
 static void karaoke_block(uint32_t *pixels,int pitch,int x,int y,int width,int height,uint32_t color){
     for(int row=0;row<height;row++){
@@ -314,6 +327,7 @@ static void playback_controls(void) {
     if(!menu_open&&!overlay_until&&!guest_code_size&&!karaoke_guide.count)subtitle_draw();
     if(change_view&&view_context){change_view=0;viewing=(viewing+1)%VIEW_COUNT;apply_view(1);}
     if(overlay_until&&(Sint32)(menu_now-overlay_until)>=0)view_notice_expire();
+    karaoke_guide_poll(menu_now);
     if(guest_overlay_ready()){
         if(!guest_next_refresh||(Sint32)(menu_now-guest_next_refresh)>=0)guest_overlay_present();
     }else playback_banner_poll(menu_now);
@@ -617,6 +631,13 @@ int main(int argc,char **argv) {
     const char *guide_features=getenv("FLXTR_KARAOKE_FEATURES");
     if(!probe&&karaoke_guide_path(url,guide_path,sizeof(guide_path)))
         karaoke_guide_load(&karaoke_guide,guide_path,guide_features?atoi(guide_features):KARAOKE_ALL);
+    const char *remote_guide=getenv("FLXTR_KARAOKE_GUIDE");
+    if(!probe&&!karaoke_guide.count&&remote_guide&&*remote_guide&&strlen(remote_guide)<sizeof(karaoke_pending)){
+        strcpy(karaoke_pending,remote_guide);
+        karaoke_pending_features=guide_features?atoi(guide_features):KARAOKE_ALL;
+        karaoke_give_up=SDL_GetTicks()+15*60*1000;
+        karaoke_guide_poll(SDL_GetTicks());
+    }
     ca_file=access("certs/cacert.pem",R_OK)?"/etc/ssl/certs/ca-certificates.crt":"certs/cacert.pem";
     for(int i=probe?3:2;i<argc;i++){
         if(!strcmp(argv[i],"--adaptive")){adaptive_on=1;continue;}

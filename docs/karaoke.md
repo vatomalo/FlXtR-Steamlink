@@ -22,6 +22,25 @@ upcoming pitch bars, the current lyric phrase, and chord labels from the
 guide. Use the video export with burned-in lyrics for scripts the Steam
 Link pixel font cannot display.
 
+## Sing guides for YouTube karaoke
+
+YouTube karaoke videos have no vocals, so SkyLoft makes their guides. When a
+karaoke video is queued by a guest, preloaded by MTV or played, the Steam Link
+asks SkyLoft's guide service for it; the pitch bars, lyric line and chords
+appear as soon as the guide is ready, even partway into the song. A new song
+takes about three minutes; after that its guide is stored and loads at once.
+
+The service uses a community UltraStar chart from [USDB](https://usdb.animux.de)
+when it finds one, otherwise it finds the original sung recording on YouTube,
+separates the vocals (Demucs), times the words (Whisper) and estimates one
+note per word. Either is lined up with the karaoke video by time warping, so
+a shorter edit, a slightly different tempo or a transposed key still matches.
+
+Start or update the service on SkyLoft with `scripts/run-karaoke-guides.sh`.
+To use USDB charts, save `{"user": "...", "password": "..."}` for a free USDB
+account as `/opt/dockers/storage/karaoke-guides/usdb.json`. Check progress at
+`http://100.69.7.81:43940/status`; the Link logs to `karaoke-guides.log`.
+
 ## Guest video queue
 
 On Steam Link, select **Settings → Karaoke → Guest Karaoke**. On desktop,

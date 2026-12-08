@@ -26,7 +26,11 @@ int main(void){
     assert(chart.cues[2].kind=='C'&&!strcmp(chart.cues[2].text,"C"));
     assert(karaoke_guide_load(&chart,guide,KARAOKE_CHORDS)==3&&chart.features==KARAOKE_CHORDS);
     assert(!karaoke_guide_load(&chart,guide,0));
+    assert(karaoke_video_title("Bonnie Tyler - Total Eclipse of the Heart (Karaoke With Lyrics)"));
+    assert(karaoke_video_title("Persona 5 - Life Will Change - KARAOKE Instrumental"));
+    assert(karaoke_video_title("Song (Off Vocal)"));
+    assert(!karaoke_video_title("Bonnie Tyler - Total Eclipse of the Heart (Official Video)"));
     unlink(video);unlink(guide);rmdir("phone-files");assert(!chdir("/tmp"));assert(!rmdir(temp));
-    puts("PASS: native karaoke matching, lyric/pitch/chord input, malformed timing and independent guide settings");
+    puts("PASS: native karaoke matching, lyric/pitch/chord input, malformed timing and independent guide settings, karaoke video titles");
     return 0;
 }

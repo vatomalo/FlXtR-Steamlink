@@ -134,6 +134,9 @@ static int guest_post(const char *field,const char *encoded,char *out,size_t siz
         }
         if(guest_count==GUEST_QUEUE){snprintf(out,size,"Queue is full.");return 409;}
         guest_queue[guest_count++]=*song;
+#ifdef GUEST_SONG_QUEUED
+        GUEST_SONG_QUEUED(song->id,song->title);
+#endif
         snprintf(out,size,"Added to the queue.");return 200;
     }
     return 404;

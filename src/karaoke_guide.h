@@ -12,6 +12,15 @@ enum { KARAOKE_LYRICS=1, KARAOKE_PITCH=2, KARAOKE_CHORDS=4, KARAOKE_ALL=7 };
 typedef struct {int start,end,pitch;char kind,text[81];} KaraokeCue;
 typedef struct {KaraokeCue cues[KARAOKE_GUIDE_LIMIT];int count,features;} KaraokeGuide;
 
+/* YouTube uploads with the vocals removed: SkyLoft can make their guides. */
+static inline int karaoke_video_title(const char *title){
+    static const char *const marks[]={"karaoke","instrumental","off vocal","backing track","sing along","sing-along","minus one"};
+    char lower[200];size_t n=0;
+    for(;title[n]&&n<sizeof(lower)-1;n++){char c=title[n];lower[n]=(char)(c>='A'&&c<='Z'?c+32:c);}
+    lower[n]=0;
+    for(size_t i=0;i<sizeof(marks)/sizeof(marks[0]);i++)if(strstr(lower,marks[i]))return 1;
+    return 0;
+}
 static inline int karaoke_guide_path(const char *video,char *out,size_t capacity){
     if(!phone_local_media(video))return 0;
     const char *extension=strrchr(video,'.');

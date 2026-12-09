@@ -12,6 +12,10 @@ GET /guide/<video id>?title=<video title>
     200  the guide (FLXTR-KARAOKE-1 text)
     202  queued or working; ask again
     404  no guide could be made (JSON reason), retried after a week
+GET /ultrastar/<video id>?title=<video title>
+    200  an UltraStar song archive with a chart aligned to the karaoke video
+    202  queued or working
+    404  the export failed or the title is missing
 """
 
 import argparse
@@ -26,6 +30,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tarfile
 import tempfile
 import threading
 import time
@@ -494,20 +499,23 @@ def load_usdb(data):
 
 # ---------------------------------------------------------------- guide
 
-def write_guide(chart, mapping, offset, chords, output):
-    """offset: seconds from chart time to original time; mapping: TimeMap."""
+def aligned_phrases(chart, mapping, offset):
     phrases, bpm, gap = parse_chart(Path("chart.txt"), chart)
 
     def ms(beat):
         moved = mapping((gap + beat * 15000 / bpm) / 1000 + offset)
         return None if moved is None else round(moved * 1000)
 
-    cues = []
-    for _, phrase in phrases:
+    for player, phrase in phrases:
         notes = sorted(phrase, key=lambda note: note.beat)
         times = [(ms(n.beat), ms(n.beat + n.length)) for n in notes]
-        if any(start is None or end is None for start, end in times):
-            continue  # the karaoke edit leaves this line out
+        if all(start is not None and end is not None for start, end in times):
+            yield player, notes, times
+
+
+def write_guide(chart, mapping, offset, chords, output):
+    cues = []
+    for _, notes, times in aligned_phrases(chart, mapping, offset):
         lyric = " ".join("".join(note.lyric for note in notes).split())
         if lyric:
             cues.append((times[0][0], max(end for _, end in times), "L", lyric[:80]))
@@ -530,7 +538,48 @@ def write_guide(chart, mapping, offset, chords, output):
     temporary.replace(output)
 
 
-def make_guide(video, title, data, model):
+def export_song(video, artist, song, chart, mapping, offset, karaoke, folder, output):
+    chart_path = folder / "aligned.txt"
+    lines = [f"#TITLE:{song}", f"#ARTIST:{artist or 'Unknown artist'}", "#BPM:1500"]
+    scored = 0
+    for player, notes, times in aligned_phrases(chart, mapping, offset):
+        lines.append(player)
+        for note, (start, stop) in zip(notes, times):
+            start, stop = max(0, round(start / 10)), round(stop / 10)
+            if stop <= start:
+                continue
+            kind = note.kind.upper()
+            pitch = note.pitch + mapping.shift
+            scored += kind in ":*G"
+            lines.append(f"{kind} {start} {stop - start} {pitch} {note.lyric}")
+        lines.append(f"- {max(0, round(max(stop for _, stop in times) / 10))}")
+    if not scored:
+        raise RuntimeError("the aligned chart has no scored notes")
+    chart_path.write_text("\n".join(lines + ["E", ""]), encoding="utf-8")
+
+    url = "https://www.youtube.com/watch?v=" + video
+    run(["yt-dlp", "--no-playlist", "--max-filesize", "256M", "-f", "bv[height<=720]/b[height<=720]",
+         "-o", str(folder / "picture.%(ext)s"), url], timeout=600)
+    picture = next(folder.glob("picture.*"))
+    media = folder / "input.mkv"
+    run(["ffmpeg", "-v", "error", "-i", str(picture), "-i", str(karaoke),
+         "-map", "0:v:0", "-map", "1:a:0", "-c", "copy", str(media)], timeout=120)
+    package = folder / "song"
+    run([sys.executable, str(Path(__file__).with_name("karaoke.py")), str(media), str(package),
+         "--ultrastar", "--chart", str(chart_path)], timeout=600)
+    with tempfile.NamedTemporaryFile(dir=output.parent, delete=False) as temporary:
+        staged = Path(temporary.name)
+        try:
+            with tarfile.open(fileobj=temporary, mode="w") as archive:
+                for name in ("song.txt", "audio.mp3", "video.mp4"):
+                    archive.add(package / name, arcname=name)
+            temporary.flush()
+            staged.replace(output)
+        finally:
+            staged.unlink(missing_ok=True)
+
+
+def make_guide(video, title, data, model, ultrastar=False):
     from karaoke_chords import read_chords
 
     artist, song = song_from_title(title)
@@ -580,6 +629,9 @@ def make_guide(video, title, data, model):
             {"title": title, "artist": artist, "song": song, "source": source,
              "transpose": mapping.shift, "made": int(time.time())}))
         log(f"{video}: guide ready ({source})")
+        if ultrastar:
+            export_song(video, artist, song, chart, mapping, offset, karaoke, folder,
+                        data / "songs" / f"{video}.tar")
 
 
 # ---------------------------------------------------------------- service
@@ -587,7 +639,7 @@ def make_guide(video, title, data, model):
 class Service:
     def __init__(self, data, model):
         self.data, self.model = data, model
-        for name in ("guides", "failed", "work"):
+        for name in ("guides", "songs", "failed", "work"):
             (data / name).mkdir(parents=True, exist_ok=True)
         for leftover in (data / "work").iterdir():
             shutil.rmtree(leftover, ignore_errors=True)
@@ -597,31 +649,35 @@ class Service:
         self.lock = threading.Lock()
         threading.Thread(target=self.worker, daemon=True).start()
 
-    def failed(self, video):
-        path = self.data / "failed" / f"{video}.json"
+    def failure_path(self, video, ultrastar):
+        suffix = "-ultrastar" if ultrastar else ""
+        return self.data / "failed" / f"{video}{suffix}.json"
+
+    def failed(self, video, ultrastar):
+        path = self.failure_path(video, ultrastar)
         if path.is_file() and time.time() - path.stat().st_mtime < FAILED_RETRY:
             return json.loads(path.read_text())
         return None
 
-    def request(self, video, title):
+    def request(self, video, title, ultrastar=False):
         with self.lock:
             if video in self.pending:
                 return "working"
             if not title:
                 return "unknown"
             self.pending.add(video)
-        self.jobs.put((video, title))
+        self.jobs.put((video, title, ultrastar))
         return "queued"
 
     def worker(self):
         while True:
-            video, title = self.jobs.get()
+            video, title, ultrastar = self.jobs.get()
             self.current = video
             try:
-                make_guide(video, title, self.data, self.model)
+                make_guide(video, title, self.data, self.model, ultrastar)
             except Exception as error:
                 log(f"{video}: no guide: {error}")
-                (self.data / "failed" / f"{video}.json").write_text(
+                self.failure_path(video, ultrastar).write_text(
                     json.dumps({"title": title, "reason": str(error)[:300], "when": int(time.time())}))
             finally:
                 with self.lock:
@@ -646,18 +702,29 @@ def handler(service):
             url = urllib.parse.urlsplit(self.path)
             if url.path == "/status":
                 return self.reply(200, {"working": service.current, "queued": service.jobs.qsize()})
-            match = re.fullmatch(r"/guide/([A-Za-z0-9_-]{11})", url.path)
+            match = re.fullmatch(r"/(guide|ultrastar)/([A-Za-z0-9_-]{11})", url.path)
             if not match:
                 return self.reply(404, {"error": "not found"})
-            video = match.group(1)
+            mode, video = match.groups()
+            ultrastar = mode == "ultrastar"
             title = urllib.parse.parse_qs(url.query).get("title", [""])[0][:200]
             guide = service.data / "guides" / f"{video}.flxguide"
-            if guide.is_file():
+            if ultrastar:
+                package = service.data / "songs" / f"{video}.tar"
+                if package.is_file():
+                    with package.open("rb") as source:
+                        self.send_response(200)
+                        self.send_header("Content-Type", "application/x-tar")
+                        self.send_header("Content-Length", str(package.stat().st_size))
+                        self.end_headers()
+                        shutil.copyfileobj(source, self.wfile)
+                    return
+            elif guide.is_file():
                 return self.reply(200, guide.read_text(encoding="utf-8"), "text/plain; charset=utf-8")
-            failure = service.failed(video)
+            failure = service.failed(video, ultrastar)
             if failure:
                 return self.reply(404, {"status": "failed", "reason": failure.get("reason", "")})
-            state = service.request(video, title)
+            state = service.request(video, title, ultrastar)
             if state == "unknown":
                 return self.reply(404, {"status": "unknown", "reason": "pass ?title= to request a guide"})
             return self.reply(202, {"status": state})

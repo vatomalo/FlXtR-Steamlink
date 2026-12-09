@@ -4,6 +4,7 @@
 #include "youtube_cache.h"
 static pid_t youtube_pid;
 static Uint32 youtube_started;
+static int youtube_mtv_karaoke;
 static int youtube_for_tv,mtv_override,youtube_height,youtube_preparing;
 static Uint32 youtube_retry_at;
 static double youtube_resume;
@@ -94,6 +95,8 @@ static int youtube_poll(void){
         snprintf(status,sizeof(status),"INVALID YOUTUBE VIDEO RESULT");return 1;
     }
     snprintf(title.title,sizeof(title.title),"%.79s",name);
+    if(youtube_for_tv&&tv_active&&youtube_mtv_karaoke&&title.meta[0])
+        karaoke_export_request(title.meta+32,title.title);
     if(preparing){
         if(!tv_active){return 0;}
         /* Keep the current player and its control pipe while a second process
@@ -177,12 +180,12 @@ static void mtv_fusion_query(int anchor,char *out,size_t size){
                  subject,subject[0]?" ":"",genre);
     }
 }
-static void mtv_query(char *out,size_t size){
+static int mtv_query(char *out,size_t size){
     /* Exclusive selection and weighted mix share one fusion builder. */
     if(mtv_genre>0&&mtv_genre<MTV_GENRES){
         if(mtv_genre==11||mtv_genre==12)mtv_fusion_query(mtv_genre,out,size);
         else snprintf(out,size,"%s",mtv_genre_queries[mtv_genre]);
-        return;
+        return mtv_genre;
     }
     /* Keep user-authored MTV queries as the highest-priority custom mode. */
     FILE *f=fopen("mtv-query.txt","r");
@@ -190,13 +193,14 @@ static void mtv_query(char *out,size_t size){
         char line[221];
         if(fgets(line,sizeof(line),f)){
             line[strcspn(line,"\r\n")]=0;
-            if(line[0]){snprintf(out,size,"%s",line);fclose(f);return;}
+            if(line[0]){snprintf(out,size,"%s",line);fclose(f);return 0;}
         }
         fclose(f);
     }
     int chosen=mtv_weighted_genre((unsigned int)tv_sequence("mtv-genre-sequence.txt"));
     if(chosen==11||chosen==12)mtv_fusion_query(chosen,out,size);
     else snprintf(out,size,"%s",mtv_genre_queries[chosen]);
+    return chosen;
 }
 static void youtube_prefetch(void){
     if(!tv_active||!player_pid||strcmp(playing_title.kind,"youtube"))return;
@@ -205,7 +209,7 @@ static void youtube_prefetch(void){
         if(done==tv_buffer_pid){tv_buffer_pid=0;tv_cancel_prepared();youtube_retry_at=SDL_GetTicks()+15000;}
     }
     if(tv_prepared||youtube_pid||(Sint32)(SDL_GetTicks()-youtube_retry_at)<0)return;
-    char query[221];mtv_query(query,sizeof(query));youtube_preparing=1;
+    char query[221];youtube_mtv_karaoke=mtv_query(query,sizeof(query))==MTV_KARAOKE_GENRE;youtube_preparing=1;
     if(youtube_spawn(query,1)){youtube_preparing=0;youtube_retry_at=SDL_GetTicks()+15000;}
 }
 static int youtube_link(const char *url){

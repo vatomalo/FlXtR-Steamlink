@@ -24,6 +24,12 @@ Link pixel font cannot display.
 
 ## Sing guides for YouTube karaoke
 
+On Steam Link, **Settings → MTV Genre → Karaoke + Genre** also adds each
+resolved karaoke track to the installed UltraStar Deluxe song library. The
+same applies when the weighted mix selects the karaoke genre. The export
+runs in the background on SkyLoft and uses the chart aligned to the MTV
+karaoke video. Open UltraStar to play the imported song and score it.
+
 YouTube karaoke videos have no vocals, so SkyLoft makes their guides. When a
 karaoke video is queued by a guest, preloaded by MTV or played, the Steam Link
 asks SkyLoft's guide service for it; the pitch bars, lyric line and chords

@@ -1705,6 +1705,16 @@ static int karaoke_guide_requested(const char *id){
     for(int i=0;i<16;i++)if(!strcmp(karaoke_requested[i],id))return 1;
     return 0;
 }
+static void karaoke_export_request(const char *id,const char *title){
+#if defined(_WIN32) || defined(__ANDROID__) || defined(FLXTR_DESKTOP)
+    (void)id;(void)title;
+#else
+    if(access("./karaoke-guide-fetch.sh",R_OK))return;
+    const char *args[]={"sh","-c","sh ./karaoke-guide-fetch.sh \"$0\" \"$1\" --ultrastar </dev/null >>karaoke-guides.log 2>&1 &",id,title,NULL};
+    pid_t pid=shell_spawn("/bin/sh",args,NULL,NULL);
+    if(pid>0)waitpid(pid,NULL,0);
+#endif
+}
 static void karaoke_guide_request(const char *id,const char *title){
     if(!karaoke_guide_requested(id)){
         snprintf(karaoke_requested[karaoke_requested_next],sizeof(karaoke_requested[0]),"%s",id);
@@ -2689,7 +2699,7 @@ static void tv_tick(void){
     if(tv_attempts++>=12){tv_active=0;tv_cancel_prepared();snprintf(status,sizeof(status),"TV: NO WORKING SOURCES / A RETRY");return;}
     time_t now=time(NULL);int block=tv_block_at(tv_blocks,tv_hour());long long anchor=(long long)tv_block_start(tv_blocks,now);
     if(mtv_override||tv_blocks[block].genre==TV_MUSIC_VIDEOS){
-        char query[221];mtv_query(query,sizeof(query));
+        char query[221];youtube_mtv_karaoke=mtv_query(query,sizeof(query))==MTV_KARAOKE_GENRE;
         if(youtube_spawn(query,1))tv_active=0;
         return;
     }

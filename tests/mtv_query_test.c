@@ -18,12 +18,14 @@ int main(void){
     action(SDLK_LEFT);assert(mtv_genre==MTV_GENRES-1);
     const char *styles[]={"enka","city pop","latin"};
     char query[221];
+    only_style(MTV_KARAOKE_GENRE);mtv_genre=0;
+    assert(mtv_query(query,sizeof(query))==MTV_KARAOKE_GENRE);
     for(int i=13;i<MTV_GENRES;i++){
         only_style(i);
         mtv_genre=0;mtv_query(query,sizeof(query));assert(!strcmp(query,mtv_genre_queries[i]));
         mtv_genre=i;mtv_query(query,sizeof(query));assert(!strcmp(query,mtv_genre_queries[i]));
         mtv_genre=11;mtv_query(query,sizeof(query));assert(strstr(query,styles[i-13])&&strstr(query,"remix music video"));
-        mtv_genre=12;mtv_query(query,sizeof(query));assert(strstr(query,styles[i-13])&&strstr(query,"karaoke instrumental backing track"));
+        mtv_genre=MTV_KARAOKE_GENRE;assert(mtv_query(query,sizeof(query))==MTV_KARAOKE_GENRE);assert(strstr(query,styles[i-13])&&strstr(query,"karaoke instrumental backing track"));
     }
     only_style(0);mtv_genre=11;mtv_query(query,sizeof(query));assert(strstr(query,"city pop"));
     FILE *f=fopen("mtv-query.txt","w");assert(f);fputs("User custom query\n",f);fclose(f);

@@ -70,11 +70,17 @@ int main(void){
     uint8_t *e=pk+10;
     e[0]=0x9D;e[1]=10;e[4]=20;e[7]=30;e[10]=1;e[11]=200;e[12]=0;e[13]=0;
     e[41+256+5*16+5]=3;e[41+256+6*16+5]=6;e[41+256+7*16+5]=16;
+    e[41+5*16+5]=6;e[41+2*256+5*16+5]=6;
     e[35]=0xFF;e[36]=0xFF;e[37]=7;e[38]=11;e[39]=0xFF;e[40]=0xFF;
     SomHeadPack hp={0};
     assert(!som_heads_parse(&hp,pk,10));
     assert(som_heads_parse(&hp,pk,sizeof(pk))&&hp.count==2&&som_head_entry(&hp,0)[0]==0x9D&&!som_head_entry(&hp,2));
     assert(som_head_role(som_head_entry(&hp,0),1,5,5)==3&&som_head_role(som_head_entry(&hp,0),1,5,6)==6);
+    {SomHeadRig rig;
+     assert(som_head_rig_measure(som_head_entry(&hp,0),&rig));
+     assert(rig.asset_id==0x9D&&rig.socket_source==SOM_RIG_SOURCE_INFERRED);
+     assert(rig.neck[SOM_FACE_DOWN].x==7&&rig.neck[SOM_FACE_DOWN].y==15);
+     assert(rig.neck[SOM_FACE_LEFT].x==8);}
     assert(som_head_hair(som_head_entry(&hp,0),2)[0]==30);
     {int x=0,y=0;
      assert(!som_head_eyes(som_head_entry(&hp,0),0,&x,&y));                     /* from behind: none */

@@ -8,6 +8,7 @@
 #include "som_hair.h"
 #include "som_heads.h"
 #include "som_hair_styles.h"
+#include "som_anatomy.h"
 #include "som_disciplines.h"
 
 typedef struct {
@@ -133,11 +134,11 @@ static inline void som_creator_draw_head(uint8_t *pixels,unsigned width,unsigned
     for(int y=top;matte&&y>=0&&y<top+6&&y<32;y++)for(int x=0;x<18;x++)
         if(matte[y*18+x]){if(x<l)l=x;if(x>r)r=x;}
     const int cx=r>=l?(l+r+1)/2:8;
-    /* by the eyes: the head's eye centre (from the pack) on the naming
-     * sprite's (whites at columns 6 and 11, rows 12-13: centre 8, 12) */
-    int ex=8,eye=12;
-    (void)som_head_eyes(head,1u,&ex,&eye);
-    (void)cx;
+    const SomBodyRig *body_rig=&som_body_rigs[slot%SOM_BODY_COUNT];
+    SomAnatomyPoint body_socket={(int16_t)cx,(int16_t)(top>=0?top+body_rig->neck[SOM_FACE_DOWN].y:16)};
+    if(body_socket.y>31)body_socket.y=31;
+    const SomAnatomyPoint head_socket=som_head_neck(head,1u);
+    const SomAnatomyOrigin head_origin=som_anatomy_attach((SomAnatomyOrigin){ox,oy},body_socket,head_socket);
     static const uint8_t skins[3][3][3]={
         {{139,82,57},{213,123,82},{246,189,123}},
         {{222,131,90},{222,131,90},{255,222,172}},
@@ -159,7 +160,7 @@ static inline void som_creator_draw_head(uint8_t *pixels,unsigned width,unsigned
         else if(q==15u)c=white;
         else if(q-16u<head[10])c=head+11u+3u*(q-16u);
         else c=outline;
-        const int x=8-ex+u,y=12-eye+v;
+        const int x=head_origin.x-ox+u,y=head_origin.y-oy+v;
         if(x<-4||x>=22||y<-4||y>=32)continue;
         const int px=ox+scale*x,py=oy+scale*y;
         if(px<0||py<0||(unsigned)(px+scale)*sx>width||(unsigned)(py+scale)*sy>height)continue;
@@ -226,6 +227,9 @@ static inline void som_creator_draw(const SomCreator *menu,uint8_t *pixels,unsig
     som_overlay_label(pixels,width,height,pitch,format,
                       menu->layers==(SOM_CREATOR_HAIR_OFF|SOM_CREATOR_CLOTHES_OFF)?
                       "BASE MODEL":"NATIVE BODY",56,141,1,text);
+    if(menu->hair>=SOM_OWN_STYLES)
+        som_overlay_label(pixels,width,height,pitch,format,"HAIR ONLY - NATIVE FACE",177,178,1,
+                          som_overlay_color(format,255,205,135));
     som_overlay_label(pixels,width,height,pitch,format,"B CONTINUE   A CANCEL",128,195,1,mint);
 }
 #endif

@@ -555,6 +555,12 @@ test-som-sprite-atlas:
 	$(CC) $(CFLAGS) tests/som_sprite_atlas_test.c -o build/som-sprite-atlas-test
 	./build/som-sprite-atlas-test
 
+.PHONY: test-som-anatomy
+test-som-anatomy:
+	@mkdir -p build
+	$(CC) $(CFLAGS) tests/som_anatomy_test.c -o build/som-anatomy-test
+	./build/som-anatomy-test
+
 .PHONY: test-som-creator
 test-som-creator:
 	@mkdir -p build

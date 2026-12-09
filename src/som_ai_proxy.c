@@ -15733,17 +15733,24 @@ static void som_class_guide_draw(uint8_t *pixels,unsigned width,unsigned height,
 static int som_prof_on=-1;
 static uint64_t som_prof_last,som_prof_sum[9];
 static unsigned som_prof_frames;
+static uint64_t som_prof_total[1200],som_prof_frame_start;
 static const char *const som_prof_names[9]={"plan","copy+text","depthcopy","skins","armour",
     "workers","mask","scale","ui"};
 static uint64_t som_prof_now(void){struct timespec t;clock_gettime(CLOCK_MONOTONIC,&t);return (uint64_t)t.tv_sec*1000000000ull+(uint64_t)t.tv_nsec;}
+static int som_prof_u64_compare(const void *a,const void *b){const uint64_t x=*(const uint64_t*)a,y=*(const uint64_t*)b;return x<y?-1:x>y?1:0;}
 #define SOM_PROF_BEGIN() do{if(som_prof_on<0){const char *e=getenv("FLXTR_SOM_PROF");som_prof_on=e&&!strcmp(e,"1");}\
-    if(som_prof_on)som_prof_last=som_prof_now();}while(0)
+    if(som_prof_on)som_prof_last=som_prof_frame_start=som_prof_now();}while(0)
 #define SOM_PROF_MARK(i) do{if(som_prof_on>0){const uint64_t n_=som_prof_now();som_prof_sum[i]+=n_-som_prof_last;som_prof_last=n_;}}while(0)
-#define SOM_PROF_END() do{if(som_prof_on>0&&++som_prof_frames>=1200u){\
+#define SOM_PROF_END() do{if(som_prof_on>0){som_prof_total[som_prof_frames]=som_prof_now()-som_prof_frame_start;\
+    if(++som_prof_frames>=1200u){\
     uint64_t all=0;for(int i=0;i<9;i++)all+=som_prof_sum[i];\
-    fprintf(stderr,"[som-ai] PROF draw %.3f ms/frame:",all/1e6/som_prof_frames);\
+    qsort(som_prof_total,som_prof_frames,sizeof(som_prof_total[0]),som_prof_u64_compare);\
+    unsigned over=0;for(unsigned i=0;i<som_prof_frames;i++)if(som_prof_total[i]>16670000ull)over++;\
+    fprintf(stderr,"[som-ai] PROF draw avg %.3f p50 %.3f p95 %.3f p99 %.3f max %.3f ms, >16.67ms %u/1200:",\
+        all/1e6/som_prof_frames,som_prof_total[599]/1e6,som_prof_total[1139]/1e6,\
+        som_prof_total[1187]/1e6,som_prof_total[1199]/1e6,over);\
     for(int i=0;i<9;i++)fprintf(stderr," %s %.3f",som_prof_names[i],som_prof_sum[i]/1e6/som_prof_frames);\
-    fprintf(stderr,"\n");memset(som_prof_sum,0,sizeof(som_prof_sum));som_prof_frames=0;}}while(0)
+    fprintf(stderr,"\n");memset(som_prof_sum,0,sizeof(som_prof_sum));som_prof_frames=0;}}}while(0)
 static void som_effect_snapshot(const uint8_t *frame,size_t size){
     if(size>effect_base_size){
         uint8_t *grown=realloc(effect_base,size);
@@ -15944,7 +15951,7 @@ static void som_heads_prepare(void){
             prepared_style=(unsigned)creator_hair[who]-(unsigned)SOM_OWN_STYLES+1u;
             has_prepared_style=1;
         }
-        if(who==0u&&bald_frames.count&&has_prepared_style&&
+        if(who==0u&&!borrowed_head&&bald_frames.count&&has_prepared_style&&
            som_frames_has_style(&bald_frames,prepared_style)){
             /* These pose-specific bald/head composites are compiled from ROM
              * frames. Gameplay does one keyed lookup; it never aligns or
@@ -15963,7 +15970,7 @@ static void som_heads_prepare(void){
         if(!som_armour_compose(ram+0x0800u,vram,who,img,&x0,&y0))continue;
         const unsigned style=som_hero_own_style(who);
         if(style){
-            if(som_hair_style_edit(style,who,(const uint8_t(*)[48])img,x0,y0,&own_eye[who],&own_edit[who])){
+            if(som_hair_style_edit(style,who,(const uint8_t(*)[48])img,x0,y0,o[0x10],&own_eye[who],&own_edit[who])){
                 head_tiles_used+=som_heads_edit_tiles(&head_tiles,who,ram+0x0800u,vram,&own_edit[who],own_done[who]);
                 own_on[who]=1;
             }
@@ -15971,13 +15978,13 @@ static void som_heads_prepare(void){
         }
         const uint8_t *e=som_hero_head(who);
         if(!e)continue;
-        int top=-1,l=48,r=-1,ex=0,ey=0;
-        for(int y=0;y<48&&top<0;y++)for(int x=0;x<48;x++)if(img[y][x]){top=y;break;}
-        for(int y=top;top>=0&&y<top+6;y++)for(int x=0;x<48;x++)if(img[y][x]){if(x<l)l=x;if(x>r)r=x;}
-        const unsigned v=top<0?SOM_VIEW_FRONT:som_hair_view((const uint8_t(*)[48])img,top,(l+r)/2,&ex,&ey);
-        const unsigned facing=v==SOM_VIEW_BACK?0x00u:v==SOM_VIEW_FRONT?0x01u:v==SOM_VIEW_RIGHT?0x02u:0x82u;
+        /* Use the actor's current ROM facing. Eye-white inference has no
+         * stable landmark in rear poses and several source heads lack side eyes. */
+        const unsigned facing=o[0x10];
+        if(facing!=0x00u&&facing!=0x01u&&facing!=0x02u&&facing!=0x82u)continue;
         const uint8_t *pal=ram+0xDE00u+(128u+((o[0x8B]>>1)&7u)*16u)*2u;
-        head_tiles_used+=som_heads_hero(&head_tiles,e,who,facing,ram+0x0800u,vram,pal);
+        head_tiles_used+=som_heads_hero(&head_tiles,e,who,facing,ram+0x0800u,vram,pal,
+                                        (const uint8_t(*)[SOM_ARMOUR_BOX])img,x0,y0,o[0x11]);
     }
     if(head_tiles_used||sprite_atlas_loaded)backend_set_obj_lookup(som_sprite_lookup);
     else if(was)backend_set_obj_lookup(NULL);
@@ -17026,7 +17033,9 @@ static void som_video_refresh_inner(const void *data,unsigned width,unsigned hei
                     /* an own-hair style: the same edit as in play, on this picture */
                     if(sprite_creator.hair&&sprite_creator.hair<SOM_OWN_STYLES){
                         static SomHairEdit pe;int eye=own_eye[who];
-                        if(som_hair_style_edit(sprite_creator.hair,who,(const uint8_t(*)[48])img,0,0,&eye,&pe)){
+                        const uint8_t *actor=ram+0xE000u+0x200u*who;
+                        if(som_hair_style_edit(sprite_creator.hair,who,(const uint8_t(*)[48])img,0,0,
+                                               actor[0x10],&eye,&pe)){
                             static uint8_t grown[SOM_ARMOUR_BOX][SOM_ARMOUR_BOX];
                             memcpy(grown,img,sizeof(grown));
                             for(int y=0;y<SOM_ARMOUR_BOX;y++)for(int x=0;x<SOM_ARMOUR_BOX;x++){

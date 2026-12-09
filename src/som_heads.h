@@ -27,6 +27,7 @@
 #include <string.h>
 #include "som_armour.h"
 #include "som_hair_styles.h"
+#include "som_anatomy.h"
 
 #define SOM_HEAD_SIZE 16
 #define SOM_HEAD_EYES 35u
@@ -65,6 +66,65 @@ static inline int som_head_eyes(const uint8_t *e,unsigned view,int *x,int *y){
     if(p[0]==0xFFu&&view==2u)p=e+SOM_HEAD_EYES+2u;
     if(p[0]==0xFFu)return 0;
     *x=p[0];*y=p[1];
+    return 1;
+}
+/* Derive the head-side attachment from the role-labelled skin silhouette. */
+static inline SomAnatomyPoint som_head_neck(const uint8_t *e,unsigned view){
+    SomAnatomyPoint p={8,14};
+    if(!e)return p;
+    if(view>=3u)view=1u;
+    int ex=8,ey=12;
+    if(!som_head_eyes(e,view,&ex,&ey)&&!som_head_eyes(e,1u,&ex,&ey)){ex=8;ey=12;}
+    if(view==0u)ex=SOM_HEAD_SIZE-1-ex;
+    int best_y=-1,sum_x=0,count=0;
+    for(int y=ey+2;y<SOM_HEAD_SIZE;y++)for(int x=0;x<SOM_HEAD_SIZE;x++){
+        const uint8_t role=som_head_role(e,view,x,y);
+        if(role<5u||role>7u||x<ex-5||x>ex+5)continue;
+        if(y>best_y){best_y=y;sum_x=x;count=1;}
+        else if(y==best_y){sum_x+=x;count++;}
+    }
+    if(count){p.x=(int16_t)(sum_x/count);p.y=(int16_t)best_y;}
+    else {p.x=(int16_t)ex;p.y=(int16_t)(ey+4);}
+    return p;
+}
+static inline uint8_t som_head_hair_role(const uint8_t *e,unsigned view,int x,int y);
+static inline int som_head_rig_measure(const uint8_t *e,SomHeadRig *rig){
+    if(!e||!rig)return 0;
+    memset(rig,0,sizeof(*rig));rig->asset_id=e[0];
+    rig->socket_source=SOM_RIG_SOURCE_INFERRED;
+    unsigned max_w=0,max_h=0;
+    for(unsigned face=0;face<SOM_FACE_COUNT;face++){
+        const unsigned view=face==SOM_FACE_UP?0u:face==SOM_FACE_DOWN?1u:2u;
+        const int mirror=face==SOM_FACE_LEFT;
+        int left=SOM_HEAD_SIZE,top=SOM_HEAD_SIZE,right=-1,bottom=-1;
+        int hair_l=SOM_HEAD_SIZE,hair_t=SOM_HEAD_SIZE,hair_r=-1,hair_b=-1;
+        int ex=8,ey=12;(void)som_head_eyes(e,view,&ex,&ey);
+        if(view==0u)ex=SOM_HEAD_SIZE-1-ex;
+        if(mirror)ex=SOM_HEAD_SIZE-1-ex;
+        for(int y=0;y<SOM_HEAD_SIZE;y++)for(int x=0;x<SOM_HEAD_SIZE;x++){
+            const int xx=mirror?SOM_HEAD_SIZE-1-x:x;
+            if(som_head_role(e,view,x,y)){if(xx<left)left=xx;if(xx>right)right=xx;if(y<top)top=y;if(y>bottom)bottom=y;}
+            if(som_head_hair_role(e,view,x,y)){if(xx<hair_l)hair_l=xx;if(xx>hair_r)hair_r=xx;if(y<hair_t)hair_t=y;if(y>hair_b)hair_b=y;}
+        }
+        if(right<left||bottom<top)return 0;
+        const unsigned w=(unsigned)(right-left+1),h=(unsigned)(bottom-top+1);
+        if(w>max_w)max_w=w;
+        if(h>max_h)max_h=h;
+        rig->hair_min[face]=(SomAnatomyPoint){(int16_t)(hair_l==SOM_HEAD_SIZE?left:hair_l),(int16_t)(hair_t==SOM_HEAD_SIZE?top:hair_t)};
+        rig->hair_max[face]=(SomAnatomyPoint){(int16_t)(hair_r<0?right:hair_r),(int16_t)(hair_b<0?bottom:hair_b)};
+        rig->face_centre[face]=(SomAnatomyPoint){(int16_t)ex,(int16_t)ey};
+        rig->neck[face]=som_head_neck(e,view);
+        if(mirror)rig->neck[face].x=(int16_t)(SOM_HEAD_SIZE-1-rig->neck[face].x);
+        int cy=-1,cx=0,n=0;
+        for(int y=ey+2;y<SOM_HEAD_SIZE;y++)for(int x=0;x<SOM_HEAD_SIZE;x++){
+            const unsigned role=som_head_role(e,view,x,y);const int xx=mirror?SOM_HEAD_SIZE-1-x:x;
+            if(role<5u||role>7u||abs(xx-ex)>5)continue;
+            if(y>cy){cy=y;cx=xx;n=1;}else if(y==cy){cx+=xx;n++;}
+        }
+        rig->chin[face]=n?(SomAnatomyPoint){(int16_t)(cx/n),(int16_t)cy}:rig->neck[face];
+    }
+    rig->width=(uint8_t)max_w;rig->height=(uint8_t)max_h;
+    rig->profile=(uint8_t)(max_w*4u<max_h?1u:max_w>max_h?2u:0u);
     return 1;
 }
 /* The hero's palette entry for a role: skin is 5-7 for the boy, 6-7 for the
@@ -107,7 +167,9 @@ typedef struct {
 /* One hero: who 0..2, head entry e, OAM shadow oam (544 bytes), VRAM, the
  * hero's live palette (16 BGR555). Returns how many tiles it replaced. */
 static inline unsigned som_heads_hero(SomHeadTiles *out,const uint8_t *e,unsigned who,unsigned facing,
-                                      const uint8_t *oam,const uint8_t *vram,const uint8_t pal[32]){
+                                      const uint8_t *oam,const uint8_t *vram,const uint8_t pal[32],
+                                      const uint8_t body[SOM_ARMOUR_BOX][SOM_ARMOUR_BOX],int body_x0,int body_y0,
+                                      unsigned animation){
     if(!e||!oam||!vram||who>2u)return 0;
     /* Anchored on the head's own piece (player, 2026-11-27: "the heads
      * connect badly to animations"): the hero's 16 x 16 piece with the most
@@ -152,54 +214,39 @@ static inline unsigned som_heads_hero(SomHeadTiles *out,const uint8_t *e,unsigne
     const int side=facing==0x02u||facing==0x82u;
     const unsigned view=side?2u:facing==0x00u?0u:1u;
     const int mirror=facing==0x82u;
-    /* By the eyes (player, 2026-11-27: "use the eyes to place the
-     * hairstyles"): the head's eye centre (the pack's, per view) goes on the
-     * hero's own, the mean of his eye whites (index 15) in the head piece and
-     * the piece below it this frame. When his eyes do not show (from behind,
-     * mid-turn) the last offset seen for this view, relative to the head
-     * piece, is used. */
-    static int seen[3][3],off_x[3][3]={{0,0,0},{0,0,0},{0,0,0}},off_y[3][3]={{13,13,13},{13,13,13},{13,13,13}};
-    {
-        int sx_sum=0,sy_sum=0,count=0;
-        for(unsigned j=0;view!=0u&&j<128u;j++){
-            const uint8_t *q=oam+4u*j;
-            if(!som_armour_piece(q,who))continue;
-            const unsigned hq=(oam[512u+j/4u]>>(2u*(j%4u)))&3u;
-            if(hq&2u||q[1]<hp_y||q[1]>hp_y+16)continue;
-            int qx=q[0]+256*(int)(hq&1u);if(qx>=256)qx-=512;
-            const unsigned base=q[2]|((unsigned)(q[3]&1u)<<8),hflip=(q[3]>>6)&1u,vflip=(q[3]>>7)&1u;
-            for(unsigned v=0;v<16u;v++)for(unsigned half=0;half<2u;half++){
-                const uint8_t *row=som_armour_row(vram,base,half,v);
-                for(unsigned b=0;b<8u;b++){
-                    const unsigned c=((row[0]>>b)&1u)|(((row[1]>>b)&1u)<<1)|(((row[16]>>b)&1u)<<2)|(((row[17]>>b)&1u)<<3);
-                    if(c!=15u)continue;
-                    const unsigned ux=half*8u+(7u-b);
-                    const int ex=qx+(int)(hflip?15u-ux:ux),ey=q[1]+(int)(vflip?15u-v:v);
-                    if(ey-hp_y<4||ey-hp_y>22)continue;
-                    sx_sum+=ex;sy_sum+=ey;count++;
-                }
-            }
-        }
-        const int mid=(hp_l+hp_r)/2;
-        if(count){
-            off_x[who][view]=sx_sum/count-mid;off_y[who][view]=sy_sum/count-hp_y;seen[who][view]=1;   /* rounded down, like the pack */
-        }else if(!seen[who][view]&&seen[who][1]){                 /* never seen this way: the front's */
-            off_x[who][view]=view==2u?off_x[who][view]:off_x[who][1];off_y[who][view]=off_y[who][1];
-        }
-    }
-    int ex=8,ey=-1;
-    if(!som_head_eyes(e,view,&ex,&ey)&&!som_head_eyes(e,1u,&ex,&ey)){ex=8;ey=12;}
-    if(view==0u){ex=SOM_HEAD_SIZE-1-ex;}                         /* the front's eyes, seen from behind */
-    if(mirror)ex=SOM_HEAD_SIZE-1-ex;
+    int ey=12;
+    {int ignored_x=8;(void)som_head_eyes(e,view,&ignored_x,&ey);}
     int htop=-1;
     for(int y=0;y<SOM_HEAD_SIZE&&htop<0;y++)for(int x=0;x<SOM_HEAD_SIZE;x++)if(som_head_role(e,view,x,y)){htop=y;break;}
     if(htop<0)return 0;
+    SomAnatomyPoint local_socket={8,12};
+    const int centre=(hp_l+hp_r)/2-body_x0,top=hp_y-body_y0;
+    const int measured=body&&som_anatomy_skin_socket(&body[0][0],SOM_ARMOUR_BOX,SOM_ARMOUR_BOX,
+           SOM_ARMOUR_BOX,who,centre,top,&local_socket,NULL);
+    if(!measured)
+        local_socket=som_body_rigs[who].neck[view];
+    const SomAnatomyPoint body_socket={(int16_t)(body_x0+local_socket.x),(int16_t)(body_y0+local_socket.y)};
+    static const uint8_t *head_cache[3];static SomHeadRig rig_cache[3];
+    if(head_cache[who]!=e){if(!som_head_rig_measure(e,&rig_cache[who]))return 0;head_cache[who]=e;}
+    const unsigned head_face=facing==0x00u?SOM_FACE_UP:facing==0x01u?SOM_FACE_DOWN:
+        facing==0x82u?SOM_FACE_LEFT:SOM_FACE_RIGHT;
+    const SomAnatomyPoint head_socket=rig_cache[who].neck[head_face];
+    const SomAnatomyOrigin attached=som_anatomy_attach((SomAnatomyOrigin){0,0},body_socket,head_socket);
+    const int hx=attached.x,hy=attached.y;
+    static int anatomy_debug=-1;
+    static uint16_t debug_head[3][4];static uint8_t debug_anim[3][4],debug_seen[3][4];
+    if(anatomy_debug<0){const char *debug=getenv("FLXTR_SOM_ANATOMY_DEBUG");anatomy_debug=debug&&!strcmp(debug,"1");}
+    if(anatomy_debug&&(!debug_seen[who][head_face]||debug_head[who][head_face]!=e[0]||debug_anim[who][head_face]!=animation)){
+        debug_seen[who][head_face]=1;debug_head[who][head_face]=e[0];debug_anim[who][head_face]=(uint8_t)animation;
+        fprintf(stderr,"[som-ai] ANATOMY body=%s head=%02X anim=%02X facing=%u socket=%s:%d,%d head_attach=%s:%d,%d\n",
+            som_body_rigs[who].asset_id,e[0],animation,facing,measured?"raster-inferred":"template-fallback",
+            body_socket.x,body_socket.y,"role-map-inferred",head_socket.x,head_socket.y);
+    }
     const int eye=ey;
-    const int hx=(hp_l+hp_r)/2+off_x[who][view]-ex,hy=hp_y+off_y[who][view]-ey;
     /* The hero's own hair (and the girl's bow, the sprite's puffs) goes above
      * his eyes where the new hair does not cover it; inside the skull it is
      * skin, so no hole opens over the forehead. His face and headband stay. */
-    const int eye_line=hp_y+off_y[who][view],cx=(hp_l+hp_r)/2;
+    const int eye_line=hy+eye,cx=(hp_l+hp_r)/2;
     int hair_top=SOM_HEAD_SIZE;                        /* the new hair's first row */
     for(int y=0;y<SOM_HEAD_SIZE&&hair_top==SOM_HEAD_SIZE;y++)for(int x=0;x<SOM_HEAD_SIZE;x++)
         if(som_head_hair_role(e,view,x,y)){hair_top=y;break;}

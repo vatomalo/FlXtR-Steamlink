@@ -25,7 +25,7 @@ mkdir "$lock" 2>/dev/null || exit 0
 part=$lock/download
 song=
 trap 'rm -f "$part"; if [ -n "$song" ]; then rm -f "$song/song.txt" "$song/audio.mp3" "$song/video.mp4"; rmdir "$song"; fi; rmdir "$lock"' 0
-trap 'exit 1' HUP INT TERM
+trap 'exit 1' 1 2 15
 ask() {
     # Tailscale runs in userspace here: reach SkyLoft through its SOCKS proxy.
     curl -s -G --connect-timeout 8 -m 180 "$@" --data-urlencode "title=$title" -o "$part" -w '%{http_code}' "$server/$mode/$id"

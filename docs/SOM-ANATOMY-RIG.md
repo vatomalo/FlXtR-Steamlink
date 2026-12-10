@@ -1,93 +1,219 @@
-# Secret of Mana sprite anatomy and attachment
+# ManaRig: hero anatomy and head attachment
 
-## Asset and rendering audit
+ManaRig is how a borrowed ROM head (the creator's "GAME n/39" hair) gets
+onto the boy, the girl and the sprite. One code path does it everywhere:
+gameplay, the creator turntable, the naming page, the debug preview and the
+offline tool. It is in `src/som_anatomy.h` (rig), `src/som_heads.h` (head
+rig, compose, cache, tiles) and `src/som_anatomy_rom.h` (ROM pictures).
 
-`tools/som_hero_gfx.py` decodes ROM frame descriptors, 4-tile SNES pieces,
-OAM placement and flips, VRAM pixels, and palettes. The extracted
-`som_heads.bin` assets are 16x16 head-row views from 39 ROM people. They are
-hair-role overlays, not standalone replacement heads or bodies. Gameplay
-edits only pixels inside native OAM tiles, so it cannot change stature, add
-pixels outside the native silhouette, or split rear/front hair and equipment
-into independent layers. Collision, hurtboxes, ground positioning and camera
-tracking remain native-game owned.
+## What was wrong (root causes, with evidence)
 
-The old preview used a fixed eye row; gameplay used remembered eye-white
-offsets. Some heads have no side eye landmark and Sprite rear poses often
-have no eye whites. The different rules could disagree and reuse stale
-offsets. ROM extraction finds 218 boy, 217 girl and 210 Sprite layouts, with
-73, 73 and 74 opaque width/height variants. Boy and Girl stand about 28
-pixels tall while Sprite is about 20. These are distinct native proportions.
+`tools/som_anatomy_tool.c --old` replays the previous rule on every picture
+the ROM can show. That is 464 boy, 472 girl and 453 sprite pictures: 54 ordinary
+pose codes plus 40 weapon codes × 8 weapons, three directions and the mirror,
+covering idle, walk, run, attack, recovery, hit, knockdown, cast, jump,
+technique and victory in all four views. Its findings are in
+`build/som-anatomy/evidence.txt`.
 
-## Current implementation
+1. **Three placement rules disagreed.**
+   - The creator used a fixed neck row (12) plus the donor's chin.
+   - Gameplay took the lowest skin pixel in a band, so a raised hand moved
+     the head.
+   - The boy's prepared frames anchored on the eyes and resampled the head
+     0.75–1.25 independently in x and y.
 
-`src/som_anatomy.h` now defines stable body IDs, facing and animation-family
-types, provisional body templates, coordinate transforms, frame-override
-storage, and the common socket-attachment equation. Creator and gameplay call
-the same attachment helper. Gameplay reads the actor facing byte (`+0x10`)
-and seeks palette-classified skin pixels within a bounded face/neck region;
-head landmarks are measured from role-labelled pixels. Those points are
-**inferred**, not manually authored. If no body pixels match, a provisional
-body template is used. `SomRigSource` distinguishes template, inferred, and
-authored data. No current frame has authored source status.
+   Measured against the eye-line socket, the gameplay rule was within one
+   row for only 24.0% (boy), 31.2% (girl) and 28.8% (sprite) of pictures.
+   Its head top relative to the eye line wandered over 40 rows; under
+   ManaRig it is fixed per head.
+2. **The facing byte was trusted over the picture.**
+   - Actor `+0x10` lags during turns, and many animations draw the head
+     another way than the script direction: 163 boy, 123 girl and 190 sprite
+     pictures.
+   - A side head was put on a front face, or a back head on a face, for those
+     frames.
+3. **Hair was lost or put on the face.**
+   - 18.2% / 16.5% / 25.3% of the donor hair fell outside the hero's
+     non-blank tiles and was never drawn. That is the "floating"/cut look.
+   - 6.2% / 5.5% / 4.7% of it landed on the eyes or skin.
+4. **Lying and upside-down pictures got upright hair.** Knockdowns, rolls and
+   some techniques draw the hero turned:
+   - boy: 68 pictures;
+   - girl: 44 pictures;
+   - sprite: 74 pictures.
+5. **Mirrored shared tiles.** The girl's and the sprite's heads are often one
+   tile drawn twice, flipped (64 girl and 69 sprite pictures, 16 boy). An
+   asymmetric hairstyle written into that tile appeared on both halves.
+6. **The head pass read the next frame's OAM** (found with this tool, real
+   ROM).
+   - The WRAM OAM shadow (`ram+0x0800`) before a frame already holds the next
+     layout, while VRAM still has this frame's tiles. Composing the two tore
+     every pose change.
+   - In a party walk/swing run, 29 of 58 rigged pictures were not a ROM
+     picture at all (a second body, split pieces).
+   - Now the head pass uses the previous frame's shadow (`oam_prev`), and 32
+     of 33 rigged pictures are exactly ROM pictures. The one left was missing
+     a piece the game hid.
+   - **The body armour painter (`som_bushido_armour`) still composes from
+     `oam_shown` after the run**, so it is consistent but shows the next
+     frame's pose. That is the same one-frame lead, and it is not changed here.
+7. **The preview and gameplay used different pixels.** The creator drew a
+   matte with a template neck; gameplay drew live tiles.
 
-Set `FLXTR_SOM_ANATOMY_DEBUG=1` for logs containing body/head IDs, the actor
-animation byte, facing, socket coordinates, and whether the body point came
-from raster inference or template fallback. The creator labels selected ROM
-heads “HAIR ONLY - NATIVE FACE”. This warns that the current content is a hair
-overlay, not a full head/body compatibility guarantee.
+## The rig
 
-The creator naming matte and live OAM frame use different source images, so
-sharing the attachment equation alone does not prove pixel-identical preview
-and gameplay. Native tile priority is preserved by the core; there are no
-authored masks for hair behind/in front of shoulders, raised arms, weapons,
-or accessories.
+`som_rig_measure` takes a 48×48 picture of palette indexes (the pieces'
+bounding box, the first OAM entry on top) and returns a `SomFrameRig`:
 
-## Regression assets
+- the view: back, front, right or left, decided by the eyes it sees (two
+  clusters means front, one means side, by its place against the hair
+  centre). The facing byte is only a hint for pictures without eyes.
+- crown, eye line, skull socket, chin and neck socket;
+- ground (the foot row, independent of the head), pelvis, shoulders, hands;
+- skull half-width, head, body and shoulder sizes, and the opaque and hair
+  boxes;
+- `orient`: 0 upright, 1/3 lying, 2 upside down. A turned picture is turned
+  upright, measured and composed there, then the edit and the landmarks are
+  turned back.
 
-Run the ROM-derived extractor:
+Pixel classes are per hero (`som_rig_class`), measured from the ROM:
 
-```sh
-python3 tools/som_anatomy_regression.py build/ref/turbo.smc --out build/som-anatomy/contacts
+- **boy:** 1 outline, 2–4 hair, 5–7 skin, 8–A headband, F eyes.
+- **girl:** 2–4 hair (7 also hair light), 8–9 bow, 6–7 skin.
+- **sprite:** 3/4/8/9 hair, 2 hair outline, C–F puffs (F is an eye only next
+  to skin).
+
+`som_body_templates` hold the measured native proportions. They are used
+only when a picture has no eyes (back views).
+
+| body | crown→eye | eye→chin | height | shoulders |
+|---|---|---|---|---|
+| native-boy | 11 | 3 | 31 | 16 |
+| native-girl | 12 | 3 | 30 | 16 |
+| native-sprite | 10 | 4 | 23 | 18 |
+
+The tool exits 1 if the ROM's standing pictures drift from this table.
+
+## Heads
+
+`som_head_rig_measure` rigs each of the 39 pack heads once, at load. Each
+view gets a crown, eye line (the pack's own eye bytes), skull socket and
+hair box. A head with no hairstyle mask is refused.
+
+Placement is socket to socket, in whole pixels:
+
+```
+head_origin = body.skull_socket − head.skull_socket(view)
 ```
 
-It creates standing-pose contact sheets for all 39 heads, three native bodies
-and four facings, plus measured bounds and socket candidates in
-`anatomy.json`. This is exhaustive for those **standing head/body/facing
-pairs only**; it is not animation-sequence coverage. The real-ROM scenario
-`tools/som_headless/scenarios/hair_styles.txt` can capture front, side and rear
-gameplay views. The harness copies its save state into a temporary device
-directory and does not write to the installed save.
+The left view uses the right view's pixels and socket, mirrored.
 
-Current automated tests cover attachment arithmetic, mirroring, provisional
-body-profile distinction, bounded semantic-pixel scanning, measured head
-roles, and creator input. They do not validate every animation or transition.
+`som_head_compose` builds one `SomHairEdit` (a 64×64 box, margin 8):
 
-## Steam Link draw measurement
+- the hero's own hair, extras and hair-outline pixels are removed down to the
+  chin;
+- the scalp inside the skull half-ellipse is refilled with his own skin;
+- the donor's hair roles are drawn in his hair palette indexes 2–4;
+- the face guard keeps donor fringe off his eyes and face skin. It counts what
+  it kept (`kept_face`), which gives the fit grade: good ≤10%, rough ≤25%,
+  poor above.
 
-On the actual Steam Link ARM core, a 1,200-frame headless run used the same
-copied state and idle scenario for clean `main` and this change. Clean `main`
-reported 5.470 ms/frame summed across its instrumented video draw stages.
-ManaRig reported 5.046 ms/frame for that same stage sum; total proxy draw
-callback latency was p50 3.755 ms, p95 12.417 ms, p99 16.878 ms, maximum
-27.382 ms, with 13/1,200 callbacks above 16.67 ms. This is not full-game FPS
-or isolated anatomy cost. The scenario is not a three-custom-character
-combat stress test. No cache hit rate, allocations, texture uploads, or peak
-memory were measured.
+## How a frame is drawn (`som_heads_prepare`)
 
-## Coverage and limitations
+For each hero in the frame:
 
-All 39 ROM heads are presently supported only as hair overlays on the three
-native bodies. No custom compact/tall/broad/slender body assets or standalone
-heads exist in this source pack. Per-frame authored sockets: **0%**. Authored
-head occlusion masks: **0%**. Animation-family correction data is not
-populated. No interactive calibration overlay, metadata round-trip editor,
-compatibility classifier, or full animation/transition matrix is implemented.
-Save data needs no body-profile migration because body-profile choices are
-not currently persisted.
+1. Compose his picture from the displayed OAM and VRAM.
+2. Call `som_head_dress`, which looks the result up in a 32-way per-hero
+   cache. The key covers the picture's fingerprint, hint, head id, rig
+   revision, override and palette. On a miss it measures and composes.
+3. `som_heads_edit_tiles` writes the edit into his own tiles (the core's OBJ
+   lookup).
+   - A tile the frame draws twice only takes mirror-safe pixels.
+   - Pixels outside his tiles, and asymmetric pixels on shared tiles, are
+     painted by the proxy at the same box, under anything in front of him.
+4. Gameplay collision, hurtboxes, the camera and the ground row are never
+   touched.
 
-Therefore no pair is advertised as a fully calibrated modular
-head-and-body combination. Do not add a custom asset or label it fully
-supported until its stable IDs, per-frame sockets, occlusion data, sequence
-captures and actual gameplay checks are authored and validated. This change
-is socket-path groundwork; the requested definitive ManaRig remains
-incomplete.
+The creator (`som_creator_preview_make`) builds the same picture from the
+ROM (`som_rig_standing`) and dresses it with the same call:
+
+- a turntable of front, right, back and left (72 frames each);
+- the fit grade over all four views is shown under the hero;
+- the naming page puts the front edit's hair on the core's naming sprite,
+  aligned by the matte's box.
+
+## Authored corrections
+
+`/home/apps/retroarch/cores/experimental/som_anatomy_overrides.txt` is
+optional and is read once at load. Each line is `who fingerprint dx dy`
+(who 0/1/2, fingerprint hex, as printed by the debug log and in
+`rig.json`), with `#` comments. It moves that picture's socket and marks its
+rig `authored`. No corrections are needed today: the file does not exist.
+
+## Tools and checks
+
+```sh
+make test-som-anatomy test-som-creator          # unit tests (rotation included)
+python3 tools/som_anatomy_sheets.py ROM som_heads.bin build/som-anatomy --old --scale 2
+```
+
+The sheets script writes to `build/` (ignored by Git). The output is
+ROM-derived, so never commit or ship it.
+
+| file | contents |
+|---|---|
+| `rig-HERO.png` | Every picture with its rig. Top bar: script direction. Second bar: drawn view (back blue, front green, right red, left yellow). White dots: turned. Magenta: skull socket. Cyan: neck. Plus the landmarks. |
+| `heads-HERO-KK.png` | Head KK on every picture of the hero. |
+| `standing.png` | All heads × heroes × four views. |
+| `old-new-HERO.png` | The previous rule beside ManaRig. |
+| `rig.json` | Every picture's landmarks, families and fingerprint. |
+| `evidence.txt` | The numbers quoted above, plus the cost of `som_head_dress`. |
+
+`som_anatomy_tool --match DIR` checks that pictures rigged in play are ROM
+pictures. Fill DIR from a run with `FLXTR_SOM_ANATOMY_DUMP=DIR`. For each
+mismatch it writes the play/ROM pair as `match-*.ppm`.
+
+Real-ROM scenario: `tools/som_headless/scenarios/anatomy_party.txt`. The
+whole party wears heads (boy 81, girl A7, sprite A1) and walks four ways,
+swings and stands, with shots and dumps. The log must show every hero
+dressed.
+
+Runtime switches:
+
+- `FLXTR_SOM_ANATOMY_DEBUG=1`:
+  - one log line per new picture (view, eyes, turn, sockets, cache);
+  - rig markers drawn on the heroes;
+  - a perf line every 300 frames.
+- `FLXTR_SOM_LOOK_CROP=1`: saves each painted hero, heads included, every 10
+  frames.
+
+## Performance
+
+`som_head_dress` on x86 (`-O2`, from `evidence.txt`):
+
+- a miss (rig + compose) averages 45 µs, 114 µs at worst;
+- a hit costs 2.7 µs.
+
+In the party scenario 6.6% of lookups missed with 32 ways (7.5% with 8).
+The misses are mostly pictures seen for the first time. Nothing is allocated or read from
+disk per frame: the caches and edits are static, and the heads and
+overrides load once.
+
+**Not yet measured on the Steam Link.** Expect about 10–15× x86 there: about
+0.04 ms per hero on a hit and about 0.7 ms on a miss, so a frame where all
+three heroes miss at once could cost about 2 ms. Measure with the headless
+`bench` on the Link only while the game is not running there.
+
+## Limits
+
+- All 39 ROM heads are hair overlays on the three native bodies. There are no
+  custom compact, tall, broad or slender bodies or whole heads, so no body
+  profile is stored. The head is already saved by its ROM id in the creator
+  look, and that id is its stable asset id.
+- All 39 heads grade *good* on all three bodies. The *rough* and *poor*
+  labels are implemented but nothing triggers them today.
+- The boy's prepared bald and hair frames (`som_hair_bald.bin`) still draw
+  own-hair styles 1–5 on the leader. Own-hair styles take their view from the
+  picture now, with the facing byte only as a fallback.
+- Hair is drawn in his own tiles and painted beside them. It cannot pass
+  behind a shoulder or a weapon the game draws in the same tile.

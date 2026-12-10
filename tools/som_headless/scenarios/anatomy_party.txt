@@ -1,0 +1,63 @@
+# ManaRig in play (docs/SOM-ANATOMY-RIG.md): the whole party wears ROM
+# heads at once (the boy the girl's 81, the girl A7, the sprite A1), each
+# picture rigged and dressed by som_head_dress. Walking all four ways,
+# swinging and standing, with a shot and a WRAM dump each time (the dump
+# places the crops: tools/som_anatomy_crops.py). The log must show every
+# hero dressed and the picture cache hitting.
+#! start party_field.state
+#! env FLXTR_SOM_ANATOMY_DEBUG=1
+#! expect-log HEADS 39 game heads loaded, 39 rigged
+#! expect-log ANATOMY native-boy head 81
+#! expect-log ANATOMY native-girl head A7
+#! expect-log ANATOMY native-sprite head A1
+#! expect-no-log ANATOMY .* drawn 0 
+cmd camera_off
+frames 30
+cmd hair_0_7_0
+cmd hair_1_16_0
+cmd hair_2_13_0
+frames 20
+hold DOWN 10
+shot down
+dump down
+hold RIGHT 10
+shot right
+dump right
+hold UP 10
+shot up
+dump up
+hold LEFT 10
+shot left
+dump left
+hold DOWN 2
+frames 40
+shot stand
+dump stand
+hold B 2
+frames 5
+shot swing_a
+dump swing_a
+frames 6
+shot swing_b
+dump swing_b
+frames 60
+hold RIGHT 6
+frames 30
+hold B 2
+frames 7
+shot swing_side
+dump swing_side
+frames 4
+# a long walk in circles, for the ANATOMY perf line (mean/worst per frame)
+hold RIGHT 60
+hold DOWN 60
+hold LEFT 60
+hold UP 60
+hold RIGHT 60
+hold DOWN 60
+hold LEFT 60
+hold UP 60
+hold B 2
+frames 40
+hold B 2
+frames 40

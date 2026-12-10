@@ -119,60 +119,59 @@ static inline int som_creator_input(SomCreator *menu,int slot,uint16_t buttons,u
     return som_creator_input_full(menu,slot,buttons,applied,0u,0u,0u);
 }
 
-/* A game head (facing the player) over a naming sprite drawn at base
- * (ox, oy) at `scale` (the preview: 2; the naming page itself: 1): its eye
- * row on the sprite's (row 13, measured on the naming sprite 2026-11-27),
- * centred on the sprite's head (the matte's top rows; column 8 without
- * one), in the hero's skin and the chosen (or the head's own) hair colour. */
-static inline void som_creator_draw_head(uint8_t *pixels,unsigned width,unsigned height,size_t pitch,int format,
-                                         const uint8_t *head,unsigned slot,unsigned skin_pick,unsigned colour,
-                                         int ox,int oy,int scale,const uint8_t *matte){
-    const unsigned sx=width>=512u?2u:1u,sy=height>=400u?2u:1u;
-    if(!head||!pixels)return;
-    int top=-1,l=18,r=-1;
-    for(int y=0;matte&&y<32&&top<0;y++)for(int x=0;x<18;x++)if(matte[y*18+x]){top=y;break;}
-    for(int y=top;matte&&y>=0&&y<top+6&&y<32;y++)for(int x=0;x<18;x++)
-        if(matte[y*18+x]){if(x<l)l=x;if(x>r)r=x;}
-    const int cx=r>=l?(l+r+1)/2:8;
-    const SomBodyRig *body_rig=&som_body_rigs[slot%SOM_BODY_COUNT];
-    SomAnatomyPoint body_socket={(int16_t)cx,(int16_t)(top>=0?top+body_rig->neck[SOM_FACE_DOWN].y:16)};
-    if(body_socket.y>31)body_socket.y=31;
-    const SomAnatomyPoint head_socket=som_head_neck(head,1u);
-    const SomAnatomyOrigin head_origin=som_anatomy_attach((SomAnatomyOrigin){ox,oy},body_socket,head_socket);
-    static const uint8_t skins[3][3][3]={
-        {{139,82,57},{213,123,82},{246,189,123}},
-        {{222,131,90},{222,131,90},{255,222,172}},
-        {{213,139,115},{213,139,115},{255,197,172}}};
-    uint8_t skin[3][3];
-    for(unsigned k=0;k<3u;k++){
-        const unsigned c=skin_pick&&skin_pick<SOM_CREATOR_SKINS?som_creator_skins[skin_pick][k]:0xFFFFu;
-        if(c==0xFFFFu){memcpy(skin[k],skins[slot%3u][k],3);continue;}
-        skin[k][0]=(uint8_t)((c&31u)<<3);skin[k][1]=(uint8_t)(((c>>5)&31u)<<3);skin[k][2]=(uint8_t)(((c>>10)&31u)<<3);
+/* The creator's look at a ROM head: the hero's own standing picture (from
+ * the ROM, the same pixels the game draws in play) dressed by
+ * som_head_dress, exactly as in play, in the chosen colours. */
+typedef struct {
+    const uint8_t (*picture)[SOM_RIG_BOX];     /* 48 x 48 palette indices */
+    const SomHairEdit *edit;                   /* canvas-relative, or NULL */
+    uint8_t rgb[16][3];                        /* the hero's colours with the creator's picks */
+    unsigned grade;                            /* som_head_fit_grade */
+    unsigned view;                             /* SOM_RIG_* of the picture */
+} SomCreatorPreview;
+/* The preview palette: the hero's ROM colours (BGR555 1-15), the creator's
+ * skin and hair colour on top; pal32 receives the same as BGR555 bytes. */
+static inline void som_creator_preview_colours(SomCreatorPreview *p,const uint16_t rom[15],unsigned slot,
+                                               unsigned skin,unsigned hair_colour,uint8_t pal32[32]){
+    memset(p->rgb,0,sizeof(p->rgb));
+    for(unsigned i=1;i<16u;i++){
+        uint16_t v=rom[i-1u];
+        if(i>=5u&&i<=7u&&skin&&skin<SOM_CREATOR_SKINS&&(slot==0u||i>=6u)&&som_creator_skins[skin][i-5u]!=0xFFFFu)
+            v=som_creator_skins[skin][i-5u];
+        p->rgb[i][0]=(uint8_t)((v&31u)<<3);p->rgb[i][1]=(uint8_t)(((v>>5)&31u)<<3);p->rgb[i][2]=(uint8_t)(((v>>10)&31u)<<3);
+        if(i>=2u&&i<=4u&&hair_colour&&hair_colour<SOM_HAIR_COLOURS)memcpy(p->rgb[i],som_hair_ramps[hair_colour][i-2u],3);
+        const unsigned c=(unsigned)(p->rgb[i][0]>>3)|(unsigned)(p->rgb[i][1]>>3)<<5|(unsigned)(p->rgb[i][2]>>3)<<10;
+        pal32[2u*i]=(uint8_t)c;pal32[2u*i+1u]=(uint8_t)(c>>8);
     }
-    static const uint8_t outline[3]={49,41,32},white[3]={250,250,250};
-    for(int v=0;v<SOM_HEAD_SIZE;v++)for(int u=0;u<SOM_HEAD_SIZE;u++){
-        const uint8_t q=som_head_hair_role(head,1u,u,v);     /* hair only: the sprite keeps its face */
-        if(!q)continue;
-        const uint8_t *c;
-        if(q==1u)c=outline;
-        else if(q<=4u)c=colour&&colour<SOM_HAIR_COLOURS?som_hair_ramps[colour][q-2u]:som_head_hair(head,q-2u);
-        else if(q<=7u)c=skin[q-5u];
-        else if(q==15u)c=white;
-        else if(q-16u<head[10])c=head+11u+3u*(q-16u);
-        else c=outline;
-        const int x=head_origin.x-ox+u,y=head_origin.y-oy+v;
-        if(x<-4||x>=22||y<-4||y>=32)continue;
+    pal32[0]=pal32[1]=0;
+}
+/* Draw a dressed picture with its canvas (0, 0) at base (ox, oy), at
+ * `scale`. hair_only: just the borrowed hair (the naming page, whose own
+ * sprite the core already shows bald). */
+static inline void som_creator_draw_preview(uint8_t *pixels,unsigned width,unsigned height,size_t pitch,int format,
+                                            const SomCreatorPreview *p,int ox,int oy,int scale,int hair_only){
+    const unsigned sx=width>=512u?2u:1u,sy=height>=400u?2u:1u;
+    if(!p||!p->picture||!pixels)return;
+    for(int y=-SOM_EDIT_MARGIN;y<SOM_EDIT_BOX-SOM_EDIT_MARGIN;y++)for(int x=-SOM_EDIT_MARGIN;x<SOM_EDIT_BOX-SOM_EDIT_MARGIN;x++){
+        unsigned k=x>=0&&y>=0&&x<SOM_RIG_BOX&&y<SOM_RIG_BOX?p->picture[y][x]:0u;
+        int borrowed=0;
+        if(p->edit){
+            const uint8_t v=p->edit->px[y+SOM_EDIT_MARGIN][x+SOM_EDIT_MARGIN];
+            if(v!=0xFFu){k=v;borrowed=p->edit->asym[y+SOM_EDIT_MARGIN][x+SOM_EDIT_MARGIN];}
+        }
+        if(!k||k>15u||(hair_only&&!borrowed))continue;
         const int px=ox+scale*x,py=oy+scale*y;
         if(px<0||py<0||(unsigned)(px+scale)*sx>width||(unsigned)(py+scale)*sy>height)continue;
         som_overlay_fill(pixels,pitch,format,(unsigned)px*sx,(unsigned)py*sy,(unsigned)scale*sx,(unsigned)scale*sy,
-                         som_overlay_color(format,c[0],c[1],c[2]));
+                         som_overlay_color(format,p->rgb[k][0],p->rgb[k][1],p->rgb[k][2]));
     }
 }
+static const char *const som_fit_names[3]={"FITS WELL","ROUGH FIT","POOR FIT - FACE KEPT"};
 
 static inline void som_creator_draw(const SomCreator *menu,uint8_t *pixels,unsigned width,
                                     unsigned height,size_t pitch,int format,
                                     const uint8_t *native,size_t native_pitch,const uint8_t *matte,
-                                    const uint8_t *head){
+                                    const SomCreatorPreview *preview){
     const unsigned sx=width>=512u?2u:1u,sy=height>=400u?2u:1u;
     if(width<256u*sx||height<224u*sy)return;
     const uint32_t back=som_overlay_color(format,13,26,32);
@@ -210,7 +209,7 @@ static inline void som_creator_draw(const SomCreator *menu,uint8_t *pixels,unsig
                           "R: SHOW CLOTHES":"R: HIDE CLOTHES",177,148,1,text);
         som_overlay_label(pixels,width,height,pitch,format,"SELECT: BASE MODEL",177,163,1,mint);
     }
-    if(native){
+    if(native&&!preview){
         /* The observed Turbo naming preview sits at x=144, y=16 in
          * base coordinates. Retain the native pixels and scale by 2. */
         const unsigned bytes=format==1?4u:2u;
@@ -221,15 +220,23 @@ static inline void som_creator_draw(const SomCreator *menu,uint8_t *pixels,unsig
             som_overlay_fill(pixels,pitch,format,(38u+2u*x)*sx,(67u+2u*y)*sy,2u*sx,2u*sy,ink);
         }
     }
-    /* the game head on the preview, eyes on its eye row (13) */
-    som_creator_draw_head(pixels,width,height,pitch,format,head,menu->slot,menu->skin,menu->hair_colour,
-                          38,67,2,matte);
+    /* a game head: the standing picture from the ROM, dressed as in play,
+     * feet on the preview's ground (base y 67 + 2 * 31) */
+    if(preview&&preview->picture){
+        int bottom=0,l=SOM_RIG_BOX,r=0;
+        for(int y=0;y<SOM_RIG_BOX;y++)for(int x=0;x<SOM_RIG_BOX;x++)
+            if(preview->picture[y][x]){if(y>bottom)bottom=y;if(x<l)l=x;if(x>r)r=x;}
+        som_creator_draw_preview(pixels,width,height,pitch,format,preview,56-(l+r+1),67+62-2*bottom,2,0);
+    }
     som_overlay_label(pixels,width,height,pitch,format,
                       menu->layers==(SOM_CREATOR_HAIR_OFF|SOM_CREATOR_CLOTHES_OFF)?
                       "BASE MODEL":"NATIVE BODY",56,141,1,text);
-    if(menu->hair>=SOM_OWN_STYLES)
+    if(menu->hair>=SOM_OWN_STYLES){
         som_overlay_label(pixels,width,height,pitch,format,"HAIR ONLY - NATIVE FACE",177,178,1,
                           som_overlay_color(format,255,205,135));
+        if(preview)som_overlay_label(pixels,width,height,pitch,format,som_fit_names[preview->grade%3u],56,162,1,
+                                     preview->grade==SOM_FIT_GOOD?mint:som_overlay_color(format,255,205,135));
+    }
     som_overlay_label(pixels,width,height,pitch,format,"B CONTINUE   A CANCEL",128,195,1,mint);
 }
 #endif

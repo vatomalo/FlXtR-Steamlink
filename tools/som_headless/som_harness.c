@@ -94,6 +94,9 @@ static bool env(unsigned cmd,void *data){
     case RETRO_ENVIRONMENT_GET_SYSTEM_DIRECTORY:
     case RETRO_ENVIRONMENT_GET_SAVE_DIRECTORY:*(const char**)data=outdir;return true;
     case RETRO_ENVIRONMENT_GET_AUDIO_VIDEO_ENABLE:
+        /* SOM_HARNESS_VIDEO=0: the core runs the game and sound but draws
+         * nothing (measures the drawing's share of the core's time) */
+        if(getenv("SOM_HARNESS_VIDEO")&&!strcmp(getenv("SOM_HARNESS_VIDEO"),"0")){*(int*)data=2;return true;}
         if(!training)return false;
         *(int*)data=0;return true;
     case RETRO_ENVIRONMENT_GET_CAN_DUPE:*(bool*)data=true;return true;

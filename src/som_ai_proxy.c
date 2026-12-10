@@ -891,7 +891,10 @@ static int sprite_creator_enabled,sprite_creator_captures;
 static int creator_debug;
 static unsigned creator_debug_who;
 
+static int heads_pending;
+static void som_heads_build(void);
 static const uint8_t *som_sprite_lookup(unsigned name,unsigned palette,unsigned tile){
+    if(heads_pending){heads_pending=0;som_heads_build();}   /* after the NMI upload */
     if(head_tiles_used&&palette>=1u&&palette<=3u&&tile<512u&&head_tiles.has[tile])return head_tiles.pixels[tile];
     if(palette<1u||palette>3u||tile>=SOM_ATLAS_TILES)return NULL;
     const unsigned slot=palette-1u,bit=1u<<slot;
@@ -4732,7 +4735,7 @@ static int clone_no_slot,last_clone_target=-1;
  * NMI uploaded). Clones and trails draw from this copy (headless trace
  * 2026-11-23: the live shadow matched the following frame's picture). */
 static uint8_t oam_shown[0x220];
-static uint8_t oam_prev[0x220];static int oam_prev_valid;
+static uint8_t probe_vram_before[0x10000];static int timing_probe=-1;
 static int oam_shown_valid;
 /* Familiar (src/som_familiar.h): a clone bound to fight for the hero. Its
  * monster slot (1..3) is published for the SkyLoft bridge, which must not
@@ -15985,29 +15988,16 @@ static unsigned som_creator_turn_view(void){
 }
 /* The heroes' borrowed heads for the frame about to be drawn: the OAM
  * shadow and VRAM now are what the core draws next (oam_shown). */
-static void som_heads_prepare(void){
-    const unsigned was=head_tiles_used;
-    head_tiles_used=0;
-    memset(own_on,0,sizeof(own_on));
-    memset(head_dressed,0,sizeof(head_dressed));
-    if(!backend_set_obj_lookup||!(creator_hair[0]|creator_hair[1]|creator_hair[2])||!on_turbo||!test_enabled){
-        if(was&&!sprite_atlas_loaded)backend_set_obj_lookup(NULL);
-        return;
-    }
-    som_heads_load();
+/* The heroes' head edits for the frame being drawn (see som_heads_prepare):
+ * called once, from the core's first sprite tile lookup of the frame. */
+static void som_heads_build(void){
+    struct timespec t0,t1;
+    clock_gettime(CLOCK_MONOTONIC,&t0);
     uint8_t *ram=som_live_wram();
-    /* The OAM on screen in the frame about to run is the one the game built
-     * a frame earlier: the WRAM shadow (ram+0x0800) is already the next
-     * frame's layout, while VRAM still holds this frame's tiles. Composing
-     * the shadow with VRAM tore every pose change (real ROM, 2026-12-10:
-     * 29 of 58 rigged pictures were no ROM picture; with the previous
-     * shadow 32 of 33 were). */
-    const uint8_t *shown=oam_prev_valid?oam_prev:ram?ram+0x0800u:NULL;
-    if(!ram||ram[0xE4]!=1u||ram[0xE6]!=0x0Fu||backend_retro_get_memory_size(RETRO_MEMORY_VIDEO_RAM)<0x10000u){
-        if(was&&!sprite_atlas_loaded)backend_set_obj_lookup(NULL);
-        return;
-    }
+    const uint8_t *shown=oam_shown;
+    if(!ram)return;
     const uint8_t *vram=(const uint8_t*)backend_retro_get_memory_data(RETRO_MEMORY_VIDEO_RAM);
+    if(!vram)return;
     memset(head_tiles.has,0,sizeof(head_tiles.has));
     for(unsigned who=0;who<SOM_PARTY_MEMBERS;who++){
         const uint8_t *o=ram+0xE000u+0x200u*who;
@@ -16083,8 +16073,43 @@ static void som_heads_prepare(void){
             }
         }
     }
-    if(head_tiles_used||sprite_atlas_loaded)backend_set_obj_lookup(som_sprite_lookup);
-    else if(was)backend_set_obj_lookup(NULL);
+    if(anatomy_debug>0&&(own_on[0]|own_on[1]|own_on[2])){
+        /* FLXTR_SOM_ANATOMY_DEBUG=1: the head pass's cost per frame */
+        static double sum,worst;static unsigned long frames;
+        clock_gettime(CLOCK_MONOTONIC,&t1);
+        const double us=(double)(t1.tv_sec-t0.tv_sec)*1e6+(double)(t1.tv_nsec-t0.tv_nsec)/1e3;
+        sum+=us;if(us>worst)worst=us;
+        if(++frames%300u==0u)
+            fprintf(stderr,"[som-ai] ANATOMY perf: %lu frames, mean %.1f us, worst %.1f us, cache %lu hits %lu misses\n",
+                    frames,sum/(double)frames,worst,head_cache.hits,head_cache.misses);
+    }
+}
+static void som_heads_prepare(void){
+    const unsigned was=head_tiles_used;
+    head_tiles_used=0;
+    heads_pending=0;
+    memset(own_on,0,sizeof(own_on));
+    memset(head_dressed,0,sizeof(head_dressed));
+    if(!backend_set_obj_lookup||!(creator_hair[0]|creator_hair[1]|creator_hair[2])||!on_turbo||!test_enabled){
+        if(was&&!sprite_atlas_loaded)backend_set_obj_lookup(NULL);
+        return;
+    }
+    som_heads_load();
+    uint8_t *ram=som_live_wram();
+    if(!ram||ram[0xE4]!=1u||ram[0xE6]!=0x0Fu||!oam_shown_valid||
+       backend_retro_get_memory_size(RETRO_MEMORY_VIDEO_RAM)<0x10000u){
+        if(was&&!sprite_atlas_loaded)backend_set_obj_lookup(NULL);
+        return;
+    }
+    /* The picture this run draws is oam_shown (the shadow now, DMA'd at the
+     * run's NMI) with the tiles that NMI uploads - VRAM does not hold them
+     * yet. So the edits are built on the core's first sprite tile lookup of
+     * the frame, after the upload (som_heads_build). Real ROM, 2026-12-10,
+     * FLXTR_SOM_TIMING_PROBE: the screen matched oam_shown + VRAM after the
+     * run in 304 hero frames, the previous shadow + VRAM before in 8; the
+     * shadow + VRAM before (the old head pass) tore pose changes. */
+    heads_pending=1;
+    backend_set_obj_lookup(som_sprite_lookup);
 }
 static uint64_t perf_video_us;
 static void som_frontend_video(const void *data,unsigned width,unsigned height,size_t pitch){
@@ -17144,7 +17169,7 @@ static void som_video_refresh_inner(const void *data,unsigned width,unsigned hei
                 int x0,y0;
                 const uint8_t *vram=backend_retro_get_memory_size(RETRO_MEMORY_VIDEO_RAM)>=SOM_BUN_VRAM_SIZE?
                     (const uint8_t*)backend_retro_get_memory_data(RETRO_MEMORY_VIDEO_RAM):NULL;
-                if(ram&&vram&&som_armour_compose(ram+0x0800u,vram,who,img,&x0,&y0)){
+                if(ram&&vram&&som_armour_compose(oam_shown_valid?oam_shown:ram+0x0800u,vram,who,img,&x0,&y0)){
                     const uint8_t *o=ram+0xE000u+0x200u*who;
                     const uint8_t *pal=ram+0xDE00u+(128u+((o[0x8B]>>1)&7u)*16u)*2u;
                     int ex=0,ey=0,n=0,top=-1;
@@ -17453,6 +17478,46 @@ static void som_video_refresh_inner(const void *data,unsigned width,unsigned hei
        backend_retro_get_memory_data&&backend_retro_get_memory_size&&
        backend_retro_get_memory_size(RETRO_MEMORY_VIDEO_RAM)>=SOM_BUN_VRAM_SIZE){
         SOM_PROF_MARK(3);
+        if(timing_probe>0){
+            /* FLXTR_SOM_TIMING_PROBE=1: which OAM/VRAM pair is the picture on
+             * screen: oam_shown with VRAM after the run (what the armour and
+             * the heads use), the live shadow (next frame) or VRAM before */
+            static double sum[3];static unsigned long n,best[3];
+            const uint8_t *va=(const uint8_t*)backend_retro_get_memory_data(RETRO_MEMORY_VIDEO_RAM);
+            const uint8_t *pairs_oam[3]={oam_shown,ring_owner_ram+0x0800u,oam_shown};
+            const uint8_t *pairs_vram[3]={va,va,probe_vram_before};
+            const unsigned sx=width>=512u?2u:1u,sy=height>=400u?2u:1u,bpp=pixel_format==1?4u:2u;
+            for(unsigned who=0;who<3u;who++){
+                const uint8_t *o=ring_owner_ram+0xE000u+0x200u*who;
+                if(o[0]!=1u)continue;
+                const uint8_t *pal=ring_owner_ram+0xDE00u+(128u+((o[0x8B]>>1)&7u)*16u)*2u;
+                double f[3];int ok=1;
+                for(unsigned h=0;h<3u;h++){
+                    static uint8_t pic[SOM_ARMOUR_BOX][SOM_ARMOUR_BOX];int x0,y0;
+                    if(!som_armour_compose(pairs_oam[h],pairs_vram[h],who,pic,&x0,&y0)){ok=0;break;}
+                    unsigned hit=0,all=0;
+                    for(int y=0;y<SOM_ARMOUR_BOX;y++)for(int x=0;x<SOM_ARMOUR_BOX;x++){
+                        const unsigned k=pic[y][x];
+                        const int px=x0+x,py=y0+y;
+                        if(!k||px<0||py<0||px>=(int)(width/sx)||py>=(int)(height/sy))continue;
+                        uint32_t v=0;memcpy(&v,overlay_frame+(size_t)py*sy*pitch+(size_t)px*sx*bpp,bpp);
+                        unsigned r,g,b;
+                        if(bpp==4){r=(v>>19)&31u;g=(v>>11)&31u;b=(v>>3)&31u;}
+                        else{r=(v>>11)&31u;g=((v>>5)&63u)>>1;b=v&31u;}
+                        const unsigned c=pal[2u*k]|(unsigned)pal[2u*k+1u]<<8;
+                        all++;hit+=r==(c&31u)&&g==((c>>5)&31u)&&b==((c>>10)&31u);
+                    }
+                    f[h]=all?(double)hit/(double)all:0.0;
+                }
+                if(!ok)continue;
+                n++;for(unsigned h=0;h<3u;h++)sum[h]+=f[h];
+                const unsigned b=f[0]>=f[1]&&f[0]>=f[2]?0u:f[1]>=f[2]?1u:2u;
+                if(f[b]>f[(b+1)%3]+0.02||f[b]>f[(b+2)%3]+0.02)best[b]++;
+            }
+            if(n&&frame_number%120u==0u)
+                fprintf(stderr,"[som-ai] TIMING PROBE %lu: screen match shown+after %.3f shadow-now+after %.3f shown+before %.3f; "
+                        "clear wins %lu/%lu/%lu\n",n,sum[0]/n,sum[1]/n,sum[2]/n,best[0],best[1],best[2]);
+        }
         som_bushido_armour(overlay_frame,width,height,pitch,pixel_format,ring_owner_ram,oam_shown,
             (const uint8_t*)backend_retro_get_memory_data(RETRO_MEMORY_VIDEO_RAM),
             main_depth&&depth_pitch>=SOM_CAM_W?main_depth:NULL,depth_pitch);
@@ -19914,9 +19979,11 @@ RETRO_API void retro_run(void){
        backend_retro_get_memory_size(RETRO_MEMORY_SYSTEM_RAM)==SOM_WRAM_SIZE){
         const uint8_t *shadow=(const uint8_t*)backend_retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM);
         if(shadow){
-            if(oam_shown_valid){memcpy(oam_prev,oam_shown,sizeof(oam_prev));oam_prev_valid=1;}
             memcpy(oam_shown,shadow+0x0800u,sizeof(oam_shown));oam_shown_valid=1;
         }
+        if(timing_probe<0){const char *t=getenv("FLXTR_SOM_TIMING_PROBE");timing_probe=t&&!strcmp(t,"1");}
+        const uint8_t *v=(const uint8_t*)backend_retro_get_memory_data(RETRO_MEMORY_VIDEO_RAM);
+        if(timing_probe&&v)memcpy(probe_vram_before,v,sizeof(probe_vram_before));
     }
     /* Borrow the live memory pointer once per emulation phase, not a
      * snapshot of its bytes. Every earlier ability's write remains visible.
@@ -19927,21 +19994,7 @@ RETRO_API void retro_run(void){
     const unsigned combo_map=som_combo_positions(pre_ram,combo_pos);
     som_hero_pal_update(pre_ram);         /* which OBJ palette each hero uses on this map */
     if(sprite_atlas_loaded)som_sprite_prepare(pre_ram);
-    {
-        struct timespec t0,t1;
-        clock_gettime(CLOCK_MONOTONIC,&t0);
-        som_heads_prepare();
-        if(anatomy_debug>0&&(own_on[0]|own_on[1]|own_on[2])){
-            /* FLXTR_SOM_ANATOMY_DEBUG=1: the head pass's cost per frame */
-            static double sum,worst;static unsigned long frames;
-            clock_gettime(CLOCK_MONOTONIC,&t1);
-            const double us=(double)(t1.tv_sec-t0.tv_sec)*1e6+(double)(t1.tv_nsec-t0.tv_nsec)/1e3;
-            sum+=us;if(us>worst)worst=us;
-            if(++frames%300u==0u)
-                fprintf(stderr,"[som-ai] ANATOMY perf: %lu frames, mean %.1f us, worst %.1f us, cache %lu hits %lu misses\n",
-                        frames,sum/(double)frames,worst,head_cache.hits,head_cache.misses);
-        }
-    }
+    som_heads_prepare();
     if(pre_ram){som_flight_frame(pre_ram);som_nimbus_party_frame(pre_ram);}
     const int environment_draw=environment_enabled&&som_environment_render_prepare();
     uint8_t *rock_ram=pre_ram;

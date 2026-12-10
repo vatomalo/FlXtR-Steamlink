@@ -44,19 +44,26 @@ technique and victory in all four views. Its findings are in
 5. **Mirrored shared tiles.** The girl's and the sprite's heads are often one
    tile drawn twice, flipped (64 girl and 69 sprite pictures, 16 boy). An
    asymmetric hairstyle written into that tile appeared on both halves.
-6. **The head pass read the next frame's OAM** (found with this tool, real
-   ROM).
-   - The WRAM OAM shadow (`ram+0x0800`) before a frame already holds the next
-     layout, while VRAM still has this frame's tiles. Composing the two tore
-     every pose change.
-   - In a party walk/swing run, 29 of 58 rigged pictures were not a ROM
-     picture at all (a second body, split pieces).
-   - Now the head pass uses the previous frame's shadow (`oam_prev`), and 32
-     of 33 rigged pictures are exactly ROM pictures. The one left was missing
-     a piece the game hid.
-   - **The body armour painter (`som_bushido_armour`) still composes from
-     `oam_shown` after the run**, so it is consistent but shows the next
-     frame's pose. That is the same one-frame lead, and it is not changed here.
+6. **The head pass composed a torn picture.**
+   - Before a frame runs, the WRAM OAM shadow (`ram+0x0800`) is the layout
+     that run draws. The tiles for it only arrive at the run's NMI, so VRAM
+     then still holds the previous frame's tiles. The old head pass composed
+     those two and tore every pose change: in a party walk/swing run, 29 of
+     58 rigged pictures were no ROM picture at all (a second body, split
+     pieces).
+   - `FLXTR_SOM_TIMING_PROBE=1` measures this against the screen. It
+     composes each hero three ways and counts pixels that match the rendered
+     frame. `oam_shown` (the shadow copied before the run) with VRAM after the
+     run won 348 hero frames. The live shadow after the run (the next frame)
+     and VRAM from before the run won none.
+   - The head edits are therefore built lazily, on the core's first sprite
+     tile lookup of the frame, after the upload (`som_heads_build`). Of 33
+     rigged pictures, 32 are exactly ROM pictures; the one left was missing a
+     piece the game hid.
+   - The body armour painter already used that pair (`oam_shown` and VRAM
+     after the run) and is correct. A first version of this fix
+     (cf52613) used the previous shadow with the earlier VRAM. Those are
+     consistent, but they are the previous frame, so heads lagged one frame.
 7. **The preview and gameplay used different pixels.** The creator drew a
    matte with a template neck; gameplay drew live tiles.
 
@@ -122,7 +129,8 @@ The left view uses the right view's pixels and socket, mirrored.
 
 For each hero in the frame:
 
-1. Compose his picture from the displayed OAM and VRAM.
+1. On the core's first sprite tile lookup of the frame (after the NMI
+   upload), compose his picture from `oam_shown` and the live VRAM.
 2. Call `som_head_dress`, which looks the result up in a 32-way per-hero
    cache. The key covers the picture's fingerprint, hint, head id, rig
    revision, override and palette. On a miss it measures and composes.

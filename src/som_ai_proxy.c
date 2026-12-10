@@ -18280,7 +18280,20 @@ RETRO_API bool retro_load_game(const struct retro_game_info *game){
     som_rom_size=som_rom?game->size:0;
     weapon_gfx_verified=0;weapon_gfx_last_check=0;equip_notice_frame=0;
     game_loaded=backend_load_game(load_info);
+    /* FLXTR_SOM_GRAPHICS, or on the Steam Link (no environment from its
+     * launcher) the marker som_ai_graphics holding "1" (2.5d) or "flat" */
     const char *graphics_option=getenv("FLXTR_SOM_GRAPHICS");
+    static char graphics_marker[16];
+    if(!graphics_option){
+        FILE *g=fopen("/home/apps/retroarch/cores/experimental/som_ai_graphics","rb");
+        if(g){
+            const size_t got=fread(graphics_marker,1,sizeof(graphics_marker)-1,g);fclose(g);
+            graphics_marker[got]=0;
+            for(size_t i=0;i<got;i++)if(graphics_marker[i]=='\n'||graphics_marker[i]=='\r'||graphics_marker[i]==' ')graphics_marker[i]=0;
+            if(!strcmp(graphics_marker,"2.5d"))strcpy(graphics_marker,"1");
+            graphics_option=graphics_marker;
+        }
+    }
     if(game_loaded&&on_turbo&&graphics_option&&
        (!strcmp(graphics_option,"1")||!strcmp(graphics_option,"flat"))){
         const int project=!strcmp(graphics_option,"1");

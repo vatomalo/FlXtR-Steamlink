@@ -43,7 +43,7 @@ int main(void){
     put_word(0xA8,19);
     put_word(0xAA,33);
 
-    tile(34,33,1,3,6,0);       /* wall */
+    tile(34,33,1,3,6,0);       /* solid scenery without a height cue */
     tile(34,34,2,5,0,0);       /* deck */
     tile(34,35,3,0,7,0x23);    /* ramp */
     tile(34,36,4,1,7,0);       /* floor class 1 */
@@ -57,7 +57,7 @@ int main(void){
     assert(som_graphics_map_read(&map,ram,1));
     assert(map.x==-19&&map.y==-17);
     assert(map.x+SOM_GRAPHICS_MAP_COLUMNS*16>=256&&map.y+SOM_GRAPHICS_MAP_ROWS*16>=239);
-    assert(map.height[1][1]==6&&map.height[1][2]==6&&map.height[1][3]==3);
+    assert(!map.height[1][1]&&map.height[1][2]==6&&map.height[1][3]==3);
     for(unsigned column=4;column<=9;column++)assert(!map.height[1][column]);
     assert(map.height[15][17]==6);
 

@@ -52,6 +52,8 @@ test-som-graphics:
 	./build/som-graphics-test
 	$(CC) $(CFLAGS) tests/som_graphics_map_test.c -o build/som-graphics-map-test
 	./build/som-graphics-map-test
+	$(CC) $(CFLAGS) tests/som_graphics_projection_test.c -o build/som-graphics-projection-test
+	./build/som-graphics-projection-test
 
 .PHONY: test-som-graphics
 

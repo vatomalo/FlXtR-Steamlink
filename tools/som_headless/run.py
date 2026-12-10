@@ -142,7 +142,7 @@ def main(argv=None):
     parser.add_argument("--start", default="-", help=".srm or save state to copy, or -")
     parser.add_argument("--host", help="ssh target; omit to run locally")
     parser.add_argument("--graphics", choices=("flat", "2.5d"),
-                        help="use the FlXtR compositor with optional 2.5D terrain relief")
+                        help="use the FlXtR compositor with optional 2.5D terrain projection")
     parser.add_argument("--out", type=Path, help="where logs and screenshots go")
     parser.add_argument("--timeout", type=int, default=300)
     parser.add_argument("--keep", action="store_true", help="keep the run folder")

@@ -64,9 +64,11 @@ class TestNativeRenderDebug(unittest.TestCase):
             root = Path(tmp)
             scenario = root / "graphics.txt"
             scenario.write_text(
-                "frames 30\nexpect u16 00DC == 130\nexpect u8 00E4 == 1\n"
-                "expect u8 00E6 == 15\nshot field\ncmd graphics_inspect\n"
-                "hold UP 20\nframes 70\ndump after\n"
+                "cmd camera_off\nframes 30\nexpect u16 00DC == 130\n"
+                "hold UP 30\nhold LEFT 100\nframes 20\n"
+                "expect u16 00DC == 130\nexpect u8 00E4 == 1\nexpect u8 00E6 == 15\n"
+                "expect u16 E002 >= 304\nexpect u16 E002 <= 336\n"
+                "shot bridge\ncmd graphics_inspect\ndump after\n"
             )
             for mode in ("native", "flat", "2.5d"):
                 args = [] if mode == "native" else ["--graphics", mode]
@@ -76,15 +78,19 @@ class TestNativeRenderDebug(unittest.TestCase):
                 )
             flat = (root / "flat" / "run.log").read_text()
             relief = (root / "2.5d" / "run.log").read_text()
-            self.assertRegex(flat, r"graphics composed=[1-9]\d* terrain=[1-9]\d* relief=0\b")
-            self.assertRegex(relief, r"graphics composed=[1-9]\d* terrain=[1-9]\d* relief=[1-9]\d*")
-            native_png = (root / "native" / "field.png").read_bytes()
-            self.assertEqual((root / "flat" / "field.png").read_bytes(), native_png)
-            self.assertNotEqual((root / "2.5d" / "field.png").read_bytes(), native_png)
+            self.assertRegex(flat, r"graphics composed=[1-9]\d* terrain=[1-9]\d* relief=0 projected=0\b")
+            self.assertRegex(relief, r"graphics composed=[1-9]\d* terrain=[1-9]\d* "
+                                     r"relief=[1-9]\d* projected=[1-9]\d*")
+            native_png = (root / "native" / "bridge.png").read_bytes()
+            self.assertTrue((root / "flat" / "bridge.png").read_bytes() == native_png,
+                            "flat compositor changed the bridge frame")
+            self.assertTrue((root / "2.5d" / "bridge.png").read_bytes() != native_png,
+                            "projection had no visible effect on the bridge frame")
             for ext in ("wram", "sram", "vram"):
                 native = (root / "native" / f"after.{ext}").read_bytes()
                 for mode in ("flat", "2.5d"):
-                    self.assertEqual((root / mode / f"after.{ext}").read_bytes(), native)
+                    self.assertTrue((root / mode / f"after.{ext}").read_bytes() == native,
+                                    f"{mode} changed {ext} during the bridge crossing")
 
 
 if __name__ == "__main__":

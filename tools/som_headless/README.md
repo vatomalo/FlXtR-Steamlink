@@ -63,21 +63,24 @@ Build the host core from the pinned Snes9x source archive produced by
 The headless host runs the game and captures frames without opening a window.
 On supported 256-pixel Mode 1 scanlines, Snes9x rasterizes BG1 and the other
 layers in separate buffers at native resolution. The FlXtR compositor uses
-native pixel coverage and priority to merge them. The terrain renderer uses
-live tile attributes to blend partially transparent height faces at eligible
-cliffs, decks, and ramps. Tile tops stay at their original screen positions.
-The terrain profile is gated to the verified Turbo ROM revision.
+native pixel coverage and priority to merge them. On complete frames with a
+valid elevation grid, the terrain renderer projects raised BG1 tile tops
+upward and fills the resulting drops with alpha-blended side faces. Sprites
+and HUD retain their native coordinates and compete with the geometry by
+priority. Live tile attributes supply elevation for eligible bridge decks
+and ramps on the verified Turbo ROM revision.
 
-`--graphics flat` uses the same compositor with relief disabled for pixel
-comparisons. Omit the option for native rendering. Unsupported scanlines
-use the native compositor. Use `cmd graphics_inspect` in a scenario to log
-cumulative composited, visible terrain, and blended relief pixel counts.
-`make test-som-graphics` checks pixel coverage, priority, blending, and the
-map adapter without a ROM.
+`--graphics flat` is the reference for pixel comparisons. Omit the option
+for native rendering. Incomplete captures use flat composition on supported
+scanlines and native composition elsewhere. Use `cmd graphics_inspect` in a
+scenario to log composited, visible terrain, and blended face pixels and the
+number of projected frames. `make test-som-graphics` checks pixel coverage,
+depth, and relocation of raised tiles without a ROM.
 
-The live parity test uses a map 130 save state with terrain in view. It
-compares native and flat output, requires a visible relief change, and
-compares game memory after the same inputs in all three modes.
+The live parity test starts from the `rabites.state` made by the
+`to_rabites.txt` scenario and walks onto the bridge on map 130. It compares
+native and flat output, checks for visible projected terrain, and compares
+game memory after the same inputs in all three modes.
 
     SOM_RENDER_TEST_ROM=/path/to/turbo.smc \
     SOM_RENDER_TEST_CORE="$PWD/build/cores-host/snes9x2005_plus_flxtr_libretro.so" \

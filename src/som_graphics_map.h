@@ -23,16 +23,15 @@ static inline uint8_t som_graphics_map_relief(const uint8_t *attrs){
     const unsigned detail=attrs[2];
 
     if((attrs[0]&8u)||(attrs[1]&0x10u))return 0;
-    if(terrain==3u&&priority>=6u&&!detail)return 6;
     if((terrain==5u||terrain==6u)&&!priority&&!detail)return 6;
     if(!terrain&&(detail&0xf0u)==0x20u)return 3;
     return 0;
 }
 
-/* Read relief cues from live BG1 terrain. Floor classes 1 and 2 affect
- * movement and do not specify vertical order. A bridge deck preserves the
- * arrival class, so either floor class can pass beneath it. The renderer
- * still checks native BG1 coverage before exposing a relief face. */
+/* Read height cues from live BG1 terrain. Bridge decks preserve the arrival
+ * class and ramps carry direction flags. Solid collision tiles also cover
+ * trees and boulders that span several cells, so only deck and ramp
+ * attributes carry visual height here. */
 static inline int som_graphics_map_read(SomGraphicsMap *map,const uint8_t *ram,unsigned who){
     memset(map,0,sizeof(*map));
     if(!ram||who>=3u||(ram[0x29]&7u)!=1u||ram[0x7D]==1u||ram[0xD0]||

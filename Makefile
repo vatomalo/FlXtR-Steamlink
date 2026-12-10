@@ -46,6 +46,15 @@ test-som-depth-mask:
 
 .PHONY: test-som-depth-mask
 
+test-som-graphics:
+	@mkdir -p build
+	$(CC) $(CFLAGS) tests/som_graphics_test.c -o build/som-graphics-test
+	./build/som-graphics-test
+	$(CC) $(CFLAGS) tests/som_graphics_map_test.c -o build/som-graphics-map-test
+	./build/som-graphics-map-test
+
+.PHONY: test-som-graphics
+
 test-som-throw-skin:
 	@mkdir -p build
 	$(CC) $(CFLAGS) tests/som_throw_skin_test.c -o build/som-throw-skin-test

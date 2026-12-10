@@ -48,6 +48,44 @@ class TestNativeRenderDebug(unittest.TestCase):
             self.assertNotEqual(blank, normal)
             self.assertEqual(frame("bg2_sub", 0, 2), blank)
 
+    @unittest.skipUnless(os.environ.get("SOM_RENDER_TEST_START"),
+                         "requires a Turbo map 130 field save state")
+    def test_graphics_field_composition(self):
+        runner = Path(__file__).resolve().parent / "som_headless" / "run.py"
+        rom = Path(os.environ["SOM_RENDER_TEST_ROM"]).resolve()
+        core = Path(os.environ["SOM_RENDER_TEST_CORE"]).resolve()
+        start = Path(os.environ["SOM_RENDER_TEST_START"]).resolve()
+        env = dict(os.environ, SOM_HEADLESS_BASE_CORE=str(core),
+                   SOM_HEADLESS_CAMERA_OFF="1", SOM_HEADLESS_ENV="FLXTR_SOM_ADAPTIVE_RENDER=0")
+        for name in ("FLXTR_SOM_DEBUG_MAIN_LAYERS", "FLXTR_SOM_DEBUG_SUB_LAYERS",
+                     "FLXTR_SOM_GRAPHICS"):
+            env.pop(name, None)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            scenario = root / "graphics.txt"
+            scenario.write_text(
+                "frames 30\nexpect u16 00DC == 130\nexpect u8 00E4 == 1\n"
+                "expect u8 00E6 == 15\nshot field\ncmd graphics_inspect\n"
+                "hold UP 20\nframes 70\ndump after\n"
+            )
+            for mode in ("native", "flat", "2.5d"):
+                args = [] if mode == "native" else ["--graphics", mode]
+                subprocess.run(
+                    [sys.executable, str(runner), "--rom", str(rom), "--start", str(start),
+                     "--out", str(root / mode), *args, str(scenario)], env=env, check=True,
+                )
+            flat = (root / "flat" / "run.log").read_text()
+            relief = (root / "2.5d" / "run.log").read_text()
+            self.assertRegex(flat, r"graphics composed=[1-9]\d* terrain=[1-9]\d* relief=0\b")
+            self.assertRegex(relief, r"graphics composed=[1-9]\d* terrain=[1-9]\d* relief=[1-9]\d*")
+            native_png = (root / "native" / "field.png").read_bytes()
+            self.assertEqual((root / "flat" / "field.png").read_bytes(), native_png)
+            self.assertNotEqual((root / "2.5d" / "field.png").read_bytes(), native_png)
+            for ext in ("wram", "sram", "vram"):
+                native = (root / "native" / f"after.{ext}").read_bytes()
+                for mode in ("flat", "2.5d"):
+                    self.assertEqual((root / mode / f"after.{ext}").read_bytes(), native)
+
 
 if __name__ == "__main__":
     unittest.main()

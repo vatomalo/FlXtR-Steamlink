@@ -141,11 +141,15 @@ def main(argv=None):
     parser.add_argument("--rom", required=True, help="ROM path (on --host when remote)")
     parser.add_argument("--start", default="-", help=".srm or save state to copy, or -")
     parser.add_argument("--host", help="ssh target; omit to run locally")
+    parser.add_argument("--graphics", choices=("flat", "2.5d"),
+                        help="use the FlXtR compositor with optional 2.5D terrain relief")
     parser.add_argument("--out", type=Path, help="where logs and screenshots go")
     parser.add_argument("--timeout", type=int, default=300)
     parser.add_argument("--keep", action="store_true", help="keep the run folder")
     args = parser.parse_args(argv)
     if args.train_boss:
+        if args.graphics:
+            parser.error("--train-boss runs with video disabled")
         if args.scenario or args.start == "-" or args.start.endswith(".srm"):
             parser.error("--train-boss requires a savestate and no scenario file")
     elif args.scenario is None:
@@ -178,12 +182,18 @@ def main(argv=None):
                 newer = shlex.quote(os.path.join(local, name))
                 setup.append("[ ! -f %s ] || cp %s %s/" % (newer, newer, run_dir))
         base = os.environ.get("SOM_HEADLESS_BASE_CORE")   # a core already on the host
+        if args.graphics and not args.host and not base and not os.environ.get("FLXTR_AI_BASE_CORE"):
+            local_core = REPO / "build/cores-host/snes9x2005_plus_flxtr_libretro.so"
+            if local_core.is_file():
+                base = str(local_core)
+        graphics_flag = "1" if args.graphics == "2.5d" else "flat"
         run = ("cd %s && " % shlex.quote(run_dir)) + \
               ("FLXTR_AI_BASE_CORE=%s " % shlex.quote(base) if base else "") + \
               ("FLXTR_SOM_NO_DEPTH=1 " if os.environ.get("SOM_HEADLESS_NO_DEPTH") == "1" else "") + \
               "".join("%s " % shlex.quote(kv) for kv in
                       os.environ.get("SOM_HEADLESS_ENV", "").split() + scenario_env(script)
                       if re.match(r"^FLXTR_[A-Z0-9_]+=[A-Za-z0-9_./-]*$", kv)) + \
+              ("FLXTR_SOM_GRAPHICS=%s " % graphics_flag if args.graphics else "") + \
               ("FLXTR_SOM_AI_DIRECT=${SOM_HEADLESS_DIRECT:-1} FLXTR_SOM_AUTO_STATE=0 FLXTR_SOM_TEST_COMMANDS=1 ./som-harness "
                "./som_ai_proxy_test.so %s %s %s %s") % (
                    shlex.quote(rom), shlex.quote(start),
@@ -218,6 +228,9 @@ def main(argv=None):
                     code = 3
                     stream.write(f"\n[runner] TIMEOUT after {args.timeout} s\n".encode())
             log = log_path.read_text(errors="replace")
+            if args.graphics and code == 0 and f"[som-ai] graphics enabled ({args.graphics})" not in log:
+                print("requested graphics mode could not start, see", log_path, file=sys.stderr)
+                code = 2
             saves = re.findall(r"\[harness\] save (\S+) \d+ bytes serialize 1", log)
             saves += re.findall(r"\[harness\] dump (\S+) \d+ bytes", log)
             for saved in saves:

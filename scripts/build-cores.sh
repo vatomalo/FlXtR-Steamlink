@@ -4,7 +4,31 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 project=$PWD
 target=${1:-all}
-case "$target" in all|snes|snes-plus|mame) ;; *) echo 'Use all, snes, snes-plus or mame' >&2; exit 2;; esac
+case "$target" in all|snes|snes-plus|snes-plus-host|mame) ;;
+    *) echo 'Use all, snes, snes-plus, snes-plus-host or mame' >&2; exit 2;;
+esac
+rev=a79dfe9047e7fec58808aefe48ad2bf499c7af11
+apply_snes_patches() {
+    for patch in "$project"/patches/snes9x2005-*.patch; do
+        [ -f "$patch" ] && git apply "$patch"
+    done
+}
+if [ "$target" = snes-plus-host ]; then
+    archive=${2:-$project/dist/core-sources/snes9x2005-$rev.tar.gz}
+    source_dir=$(mktemp -d)
+    trap 'rm -rf -- "$source_dir"' EXIT
+    tar -xzf "$archive" -C "$source_dir" --strip-components=1
+    (
+        cd "$source_dir"
+        apply_snes_patches
+        make -j"${JOBS:-4}" platform=unix USE_BLARGG_APU=1 LOAD_FROM_MEMORY=1
+    )
+    mkdir -p "$project/build/cores-host"
+    install -m 755 "$source_dir/snes9x2005_plus_libretro.so" \
+        "$project/build/cores-host/snes9x2005_plus_flxtr_libretro.so"
+    install -m 644 "$source_dir/copyright" "$project/build/cores-host/SNES9X-LICENSE.txt"
+    exit
+fi
 sdk=${STEAMLINK_SDK_PATH:-/opt/steamlink-sdk}
 set +u
 source "$sdk/setenv.sh"
@@ -23,15 +47,12 @@ checkout() {
     git -C "$cache/$name" archive --format=tar.gz --prefix="$name/" "$rev" > "$project/dist/core-sources/$name-$rev.tar.gz"
 }
 if [ "$target" != mame ]; then
-    rev=a79dfe9047e7fec58808aefe48ad2bf499c7af11
     checkout snes9x2005 https://github.com/libretro/snes9x2005.git "$rev"
     cd "$cache/snes9x2005"
     # FlXtR patches (music-free mixing switch for Secret of Mana); the source
     # tree is restored after the build so the next checkout stays clean.
-    for patch in "$project"/patches/snes9x2005-*.patch; do
-        [ -f "$patch" ] && git apply "$patch"
-    done
     trap 'git -C "$cache/snes9x2005" checkout -- . 2>/dev/null || true' EXIT
+    apply_snes_patches
     apus=0
     if [ "$target" = snes-plus ]; then apus=1;fi
     if [ "$target" = all ]; then apus='0 1';fi

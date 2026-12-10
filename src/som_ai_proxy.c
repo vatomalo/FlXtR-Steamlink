@@ -43,6 +43,7 @@ static SomCombatPerception combat_perception;
 #include "som_telekinesis.h"
 #include "som_bunshin_draw.h"
 #include "som_depth_mask.h"
+#include "som_graphics.h"
 #include "som_mage_bolt.h"
 #include "som_jukebox.h"
 #include "som_xp.h"
@@ -98,6 +99,7 @@ static void som_fight_overlay(uint8_t *pixels,unsigned width,unsigned height,siz
 #include <stdlib.h>
 #include <string.h>
 #include <stdint.h>
+#include <inttypes.h>
 #include <unistd.h>
 #include <fcntl.h>
 #include <signal.h>
@@ -851,6 +853,16 @@ static size_t overlay_frame_size;
 static uint8_t *effect_base;
 static size_t effect_base_size;
 static const uint8_t *(*backend_main_depth)(unsigned *pitch);
+static void (*backend_graphics_compose)(void *,SomGraphicsCompose);
+static SomGraphics graphics;
+static int graphics_relief,graphics_map_ready;
+
+static void som_graphics_close(void){
+    if(backend_graphics_compose)backend_graphics_compose(NULL,NULL);
+    memset(&graphics,0,sizeof(graphics));
+    graphics_relief=graphics_map_ready=0;
+}
+
 typedef const uint8_t *(*SomObjLookup)(unsigned name,unsigned palette,unsigned tile);
 static void (*backend_set_obj_lookup)(SomObjLookup);
 static void (*backend_set_name_skin)(const uint16_t *,unsigned,unsigned);
@@ -2530,6 +2542,18 @@ static int som_overlay_field(void){
 static uint8_t *som_field_ram(void){
     uint8_t *ram=som_live_wram();
     return ram&&ram[0xE4]==1&&ram[0xE6]==0x0F&&ram[0xD0]==0&&ram[0x7D]!=1?ram:NULL;
+}
+
+static void som_graphics_render(void *state,unsigned first,unsigned rows,uint16_t *scene,
+                                const uint16_t *terrain,size_t pitch,uint8_t *scene_depth,
+                                const uint8_t *terrain_depth,size_t depth_pitch,uint16_t backdrop){
+    if(graphics_relief&&!graphics_map_ready){
+        const uint8_t *ram=som_live_wram();
+        SomGraphics *output=state;
+        som_graphics_map_read(&output->map,ram,som_pad1_member_in(ram));
+        graphics_map_ready=1;
+    }
+    som_graphics_compose(state,first,rows,scene,terrain,pitch,scene_depth,terrain_depth,depth_pitch,backdrop);
 }
 /* Observe HP changes following swings, not button-tap counts. */
 /* Observe confirmed HP loss on both sides, independently of combo input.
@@ -13755,6 +13779,11 @@ static int som_handle_command(const char *command){
     {
         const char *tests=getenv("FLXTR_SOM_TEST_COMMANDS");
         unsigned d,l;char tail;
+        if(tests&&!strcmp(tests,"1")&&!strcmp(command,"graphics_inspect")){
+            fprintf(stderr,"[som-ai] graphics composed=%" PRIu64 " terrain=%" PRIu64
+                    " relief=%" PRIu64 "\n",graphics.pixels,graphics.terrain,graphics.relief);
+            return 1;
+        }
         if(tests&&!strcmp(tests,"1")&&!strncmp(command,"test_level_",11)&&
            sscanf(command+11,"%2u_%3u%c",&d,&l,&tail)==2&&d<SOM_DISCIPLINE_COUNT&&l>=1u&&l<=100u){
             disciplines.level[d]=(uint16_t)l;
@@ -17726,6 +17755,7 @@ static void load_backend(void){
     som_configure_debug_layers();
     *(void**)(&backend_skip_music)=dlsym(backend,"retro_flxtr_skip_music_voices");
     *(void**)(&backend_main_depth)=dlsym(backend,"retro_flxtr_main_depth");
+    *(void**)(&backend_graphics_compose)=dlsym(backend,"retro_flxtr_graphics_compose");
     *(void**)(&backend_environment_tiles)=dlsym(backend,"retro_flxtr_environment_tiles");
     *(void**)(&backend_set_obj_lookup)=dlsym(backend,"retro_flxtr_set_obj_lookup");
     *(void**)(&backend_set_name_skin)=dlsym(backend,"retro_flxtr_set_name_skin");
@@ -17776,6 +17806,7 @@ RETRO_API void retro_init(void){
     load_backend();backend_init();
 }
 RETRO_API void retro_deinit(void){
+    som_graphics_close();
     som_sprite_close();
     if(backend_deinit)backend_deinit();
     /* RetroArch may call get_system_info again; do not unload an active
@@ -17844,6 +17875,7 @@ RETRO_API bool retro_load_game(const struct retro_game_info *game){
     som_clones_enabled=0;som_clone_pending=NULL;som_clone_shown=0xffffu;
     native_move_handoff.frames=0;
     load_backend();
+    som_graphics_close();
     som_sprite_open();
     memset(&sprite_creator,0,sizeof(sprite_creator));
     memset(creator_skin,0,sizeof(creator_skin));
@@ -18002,6 +18034,19 @@ RETRO_API bool retro_load_game(const struct retro_game_info *game){
     som_rom_size=som_rom?game->size:0;
     weapon_gfx_verified=0;weapon_gfx_last_check=0;equip_notice_frame=0;
     game_loaded=backend_load_game(load_info);
+    const char *graphics_option=getenv("FLXTR_SOM_GRAPHICS");
+    if(game_loaded&&on_turbo&&graphics_option&&
+       (!strcmp(graphics_option,"1")||!strcmp(graphics_option,"flat"))){
+        if(!backend_graphics_compose){
+            fputs("[som-ai] graphics unavailable: backend lacks the compositor hook\n",stderr);
+        }else if(!strcmp(graphics_option,"1")&&prog_rom!=SOM_TURBO_PROFILE_ROM){
+            fputs("[som-ai] graphics unavailable: ROM has no verified terrain profile\n",stderr);
+        }else{
+            graphics_relief=!strcmp(graphics_option,"1");
+            backend_graphics_compose(&graphics,som_graphics_render);
+            fprintf(stderr,"[som-ai] graphics enabled (%s)\n",graphics_relief?"2.5d":"flat");
+        }
+    }
     if(game_loaded&&som_rom){som_weapon_mask_load();som_cartwheel_load();}   /* 0.3 s, not mid-game */
     if(game_loaded&&on_turbo)som_music_publish_rate();
     som_song_load(&song_names,song_file);song_last=0x100u;
@@ -18328,6 +18373,7 @@ static int som_save_auto_state(void){
     return 1;
 }
 RETRO_API void retro_unload_game(void){
+    som_graphics_close();
     environment_enabled=0;som_environment_clear();
     som_clones_enabled=0;som_clone_pending=NULL;som_clone_shown=0xffffu;
     if(som_flight.active)som_flight_end(som_live_wram());
@@ -19668,6 +19714,7 @@ static void som_bullet_world(uint8_t *ram){
 }
 RETRO_API void retro_run(void){
     if(!backend_run)load_backend();
+    graphics_map_ready=0;
     if(reset_sleep){
         som_reset_sleep_check();
         if(reset_sleep){backend_run();return;}

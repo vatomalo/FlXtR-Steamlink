@@ -51,6 +51,39 @@ come from the ROM and a player's save; its README lists them). That folder can a
 
 Never run the suite on the Link while the game runs there: it has one core.
 
+## Graphical rewrite
+
+Build the host core from the pinned Snes9x source archive produced by
+`scripts/build-cores.sh`. Pass its path if the archive lives in another checkout.
+
+    bash scripts/build-cores.sh snes-plus-host /path/to/snes9x2005-a79dfe9047e7fec58808aefe48ad2bf499c7af11.tar.gz
+    python3 tools/som_headless/run.py --graphics 2.5d --rom /path/to/turbo.smc \
+      --start /path/to/field.srm tools/som_headless/scenarios/field_load.txt
+
+The headless host runs the game and captures frames without opening a window.
+On supported 256-pixel Mode 1 scanlines, Snes9x rasterizes BG1 and the other
+layers in separate buffers at native resolution. The FlXtR compositor uses
+native pixel coverage and priority to merge them. The terrain renderer uses
+live tile attributes to blend partially transparent height faces at eligible
+cliffs, decks, and ramps. Tile tops stay at their original screen positions.
+The terrain profile is gated to the verified Turbo ROM revision.
+
+`--graphics flat` uses the same compositor with relief disabled for pixel
+comparisons. Omit the option for native rendering. Unsupported scanlines
+use the native compositor. Use `cmd graphics_inspect` in a scenario to log
+cumulative composited, visible terrain, and blended relief pixel counts.
+`make test-som-graphics` checks pixel coverage, priority, blending, and the
+map adapter without a ROM.
+
+The live parity test uses a map 130 save state with terrain in view. It
+compares native and flat output, requires a visible relief change, and
+compares game memory after the same inputs in all three modes.
+
+    SOM_RENDER_TEST_ROM=/path/to/turbo.smc \
+    SOM_RENDER_TEST_CORE="$PWD/build/cores-host/snes9x2005_plus_flxtr_libretro.so" \
+    SOM_RENDER_TEST_START=/path/to/rabites.state \
+    python3 -m unittest tools.test_som_render_debug
+
 ## Boss training
 
 Use `--train-boss` in place of a scenario and pass an existing state from

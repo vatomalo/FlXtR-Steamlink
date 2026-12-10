@@ -51,6 +51,42 @@ come from the ROM and a player's save; its README lists them). That folder can a
 
 Never run the suite on the Link while the game runs there: it has one core.
 
+## Graphical rewrite
+
+Build the host core from the pinned Snes9x source archive produced by
+`scripts/build-cores.sh`. Pass its path if the archive lives in another checkout.
+
+    bash scripts/build-cores.sh snes-plus-host /path/to/snes9x2005-a79dfe9047e7fec58808aefe48ad2bf499c7af11.tar.gz
+    python3 tools/som_headless/run.py --graphics 2.5d --rom /path/to/turbo.smc \
+      --start /path/to/field.srm tools/som_headless/scenarios/field_load.txt
+
+The headless host runs the game and captures frames without opening a window.
+On supported 256-pixel Mode 1 scanlines, Snes9x rasterizes BG1 and the other
+layers in separate buffers at native resolution. The FlXtR compositor uses
+native pixel coverage and priority to merge them. On complete frames with a
+valid elevation grid, the terrain renderer projects raised BG1 tile tops
+upward and fills the resulting drops with alpha-blended side faces. Sprites
+and HUD retain their native coordinates and compete with the geometry by
+priority. Live tile attributes supply elevation for eligible bridge decks
+and ramps on the verified Turbo ROM revision.
+
+`--graphics flat` is the reference for pixel comparisons. Omit the option
+for native rendering. Incomplete captures use flat composition on supported
+scanlines and native composition elsewhere. Use `cmd graphics_inspect` in a
+scenario to log composited, visible terrain, and blended face pixels and the
+number of projected frames. `make test-som-graphics` checks pixel coverage,
+depth, and relocation of raised tiles without a ROM.
+
+The live parity test starts from the `rabites.state` made by the
+`to_rabites.txt` scenario and walks onto the bridge on map 130. It compares
+native and flat output, checks for visible projected terrain, and compares
+game memory after the same inputs in all three modes.
+
+    SOM_RENDER_TEST_ROM=/path/to/turbo.smc \
+    SOM_RENDER_TEST_CORE="$PWD/build/cores-host/snes9x2005_plus_flxtr_libretro.so" \
+    SOM_RENDER_TEST_START=/path/to/rabites.state \
+    python3 -m unittest tools.test_som_render_debug
+
 ## Boss training
 
 Use `--train-boss` in place of a scenario and pass an existing state from

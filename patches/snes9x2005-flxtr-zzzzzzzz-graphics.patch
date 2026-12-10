@@ -1,0 +1,181 @@
+diff --git a/libretro.c b/libretro.c
+--- a/libretro.c
++++ b/libretro.c
+@@ -432,6 +432,7 @@
+    struct retro_log_callback log;
+    enum retro_pixel_format rgb565;
+    bool achievements = true;
++   bool accepted_rgb565;
+
+    if (environ_cb(RETRO_ENVIRONMENT_GET_LOG_INTERFACE, &log))
+       log_cb = log.log;
+@@ -442,8 +443,14 @@
+    environ_cb(RETRO_ENVIRONMENT_SET_SUPPORT_ACHIEVEMENTS, &achievements);
+
+    rgb565 = RETRO_PIXEL_FORMAT_RGB565;
+-   if (environ_cb(RETRO_ENVIRONMENT_SET_PIXEL_FORMAT, &rgb565) && log_cb)
++   accepted_rgb565 = environ_cb(RETRO_ENVIRONMENT_SET_PIXEL_FORMAT, &rgb565);
++   if (accepted_rgb565 && log_cb)
+       log_cb(RETRO_LOG_INFO, "Frontend supports RGB565 - will use that instead of XRGB1555.\n");
++#ifdef PSP
++   /* The core renders BGR555 internally on PSP. */
++   accepted_rgb565 = false;
++#endif
++   S9xSetFlxtrGraphicsFormat(accepted_rgb565);
+
+    init_sfc_setting();
+    S9xInitMemory();
+@@ -464,6 +471,8 @@
+
+ void retro_deinit(void)
+ {
++   S9xSetFlxtrGraphicsCompose(NULL, NULL);
++   S9xSetFlxtrGraphicsFormat(false);
+    if (Settings.SPC7110)
+       Del7110Gfx();
+
+@@ -811,6 +820,12 @@
+    flxtr_env_view_y = view_y;
+    flxtr_env_surfaces = surfaces;
+    flxtr_env_words = words;
++}
++
++/* Install an optional RGB565 compositor, or pass NULL to restore stock output. */
++RETRO_API void retro_flxtr_graphics_compose(void *context, FlxtrGraphicsCompose compose)
++{
++   S9xSetFlxtrGraphicsCompose(context, compose);
+ }
+
+ /* FlXtR overlays use the renderer's actual main-screen priority for the
+diff --git a/source/gfx.c b/source/gfx.c
+--- a/source/gfx.c
++++ b/source/gfx.c
+@@ -2800,6 +2800,81 @@
+    }
+ }
+
++static FlxtrGraphicsCompose flxtr_graphics_compose;
++static void *flxtr_graphics_context;
++static bool flxtr_graphics_rgb565;
++
++void S9xSetFlxtrGraphicsCompose(void *context, FlxtrGraphicsCompose compose)
++{
++   flxtr_graphics_context = context;
++   flxtr_graphics_compose = compose;
++}
++
++void S9xSetFlxtrGraphicsFormat(bool rgb565)
++{
++   flxtr_graphics_rgb565 = rgb565;
++}
++
++static bool flxtr_compose_available(unsigned first, unsigned last)
++{
++   return flxtr_graphics_compose && flxtr_graphics_rgb565 &&
++      PPU.BGMode == 1 && ON_MAIN(0) && !PPU.ForcedBlanking && !GFX.Pseudo &&
++      !IPPU.Interlace && !IPPU.DoubleWidthPixels && !IPPU.DoubleHeightPixels &&
++      IPPU.RenderedScreenWidth == 256 && first <= last && last < SNES_HEIGHT_EXTENDED &&
++      !IPPU.Clip[0].Count[5] && flxtr_debug_main_layers == 0x1f &&
++      flxtr_debug_sub_layers == 0x1f;
++}
++
++static void flxtr_compose_mode1(unsigned first, unsigned last, bool colour_math)
++{
++   const uint8_t main_layers = GFX.r212c;
++   const uint8_t depth_base = colour_math ? MAIN_SCREEN_DEPTH : SUB_SCREEN_DEPTH;
++   const size_t colour_offset = (size_t)first * GFX.Pitch2;
++   const size_t depth_offset = (size_t)first * GFX.ZPitch;
++   const uint32_t scratch_y = colour_math ? SNES_HEIGHT_EXTENDED : 0;
++   const uint32_t scratch_colour = scratch_y * GFX.Pitch2;
++   const uint32_t scratch_depth = scratch_y * GFX.ZPitch;
++   uint8_t *terrain = GFX.SubScreen + scratch_colour;
++   uint8_t *terrain_depth = GFX.SubZBuffer + scratch_depth;
++   const int32_t delta = GFX.Delta;
++   const ptrdiff_t depth_delta = GFX.DepthDelta;
++   unsigned y;
++
++   for (y = first; y <= last; y++)
++   {
++      if (!colour_math)
++         memset(GFX.ZBuffer + y * GFX.ZPitch, 0, 256);
++      memset(terrain_depth + y * GFX.ZPitch, 0, 256);
++   }
++
++   /* BG1 uses the native main-screen enables, windows and priorities.
++    * Non-interlaced output leaves the lower half of the subscreen buffers
++    * unused. Use that half for BG1 while the top holds the colour operands. */
++   if (colour_math)
++   {
++      GFX.Delta = -(int32_t)(scratch_colour / sizeof(uint16_t));
++      GFX.DepthDelta = -(ptrdiff_t)scratch_depth;
++   }
++   GFX.r212c = main_layers & 1;
++   GFX.DB = terrain_depth;
++   RenderScreen(terrain, false, !colour_math, depth_base);
++
++   /* BG1 priorities (10 and 14 before the screen offset) are distinct
++    * from the other layers. Rasterize each of those into the main buffer. */
++   GFX.Delta = delta;
++   GFX.DepthDelta = depth_delta;
++   GFX.r212c = main_layers & ~1;
++   GFX.DB = GFX.ZBuffer;
++   RenderScreen(GFX.Screen, false, !colour_math, depth_base);
++   GFX.r212c = main_layers;
++
++   flxtr_graphics_compose(flxtr_graphics_context, first, last - first + 1,
++         (uint16_t *)(GFX.Screen + colour_offset),
++         (const uint16_t *)(terrain + colour_offset), GFX.Pitch2,
++         GFX.ZBuffer + depth_offset, terrain_depth + depth_offset, GFX.ZPitch,
++         IPPU.ScreenColors[0]);
++}
++
+ void S9xUpdateScreen(void)
+ {
+    int32_t x2 = 1;
+@@ -3008,8 +3083,13 @@
+          }
+       }
+
+-      GFX.DB = GFX.ZBuffer;
+-      RenderScreen(GFX.Screen, false, false, MAIN_SCREEN_DEPTH);
++      if (flxtr_compose_available(starty, endy))
++         flxtr_compose_mode1(starty, endy, true);
++      else
++      {
++         GFX.DB = GFX.ZBuffer;
++         RenderScreen(GFX.Screen, false, false, MAIN_SCREEN_DEPTH);
++      }
+
+       if (SUB_OR_ADD(5))
+       {
+@@ -3241,6 +3321,10 @@
+          }
+       }
+    } /* force blanking */
++   else if (flxtr_compose_available(starty, endy))
++   {
++      flxtr_compose_mode1(starty, endy, false);
++   }
+    else
+    {
+       /* 16bit and transparency but currently no transparency effects in
+diff --git a/source/gfx.h b/source/gfx.h
+--- a/source/gfx.h
++++ b/source/gfx.h
+@@ -19,6 +19,16 @@
+
+ bool S9xInitGFX(void);
+ void S9xDeinitGFX(void);
++
++/* Views start at the first requested row and are valid during this call.
++ * RGB565 values are valid where the corresponding depth is nonzero.
++ * The compositor must fill both main-screen outputs for all 256 columns. */
++typedef void (*FlxtrGraphicsCompose)(void *context, unsigned first, unsigned rows,
++      uint16_t *scene, const uint16_t *terrain, size_t pitch,
++      uint8_t *scene_depth, const uint8_t *terrain_depth, size_t depth_pitch,
++      uint16_t backdrop);
++void S9xSetFlxtrGraphicsCompose(void *context, FlxtrGraphicsCompose compose);
++void S9xSetFlxtrGraphicsFormat(bool rgb565);
+
+ typedef struct
+ {

@@ -66,6 +66,7 @@ static SomCombatPerception combat_perception;
 static int som_nimbus_controls(uint8_t *ram,unsigned who,uint16_t current,uint16_t previous);
 static void som_nimbus_party_frame(uint8_t *ram);
 #include "som_music_mix.h"
+#include "som_audio_out.h"
 #include "som_perf.h"
 #include "som_render_budget.h"
 static SomRenderBudget render_budget;
@@ -14286,7 +14287,38 @@ static SomMusicRing music_ring;
 static int music_fd=-1;
 static char music_path[512];
 static unsigned long music_check_frame;
+/* Own sound output (src/som_audio_out.h): taken when RetroArch reports its
+ * sound off, unless FLXTR_SOM_OWN_AUDIO=0; FLXTR_SOM_AUDIO_MS sets the queue. */
+static SomAudioOut audio_out;
+static void som_audio_out_frontend_off(void){
+    if(audio_out.state)return;
+    const char *want=getenv("FLXTR_SOM_OWN_AUDIO");
+    if((want&&!strcmp(want,"0"))||!backend_retro_get_system_av_info){audio_out.state=-1;return;}
+    if(!audio_out.api.open_device&&som_audio_out_resolve(&audio_out.api)){
+        fputs("[som-ai] AUDIO own output: SDL2 not available\n",stderr);audio_out.state=-1;return;
+    }
+    struct retro_system_av_info av;memset(&av,0,sizeof(av));
+    backend_retro_get_system_av_info(&av);
+    const char *ms=getenv("FLXTR_SOM_AUDIO_MS");
+    const long latency=ms?strtol(ms,NULL,10):0;
+    som_audio_out_open(&audio_out,av.timing.sample_rate,latency>=16&&latency<=1000?(unsigned)latency:0u);
+}
+static void som_sleep_us(unsigned us){
+    struct timespec t={(time_t)(us/1000000u),(long)(us%1000000u)*1000L};nanosleep(&t,NULL);
+}
 static size_t som_audio_batch(const int16_t *data,size_t frames){
+    if(audio_out.state>0){
+        static int16_t own[4096u*2u];
+        const uint64_t t0=PERF_NOW();
+        for(size_t done=0;data&&done<frames;){
+            const size_t n=frames-done<4096u?frames-done:4096u;
+            if(music_ring.count&&!reset_sleep){som_mix_apply(&music_ring,own,data+2u*done,n);som_audio_out_write(&audio_out,own,n);}
+            else som_audio_out_write(&audio_out,data+2u*done,n);
+            done+=n;
+        }
+        if(t0){PERF_ADD(SOM_PERF_AUDIO,t0);}
+        return frames;
+    }
     if(!frontend_audio_batch)return frames;
     if(reset_sleep)return frontend_audio_batch(data,frames);
     const uint64_t t0=PERF_NOW();
@@ -17959,6 +17991,11 @@ static void som_song_frame(const uint8_t *ram){
 }
 static bool som_environment(unsigned cmd,void *data){
     bool handled=environment_callback?environment_callback(cmd,data):false;
+    /* RetroArch's sound off: play it ourselves and keep the core's sound on. */
+    if(handled&&cmd==RETRO_ENVIRONMENT_GET_AUDIO_VIDEO_ENABLE&&data&&!(*(int*)data&2)){
+        som_audio_out_frontend_off();
+        if(audio_out.state>0)*(int*)data=som_audio_out_env(*(int*)data);
+    }
     if(handled&&cmd==RETRO_ENVIRONMENT_SET_PIXEL_FORMAT&&data)
         pixel_format=(int)*(const enum retro_pixel_format*)data;
     return handled;
@@ -18635,6 +18672,9 @@ static int som_save_auto_state(void){
     return 1;
 }
 RETRO_API void retro_unload_game(void){
+    if(audio_out.state>0)fprintf(stderr,"[som-ai] AUDIO own output closed: %lu frames, %lu waits (%lu ms), %lu drops\n",
+        audio_out.frames_out,audio_out.waits,audio_out.wait_us/1000u,audio_out.drops);
+    som_audio_out_close(&audio_out);
     som_graphics_close();
     environment_enabled=0;som_environment_clear();
     som_clones_enabled=0;som_clone_pending=NULL;som_clone_shown=0xffffu;
@@ -19974,7 +20014,14 @@ static void som_bullet_world(uint8_t *ram){
     }
     (void)som_time_tick(&temporal);
 }
+static void som_run_frame(void);
+/* With the own sound output the queue is the game's clock (RetroArch has no
+ * sound to wait for and vsync is off on the Link). */
 RETRO_API void retro_run(void){
+    som_run_frame();
+    if(audio_out.state>0)som_audio_out_pace(&audio_out,som_sleep_us);   /* idle time: in INTERVAL only */
+}
+static void som_run_frame(void){
     if(!backend_run)load_backend();
     if(graphics_projection){
         graphics_projection->rows=0;

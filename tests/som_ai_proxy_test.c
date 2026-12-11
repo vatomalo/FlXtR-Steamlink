@@ -57,6 +57,28 @@ static void prog_game_saves(unsigned slot,int slot_pattern,uint8_t salt){
 }
 static int16_t captured[64];
 static size_t captured_frames;
+/* Fake SDL audio for the own sound output (src/som_audio_out.h). */
+static unsigned fake_sdl_queued,fake_sdl_sleeps,fake_sdl_cleared,fake_sdl_open_fail;
+static int16_t fake_sdl_last[2];
+static int fake_sdl_init(uint32_t f){return f==SOM_SDL_INIT_AUDIO?0:-1;}
+static uint32_t fake_sdl_open(const char *n,int c,const SomSdlSpec *w,SomSdlSpec *h,int ch){
+    (void)n;(void)c;(void)ch;if(fake_sdl_open_fail)return 0;
+    assert(w->channels==2&&w->format==SOM_SDL_AUDIO_S16LSB);*h=*w;h->freq=48000;return 7u;}
+static void fake_sdl_pause(uint32_t d,int p){assert(d==7u&&!p);}
+static int fake_sdl_queue(uint32_t d,const void *pcm,uint32_t n){
+    assert(d==7u&&n%4u==0u);memcpy(fake_sdl_last,pcm,4);fake_sdl_queued+=n;return 0;}
+static uint32_t fake_sdl_size(uint32_t d){(void)d;return fake_sdl_queued;}
+static void fake_sdl_clear(uint32_t d){(void)d;fake_sdl_queued=0;fake_sdl_cleared++;}
+static void fake_sdl_close(uint32_t d){assert(d==7u);}
+static const char *fake_sdl_error(void){return "fake";}
+/* The device plays while we sleep: 32 frames per millisecond at 32000 Hz. */
+static void fake_sdl_sleep(unsigned us){
+    fake_sdl_sleeps++;const unsigned played=us*32u/1000u*4u;
+    fake_sdl_queued=fake_sdl_queued>played?fake_sdl_queued-played:0u;}
+static void fake_sdl_api(SomSdlAudioApi *a){
+    a->init_subsystem=fake_sdl_init;a->open_device=fake_sdl_open;a->pause_device=fake_sdl_pause;
+    a->queue=fake_sdl_queue;a->queued_bytes=fake_sdl_size;a->clear=fake_sdl_clear;
+    a->close_device=fake_sdl_close;a->error=fake_sdl_error;}
 static size_t capture_audio(const int16_t *data,size_t frames){
     for(size_t i=0;i<frames*2&&captured_frames*2+i<64;i++)captured[captured_frames*2+i]=data[i];
     captured_frames+=frames;return frames;
@@ -675,6 +697,44 @@ int main(void){
         frame_number+=30;som_music_pump();assert(music_fd<0);    /* not a file: nothing */
         unlink(control);unlink(pcm);rmdir(dir);music_play_file=SOM_MUSIC_PLAY;
         som_music_stop();frontend_audio_batch=NULL;
+    }
+    /* Own sound output: the pacing rule, the env flags the core sees, the
+     * batch routed past RetroArch with the music mixed, the queue held at the
+     * target, a stalled queue dropped, and a failed open leaving RetroArch's path. */
+    {
+        assert(som_audio_out_wait_us(100,200,32000)==0);
+        assert(som_audio_out_wait_us(232,200,32000)==1000);            /* 1 ms floor */
+        assert(som_audio_out_wait_us(200+3200,200,32000)==100000);     /* 100 ms */
+        assert(som_audio_out_wait_us(200+32000,200,32000)==SOM_AUDIO_OUT_MAX_WAIT_US);
+        assert(som_audio_out_env(0)==2&&som_audio_out_env(1|8)==3&&som_audio_out_env(3)==3);
+        SomAudioOut o;memset(&o,0,sizeof(o));fake_sdl_api(&o.api);
+        fake_sdl_open_fail=1;assert(som_audio_out_open(&o,32040.5,0)<0&&o.state==-1);
+        assert(som_audio_out_open(&o,32040.5,0)<0);                     /* tried once only */
+        fake_sdl_open_fail=0;memset(&o,0,sizeof(o));fake_sdl_api(&o.api);
+        assert(som_audio_out_open(&o,32000.0,100)==0&&o.state==1&&o.rate==32000&&o.target_frames==3200u);
+        assert(o.drop_frames==16000u);
+        fake_sdl_queued=0;
+        int16_t pcm[2*534];for(unsigned i=0;i<534u;i++){pcm[2*i]=(int16_t)i;pcm[2*i+1]=(int16_t)-i;}
+        for(unsigned f=0;f<5u;f++){som_audio_out_write(&o,pcm,534);assert(!som_audio_out_pace(&o,fake_sdl_sleep));}
+        assert(o.frames_out==5u*534u&&fake_sdl_queued==5u*534u*4u);   /* below the target: no wait */
+        for(unsigned f=0;f<20u;f++){som_audio_out_write(&o,pcm,534);som_audio_out_pace(&o,fake_sdl_sleep);
+            assert(fake_sdl_queued/4u<=o.target_frames);}
+        assert(o.waits>0u&&fake_sdl_sleeps>0u);
+        fake_sdl_queued=(o.drop_frames+1u)*4u;
+        assert(!som_audio_out_pace(&o,fake_sdl_sleep)&&fake_sdl_cleared==1u&&o.drops==1u&&!fake_sdl_queued);
+        som_audio_out_close(&o);assert(!o.state);
+        /* Through the proxy: the batch skips RetroArch and carries the music. */
+        memset(&audio_out,0,sizeof(audio_out));fake_sdl_api(&audio_out.api);
+        assert(som_audio_out_open(&audio_out,32000.0,0)==0);
+        captured_frames=0;frontend_audio_batch=capture_audio;fake_sdl_queued=0;
+        som_mix_reset(&music_ring,SOM_MIX_GAIN_DEFAULT);
+        const uint8_t note[4]={0x00,0x01,0x00,0xFF};                  /* 256, -256 */
+        som_mix_push_bytes(&music_ring,note,4);
+        int16_t game[4]={1000,-1000,5,5};
+        assert(som_audio_batch(game,2)==2&&captured_frames==0&&fake_sdl_queued==8u);
+        assert(fake_sdl_last[0]==1000+256*(int)SOM_MIX_GAIN_DEFAULT/256);
+        som_audio_out_close(&audio_out);memset(&audio_out,0,sizeof(audio_out));
+        som_mix_reset(&music_ring,SOM_MIX_GAIN_DEFAULT);frontend_audio_batch=NULL;
     }
     /* Opt-in priority: off without the file, bad values ignored, and only
      * threads named retroarch.exec at nice 0 are touched (a fake task tree;

@@ -635,6 +635,27 @@ static void game_som_graphics(const char *core){
     else setenv("FLXTR_SOM_GRAPHICS","1",1);
 #endif
 }
+/* GAME SOUND row (settings.cfg som_own_audio=1, Steam Link builds): RetroArch
+ * opens no sound output, and the SoM core plays the effects and the music
+ * through its own (src/som_audio_out.h) and paces the game to it. */
+static int game_som_own_audio(const char *core){
+#if defined(FLXTR_DESKTOP)||defined(_WIN32)
+    (void)core;return 0;
+#else
+    const char *base=strrchr(core,'/');
+    base=base?base+1:core;
+    if(strcmp(base,"som_ai_proxy_libretro" FLXTR_CORE_EXT))return 0;
+    int value=-1;
+    FILE *f=fopen("settings.cfg","r");
+    if(f){
+        char line[96];
+        while(fgets(line,sizeof(line),f))
+            if(sscanf(line,"som_own_audio=%d",&value)==1)break;
+        fclose(f);
+    }
+    return value==1;
+#endif
+}
 static int games_run(void){
     int id=0,back=-1,start=-1,load=-1,save=-1;FILE *f=fopen("game-request","r");if(!f)return 2;
     int fields=fscanf(f,"%d %d %d %d %d",&id,&back,&start,&load,&save);fclose(f);unlink("game-request");if(fields<1||id<0||id>GAME_LIMIT+1)return 2;
@@ -895,6 +916,10 @@ static int games_run(void){
         fprintf(f,"savefile_directory = \"%s/saves\"\nsavestate_directory = \"%s/states\"\n",data,data);
     }
 #endif
+    if(game_som_own_audio(core)){
+        fputs("audio_enable = \"false\"\n",f);
+        fprintf(stderr,"Game audio: RetroArch sound off, the SoM core plays it\n");
+    }
     #if defined(__linux__) && !defined(FLXTR_DESKTOP)
     if(getenv("FLXTR_USE_QUEUED_AUDIO")&&!strcmp(getenv("FLXTR_USE_QUEUED_AUDIO"),"1"))
         fprintf(f,"audio_driver = \"sdl2\"\naudio_out_rate = \"48000\"\naudio_sync = \"true\"\n");

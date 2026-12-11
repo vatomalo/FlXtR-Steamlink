@@ -58,6 +58,11 @@ static int rom_som_graphics_on(void){
     return 0;
 #endif
 }
+/* Third row: GAME SOUND, who plays it (settings.cfg som_own_audio). 1: the
+ * launcher turns RetroArch's sound off and the SoM core plays the effects and
+ * music through its own output (src/som_audio_out.h), which saves RetroArch's
+ * audio path on the Steam Link. Unset or 0: RetroArch plays it. */
+static int rom_som_own_audio_on(void){return som_own_audio==1;}
 static void rom_assets_tab(int tab){
     rom_assets_stop();rom_asset_tab=tab;rom_asset_files=0;
     rom_asset_count=rom_asset_selected=rom_asset_first=0;rom_asset_message[0]=0;
@@ -129,8 +134,13 @@ static int rom_assets_action(SDL_Keycode key){
     else if(!rom_asset_pid){
         if(key==SDLK_UP||key==SDLK_DOWN||key==SDLK_LEFT||key==SDLK_RIGHT)rom_asset_confirm[0]=0;
         if(rom_asset_tab==ROM_ASSET_CORE&&rom_is_som_turbo(&rom_options_title)){
-            if(key==SDLK_UP)rom_core_row=0;
-            if(key==SDLK_DOWN)rom_core_row=1;
+            if(key==SDLK_UP&&rom_core_row>0)rom_core_row--;
+            if(key==SDLK_DOWN&&rom_core_row<2)rom_core_row++;
+            if(rom_core_row==2&&(key==SDLK_RETURN||key==SDLK_LEFT||key==SDLK_RIGHT)){
+                som_own_audio=!rom_som_own_audio_on();save_settings();
+                snprintf(rom_asset_message,sizeof(rom_asset_message),"GAME SOUND BY %s FROM THE NEXT START OF THE GAME",som_own_audio?"THE SOM CORE":"RETROARCH");
+                return 1;
+            }
             if(rom_core_row==1&&(key==SDLK_RETURN||key==SDLK_LEFT||key==SDLK_RIGHT)){
                 som_graphics_25d=!rom_som_graphics_on();save_settings();
                 snprintf(rom_asset_message,sizeof(rom_asset_message),"2.5D %s FROM THE NEXT START OF THE GAME",som_graphics_25d?"ON":"OFF");
@@ -180,13 +190,17 @@ static void rom_assets_draw(void){
     }
     if(rom_asset_tab==ROM_ASSET_CORE){
         if(rom_is_som_turbo(&rom_options_title)){
-            rect(195,(rom_core_row?286:194)-8,717,rom_core_row?62:80,green,0);
-            text(205,202,"CORE FOR THIS ROM",2,white,50);
-            text(205,236,rom_core_names[rom_core_selected],2,rom_core_row?dim:green,55);
-            text(205,286,"2.5D TERRAIN",2,white,30);
-            text(566,286,rom_som_graphics_on()?"ON":"OFF",2,rom_core_row?green:dim,10);
-            text(205,316,"RAISES CLIFFS AND WALLS FROM THE MAP / OFF IS FASTER ON THE STEAM LINK",1,dim,100);
-            text(205,350,rom_core_row?"A OR LEFT-RIGHT: SWITCH / UP: CORE":"A CHOOSE CORE / DOWN: 2.5D TERRAIN",1,green,100);
+            const int box_y[3]={194,274,334},box_h[3]={74,56,56};
+            rect(195,box_y[rom_core_row]-8,717,box_h[rom_core_row],green,0);
+            text(205,198,"CORE FOR THIS ROM",2,white,50);
+            text(205,230,rom_core_names[rom_core_selected],2,rom_core_row?dim:green,55);
+            text(205,274,"2.5D TERRAIN",2,white,30);
+            text(566,274,rom_som_graphics_on()?"ON":"OFF",2,rom_core_row==1?green:dim,10);
+            text(205,302,"RAISES CLIFFS AND WALLS FROM THE MAP / OFF IS FASTER ON THE STEAM LINK",1,dim,100);
+            text(205,334,"GAME SOUND",2,white,30);
+            text(566,334,rom_som_own_audio_on()?"SOM CORE":"RETROARCH",2,rom_core_row==2?green:dim,12);
+            text(205,362,"SOM CORE PLAYS IT WITHOUT RETROARCH'S SOUND PATH / FASTER ON THE STEAM LINK",1,dim,100);
+            text(205,396,rom_core_row==0?"A CHOOSE CORE / DOWN: MORE":rom_core_row==1?"A OR LEFT-RIGHT: SWITCH / UP-DOWN: ROWS":"A OR LEFT-RIGHT: SWITCH / UP: ROWS",1,green,100);
         }else{
             text(205,202,"CORE FOR THIS ROM",2,white,50);
             text(205,240,rom_core_names[rom_core_selected],2,green,55);

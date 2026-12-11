@@ -60,3 +60,31 @@ real ROM (the Steam Link was offline).
 arrive, fight start, kill, K.O., hero hurt (1/8 of max HP in one go), whack, finisher, combo,
 dialogue line. Tests: `make test-som-director test-som-camera`. Real ROM: the monk's string on
 map 130 cut establish -> lead room -> medium -> foe -> punch-in (finisher) -> pull-out.
+
+## Calmer fights (2026-12-11)
+
+Player: "it needs a cooldown, and to interpolate between player and enemy
+while fighting and its own targeting camera". In `src/som_camera.h`:
+
+- **Cooldowns.** After an event cut (whack, finisher, combo, hurt, kill,
+  fight start, bullet time) further events are ignored for
+  `SOM_CAM_EVENT_COOL` (90 frames); arrivals and the K.O. are exempt. A free
+  shot change from the director waits `SOM_CAM_CUT_COOL` (60 frames) after the
+  last cut while the old shot still fits; menus clear at once.
+- **Duel.** In a fight the director's subject shots (medium, lead, close,
+  foe, party) give way to one continuous framing: the view centre sits
+  `SOM_CAM_DUEL_HERO` (60 %) of the way toward the hero from the target and
+  follows the two at `SOM_CAM_DUEL_FOLLOW` per frame, with no dead-zone steps.
+  The zoom (2x, 1.5x when affordable, else 1x) holds while both fit with
+  `SOM_CAM_DUEL_ROOM_HOLD` px of room (plus 12 px head room), drops at once
+  with a quick smooth pull (`SOM_CAM_FAST_FRAMES`, not a jump) when one nears
+  the edge, and zooms in again only after `SOM_CAM_ZOOM_COOL` frames.
+  Punch-ins, arrivals, the K.O. pull-out and bullet time keep their shots.
+  The player's lock is always a duel (the old instant snap to 1x is gone).
+- **The camera's own target.** Without a lock the camera keeps its target
+  `SOM_CAM_TARGET_HOLD` frames; after that only a foe twice as near takes
+  over; a lost target is replaced at once.
+
+Tests: `tests/som_camera_test.c` (fight_cooldowns, duel framing, lock
+pull-out); real-ROM look check: the boy and a Rabite at 2x, then 1.5x when the
+Rabite steps above him, wide when it runs off.

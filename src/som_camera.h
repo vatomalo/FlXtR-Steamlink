@@ -35,6 +35,18 @@
 #define SOM_CAM_MAX_PAN 2.5f         /* px a frame at most while gliding */
 #define SOM_CAM_MAX_ZOOM 0.02f       /* zoom a frame at most while gliding */
 #define SOM_CAM_TALK_HOLD 45u
+/* Calmer fights (player, 2026-12-11: "it needs a cooldown, and to
+ * interpolate between player and enemy while fighting and its own targeting
+ * camera"). */
+#define SOM_CAM_EVENT_COOL 90u       /* frames between two event cuts (arrival, K.O. exempt) */
+#define SOM_CAM_CUT_COOL 60u         /* a free shot change waits this long after the last cut */
+#define SOM_CAM_TARGET_HOLD 90u      /* the camera's target is kept at least this long */
+#define SOM_CAM_DUEL_HERO 0.6f       /* duel: share of the frame centre on the hero */
+#define SOM_CAM_DUEL_FOLLOW 0.08f    /* duel: how fast the centre follows the two, per frame */
+#define SOM_CAM_DUEL_ROOM_IN 24      /* px of room around both to zoom in */
+#define SOM_CAM_DUEL_ROOM_HOLD 10    /* px of room around both to stay zoomed */
+#define SOM_CAM_ZOOM_COOL 90u        /* a duel zooms in again only this long after its last zoom change */
+#define SOM_CAM_FAST_FRAMES 20u      /* frames of quick pull-out when a subject nears the edge */
 /* Foe memory (player, 2026-12-02: the camera "does not know of the enemy
  * cache"; make the WFC camera more stable). A monster missing for a frame
  * or two (hit flash, no-hit flag, a step off screen) stays a foe this many
@@ -94,6 +106,10 @@ typedef struct {
     int focus;                       /* framed foe slot + 1, 0 none */
     float look_x,look_y;             /* open-ground lean, -1..1 each way */
     unsigned long look_at;           /* frame the lean was read */
+    unsigned long last_event,last_cut,target_since,zoom_since;   /* cooldown clocks (frames) */
+    int duel;                        /* framing the hero and the target together */
+    float duel_x,duel_y,duel_zoom;   /* the duel's smoothed centre and its zoom */
+    unsigned fast;                   /* frames of quick pull-out left */
 } SomCamera;
 typedef struct {uint32_t at,ink;} SomCamPixel;
 
@@ -132,6 +148,20 @@ static inline int som_cam_aim(SomCamera *c,const SomCamBox *b,float z,int margin
     c->want_cx=(float)(b->x0+b->x1)/2.0f;
     c->want_cy=(float)(b->y0+b->y1)/2.0f-((float)(top+bottom)/2.0f-112.0f)/zy;
     return 1;
+}
+static inline void som_cam_clamp(SomCamera *c);
+/* Duel framing: do both subjects fit, with `room` px around them, in the
+ * view centred on (px,py) at zoom z (clamped to the picture, rows 4..HUD)? */
+static inline int som_cam_duel_fits(const SomCamera *c,float px,float py,float z,
+                                    int ax,int ay,int bx,int by,int room){
+    SomCamera t=*c;const float zy=z*SOM_CAM_54_Y_SCALE;
+    t.zoom=z;t.cx=px;t.cy=py-((float)(4+SOM_CAM_HUD_TOP)/2.0f-112.0f)/zy;
+    som_cam_clamp(&t);
+    const float l=t.cx-128.0f/z+(float)room,r=t.cx+128.0f/z-(float)room;
+    /* positions are body centres: heads and ears stand ~12 px above them */
+    const float top=t.cy+(4.0f-112.0f)/zy+(float)room+12.0f,bot=t.cy+((float)SOM_CAM_HUD_TOP-112.0f)/zy-(float)room;
+    return (float)ax>=l&&(float)ax<=r&&(float)bx>=l&&(float)bx<=r&&
+           (float)ay>=top&&(float)ay<=bot&&(float)by>=top&&(float)by<=bot;
 }
 static inline void som_cam_clamp(SomCamera *c){
     const float zy=c->zoom*SOM_CAM_54_Y_SCALE;
@@ -264,8 +294,11 @@ static inline int som_cam_frame_target(SomCamera *c,const uint8_t *ram,unsigned 
         fx[i]=x;fy[i]=y;fd[i]=(long)(x-hx)*(x-hx)+(long)(y-hy)*(y-hy);
         if(best<0||fd[i]<best){best=fd[i];pick=(int)i;}
     }
-    /* Keep the framed foe while it is within 1.5x the nearest one's distance. */
-    if(c->focus&&fd[c->focus-1]>=0&&fd[c->focus-1]*4l<=best*9l)pick=c->focus-1;
+    /* The camera's own target: kept SOM_CAM_TARGET_HOLD frames, after that
+     * only a foe twice as near takes it; a lost target is replaced at once. */
+    if(c->focus&&fd[c->focus-1]>=0&&
+       (c->frames-c->target_since<SOM_CAM_TARGET_HOLD||fd[c->focus-1]<=best*4l))pick=c->focus-1;
+    if(pick+1!=c->focus)c->target_since=c->frames;
     c->focus=pick+1;
     if(pick>=0){best=fd[pick];som_cam_add(&foe,fx[pick],fy[pick]);}
     /* The proxy supplies a validated combat lock; never substitute a nearer foe. */
@@ -332,6 +365,10 @@ static inline int som_cam_frame_target(SomCamera *c,const uint8_t *ram,unsigned 
     else if(c->foes>foes&&sc.scene==SOM_DIR_FIGHT)ev=SOM_DIR_EV_KILL;
     else if(talking&&!c->last_window)ev=SOM_DIR_EV_LINE;
     if(ev==SOM_DIR_EV_ARRIVE&&!(fits&SOM_DIR_BIT(SOM_DIR_ESTABLISH)))ev=SOM_DIR_EV_NONE;
+    /* Cooldown: one event cut, then quiet for SOM_CAM_EVENT_COOL frames. */
+    if(ev!=SOM_DIR_EV_NONE&&ev!=SOM_DIR_EV_ARRIVE&&ev!=SOM_DIR_EV_KO&&
+       c->last_event&&c->frames-c->last_event<SOM_CAM_EVENT_COOL)ev=SOM_DIR_EV_NONE;
+    if(ev!=SOM_DIR_EV_NONE)c->last_event=c->frames;
     c->hp=hp;c->foes=foes;c->last_window=c->window;
     c->combo_ev=0;c->bullet_ev=0;
     if(c->bullet)c->bullet--;
@@ -353,6 +390,11 @@ static inline int som_cam_frame_target(SomCamera *c,const uint8_t *ram,unsigned 
         som_cam_open_ground(ram,hero,&c->look_x,&c->look_y);c->look_at=c->frames;
     }
     int shot=(int)som_dir_frame(&c->dir,&sc,c->frames);
+    /* Cooldown: a free change waits SOM_CAM_CUT_COOL frames after the last cut
+     * while the old shot still works; events, menus and the big shots do not. */
+    if(shot!=c->shot&&ev==SOM_DIR_EV_NONE&&c->frames-c->last_cut<SOM_CAM_CUT_COOL&&
+       sc.scene!=SOM_DIR_HOLD&&c->shot!=SOM_DIR_PUNCH&&c->shot!=SOM_DIR_PULL&&
+       c->shot!=SOM_DIR_ESTABLISH&&(sc.fits>>c->shot&1u))shot=c->shot;
     /* ---- play the shot: its subject, its zoom ---- */
     c->want_zoom=1.0f;
     int aimed=0;
@@ -384,15 +426,51 @@ static inline int som_cam_frame_target(SomCamera *c,const uint8_t *ram,unsigned 
     case SOM_DIR_PULL:     aimed=1;c->want_zoom=1.0f;quick=c->ko?0.045f:0.22f;break;   /* K.O.: slow */
     default:break;
     }
-    /* A live lock is a two-subject shot, including during cinematic events.
-     * A target outside the source frame cannot be recovered by scaling it. */
-    const int lock_frame=seen&&target_slot>=0&&target_slot<3&&!busy&&!choice&&ram[0x7D]!=1&&ram[0xD0]==0;
-    if(lock_frame){
-        aimed=locked&&som_cam_aim(c,&lead_foe,allow_hd?1.5f:2.0f,18,4,SOM_CAM_HUD_TOP);
-        shot=aimed?SOM_DIR_LEAD:SOM_DIR_WIDE;
-        if(!aimed)c->want_zoom=1.0f;
-        quick=0.14f;
+    /* The duel: in a fight the view sits between the hero and the target
+     * (SOM_CAM_DUEL_HERO toward the hero) and glides with them instead of
+     * cutting between their close-ups. The zoom holds while both fit, drops
+     * at once (quickly, not instantly) when one nears the edge, and comes back
+     * only after SOM_CAM_ZOOM_COOL frames. The player's lock is always a duel,
+     * also over cinematic shots; otherwise punch-ins, arrivals, the K.O. and
+     * bullet time keep their own shot. */
+    const int calm=!busy&&!choice&&ram[0x7D]!=1&&ram[0xD0]==0;
+    const int lock_frame=seen&&target_slot>=0&&target_slot<3&&calm;
+    const int cinematic=shot==SOM_DIR_PUNCH||shot==SOM_DIR_ESTABLISH||c->ko||
+                        (c->bullet&&shot==SOM_DIR_CLOSE);
+    int duel=0;
+    if(seen&&calm&&foe.n&&(lock_frame?locked:(sc.scene==SOM_DIR_FIGHT&&!cinematic))){
+        const int tx=foe.x0,ty=foe.y0;
+        const float px=(float)hx+(float)(tx-hx)*(1.0f-SOM_CAM_DUEL_HERO);
+        const float py=(float)hy+(float)(ty-hy)*(1.0f-SOM_CAM_DUEL_HERO);
+        if(!c->duel){
+            c->duel_x=px;c->duel_y=py;c->duel_zoom=c->zoom>1.0f?c->aim_zoom:1.0f;
+            c->zoom_since=c->frames;
+        }else{
+            c->duel_x+=(px-c->duel_x)*SOM_CAM_DUEL_FOLLOW;
+            c->duel_y+=(py-c->duel_y)*SOM_CAM_DUEL_FOLLOW;
+        }
+        const float levels[2]={2.0f,allow_hd?1.5f:2.0f};
+        float in=1.0f,hold=1.0f;
+        for(int i=1;i>=0;i--){
+            if(som_cam_duel_fits(c,c->duel_x,c->duel_y,levels[i],hx,hy,tx,ty,SOM_CAM_DUEL_ROOM_IN))in=levels[i];
+            if(som_cam_duel_fits(c,c->duel_x,c->duel_y,levels[i],hx,hy,tx,ty,SOM_CAM_DUEL_ROOM_HOLD))hold=levels[i];
+        }
+        if(!allow_hd&&c->duel_zoom==1.5f)c->duel_zoom=hold;
+        if(c->duel_zoom>hold){c->duel_zoom=hold;c->zoom_since=c->frames;c->fast=SOM_CAM_FAST_FRAMES;}
+        else if(in>c->duel_zoom&&c->frames-c->zoom_since>=SOM_CAM_ZOOM_COOL){c->duel_zoom=in;c->zoom_since=c->frames;}
+        c->want_zoom=c->duel_zoom;c->want_cx=c->duel_x;
+        c->want_cy=c->duel_y-((float)(4+SOM_CAM_HUD_TOP)/2.0f-112.0f)/(c->duel_zoom*SOM_CAM_54_Y_SCALE);
+        aimed=1;duel=1;shot=c->duel_zoom>1.0f?SOM_DIR_LEAD:SOM_DIR_WIDE;quick=0.10f;
+        /* a lunge ahead of the glide: hurry, never crop for long */
+        if(c->zoom>1.0f){
+            const float l=c->cx-128.0f/c->zoom,r=c->cx+128.0f/c->zoom;
+            const float zy=c->zoom*SOM_CAM_54_Y_SCALE,t=c->cy-112.0f/zy,b=c->cy+112.0f/zy;
+            if(hx<l||hx>r||tx<l||tx>r||hy<t||hy>b||ty<t||ty>b)c->fast=SOM_CAM_FAST_FRAMES;
+        }
+    }else if(lock_frame){          /* locked on a foe the picture does not show: wide */
+        aimed=0;shot=SOM_DIR_WIDE;c->want_zoom=1.0f;quick=0.14f;
     }
+    c->duel=duel;
     if(aimed&&(shot==SOM_DIR_CLOSE||shot==SOM_DIR_IDLE||
                (shot==SOM_DIR_LEAD&&!foe.n))){        /* the hero alone: room toward open ground */
         const float room=SOM_CAM_W/(6.0f*c->want_zoom)*SOM_CAM_LOOK_SHARE;
@@ -407,8 +485,8 @@ static inline int som_cam_frame_target(SomCamera *c,const uint8_t *ram,unsigned 
     const float dx=c->want_cx-c->aim_cx,dy=c->want_cy-c->aim_cy;
     if(c->want_zoom>1.0f){
         const int fresh=shot!=c->shot;
-        if(fresh||dx>SOM_CAM_DEAD||dx<-SOM_CAM_DEAD)c->aim_cx=c->want_cx;
-        if(fresh||dy>SOM_CAM_DEAD||dy<-SOM_CAM_DEAD)c->aim_cy=c->want_cy;
+        if(fresh||duel||dx>SOM_CAM_DEAD||dx<-SOM_CAM_DEAD)c->aim_cx=c->want_cx;   /* the duel is smoothed already */
+        if(fresh||duel||dy>SOM_CAM_DEAD||dy<-SOM_CAM_DEAD)c->aim_cy=c->want_cy;
         c->aim_zoom=c->want_zoom;
         SomCamera t2=*c;                 /* only where the view can go */
         t2.zoom=c->aim_zoom;t2.cx=c->aim_cx;t2.cy=c->aim_cy;
@@ -423,14 +501,15 @@ static inline int som_cam_frame_target(SomCamera *c,const uint8_t *ram,unsigned 
      * glide never moves faster than SOM_CAM_MAX_PAN px / SOM_CAM_MAX_ZOOM
      * zoom a frame, so a far new shot travels instead of whipping across.
      * Punch-ins and K.O. pulls keep their snap; menus clear as fast. */
+    if(c->fast){c->fast--;quick=0.30f;}
     const int snap=shot==SOM_DIR_PUNCH||(shot==SOM_DIR_PULL&&!c->ko)||
-                   (shot==SOM_DIR_WIDE&&quick>=0.35f);
+                   (shot==SOM_DIR_WIDE&&quick>=0.35f)||quick>=0.30f;
     if(!snap&&quick>0.06f)quick*=SOM_CAM_SOFT;     /* the slow ones (idle, arrival) stay as they were */
     c->vz+=(c->aim_zoom-c->zoom)*quick*quick-2.0f*quick*c->vz;
     if(!snap)c->vz=c->vz>SOM_CAM_MAX_ZOOM?SOM_CAM_MAX_ZOOM:c->vz<-SOM_CAM_MAX_ZOOM?-SOM_CAM_MAX_ZOOM:c->vz;
     c->zoom+=c->vz;
     if(c->aim_zoom-c->zoom<.004f&&c->zoom-c->aim_zoom<.004f){c->zoom=c->aim_zoom;c->vz=0.0f;}
-    const float wp=shot==SOM_DIR_PUNCH?0.14f:0.045f;
+    const float wp=shot==SOM_DIR_PUNCH?0.14f:duel?(quick>=0.30f?0.20f:0.12f):0.045f;
     c->vx+=(c->aim_cx-c->at_x)*wp*wp-2.0f*wp*c->vx;
     c->vy+=(c->aim_cy-c->at_y)*wp*wp-2.0f*wp*c->vy;
     if(!snap){
@@ -454,16 +533,7 @@ static inline int som_cam_frame_target(SomCamera *c,const uint8_t *ram,unsigned 
     c->bars+=(bars-c->bars)*0.10f;
     if(c->bars<0.5f&&bars==0.0f)c->bars=0.0f;
     som_cam_clamp(c);
-    /* Safety beats easing: if a rapid lunge would crop either visible subject,
-     * pull back to the unmodified source frame. Never pan beyond source pixels. */
-    if(lock_frame&&c->zoom>1.0f){
-        const float left=c->cx-128.0f/c->zoom,right=c->cx+128.0f/c->zoom;
-        const float top=c->cy-112.0f/c->zoom,bottom=c->cy+112.0f/c->zoom;
-        if(!locked||lead_foe.x0-8<left||lead_foe.x1+8>right||
-           lead_foe.y0-8<top||lead_foe.y1+8>bottom){
-            c->zoom=1.0f;c->cx=128.0f;c->cy=112.0f;c->vz=0.0f;c->hd=0;
-        }
-    }
+    if(shot!=c->shot)c->last_cut=c->frames;
     c->shot=shot;
     return shot;
 }

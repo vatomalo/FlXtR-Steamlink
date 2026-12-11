@@ -67,14 +67,53 @@ static void locked_camera(void){
     ram[0xE780]=14;ram[0xE782]=9;ram[0xE980]=15;ram[0xE982]=9;
     for(int i=0;i<300;i++)som_cam_frame_target(&c,ram,0,0,1,1);
     assert(c.shot==SOM_DIR_LEAD&&c.zoom==1.5f&&c.cx>130.0f);
+    /* The target lunges out of the shot: a quick smooth pull-out, not a jump. */
     obj(0xE800,250,210);
     som_cam_frame_target(&c,ram,0,0,1,1);
-    assert(c.zoom==1.0f);inside(&c);
+    assert(c.zoom>1.0f&&c.zoom<1.5f&&c.fast);inside(&c);
+    for(int i=0;i<30;i++){som_cam_frame_target(&c,ram,0,0,1,1);inside(&c);}
+    assert(c.zoom==1.0f);
     obj(0xE800,180,100);
     for(int i=0;i<300;i++)som_cam_frame_target(&c,ram,0,0,1,1);
     assert(c.zoom==1.5f);
     for(int i=0;i<40;i++)som_cam_frame_target(&c,ram,0,1,1,1);
     assert(c.zoom==1.0f);
+    memset(ram,0,sizeof(ram));
+}
+/* Calmer fights: the camera's own target holds, event cuts cool down. */
+static void fight_cooldowns(void){
+    SomCamera c={0};som_cam_reset(&c);
+    memset(ram,0,sizeof(ram));ram[0xE4]=1;ram[0xE6]=0x0F;
+    obj(0xE000,100,100);obj(0xE600,130,100);obj(0xE800,170,100);
+    ram[0xE780]=14;ram[0xE782]=9;ram[0xE980]=15;ram[0xE982]=9;
+    for(int i=0;i<200;i++)som_cam_frame_target(&c,ram,0,0,1,-1);
+    assert(c.focus==1&&c.duel);
+    /* the other foe comes three times nearer: kept for the hold, then taken */
+    const unsigned long since=c.frames;
+    obj(0xE800,90,100);obj(0xE600,130,100);
+    for(int i=0;i<200;i++)som_cam_frame_target(&c,ram,0,0,1,-1);
+    assert(c.focus==2&&c.target_since>=since);
+    obj(0xE600,92,100);                               /* the first one almost as near: kept */
+    const unsigned long hold_from=c.frames;
+    for(int i=0;i<10;i++)som_cam_frame_target(&c,ram,0,0,1,-1);
+    assert(c.focus==2&&c.target_since<hold_from);
+    /* a lost target is replaced at once (after the foe memory's grace) */
+    ram[0xE800]=0;ram[0xE980]=0x80;
+    for(int i=0;i<3;i++)som_cam_frame_target(&c,ram,0,0,1,-1);
+    assert(c.focus==1);
+    /* event cuts: the first punches in, a second within the cooldown does not */
+    obj(0xE800,170,100);ram[0xE980]=15;
+    for(int i=0;i<200;i++)som_cam_frame_target(&c,ram,0,0,1,-1);
+    som_cam_whack(&c,ram+0xE600);
+    som_cam_frame_target(&c,ram,0,0,1,-1);assert(c.shot==SOM_SHOT_WHACK&&c.last_event==c.frames);
+    for(int i=0;i<60;i++)som_cam_frame_target(&c,ram,0,0,1,-1);
+    const unsigned long first=c.last_event;
+    som_cam_whack(&c,ram+0xE600);
+    for(int i=0;i<5;i++){som_cam_frame_target(&c,ram,0,0,1,-1);assert(c.shot!=SOM_SHOT_WHACK);}
+    assert(c.last_event==first);
+    for(int i=0;i<60;i++)som_cam_frame_target(&c,ram,0,0,1,-1);
+    som_cam_whack(&c,ram+0xE600);
+    som_cam_frame_target(&c,ram,0,0,1,-1);assert(c.shot==SOM_SHOT_WHACK&&c.last_event>first);
     memset(ram,0,sizeof(ram));
 }
 /* Foe memory: a blink is not a K.O., a death is; the framed foe is kept. */
@@ -118,6 +157,7 @@ static void mask_lut_test(void){
     }
 }
 int main(void){
+    fight_cooldowns();
     assert(som_cam_hud_mask_reusable(1,52,52,0));
     assert(!som_cam_hud_mask_reusable(1,52,53,0));
     assert(!som_cam_hud_mask_reusable(1,52,52,1));
@@ -211,31 +251,40 @@ int main(void){
             assert(mask[y*256+x]==(x>=88&&x<104&&y>=174&&y<190));
         ram[0xD0]=0;
     }
-    /* with hd: fights at a crisp 1.5x, everybody in the picture */
-    hd_ok=1;ram[0x3B]=0;obj(0xE000,100,120);obj(0xE200,130,110);obj(0xE600,90,130);run(&c,120,0);
-    {   /* the director cuts between its fight shots; a settled medium holds everybody */
-        unsigned seen=0;int settled=0;
-        for(int f=0;f<3000&&!settled;f++){
-            run(&c,1,0);inside(&c);seen|=1u<<c.shot;
-            settled=c.shot==SOM_SHOT_FIGHT&&c.zoom==1.5f&&c.aim_zoom==1.5f;
+    /* with hd: a fight is a duel, the hero and the foe framed together and
+     * the centre between them (nearer the hero), crisp once settled */
+    hd_ok=1;ram[0x3B]=0;obj(0xE000,100,120);obj(0xE200,130,110);obj(0xE600,60,130);run(&c,120,0);
+    {   int settled=0;
+        for(int f=0;f<600&&!settled;f++){
+            run(&c,1,0);inside(&c);
+            settled=c.duel&&c.zoom==c.aim_zoom&&c.zoom>1.0f&&c.cx<c.aim_cx+.5f&&c.cx>c.aim_cx-.5f;
         }
-        assert(settled);
+        assert(settled&&c.focus==1);
+        const float mid=100.0f+(60.0f-100.0f)*(1.0f-SOM_CAM_DUEL_HERO);
+        assert(c.duel_x>mid-1.0f&&c.duel_x<mid+1.0f);       /* 60 % toward the hero */
     }
-    crisp_hd(&c);
-    for(int i=0;i<3;i++){
-        float x=((i==0?100:i==1?130:90)-c.cx)*1.5f+128,y=((i==0?108:i==1?98:118)-c.cy)*1.5f+112;
-        assert(x>=8&&x<248&&y>=4&&y<SOM_CAM_HUD_TOP);
+    if(c.zoom==1.5f)crisp_hd(&c);else crisp(&c);
+    for(int i=0;i<2;i++){                                   /* the hero and the foe in the picture */
+        const float zy=c.zoom*SOM_CAM_54_Y_SCALE;
+        float x=((i==0?100:60)-c.cx)*c.zoom+128,y=((i==0?108:118)-c.cy)*zy+112;
+        assert(x>=0&&x<256&&y>=0&&y<SOM_CAM_HUD_TOP);
     }
-    {   /* over 20 s the director uses more than one fight shot */
-        SomCamera v=c;unsigned kinds=0;
-        for(int f=0;f<1200;f++){som_cam_frame(&v,ram,0,0,hd_ok);kinds|=1u<<v.shot;inside(&v);}
-        unsigned n=0;for(unsigned k=kinds;k;k&=k-1u)n++;
-        assert(n>=3u);
+    {   /* 20 s of the same duel: no cutting about, the zoom holds */
+        SomCamera v=c;unsigned changes=0;float z=v.aim_zoom;
+        for(int f=0;f<1200;f++){som_cam_frame(&v,ram,0,0,hd_ok);inside(&v);assert(v.duel);
+            if(v.aim_zoom!=z){changes++;z=v.aim_zoom;}}
+        assert(changes==0u);
+    }
+    {   /* the foe walks along: the view glides with them, never more than the pan limit */
+        SomCamera v=c;float last=v.cx;
+        for(int f=0;f<120;f++){obj(0xE600,60+f/4,130);som_cam_frame(&v,ram,0,0,hd_ok);
+            assert(v.cx-last<SOM_CAM_MAX_PAN+.01f&&last-v.cx<SOM_CAM_MAX_PAN+.01f);last=v.cx;}
+        obj(0xE600,60,130);
     }
     obj(0xE200,250,40);
-    for(int f=0;f<300;f++){run(&c,1,0);assert(c.shot!=SOM_SHOT_FIGHT);}   /* too far apart for a medium */
+    for(int f=0;f<300;f++){run(&c,1,0);assert(c.shot!=SOM_SHOT_FIGHT);}   /* never a medium over a duel */
     obj(0xE200,130,108);hd_ok=0;
-    for(int f=0;f<300;f++){run(&c,1,0);assert(c.shot!=SOM_SHOT_FIGHT&&c.shot!=SOM_DIR_LEAD&&c.shot!=SOM_DIR_PARTY);}
+    for(int f=0;f<300;f++){run(&c,1,0);assert(c.aim_zoom!=1.5f&&c.shot!=SOM_SHOT_FIGHT&&c.shot!=SOM_DIR_PARTY);}
     run(&c,60,0);assert(!c.hd);                       /* governor: no 1.5x shots at all */
     {   /* whacked: in fast, crisp, over, and back */
         ram[0xE600]=0;obj(0xE600,120,110);run(&c,200,0);som_cam_whack(&c,ram+0xE600);ram[0xE600]=0;

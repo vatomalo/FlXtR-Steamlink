@@ -39,10 +39,29 @@ static void rom_assets_start(const char *job,const char *value){
     if(rom_asset_pid<1){rom_asset_pid=0;snprintf(rom_asset_message,sizeof(rom_asset_message),"COULD NOT START ROM WORKER");}
     rom_asset_started=SDL_GetTicks();
 }
+/* Secret of Mana Turbo gets a second row on the CORE tab: its 2.5D terrain
+ * (settings.cfg som_graphics_25d; the launcher passes it to the SoM core).
+ * Unset, PC draws 2.5D and the Steam Link follows its som_ai_graphics file,
+ * which is off when missing. */
+static int rom_core_row;
+static int rom_is_som_turbo(const Title *title){
+    char lower[sizeof(title->title)];size_t i=0;
+    for(;title->title[i]&&i+1<sizeof(lower);i++)lower[i]=(char)tolower((unsigned char)title->title[i]);
+    lower[i]=0;
+    return strstr(lower,"secret of mana")&&strstr(lower,"turbo");
+}
+static int rom_som_graphics_on(void){
+    if(som_graphics_25d>=0)return som_graphics_25d;
+#if defined(FLXTR_DESKTOP)||defined(_WIN32)
+    return 1;
+#else
+    return 0;
+#endif
+}
 static void rom_assets_tab(int tab){
     rom_assets_stop();rom_asset_tab=tab;rom_asset_files=0;
     rom_asset_count=rom_asset_selected=rom_asset_first=0;rom_asset_message[0]=0;
-    rom_asset_confirm[0]=0;
+    rom_asset_confirm[0]=0;rom_core_row=0;
     if(tab==ROM_ASSET_COVER)rom_assets_start("covers",NULL);
     if(tab==ROM_ASSET_CHEATS)rom_assets_start("cheats",NULL);
     if(tab==ROM_ASSET_AUDIO)rom_assets_start("audio",NULL);
@@ -109,6 +128,15 @@ static int rom_assets_action(SDL_Keycode key){
     else if(key==SDLK_v||key==SDLK_PAGEUP)rom_assets_tab((rom_asset_tab+ROM_ASSET_TABS-1)%ROM_ASSET_TABS);
     else if(!rom_asset_pid){
         if(key==SDLK_UP||key==SDLK_DOWN||key==SDLK_LEFT||key==SDLK_RIGHT)rom_asset_confirm[0]=0;
+        if(rom_asset_tab==ROM_ASSET_CORE&&rom_is_som_turbo(&rom_options_title)){
+            if(key==SDLK_UP)rom_core_row=0;
+            if(key==SDLK_DOWN)rom_core_row=1;
+            if(rom_core_row==1&&(key==SDLK_RETURN||key==SDLK_LEFT||key==SDLK_RIGHT)){
+                som_graphics_25d=!rom_som_graphics_on();save_settings();
+                snprintf(rom_asset_message,sizeof(rom_asset_message),"2.5D %s FROM THE NEXT START OF THE GAME",som_graphics_25d?"ON":"OFF");
+                return 1;
+            }
+        }
         if(rom_asset_tab==ROM_ASSET_STATES&&rom_asset_selected==0&&(key==SDLK_LEFT||key==SDLK_RIGHT)){
             rom_assets_start("state-slot",key==SDLK_LEFT?"-1":"1");return 1;
         }
@@ -151,10 +179,20 @@ static void rom_assets_draw(void){
         text(x,150,tabs[i],2,i==rom_asset_tab?green:dim,20);
     }
     if(rom_asset_tab==ROM_ASSET_CORE){
-        text(205,202,"CORE FOR THIS ROM",2,white,50);
-        text(205,240,rom_core_names[rom_core_selected],2,green,55);
-        text(205,293,"AUTOMATIC USES THE CONSOLE DEFAULT",1,dim,90);
-        text(205,320,"A CHOOSE CORE / PER-ROM CHOICE OVERRIDES CONSOLE",1,green,100);
+        if(rom_is_som_turbo(&rom_options_title)){
+            rect(195,(rom_core_row?286:194)-8,717,rom_core_row?62:80,green,0);
+            text(205,202,"CORE FOR THIS ROM",2,white,50);
+            text(205,236,rom_core_names[rom_core_selected],2,rom_core_row?dim:green,55);
+            text(205,286,"2.5D TERRAIN",2,white,30);
+            text(566,286,rom_som_graphics_on()?"ON":"OFF",2,rom_core_row?green:dim,10);
+            text(205,316,"RAISES CLIFFS AND WALLS FROM THE MAP / OFF IS FASTER ON THE STEAM LINK",1,dim,100);
+            text(205,350,rom_core_row?"A OR LEFT-RIGHT: SWITCH / UP: CORE":"A CHOOSE CORE / DOWN: 2.5D TERRAIN",1,green,100);
+        }else{
+            text(205,202,"CORE FOR THIS ROM",2,white,50);
+            text(205,240,rom_core_names[rom_core_selected],2,green,55);
+            text(205,293,"AUTOMATIC USES THE CONSOLE DEFAULT",1,dim,90);
+            text(205,320,"A CHOOSE CORE / PER-ROM CHOICE OVERRIDES CONSOLE",1,green,100);
+        }
     }else if(!rom_asset_pid){
         for(int i=rom_asset_first;i<rom_asset_count&&i<rom_asset_first+8;i++){
             int y=190+(i-rom_asset_first)*26;

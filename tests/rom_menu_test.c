@@ -27,12 +27,21 @@ int main(void){
  action(SDLK_RETURN);assert(rom_core_menu);action(SDLK_UP);action(SDLK_RETURN);assert(rom_core_selected==0);
  assert(!rom_core_preference("0123456789abcdef",preferred,sizeof(preferred)));
  f=fopen("game-cores.tsv","r");assert(f);assert(!fgets(saved,sizeof(saved),f));fclose(f);
+ /* 2.5D terrain row: only Secret of Mana Turbo has it; off on the Link until chosen. */
+ action(SDLK_ESCAPE);action(SDLK_F3);action(SDLK_DOWN);action(SDLK_RIGHT);assert(som_graphics_25d==-1&&!rom_core_menu);
+ action(SDLK_ESCAPE);titles[0].title[0]=0;strcpy(titles[0].title,"Secret of Mana, Turbo");
+ action(SDLK_F3);assert(rom_assets_on&&rom_core_row==0&&!rom_som_graphics_on());
+ action(SDLK_DOWN);assert(rom_core_row==1);action(SDLK_RETURN);assert(som_graphics_25d==1&&!rom_core_menu);
+ f=fopen("settings.cfg","r");assert(f);int found=0;while(fgets(saved,sizeof(saved),f))if(!strcmp(saved,"som_graphics_25d=1\n"))found=1;fclose(f);assert(found);
+ action(SDLK_LEFT);assert(som_graphics_25d==0);som_graphics_25d=-1;load_settings();assert(som_graphics_25d==0);
+ action(SDLK_UP);action(SDLK_RETURN);assert(rom_core_menu&&som_graphics_25d==0);action(SDLK_ESCAPE);assert(rom_assets_on&&!rom_core_menu);
+ strcpy(titles[0].title,"Example ROM");
  action(SDLK_ESCAPE);action(SDLK_x);assert(!game_exit); /* X is not Play on the library grid. */
  action(SDLK_RETURN);assert(game_exit&&!running); /* Enter/A is Play. */
  f=fopen("game-request","r");int id=-1;assert(f&&fscanf(f,"%d",&id)==1&&id==1);fclose(f);
  unlink("catalog.tsv");unlink("game-request");unlink("settings.cfg");unlink("game-cores.tsv");unlink("rom-cores.tsv");
  unlink("cores/zeta_libretro.so");unlink("cores/alpha_libretro.so");unlink("cores/not-a-core.txt");rmdir("cores");
  assert(!chdir("/tmp"));rmdir(temp);
- puts("PASS: Y ROM options, sorted cores, per-ROM selection/automatic reset, ROM settings scaling/output and X play handoff");
+ puts("PASS: Y ROM options, sorted cores, per-ROM selection/automatic reset, ROM settings scaling/output, SoM Turbo 2.5D row and X play handoff");
  return 0;
 }

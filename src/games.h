@@ -613,6 +613,28 @@ static int game_pixel_geometry(const char *core,const char *rom,int output,int *
     if(!found||*width<1||*height<1||*dw<1||*dh<1||*width>*dw||*height>*dh)return -1;
     return 0;
 }
+/* Secret of Mana Turbo's 2.5D terrain, from GreenLink's ROM settings
+ * (settings.cfg som_graphics_25d, read from GreenLink's working directory):
+ * 1 on, 0 off. Unset, PC draws 2.5D and the Steam Link leaves the choice to
+ * its som_ai_graphics file. The SoM core reads FLXTR_SOM_GRAPHICS first. */
+static void game_som_graphics(const char *core){
+    const char *base=strrchr(core,'/');
+    base=base?base+1:core;
+    if(strcmp(base,"som_ai_proxy_libretro" FLXTR_CORE_EXT))return;
+    int value=-1;
+    FILE *f=fopen("settings.cfg","r");
+    if(f){
+        char line[96];
+        while(fgets(line,sizeof(line),f))
+            if(sscanf(line,"som_graphics_25d=%d",&value)==1)break;
+        fclose(f);
+    }
+    if(value==1)setenv("FLXTR_SOM_GRAPHICS","1",1);
+    else if(value==0)setenv("FLXTR_SOM_GRAPHICS","off",1);
+#if defined(FLXTR_DESKTOP)||defined(_WIN32)
+    else setenv("FLXTR_SOM_GRAPHICS","1",1);
+#endif
+}
 static int games_run(void){
     int id=0,back=-1,start=-1,load=-1,save=-1;FILE *f=fopen("game-request","r");if(!f)return 2;
     int fields=fscanf(f,"%d %d %d %d %d",&id,&back,&start,&load,&save);fclose(f);unlink("game-request");if(fields<1||id<0||id>GAME_LIMIT+1)return 2;
@@ -883,6 +905,7 @@ static int games_run(void){
         if(error){fputs("COULD NOT PROTECT SAVESTATES / SEE STATE-GUARD-PREPARE.LOG",error);fclose(error);}
         json_object_put(games);return 2;
     }
+    game_som_graphics(core);
 #ifdef FLXTR_DESKTOP
     (void)config;(void)runtime;(void)home;
     unlink("game-error.txt");

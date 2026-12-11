@@ -16657,6 +16657,28 @@ static void som_panel_portrait(unsigned width,unsigned height,size_t pitch,int x
                          color);
     }
 }
+/* Status tags beside the panel portrait (player, 2026-12-12: "hidden status
+ * next to ninja stats when hidden ... other status ailment icons"). The
+ * ailments are the hero's +0x190 word (bits: som-db dc_status_effects_bits);
+ * HIDE is the stealth hysteresis (som_stealth_frame). Three to the right of
+ * the portrait, then three to its left. */
+static const struct {uint16_t bit;char text[4];uint8_t r,g,b;} som_status_tags[]={
+    {0x2000u,"PSN",150,230,90},   {0x4000u,"ENG",120,200,255},  {0x0040u,"STN",190,180,160},
+    {0x0020u,"FRZ",140,220,255},  {0x0010u,"SLP",170,160,255},  {0x0100u,"BAL",255,150,200},
+    {0x0200u,"MOG",255,235,170},  {0x1000u,"PYG",255,200,120},  {0x0080u,"SIL",200,200,210},
+    {0x0004u,"SLO",255,170,110},  {0x0008u,"AGI",255,170,110},
+};
+static unsigned som_status_tag_list(uint16_t status,int hidden,const char **text,uint32_t *ink,unsigned max){
+    unsigned n=0;
+    if(hidden&&n<max){text[n]="HID";ink[n++]=som_overlay_color(pixel_format,186,140,255);}
+    if(status&0x8000u)return n;                  /* knocked out: the game shows it */
+    for(unsigned i=0;i<sizeof(som_status_tags)/sizeof(som_status_tags[0])&&n<max;i++)
+        if(status&som_status_tags[i].bit){
+            text[n]=som_status_tags[i].text;
+            ink[n++]=som_overlay_color(pixel_format,som_status_tags[i].r,som_status_tags[i].g,som_status_tags[i].b);
+        }
+    return n;
+}
 static void som_party_panels(unsigned width,unsigned height,size_t pitch,const uint8_t *ram){
     if(!ram||(width!=256u&&width!=512u)||(height!=224u&&height!=448u))return;
     const unsigned sx=width/256u,sy=height/224u;
@@ -16673,6 +16695,15 @@ static void som_party_panels(unsigned width,unsigned height,size_t pitch,const u
         const unsigned cls=som_disc_member_class(&disciplines,who);
         const uint32_t white=som_overlay_color(pixel_format,235,240,250);
         som_panel_portrait(width,height,pitch,x+(int)(SOM_PANEL_COLUMN-16u)/2,161,who);
+        {
+            const char *tag[6];uint32_t tag_ink[6];
+            const unsigned tags=som_status_tag_list((uint16_t)(o[0x190u]|o[0x191u]<<8),
+                who<3u&&stealth_hidden[who],tag,tag_ink,6u);
+            const int right=x+(int)(SOM_PANEL_COLUMN+16u)/2+2,left=x+(int)(SOM_PANEL_COLUMN-16u)/2-13;
+            for(unsigned t=0;t<tags;t++)
+                som_tiny_label(overlay_frame,width,height,pitch,pixel_format,tag[t],
+                               t<3u?right:left,161+(int)(t%3u)*6,3u,tag_ink[t]);
+        }
         const char *title=cls<SOM_DISCIPLINE_COUNT?som_discipline_titles[cls]:"Adventurer";
         const unsigned title_len=(unsigned)strlen(title);
         const int title_x=x+(int)(SOM_PANEL_COLUMN-(title_len*4u-1u))/2;

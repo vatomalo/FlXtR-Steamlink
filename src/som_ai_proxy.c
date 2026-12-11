@@ -14310,9 +14310,21 @@ static size_t som_audio_batch(const int16_t *data,size_t frames){
     if(audio_out.state>0){
         static int16_t own[4096u*2u];
         const uint64_t t0=PERF_NOW();
+#ifndef SOM_PERF_DISABLED
+        if(t0){
+            perf.audio_frames+=frames;
+            if(music_fd>=0&&music_ring.count<frames)perf.music_short+=frames-music_ring.count;
+        }
+#endif
         for(size_t done=0;data&&done<frames;){
             const size_t n=frames-done<4096u?frames-done:4096u;
-            if(music_ring.count&&!reset_sleep){som_mix_apply(&music_ring,own,data+2u*done,n);som_audio_out_write(&audio_out,own,n);}
+            if(music_ring.count&&!reset_sleep){
+                const size_t used=som_mix_apply(&music_ring,own,data+2u*done,n);
+#ifndef SOM_PERF_DISABLED
+                if(t0)perf.music_frames+=used;
+#endif
+                (void)used;som_audio_out_write(&audio_out,own,n);
+            }
             else som_audio_out_write(&audio_out,data+2u*done,n);
             done+=n;
         }

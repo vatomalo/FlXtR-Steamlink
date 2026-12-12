@@ -3659,7 +3659,20 @@ static void som_lead_update(void){
     start_ring_held=0;switch_holding=0;
     fprintf(stderr,"[som-ai] LEAD pad %d\n",want?2:1);
 }
+static int16_t som_input_state_moves(unsigned port,unsigned device,unsigned index,unsigned id);
+/* L1 is lock-on and nothing else (player, 2026-12-12: "only targeting should
+ * be on this button"): on Turbo the game never sees L from either pad, in any
+ * mode or state, except while its own ring menu is open (7E:007D = 1).
+ * Turbo opened an item screen from L1 that slipped past the field-only mask. */
 static int16_t som_input_state(unsigned port,unsigned device,unsigned index,unsigned id){
+    int16_t v=som_input_state_moves(port,device,index,id);
+    if(!on_turbo||port>1u||index||(device&RETRO_DEVICE_MASK)!=RETRO_DEVICE_JOYPAD)return v;
+    const uint8_t *ram=som_live_wram();
+    if(ram&&ram[0x7Du]==1u)return v;
+    if(id==RETRO_DEVICE_ID_JOYPAD_MASK)return (int16_t)((uint16_t)v&~(1u<<RETRO_DEVICE_ID_JOYPAD_L));
+    return id==RETRO_DEVICE_ID_JOYPAD_L?0:v;
+}
+static int16_t som_input_state_moves(unsigned port,unsigned device,unsigned index,unsigned id){
     if(reset_sleep)return physical_state?physical_state(port,device,index,id):0;
     if(sprite_creator_captures&&(device&RETRO_DEVICE_MASK)==RETRO_DEVICE_JOYPAD)return 0;
     if(lead_swapped&&port<2u)port=1u-port;

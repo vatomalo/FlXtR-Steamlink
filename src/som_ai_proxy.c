@@ -13,6 +13,12 @@
 #include "vendor/libretro.h"
 #include "som_ai_actions.h"
 #include "som_overlay.h"
+#include "som_shadow_agents.h"
+#include "som_shadow_ui.h"
+
+static SaSession shadow_agents;
+static unsigned shadow_action,shadow_slot,shadow_journal,shadow_paused,shadow_previous,shadow_replay;
+static int shadow_chord;
 #include "som_camera.h"
 #include "som_light.h"
 #include "som_stealth.h"
@@ -1239,6 +1245,7 @@ static void som_reset_sleep_check(void){
     }
 }
 RETRO_API void retro_reset(void){
+    shadow_agents.active=0;
     if(on_turbo){reset_sleep=1;reset_left_field=0;reset_sleep_frames=0;
                  fprintf(stderr,"[som-ai] RESET: passing through until the game is in the field again\n");}
     som_clone_pending=NULL;som_clone_shown=0xffffu;
@@ -14099,7 +14106,19 @@ static void som_check_message(void){
     if(gambits.debug_messages&&som_overlay_set(&overlay,content,SOM_MESSAGE_FRAMES))
         fprintf(stderr,"[som-ai] DEBUG MESSAGE %s\n",content);
 }
+static void shadow_begin(uint32_t seed){
+    sa_begin(&shadow_agents,seed,8,seed%3u);
+    shadow_action=shadow_slot=shadow_journal=shadow_paused=shadow_previous=shadow_replay=0;
+}
 RETRO_API bool flxtr_som_ai_command(const char *command){
+    if(command&&game_loaded&&on_turbo&&!strncmp(command,"shadow_agents ",14)){
+        unsigned seed;char tail;
+        if(sscanf(command+14,"%u %c",&seed,&tail)!=1)return false;
+        shadow_begin(seed);return true;
+    }
+    if(command&&shadow_agents.active&&!strcmp(command,"shadow_agents_exit")){
+        shadow_agents.active=0;return true;
+    }
     return som_handle_command(command)!=0;
 }
 RETRO_API bool flxtr_som_ai_message(const char *text){
@@ -18656,6 +18675,7 @@ static void som_weapon_tiles_reconcile(const uint8_t *ram){
     }
 }
 RETRO_API bool retro_unserialize(const void *data,size_t size){
+    shadow_agents.active=0;
     reset_sleep=0;
     som_clone_pending=NULL;som_clone_shown=0xffffu;
     native_move_handoff.frames=0;
@@ -18763,6 +18783,7 @@ static int som_save_auto_state(void){
     return 1;
 }
 RETRO_API void retro_unload_game(void){
+    shadow_agents.active=0;
     if(audio_out.state>0)fprintf(stderr,"[som-ai] AUDIO own output closed: %lu frames, %lu waits (%lu ms), %lu drops\n",
         audio_out.frames_out,audio_out.waits,audio_out.wait_us/1000u,audio_out.drops);
     som_audio_out_close(&audio_out);
@@ -20108,12 +20129,66 @@ static void som_bullet_world(uint8_t *ram){
 static void som_run_frame(void);
 /* With the own sound output the queue is the game's clock (RetroArch has no
  * sound to wait for and vsync is off on the Link). */
+/* The isolated venue never calls backend_run or proxy world ticks. */
+static unsigned shadow_input(unsigned id){
+    return frontend_state&&frontend_state(0,RETRO_DEVICE_JOYPAD,0,id)>0?1u<<id:0;
+}
+static int shadow_frame(void){
+    const unsigned chord=(1u<<RETRO_DEVICE_ID_JOYPAD_SELECT)|(1u<<RETRO_DEVICE_ID_JOYPAD_R);
+    if(!shadow_agents.active){
+        if(!game_loaded||!on_turbo)return 0;
+        const int held=(shadow_input(RETRO_DEVICE_ID_JOYPAD_SELECT)|shadow_input(RETRO_DEVICE_ID_JOYPAD_R))==chord;
+        if(!held){shadow_chord=0;return 0;}
+        if(shadow_chord)return 0;
+        shadow_chord=1;shadow_begin((uint32_t)frame_number+1u);
+    }
+    if(physical_poll)physical_poll();
+    unsigned pad=0;
+    for(unsigned i=0;i<16;i++)pad|=shadow_input(i);
+    unsigned pressed=pad&~shadow_previous;
+    shadow_previous=pad;
+    if((shadow_agents.result||shadow_paused)&&(pressed&(1u<<RETRO_DEVICE_ID_JOYPAD_B))){
+        shadow_agents.active=0;return 1;
+    }
+    if((pressed&(1u<<RETRO_DEVICE_ID_JOYPAD_START))&&(pad&chord)!=chord)shadow_paused=!shadow_paused;
+    if(!shadow_paused&&!shadow_agents.result){
+        if(pressed&(1u<<RETRO_DEVICE_ID_JOYPAD_L))shadow_action=(shadow_action+6u)%7u;
+        if(pressed&(1u<<RETRO_DEVICE_ID_JOYPAD_R)&&!(pad&(1u<<RETRO_DEVICE_ID_JOYPAD_SELECT)))shadow_action=(shadow_action+1u)%7u;
+        if(pressed&(1u<<RETRO_DEVICE_ID_JOYPAD_X))shadow_slot=(shadow_slot+1u)%3u;
+        if(pressed&(1u<<RETRO_DEVICE_ID_JOYPAD_Y))shadow_journal=!shadow_journal;
+        if(!shadow_journal){
+            const unsigned directions=(pad>>RETRO_DEVICE_ID_JOYPAD_UP)&15u;
+            if((pressed&(15u<<RETRO_DEVICE_ID_JOYPAD_UP))||shadow_agents.ticks%8u==0){
+                if(directions&4u)sa_move(&shadow_agents.agent[0],-1,0);
+                else if(directions&8u)sa_move(&shadow_agents.agent[0],1,0);
+                else if(directions&1u)sa_move(&shadow_agents.agent[0],0,-1);
+                else if(directions&2u)sa_move(&shadow_agents.agent[0],0,1);
+            }
+            if((pressed&(1u<<RETRO_DEVICE_ID_JOYPAD_A))&&!sa_exit_ready(&shadow_agents,0))
+                sa_action(&shadow_agents,0,shadow_action,shadow_slot);
+        }
+        sa_tick(&shadow_agents,!shadow_journal&&(pad&(1u<<RETRO_DEVICE_ID_JOYPAD_A)));
+        if(shadow_agents.result)
+            fprintf(stderr,"[shadow-agents] result=%u tick=%u\n",shadow_agents.result,shadow_agents.ticks);
+    }
+    if(shadow_agents.result){
+        if((pressed&(1u<<RETRO_DEVICE_ID_JOYPAD_L))&&shadow_replay)shadow_replay--;
+        if((pressed&(1u<<RETRO_DEVICE_ID_JOYPAD_R))&&shadow_replay+1u<shadow_agents.event_count)shadow_replay++;
+    }
+    sa_draw(&shadow_agents,shadow_action,shadow_slot,shadow_journal,shadow_paused,shadow_replay,pixel_format,frontend_video);
+    if(frontend_audio_batch){
+        static const int16_t silence[1068];
+        frontend_audio_batch(silence,534);
+    }
+    return 1;
+}
 RETRO_API void retro_run(void){
     som_run_frame();
     if(audio_out.state>0)som_audio_out_pace(&audio_out,som_sleep_us);   /* idle time: in INTERVAL only */
 }
 static void som_run_frame(void){
     if(!backend_run)load_backend();
+    if(shadow_frame())return;
     if(graphics_projection){
         graphics_projection->rows=0;
         graphics.map.x=0;

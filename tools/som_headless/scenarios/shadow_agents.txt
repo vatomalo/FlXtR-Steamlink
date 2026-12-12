@@ -1,0 +1,12 @@
+#! expect-log \[shadow-agents\] result=2
+# Start from a verified field state. The harness should provide native WRAM.
+frames 1
+dump before
+cmd shadow_agents 100
+frames 1
+shot shadow_start
+frames 6000
+shot shadow_result
+dump after
+cmd shadow_agents_exit
+frames 1

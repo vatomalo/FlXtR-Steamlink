@@ -658,3 +658,9 @@ test-som-fencing:
 	./build/som-fencing-test
 
 .PHONY: test-som-fencing
+
+.PHONY: test-som-shadow-agents
+test-som-shadow-agents:
+	mkdir -p build
+	$(CC) $(CFLAGS) tests/som_shadow_agents_test.c -o build/som-shadow-agents-test
+	./build/som-shadow-agents-test

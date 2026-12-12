@@ -134,6 +134,7 @@ typedef struct {
     uint8_t night,day;
     uint8_t confidence;       /* 0..100: how firmly it is said */
     uint8_t phase;
+    uint16_t evseq;           /* public events that existed when it was said (ordering) */
 } MpStmt;
 #define MP_REF_NONE 0xFFFFu
 

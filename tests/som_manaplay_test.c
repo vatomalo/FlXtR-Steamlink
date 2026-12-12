@@ -3,6 +3,7 @@
  * determinism, save/resume and AI-only tournaments. */
 #include "../src/som_manaplay_shadows.h"
 #include "../src/som_manaplay_text.h"
+#include "../src/som_manaplay_ui.h"
 #include <assert.h>
 #include <stdlib.h>
 #include <time.h>
@@ -213,7 +214,44 @@ static void batch(const char *label,unsigned n,unsigned games,unsigned pool,unsi
     if(out)*out=st;
 }
 
+
+/* The GAMES page, driven by buttons only, from the lobby to the truth. */
+static void print_page(MpUi *u,const char *title){
+    char lines[MP_UI_LINES][MP_UI_COLS+1u];uint8_t ink[MP_UI_LINES];
+    const unsigned n=mp_ui_lines(u,lines,ink);
+    printf("  +-- %s --------------------------\n",title);
+    for(unsigned i=0;i<n;i++){assert(strlen(lines[i])<=MP_UI_COLS);printf("  |%-32s|\n",lines[i]);}
+}
+static void test_ui(void){
+    static MpUi u;memset(&u,0,sizeof(u));
+    const char *const party[3]={"You","Girl","Sprite"};
+    const uint16_t B=1,DOWN=1u<<5,Y=1u<<1;
+    print_page(&u,"lobby");
+    mp_ui_press(&u,DOWN,party,1);mp_ui_press(&u,DOWN,party,1);mp_ui_press(&u,B,party,1234);
+    assert(u.screen==MP_UI_PLAY&&u.active);
+    MpRng r={3};unsigned asked=0,frames=0,shots=0;
+    while(u.screen==MP_UI_PLAY&&frames<200000){
+        mp_ui_frame(&u);frames++;
+        char lines[MP_UI_LINES][MP_UI_COLS+1u];uint8_t ink[MP_UI_LINES];
+        const unsigned n=mp_ui_lines(&u,lines,ink);
+        for(unsigned i=0;i<n;i++)assert(strlen(lines[i])<=MP_UI_COLS);
+        if(mp_ui_asking(&u)){
+            if(shots<2&&(u.s.wait_kind==MP_ASK_SPEAK||u.s.wait_kind==MP_ASK_VERDICT)){print_page(&u,"your turn");shots++;}
+            const unsigned downs=mp_rng_below(&r,4);
+            for(unsigned d=0;d<downs;d++)mp_ui_press(&u,DOWN,party,0);
+            mp_ui_press(&u,B,party,0);asked++;
+            continue;
+        }
+        if(frames%3u==0)mp_ui_press(&u,B,party,0);
+        if(frames==400){mp_ui_press(&u,Y,party,0);print_page(&u,"journal");mp_ui_press(&u,Y,party,0);}
+    }
+    assert(u.screen==MP_UI_REVEAL&&u.s.done);
+    print_page(&u,"after the game");
+    printf("PASS GAMES page: a whole game by buttons (%u choices, %u frames)\n",asked,frames);
+}
+
 int main(void){
+    test_ui();
     test_full_game_and_transcript();
     test_determinism_and_resume();
     test_contradiction();

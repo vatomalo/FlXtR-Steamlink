@@ -25,6 +25,7 @@ static int shadow_chord;
 #include "som_throw_skin.h"
 #include "som_ai_player2.h"
 #include "som_gambit.h"
+#include "som_manaplay_ui.h"
 #include "som_disciplines.h"
 #include "som_class_guide.h"
 #include "som_magic.h"
@@ -699,6 +700,9 @@ static int som_ring_on_classes(const uint8_t *ram){
 #define SOM_JUKE_LIST "/tmp/flxtr-som-jukebox.list"
 static const char *juke_request_file=SOM_JUKE_REQUEST,*juke_list_file=SOM_JUKE_LIST;
 static SomJukebox jukebox;
+/* The GAMES page: Town of Shadows (som_manaplay_ui.h). */
+static MpUi manaplay;
+static int games_open;
 static int jukebox_ready;
 /* The class menu's PERKS page (src/som_perk_menu.h). */
 static SomPerkMenu perk_menu;
@@ -4492,23 +4496,23 @@ static void som_input_poll(void){
                 disciplines.cursor=(disciplines.cursor+SOM_DISCIPLINE_COUNT-1u)%SOM_DISCIPLINE_COUNT;
             else if(menu_pressed&down)
                 disciplines.cursor=(disciplines.cursor+1u)%SOM_DISCIPLINE_COUNT;
-        }else if(som_manual_disciplines&&!jukebox.open&&!perk_menu.open&&!gear_menu.open&&!disciplines.grab&&
+        }else if(som_manual_disciplines&&!jukebox.open&&!games_open&&!perk_menu.open&&!gear_menu.open&&!disciplines.grab&&
                  !act_ai&&(menu_pressed&(1u<<RETRO_DEVICE_ID_JOYPAD_SELECT))){
             class_guide_open=1;
         }else if(som_manual_disciplines && menu_pressed &&
                  (menu_pressed&((1u<<RETRO_DEVICE_ID_JOYPAD_L)|(1u<<RETRO_DEVICE_ID_JOYPAD_R)))&&
                  !jukebox.typing){
-            /* L1/R1: CLASSES, PERKS, GEAR, MUSIC, AI ACTIONS, COMBAT, QUEST. */
+            /* L1/R1: CLASSES, PERKS, GEAR, MUSIC, GAMES, AI ACTIONS, COMBAT, QUEST. */
             if(!jukebox_ready){som_juke_init(&jukebox);jukebox_ready=1;}
-            const unsigned pages=4u+SOM_GAMBIT_PAGES;
-            unsigned page=act_ai?4u+gambits.page:jukebox.open?3u:gear_menu.open?2u:perk_menu.open?1u:0u;
+            const unsigned pages=5u+SOM_GAMBIT_PAGES;
+            unsigned page=act_ai?5u+gambits.page:games_open?4u:jukebox.open?3u:gear_menu.open?2u:perk_menu.open?1u:0u;
             page=(page+((menu_pressed&(1u<<RETRO_DEVICE_ID_JOYPAD_R))?1u:pages-1u))%pages;
             if(page==1u&&!perk_menu.open){perk_menu.who=disciplines.who%SOM_PARTY_MEMBERS;perk_menu.note[0]=0;}
             if(page==2u&&!gear_menu.open){gear_menu.who=disciplines.who%SOM_PARTY_MEMBERS;gear_menu.row=0;}
             disciplines.open=page==0u;perk_menu.open=page==1u;gear_menu.open=page==2u;
-            jukebox.open=page==3u;act_ai=page>=4u;
+            jukebox.open=page==3u;games_open=page==4u;act_ai=page>=5u;
             gambits.open=gambits.resting=act_ai;
-            if(act_ai){gambits.page=page-4u;gambits.cursor=0;}
+            if(act_ai){gambits.page=page-5u;gambits.cursor=0;}
             if(jukebox.open)som_juke_refresh();
         }else if(som_manual_disciplines&&menu_pressed&&act_ai){
             const int result=som_gambit_press(&gambits,menu_pressed);
@@ -4552,6 +4556,18 @@ static void som_input_poll(void){
                 fprintf(stderr,"[som-ai] PERKS %s %u %s: %s\n",som_party_names[who],(unsigned)id,
                         d?d->name:"?",perk_menu.note);
             }
+        }else if(som_manual_disciplines && menu_pressed && games_open){
+            static const char *const party[3]={"You","Girl","Sprite"};
+            const uint8_t was=manaplay.screen;const uint16_t games=manaplay.games;
+            if(mp_ui_press(&manaplay,menu_pressed,party,((uint64_t)time(NULL)<<20)^frame_number)){
+                games_open=0;disciplines.open=0;som_manual_disciplines=0;
+                fprintf(stderr,"[som-ai] MANUAL DISCIPLINES closed\n");
+            }else if(manaplay.games!=games)
+                fprintf(stderr,"[som-ai] MANAPLAY Town of Shadows started: %u players, %s, you are the %s\n",
+                        manaplay.s.n,mp_ui_diffs[manaplay.diff%4u],mp_sh_roles[manaplay.s.truth.role[0]].name);
+            else if(was!=MP_UI_REVEAL&&manaplay.screen==MP_UI_REVEAL)
+                fprintf(stderr,"[som-ai] MANAPLAY over: winner faction %u, you %s\n",manaplay.s.winner,
+                        manaplay.s.winners&1u?"won":"lost");
         }else if(som_manual_disciplines && menu_pressed && jukebox.open){
             char request[160];
             if(!jukebox.typing&&(menu_pressed&(1u<<RETRO_DEVICE_ID_JOYPAD_A))){
@@ -4580,6 +4596,8 @@ static void som_input_poll(void){
         if(perk_menu.open&&!som_manual_disciplines)perk_menu.open=0;
         if(gear_menu.open&&!som_manual_disciplines)gear_menu.open=0;
         if(jukebox.open&&frame_number%30u==0u)som_juke_refresh();
+        if(games_open&&!som_manual_disciplines)games_open=0;
+        if(games_open)mp_ui_frame(&manaplay);
         {   /* A closed menu: hold the pad back from the game until let go. */
             if(menu_was_open&&!som_manual_disciplines)menu_hold_until_release=1;
             menu_was_open=som_manual_disciplines;
@@ -4630,7 +4648,7 @@ static void som_input_poll(void){
              * Start alone stays swallowed and cannot interrupt a session. */
             ally_order.until=0;
             ring_ai_enabled=0;gambits.open=0;disciplines.open=0;
-            som_manual_disciplines=0;jukebox.open=0;perk_menu.open=0;gear_menu.open=0;
+            som_manual_disciplines=0;jukebox.open=0;games_open=0;perk_menu.open=0;gear_menu.open=0;
             unlink(ring_ai_file);
             som_overlay_say(&overlay,"You play|L2 + Start stopped AI",SOM_MESSAGE_FRAMES);
             fprintf(stderr,"[som-ai] PLAYER %d L2+START: controls back to the player\n",p1_quit?1:2);
@@ -16012,7 +16030,7 @@ static void som_gear_menu_draw(uint8_t *pixels,unsigned width,unsigned height,si
  * the page tabs and the page's own header (its line 0), the big window the
  * rest; the cursor row is gold as in the class list. width is 512 here. */
 #define SOM_ACT_PAGE_LINES 20u
-static const char *const som_act_tabs[5]={"Classes","Perks","Gear","Music","AI"};
+static const char *const som_act_tabs[6]={"Classes","Perks","Gear","Music","Games","AI"};
 static void som_act_page_draw(uint8_t *pixels,unsigned width,unsigned height,size_t pitch,unsigned tab,
                               char lines[SOM_ACT_PAGE_LINES][33],const uint32_t *inks,unsigned n){
     const unsigned sx=width>=512?2u:1u,sy=height>=400?2u:1u;
@@ -16024,9 +16042,9 @@ static void som_act_page_draw(uint8_t *pixels,unsigned width,unsigned height,siz
     som_disc_window(pixels,width,height,pitch,pixel_format,4,4,248,31);
     som_disc_window(pixels,width,height,pitch,pixel_format,4,37,248,163);
     int x=13;
-    for(unsigned t=0;t<5u;t++){
+    for(unsigned t=0;t<6u;t++){
         som_overlay_label(pixels,width,height,pitch,pixel_format,som_act_tabs[t],x,10,0,t==tab?gold:dim);
-        x+=(int)strlen(som_act_tabs[t])*6+18;
+        x+=(int)strlen(som_act_tabs[t])*6+11;
     }
     if(n)som_overlay_label(pixels,width,height,pitch,pixel_format,lines[0],13,22,0,white);
     for(unsigned i=1;i<n&&i<SOM_ACT_PAGE_LINES;i++)
@@ -16069,8 +16087,16 @@ static void som_act_pages_draw(uint8_t *pixels,unsigned width,unsigned height,si
              som_gear_line(&gear_menu,&styles,cls,cls<SOM_DISCIPLINE_COUNT?gear_throw[cls]:0u,
                            cls==SOM_DISC_NINJUTSU?(int)shuriken_pouch[who]:-1,n,lines[n]);n++)
             inks[n]=n==1u?gold:n>=2u+SOM_GEAR_ROWS?note:som_act_ink(lines[n],white);
-    }else if(act_ai){
+    }else if(games_open){
         tab=4u;
+        char g[MP_UI_LINES][MP_UI_COLS+1u];uint8_t gi[MP_UI_LINES];
+        const unsigned gn=mp_ui_lines(&manaplay,g,gi);
+        const uint32_t ink[9]={white,gold,gold,dim,note,som_overlay_color(pixel_format,255,120,110),
+            som_overlay_color(pixel_format,150,225,255),som_overlay_color(pixel_format,140,255,150),
+            som_overlay_color(pixel_format,255,150,120)};
+        for(;n<gn&&n<SOM_ACT_PAGE_LINES;n++){memcpy(lines[n],g[n],sizeof(lines[n]));inks[n]=ink[gi[n]%9u];}
+    }else if(act_ai){
+        tab=5u;
         for(;n<SOM_ACT_PAGE_LINES&&som_gambit_line(&gambits,n,lines[n]);n++)
             inks[n]=som_act_ink(lines[n],som_gambit_line_off(&gambits,n)?dim:white);
     }else return;
@@ -17573,7 +17599,7 @@ static void som_video_refresh_inner(const void *data,unsigned width,unsigned hei
         overlay_frame=grown;overlay_frame_size=size;
     }
     if(draw_classes){
-        if(jukebox.open||perk_menu.open||gear_menu.open||act_ai)
+        if(jukebox.open||games_open||perk_menu.open||gear_menu.open||act_ai)
             som_act_pages_draw(overlay_frame,width,height,row);
         else if(class_guide_open)som_class_guide_draw(overlay_frame,width,height,row);
         else{
@@ -18012,7 +18038,7 @@ static void som_video_refresh_inner(const void *data,unsigned width,unsigned hei
          * pages keep the CLASSES look here too (player, 2026-11-27: "why
          * are not all the panels of the ACT menu like the Classes menu"). */
         const unsigned msx=width>=512u?2u:1u,msy=height>=400u?2u:1u;
-        if(som_manual_disciplines&&(jukebox.open||perk_menu.open||gear_menu.open||act_ai)&&
+        if(som_manual_disciplines&&(jukebox.open||games_open||perk_menu.open||gear_menu.open||act_ai)&&
            width>=256u*msx&&height>=224u*msy)
             som_act_pages_draw(overlay_frame,width,height,pitch);
         else if(act_ai)som_gambit_draw(overlay_frame,width,height,pitch,pixel_format,&gambits);

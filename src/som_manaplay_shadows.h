@@ -573,7 +573,7 @@ static inline int mp_sh_stmt_false(const MpShSession *s,const MpStmt *st){
 static inline void mp_sh_say(MpShSession *s,MpStmt *st){
     MpPublic *p=&s->pub;
     if(p->nst>=MP_STMTS||st->type==MP_S_SILENT)return;
-    st->id=p->nst;st->day=p->day;
+    st->id=p->nst;st->day=p->day;st->evseq=p->nev;
     const int lie=mp_sh_stmt_false(s,st);
     s->truth.stmt_lie[p->nst]=(uint8_t)lie;
     p->st[p->nst++]=*st;

@@ -295,13 +295,22 @@ int main(void){
     mocked_buttons=0;som_input_poll();
     mocked_buttons=(uint16_t)(1u<<RETRO_DEVICE_ID_JOYPAD_B);som_input_poll();
     assert(disciplines.selected==1);
-    {   /* R1: Perks, Gear, Music, then the three AI pages, then back to Classes */
+    {   /* R1: Perks, Gear, Music, Games, then the three AI pages, then back to Classes */
         const uint16_t r1=1u<<RETRO_DEVICE_ID_JOYPAD_R,l1=1u<<RETRO_DEVICE_ID_JOYPAD_L;
-        for(unsigned k=0;k<7u;k++){
+        for(unsigned k=0;k<8u;k++){
             mocked_buttons=0;som_input_poll();mocked_buttons=r1;som_input_poll();
             assert(som_manual_disciplines&&perk_menu.open==(k==0u)&&gear_menu.open==(k==1u)&&
-                   jukebox.open==(k==2u)&&act_ai==(k>=3u&&k<6u)&&disciplines.open==(k==6u));
-            if(act_ai)assert(gambits.open&&gambits.resting&&gambits.page==k-3u);
+                   jukebox.open==(k==2u)&&games_open==(k==3u)&&act_ai==(k>=4u&&k<7u)&&disciplines.open==(k==7u));
+            if(games_open){
+                /* Down twice, B: a Town of Shadows game starts on the GAMES page */
+                const uint16_t down=1u<<RETRO_DEVICE_ID_JOYPAD_DOWN;
+                for(unsigned d=0;d<2u;d++){mocked_buttons=0;som_input_poll();mocked_buttons=down;som_input_poll();}
+                mocked_buttons=0;som_input_poll();mocked_buttons=1u<<RETRO_DEVICE_ID_JOYPAD_B;som_input_poll();
+                assert(manaplay.active&&manaplay.screen==MP_UI_PLAY&&manaplay.s.n==7u&&som_manual_disciplines);
+                for(unsigned f=0;f<200u;f++){mocked_buttons=0;som_input_poll();}
+                assert(manaplay.s.pub.nev>0u);
+            }
+            if(act_ai)assert(gambits.open&&gambits.resting&&gambits.page==k-4u);
             else assert(!gambits.open);
         }
         mocked_buttons=0;som_input_poll();mocked_buttons=l1;som_input_poll();
@@ -309,8 +318,8 @@ int main(void){
         char row[33];assert(som_gambit_line(&gambits,SOM_QUEST_COUNT+1u,row)&&strstr(row,"Start AI"));
         for(unsigned k=0;k<2u;k++){mocked_buttons=0;som_input_poll();mocked_buttons=l1;som_input_poll();}
         assert(act_ai&&gambits.page==SOM_PAGE_ACTIONS&&!ring_ai_enabled);
-        for(unsigned k=0;k<4u;k++){mocked_buttons=0;som_input_poll();mocked_buttons=l1;som_input_poll();}
-        assert(!act_ai&&disciplines.open&&!jukebox.open&&!perk_menu.open&&!gear_menu.open&&!gambits.open&&!gambits.resting);
+        for(unsigned k=0;k<5u;k++){mocked_buttons=0;som_input_poll();mocked_buttons=l1;som_input_poll();}
+        assert(!act_ai&&disciplines.open&&!jukebox.open&&!games_open&&!perk_menu.open&&!gear_menu.open&&!gambits.open&&!gambits.resting);
         assert(disciplines.selected==1);
     }
     mocked_buttons=0;som_input_poll();

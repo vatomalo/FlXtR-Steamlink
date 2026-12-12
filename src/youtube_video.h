@@ -15,13 +15,13 @@ static void youtube_stop(void){
     if(youtube_pid){kill(-youtube_pid,SIGKILL);kill(youtube_pid,SIGKILL);waitpid(youtube_pid,NULL,0);}
     youtube_pid=0;
 }
-static int youtube_spawn(const char *query,int television){
+static int youtube_spawn_mode(const char *query,int television,int trailers){
     if(youtube_pid||(!youtube_preparing&&player_pid)||catalog_pid||update_pid)return -1;
     mkdir("music-cache",0700);unlink("music-cache/video.txt");unlink("music-cache/error.txt");
     if(!television&&!youtube_recovery_pending)youtube_recovery_attempts=0;
     youtube_for_tv=television;youtube_started=SDL_GetTicks();youtube_resume=0;
     char height[12];youtube_height=quality_height();snprintf(height,sizeof(height),"%d",youtube_height);
-    const char *mode=youtube_preparing?"tv-video-warm":television?"tv-video":
+    const char *mode=trailers?"trailer":youtube_preparing?"tv-video-warm":television?"tv-video":
                      youtube_recovery_pending?"video-refresh":"video";
 #ifdef _WIN32
     char runtime[PATH_MAX],python[PATH_MAX],script[PATH_MAX],cert[PATH_MAX];
@@ -46,6 +46,9 @@ static int youtube_spawn(const char *query,int television){
     if(youtube_pid<=0){youtube_pid=0;return -1;}
     if(!youtube_preparing)snprintf(status,sizeof(status),television?"MTV: FINDING NEXT MUSIC VIDEO / ESC CANCEL":"RESOLVING YOUTUBE VIDEO / ESC CANCEL");
     return 0;
+}
+static int youtube_spawn(const char *query,int television){
+    return youtube_spawn_mode(query,television,0);
 }
 static int youtube_line(FILE *f,char *value,size_t size){
     if(!fgets(value,(int)size,f)||!strchr(value,'\n'))return -1;

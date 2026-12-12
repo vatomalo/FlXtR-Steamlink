@@ -33,7 +33,7 @@ static int tv_resolve_episode(int id,const char *title,const char *art,int genre
     }return -1;
 }
 
-static int tv_pick_programs(int genre,int seed,int forced,int requested_season,int requested_episode,int allow_recent,int resume_live,double budget,long long elapsed){
+static int tv_pick_programs(int genre,int topic,int seed,int forced,int requested_season,int requested_episode,int allow_recent,int resume_live,double budget,long long elapsed){
     if(genre<0||genre>=TV_GENRES||genre==TV_MUSIC_VIDEOS)return -1;
     /* Alternate sci-fi with animated comedy from Adult Swim's network. */
     const char *filters[]={"","&with_genres=35","&with_genres=80%7C9648%7C18","&with_genres=10765","&with_genres=16","&with_genres=10759","&with_genres=9648","&with_genres=16&with_networks=80","&with_genres=99","&with_genres=10751","&with_genres=10764","&with_genres=10762","&with_genres=10766","&with_genres=10768","&with_genres=37","&with_genres=10767"};
@@ -51,13 +51,24 @@ static int tv_pick_programs(int genre,int seed,int forced,int requested_season,i
     }
     if(used&&tv_estimated_seconds(entries[0].meta)<=elapsed)return 0;
     if(genre==TV_MOVIES){
-        snprintf(path,sizeof(path),"/discover/movie?language=en-US&sort_by=popularity.desc&vote_count.gte=50&include_adult=false&page=%d",seed%10+1);
+        static const char *const topic_filters[]={
+            "&with_genres=27","&with_genres=878","&with_genres=14","&with_genres=28",
+            "&with_genres=80%7C9648","&with_genres=35","&with_genres=10749"
+        };
+        snprintf(path,sizeof(path),"/discover/movie?language=en-US&sort_by=popularity.desc&vote_count.gte=50&include_adult=false&page=%d%s",
+                 seed%10+1,topic?topic_filters[(topic-1)/WATCH_SUBGENRES]:"");
     }else{
         snprintf(path,sizeof(path),"/discover/tv?language=en-US&sort_by=popularity.desc&vote_count.gte=50&include_adult=false&page=%d%s%s",effective==7?seed/2%2+1:seed%10+1,filters[effective],genre==TV_ANIME?"&with_origin_country=JP":"");
     }
     root=get_json(path);if(!root)return used?0:-1;
     json_object *shows=field(root,"results");n=shows&&json_object_is_type(shows,json_type_array)?(int)json_object_array_length(shows):0;
     if(!n){json_object_put(root);return used?0:-1;}
+    /* TMDB discover returns 20 results per page. Bound local taste storage
+     * and scan the history once for this entire shortlist. */
+    TvTaste taste[20]={0};
+    if(n>20)n=20;
+    for(int i=0;i<n;i++)taste[i].id=number(json_object_array_get_idx(shows,i),"id");
+    tv_taste_read(taste,n,genre==TV_MOVIES);
     /* User-adjustable TV gambits. Rating is always part of the score. */
     int wr=5,wp=2,wv=4;
     FILE *gambits=fopen("tv-gambits.cfg","r");
@@ -77,11 +88,12 @@ static int tv_pick_programs(int genre,int seed,int forced,int requested_season,i
     int ranked_count=0;
     for(int i=0;i<n;i++){
         json_object *candidate=json_object_array_get_idx(shows,i);
-        int candidate_id=number(candidate,"id");
+        int candidate_id=taste[i].id;
         if(candidate_id<1||candidate_id==forced)continue;
         if(genre==TV_MOVIES?tv_recent_movie_has(candidate_id):tv_recent_has(candidate_id,0,0,1))continue;
-        int fantasy=genre==TV_FANTASY?tv_fantasy_score(string(candidate,"name"),string(candidate,"overview")):0;
-        if(genre==TV_FANTASY&&fantasy<=0)continue;
+        if(!watch_topic_matches(topic,string(candidate,genre==TV_MOVIES?"title":"name"),string(candidate,"overview")))continue;
+        int fantasy=genre==TV_FANTASY&&!topic?tv_fantasy_score(string(candidate,"name"),string(candidate,"overview")):0;
+        if(genre==TV_FANTASY&&!topic&&fantasy<=0)continue;
         double rating=0,popularity=0;
         json_object *value=field(candidate,"vote_average");
         if(value)rating=json_object_get_double(value);
@@ -94,7 +106,7 @@ static int tv_pick_programs(int genre,int seed,int forced,int requested_season,i
         unsigned hash=(unsigned)candidate_id*2654435761u^(unsigned)seed*2246822519u;
         hash^=hash>>16;hash*=2246822519u;hash^=hash>>13;
         double novelty=(hash%10000)/1000.0;
-        double score=wr*reliable+wp*pop+wv*novelty+(genre==TV_FANTASY?fantasy*8.0:0.0);
+        double score=wr*reliable+wp*pop+wv*novelty+tv_taste_score(taste[i].flags)+(genre==TV_FANTASY?fantasy*8.0:0.0);
         int at=ranked_count;
         while(at>0&&ranked[at-1].score<score)at--;
         if(at==TV_RANKED_COUNT)continue;
@@ -132,16 +144,16 @@ static int tv_pick_programs(int genre,int seed,int forced,int requested_season,i
 /* Advance a wall-clock channel using episode runtimes, including when closed.
  * Continuous viewing deliberately starts the next episode at zero. */
 static int tv_pick(const char *query,int seed,int forced){
-    int genre=0,joining=0,marathon=0,ads=0,preview=0,next_season=0,next_episode=0;
+    int genre=0,joining=0,marathon=0,ads=0,preview=0,next_season=0,next_episode=0,topic=0;
     long long block=0,now=0,end=0;
-    if(sscanf(query,"%d:%lld:%lld:%d:%d:%d:%d:%d:%d:%lld",&genre,&block,&now,&joining,&marathon,&ads,
-              &preview,&next_season,&next_episode,&end)<6)
-        return tv_pick_programs(atoi(query),seed,0,0,0,0,0,0,0);
-    if(genre<0||genre>=TV_GENRES||block<=0||now<block||now-block>90000||joining<0||joining>1||marathon<0||marathon>1||ads<0||ads>1)return -1;
+    if(sscanf(query,"%d:%lld:%lld:%d:%d:%d:%d:%d:%d:%lld:%d",&genre,&block,&now,&joining,&marathon,&ads,
+              &preview,&next_season,&next_episode,&end,&topic)<6)
+        return tv_pick_programs(atoi(query),0,seed,0,0,0,0,0,0,0);
+    if(genre<0||genre>=TV_GENRES||!tv_topic_allowed(genre,topic)||block<=0||now<block||now-block>90000||joining<0||joining>1||marathon<0||marathon>1||ads<0||ads>1)return -1;
     if(genre==TV_MOVIES){
         double budget=end?(end>now?end-now:1):0;
         used=total=0;
-        if(tv_pick_programs(genre,seed,0,0,0,0,0,budget,0)<0)return -1;
+        if(tv_pick_programs(genre,topic,seed,0,0,0,0,0,budget,0)<0)return -1;
         printf("# tv-start=%lld\n",now);
         return 0;
     }
@@ -165,7 +177,7 @@ static int tv_pick(const char *query,int seed,int forced){
         used=total=0;
         const int live=step==0&&resume_live;
         double budget=!live&&end?(end>now?end-now:1):0;
-        if(tv_pick_programs(genre,seed+step,forced,season,episode,joining,live,budget,joining?now-a.start:0)<0){
+        if(tv_pick_programs(genre,topic,seed+step,forced,season,episode,joining,live,budget,joining?now-a.start:0)<0){
             if(!forced)return -1;
             forced=season=episode=0;continue;
         }

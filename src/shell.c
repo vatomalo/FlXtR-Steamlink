@@ -62,6 +62,8 @@ static void guest_reset(void);
 #endif
 
 static int accounts_on,party_entry,about_row;
+static int watch_on,watch_tab,watch_genre,watch_subgenre,watch_row;
+static unsigned watch_next;
 static char rom_phone_path[241];
 static uint8_t accounts_qr[qrcodegen_BUFFER_LEN_FOR_VERSION(16)];
 static uint8_t wifi_qr[qrcodegen_BUFFER_LEN_FOR_VERSION(12)];
@@ -366,7 +368,7 @@ static void save_settings(void){
         if(!fclose(g))rename("tv-gambits.cfg.next","tv-gambits.cfg");}
     fprintf(f,"tv_schedule_version=2\n");
     for(int i=0;i<TV_BLOCKS;i++)fprintf(f,"tv_hour_%d=%d\ntv_genre_%d=%d\n",i,tv_blocks[i].hour,i,tv_blocks[i].genre);
-    for(int i=0;i<TV_BLOCKS;i++)fprintf(f,"tv_marathon_%d=%d\n",i,tv_blocks[i].marathon);
+    for(int i=0;i<TV_BLOCKS;i++)fprintf(f,"tv_marathon_%d=%d\ntv_topic_%d=%d\n",i,tv_blocks[i].marathon,i,tv_blocks[i].topic);
     if(fclose(f)==0)rename("settings.cfg.next","settings.cfg");
 }
 static void load_settings(void){
@@ -421,6 +423,7 @@ static void load_settings(void){
         else if(!strcmp(key,"delay")&&value>=-5&&value<=5)subtitle_delay=value;
         else if(!strncmp(key,"tv_marathon_",12)&&strlen(key)==13&&key[12]>='0'&&key[12]<'0'+TV_BLOCKS&&(value==0||value==1))tv_blocks[key[12]-'0'].marathon=value;
         else if(!strncmp(key,"tv_hour_",8)&&strlen(key)==9&&key[8]>='0'&&key[8]<'0'+TV_BLOCKS){tv_blocks[key[8]-'0'].hour=value;if(key[8]>='7')old_tv_schedule=1;}
+        else if(!strncmp(key,"tv_topic_",9)&&strlen(key)==10&&key[9]>='0'&&key[9]<'0'+TV_BLOCKS)tv_blocks[key[9]-'0'].topic=value;
         else if(!strncmp(key,"tv_genre_",9)&&strlen(key)==10&&key[9]>='0'&&key[9]<'0'+TV_BLOCKS)tv_blocks[key[9]-'0'].genre=value;
     }fclose(f);
     if(schedule_version<2){
@@ -445,11 +448,12 @@ static void load_settings(void){
             if(best<0)break;
             int hour=upgraded[best].hour+width/2;
             memmove(&upgraded[best+2],&upgraded[best+1],(size_t)(n-best-1)*sizeof(TvBlock));
-            upgraded[best+1]=(TvBlock){hour,upgraded[best].genre,upgraded[best].marathon};
+            upgraded[best+1]=(TvBlock){hour,upgraded[best].genre,upgraded[best].marathon,upgraded[best].topic};
             n++;
         }
         if(n==TV_BLOCKS)memcpy(tv_blocks,upgraded,sizeof(tv_blocks));
     }
+    for(int i=0;i<TV_BLOCKS;i++)if(!tv_topic_allowed(tv_blocks[i].genre,tv_blocks[i].topic))tv_blocks[i].topic=0;
     if(!tv_valid(tv_blocks))memcpy(tv_blocks,tv_defaults,sizeof(tv_blocks));
 }
 static float flow_position;
@@ -1903,7 +1907,7 @@ static void draw(Uint32 tick) {
     }
     char num[64];snprintf(num,sizeof(num),browse.mode==7?"%d+ TITLES":"%d TITLES",browse.mode?listing_total:total);text(30,310,num,1,white,20);
     if(total&&video_download_offer(&titles[visible[selection]]))text(30,357,ui_hint("[L1] DOWNLOAD TO LOCAL","D DOWNLOAD TO LOCAL"),1,green,24);
-    text(30,379,ui_hint("[SELECT] SETTINGS","F10 SETTINGS / F1 HELP"),1,dim,22);text(30,402,ui_hint("[X] LIBRARY","F2 LIBRARY"),1,dim,22);text(30,421,browse.mode==22&&browse.id==11?ui_hint("[Y] GAME OPTIONS","F6 GAME OPTIONS"):browse.mode==1||browse.mode==2||browse.mode==7?ui_hint("[Y] GENRE / SECTION","F6 GENRE / SECTION"):browse.mode==14?ui_hint("[L2] ROM FOLDERS","F8 ROM FOLDERS"):total&&(!strcmp(titles[visible[selection]].kind,"game")||!strcmp(titles[visible[selection]].kind,"game-zip"))?"[Y] RENAME ROM / START OPTIONS":browse.mode==28?"[Y] DELETE ZIP":browse.mode==OFFLINE_MODE?"[Y] DELETE / CANCEL":total&&video_download_supported(&titles[visible[selection]])?"[Y] DOWNLOAD TO LOCAL":browse.mode==21?"[A] OPEN FOLDER":background?"WHITE METAL":"[Y] STARS",1,dim,22);text(30,440,browse.mode==22&&browse.id==11?ui_hint("[START] GAME OPTIONS","F3 GAME OPTIONS"):browse.mode==1||browse.mode==2||browse.mode==7||browse.mode==9||browse.mode==17||browse.mode==31?ui_hint("[START] SEARCH","F3 SEARCH"):browse.mode==14?ui_hint("[START] GET GAMES","F3 GET GAMES"):browse.mode==21?ui_hint("[START] GET GAMES","F3 GET GAMES"):ui_hint("[START] ABOUT","F1 HELP / I ABOUT"),1,dim,22);text(30,459,browse.mode==14||browse.mode==21||browse.mode==22||browse.mode==26||browse.mode==28?"B BACK / L2 REFRESH FOLDERS":ui_hint("B BACK / L3 FAVORITE","ESC BACK / F FAVORITE"),1,dim,22);
+    text(30,379,ui_hint("[SELECT] SETTINGS","F10 SETTINGS / F1 HELP"),1,dim,22);text(30,402,ui_hint("[X] LIBRARY","F2 LIBRARY"),1,dim,22);text(30,421,browse.mode==22&&browse.id==11?ui_hint("[Y] GAME OPTIONS","F6 GAME OPTIONS"):browse.mode==1||browse.mode==2||browse.mode==7?ui_hint("[Y] GENRE / SECTION","F6 GENRE / SECTION"):browse.mode==14?ui_hint("[L2] ROM FOLDERS","F8 ROM FOLDERS"):total&&(!strcmp(titles[visible[selection]].kind,"game")||!strcmp(titles[visible[selection]].kind,"game-zip"))?"[Y] RENAME ROM / START OPTIONS":browse.mode==28?"[Y] DELETE ZIP":browse.mode==OFFLINE_MODE?"[Y] DELETE / CANCEL":total&&video_download_supported(&titles[visible[selection]])?"[Y] DOWNLOAD TO LOCAL":browse.mode==21?"[A] OPEN FOLDER":background?"WHITE METAL":"[Y] STARS",1,dim,22);text(30,440,browse.mode==22&&browse.id==11?ui_hint("[START] GAME OPTIONS","F3 GAME OPTIONS"):browse.mode==1||browse.mode==2||browse.mode==7||browse.mode==9||browse.mode==17||browse.mode==31?ui_hint("START SEARCH / R3 INFO","F3 SEARCH / I ABOUT"):browse.mode==14?ui_hint("[START] GET GAMES","F3 GET GAMES"):browse.mode==21?ui_hint("[START] GET GAMES","F3 GET GAMES"):ui_hint("[START] ABOUT","F1 HELP / I ABOUT"),1,dim,22);text(30,459,browse.mode==14||browse.mode==21||browse.mode==22||browse.mode==26||browse.mode==28?"B BACK / L2 REFRESH FOLDERS":ui_hint("B BACK / L3 FAVORITE","ESC BACK / F FAVORITE"),1,dim,22);
     if(accounts_on){
         rect(184,80,746,410,(SDL_Color){12,20,14,255},1);
 text(204,96,party_entry==GUEST_KARAOKE?"KARAOKE / GUEST QUEUE":party_entry==4?"TAILSCALE":party_entry==3?"CONTINUE ON TV":party_entry==2?"ROMSGAMES / PHONE IMPORT":phone_party.phase||party_entry?"POCKET QUIZ":"PHONE / API ACCOUNTS",3,(SDL_Color){140,240,150,255},40);
@@ -2017,12 +2021,12 @@ text(204,96,party_entry==GUEST_KARAOKE?"KARAOKE / GUEST QUEUE":party_entry==4?"T
         text(194,94,tv_schedule_on?"EDIT TV SCHEDULE":mtv_override?"MTV / MUSIC VIDEOS":"TV MODE / OSLO TIME",2,green,55);
         int active=tv_block_at(tv_blocks,tv_hour());
         for(int i=0;i<TV_BLOCKS;i++){
-            char line[80];snprintf(line,sizeof(line),"%c %02d-%02d  %s %s",i==active?'>':' ',tv_blocks[i].hour,i+1<TV_BLOCKS?tv_blocks[i+1].hour:24,tv_genres[tv_blocks[i].genre],tv_blocks[i].marathon?"[MARATHON]":"");
+            char line[100];snprintf(line,sizeof(line),"%c %02d-%02d  %s%s%s %s",i==active?'>':' ',tv_blocks[i].hour,i+1<TV_BLOCKS?tv_blocks[i+1].hour:24,tv_genres[tv_blocks[i].genre],tv_blocks[i].topic?" / ":"",tv_blocks[i].topic?watch_topic_label(tv_blocks[i].topic):"",tv_blocks[i].marathon?"[MARATHON]":"");
             int y=126+i*29;if(tv_schedule_on&&i==tv_row)rect(190,y-5,724,26,green,0);
             text(202,y,line,2,i==active||i==tv_row?green:white,58);
-            if(tv_schedule_on&&i==tv_row)text(840,y,tv_column==2?"RUN":tv_column?"GENRE":"HOUR",1,green,10);
+            if(tv_schedule_on&&i==tv_row)text(840,y,tv_column==3?"RUN":tv_column==2?"SUBGENRE":tv_column?"GENRE":"HOUR",1,green,10);
         }
-        text(194,427,tv_schedule_on?"LEFT/RIGHT: CHANGE  /  A: HOUR, GENRE, MARATHON":"ENTER/A START TV / F10 EDIT SCHEDULE",1,green,90);
+        text(194,427,tv_schedule_on?"LEFT/RIGHT: CHANGE  /  A: HOUR, GENRE, SUBGENRE, RUN":"ENTER/A START TV / F10 EDIT SCHEDULE",1,green,90);
         text(194,452,tv_schedule_on?"UP/DOWN: SELECT BLOCK   B: SAVE & EXIT":ui_hint("Y: MTV / SCHEDULE   MUSIC QUERY: MTV-QUERY.TXT","F6: MTV / SCHEDULE   MUSIC QUERY: MTV-QUERY.TXT"),1,dim,90);
     }else if(bios_on){
         text(194,94,"GAME BIOS STATUS",3,green,40);
@@ -2125,13 +2129,30 @@ char values[49][40];if(quality_setting==3)snprintf(values[0],40,"AUTO / %dP",ada
         text(194,442,(gamez_rename_on||rom_rename_on)?"A TYPE / B DELETE / START SAVE":completion?"Y ACCEPT SUGGESTION / A TYPE / START SEARCH":"A TYPE / B DELETE / START SEARCH",1,green,76);
         text(194,467,"TRIANGLE SPACE / SQUARE PREDICT / L1 R1 CURSOR / B DELETE",1,dim,90);
     }else if(about) {
-        text(194,100,"SMALL BY DESIGN",3,green,35);
-        wrap(194,155,"A QUIET LIBRARY FOR YOUR STEAM LINK. WHITE METAL, WATER DROPS, AND GREEN PIXELS.",53,4,white);
-        wrap(194,260,"C + SDL2. SIX POSTERS IN MEMORY. NO BROWSER. NO WEB UI. DIRECT VIDEO PLAYBACK USES A SEPARATE PLAYER.",53,5,dim);
-        text(194,355,about_row==0?"> CHECK FOR UPDATE":"  CHECK FOR UPDATE",2,about_row==0?green:white,50);
-        text(194,390,about_row==1?"> PARTY GAMES / POCKET QUIZ":"  PARTY GAMES / POCKET QUIZ",2,about_row==1?green:white,50);
-        text(194,458,"UP/DOWN SELECT / A OPEN / B RETURN",1,dim,65);
-        text(194,429,"BUILD " FLXTR_VERSION,1,dim,70);
+        if(watch_on){
+            static const char *const tabs[]={"MOVIES","SERIES","ANIME"};
+            const char *values[]={tabs[watch_tab],watch_genres[watch_genre],
+                watch_topic_label(watch_subgenre?watch_genre*WATCH_SUBGENRES+watch_subgenre:0)};
+            const char *labels[]={"TYPE","GENRE","SUBGENRE"};
+            text(194,100,"WHAT TO WATCH",3,green,40);
+            for(int i=0;i<3;i++){
+                char line[80];snprintf(line,sizeof(line),"%c %-10s  < %s >",watch_row==i?'>':' ',labels[i],values[i]);
+                text(194,167+i*44,line,2,watch_row==i?green:white,50);
+            }
+            text(194,338,"UP/DOWN SELECT / LEFT/RIGHT CHANGE",1,dim,80);
+            text(194,366,"A PLAY TRAILER / Y NEXT TRAILER / B ABOUT",1,green,80);
+        }else{
+            static const char *const rows[]={"CHECK FOR UPDATE","PARTY GAMES / POCKET QUIZ","WHAT TO WATCH"};
+            text(194,100,"SMALL BY DESIGN",3,green,35);
+            wrap(194,155,"A QUIET LIBRARY FOR YOUR STEAM LINK. WHITE METAL, WATER DROPS, AND GREEN PIXELS.",53,4,white);
+            wrap(194,245,"C + SDL2. SIX POSTERS IN MEMORY. NO BROWSER. NO WEB UI. DIRECT VIDEO PLAYBACK USES A SEPARATE PLAYER.",53,4,dim);
+            for(int i=0;i<3;i++){
+                char line[64];snprintf(line,sizeof(line),"%c %s",about_row==i?'>':' ',rows[i]);
+                text(194,325+i*34,line,2,about_row==i?green:white,50);
+            }
+            text(194,429,"BUILD " FLXTR_VERSION,1,dim,70);
+            text(194,458,"UP/DOWN SELECT / A OPEN / B RETURN",1,dim,65);
+        }
     } else if(!total) {
         text(194,143,"NOTHING HERE YET",3,green,40);
         wrap(194,195,(browse.mode==5||browse.mode==6)?"THE PROVIDER RETURNED NO SOURCES. B RETURNS TO THE PREVIOUS SCREEN.":"NO MATCHING TITLES. X CHANGES LIBRARY. START OPENS SEARCH.",48,5,white);
@@ -2670,12 +2691,12 @@ static void tv_warm_tick(void){
        airing.episode!=playing_title.episode||now<airing.start+15||
        now<airing.start+airing.seconds-480)return;
     const int forced=tv_blocks[block].marathon&&airing.block==anchor&&playing_title.season>0?playing_title.id:0;
-    char query[96];
+    char query[128];
     tv_warm_slot_start=airing.start+airing.seconds;
     if(tv_warm_slot_start<now)tv_warm_slot_start=now;
-    snprintf(query,sizeof(query),"%d:%lld:%lld:0:%d:%d:1:%d:%d:%lld",tv_blocks[block].genre,
+    snprintf(query,sizeof(query),"%d:%lld:%lld:0:%d:%d:1:%d:%d:%lld:%d",tv_blocks[block].genre,
              anchor,tv_warm_slot_start,tv_blocks[block].marathon,tv_breaks,
-             playing_title.season,playing_title.episode+1,(long long)tv_block_end(tv_blocks,now));
+             playing_title.season,playing_title.episode+1,(long long)tv_block_end(tv_blocks,now),tv_blocks[block].topic);
     tv_warm_phase=TV_WARM_PICK;tv_warm_started=now_tick;tv_warm_block=anchor;
     tv_warm_ad.url[0]=0;
     tv_warm_spawn("tv-pick",1,tv_sequence("tv-sequence.txt"),forced,0,query);
@@ -2711,7 +2732,7 @@ static void tv_tick(void){
     int forced=tv_blocks[block].marathon&&tv_last_block==anchor&&tv_last_title.season>0?tv_last_title.id:0;
     int seed=tv_joining?(int)(anchor/3600)%100000+tv_attempts-1:tv_sequence("tv-sequence.txt");
     Browse next={12,1,seed,forced,0,0,"",""};
-    snprintf(next.query,sizeof(next.query),"%d:%lld:%lld:%d:%d:%d:0:0:0:%lld",tv_blocks[block].genre,anchor,(long long)now,tv_joining,tv_blocks[block].marathon,tv_breaks,(long long)tv_block_end(tv_blocks,now));
+    snprintf(next.query,sizeof(next.query),"%d:%lld:%lld:%d:%d:%d:0:0:0:%lld:%d",tv_blocks[block].genre,anchor,(long long)now,tv_joining,tv_blocks[block].marathon,tv_breaks,(long long)tv_block_end(tv_blocks,now),tv_blocks[block].topic);
     request_catalog(next,0,0);tv_next_at=SDL_GetTicks()+10000;
 }
 static void bookmark_path(const Title *t,char *path,size_t capacity){
@@ -3130,7 +3151,7 @@ static void finish_player(int code){
             }else snprintf(status,sizeof(status),"NO ALTERNATE SERVER FOR LOCAL VIDEO");
             return;
         }
-        if(tv_active&&(command==5||command==6)){tv_cancel_prepared();auto_active=0;tv_in_break=tv_break_due=0;tv_attempts=0;tv_next_at=0;return;}
+        if(tv_active&&(command==5||command==6)){tv_cancel_prepared();tv_last_block=0;tv_shortlist_count=tv_shortlist_index=0;auto_active=0;tv_in_break=tv_break_due=0;tv_attempts=0;tv_next_at=0;return;}
         series_advance(command==5?-1:1);return;
     }
     tv_history_finish(!cancelled&&WIFEXITED(code)&&!WEXITSTATUS(code)?"completed":cancelled?"stopped":"failed",tv_history_last_position());
@@ -3577,11 +3598,15 @@ if(party_entry==3&&(key==SDLK_x||key==SDLK_F2)){FILE *last=fopen("handoff/last",
         if(key==SDLK_ESCAPE||key==SDLK_BACKSPACE){tv_schedule_on=0;save_settings();return;}
         if(key==SDLK_UP&&tv_row>0)tv_row--;
         if(key==SDLK_DOWN&&tv_row<TV_BLOCKS-1)tv_row++;
-        if(key==SDLK_RETURN)tv_column=(tv_column+1)%3;
+        if(key==SDLK_RETURN)tv_column=(tv_column+1)%4;
         int step=key==SDLK_LEFT?-1:1;
         if(key==SDLK_LEFT||key==SDLK_RIGHT){
-            if(tv_column==2)tv_blocks[tv_row].marathon=!tv_blocks[tv_row].marathon;
-            else if(tv_column==1)tv_blocks[tv_row].genre=(tv_blocks[tv_row].genre+step+TV_GENRES)%TV_GENRES;
+            if(tv_column==3)tv_blocks[tv_row].marathon=!tv_blocks[tv_row].marathon;
+            else if(tv_column==2)tv_topic_step(&tv_blocks[tv_row],step);
+            else if(tv_column==1){
+                tv_blocks[tv_row].genre=(tv_blocks[tv_row].genre+step+TV_GENRES)%TV_GENRES;
+                tv_blocks[tv_row].topic=0;
+            }
             else if(tv_row){int h=tv_blocks[tv_row].hour+step,maximum=tv_row+1<TV_BLOCKS?tv_blocks[tv_row+1].hour:24;if(h>tv_blocks[tv_row-1].hour&&h<maximum)tv_blocks[tv_row].hour=h;}
             save_settings();
         }return;
@@ -3764,8 +3789,38 @@ if(party_entry==3&&(key==SDLK_x||key==SDLK_F2)){FILE *last=fopen("handoff/last",
     }
     if(browse.mode==11&&!about&&(key==SDLK_F6||key==SDLK_y)){mtv_override=!mtv_override;snprintf(status,sizeof(status),mtv_override?"MTV MUSIC VIDEOS / A START":"TV SCHEDULE / A START");return;}
     if(browse.mode==11&&!about&&(key==SDLK_RETURN||key==SDLK_SPACE)){viewing=default_viewing;tv_cancel_prepared();tv_joining=1;tv_active=1;tv_shortlist_count=tv_shortlist_index=0;tv_attempts=0;tv_next_at=0;tv_break_due=tv_in_break=tv_prepared=0;tv_tick();return;}
-    if(about&&(key==SDLK_UP||key==SDLK_DOWN)){about_row=!about_row;return;}
-    if(about&&(key==SDLK_RETURN||key==SDLK_SPACE||key==SDLK_u)){if(about_row==1&&key!=SDLK_u)accounts_open(1);else start_update();return;}
+    if(about&&watch_on){
+        if(key==SDLK_ESCAPE||key==SDLK_BACKSPACE){watch_on=0;return;}
+        if(key==SDLK_UP||key==SDLK_DOWN)watch_row=(watch_row+(key==SDLK_UP?2:1))%3;
+        if(key==SDLK_LEFT||key==SDLK_RIGHT){
+            int step=key==SDLK_LEFT?-1:1;
+            if(!watch_row)watch_tab=(watch_tab+step+3)%3;
+            else if(watch_row==1){watch_genre=(watch_genre+step+WATCH_GENRES)%WATCH_GENRES;watch_subgenre=0;}
+            else watch_subgenre=(watch_subgenre+step+WATCH_SUBGENRES+1)%(WATCH_SUBGENRES+1);
+            watch_next=0;
+        }
+        if(key==SDLK_RETURN||key==SDLK_SPACE||key==SDLK_y){
+#ifdef __ANDROID__
+            snprintf(status,sizeof(status),"YOUTUBE TRAILERS REQUIRE THE DESKTOP OR STEAM LINK RUNTIME");
+#else
+            char query[120],request[140];
+            watch_trailer_query(query,sizeof(query),watch_tab,watch_genre,watch_subgenre);
+            unsigned next=key==SDLK_y?watch_next+1:watch_next;
+            snprintf(request,sizeof(request),"%u:%s",next,query);
+            if(!youtube_spawn_mode(request,0,1)){
+                watch_next=next;tv_active=0;tv_cancel_prepared();
+            }else snprintf(status,sizeof(status),"TRAILER SEARCH BUSY / TRY AGAIN");
+#endif
+        }
+        return;
+    }
+    if(about&&(key==SDLK_UP||key==SDLK_DOWN)){about_row=(about_row+(key==SDLK_UP?2:1))%3;return;}
+    if(about&&(key==SDLK_RETURN||key==SDLK_SPACE||key==SDLK_u)){
+        if(key==SDLK_u||!about_row)start_update();
+        else if(about_row==1)accounts_open(1);
+        else {watch_on=1;watch_row=0;}
+        return;
+    }
     if(key==SDLK_u){start_update();return;}
     if(key==SDLK_F5){settings_on=1;about=0;return;}
     /* Shoulder buttons select a grouped library tab directly, without forcing
@@ -3813,7 +3868,7 @@ if(party_entry==3&&(key==SDLK_x||key==SDLK_F2)){FILE *last=fopen("handoff/last",
     }
     else if((key==SDLK_F3||key==SDLK_SLASH)&&(browse.mode==1||browse.mode==2||browse.mode==7||browse.mode==9||browse.mode==17||browse.mode==23||browse.mode==31)){search_on=1;search_key=0;strcpy(search_text,browse.query);search_cursor=strlen(search_text);SDL_StartTextInput();}
     else if(key==SDLK_F3)about=!about;
-    else if(key==SDLK_i)about=!about;
+    else if(key==SDLK_i||(key==SDLK_F9&&browse.mode!=FAVORITES_MODE))about=!about;
     else if(key==SDLK_y)stars_on=!stars_on;
     else if(key==SDLK_v){snprintf(status,sizeof(status),"VIEW OPTIONS ARE AVAILABLE DURING VIDEO PLAYBACK");}
     else if(key==SDLK_TAB&&!browse.mode){ready_only=!ready_only;filter();}
@@ -3904,7 +3959,7 @@ int main(int argc,char **argv) {
     const char *catalog="catalog.tsv",*shot=NULL;int frames=0,seen=0,initial_library=0,usb_requested=0,weights_requested=0;Uint32 start,last_draw=0;int dirty=1;
 #ifdef __ANDROID__
     /* Android can re-enter SDL_main after an Activity was finished. */
-    running=1;count=total=selection=0;settings_on=about=search_on=music_on=0;
+    running=1;count=total=selection=0;settings_on=about=search_on=music_on=watch_on=0;
     memset(pads,0,sizeof(pads));memset(titles,0,sizeof(titles));
     const char *private_dir=SDL_AndroidGetInternalStoragePath();
     if(!private_dir||chdir(private_dir)){SDL_Log("Cannot open Android app storage");return 1;}

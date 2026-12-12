@@ -12,6 +12,9 @@ static int number(json_object *o,const char *k){return json_object_get_int(field
 static const char *string(json_object *o,const char *k){const char *s=json_object_get_string(field(o,k));return s?s:"";}
 static void clean(char *out,size_t n,const char *in){snprintf(out,n,"%s",in);}
 static json_object *get_json(const char *path){
+    if(strstr(path,"/discover/movie")&&strstr(path,"with_genres=27"))return json_tokener_parse(
+        "{\"results\":[{\"id\":201,\"title\":\"Ghost Story\",\"overview\":\"A house is haunted\"},"
+        "{\"id\":202,\"title\":\"Nightfall\",\"overview\":\"A family flees zombies\"}]}");
     if(strstr(path,"/discover/movie"))return json_tokener_parse(
         "{\"results\":[{\"id\":101,\"title\":\"Too long\"},{\"id\":102,\"title\":\"Fits\"},"
         "{\"id\":103,\"title\":\"Backup one\"},{\"id\":104,\"title\":\"Backup two\"}]}");
@@ -30,6 +33,22 @@ static json_object *get_json(const char *path){
 #include "../src/tv_catalog.h"
 int main(void){
     char dir[]="/tmp/flxtr-channel-XXXXXX";assert(mkdtemp(dir));assert(!chdir(dir));
+    char trailer[100];
+    watch_trailer_query(trailer,sizeof(trailer),2,0,1);
+    assert(!strcmp(trailer,"zombie apocalypse anime official trailer"));
+    assert(watch_topic_matches(1,"Day of the DEAD","An outbreak of ZOMBIES"));
+    assert(!watch_topic_matches(1,"Space station","A mission to Mars"));
+    TvBlock block={0,TV_MOVIES,0,0};
+    tv_topic_step(&block,1);assert(block.topic==1);
+    assert(!tv_topic_allowed(TV_MUSIC_VIDEOS,block.topic));
+    assert(tv_play_append("skipped","movie",700,0,0,12,"movie:700","Example"));
+    TvTaste taste={700,0};
+    tv_taste_read(&taste,1,0);assert(!tv_taste_score(taste.flags));
+    tv_taste_read(&taste,1,1);assert(tv_taste_score(taste.flags)<0);
+    assert(tv_play_append("completed","movie",700,0,0,3600,"movie:700","Example"));
+    assert(tv_play_append("skipped","movie",700,0,0,13,"movie:700","Example"));
+    taste.flags=0;tv_taste_read(&taste,1,1);assert(tv_taste_score(taste.flags)>0);
+    assert(tv_pick("18:100000:101800:0:0:0:0:0:0:105400:1",1,0)==0&&used==1&&entries[0].id==202);
     assert(tv_runtime_fits(5399,3600)&&!tv_runtime_fits(5400,3600));
     assert(tv_pick("18:100000:101800:0:0:0:0:0:0:105400",1,0)==0&&used==3);
     for(int i=0;i<used;i++)assert(entries[i].id!=101&&!strcmp(entries[i].kind,"movie"));

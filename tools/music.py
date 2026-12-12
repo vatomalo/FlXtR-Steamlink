@@ -463,16 +463,45 @@ def video_cache_download(root, key, lines, tracks):
             temp.unlink(missing_ok=True)
 
 
-def video_source(value, television=False, muxed=False, height=720, warm=False, refresh=False):
+def trailer_source(request, height):
+    offset, _, query = request.partition(':')
+    if not offset.isdecimal() or not query or len(query) > 200:
+        raise ValueError('Invalid trailer search')
+    with youtube_client(True) as ydl:
+        data = ydl.extract_info('ytsearch15:' + query, download=False)
+    candidates = []
+    for entry in islice(data.get('entries', []), 15):
+        if not isinstance(entry, dict) or entry.get('is_live'):
+            continue
+        ident, duration = entry.get('id', ''), entry.get('duration')
+        if (re.fullmatch(r'[A-Za-z0-9_-]{11}', str(ident)) and
+                re.search(r'\btrailer\b', str(entry.get('title', '')), re.IGNORECASE) and
+                (duration is None or isinstance(duration, (int, float)) and 15 <= duration <= 360) and
+                ident not in candidates):
+            candidates.append(ident)
+    if candidates:
+        start = int(offset) % len(candidates)
+        for ident in (candidates[start:] + candidates[:start])[:5]:
+            try:
+                video_source('https://www.youtube.com/watch?v=' + ident, height=height, trailer=True)
+                return
+            except Exception as error:
+                print('Trailer unavailable:', ident, clean(error, 130), flush=True)
+    raise ValueError('No playable trailers for this search')
+
+
+def video_source(value, television=False, muxed=False, height=720, warm=False, refresh=False, trailer=False):
     if height not in (480,720,1080):
         raise ValueError("Invalid video quality")
     history_path = CACHE / 'video-history.txt'
-    try:
-        history = json.loads(history_path.read_text())
-        if not isinstance(history, list):
-            history = []
-    except (OSError, ValueError):
-        history = []
+    history = []
+    if television:
+        try:
+            saved = json.loads(history_path.read_text())
+            if isinstance(saved, list):
+                history = saved
+        except (OSError, ValueError):
+            pass
     address = youtube_address(value)
     if '://' in value and not address:
         raise ValueError('Use a public YouTube video or playlist URL')
@@ -481,7 +510,7 @@ def video_source(value, television=False, muxed=False, height=720, warm=False, r
         if not choices:
             raise ValueError('No new music videos available; change mtv-query.txt')
         address = 'https://www.youtube.com/watch?v=' + choices[0][1]
-    elif not refresh:
+    elif not refresh and not trailer:
         key = video_cache_key(address or 'ytsearch1:' + value[:220], height, muxed)
         lines = video_cache_read(key, allow_links=True)
         if lines:
@@ -517,6 +546,8 @@ def video_source(value, television=False, muxed=False, height=720, warm=False, r
                     info = next((e for e in info['entries'] if e), None)
                 if not info or (television and (info.get('is_live') or (info.get('duration') or 0) > 1200)):
                     raise ValueError('Music-video mode requires a clip under 20 minutes, not a live stream')
+                if trailer and (info.get('is_live') or not 15 <= (info.get('duration') or 0) <= 360):
+                    raise ValueError('Expected a trailer between 15 seconds and 6 minutes')
                 formats = info.get('requested_formats') or [info]
                 video = next((e for e in formats if e.get('vcodec') not in (None, 'none')), None)
                 audio = next((e for e in formats if e.get('vcodec') == 'none' and e.get('acodec') != 'none'), None)
@@ -661,6 +692,8 @@ def run(args):
         for row in library_rows():
             print('\t'.join(row))
         return
+    if len(args) == 3 and args[0] == 'trailer':
+        trailer_source(args[1], int(args[2])); return
     if len(args) == 3 and args[0] == 'preview':
         preview_source(args[2], args[1]); return
     if len(args) in (2,3) and args[0] in ('video', 'video-muxed', 'tv-video', 'tv-video-muxed', 'tv-video-warm', 'video-refresh'):

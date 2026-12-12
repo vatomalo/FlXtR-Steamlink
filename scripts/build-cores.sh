@@ -35,6 +35,7 @@ source "$sdk/setenv.sh"
 set -u
 cache=${FLXTR_CORE_CACHE:-/tmp/flxtr-cores}
 mkdir -p "$cache" "$project/build/cores" "$project/dist/core-sources"
+cache=$(cd "$cache" && pwd)
 optimization=${FLXTR_CORE_OPTIMIZATION:--O3}
 case "$optimization" in -O2|-O3|-Os) ;; *) echo 'Use -O2, -O3 or -Os for FLXTR_CORE_OPTIMIZATION' >&2; exit 2;; esac
 flags="$optimization -fno-strict-aliasing -fwrapv -fomit-frame-pointer -march=armv7-a -mtune=cortex-a9 -mfpu=neon -mfloat-abi=hard -marm"
@@ -51,7 +52,11 @@ if [ "$target" != mame ]; then
     cd "$cache/snes9x2005"
     # FlXtR patches (music-free mixing switch for Secret of Mana); the source
     # tree is restored after the build so the next checkout stays clean.
-    trap 'git -C "$cache/snes9x2005" checkout -- . 2>/dev/null || true' EXIT
+    restore_snes_source() {
+        git checkout -- .
+        rm -f source/flxtr_manablit.h
+    }
+    trap 'cd "$cache/snes9x2005" && restore_snes_source' EXIT
     apply_snes_patches
     apus=0
     if [ "$target" = snes-plus ]; then apus=1;fi
@@ -70,7 +75,8 @@ if [ "$target" != mame ]; then
     cp copyright "$project/build/cores/SNES9X-LICENSE.txt"
     printf 'source=https://github.com/libretro/snes9x2005\ncommit=%s\nUSE_BLARGG_APU=%s\nflags=%s\npatches=%s\n' "$rev" "$apu" "$compile_flags" "$(cd "$project" && ls patches/snes9x2005-*.patch 2>/dev/null | tr '\n' ' ')" > "$project/build/cores/${name}-build.txt"
     done
-    git checkout -- .
+    restore_snes_source
+    trap - EXIT
 fi
 if [ "$target" = all ] || [ "$target" = mame ]; then
     rev=0353570ddd2e6d9d32bffc89278e1b37f5d61f8e

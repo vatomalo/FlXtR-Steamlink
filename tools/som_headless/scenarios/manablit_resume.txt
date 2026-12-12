@@ -1,0 +1,4 @@
+# Start with field.state captured in the opposite renderer mode.
+trace 120
+shot resumed
+dump resumed

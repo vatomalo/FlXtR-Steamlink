@@ -25,7 +25,8 @@
  *   unload                   retro_unload_game (exit-time hooks)
  *   reset                    retro_reset (the console's reset: back to the title)
  *   dump NAME                write OUTDIR/NAME.wram (128 KiB), NAME.sram and NAME.vram
- *   bench N                  run N frames and print the time per frame
+ *   bench N                  run N frames and report frame timings
+ *   trace N                  hash visible pixels after each of N frames
  *   audio NAME               from now on record the audio output (raw stereo
  *                            s16) to OUTDIR/NAME.raw
  *   expect u8|u16 ADDR OP V  WRAM (7E/7F offset, hex) compared with V
@@ -370,6 +371,23 @@ static int train_boss(const struct retro_game_info *info,const void *start,size_
     return 1;
 }
 
+static double elapsed_ms(struct timespec begin,struct timespec end){
+    return (end.tv_sec-begin.tv_sec)*1e3+(end.tv_nsec-begin.tv_nsec)/1e6;
+}
+static int compare_ms(const void *a,const void *b){
+    const double x=*(const double*)a,y=*(const double*)b;
+    return (x>y)-(x<y);
+}
+static uint32_t frame_hash(void){
+    uint32_t hash=2166136261u;
+    const size_t width=(size_t)frame_w*(pixel_format==RETRO_PIXEL_FORMAT_XRGB8888?4u:2u);
+    for(unsigned y=0;y<frame_h;y++){
+        const uint8_t *row=(const uint8_t*)frame_copy+(size_t)y*frame_pitch;
+        for(size_t x=0;x<width;x++)hash=(hash^row[x])*16777619u;
+    }
+    return hash;
+}
+
 int main(int argc,char **argv){
     if(argc!=6){
         fputs("[harness] usage: som-harness CORE.so ROM START|- SCRIPT OUTDIR\n",stderr);
@@ -391,6 +409,7 @@ int main(int argc,char **argv){
     void(*unload_game)(void)=need(h,"retro_unload_game");
     void(*reset)(void)=need(h,"retro_reset");
     void(*run)(void)=need(h,"retro_run");
+    void(*av_info)(struct retro_system_av_info*)=need(h,"retro_get_system_av_info");
     bool(*serialize)(void*,size_t)=need(h,"retro_serialize");
     bool(*unserialize)(const void*,size_t)=need(h,"retro_unserialize");
     size_t(*serialize_size)(void)=need(h,"retro_serialize_size");
@@ -437,12 +456,44 @@ int main(int argc,char **argv){
         char a[64]={0},b[200]={0},op[4]={0};unsigned long k=0,v=0,addr=0;
         if(sscanf(line,"frames %lu",&k)==1){for(unsigned long i=0;i<k;i++){run();frame++;}}
         else if(sscanf(line,"bench %lu",&k)==1&&k){
-            struct timespec t0,t1;clock_gettime(CLOCK_MONOTONIC,&t0);
-            for(unsigned long i=0;i<k;i++){run();frame++;}
-            clock_gettime(CLOCK_MONOTONIC,&t1);
-            const double ms=(t1.tv_sec-t0.tv_sec)*1e3+(t1.tv_nsec-t0.tv_nsec)/1e6;
+            if(k>SIZE_MAX/sizeof(double))return 2;
+            double *samples=malloc(k*sizeof(*samples));
+            if(!samples)return 2;
+            struct timespec begin,end;
+            struct retro_system_av_info av={0};
+            av_info(&av);
+            const double deadline=av.timing.fps>0 ? 1000.0/av.timing.fps : 0;
+            double total=0;
+            unsigned long misses=0;
+            clock_gettime(CLOCK_MONOTONIC,&begin);
+            for(unsigned long i=0;i<k;i++){
+                run();frame++;
+                clock_gettime(CLOCK_MONOTONIC,&end);
+                samples[i]=elapsed_ms(begin,end);
+                total+=samples[i];
+                if(deadline>0&&samples[i]>deadline)misses++;
+                begin=end;
+            }
+            const double mean=total/k;
+            double variance=0;
+            for(unsigned long i=0;i<k;i++){
+                const double delta=samples[i]-mean;
+                variance+=delta*delta;
+            }
+            qsort(samples,k,sizeof(*samples),compare_ms);
             fprintf(stderr,"[harness] bench %lu frames %.1f ms: %.3f ms/frame (%.1f fps)\n",
-                    k,ms,ms/(double)k,1000.0*(double)k/ms);
+                    k,total,total/k,1000.0*k/total);
+            fprintf(stderr,"[harness] frame time ms p50=%.3f p95=%.3f p99=%.3f max=%.3f\n",
+                    samples[(k-1)/2],samples[k-1-k/20],samples[k-1-k/100],samples[k-1]);
+            fprintf(stderr,"[harness] deadline ms=%.3f misses=%lu variance_ms2=%.6f\n",
+                    deadline,misses,variance/k);
+            free(samples);
+        }
+        else if(sscanf(line,"trace %lu",&k)==1){
+            for(unsigned long i=0;i<k;i++){
+                run();frame++;
+                fprintf(stderr,"[harness] trace %lu %ux%u %08x\n",frame,frame_w,frame_h,(unsigned)frame_hash());
+            }
         }
         else if(sscanf(line,"hold %63s %lu",a,&k)==2){
             const unsigned m=button_mask(a);

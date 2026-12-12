@@ -32,6 +32,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import uuid
 import zlib
 
 REPO = Path(__file__).resolve().parents[2]
@@ -158,7 +159,7 @@ def main(argv=None):
     name = "boss-training" if args.train_boss else args.scenario.stem
     out = args.out or REPO / "build" / "som-headless" / (name + time.strftime("-%Y%m%d-%H%M%S"))
     out.mkdir(parents=True, exist_ok=True)
-    run_dir = "/tmp/som-headless-%d-%d" % (os.getpid(), int(time.time()))
+    run_dir = "/tmp/som-headless-" + uuid.uuid4().hex
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)
         build(work, run_dir, bool(args.host))

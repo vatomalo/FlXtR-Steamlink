@@ -1,0 +1,75 @@
+# B reaches chests, signs and villagers farther (player 2026-12-12). Map 52's
+# close-range villager (talk type 0x40, slot 3 at 312,404): the game alone
+# talks only at 16 px straight ahead; with som_talk_reach_patch 28 px ahead
+# and 18 px to the side work, 32 px does not.
+#! expect-log TALK reach widened
+#! start map52.state
+cmd camera_off
+frames 30
+save base.state
+load base.state
+poke E602 56
+poke E603 1
+poke E604 148
+poke E605 1
+poke E002 28
+poke E003 1
+poke E004 148
+poke E005 1
+hold RIGHT 1
+poke E002 28
+poke E003 1
+poke E004 148
+poke E005 1
+poke E602 56
+poke E603 1
+poke E604 148
+poke E605 1
+frames 1
+hold B 2
+frames 20
+expect u8 00D0 != 0
+load base.state
+poke E602 56
+poke E603 1
+poke E604 148
+poke E605 1
+poke E002 36
+poke E003 1
+poke E004 166
+poke E005 1
+hold RIGHT 1
+poke E002 36
+poke E003 1
+poke E004 166
+poke E005 1
+poke E602 56
+poke E603 1
+poke E604 148
+poke E605 1
+frames 1
+hold B 2
+frames 20
+expect u8 00D0 != 0
+load base.state
+poke E602 56
+poke E603 1
+poke E604 148
+poke E605 1
+poke E002 24
+poke E003 1
+poke E004 148
+poke E005 1
+hold RIGHT 1
+poke E002 24
+poke E003 1
+poke E004 148
+poke E005 1
+poke E602 56
+poke E603 1
+poke E604 148
+poke E605 1
+frames 1
+hold B 2
+frames 20
+expect u8 00D0 == 0

@@ -1816,6 +1816,7 @@ static int som_portal_place_raw(uint8_t *ram);
  * so they talk and open chests with no spell and no swing. NPCs: objects
  * from 7E:E600 with identity >= 0x80 and an event (tools/som_dialogue.py);
  * chests: identity 0x56. */
+static int talk_reach_on;   /* som_talk_reach_patch applied at load */
 /* who: the hero looking (0 boy, 1 girl, 2 sprite). */
 static int som_interact_ahead_by(const uint8_t *ram,unsigned who){
     if(!ram||who>2u)return 0;
@@ -1834,7 +1835,8 @@ static int som_interact_ahead_by(const uint8_t *ram,unsigned who){
         if(!npc&&!chest)continue;
         const int dx=(int)(o[2]|o[3]<<8)-hx,dy=(int)(o[4]|o[5]<<8)-hy;
         const int along=dx*fx+dy*fy,across=fx?dy:dx;
-        if(along>=0&&along<=28&&across>=-14&&across<=14)return 1;
+        const int reach=talk_reach_on?32:28,side=talk_reach_on?20:14;   /* measured with som_talk_reach_patch: 28 ahead, 18 aside */
+        if(along>=0&&along<=reach&&across>=-side&&across<=side)return 1;
     }
     return 0;
 }
@@ -18188,6 +18190,38 @@ static size_t som_apply_rom_patches(uint8_t *rom,size_t size){
     fclose(input);
     return applied;
 }
+/* A longer reach for B on chests, signs and villagers (player, 2026-12-12:
+ * "a bigger radius ... chests and such would be easier to actually open").
+ * The game's talk scan $C0:B851 (som-decomp docs/npcs.md 3) takes objects
+ * whose box gap is under a limit: along the hero's facing 8 for type 0x40,
+ * 0x1C for 0x50/0x60 (counters); across it 1 facing up/down, 3 facing
+ * left/right. Each byte is changed only where the ROM holds the expected
+ * one (vanilla and Turbo agree). FLXTR_SOM_TALK_REACH=0 keeps the game's. */
+#define SOM_TALK_ALONG_NEAR 0x14u   /* was 0x08 */
+#define SOM_TALK_ALONG_FAR  0x26u   /* was 0x1C */
+#define SOM_TALK_ACROSS_UD  0x0Au   /* was 0x01 */
+#define SOM_TALK_ACROSS_LR  0x0Cu   /* was 0x03 */
+static int som_talk_reach_patch(uint8_t *rom,size_t size){
+    const char *env=getenv("FLXTR_SOM_TALK_REACH");
+    if(env&&*env=='0')return 0;
+    const size_t header=size%0x8000u==512u?512u:0u;
+    static const struct {uint32_t at;uint8_t op,was,now;} site[4]={
+        {0xB8A7u,0xA9u,0x08u,SOM_TALK_ALONG_NEAR},{0xB8B3u,0xA9u,0x1Cu,SOM_TALK_ALONG_FAR},
+        {0xB8C0u,0xA9u,0x01u,SOM_TALK_ACROSS_UD}, {0xB8C6u,0xA9u,0x03u,SOM_TALK_ACROSS_LR},
+    };
+    if(!rom||size<header+0xB900u)return 0;
+    for(unsigned i=0;i<4u;i++){
+        const uint8_t *b=rom+header+site[i].at;
+        if(b[0]!=site[i].op||b[1]!=site[i].was){
+            fprintf(stderr,"[som-ai] TALK reach left as the game has it (%06X differs)\n",(unsigned)site[i].at);
+            return 0;
+        }
+    }
+    for(unsigned i=0;i<4u;i++)rom[header+site[i].at+1u]=site[i].now;
+    fprintf(stderr,"[som-ai] TALK reach widened: along %u/%u, across %u/%u (memory only)\n",
+            SOM_TALK_ALONG_NEAR,SOM_TALK_ALONG_FAR,SOM_TALK_ACROSS_UD,SOM_TALK_ACROSS_LR);
+    return 1;
+}
 /* Turbo truncates its fixed configuration descriptors to six. Enable the
  * existing seventh descriptor and let the game handle projection and rotation. */
 static int som_enable_classes_ring(uint8_t *rom,size_t size){
@@ -18361,11 +18395,12 @@ RETRO_API bool retro_load_game(const struct retro_game_info *game){
                     ecology_on?"on":"off (marker)",ecology_applied,skipped);
         }
         classes_ring_enabled=som_enable_classes_ring(patched_rom,game->size);
+        talk_reach_on=som_talk_reach_patch(patched_rom,game->size);
         arena_enabled=som_arena_patch(patched_rom+(game->size%0x8000u==512u?512u:0u),
                                       game->size-(game->size%0x8000u==512u?512u:0u));
         arena_back=-1;arena_door=0;arena_pending=0;arena_since=0;
         fprintf(stderr,"[som-ai] ARENA Watts %s\n",arena_enabled?"sends to the arena":"left as he is (scripts differ)");
-        if(map_patches||classes_ring_enabled||arena_enabled||som_clones_enabled||ecology_applied){
+        if(map_patches||classes_ring_enabled||talk_reach_on||arena_enabled||som_clones_enabled||ecology_applied){
             patched_game=*game;patched_game.data=patched_rom;load_info=&patched_game;
         }
     }

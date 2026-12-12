@@ -13,6 +13,7 @@
 #include "vendor/libretro.h"
 #include "som_ai_actions.h"
 #include "som_overlay.h"
+#include "som_banter.h"
 #include "som_shadow_agents.h"
 #include "som_shadow_ui.h"
 
@@ -866,6 +867,21 @@ static const char *message_file="/tmp/flxtr-som-ai-message";
 static retro_video_refresh_t frontend_video;
 static int pixel_format; /* RETRO_PIXEL_FORMAT_0RGB1555 until the core says otherwise */
 static SomOverlay overlay;
+static SomBanter banter;
+static uint16_t banter_hp[3],banter_x,banter_y;
+static unsigned banter_steps;
+static unsigned banter_map=0xFFFFu;
+static unsigned long banter_field_since;
+static char banter_history[8][48];
+static unsigned banter_history_at;
+static int banter_log;
+static void som_banter_reset(void){
+    som_banter_init(&banter);banter_map=0xFFFFu;
+    banter_steps=0;banter_field_since=0;
+    memset(banter_history,0,sizeof(banter_history));banter_history_at=0;
+}
+
+
 static int som_overlay_say(SomOverlay *o,const char *text,unsigned frames){
     /* Caret-prefixed combat bark/debug strings are not character thoughts.
      * Keep them out of the speech channel; bridge AI state uses the dedicated
@@ -1356,9 +1372,24 @@ static int som_prog_read(uint64_t owner,SomProgress *p){
     }
     return SOM_PROG_CORRUPT;
 }
+static void som_banter_store(SomProgress *p){
+    p->banter_set=1;
+    p->banter_profile[0]=banter.frequency;p->banter_profile[1]=banter.autonomous_human;
+    memcpy(p->banter_profile+2,banter.humour,3);
+    memcpy(p->banter_profile+5,banter.trust,9);
+}
+static void som_banter_restore(const SomProgress *p){
+    som_banter_reset();
+    if(p->banter_set){
+        banter.frequency=p->banter_profile[0];banter.autonomous_human=p->banter_profile[1];
+        memcpy(banter.humour,p->banter_profile+2,3);
+        memcpy(banter.trust,p->banter_profile+5,9);
+    }
+    banter.ready=frame_number+1800u;
+}
 static int som_prog_write(void){
     if(!prog.owner)return 0;                 /* a new game before its first save */
-    som_prog_from_disc(&prog,&disciplines);som_perk_prog_store(&prog);som_look_store(&prog);
+    som_prog_from_disc(&prog,&disciplines);som_perk_prog_store(&prog);som_look_store(&prog);som_banter_store(&prog);
     prog.perks[0]=som_perk_bits(&disciplines);
     char text[SOM_PROG_TEXT_MAX];
     const size_t n=som_prog_format(&prog,text,sizeof(text));
@@ -1421,9 +1452,9 @@ static void som_prog_frame(void){
             const int got=som_prog_read(fp,&loaded);
             const int was_classless=disciplines.classless;
             if(was_classless)som_disc_init_keep();
-            if(got==SOM_PROG_OK){prog=loaded;som_prog_to_disc(&prog,&disciplines);som_perk_prog_restore(&prog);som_look_restore(&prog,0);}
+            if(got==SOM_PROG_OK){prog=loaded;som_banter_restore(&prog);som_prog_to_disc(&prog,&disciplines);som_perk_prog_restore(&prog);som_look_restore(&prog,0);}
             else{
-                som_prog_fresh(&prog,prog_rom);
+                som_prog_fresh(&prog,prog_rom);som_banter_restore(&prog);
                 const uint8_t keep=disciplines.selected;
                 som_prog_to_disc(&prog,&disciplines);som_perk_prog_restore(&prog);disciplines.selected=keep;
                 som_look_restore(&prog,0);
@@ -1434,7 +1465,7 @@ static void som_prog_frame(void){
                     "no record, fresh progression");
         }else if(in_play<0&&ram[0xE181]==0&&(prog_session_first||prog.owner||!disciplines.classless)){
             /* Level 1 and no save: a new game, and new games are classless. */
-            som_prog_fresh(&prog,prog_rom);som_prog_classless(&prog);
+            som_prog_fresh(&prog,prog_rom);som_prog_classless(&prog);som_banter_restore(&prog);
             som_prog_to_disc(&prog,&disciplines);som_perk_prog_restore(&prog);
             fprintf(stderr,"[som-ai] PROGRESS new game: classless\n");
             for(unsigned who=0;who<SOM_PARTY_MEMBERS;who++)som_creator_class_apply(who);   /* the look is kept */
@@ -1767,7 +1798,7 @@ static void som_xp_give(unsigned discipline,unsigned base,unsigned species,unsig
             fprintf(stderr,"[som-ai] PERK unlocked: %s\n",som_perks[i].name);
     if(disciplines.level[discipline]!=before){
         char text[64];
-        snprintf(text,sizeof(text),"^%s|level %u",som_discipline_names[discipline],
+        snprintf(text,sizeof(text),"%s|level %u",som_discipline_names[discipline],
                  (unsigned)disciplines.level[discipline]);
         som_overlay_say(&overlay,text,SOM_MESSAGE_FRAMES);
         som_disc_save();som_prog_write();xp_dirty=0;xp_saved_frame=frame_number;
@@ -13543,6 +13574,36 @@ static void som_clone_after(void){
 }
 
 static int som_handle_command(const char *command){
+    if(command&&!strncmp(command,"banter_",7)){
+        const char *verb=command+7;unsigned who,value;char tail;
+        if(!strcmp(verb,"enable")){banter.frequency=2;return 1;}
+        if(!strcmp(verb,"disable")){banter.frequency=0;banter.active=0;banter.pending.at=0;return 1;}
+        if(sscanf(verb,"frequency %u %c",&value,&tail)==1&&value<=3){banter.frequency=(uint8_t)value;return 1;}
+        if(sscanf(verb,"human %u %c",&value,&tail)==1&&value<=1){banter.autonomous_human=(uint8_t)value;return 1;}
+        if(sscanf(verb,"personality %u %u %c",&who,&value,&tail)==2&&who>=1&&who<=3&&value<=100){
+            banter.humour[who-1]=(uint8_t)value;return 1;
+        }
+        if(sscanf(verb,"debug %u %c",&value,&tail)==1&&value<=1){banter_log=(int)value;return 1;}
+        if(sscanf(verb,"trigger %u %c",&value,&tail)==1&&value<BANTER_TOPICS&&banter_log){
+            const uint8_t *ram=som_live_wram();
+            if(!ram||value==BANTER_MEMORY)return 0;
+            banter.ready=0;
+            som_banter_event(&banter,value,som_pad1_member_in(ram),som_word(ram+0xDC)&0x1FFu,frame_number);
+            return 1;
+        }
+        if(!strcmp(verb,"history")){
+            const unsigned count=banter_history_at<8?banter_history_at:8;
+            for(unsigned i=banter_history_at-count;i<banter_history_at;i++)
+                fprintf(stderr,"[mana-banter] %s\n",banter_history[i%8u]);
+            return 1;
+        }
+        if(!strcmp(verb,"stats")){
+            fprintf(stderr,"[mana-banter] frequency=%u pending=%u active=%u turns=%u\n",
+                    banter.frequency,!!banter.pending.at,banter.active,banter_history_at);
+            return 1;
+        }
+        return 0;
+    }
     if(!command||!*command||!test_enabled||!game_loaded||!on_turbo)return 0;
     const int env_result=som_environment_command(command);
     if(env_result>=0)return env_result;
@@ -14115,14 +14176,14 @@ static void som_check_message(void){
     if(!strncmp(content,"AI:",3)){
         const char *thought=content+3;
         while(*thought==' ')thought++;
-        if(som_overlay_thought(&overlay,thought,SOM_MESSAGE_FRAMES))
-            fprintf(stderr,"[som-ai] THOUGHT %s\n",thought);
+        fprintf(stderr,"[som-ai] THOUGHT %s\n",thought);
+        if(gambits.debug_messages)som_overlay_thought(&overlay,thought,SOM_MESSAGE_FRAMES);
         return;
     }
     /* Non-thought bridge diagnostics use the ordinary status box and remain
      * opt-in through the AI debug messages setting. */
-    if(gambits.debug_messages&&som_overlay_set(&overlay,content,SOM_MESSAGE_FRAMES))
-        fprintf(stderr,"[som-ai] DEBUG MESSAGE %s\n",content);
+    fprintf(stderr,"[som-ai] DEBUG MESSAGE %s\n",content);
+    if(gambits.debug_messages)som_overlay_set(&overlay,content,SOM_MESSAGE_FRAMES);
 }
 static void shadow_begin(uint32_t seed){
     sa_begin(&shadow_agents,seed,8,seed%3u);
@@ -17298,7 +17359,70 @@ static int som_light_gather(const uint8_t *ram,int menu){
         }
     {const int pass=som_light_step(&light_scene);return light_off?0:pass;}
 }
+static void som_banter_view(const uint8_t *ram,unsigned width,unsigned height,size_t pitch,int blocked){
+    if(!on_turbo||!game_loaded||!ram||!banter.frequency)return;
+    const unsigned map=som_word(ram+0xDC)&0x1FFu;
+    unsigned eligible=0;
+    const int field=!blocked&&ram[0xE4]==1u&&ram[0xE6]==0x0Fu&&ram[0xD0]==0&&ram[0x7D]!=1;
+    if(!field){
+        som_banter_tick(&banter,frame_number,map,0,0);
+        banter_field_since=0;return;
+    }
+    const uint16_t x=som_word(ram+0xE002),y=som_word(ram+0xE004);
+    if(!banter_field_since||map!=banter_map){
+        if(banter_map!=0xFFFFu&&map!=banter_map)
+            som_banter_event(&banter,BANTER_ARRIVAL,som_pad1_member_in(ram),map,frame_number);
+        banter_field_since=frame_number?frame_number:1;banter_map=map;banter_steps=0;
+        memset(banter_hp,0,sizeof(banter_hp));
+        banter_x=x;banter_y=y;
+    }
+    if(x!=banter_x||y!=banter_y){banter_x=x;banter_y=y;banter_steps++;}
+    for(unsigned i=0;i<3;i++){
+        const uint8_t *actor=ram+0xE000u+0x200u*i;
+        const unsigned hp=som_word(actor+0x182),max=som_word(actor+0x184),old=banter_hp[i];
+        if(actor[0]!=1||!hp){banter_hp[i]=0;continue;}
+        eligible|=1u<<i;banter_hp[i]=(uint16_t)hp;
+        if(!max||!old)continue;
+        if(old*4u>=max&&hp*4u<max)som_banter_event(&banter,BANTER_WOUNDED,i,map,frame_number);
+        else if(old*2u<max&&hp*2u>=max)som_banter_event(&banter,BANTER_RECOVERED,i,map,frame_number);
+    }
+    if(!banter.autonomous_human){
+        if(!armed||cancelled||completed)eligible&=~(1u<<som_pad1_member_in(ram));
+        if(!gambits.player2){const int second=som_pad2_member(ram);if(second>=0&&second<3)eligible&=~(1u<<second);}
+    }
+    if(banter_steps>=900u&&frame_number>=banter.ready){
+        unsigned topic=BANTER_TRAVEL;
+        for(unsigned i=0;i<8;i++)
+            if(banter.memories[i].at&&banter.memories[i].topic==BANTER_WOUNDED&&frame_number-banter.memories[i].at>=6000u){
+                topic=BANTER_MEMORY;banter.memories[i].at=0;break;
+            }
+        som_banter_event(&banter,topic,(unsigned)((frame_number/60u)%3u),map,frame_number);
+        banter_steps=0;
+    }
+    if(frame_number<banter_field_since+120u)return;
+    const unsigned long started=banter.until;
+    const unsigned turn=banter.turn;
+    const char *line=som_banter_tick(&banter,frame_number,map,eligible,1);
+    if(!line)return;
+    const unsigned who=banter.speaker[banter.turn];
+    if(banter.active==BANTER_TRAVEL+1u&&banter.turn==2u){
+        const unsigned cls=som_disc_member_class(&disciplines,who);
+        if(cls<sizeof(som_banter_class_reply)/sizeof(som_banter_class_reply[0]))
+            line=som_banter_class_reply[cls];
+    }
+    if(started!=banter.until||turn!=banter.turn){
+        snprintf(banter_history[banter_history_at++%8u],48,"%s: %.36s",som_party_names[who],line);
+        if(banter_log)fprintf(stderr,"[mana-banter] topic=%u speaker=%u turn=%u branch=%u\n",banter.active-1u,who+1u,banter.turn+1u,banter.branch);
+    }
+    const unsigned sx=width>=512u?2u:1u,sy=height>=400u?2u:1u;
+    if(width<256u*sx||height<224u*sy)return;
+    const uint32_t colour=who==0?som_overlay_color(pixel_format,240,208,164):
+        who==1?som_overlay_color(pixel_format,247,177,207):som_overlay_color(pixel_format,178,236,198);
+    som_overlay_label(overlay_frame,width,height,pitch,pixel_format,som_party_names[who],128,153,1,colour);
+    som_overlay_label(overlay_frame,width,height,pitch,pixel_format,line,128,163,1,colour);
+}
 static void som_video_refresh_inner(const void *data,unsigned width,unsigned height,size_t pitch){
+    if(overlay.speech_bubble&&!gambits.debug_messages)overlay.frames_left=0;
     if(!frontend_video)return;
     if(reset_sleep){frontend_video(data,width,height,pitch);return;}
     const uint8_t *projected_depth=NULL;
@@ -18059,7 +18183,7 @@ static void som_video_refresh_inner(const void *data,unsigned width,unsigned hei
     if(party_hud_layer)som_party_panels(width,height,pitch,hud_ram);
     /* Thought bubbles belong to the upper character/UI layer: draw them after
      * relocated party panels, then restore native text boxes last. */
-    if(overlay.frames_left&&overlay.speech_bubble){
+    if(overlay.frames_left&&overlay.speech_bubble&&gambits.debug_messages){
         if(hero_x<0||hero_y<0)(void)som_hero_screen(&hero_x,&hero_y);
         som_overlay_draw(overlay_frame,width,height,pitch,pixel_format,&overlay,hero_x,hero_y);
         overlay.frames_left--;
@@ -18067,6 +18191,7 @@ static void som_video_refresh_inner(const void *data,unsigned width,unsigned hei
     if(cam_look&&cam_texts)
         som_cam_composite_ui(overlay_frame,cam_bytes,cam_text,cam_texts,
                              width==2u*SOM_CAM_W&&height==2u*SOM_CAM_H);
+    som_banter_view(hud_ram,width,height,pitch,menu||overlay.frames_left||camera.window);
     SOM_PROF_MARK(8);
     SOM_PROF_END();
     som_frontend_video(overlay_frame,width,height,pitch);
@@ -18290,6 +18415,7 @@ static int som_enable_classes_ring(uint8_t *rom,size_t size){
     return 1;
 }
 RETRO_API bool retro_load_game(const struct retro_game_info *game){
+    som_banter_reset();
     som_clones_enabled=0;som_clone_pending=NULL;som_clone_shown=0xffffu;
     native_move_handoff.frames=0;
     load_backend();
@@ -18654,7 +18780,7 @@ RETRO_API bool retro_serialize(void *data,size_t size){
     if(!core||!data||size<core)return false;
     if(!backend_retro_serialize(data,core))return false;
     if(size>=core+SOM_PROG_TRAILER_SIZE){
-        som_prog_from_disc(&prog,&disciplines);som_perk_prog_store(&prog);som_look_store(&prog);
+        som_prog_from_disc(&prog,&disciplines);som_perk_prog_store(&prog);som_look_store(&prog);som_banter_store(&prog);
         som_prog_trailer_write(&prog,(uint8_t*)data+core);
         size_t at=core+SOM_PROG_TRAILER_SIZE;
         if(environment_enabled&&size>=core+SOM_PROG_TRAILER_SIZE+SOM_ENV_SAVE_SIZE){
@@ -18701,6 +18827,7 @@ static void som_weapon_tiles_reconcile(const uint8_t *ram){
     }
 }
 RETRO_API bool retro_unserialize(const void *data,size_t size){
+    banter.active=0;banter.pending.at=0;banter_map=0xFFFFu;banter.ready=frame_number+1800u;
     shadow_agents.active=0;
     reset_sleep=0;
     som_clone_pending=NULL;som_clone_shown=0xffffu;
@@ -18738,7 +18865,7 @@ RETRO_API bool retro_unserialize(const void *data,size_t size){
         SomProgress loaded;
         if(som_prog_trailer_read((const uint8_t*)data+core,&loaded)==SOM_PROG_OK){
             if(disciplines.classless&&!loaded.classless)som_disc_init_keep();
-            prog=loaded;som_prog_to_disc(&prog,&disciplines);som_perk_prog_restore(&prog);
+            prog=loaded;som_banter_restore(&prog);som_prog_to_disc(&prog,&disciplines);som_perk_prog_restore(&prog);
             som_look_restore(&prog,0);
             prog_session_first=0;prog_was_field=1;
             fprintf(stderr,"[som-ai] PROGRESS restored from the save state (slot %u)\n",
@@ -19801,6 +19928,8 @@ static void som_perk_rt_fill(const uint8_t *ram,unsigned who,int slot,unsigned t
     ev->facts=f;
 }
 static void som_perk_rt_emit(const uint8_t *ram,unsigned who,int slot,unsigned type,unsigned amount,unsigned depth){
+    if(type==SOM_PEV_INTERCEPT&&ram&&amount&&!depth)
+        som_banter_event(&banter,BANTER_INTERCEPT,who,som_word(ram+0xDC)&0x1FFu,frame_number);
     if(type==SOM_PEV_ATTACK_HIT&&!depth)som_super_hit(ram,who,slot,amount);
     if(!perks_enabled||!ram||who>=SOM_PARTY_MEMBERS||!perk_rt.hero[who].n)return;   /* bookkeeping too */
     SomPerkEv ev;som_perk_rt_fill(ram,who,slot,type,amount,&ev);

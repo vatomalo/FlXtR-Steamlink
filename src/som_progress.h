@@ -53,6 +53,7 @@ typedef struct {
      * 0-9. Older builds skip the lines; records without them look native. */
     uint8_t look_set;
     uint8_t look[3][3];
+    uint8_t banter_set,banter_profile[14];
 } SomProgress;
 
 static inline uint64_t som_prog_hash(const uint8_t *data,size_t size){
@@ -147,6 +148,12 @@ static inline size_t som_prog_format(const SomProgress *p,char *out,size_t cap){
         if(w<0||(size_t)w>=cap-n)return 0;
         n+=(size_t)w;
     }
+    if(p->banter_set){
+        if(cap-n<60u)return 0;
+        memcpy(out+n,"banter1 ",8);n+=8;
+        for(unsigned i=0;i<14;i++){snprintf(out+n,3,"%02x",p->banter_profile[i]);n+=2;}
+        out[n++]='\n';out[n]=0;
+    }
     const uint64_t sum=som_prog_hash((const uint8_t*)out,n);
     w=snprintf(out+n,cap-n,"sum %016llx\n",(unsigned long long)sum);
     if(w<0||(size_t)w>=cap-n)return 0;
@@ -188,6 +195,15 @@ static inline int som_prog_parse(const char *text,size_t len,SomProgress *p){
             if(i<3u&&h[0]<8u&&h[1]<256u&&h[2]<16u){
                 q.look[i][0]=(uint8_t)h[0];q.look[i][1]=(uint8_t)h[1];q.look[i][2]=(uint8_t)h[2];q.look_set=1;
             }
+        }else if(!strncmp(line,"banter1 ",8)&&strcspn(line,"\n")==36){
+            unsigned n=0;
+            for(;n<14;n++){
+                unsigned byte;
+                if(sscanf(line+8+n*2u,"%2x",&byte)!=1)break;
+                q.banter_profile[n]=(uint8_t)byte;
+            }
+            q.banter_set=n==14&&q.banter_profile[0]<=3&&q.banter_profile[1]<=1;
+            for(unsigned j=2;j<14;j++)if(q.banter_profile[j]>100)q.banter_set=0;
         }else if(sscanf(line,"pl1 %u",&i)==1&&i<3u){
             /* ids up to the line's end; a bad number ends the list */
             const char *c=line+4;

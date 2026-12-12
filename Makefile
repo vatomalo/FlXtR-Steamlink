@@ -671,3 +671,9 @@ test-som-manaplay:
 	./build/som-manaplay-test
 
 .PHONY: test-som-manaplay
+
+.PHONY: test-som-banter
+test-som-banter:
+	mkdir -p build
+	$(CC) $(CFLAGS) tests/som_banter_test.c -o build/som-banter-test
+	./build/som-banter-test

@@ -995,14 +995,13 @@ int main(void){
     FILE *note=fopen(message_path,"w");
     assert(note!=NULL&&fputs("AI: using Candy|line two\n",note)>0&&fclose(note)==0);
     frame_number=SOM_MESSAGE_POLL_FRAMES*20u;som_check_message();
-    assert(access(message_path,F_OK)!=0&&overlay.speech_bubble&&overlay.line_count==2);
-    assert(!strcmp(overlay.lines[0],"using Candy")); /* AI thought is independent of diagnostics */
+    assert(access(message_path,F_OK)!=0&&!overlay.frames_left); /* Normal gameplay keeps diagnostics in the log. */
     note=fopen(message_path,"w");
     assert(note!=NULL&&fputs("^Hello there!|speech remains\n",note)>0&&fclose(note)==0);
-    som_check_message();assert(overlay.speech_bubble&&!strcmp(overlay.lines[0],"using Candy"));
+    som_check_message();assert(!overlay.frames_left);
     gambits.debug_messages=1;
     assert(!som_overlay_say(&overlay,"^Hello there!|speech remains",60));
-    assert(overlay.speech_bubble&&!strcmp(overlay.lines[0],"using Candy"));
+    assert(!overlay.frames_left);
     gambits.debug_messages=0;
     som_overlay_say(&overlay,"Plain box",60);assert(overlay.line_count==1&&!overlay.speech_bubble);
     overlay.frames_left=0;

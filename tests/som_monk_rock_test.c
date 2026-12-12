@@ -155,6 +155,32 @@ int main(void){
     assert(hero(0)[0x068]==0u);
     assert(som_monk_rock_alias_end(NULL,NULL)==0u&&som_monk_rock_alias_begin(NULL,1u,&alias)==0u);
 
+    /* The Adventurer (classless): grass (C1) cuts with whatever is in hand */
+    {
+        const uint32_t adv[3]={SOM_ADVENTURER_CAPS,0,0};
+        static const unsigned held[]={0,2,3,4,5,6,7};          /* glove, axe, spear, whip, bow, boomerang, javelin */
+        for(unsigned i=0;i<sizeof(held)/sizeof(held[0]);i++){
+            reset();place(0,200,410,held[i],1);rock(0,13,24,0x40,0xC1);
+            assert(som_env_alias_begin(ram,adv,&alias)==1u&&hero(0)[0x068]==1u);
+            som_monk_rock_alias_end(ram,&alias);
+            assert(hero(0)[0x068]==held[i]);
+        }
+        reset();place(0,200,410,1,1);rock(0,13,24,0x40,0xC1);   /* the sword cuts it already */
+        assert(som_env_alias_begin(ram,adv,&alias)==0u&&hero(0)[0x068]==1u);
+        reset();place(0,200,410,0,1);rock(0,13,24,0x93,0xC2);   /* no rock without the axe */
+        assert(som_env_alias_begin(ram,adv,&alias)==0u&&hero(0)[0x068]==0u);
+        reset();place(0,200,410,0,0);rock(0,13,24,0x40,0xC1);   /* no swing, no stand-in */
+        assert(som_env_alias_begin(ram,adv,&alias)==0u);
+        reset();place(0,200,410,3,1);rock(0,13,24,0x40,0xC1);   /* a spear cell (C9) in the box too: */
+        ram[0x10000u+24u*128u+13u]=0x41;ram[0x1B800u+0x41u*4u+2u]=0xC9;   /* the sword would lose it */
+        assert(som_env_alias_begin(ram,adv,&alias)==0u&&hero(0)[0x068]==3u);
+        const uint32_t girl[3]={0,SOM_ADVENTURER_CAPS,0};       /* the girl's own swing, not the boy's */
+        reset();place(1,200,410,0,1);rock(0,13,24,0x40,0xC1);
+        assert(som_env_alias_begin(ram,girl,&alias)==1u&&hero(1)[0x068]==1u);
+        som_monk_rock_alias_end(ram,&alias);assert(hero(1)[0x068]==0u);
+    }
+
     puts("PASS: Iron Fist stands in the axe type only for a Monk's live fist box over an axe-only cell");
+    puts("PASS: an Adventurer cuts grass with any weapon, nothing more");
     return 0;
 }

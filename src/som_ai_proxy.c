@@ -20730,11 +20730,16 @@ static void som_run_frame(void){
     memset(&monk_rock_frame_alias,0,sizeof(monk_rock_frame_alias));
     if(turbo_test&&pre_ram&&pre_ram[0xE4]==1u&&pre_ram[0xE6]==0x0Fu&&
        pre_ram[0xD0]==0u&&pre_ram[0x7D]!=1u){
-        uint8_t monk_slots=0;
-        for(unsigned who=0;who<SOM_PARTY_MEMBERS;who++)
-            if(som_disc_member_class(&disciplines,who)==SOM_DISC_MARTIAL_ARTS)
-                monk_slots|=(uint8_t)(1u<<who);
-        if(monk_slots)som_monk_rock_alias_begin(rock_ram,monk_slots,&monk_rock_frame_alias);
+        /* Monk fists break rock (Iron Fist); an Adventurer (classless) cuts
+         * grass with any weapon. The game does the cut (som_monk_rock.h). */
+        uint32_t caps[3]={0,0,0};unsigned armed=0;
+        for(unsigned who=0;who<SOM_PARTY_MEMBERS&&who<3u;who++){
+            const unsigned cls=som_disc_member_class(&disciplines,who);
+            if(cls==SOM_DISC_MARTIAL_ARTS&&rock_ram[0xE000u+0x200u*who+0x068u]==SOM_ENV_GLOVE)caps[who]=SOM_IRON_FIST_CAPS;
+            else if(cls==SOM_DISCIPLINE_NONE)caps[who]=SOM_ADVENTURER_CAPS;
+            armed|=caps[who]!=0u;
+        }
+        if(armed)som_env_alias_begin(rock_ram,caps,&monk_rock_frame_alias);
     }
     const SomMonkRockAlias rock_before=monk_rock_frame_alias;
     if(test_enabled&&on_turbo)som_world_frame_before();

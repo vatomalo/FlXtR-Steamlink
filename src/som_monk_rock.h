@@ -36,21 +36,21 @@ typedef struct {
     SomEnvProbe probe[3];     /* cells before the frame, for the result */
 } SomMonkRockAlias;
 
-/* Arm the stand-in for every Monk slot (bit `who` of monk_slots) that needs
- * it this frame. Returns the number armed. The caller checks plain field
- * play (no event, menu or map load). */
-static inline unsigned som_monk_rock_alias_begin(uint8_t *ram,uint8_t monk_slots,
-                                                 SomMonkRockAlias *alias){
+/* Arm the stand-in for each party slot whose capabilities (caps[who],
+ * SOM_CAP_BIT set) reach a cell under its live weapon box that its own
+ * weapon would not cut, and lose none it would. Returns the number armed.
+ * The caller checks plain field play (no event, menu or map load). */
+static inline unsigned som_env_alias_begin(uint8_t *ram,const uint32_t caps[3],SomMonkRockAlias *alias){
     if(!alias)return 0;
     memset(alias,0,sizeof(*alias));
-    if(!ram)return 0;
+    if(!ram||!caps)return 0;
     unsigned count=0;
     for(unsigned who=0;who<3u;who++){
         uint8_t *hero=ram+0xE000u+0x200u*who;
-        if(!(monk_slots&(1u<<who))||hero[0]!=1u||hero[0x068u]!=SOM_ENV_GLOVE)continue;
+        if(!caps[who]||hero[0]!=1u)continue;
         SomEnvProbe *p=&alias->probe[who];
         if(!som_env_probe(ram,hero,p))continue;
-        const unsigned w=som_env_stand_in(p,hero[0x068u],SOM_IRON_FIST_CAPS,NULL);
+        const unsigned w=som_env_stand_in(p,hero[0x068u],caps[who],NULL);
         if(w==SOM_ENV_NO_WEAPON){p->count=0;continue;}
         alias->hero[who]=hero;
         alias->previous[who]=hero[0x068u];
@@ -61,6 +61,20 @@ static inline unsigned som_monk_rock_alias_begin(uint8_t *ram,uint8_t monk_slots
     }
     return count;
 }
+/* Iron Fist alone: every Monk slot (bit `who` of monk_slots) with its fists out. */
+static inline unsigned som_monk_rock_alias_begin(uint8_t *ram,uint8_t monk_slots,
+                                                 SomMonkRockAlias *alias){
+    uint32_t caps[3]={0,0,0};
+    for(unsigned who=0;who<3u;who++)
+        if(ram&&(monk_slots&(1u<<who))&&ram[0xE000u+0x200u*who+0x068u]==SOM_ENV_GLOVE)caps[who]=SOM_IRON_FIST_CAPS;
+    return som_env_alias_begin(ram,caps,alias);
+}
+
+/* The Adventurer's knack (player, 2026-12-12: "the uncuttable grass as an
+ * adventurer ... maybe just use a dagger around grass"): a classless hero
+ * cuts grass with whatever is in hand, as a blade would. Only the grass cut
+ * (C1, the sword's), never the axe's rock or anything the own weapon does. */
+#define SOM_ADVENTURER_CAPS SOM_CAP_BIT(SOM_ENV_CUT_GRASS)
 
 /* Put +0x068 back. If the game re-equipped during the frame (row changed),
  * its own new value stays. Returns a bit per slot whose probed cell changed

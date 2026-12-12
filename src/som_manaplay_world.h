@@ -1,0 +1,303 @@
+#ifndef FLXTR_SOM_MANAPLAY_WORLD_H
+#define FLXTR_SOM_MANAPLAY_WORLD_H
+/* Town of Shadows played in the town itself (player, 2026-12-12: "the games
+ * should always be in towns using the environment and the villagers"). The
+ * players are the people standing on the map: the party and every villager
+ * present. Pure logic, no WRAM: the proxy feeds the seats in, draws what this
+ * says (bubbles over the speaker, name tags, night), runs the talk menus in
+ * the game's own text box and hides who died.
+ *
+ *   day      the villagers' statements appear over their heads one at a time;
+ *            walk up to someone and press B: Accuse / Defend / Ask / Claim
+ *   trial    the accused stands trial; talk to anyone: Guilty / Innocent
+ *   night    the town goes dark; walk to someone and press B for your
+ *            role's action (Investigate, Protect, ...), or just wait
+ *   deaths   the dead leave the map (back when the party leaves the area)
+ *   end      everyone's true role over their head, the winners in the box
+ *
+ * Every decision of the villagers comes from som_manaplay_shadows.h, which
+ * sees only what each of them may know. */
+#include "som_manaplay_shadows.h"
+#include "som_manaplay_text.h"
+
+#define MPW_HERO 0x80u                /* seat_obj flag: a hero slot (0-2), not an NPC */
+#define MPW_FPS 60u
+#define MPW_SPEAK_WAIT (8u*MPW_FPS)   /* the player's turn in the talk: 8 s, then silence */
+#define MPW_VOTE_WAIT (10u*MPW_FPS)
+#define MPW_NIGHT_WAIT (14u*MPW_FPS)
+#define MPW_NOTES 6u
+#define MPW_OPTS 4u
+enum {MPW_A_NONE,MPW_A_ACCUSE,MPW_A_DEFEND,MPW_A_ASK,MPW_A_CLAIM,MPW_A_NIGHT,MPW_A_TEAM,MPW_A_JAIL,
+      MPW_A_NOMINATE,MPW_A_GUILTY,MPW_A_INNOCENT,MPW_A_EXECUTE,MPW_A_SPARE};
+
+typedef struct {
+    MpShSession s;
+    uint8_t active,over,night,host;
+    uint16_t map;
+    uint8_t seat_obj[MP_MAX];         /* object slot of each seat (| MPW_HERO for heroes) */
+    uint8_t gone[MP_MAX];             /* 1: the proxy should hide this seat (dead) */
+    uint16_t shown_st,shown_ev;
+    uint8_t say_seat;char say[160];uint32_t say_until;
+    char note[MPW_NOTES][96];uint8_t nnote,notes_shown;
+    uint32_t now,wait_since,reveal_until;
+    uint8_t asked;                    /* the wait_kind the clock runs for */
+    MpStmt pending;uint8_t has_pending;
+} MpWorld;
+
+/* Numbers as words (the game's text box has no digits). */
+static inline const char *mpw_num(unsigned n){
+    static const char *const w[]={"no","one","two","three","four","five","six","seven","eight","nine","ten",
+        "eleven","twelve","thirteen","fourteen","fifteen","sixteen","seventeen","eighteen","nineteen","twenty"};
+    return n<=20u?w[n]:"many";
+}
+static inline void mpw_note(MpWorld *w,const char *text){
+    if(w->nnote>=MPW_NOTES)return;
+    snprintf(w->note[w->nnote++],sizeof(w->note[0]),"%s",text);
+}
+/* Seats: the controlled hero first (the player), the other heroes, then the
+ * villagers (their object slots). Needs 5 people (the game's minimum). */
+static inline int mpw_begin(MpWorld *w,unsigned map,unsigned player_hero,unsigned heroes,
+                            const uint8_t *npc_slot,unsigned npcs,const char *const hero_names[3],
+                            const char *host_name,unsigned host_slot,unsigned difficulty,uint64_t seed){
+    static const char *const names[]={"Hale","Mira","Tobin","Elsa","Rook","Faye","Corin","Lio","Wren","Dalla",
+        "Pim","Osric","Nell","Bram","Ysolde","Kett","Juno"};
+    MpSeat seats[MP_MAX];memset(seats,0,sizeof(seats));
+    uint8_t obj[MP_MAX];unsigned n=0;
+    MpRng r={seed^0xC0FFEEu};
+    obj[n]=(uint8_t)(MPW_HERO|player_hero);snprintf(seats[n].name,MP_NAME,"%s",hero_names[player_hero%3u]);
+    seats[n].human=1;seats[n].kind=MP_SEAT_COMPANION;n++;
+    for(unsigned h=0;h<3u;h++)if(h!=player_hero&&(heroes>>h&1u)){
+        obj[n]=(uint8_t)(MPW_HERO|h);snprintf(seats[n].name,MP_NAME,"%s",hero_names[h]);seats[n].kind=MP_SEAT_COMPANION;n++;}
+    unsigned order[17];for(unsigned i=0;i<17u;i++)order[i]=i;
+    for(unsigned i=16;i>0;i--){unsigned j=mp_rng_below(&r,i+1u),t=order[i];order[i]=order[j];order[j]=t;}
+    unsigned named=0;
+    for(unsigned i=0;i<npcs&&n<MP_MAX;i++){
+        obj[n]=npc_slot[i];
+        if(host_name&&host_name[0]&&npc_slot[i]==host_slot)snprintf(seats[n].name,MP_NAME,"%s",host_name);
+        else snprintf(seats[n].name,MP_NAME,"%s",names[order[named++%17u]]);
+        seats[n].kind=MP_SEAT_VILLAGER;n++;
+    }
+    if(n<5u)return 0;
+    for(unsigned i=0;i<n;i++)mp_traits_roll(&seats[i].traits,&r,50,35);
+    memset(w,0,sizeof(*w));
+    mp_sh_setup(&w->s,seats,n,difficulty?MP_POOL_STANDARD:MP_POOL_BEGINNER,difficulty,seed,NULL);
+    memcpy(w->seat_obj,obj,n);
+    w->active=1;w->map=(uint16_t)map;w->say_seat=MP_NONE;
+    const MpRoleInfo *me=&mp_sh_roles[w->s.truth.role[0]];
+    char line[96];
+    mpw_note(w,"The lanterns are lit. Someone here is not who they say.");
+    snprintf(line,sizeof(line),"You are the %s. %s",me->name,me->blurb);mpw_note(w,line);
+    if(me->faction==MP_FAC_HOSTILE){
+        char team[96]="Your fellow shadows:";
+        for(unsigned i=1;i<n;i++)if(w->s.mind[0].team>>i&1u){
+            strncat(team," ",sizeof(team)-strlen(team)-1u);strncat(team,w->s.seat[i].name,sizeof(team)-strlen(team)-1u);}
+        mpw_note(w,team);
+    }
+    return 1;
+}
+static inline unsigned mpw_seat_of_obj(const MpWorld *w,unsigned obj){
+    for(unsigned i=0;i<w->s.n;i++)if(w->seat_obj[i]==obj)return i;
+    return MP_NONE;
+}
+static inline int mpw_player_turn(const MpWorld *w){
+    return !w->s.done&&w->s.wait_seat==0&&w->s.wait_kind!=MP_ASK_NONE&&
+           !(w->s.input_set&1u)&&!(w->s.human_stmt_set&1u);
+}
+static inline int mpw_caught_up(const MpWorld *w){return w->shown_st>=w->s.pub.nst&&w->shown_ev>=w->s.pub.nev;}
+/* The next public item: a statement becomes a bubble over its speaker, an
+ * event a note (the game's text box) or a change of the world (night, a death). */
+static inline void mpw_feed(MpWorld *w){
+    const MpPublic *p=&w->s.pub;char text[160];
+    while(w->shown_ev<p->nev&&!(w->shown_st<p->nst&&p->st[w->shown_st].evseq<=w->shown_ev)){
+        const MpEvent *e=&p->ev[w->shown_ev++];
+        const char *who=e->a<p->n?w->s.seat[e->a].name:"";
+        switch(e->kind){
+        case MP_E_NIGHT:w->night=1;return;
+        case MP_E_DAY:w->night=0;snprintf(text,sizeof(text),"Morning comes. Day %s.",mpw_num(e->a));mpw_note(w,text);return;
+        case MP_E_DEATH:
+            snprintf(text,sizeof(text),"%s %s. %s was the %s.",who,
+                     e->c==MP_CAUSE_LYNCH?"is led away by the town":e->c==MP_CAUSE_EXECUTED?"was executed in the night":
+                     "was found dead",who,e->b?mp_sh_roles[e->b-1u].name:"?");
+            mpw_note(w,text);
+            if(e->a<p->n)w->gone[e->a]=1;
+            return;
+        case MP_E_TRIAL:snprintf(text,sizeof(text),"%s is put on trial!",who);mpw_note(w,text);return;
+        case MP_E_VERDICT:snprintf(text,sizeof(text),"Verdict on %s: %s guilty, %s innocent.",who,mpw_num(e->b),mpw_num(e->c));mpw_note(w,text);return;
+        case MP_E_MAYOR:snprintf(text,sizeof(text),"%s shows the Mayor's seal!",who);mpw_note(w,text);return;
+        case MP_E_NEUTRAL_WIN:snprintf(text,sizeof(text),"%s laughs all the way: the Trickster wins!",who);mpw_note(w,text);return;
+        default:break;
+        }
+    }
+    if(w->shown_st<p->nst){
+        const MpStmt *st=&p->st[w->shown_st++];
+        if(st->type==MP_S_SILENT)return;
+        mp_text_stmt(text,sizeof(text),p,w->s.seat,&mp_sh_ruleset,st);
+        w->say_seat=st->speaker;memcpy(w->say,text,sizeof(w->say));w->say[sizeof(w->say)-1]=0;
+        const unsigned len=(unsigned)strlen(w->say);
+        w->say_until=w->now+90u+len*3u;
+    }
+}
+/* A default for a prompt the player let pass. */
+static inline void mpw_timeout(MpWorld *w){
+    MpShSession *s=&w->s;
+    switch(s->wait_kind){
+    case MP_ASK_SPEAK:case MP_ASK_DEFENCE:{MpStmt st=mp_stmt(0,MP_S_SILENT);mp_sh_input_stmt(s,0,&st);break;}
+    case MP_ASK_VERDICT:mp_sh_input(s,0,MP_V_ABSTAIN);break;
+    case MP_ASK_EXECUTE:case MP_ASK_MAYOR:mp_sh_input(s,0,0);break;
+    case MP_ASK_TEAM_TARGET:{MpView v=mp_sh_view(s,0);mp_sh_input(s,0,(uint8_t)mp_sh_ai_team_target(&v));break;}
+    default:mp_sh_input(s,0,MP_NONE);break;
+    }
+}
+/* One frame. Returns 1 while the game runs. */
+static inline int mpw_tick(MpWorld *w){
+    if(!w->active)return 0;
+    w->now++;
+    if(w->over){
+        if(w->now>=w->reveal_until&&!w->nnote){w->active=0;w->night=0;}
+        return w->active;
+    }
+    if(w->nnote)return 1;                              /* the proxy shows the notes first */
+    if(w->say_seat!=MP_NONE&&w->now<w->say_until)return 1;
+    w->say_seat=MP_NONE;
+    if(!mpw_caught_up(w)){mpw_feed(w);return 1;}
+    if(w->s.done){
+        char text[96];
+        snprintf(text,sizeof(text),"%s %s",w->s.winner==MP_FAC_TOWN?"The town is safe.":w->s.winner==MP_FAC_HOSTILE?
+                 "The shadows rule the town.":w->s.winner==MP_FAC_NEUTRAL?"The Lone Hunter stands alone.":"Nobody wins.",
+                 w->s.winners&1u?"You won!":"You lost.");
+        mpw_note(w,text);
+        w->over=1;w->night=0;w->reveal_until=w->now+12u*MPW_FPS;
+        return 1;
+    }
+    if(mpw_player_turn(w)){
+        if(w->asked!=w->s.wait_kind){w->asked=w->s.wait_kind;w->wait_since=w->now;}
+        if((w->s.wait_kind==MP_ASK_SPEAK||w->s.wait_kind==MP_ASK_DEFENCE)&&w->has_pending){
+            mp_sh_input_stmt(&w->s,0,&w->pending);w->has_pending=0;
+        }else{
+            const unsigned k=w->s.wait_kind;
+            const uint32_t limit=k==MP_ASK_SPEAK||k==MP_ASK_DEFENCE?MPW_SPEAK_WAIT:
+                                 k==MP_ASK_NIGHT||k==MP_ASK_TEAM_TARGET||k==MP_ASK_JAIL?MPW_NIGHT_WAIT:MPW_VOTE_WAIT;
+            if(w->now-w->wait_since>=limit)mpw_timeout(w);
+            else return 1;
+        }
+    }
+    w->asked=MP_ASK_NONE;
+    mp_sh_step(&w->s);
+    return 1;
+}
+/* Seconds left for the player's current choice (0: none). */
+static inline unsigned mpw_seconds_left(const MpWorld *w){
+    if(!mpw_player_turn(w)||!mpw_caught_up(w)||w->nnote)return 0;
+    const unsigned k=w->s.wait_kind;
+    const uint32_t limit=k==MP_ASK_SPEAK||k==MP_ASK_DEFENCE?MPW_SPEAK_WAIT:
+                         k==MP_ASK_NIGHT||k==MP_ASK_TEAM_TARGET||k==MP_ASK_JAIL?MPW_NIGHT_WAIT:MPW_VOTE_WAIT;
+    const uint32_t used=w->asked==k?w->now-w->wait_since:0u;
+    return used>=limit?0u:(limit-used+MPW_FPS-1u)/MPW_FPS;
+}
+/* One line for the top of the screen: what is going on and what you can do. */
+static inline void mpw_status(const MpWorld *w,char *out,size_t cap){
+    const MpShSession *s=&w->s;const unsigned left=mpw_seconds_left(w);
+    if(w->over){snprintf(out,cap,"Shadows: the truth");return;}
+    if(!s->pub.alive[0]){snprintf(out,cap,"Shadows day %u: you watch from beyond",s->pub.day);return;}
+    if(left){
+        const unsigned r=s->truth.role[0];
+        switch(s->wait_kind){
+        case MP_ASK_NIGHT:snprintf(out,cap,"Night: visit someone (%s) %us",mp_sh_roles[r].name,left);return;
+        case MP_ASK_TEAM_TARGET:snprintf(out,cap,"Night: visit the shadows' target %us",left);return;
+        case MP_ASK_JAIL:snprintf(out,cap,"Dusk: talk to whom you jail %us",left);return;
+        case MP_ASK_EXECUTE:snprintf(out,cap,"Night: talk to your prisoner %us",left);return;
+        case MP_ASK_NOMINATE:snprintf(out,cap,"Talk to someone to accuse them %us",left);return;
+        case MP_ASK_VERDICT:snprintf(out,cap,"Trial of %s: talk to vote %us",
+                                     s->defendant<s->n?s->seat[s->defendant].name:"?",left);return;
+        case MP_ASK_DEFENCE:snprintf(out,cap,"You are on trial! Talk to someone %us",left);return;
+        default:snprintf(out,cap,"Day %u: talk to someone %us",s->pub.day,left);return;
+        }
+    }
+    snprintf(out,cap,w->night?"Night %u":"Day %u",s->pub.day?s->pub.day:1u);
+}
+/* The talk menu for seat `who` (the game's text box): a prompt and up to 4
+ * options. Returns the option count (0: let them say nothing). */
+static inline unsigned mpw_menu(const MpWorld *w,unsigned who,char *prompt,size_t cap,
+                                const char *label[MPW_OPTS],uint8_t action[MPW_OPTS]){
+    const MpShSession *s=&w->s;
+    if(w->over||who>=s->n||who==0||!s->pub.alive[who]||!s->pub.alive[0])return 0;
+    const char *name=s->seat[who].name;const unsigned r=s->truth.role[0];
+    const int turn=mpw_player_turn(w);const unsigned k=turn?s->wait_kind:MP_ASK_NONE;
+    unsigned n=0;
+#define OPT(L,A) do{label[n]=(L);action[n++]=(uint8_t)(A);}while(0)
+    if(k==MP_ASK_NIGHT){
+        static const char *const verb[SH_ROLES]={0};(void)verb;
+        const char *v=r==SH_INVESTIGATOR?"Investigate":r==SH_WATCHMAN?"Watch":r==SH_SHAMAN?"Protect":r==SH_KNIGHT?"Guard":
+                      r==SH_TRACKER?"Follow":r==SH_MENTALIST?"Read":r==SH_MEDIUM?"Ask":r==SH_NINJA?"Frame":
+                      r==SH_FORGER?"Disguise":r==SH_SABOTEUR?"Spoil":r==SH_SILENCER?"Silence":r==SH_HUNTER?"Hunt":
+                      r==SH_WITCH?"Bend":r==SH_SURVIVOR?"Hide":r==SH_ASSASSIN?"Strike":"Visit";
+        snprintf(prompt,cap,"%s's door in the dark.",name);
+        OPT(v,MPW_A_NIGHT);OPT("Leave",MPW_A_NONE);
+    }else if(k==MP_ASK_TEAM_TARGET){
+        snprintf(prompt,cap,"%s sleeps. Tonight's target?",name);
+        OPT("Target",MPW_A_TEAM);OPT("Leave",MPW_A_NONE);
+    }else if(k==MP_ASK_JAIL){
+        snprintf(prompt,cap,"%s: Me? To the jail?",name);
+        OPT("Jail",MPW_A_JAIL);OPT("Leave",MPW_A_NONE);
+    }else if(k==MP_ASK_EXECUTE){
+        snprintf(prompt,cap,"Your prisoner %s waits.",s->truth.jailed<s->n?s->seat[s->truth.jailed].name:"?");
+        OPT("Execute",MPW_A_EXECUTE);OPT("Spare",MPW_A_SPARE);
+    }else if(k==MP_ASK_VERDICT){
+        snprintf(prompt,cap,"%s: How do you vote on %s?",name,s->defendant<s->n?s->seat[s->defendant].name:"?");
+        OPT("Guilty",MPW_A_GUILTY);OPT("Innocent",MPW_A_INNOCENT);
+    }else if(k==MP_ASK_NOMINATE){
+        snprintf(prompt,cap,"%s: Put me on trial?",name);
+        OPT("Accuse",MPW_A_NOMINATE);OPT("Leave",MPW_A_NONE);
+    }else if(!w->night){
+        snprintf(prompt,cap,"%s: Yes?",name);
+        OPT("Accuse",MPW_A_ACCUSE);OPT("Defend",MPW_A_DEFEND);OPT("Ask",MPW_A_ASK);OPT("Claim",MPW_A_CLAIM);
+    }
+#undef OPT
+    return n;
+}
+/* The player chose `action` while talking to seat `who`. */
+static inline void mpw_choose(MpWorld *w,unsigned who,unsigned action){
+    MpShSession *s=&w->s;
+    if(who>=s->n||w->over)return;
+    MpStmt st=mp_stmt(0,MP_S_SILENT);st.confidence=70;st.night=s->pub.day;st.subject=(uint8_t)who;
+    switch(action){
+    case MPW_A_ACCUSE:st.type=MP_S_ACCUSE;break;
+    case MPW_A_DEFEND:st.type=MP_S_DEFEND;break;
+    case MPW_A_ASK:st.type=MP_S_QUESTION;break;
+    case MPW_A_CLAIM:{   /* your role, or what you learned about them last night */
+        const MpMind *m=&s->mind[0];int told=0;
+        for(unsigned f=m->nfact;f-->0&&!told;){
+            const MpFact *x=&m->fact[f];
+            if(x->subject!=who)continue;
+            if(x->kind==MP_F_INVEST){st.type=MP_S_INVEST;st.value=x->value;st.night=x->night;told=1;}
+            else if(x->kind==MP_F_MENTAL){st.type=MP_S_MENTAL;st.value=x->value;st.night=x->night;told=1;}
+            else if(x->kind==MP_F_TRACK){st.type=MP_S_TRACK;st.subject2=x->value;st.night=x->night;told=1;}
+        }
+        if(!told){st.type=MP_S_CLAIM_ROLE;st.subject=0;st.role=s->truth.role[0];}
+        break;}
+    case MPW_A_NIGHT:case MPW_A_TEAM:case MPW_A_JAIL:case MPW_A_NOMINATE:
+        if(mpw_player_turn(w))mp_sh_input(s,0,(uint8_t)who);
+        return;
+    case MPW_A_GUILTY:case MPW_A_INNOCENT:
+        if(mpw_player_turn(w)&&s->wait_kind==MP_ASK_VERDICT)
+            mp_sh_input(s,0,action==MPW_A_GUILTY?MP_V_GUILTY:MP_V_INNOCENT);
+        return;
+    case MPW_A_EXECUTE:case MPW_A_SPARE:
+        if(mpw_player_turn(w)&&s->wait_kind==MP_ASK_EXECUTE)mp_sh_input(s,0,action==MPW_A_EXECUTE);
+        return;
+    default:return;
+    }
+    /* said out loud now if it is your turn, else at your next turn */
+    if(mpw_player_turn(w)&&(s->wait_kind==MP_ASK_SPEAK||s->wait_kind==MP_ASK_DEFENCE))mp_sh_input_stmt(s,0,&st);
+    else{w->pending=st;w->has_pending=1;}
+}
+/* What to write over a seat's head: the name, the role after the game. */
+static inline void mpw_tag(const MpWorld *w,unsigned who,char *out,size_t cap){
+    const MpShSession *s=&w->s;
+    if(w->over)snprintf(out,cap,"%s:%s",s->seat[who].name,mp_sh_roles[s->truth.role[who]].name);
+    else if(!s->pub.alive[who])snprintf(out,cap,"%s (dead)",s->seat[who].name);
+    else if(s->pub.phase>=MP_PH_DEFENCE&&s->pub.phase<=MP_PH_JUDGE&&s->defendant==who)
+        snprintf(out,cap,"%s ON TRIAL",s->seat[who].name);
+    else snprintf(out,cap,"%s",s->seat[who].name);
+}
+#endif

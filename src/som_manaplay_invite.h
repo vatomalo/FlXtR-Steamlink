@@ -56,6 +56,63 @@ static inline int mp_invite_build(MpInvite *v,unsigned host,const char *name,uns
     v->len=n;
     return ok;
 }
+/* Text the game's font can show: letters, digits, space and ./,'!?:- ;
+ * anything else becomes a space (som_arena_text refuses it). */
+static inline void mp_invite_clean(char *t){
+    for(;*t;t++){
+        const char c=*t;
+        if((c>='a'&&c<='z')||(c>='A'&&c<='Z')||c==' '||c=='|'||strchr("./,'!?:-",c))continue;
+        *t=c==';'?',':' ';
+    }
+}
+/* A talk menu: `prompt`, then up to 4 options on one line. The answer k
+ * (0-based) stops the script pointer at stop[k] (each answer is a one-step
+ * WAIT that falls through to the next, the last closes the box). */
+typedef struct {MpInvite v;uint16_t stop[4];unsigned n;} MpMenuScript;
+static inline int mp_menu_build(MpMenuScript *m,const char *prompt,const char *const *label,unsigned n){
+    uint8_t *b=m->v.bytes;unsigned len=0;int ok=1;const unsigned cap=MP_INVITE_CAP;
+    char text[100];
+    if(n>4u)n=4u;
+    snprintf(text,sizeof(text),"%.96s|",prompt);mp_invite_clean(text);
+    {const uint8_t x[]={0x06,0x50};ok&=som_arena_bytes(b,&len,cap,x,2u);}
+    ok&=som_arena_text(b,&len,cap,text);
+    unsigned col=1;
+    {const uint8_t x[]={0x58};ok&=som_arena_bytes(b,&len,cap,x,1u);}     /* menu */
+    for(unsigned i=0;i<n;i++){
+        const uint8_t x[]={0x5A,(uint8_t)col};                            /* cursor stop */
+        ok&=som_arena_bytes(b,&len,cap,x,2u);
+        snprintf(text,sizeof(text),"%s",label[i]);mp_invite_clean(text);
+        ok&=som_arena_text(b,&len,cap,text);
+        col+=(unsigned)strlen(text)+2u;
+    }
+    {const uint8_t x[]={0x5B,0x51,0x00};ok&=som_arena_bytes(b,&len,cap,x,3u);}
+    for(unsigned i=0;i<n;i++){
+        const uint8_t x[]={0x28,0x01};ok&=som_arena_bytes(b,&len,cap,x,2u);
+        m->stop[i]=(uint16_t)(MP_INVITE_SCRIPT+len);
+    }
+    {const uint8_t x[]={0x51,0x00};ok&=som_arena_bytes(b,&len,cap,x,2u);}
+    m->v.len=len;m->n=n;m->v.yes_at=0;
+    return ok;
+}
+/* Which answer the pointer shows (-1: none yet). */
+static inline int mp_menu_answer(const uint8_t *ram,const MpMenuScript *m){
+    if(!ram[0xD0]||ram[0xD3]!=0x7Eu)return -1;
+    const unsigned at=ram[0xD1]|(unsigned)ram[0xD2]<<8;
+    for(unsigned i=0;i<m->n;i++)if(at==m->stop[i])return (int)i;
+    return -1;
+}
+/* A message in the text box, closed by a button (steps 0) or after `steps`
+ * event steps (12 a second). The game wraps the lines itself. Its font has
+ * no digits here: write numbers as words (mp_invite_clean drops digits). */
+static inline int mp_note_build(MpInvite *v,const char *text,unsigned steps){
+    uint8_t *b=v->bytes;unsigned len=0;int ok=1;const unsigned cap=MP_INVITE_CAP;
+    char t[100];snprintf(t,sizeof(t),"%s",text);mp_invite_clean(t);
+    {const uint8_t x[]={0x06,0x50};ok&=som_arena_bytes(b,&len,cap,x,2u);}
+    ok&=som_arena_text(b,&len,cap,t);
+    {const uint8_t x[]={0x28,(uint8_t)(steps>255u?255u:steps),0x51,0x00};ok&=som_arena_bytes(b,&len,cap,x,4u);}
+    v->len=len;v->yes_at=0;
+    return ok;
+}
 /* Turbo's pointer of an event (3 bytes at E0:6000 + 3*id) as a 24-bit SNES address, or 0. */
 static inline uint32_t mp_event_pointer(const uint8_t *rom,size_t size,unsigned event){
     const size_t p=MP_TURBO_EVENTS+3u*(event&0x7FFu);

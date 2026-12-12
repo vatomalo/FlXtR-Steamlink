@@ -4,6 +4,8 @@
 #include "../src/som_manaplay_shadows.h"
 #include "../src/som_manaplay_text.h"
 #include "../src/som_manaplay_ui.h"
+#include "../src/som_manaplay_world.h"
+#include "../src/som_manaplay_invite.h"
 #include <assert.h>
 #include <stdlib.h>
 #include <time.h>
@@ -250,7 +252,44 @@ static void test_ui(void){
     printf("PASS GAMES page: a whole game by buttons (%u choices, %u frames)\n",asked,frames);
 }
 
+/* In the town: 5 villagers in object slots 3-7 plus the three heroes; the
+ * player walks up to people (random seat, random option) as the game asks. */
+static void test_world(void){
+    static MpWorld w;
+    const uint8_t npc[5]={3,4,5,6,7};
+    const char *const heroes[3]={"Boy","Girl","Sprite"};
+    assert(!mpw_begin(&w,257,0,1u,npc,1,heroes,"",0,1,7));          /* 2 people: too few */
+    assert(mpw_begin(&w,257,0,7u,npc,5,heroes,"Neko",5,1,20261212));
+    assert(w.s.n==8&&w.seat_obj[0]==(MPW_HERO|0)&&w.seat_obj[3]==3&&!strcmp(w.s.seat[5].name,"Neko"));
+    assert(mpw_seat_of_obj(&w,7)==7&&mpw_seat_of_obj(&w,9)==MP_NONE);
+    MpRng r={11};unsigned notes=0,bubbles=0,talks=0,choices=0,frames=0,deaths=0,nights=0;int was_night=0;
+    while(mpw_tick(&w)&&frames<400000u){
+        frames++;
+        if(w.nnote){notes++;memmove(w.note,w.note+1,sizeof(w.note[0])*(MPW_NOTES-1u));w.nnote--;continue;}
+        if(w.say_seat!=MP_NONE&&w.say_until==w.now+90u+strlen(w.say)*3u)bubbles++;
+        if(w.night&&!was_night)nights++;
+        was_night=w.night;
+        char st[64];mpw_status(&w,st,sizeof(st));assert(strlen(st)<40);
+        if(frames%97u==0){                         /* walk up to someone, press B */
+            const unsigned who=1u+mp_rng_below(&r,w.s.n-1u);
+            char prompt[96];const char *label[MPW_OPTS];uint8_t act[MPW_OPTS];
+            const unsigned n=mpw_menu(&w,who,prompt,sizeof(prompt),label,act);
+            talks++;
+            if(n){
+                MpMenuScript m;assert(mp_menu_build(&m,prompt,label,n)&&m.n==n&&m.v.len<=MP_INVITE_CAP);
+                for(unsigned i=1;i<n;i++)assert(m.stop[i]==m.stop[i-1]+2u);
+                mpw_choose(&w,who,act[mp_rng_below(&r,n)]);choices++;
+            }
+        }
+    }
+    for(unsigned i=0;i<w.s.n;i++)deaths+=w.gone[i];
+    assert(!w.active&&w.s.done);
+    printf("PASS town game: %u people, %u bubbles, %u text boxes, %u talks (%u choices), %u nights, %u gone, %u frames (%.0f s)\n",
+           w.s.n,bubbles,notes,talks,choices,nights,deaths,frames,frames/60.0);
+}
+
 int main(void){
+    test_world();
     test_ui();
     test_full_game_and_transcript();
     test_determinism_and_resume();

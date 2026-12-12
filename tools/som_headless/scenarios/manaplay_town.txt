@@ -1,0 +1,65 @@
+# Town of Shadows in the town itself (player 2026-12-12: "the games should
+# always be in towns using the environment and the villagers"). Potos house
+# (map 257, five villagers): everyone in the room plays; their words appear
+# over their heads, talking to one of them opens the game's own menu, night
+# darkens the room, the dead leave.
+#! expect-log TOWN Shadows begins on map 257: 8 people
+#! expect-log TOWN talk to
+#! expect-log TOWN says: The lanterns are lit
+#! start potos_house.state
+cmd camera_off
+frames 20
+cmd manaplay_town 7
+frames 60
+shot start1
+hold B 2
+frames 120
+shot start2
+hold B 2
+frames 120
+hold B 2
+frames 120
+hold B 2
+frames 240
+shot day1
+frames 180
+shot day2
+frames 180
+shot day3
+poke E602 200
+poke E603 0
+poke E604 14
+poke E605 1
+poke E002 176
+poke E003 0
+poke E004 14
+poke E005 1
+hold RIGHT 1
+poke E002 176
+poke E003 0
+poke E004 14
+poke E005 1
+poke E602 200
+poke E603 0
+poke E604 14
+poke E605 1
+frames 1
+hold B 2
+frames 150
+shot menu
+expect u8 00D3 == 126
+hold B 2
+frames 120
+shot after_menu
+frames 300
+shot morning
+frames 300
+shot talk_a
+frames 240
+shot talk_b
+frames 240
+shot talk_c
+frames 300
+shot talk_d
+frames 600
+shot later

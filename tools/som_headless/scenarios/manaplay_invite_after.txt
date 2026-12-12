@@ -5,7 +5,7 @@
 # its own talk (save: No): Join us? Yes / No. Yes opens the lobby.
 #! expect-log asks: Join us
 #! expect-log MANAPLAY invitation from Neko accepted
-#! expect-log MANAPLAY lobby opened by Neko
+#! expect-log Too few folk here
 #! start map52.state
 #! env FLXTR_SOM_MANAPLAY_ASK=after
 cmd camera_off
@@ -62,5 +62,5 @@ expect u8 00D3 == 126
 shot villager_ask
 hold B 4
 frames 120
-expect u8 00D0 == 0
-shot villager_lobby
+expect u8 00D3 == 126
+shot villager_town

@@ -28,6 +28,7 @@ static int shadow_chord;
 #include "som_gambit.h"
 #include "som_manaplay_ui.h"
 #include "som_manaplay_invite.h"
+#include "som_manaplay_world.h"
 #include "som_disciplines.h"
 #include "som_class_guide.h"
 #include "som_magic.h"
@@ -705,6 +706,12 @@ static SomJukebox jukebox;
 /* The GAMES page: Town of Shadows (som_manaplay_ui.h). */
 static MpUi manaplay;
 static int games_open;
+/* Town of Shadows in the town itself (som_manaplay_world.h): the people on
+ * the map play; talks to them become the game's menus (text box scripts). */
+static MpWorld town;
+static MpMenuScript town_menu;static uint8_t town_menu_seat,town_menu_live,town_menu_done,town_menu_act[MPW_OPTS];
+static uint8_t town_obj_kind[MP_MAX];          /* each NPC seat's kind, to find it again */
+static MpInvite town_note;static uint8_t town_note_live;
 /* Invitations in the game's own dialogue (som_manaplay_invite.h): Neko and
  * merchants offer "Shop / Shadows / Leave", now and then a villager asks
  * after their talk; a yes opens the GAMES lobby once the talk is over. */
@@ -3897,6 +3904,93 @@ static void som_record_presses(uint16_t pressed){
         if(pressed&(1u<<key))fprintf(log,"%s\n",names[key]);
     fclose(log);
 }
+/* A text box of the game with `text` (the next note), from idle play. */
+static int som_shadows_say(uint8_t *ram,const char *text){
+    /* the opening (your secret role) waits for a button, the rest reads itself */
+    if(!mp_note_build(&town_note,text,town.active&&town.notes_shown<2u?0u:40u)||!mp_invite_run(ram,&town_note,0))return 0;
+    town_note_live=1;
+    fprintf(stderr,"[som-ai] TOWN says: %s\n",text);
+    return 1;
+}
+/* Start the game with everyone on this map: the heroes and every villager. */
+static void som_shadows_start(uint8_t *ram,unsigned host,const char *host_name,unsigned host_npc){
+    uint8_t slot[MP_MAX];unsigned n=0,heroes=0;
+    for(unsigned h=0;h<3u;h++)if(ram[0xE000u+0x200u*h]==1u)heroes|=1u<<h;
+    for(unsigned k=3;k<16u&&n<MP_MAX-3u;k++){
+        const uint8_t *o=ram+0xE000u+0x200u*k;
+        if(o[0]==1u&&o[0x3Du]>=0x80u)slot[n++]=(uint8_t)k;
+    }
+    const unsigned player=som_pad1_member_in(ram)%3u;
+    static const char *const hero_names[3]={"Boy","Girl","Sprite"};
+    const unsigned map=som_bun_u16(ram+0xDCu)&0x1FFu;
+    if(!mpw_begin(&town,map,player,heroes|1u<<player,slot,n,hero_names,host_name,host_npc>>9,
+                  host==MP_HOST_VILLAGER?0u:1u,((uint64_t)time(NULL)<<20)^frame_number)){
+        char line[96];
+        snprintf(line,sizeof(line),"%s: Too few folk here for a game. Find me where people gather!",host_name);
+        som_shadows_say(ram,line);
+        fprintf(stderr,"[som-ai] TOWN not enough people on map %u (%u villagers)\n",map,n);
+        return;
+    }
+    for(unsigned i=0;i<town.s.n;i++)
+        town_obj_kind[i]=town.seat_obj[i]&MPW_HERO?0u:ram[0xE000u+0x200u*town.seat_obj[i]+0x3Du];
+    town.host=(uint8_t)host;town_menu_live=0;
+    fprintf(stderr,"[som-ai] TOWN Shadows begins on map %u: %u people, you are the %s\n",
+            map,town.s.n,mp_sh_roles[town.s.truth.role[0]].name);
+}
+/* One frame of the town game (field play, menus closed). */
+static void som_shadows_frame(uint8_t *ram){
+    const uint8_t d0=ram[0xD0u];
+    if((som_bun_u16(ram+0xDCu)&0x1FFu)!=town.map&&ram[0xE4]==1u){
+        fprintf(stderr,"[som-ai] TOWN game left (map changed)\n");
+        town.active=0;town.night=0;town_menu_live=town_note_live=0;return;
+    }
+    /* a talk to someone at the table becomes the game's menu */
+    if(!mp_offer.d0_was&&d0&&!town_menu_live&&!town_note_live){
+        const unsigned npc=ram[0x3Au]|(unsigned)ram[0x3Bu]<<8;
+        const unsigned seat=npc>=0x600u&&npc<0x2000u&&!(npc&0x1FFu)?mpw_seat_of_obj(&town,npc>>9):MP_NONE;
+        if(seat!=MP_NONE){
+            const uint8_t *o=ram+npc+0xE000u;
+            const unsigned event=(o[0x3Eu]|(unsigned)o[0x3Fu]<<8)&0x7FFu;
+            size_t size=0;const uint8_t *rom=som_art_rom(&size);
+            char prompt[96];const char *label[MPW_OPTS];uint8_t act[MPW_OPTS];
+            const unsigned n=mpw_menu(&town,seat,prompt,sizeof(prompt),label,act);
+            if(n&&mp_menu_build(&town_menu,prompt,label,n)&&
+               mp_invite_run(ram,&town_menu.v,mp_event_pointer(rom,size,event))){
+                town_menu_live=1;town_menu_done=0;town_menu_seat=(uint8_t)seat;
+                memcpy(town_menu_act,act,MPW_OPTS);
+                fprintf(stderr,"[som-ai] TOWN talk to %s: %s\n",town.s.seat[seat].name,prompt);
+            }
+        }
+    }
+    if(town_menu_live&&!town_menu_done){
+        const int k=mp_menu_answer(ram,&town_menu);
+        if(k>=0){
+            town_menu_done=1;
+            const unsigned action=town_menu_act[(unsigned)k];
+            mpw_choose(&town,town_menu_seat,action);
+            fprintf(stderr,"[som-ai] TOWN %s: answer %d (action %u)\n",town.s.seat[town_menu_seat].name,k+1,action);
+        }
+    }
+    if(!d0){town_menu_live=0;town_note_live=0;}
+    /* the next note in the game's text box */
+    if(town.nnote&&!d0&&ram[0xE4]==1u&&ram[0xE6]==0x0Fu&&ram[0x7D]!=1u){
+        if(som_shadows_say(ram,town.note[0])){
+            town.notes_shown++;
+            memmove(town.note,town.note+1,sizeof(town.note[0])*(MPW_NOTES-1u));town.nnote--;
+        }
+    }
+    if(!d0||town_menu_live)mpw_tick(&town);
+    /* the dead leave the map (the game brings them back on the next visit) */
+    for(unsigned i=0;i<town.s.n;i++){
+        if(!town.gone[i]||(town.seat_obj[i]&MPW_HERO))continue;
+        uint8_t *o=ram+0xE000u+0x200u*town.seat_obj[i];
+        if(o[0]==1u&&o[0x3Du]==town_obj_kind[i])o[0]=0x80u;
+    }
+    if(!town.active){
+        town.night=0;
+        fprintf(stderr,"[som-ai] TOWN game over: winner %u, you %s\n",town.s.winner,town.s.winners&1u?"won":"lost");
+    }
+}
 /* Town of Shadows invitations (see mp_offer). A talk starts when the event
  * VM ($D0) leaves idle with $3A on an NPC (slot 3+, obj+0x3D >= 0x80). */
 static void som_mp_offers(uint8_t *ram){
@@ -3907,6 +4001,7 @@ static void som_mp_offers(uint8_t *ram){
     if(mode<0){const char *e=getenv("FLXTR_SOM_MANAPLAY_ASK");
         mode=!e?1:!strcmp(e,"0")?0:!strcmp(e,"after")?2:!strcmp(e,"always")?3:1;}
     if(!mode)return;
+    if(town.active){som_shadows_frame(ram);mp_offer.d0_was=d0;return;}
     static const char *const vnames[]={"Hale","Mira","Tobin","Elsa","Rook","Faye","Corin","Wren"};
     if(!mp_offer.d0_was&&d0&&!mp_offer.live){
         const unsigned npc=ram[0x3Au]|(unsigned)ram[0x3Bu]<<8;
@@ -3958,12 +4053,7 @@ static void som_mp_offers(uint8_t *ram){
         mp_offer.live=0;
         if(mp_offer.accepted){
             mp_offer.accepted=0;
-            if(!jukebox_ready){som_juke_init(&jukebox);jukebox_ready=1;}
-            som_manual_disciplines=1;disciplines.open=0;perk_menu.open=0;gear_menu.open=0;jukebox.open=0;
-            act_ai=0;gambits.open=gambits.resting=0;class_guide_open=0;games_open=1;
-            menu_hold_until_release=1;
-            mp_ui_invite(&manaplay,mp_offer.host,mp_offer.name);
-            fprintf(stderr,"[som-ai] MANAPLAY lobby opened by %s\n",mp_offer.name);
+            som_shadows_start(ram,mp_offer.host,mp_offer.name,mp_offer.npc);
         }
     }
     mp_offer.d0_was=d0;
@@ -13848,6 +13938,27 @@ static int som_handle_command(const char *command){
             return 1;
         }
     }
+    if(!strcmp(command,"manaplay_stop")){            /* tests: end a town game at once */
+        town.active=0;town.night=0;town_menu_live=town_note_live=0;
+        return 1;
+    }
+    if(!strncmp(command,"manaplay_town",13)){
+        /* manaplay_town [seed]: Town of Shadows with everyone on this map (tests) */
+        uint8_t *ram=som_live_wram();
+        if(!ram||town.active)return 0;
+        som_shadows_start(ram,MP_HOST_VILLAGER,"Hale",0);
+        if(town.active&&command[13]==' '){   /* a fixed game for tests */
+            town.active=0;
+            uint8_t slot[MP_MAX];unsigned n=0,heroes=0;
+            for(unsigned h=0;h<3u;h++)if(ram[0xE000u+0x200u*h]==1u)heroes|=1u<<h;
+            for(unsigned k=3;k<16u&&n<MP_MAX-3u;k++)if(ram[0xE000u+0x200u*k]==1u&&ram[0xE000u+0x200u*k+0x3Du]>=0x80u)slot[n++]=(uint8_t)k;
+            static const char *const hero_names[3]={"Boy","Girl","Sprite"};
+            mpw_begin(&town,town.map,som_pad1_member_in(ram)%3u,heroes,slot,n,hero_names,"",0,1,
+                      strtoull(command+14,NULL,10));
+            fprintf(stderr,"[som-ai] TOWN fixed seed: you are the %s\n",mp_sh_roles[town.s.truth.role[0]].name);
+        }
+        return town.active;
+    }
     if(!strcmp(command,"camera_on")){unlink(camera_off_file);camera_off=0;return 1;}
     if(!strcmp(command,"light_on")){unlink(light_off_file);light_off=0;return 1;}
     if(!strcmp(command,"stealth_snuff")){         /* the darkness classes' Up, Up + X, for tests */
@@ -17358,7 +17469,11 @@ static int som_light_gather(const uint8_t *ram,int menu){
     }
     /* light_off only hides the lighting: the scene is still built, so the
      * stealth exposure (gameplay) is the same with and without it */
-    light_scene.target=som_light_ambient_for(som_light_map_percent(&light_maps,som_bun_u16(ram+0xDCu)));
+    {   /* Town of Shadows: night falls on the town's map */
+        unsigned percent=som_light_map_percent(&light_maps,som_bun_u16(ram+0xDCu));
+        if(town.active&&town.night&&(som_bun_u16(ram+0xDCu)&0x1FFu)==town.map&&percent<70u)percent=70u;
+        light_scene.target=som_light_ambient_for(percent);
+    }
     int hx,hy;
     if(!som_hero_screen(&hx,&hy)){som_light_step(&light_scene);return 0;}
     const int ox=hx-(int)som_bun_u16(ram+0xE002u),oy=hy-(int)som_bun_u16(ram+0xE004u);
@@ -17439,6 +17554,69 @@ static int som_light_gather(const uint8_t *ram,int menu){
                           20+6*(int)mage_orbs[who],c[0]/2u,c[1]/2u,c[2]/2u);
         }
     {const int pass=som_light_step(&light_scene);return light_off?0:pass;}
+}
+/* Town of Shadows on the map: a name over each player's head (their true
+ * role after the game), the speaker's words in a bubble over them, and one
+ * line at the top: the time of day and what you can do. */
+static void som_shadows_view(const uint8_t *ram,unsigned width,unsigned height,size_t pitch){
+    if(!town.active||!ram||ram[0xE4]!=1u||(som_bun_u16(ram+0xDCu)&0x1FFu)!=town.map)return;
+    const unsigned sx=width>=512u?2u:1u,sy=height>=400u?2u:1u;
+    if(width<256u*sx||height<224u*sy)return;
+    int hx,hy;
+    if(!som_hero_screen(&hx,&hy)){
+        if(!som_cam_valid)return;
+        hx=(int)(som_bun_u16(ram+0xE002u)-som_cam_x);hy=(int)(som_bun_u16(ram+0xE004u)-som_cam_y);
+    }
+    const int ox=hx-(int)som_bun_u16(ram+0xE002u),oy=hy-(int)som_bun_u16(ram+0xE004u);
+    const uint32_t name_ink=som_overlay_color(pixel_format,236,236,210),dead_ink=som_overlay_color(pixel_format,150,150,160);
+    const uint32_t trial_ink=som_overlay_color(pixel_format,255,170,120),role_ink=som_overlay_color(pixel_format,255,223,143);
+    int say_x=-1000,say_y=-1000;
+    int tag_x[MP_MAX],tag_y[MP_MAX],tag_w[MP_MAX];unsigned tags=0;
+    for(unsigned i=0;i<town.s.n;i++){
+        const unsigned obj=town.seat_obj[i]&0x0Fu;
+        const uint8_t *o=ram+0xE000u+0x200u*obj;
+        if(!(town.seat_obj[i]&MPW_HERO)&&(o[0]!=1u||o[0x3Du]!=town_obj_kind[i]))continue;
+        const int x=ox+(int)som_bun_u16(o+2),y=oy+(int)som_bun_u16(o+4);
+        if(x<-20||x>276||y<0||y>250)continue;
+        char tag[40];mpw_tag(&town,i,tag,sizeof(tag));
+        const uint32_t ink=town.over?role_ink:!town.s.pub.alive[i]?dead_ink:strstr(tag,"TRIAL")?trial_ink:name_ink;
+        const int len=(int)strlen(tag);
+        int tx=x-len*2,ty=y-34;
+        for(int moved=1,tries=0;moved&&tries<6;tries++){         /* stack tags that would overlap */
+            moved=0;
+            for(unsigned t=0;t<tags;t++)
+                if(tx<tag_x[t]+tag_w[t]&&tag_x[t]<tx+len*4&&ty<tag_y[t]+7&&tag_y[t]<ty+7){ty=tag_y[t]-7;moved=1;}
+        }
+        tag_x[tags]=tx;tag_y[tags]=ty;tag_w[tags]=len*4;tags++;
+        som_tiny_label(overlay_frame,width,height,pitch,pixel_format,tag,tx,ty,40u,ink);
+        if(i==town.say_seat){say_x=x;say_y=y;}
+    }
+    if(town.say_seat!=MP_NONE&&say_x>-1000){
+        /* the words in a bubble: up to 3 lines of 30 */
+        char line[3][31];unsigned lines=0;const char *t=town.say;
+        while(*t&&lines<3u){
+            size_t len=strlen(t),cut=len>30u?30u:len;
+            if(len>30u){while(cut>0&&t[cut]!=' ')cut--;if(!cut)cut=30u;}
+            memcpy(line[lines],t,cut);line[lines][cut]=0;lines++;
+            t+=cut;while(*t==' ')t++;
+        }
+        unsigned widest=0;for(unsigned l=0;l<lines;l++)if(strlen(line[l])>widest)widest=(unsigned)strlen(line[l]);
+        const int bw=(int)widest*6+6,bh=(int)lines*9+4;
+        int bx=say_x-bw/2,by=say_y-44-bh;
+        if(bx<2)bx=2;
+        if(bx+bw>254)bx=254-bw;
+        if(by<14)by=say_y+6;
+        som_overlay_fill(overlay_frame,pitch,pixel_format,(unsigned)bx*sx,(unsigned)by*sy,(unsigned)bw*sx,(unsigned)bh*sy,
+                         som_overlay_color(pixel_format,250,246,230));
+        som_overlay_fill(overlay_frame,pitch,pixel_format,(unsigned)(bx+1)*sx,(unsigned)(by+1)*sy,(unsigned)(bw-2)*sx,
+                         (unsigned)(bh-2)*sy,som_overlay_color(pixel_format,36,30,58));
+        for(unsigned l=0;l<lines;l++)
+            som_overlay_label(overlay_frame,width,height,pitch,pixel_format,line[l],bx+3,by+3+(int)l*9,0,
+                              som_overlay_color(pixel_format,255,255,255));
+    }
+    char status[64];mpw_status(&town,status,sizeof(status));
+    som_overlay_label(overlay_frame,width,height,pitch,pixel_format,status,128,3,1,
+                      town.night?som_overlay_color(pixel_format,170,190,255):role_ink);
 }
 static void som_banter_view(const uint8_t *ram,unsigned width,unsigned height,size_t pitch,int blocked){
     if(!on_turbo||!game_loaded||!ram||!banter.frequency)return;
@@ -18272,7 +18450,8 @@ static void som_video_refresh_inner(const void *data,unsigned width,unsigned hei
     if(cam_look&&cam_texts)
         som_cam_composite_ui(overlay_frame,cam_bytes,cam_text,cam_texts,
                              width==2u*SOM_CAM_W&&height==2u*SOM_CAM_H);
-    som_banter_view(hud_ram,width,height,pitch,menu||overlay.frames_left||camera.window);
+    som_banter_view(hud_ram,width,height,pitch,menu||overlay.frames_left||camera.window||town.active);
+    if(!menu)som_shadows_view(hud_ram,width,height,pitch);
     SOM_PROF_MARK(8);
     SOM_PROF_END();
     som_frontend_video(overlay_frame,width,height,pitch);

@@ -1,11 +1,11 @@
 # Town of Shadows invitations in the game's own dialogue (player
 # 2026-12-12: "start from Neko and the merchant, some are random villager
 # games"; "check watts code"). Map 52 (Moogle Village), Neko in slot 3:
-# the talk opens with Shop / Shadows / Leave. Shadows opens the GAMES lobby
+# the talk opens with Shop / Shadows / Leave. Shadows starts Town of Shadows lobby (here: only Neko in the clearing, so "too few folk")
 # hosted by Neko; Shop goes on with Neko's own talk.
 #! expect-log Shop / Shadows / Leave
 #! expect-log MANAPLAY invitation from Neko accepted
-#! expect-log MANAPLAY lobby opened by Neko
+#! expect-log Too few folk here
 #! start map52.state
 cmd camera_off
 frames 30
@@ -38,15 +38,11 @@ frames 30
 shot neko_menu_shadows
 hold B 2
 frames 90
-expect u8 00D0 == 0
-shot neko_lobby
-hold B 2
+expect u8 00D3 == 126
+shot neko_town
 frames 240
 shot neko_play
-hold A 2
-frames 10
-hold A 2
-frames 30
+cmd manaplay_stop
 # Shop: Neko's own talk goes on (its script in bank E2, not ours in WRAM)
 load base.state
 poke E602 56

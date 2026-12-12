@@ -4,8 +4,10 @@
 #! start rabites.state
 frames 90
 cmd class_none
+cmd give_glove
 cmd equip_glove
 frames 30
+expect u8 E1E4 == 0
 monster 0 -200 200
 monster 1 -200 -200
 monster 2 200 200

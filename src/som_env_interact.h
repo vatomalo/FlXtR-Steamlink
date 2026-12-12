@@ -117,6 +117,34 @@ static inline unsigned som_env_probe(const uint8_t *ram,const uint8_t *hero,SomE
     return p->count;
 }
 
+/* Ground code b2 of the cell at (dx, dy) px from the hero's +0x002/+0x004,
+ * on the hero's layer, wrapped like the probe. */
+static inline unsigned som_env_code_near(const uint8_t *ram,const uint8_t *hero,int dx,int dy){
+    const unsigned layer=(hero[0x00Bu]&0x80u)?1u:0u;
+    const uint32_t tiles=0x10000u+layer*0x4000u,attrs=0x1B800u+layer*0x400u;
+    const unsigned x=som_env_wrap(som_env_u16(hero+2u),dx,som_env_u16(ram+0xC0u));
+    const unsigned y=som_env_wrap(som_env_u16(hero+4u),dy,som_env_u16(ram+0xC2u));
+    const uint32_t cell=tiles+((y&0x0FF0u)<<3)+(x>>4);
+    if(cell>=tiles+0x4000u)return 0;
+    return ram[attrs+ram[cell]*4u+2u];
+}
+/* Is there something just ahead (facing +0x010: 00 up, 01 down, 02 right,
+ * 82 left) that `type` would cut and the hero's own weapon `own` would not?
+ * Looks where a swing reaches: 12 and 24 px ahead, across the body. */
+static inline int som_env_cut_ahead(const uint8_t *ram,const uint8_t *hero,unsigned type,unsigned own){
+    if(!ram||!hero)return 0;
+    const unsigned f=hero[0x010u];
+    const int fx=f==0x02u?1:f==0x82u?-1:0,fy=f==0x00u?-1:f==0x01u?1:0;
+    if(!fx&&!fy)return 0;
+    static const int reach[2]={12,24},side[3]={-6,0,6};
+    for(unsigned r=0;r<2u;r++)for(unsigned k=0;k<3u;k++){
+        const int dx=fx*reach[r]+(fx?0:side[k]),dy=-8+fy*reach[r]+(fy?0:side[k]);
+        const unsigned code=som_env_code_near(ram,hero,dx,dy);
+        if(som_env_native_cuts(code,type)&&!som_env_native_cuts(code,own))return 1;
+    }
+    return 0;
+}
+
 /* Which native weapon type should stand in for this hero's own (`own`, its
  * +0x068) so that its capabilities reach the probed cells? Only a stand-in
  * that adds a cut and takes none away: if any probed cell would be cut by

@@ -1,0 +1,31 @@
+# The Adventurer's dagger, like the Hunter's own blades: a classless hero
+# facing grass with no monster near takes the sword out, drawn as a dagger,
+# cuts the grass with the game's own swing, and once it is gone puts the
+# glove back (src/som_ai_proxy.c som_adventurer_blade_frame).
+#! expect-log ADVENTURER BOY draws a dagger for the grass
+#! expect-log ADVENTURER BOY puts the dagger away, takes the glove again
+#! start rabites.state
+frames 90
+cmd class_none
+cmd give_glove
+cmd equip_glove
+frames 30
+expect u8 E1E4 == 0
+monster 0 -200 200
+monster 1 -200 -200
+monster 2 200 200
+hold RIGHT 2
+frames 20
+expect u8 E1E4 == 0
+rock 0xC1
+frames 30
+expect u8 E1E4 == 1
+shot dagger_out
+hold B 2
+frames 8
+shot dagger_swing
+frames 52
+expect-rock cut
+frames 90
+expect u8 E1E4 == 0
+shot glove_back

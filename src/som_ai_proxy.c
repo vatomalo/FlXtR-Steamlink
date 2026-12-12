@@ -2489,6 +2489,11 @@ static struct {
  * map. town_weapon: 0xFF nothing put away, else the weapon type. */
 static int town_plain_enabled=1;
 static uint8_t town_weapon[3]={0xFFu,0xFFu,0xFFu};
+/* The Adventurer's dagger (player, 2026-12-12: "use a dagger around grass",
+ * "similar to hunter"): a classless hero facing grass with no monster near
+ * takes the sword out, drawn as a dagger, and puts the own weapon back once
+ * the grass is behind or a monster comes. som_adventurer_blade_frame. */
+static struct {uint8_t active,prev;uint16_t map;unsigned long seen,retry_at;} adv_blade[3];
 static int som_town_plain(const uint8_t *ram){
     return town_plain_enabled&&ram&&!(ram[0xED]&0x80u);
 }
@@ -5336,6 +5341,44 @@ static int som_equip_weapon_direct(uint8_t *ram,unsigned type){
     return som_equip_weapon_row(ram,type,0);
 }
 static int som_equip_ally_weapon(uint8_t *ram,unsigned who,unsigned type);
+#define SOM_ADV_FOE_NEAR 64
+#define SOM_ADV_KEEP 40ul           /* frames without grass ahead before the own weapon returns */
+static void som_adventurer_blade_frame(uint8_t *ram){
+    if(!ram||ram[0xE4]!=1||ram[0xE6]!=0x0F||ram[0xD0]!=0||ram[0x7D]==1)return;
+    const unsigned map=som_word(ram+0xDC)&0x1FFu;
+    const uint8_t *owned=ram+0xCC54u;
+    for(unsigned who=0;who<3u;who++){
+        uint8_t *o=ram+0xE000u+0x200u*who;
+        if(o[0]!=1||(who&&!(o[0x184]|o[0x185])))continue;
+        if(!who&&!weapon_gfx_verified)continue;
+        const int classless=som_disc_member_class(&disciplines,who)==SOM_DISCIPLINE_NONE;
+        const int foe=som_bun_toucher(ram,(int)som_word(o+2),(int)som_word(o+4),
+                                      SOM_ADV_FOE_NEAR,SOM_ADV_FOE_NEAR,familiar.slot)>=0;
+        if(adv_blade[who].active){
+            if(o[0x1E4]!=1u){adv_blade[who].active=0;continue;}   /* changed by someone else */
+            const int stay=classless&&!foe&&map==adv_blade[who].map;
+            if(stay&&som_env_cut_ahead(ram,o,1u,adv_blade[who].prev))adv_blade[who].seen=frame_number;
+            if(stay&&frame_number-adv_blade[who].seen<SOM_ADV_KEEP)continue;
+            const unsigned prev=adv_blade[who].prev;
+            const int r=who?som_equip_ally_weapon(ram,who,prev):som_equip_weapon_direct(ram,prev);
+            if(r==SOM_EQUIP_BUSY)continue;
+            adv_blade[who].active=0;
+            fprintf(stderr,"[som-ai] ADVENTURER %s puts the dagger away, takes the %s again%s\n",
+                    som_party_names[who],som_weapon_types[prev&7u],r==SOM_EQUIP_OK?"":" (refused)");
+            continue;
+        }
+        const unsigned held=o[0x1E4];
+        if(!classless||held==1u||held>=8u||owned[1]==0xFFu||foe||frame_number<adv_blade[who].retry_at)continue;
+        if(!som_env_cut_ahead(ram,o,1u,held))continue;
+        const int r=who?som_equip_ally_weapon(ram,who,1u):som_equip_weapon_direct(ram,1u);
+        if(r==SOM_EQUIP_BUSY)continue;
+        if(r!=SOM_EQUIP_OK){adv_blade[who].retry_at=frame_number+300ul;continue;}
+        adv_blade[who].active=1;adv_blade[who].prev=(uint8_t)held;adv_blade[who].map=(uint16_t)map;
+        adv_blade[who].seen=frame_number;
+        fprintf(stderr,"[som-ai] ADVENTURER %s draws a dagger for the grass (puts the %s by)\n",
+                som_party_names[who],som_weapon_types[held]);
+    }
+}
 /* See town_weapon. Each hero once per visit: a weapon chosen in the ring
  * in town is the player's and stays. A busy hero is tried again. */
 static void som_town_frame(uint8_t *ram){
@@ -5346,6 +5389,7 @@ static void som_town_frame(uint8_t *ram){
         const uint8_t *o=ram+0xE000u+0x200u*who;
         if(o[0]!=1||(who&&!(o[0x184]|o[0x185])))continue;    /* not in the party */
         if(!who&&!weapon_gfx_verified)continue;              /* the boy's art check first */
+        if(adv_blade[who].active)continue;                   /* its own weapon comes back first */
         const unsigned held=o[0x1E4];
         if(town&&town_weapon[who]==0xFFu&&held&&held<8u){
             const int r=who?som_equip_ally_weapon(ram,who,0u):som_equip_weapon_direct(ram,0u);
@@ -20641,6 +20685,7 @@ static void som_run_frame(void){
             backend_retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM));
     if(test_enabled&&on_turbo){
         som_super_support_frame(backend_retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM));
+        som_adventurer_blade_frame(backend_retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM));
         som_town_frame(backend_retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM));
         som_class_supply_frame();
         som_ally_equip_frame(backend_retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM));
@@ -21718,6 +21763,7 @@ static int som_weapon_mask_mode(const uint8_t *ram,unsigned who){
     /* The Monk's spear is a Bo (player, 2026-11-27): any hero, his Monk class. */
     if(cls==SOM_DISC_MARTIAL&&actor[0x1E4]==3u)return SOM_LOOK_BO;
     if(actor[0x1E4]!=1u)return -1;
+    if(cls>=SOM_DISCIPLINE_COUNT&&who<3u&&adv_blade[who].active)return SOM_LOOK_DAGGER;   /* grass */
     if(cls>=SOM_DISCIPLINE_COUNT){              /* classless: the forged sword held */
         static const uint8_t forged[SOM_MASK_ROWS]={SOM_LOOK_RUSTY,SOM_LOOK_BROAD,SOM_LOOK_HERALD,
             SOM_LOOK_CLAYMORE,SOM_LOOK_EXCALIBUR,SOM_LOOK_KATANA,SOM_LOOK_GIGAS,SOM_LOOK_DRAGON,SOM_LOOK_MANA};

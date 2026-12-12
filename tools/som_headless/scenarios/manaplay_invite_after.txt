@@ -1,0 +1,66 @@
+# Town of Shadows invitations in the game's own dialogue (player
+# 2026-12-12: "start from Neko and the merchant, some are random villager
+# games"; "check watts code"). Map 52 (Moogle Village), Neko in slot 3:
+# with FLXTR_SOM_MANAPLAY_ASK=after Neko asks the villagers' question after
+# its own talk (save: No): Join us? Yes / No. Yes opens the lobby.
+#! expect-log asks: Join us
+#! expect-log MANAPLAY invitation from Neko accepted
+#! expect-log MANAPLAY lobby opened by Neko
+#! start map52.state
+#! env FLXTR_SOM_MANAPLAY_ASK=after
+cmd camera_off
+frames 30
+poke E602 56
+poke E603 1
+poke E604 148
+poke E605 1
+poke E002 28
+poke E003 1
+poke E004 148
+poke E005 1
+hold RIGHT 1
+poke E002 28
+poke E003 1
+poke E004 148
+poke E005 1
+poke E602 56
+poke E603 1
+poke E604 148
+poke E605 1
+frames 1
+hold B 2
+frames 60
+hold B 2
+frames 50
+hold B 2
+frames 50
+hold B 2
+frames 50
+hold Y 2
+frames 50
+hold B 2
+frames 50
+hold Y 2
+frames 50
+hold B 2
+frames 50
+hold Y 2
+frames 50
+hold A 2
+frames 50
+hold B 2
+frames 50
+hold Y 2
+frames 50
+hold A 2
+frames 50
+hold RIGHT 2
+frames 20
+hold B 2
+frames 300
+expect u8 00D3 == 126
+shot villager_ask
+hold B 4
+frames 120
+expect u8 00D0 == 0
+shot villager_lobby

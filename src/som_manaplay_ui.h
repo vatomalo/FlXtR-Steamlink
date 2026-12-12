@@ -23,6 +23,41 @@
 #define MP_UI_LOG 64u
 #define MP_UI_LOG_SHOWN 9u
 enum {MP_UI_LOBBY,MP_UI_PLAY,MP_UI_JOURNAL,MP_UI_REVEAL};
+/* Who invites the player to a table (talking to them in the world). */
+enum {MP_HOST_NONE,MP_HOST_NEKO,MP_HOST_MERCHANT,MP_HOST_VILLAGER};
+#define MP_NEKO_KIND 0x99u      /* map-record object id of Neko (all 16 Neko records) */
+
+/* The NPC talked to, from the game's own data: Neko by its object id
+ * (obj+0x3D), a merchant when its talk event sets the shop flag itself
+ * (`30 FA n`, n < 16: som-decomp docs/cutscene-engine.md 14). Turbo keeps its
+ * scripts behind 3-byte pointers at E0:6000 + 3*id (as som_arena.h, Watts);
+ * the original game's word tables (banks C9/CA) are the fallback. `rom` is
+ * the headerless HiROM image. Returns MP_HOST_NEKO/MERCHANT or 0. */
+#define MP_TURBO_EVENTS 0x206000u
+static inline unsigned mp_host_kind(const uint8_t *rom,size_t size,unsigned kind,unsigned event){
+    if(kind==MP_NEKO_KIND)return MP_HOST_NEKO;
+    if(!rom)return MP_HOST_NONE;
+    event&=0x7FFu;
+    size_t a=0,b=0;
+    const size_t p=MP_TURBO_EVENTS+3u*event;
+    if(p+3u<=size&&rom[p+2u]>=0xC0u){
+        a=((size_t)(rom[p+2u]-0xC0u)<<16)|rom[p]|(size_t)rom[p+1u]<<8;b=a+0x180u;
+        if(p+6u<=size&&rom[p+5u]>=0xC0u){   /* the next event's start ends this one when it follows */
+            const size_t n=((size_t)(rom[p+5u]-0xC0u)<<16)|rom[p+3u]|(size_t)rom[p+4u]<<8;
+            if(n>a&&n<b)b=n;
+        }
+    }else{
+        const size_t base=(size_t)(event<0x400u?0x09u:0x0Au)<<16;const unsigned i=event&0x3FFu;
+        if(base+0x800u>size)return MP_HOST_NONE;
+        a=base+(rom[base+2u*i]|(unsigned)rom[base+2u*i+1u]<<8);
+        const size_t e=i<1023u?base+(rom[base+2u*i+2u]|(unsigned)rom[base+2u*i+3u]<<8):a+64u;
+        b=e>a&&e-a<=0x400u?e:a+0x100u;
+    }
+    if(b+2u>size)return MP_HOST_NONE;
+    for(size_t k=a;k+2u<b;k++)
+        if(rom[k]==0x30u&&rom[k+1u]==0xFAu&&rom[k+2u]<16u)return MP_HOST_MERCHANT;
+    return MP_HOST_NONE;
+}
 enum {MP_INK_TEXT,MP_INK_TITLE,MP_INK_CURSOR,MP_INK_DIM,MP_INK_NOTE,MP_INK_DEATH,MP_INK_YOU,MP_INK_GOOD,MP_INK_BAD};
 enum {   /* speaking menu */
     MP_SAY_SILENT,MP_SAY_SHARE,MP_SAY_CLAIM,MP_SAY_ACCUSE,MP_SAY_DEFEND,MP_SAY_ALIBI,MP_SAY_READING,
@@ -41,6 +76,8 @@ typedef struct {
     uint32_t next_line_at,frame;
     char log[MP_UI_LOG][MP_UI_COLS+1u];uint8_t log_ink[MP_UI_LOG];uint16_t nlog;
     uint16_t games,wins;         /* this run of the game */
+    uint8_t host;                /* MP_HOST_*: who invited the player to this table */
+    char host_name[MP_NAME];
     MpShSession s;
 } MpUi;
 
@@ -72,6 +109,7 @@ static inline void mp_ui_start(MpUi *u,const char *const party[3],uint64_t seed)
     for(unsigned i=0;i<n;i++){
         if(i<3u){snprintf(seats[i].name,MP_NAME,"%s",i==0?"You":party[i]);seats[i].kind=MP_SEAT_COMPANION;seats[i].pad=(uint8_t)(i+1u);}
         else{snprintf(seats[i].name,MP_NAME,"%s",mp_ui_names[order[i-3u]]);seats[i].kind=MP_SEAT_VILLAGER;}
+        if(i==3u&&u->host&&u->host_name[0])snprintf(seats[i].name,MP_NAME,"%s",u->host_name);
         mp_traits_roll(&seats[i].traits,&r,50,35);
     }
     seats[0].human=1;
@@ -171,6 +209,8 @@ static inline unsigned mp_ui_options(const MpUi *u,char opt[MP_MAX+MP_S_TYPES][M
     const int self=kind==MP_ASK_NIGHT&&(s->truth.role[0]==SH_SHAMAN||s->truth.role[0]==SH_SURVIVOR);
     const unsigned n=mp_ui_targets(u,t,self,nobody);
     for(unsigned i=0;i<n;i++){
+        /* the shadows never pick one of their own */
+        if(kind==MP_ASK_TEAM_TARGET&&t[i]!=MP_NONE&&(s->mind[0].team>>t[i]&1u))continue;
         if(t[i]==MP_NONE)snprintf(opt[k],MP_UI_COLS+1u,"%s",kind==MP_ASK_NOMINATE?"Nobody":"Stay in tonight");
         else snprintf(opt[k],MP_UI_COLS+1u,"%s%s",s->seat[t[i]].name,
                       s->pub.claim[t[i]]?"":"");
@@ -296,6 +336,16 @@ static inline int mp_ui_press(MpUi *u,uint16_t pressed,const char *const party[3
     if(pressed&B){const uint8_t v=val[u->cursor];u->cursor=0;u->top=0;mp_ui_answer(u,v);}
     return 0;
 }
+/* Open the lobby for a host met in the world: Neko runs a full table, a
+ * merchant a quick one, a villager a small beginner game. */
+static inline void mp_ui_invite(MpUi *u,unsigned host,const char *name){
+    u->host=(uint8_t)host;snprintf(u->host_name,MP_NAME,"%s",name?name:"");
+    if(!u->active){
+        u->size_i=host==MP_HOST_NEKO?1u:0u;
+        u->diff=host==MP_HOST_NEKO?1u:host==MP_HOST_MERCHANT?1u:0u;
+    }
+    u->screen=MP_UI_LOBBY;u->cursor=u->active?3u:2u;u->top=0;u->stage=0;
+}
 /* Advance the game and the reading pace; call once per frame while open. */
 static inline void mp_ui_frame(MpUi *u){
     u->frame++;
@@ -315,7 +365,10 @@ static inline unsigned mp_ui_lines(MpUi *u,char out[MP_UI_LINES][MP_UI_COLS+1u],
 #define MP_LINE(INK,...) do{if(k<MP_UI_LINES){snprintf(out[k],MP_UI_COLS+1u,__VA_ARGS__);ink[k++]=(INK);}}while(0)
     if(u->screen==MP_UI_LOBBY){
         MP_LINE(MP_INK_TITLE,"TOWN OF SHADOWS");
-        MP_LINE(MP_INK_NOTE,"Hidden roles, nights, trials.");
+        if(u->host==MP_HOST_NEKO)MP_LINE(MP_INK_NOTE,"Neko deals the cards. Meow.");
+        else if(u->host==MP_HOST_MERCHANT)MP_LINE(MP_INK_NOTE,"%.8s closes shop for a game.",u->host_name);
+        else if(u->host==MP_HOST_VILLAGER)MP_LINE(MP_INK_NOTE,"%.7s gathers the neighbours.",u->host_name);
+        else MP_LINE(MP_INK_NOTE,"Hidden roles, nights, trials.");
         MP_LINE(MP_INK_DIM," ");
         MP_LINE(u->cursor==0?MP_INK_CURSOR:MP_INK_TEXT,"%cPlayers     < %u >",u->cursor==0?'>':' ',mp_ui_sizes[u->size_i%4u]);
         MP_LINE(u->cursor==1?MP_INK_CURSOR:MP_INK_TEXT,"%cDifficulty  < %s >",u->cursor==1?'>':' ',mp_ui_diffs[u->diff%4u]);

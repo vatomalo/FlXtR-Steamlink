@@ -27,6 +27,7 @@ static int shadow_chord;
 #include "som_ai_player2.h"
 #include "som_gambit.h"
 #include "som_manaplay_ui.h"
+#include "som_manaplay_invite.h"
 #include "som_disciplines.h"
 #include "som_class_guide.h"
 #include "som_magic.h"
@@ -704,6 +705,14 @@ static SomJukebox jukebox;
 /* The GAMES page: Town of Shadows (som_manaplay_ui.h). */
 static MpUi manaplay;
 static int games_open;
+/* Invitations in the game's own dialogue (som_manaplay_invite.h): Neko and
+ * merchants offer "Shop / Shadows / Leave", now and then a villager asks
+ * after their talk; a yes opens the GAMES lobby once the talk is over. */
+static struct {
+    uint8_t d0_was,pending,host,accepted;uint16_t npc;char name[MP_NAME];
+    unsigned long villager_after;uint32_t rng;MpInvite script;int live;
+} mp_offer={0,0,0,0,0,"",0,0x9E3779B9u,{{0},0,0},0};
+#define SOM_MP_VILLAGER_GAP (60u*60u*4u)    /* at most one villager invitation per 4 minutes */
 static int jukebox_ready;
 /* The class menu's PERKS page (src/som_perk_menu.h). */
 static SomPerkMenu perk_menu;
@@ -3888,6 +3897,77 @@ static void som_record_presses(uint16_t pressed){
         if(pressed&(1u<<key))fprintf(log,"%s\n",names[key]);
     fclose(log);
 }
+/* Town of Shadows invitations (see mp_offer). A talk starts when the event
+ * VM ($D0) leaves idle with $3A on an NPC (slot 3+, obj+0x3D >= 0x80). */
+static void som_mp_offers(uint8_t *ram){
+    const uint8_t d0=ram[0xD0u];
+    /* FLXTR_SOM_MANAPLAY_ASK: 0 = no invitations, after = Neko and merchants
+     * also ask after their talk (tests), always = every villager asks. */
+    static int mode=-1;
+    if(mode<0){const char *e=getenv("FLXTR_SOM_MANAPLAY_ASK");
+        mode=!e?1:!strcmp(e,"0")?0:!strcmp(e,"after")?2:!strcmp(e,"always")?3:1;}
+    if(!mode)return;
+    static const char *const vnames[]={"Hale","Mira","Tobin","Elsa","Rook","Faye","Corin","Wren"};
+    if(!mp_offer.d0_was&&d0&&!mp_offer.live){
+        const unsigned npc=ram[0x3Au]|(unsigned)ram[0x3Bu]<<8;
+        if(npc>=0x600u&&npc<0x2000u&&!(npc&0x1FFu)){
+            const uint8_t *o=ram+0xE000u+npc;
+            const unsigned kind=o[0x3Du],event=(o[0x3Eu]|(unsigned)o[0x3Fu]<<8)&0x7FFu;
+            if(kind>=0x80u){
+                size_t size=0;const uint8_t *rom=som_art_rom(&size);
+                const unsigned host=mp_host_kind(rom,size,kind,event);
+                mp_offer.rng=mp_offer.rng*1664525u+1013904223u+(uint32_t)frame_number;
+                if(host){
+                    /* their own talk opens with the choice; Shop goes on with it */
+                    mp_offer.host=(uint8_t)host;
+                    snprintf(mp_offer.name,MP_NAME,"%s",host==MP_HOST_NEKO?"Neko":"Trader");
+                    if(mode!=2&&mp_invite_build(&mp_offer.script,host,mp_offer.name,event)&&
+                       mp_invite_run(ram,&mp_offer.script,mp_event_pointer(rom,size,event))){
+                        mp_offer.live=1;
+                        fprintf(stderr,"[som-ai] MANAPLAY %s (kind %02X event %03X): Shop / Shadows / Leave\n",
+                                mp_offer.name,kind,event);
+                    }else{
+                        mp_offer.pending=1;      /* too late to open with it: ask after the talk */
+                        fprintf(stderr,"[som-ai] MANAPLAY %s (kind %02X event %03X): ask after the talk\n",
+                                mp_offer.name,kind,event);
+                    }
+                }else if(mode==3||(frame_number>=mp_offer.villager_after&&npc!=mp_offer.npc&&(mp_offer.rng>>24)<52u)){
+                    mp_offer.pending=1;mp_offer.host=MP_HOST_VILLAGER;   /* about 1 talk in 5 */
+                    snprintf(mp_offer.name,MP_NAME,"%s",vnames[(mp_offer.rng>>8)%8u]);
+                    fprintf(stderr,"[som-ai] MANAPLAY villager %s will ask after the talk\n",mp_offer.name);
+                }
+                mp_offer.npc=(uint16_t)npc;
+            }
+        }
+    }
+    if(mp_offer.live&&mp_invite_accepted(ram,&mp_offer.script)&&!mp_offer.accepted){
+        mp_offer.accepted=1;
+        fprintf(stderr,"[som-ai] MANAPLAY invitation from %s accepted\n",mp_offer.name);
+    }
+    if(mp_offer.pending&&!d0&&som_overlay_field()){
+        mp_offer.pending=0;
+        if(mp_offer.host==MP_HOST_VILLAGER)mp_offer.villager_after=frame_number+SOM_MP_VILLAGER_GAP;
+        if(mp_invite_build(&mp_offer.script,mp_offer.host,mp_offer.name,0xFFFFu)&&
+           mp_invite_run(ram,&mp_offer.script,0)){
+            mp_offer.live=1;
+            fprintf(stderr,"[som-ai] MANAPLAY %s asks: Join us? Yes / No\n",mp_offer.name);
+            mp_offer.d0_was=1;return;
+        }
+    }
+    if(mp_offer.live&&!d0){
+        mp_offer.live=0;
+        if(mp_offer.accepted){
+            mp_offer.accepted=0;
+            if(!jukebox_ready){som_juke_init(&jukebox);jukebox_ready=1;}
+            som_manual_disciplines=1;disciplines.open=0;perk_menu.open=0;gear_menu.open=0;jukebox.open=0;
+            act_ai=0;gambits.open=gambits.resting=0;class_guide_open=0;games_open=1;
+            menu_hold_until_release=1;
+            mp_ui_invite(&manaplay,mp_offer.host,mp_offer.name);
+            fprintf(stderr,"[som-ai] MANAPLAY lobby opened by %s\n",mp_offer.name);
+        }
+    }
+    mp_offer.d0_was=d0;
+}
 static void som_input_poll(void){
     if(physical_poll)physical_poll();
     if(sprite_creator_enabled&&(backend_set_name_skin||creator_debug)&&on_turbo&&test_enabled){
@@ -4489,6 +4569,7 @@ static void som_input_poll(void){
         }
         if(!(current&x_bit))x_l2_chord=x_tap_armed=0;
         uint8_t *ring_ram=som_live_wram();
+        if(ring_ram&&on_turbo&&!ring_ai_enabled&&!som_manual_disciplines)som_mp_offers(ring_ram);
         const uint16_t menu_pressed=pressed;
         ring_hidden=som_ring_open_idle(ring_ram)?1u<<RETRO_DEVICE_ID_JOYPAD_START:0u;
         /* The settings ring (the ACT icon) keeps the player (2026-11-27:

@@ -6,6 +6,7 @@
 #! expect-log TOWN Shadows begins on map 257: 8 people
 #! expect-log TOWN talk to
 #! expect-log TOWN says: The lanterns are lit
+#! expect-log PARTY menu opened from the ring
 #! start potos_house.state
 cmd camera_off
 frames 20
@@ -63,3 +64,31 @@ frames 300
 shot talk_d
 frames 600
 shot later
+# The ACT menu's JOURNAL page in the middle of the game: your role, what you
+# learned, the town's claims, what was said.
+hold R3 2
+frames 60
+hold UP 2
+frames 40
+hold UP 2
+frames 40
+hold RIGHT 2
+frames 40
+hold B 2
+frames 20
+hold R 2
+frames 10
+hold R 2
+frames 10
+hold R 2
+frames 10
+hold R 2
+frames 10
+shot journal
+hold DOWN 2
+frames 6
+hold DOWN 2
+frames 6
+hold DOWN 2
+frames 6
+shot journal_scrolled

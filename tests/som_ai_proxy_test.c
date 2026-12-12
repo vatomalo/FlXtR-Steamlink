@@ -295,20 +295,19 @@ int main(void){
     mocked_buttons=0;som_input_poll();
     mocked_buttons=(uint16_t)(1u<<RETRO_DEVICE_ID_JOYPAD_B);som_input_poll();
     assert(disciplines.selected==1);
-    {   /* R1: Perks, Gear, Music, Games, then the three AI pages, then back to Classes */
+    {   /* R1: Perks, Gear, Music, Journal, then the three AI pages, then back to Classes */
         const uint16_t r1=1u<<RETRO_DEVICE_ID_JOYPAD_R,l1=1u<<RETRO_DEVICE_ID_JOYPAD_L;
         for(unsigned k=0;k<8u;k++){
             mocked_buttons=0;som_input_poll();mocked_buttons=r1;som_input_poll();
             assert(som_manual_disciplines&&perk_menu.open==(k==0u)&&gear_menu.open==(k==1u)&&
                    jukebox.open==(k==2u)&&games_open==(k==3u)&&act_ai==(k>=4u&&k<7u)&&disciplines.open==(k==7u));
             if(games_open){
-                /* Down twice, B: a Town of Shadows game starts on the GAMES page */
-                const uint16_t down=1u<<RETRO_DEVICE_ID_JOYPAD_DOWN;
-                for(unsigned d=0;d<2u;d++){mocked_buttons=0;som_input_poll();mocked_buttons=down;som_input_poll();}
-                mocked_buttons=0;som_input_poll();mocked_buttons=1u<<RETRO_DEVICE_ID_JOYPAD_B;som_input_poll();
-                assert(manaplay.active&&manaplay.screen==MP_UI_PLAY&&manaplay.s.n==7u&&som_manual_disciplines);
-                for(unsigned f=0;f<200u;f++){mocked_buttons=0;som_input_poll();}
-                assert(manaplay.s.pub.nev>0u);
+                /* the JOURNAL page: nothing yet, Down/Y do not close it */
+                char g[MP_UI_LINES][MP_UI_COLS+1u];uint8_t gi[MP_UI_LINES];
+                assert(mp_journal_lines(&journal,&town,g,gi)==MP_UI_LINES&&strstr(g[2],"No Town of Shadows"));
+                mocked_buttons=0;som_input_poll();mocked_buttons=1u<<RETRO_DEVICE_ID_JOYPAD_DOWN;som_input_poll();
+                mocked_buttons=0;som_input_poll();mocked_buttons=1u<<RETRO_DEVICE_ID_JOYPAD_Y;som_input_poll();
+                assert(games_open&&som_manual_disciplines&&!journal.truth);
             }
             if(act_ai)assert(gambits.open&&gambits.resting&&gambits.page==k-4u);
             else assert(!gambits.open);

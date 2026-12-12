@@ -217,39 +217,57 @@ static void batch(const char *label,unsigned n,unsigned games,unsigned pool,unsi
 }
 
 
-/* The GAMES page, driven by buttons only, from the lobby to the truth. */
-static void print_page(MpUi *u,const char *title){
+/* The JOURNAL page over a town game: empty before, only what the player knows
+ * while it runs (deaths once announced), the truth after (Y). */
+static unsigned page(MpJournal *j,const MpWorld *w,const char *title,int print){
     char lines[MP_UI_LINES][MP_UI_COLS+1u];uint8_t ink[MP_UI_LINES];
-    const unsigned n=mp_ui_lines(u,lines,ink);
-    printf("  +-- %s --------------------------\n",title);
-    for(unsigned i=0;i<n;i++){assert(strlen(lines[i])<=MP_UI_COLS);printf("  |%-32s|\n",lines[i]);}
-}
-static void test_ui(void){
-    static MpUi u;memset(&u,0,sizeof(u));
-    const char *const party[3]={"You","Girl","Sprite"};
-    const uint16_t B=1,DOWN=1u<<5,Y=1u<<1;
-    print_page(&u,"lobby");
-    mp_ui_press(&u,DOWN,party,1);mp_ui_press(&u,DOWN,party,1);mp_ui_press(&u,B,party,1234);
-    assert(u.screen==MP_UI_PLAY&&u.active);
-    MpRng r={3};unsigned asked=0,frames=0,shots=0;
-    while(u.screen==MP_UI_PLAY&&frames<200000){
-        mp_ui_frame(&u);frames++;
-        char lines[MP_UI_LINES][MP_UI_COLS+1u];uint8_t ink[MP_UI_LINES];
-        const unsigned n=mp_ui_lines(&u,lines,ink);
-        for(unsigned i=0;i<n;i++)assert(strlen(lines[i])<=MP_UI_COLS);
-        if(mp_ui_asking(&u)){
-            if(shots<2&&(u.s.wait_kind==MP_ASK_SPEAK||u.s.wait_kind==MP_ASK_VERDICT)){print_page(&u,"your turn");shots++;}
-            const unsigned downs=mp_rng_below(&r,4);
-            for(unsigned d=0;d<downs;d++)mp_ui_press(&u,DOWN,party,0);
-            mp_ui_press(&u,B,party,0);asked++;
-            continue;
-        }
-        if(frames%3u==0)mp_ui_press(&u,B,party,0);
-        if(frames==400){mp_ui_press(&u,Y,party,0);print_page(&u,"journal");mp_ui_press(&u,Y,party,0);}
+    const unsigned n=mp_journal_lines(j,w,lines,ink);
+    assert(n==MP_UI_LINES);
+    if(print)printf("  +-- %s --------------------------\n",title);
+    for(unsigned i=0;i<n;i++){
+        assert(strlen(lines[i])<=MP_UI_COLS);
+        if(print)printf("  |%-32s|\n",lines[i]);
+        for(unsigned s=1;s<w->s.n&&!w->over&&w->active;s++)   /* no death before the game told it */
+            if(!w->gone[s]&&!strncmp(lines[i],w->s.seat[s].name,strlen(w->s.seat[s].name))&&strstr(lines[i],"dead"))
+                assert(!"journal shows an unannounced death");
     }
-    assert(u.screen==MP_UI_REVEAL&&u.s.done);
-    print_page(&u,"after the game");
-    printf("PASS GAMES page: a whole game by buttons (%u choices, %u frames)\n",asked,frames);
+    return n;
+}
+static void test_journal(void){
+    static MpWorld w;static MpJournal j;
+    const uint16_t Y=1u<<1,DOWN=1u<<5,A=1u<<8;
+    memset(&w,0,sizeof(w));
+    page(&j,&w,"no game yet",1);
+    assert(!mp_journal_press(&j,&w,Y)&&!j.truth&&mp_journal_press(&j,&w,A));
+    const uint8_t npc[6]={3,4,5,6,7,8};
+    const char *const heroes[3]={"Boy","Girl","Sprite"};
+    assert(mpw_begin(&w,257,0,7u,npc,6,heroes,"Neko",4,1,77));
+    MpRng r={5};unsigned frames=0,shown=0,scrolls=0;
+    while(mpw_tick(&w)&&frames<400000u){
+        frames++;
+        if(w.nnote){memmove(w.note,w.note+1,sizeof(w.note[0])*(MPW_NOTES-1u));w.nnote--;continue;}
+        if(frames%97u==0){
+            const unsigned who=1u+mp_rng_below(&r,w.s.n-1u);
+            char prompt[96];const char *label[MPW_OPTS];uint8_t act[MPW_OPTS];
+            const unsigned n=mpw_menu(&w,who,prompt,sizeof(prompt),label,act);
+            if(n)mpw_choose(&w,who,act[mp_rng_below(&r,n)]);
+        }
+        if(frames%211u==0){
+            assert(!mp_journal_press(&j,&w,Y));
+            if(!w.over)assert(!j.truth);                 /* no truth while it runs */
+            else if(j.truth)mp_journal_press(&j,&w,Y);
+            if(frames%633u==0){mp_journal_press(&j,&w,DOWN);scrolls++;}
+            page(&j,&w,"journal",shown==6u||shown==40u);shown++;
+        }
+    }
+    assert(!w.active&&w.s.done);
+    page(&j,&w,"last game",1);
+    assert(!mp_journal_press(&j,&w,Y)&&j.truth);
+    char lines[MP_UI_LINES][MP_UI_COLS+1u];uint8_t ink[MP_UI_LINES];
+    mp_journal_lines(&j,&w,lines,ink);assert(strstr(lines[0],"TRUTH"));
+    page(&j,&w,"the truth",1);
+    mp_journal_press(&j,&w,Y);assert(!j.truth);
+    printf("PASS journal: %u looks during a %u-frame game (%u scrolls), truth after\n",shown,frames,scrolls);
 }
 
 /* In the town: 5 villagers in object slots 3-7 plus the three heroes; the
@@ -290,7 +308,7 @@ static void test_world(void){
 
 int main(void){
     test_world();
-    test_ui();
+    test_journal();
     test_full_game_and_transcript();
     test_determinism_and_resume();
     test_contradiction();

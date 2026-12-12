@@ -664,3 +664,10 @@ test-som-shadow-agents:
 	mkdir -p build
 	$(CC) $(CFLAGS) tests/som_shadow_agents_test.c -o build/som-shadow-agents-test
 	./build/som-shadow-agents-test
+
+test-som-manaplay:
+	@mkdir -p build
+	$(CC) $(CFLAGS) tests/som_manaplay_test.c -o build/som-manaplay-test -lm
+	./build/som-manaplay-test
+
+.PHONY: test-som-manaplay

@@ -1,0 +1,25 @@
+# Generated room: the same seed regenerates the same room in a fresh process
+# (pieces, records, camp, chest; compare this run's regen.wram layer buffers
+# 7F:0000-7FFF with mapgen_room's glade.wram, same frames). See mapgen_room.
+#! env FLXTR_SOM_MAPGEN=1
+#! env FLXTR_SOM_MAPGEN_SEED=1
+#! expect-log MAPGEN map 500 seed 1 hash D81850EE: 32x40
+#! expect-log MAPGEN entrance \(21,37\) exit \(14,3\) -> transition 70, route 45 tiles, goblin hunting party camp at \(11,34\), chest at \(17,9\), wildlife \(18,19\) \(20,12\)
+#! expect-log general MOGG TOTEM WARDEN .*\[generated\]
+#! expect-log MAPGEN map 500: chest with item 4 at tile \(17,9\)
+#! start potos_falls.state
+poke E200 1
+poke E400 1
+cmd mapgen_enter
+frames 140
+expect u16 00DC == 500
+frames 60
+dump regen
+frames 180
+shot regen
+# the game's own spawner filled its three slots from the camp's records 0-2
+# (general first; actor +0x034 = 16 * record)
+expect u8 E600 == 1
+expect u16 E634 == 0
+expect u16 E834 == 16
+expect u16 EA34 == 32

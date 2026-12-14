@@ -1,0 +1,11 @@
+# Generated room: another seed builds another room (different hash and plan).
+#! env FLXTR_SOM_MAPGEN=1
+#! env FLXTR_SOM_MAPGEN_SEED=2
+#! expect-log MAPGEN map 500 seed 2 hash [0-9A-F]{8}: 32x40
+#! expect-no-log hash D81850EE
+#! expect-log MAPGEN map 500 in the loaded ROM image: verified
+#! start potos_falls.state
+cmd mapgen_enter
+frames 140
+expect u16 00DC == 500
+dump seed2

@@ -223,6 +223,13 @@ test-som-ecology:
 
 .PHONY: test-som-ecology
 
+test-som-mapgen:
+	@mkdir -p build
+	$(CC) $(CFLAGS) tests/som_mapgen_test.c -o build/som-mapgen-test
+	./build/som-mapgen-test
+
+.PHONY: test-som-mapgen
+
 test-som-general:
 	@mkdir -p build
 	$(CC) $(CFLAGS) tests/som_general_test.c -o build/som-general-test

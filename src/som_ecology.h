@@ -222,6 +222,14 @@ static inline const SomEcoEncounter *som_eco_next_for_map(unsigned map,const Som
     return NULL;
 }
 static inline const SomEcoEncounter *som_eco_for_map(unsigned map){return som_eco_next_for_map(map,NULL);}
+/* Appends an encounter made outside the compiler (the generated room). */
+static inline int som_eco_add(const SomEcoEncounter *e){
+    if(!som_eco_ready_)som_eco_reset();
+    if(som_eco_count_>=SOM_ECO_MAX)return 0;
+    for(unsigned i=0;i<som_eco_count_;i++)if(som_eco_encounters[i].id==e->id)return 0;
+    som_eco_encounters[som_eco_count_++]=*e;
+    return 1;
+}
 static inline const SomEcoEncounter *som_eco_by_id(uint32_t id){
     for(unsigned i=0;i<som_eco_n();i++)if(som_eco_encounters[i].id==id)return &som_eco_encounters[i];
     return NULL;

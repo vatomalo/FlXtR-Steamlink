@@ -5,6 +5,7 @@ frames 90
 cmd class_none
 cmd equip_sword
 frames 30
+expect u8 E1E4 == 1
 monster 0 -200 200
 monster 1 -200 -200
 monster 2 200 200

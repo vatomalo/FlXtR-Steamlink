@@ -12,6 +12,7 @@ monster 1 -200 -200
 monster 2 200 200
 hold RIGHT 2
 frames 20
+expect u8 E3E4 == 0
 rock 0xC2 1
 hold B 2
 frames 60

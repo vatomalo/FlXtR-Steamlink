@@ -9,6 +9,6 @@ ENV HF_HOME=/models/hf TORCH_HOME=/models/torch
 RUN python -c "from faster_whisper import WhisperModel; WhisperModel('small', device='cpu', compute_type='int8')" \
     && python -c "from demucs.pretrained import get_model; get_model('htdemucs')" \
     && chmod -R a+rX /models
-COPY tools/karaoke_guides.py tools/karaoke.py tools/karaoke_chart.py tools/karaoke_chords.py /app/
+COPY --chmod=0644 tools/karaoke_guides.py tools/karaoke.py tools/karaoke_chart.py tools/karaoke_chords.py /app/
 WORKDIR /app
 ENTRYPOINT ["python", "/app/karaoke_guides.py"]

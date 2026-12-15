@@ -145,6 +145,13 @@ static inline int som_env_cut_ahead(const uint8_t *ram,const uint8_t *hero,unsig
     return 0;
 }
 
+/* Is anything breakable just ahead, by any weapon (rock, grass, ...)? The
+ * same cells as som_env_cut_ahead. B on an item underfoot gives way to it. */
+static inline int som_env_breakable_ahead(const uint8_t *ram,const uint8_t *hero){
+    for(unsigned t=0;t<8u;t++)if(som_env_cut_ahead(ram,hero,t,0xFFu))return 1;
+    return 0;
+}
+
 /* Which native weapon type should stand in for this hero's own (`own`, its
  * +0x068) so that its capabilities reach the probed cells? Only a stand-in
  * that adds a cut and takes none away: if any probed cell would be cut by

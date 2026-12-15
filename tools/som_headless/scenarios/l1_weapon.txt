@@ -1,0 +1,29 @@
+# Shoulders (player, 2026-12-16): "L to change weapon type and R to targeting".
+# A boy without a class on a fighting map, the party owning the sword and
+# (poked) the axe: an L1 tap takes the axe, the next one the sword again.
+# R1 is the lock now and changes no weapon. With the axe taken away, L1
+# says there is no other weapon. (Not at the opening falls: before the
+# sword that map is peaceful, where the game's own pad is left alone.)
+#! expect-log WEAPON BOY takes the axe \(L1\)
+#! expect-log WEAPON BOY takes the sword \(L1\)
+#! expect-log WEAPON BOY has no other weapon \(L1\)
+#! expect-no-log STYLE BOY
+#! start rabites.state
+frames 60
+cmd class_none
+poke CC56 0
+frames 120
+expect u8 E1E4 == 1
+hold L 2
+frames 60
+expect u8 E1E4 == 2
+hold L 2
+frames 60
+expect u8 E1E4 == 1
+hold R 2
+frames 60
+expect u8 E1E4 == 1
+poke CC56 255
+hold L 2
+frames 30
+expect u8 E1E4 == 1

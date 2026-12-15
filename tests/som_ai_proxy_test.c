@@ -1796,22 +1796,23 @@ int main(void){
         ram[0xD9]=boy_bind;ram[0xDA]=girl_bind;ram[0xE200]=girl_active;
         som_put_word(hero+0x182,boy_hp);som_put_word(ram+0xE382,girl_hp);
         mocked_buttons=0;som_input_poll();
+        const uint16_t style_l1=(uint16_t)(1u<<RETRO_DEVICE_ID_JOYPAD_L);   /* L1 turns the style (2026-12-16) */
         for(unsigned i=0;i<3u;i++){
-            mocked_buttons=style_r1;som_input_poll();
+            mocked_buttons=style_l1;som_input_poll();
             assert(styles.selected[0]==(i==0u?2u:i==1u?0u:1u));
-            assert(som_input_state(0,RETRO_DEVICE_JOYPAD,0,RETRO_DEVICE_ID_JOYPAD_R)==0);
+            assert(som_input_state(0,RETRO_DEVICE_JOYPAD,0,RETRO_DEVICE_ID_JOYPAD_L)==0);
             assert(som_input_state(0,RETRO_DEVICE_JOYPAD,0,RETRO_DEVICE_ID_JOYPAD_MASK)==0);
-            som_input_poll(); /* holding R1 must not cycle again */
+            som_input_poll(); /* holding L1 must not cycle again */
             assert(styles.selected[0]==(i==0u?2u:i==1u?0u:1u));
             mocked_buttons=0;som_input_poll();
         }
-        {   /* Select gave pad 1 to the girl (7E:00D9 bit 1): R1 turns her
+        {   /* Select gave pad 1 to the girl (7E:00D9 bit 1): L1 turns her
              * class's style, L2+R1 / L2+L1 her class; the boy's stay. */
             const uint8_t keep_d9=ram[0xD9],keep_da=ram[0xDA],keep_party=disciplines.party[0];
             ram[0xD9]=2;ram[0xDA]=1;
             disciplines.party[0]=SOM_DISC_BUSHIDO;styles.selected[SOM_DISC_BUSHIDO]=SOM_STYLE_DEFAULT;
             assert(som_pad1_member()==1u);
-            mocked_buttons=style_r1;som_input_poll();mocked_buttons=0;som_input_poll();
+            mocked_buttons=style_l1;som_input_poll();mocked_buttons=0;som_input_poll();
             assert(styles.selected[SOM_DISC_BUSHIDO]==2u&&styles.selected[0]==1u);
             assert(ally_equip_pending&2u);
             const uint16_t l2=(uint16_t)(1u<<RETRO_DEVICE_ID_JOYPAD_L2);
@@ -2557,10 +2558,11 @@ int main(void){
             foe[0]=0;foe[0x1F1]=0;x_move_ready=0;
             disciplines.selected=keep;
         }
-        /* Held L1 locks onto the nearest monster; letting go releases
-         * (2026-12-04), and neither L1+B nor L3 shortcuts steal targeting. */
+        /* Held R1 locks onto the nearest monster (L1 until 2026-12-16);
+         * letting go releases (2026-12-04), and neither R1+B nor L3 shortcuts
+         * steal targeting. (The variable keeps its old name.) */
         {
-            const uint16_t l1=(uint16_t)(1u<<RETRO_DEVICE_ID_JOYPAD_L);
+            const uint16_t l1=(uint16_t)(1u<<RETRO_DEVICE_ID_JOYPAD_R);
             hero[2]=200;hero[3]=0;hero[4]=200;hero[5]=0;hero[0x010]=0x02;hero[0x01C]=0;
             som_put_word(hero+0x182,40);som_put_word(hero+0x184,80);
             hero[0x060]=0;hero[0x190]=hero[0x191]=0;

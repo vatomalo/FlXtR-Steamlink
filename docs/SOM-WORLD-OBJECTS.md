@@ -288,6 +288,8 @@ stops them. A thrown object:
   - otherwise, ahead in reach: a lying item, a shut chest (opens), or an open chest's first
     content.
 
+  Something to hit comes first: with a monster close by, or anything breakable ahead (rock,
+  grass), B swings as before (`monk_rock_sprite`: a Monk on a forest stone punches the rock).
   That press never reaches the game (no swing). Barrels and other big objects are left to the
   swing, so B still breaks them. Lifting those and putting away stay on L2 + A. The first time
   the hero stands on an item, the screen shows "B: pick up". Test: `object_b_pickup`.

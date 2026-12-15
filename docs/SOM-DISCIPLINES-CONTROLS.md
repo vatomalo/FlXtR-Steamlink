@@ -7,12 +7,12 @@
 | **R2 (hold)** | **Block / guard**. The player's hero holds the game's own block pose and the proxy halves nonlethal HP loss that gets through; other heroes' poses do not change. Samurai Iai parry and Monk Counter Palm/Tiger Drop use the same guard. Samurai R2 + backward D-pad throws; Swordsman R2 + A bashes. |
 | **L2 + D-pad signs, then B/Y** | Seals, charged specials and their level selection, moved from R2. L2+B is primary level 1 by default, L2+Y is secondary level 2. |
 | **L2 + X** | Existing discipline moves (Issen, Hundred Fists, Whirlwind, Telekinesis, etc.) remain in place; not a style switch. |
-| **L1 (tap)** | Toggle enemy lock-on. Only targeting, independent of B/Y. Native L1 is suppressed during active field play so it cannot open the wrong ring. |
-| **R1 (tap)** | Cycle the currently selected class's **three FlXtR weapon styles** (fast -> balanced -> heavy -> fast). Native R1 no longer blocks. |
+| **R1 (held)** | Enemy lock-on; letting go lets go (player, 2026-12-16: was L1, now beside R2's guard). Only targeting, independent of B/Y. |
+| **L1 (tap)** | Change weapon: the class's **three FlXtR weapon styles** (fast -> balanced -> heavy -> fast; casters: the spell set). Without a class: the next weapon type the party owns ("no other weapon" if none). Was R1 until 2026-12-16. Native L1 stays suppressed in field play so it cannot open the wrong ring. |
 | **L3 + B** | Legacy L1+B style-cycle shortcut, moved to L3. B is suppressed so it cannot accidentally attack or start a combo. |
 | **L3 held alone for 1 s, release** | Start AI mode. L2 and R2 holds never start it. |
 | **R3** | Open the native ring. From the settings ring, highlight **Classes** and press B to open the party class editor. |
-| **L2 + R1 / L2 + L1** | Next / previous class for the boy (all 16, wrapping). L1 alone still locks on. |
+| **L2 + R1 / L2 + L1** | Next / previous class for the boy (all 16, wrapping). R1 alone locks on, L1 alone changes weapon. |
 | **L2 + A** | **Interact with a world object** (Phase E, `docs/SOM-WORLD-OBJECTS.md`): pick up, put down, open or close a chest, put the carried object in, take out, pick a lying Candy (etc.) into the item ring. Only when an object is in reach; otherwise A keeps its usual meaning. |
 | **B while carrying** | **Throw** the carried object (no swing while the hands are full). |
 
@@ -783,10 +783,10 @@ classes start at level 1); the style file is now `s2 <classes> ...`.
 
 ### Lock-on targeting (2026-11-20)
 
-Tap **L1** (without B or Y in between) to lock onto the nearest monster within 160 px; a
+Hold **R1** (L1 until 2026-12-16; without B or Y in between) to lock onto the nearest monster within 160 px; a
 yellow "V" bobs over it. While locked the hero keeps facing it (before and after each game
-frame), so walking strafes around it and every attack goes its way. Tap L1 again to let go;
-the lock also drops when the monster dies, gets 220 px away, or the map changes. R1 taps now cycle the styles; L3+B is the legacy shortcut. Player only (the AI does not use it). Log: `[som-ai] LOCK ...`.
+frame), so walking strafes around it and every attack goes its way. Let go of R1 to let go;
+the lock also drops when the monster dies, gets 220 px away, or the map changes. L1 taps change the weapon (styles, or the owned weapon without a class); L3+B is the legacy shortcut. Player only (the AI does not use it). Log: `[som-ai] LOCK ...`.
 
 ### Summon graphics, Ukemi and Mentalist telekinesis (20 November 2026)
 
@@ -901,7 +901,7 @@ up the previous core, pack, and marker for rollback.
 
 Casters (Magic, Divine Arts, Dark Arts, Summoning, Support & Dance, Necromancy, Psionics)
 hold no weapon, so their three styles are **spell sets**, cycled with the style button
-(R1): set I (the default) puts the class's spells 1-2 on B and Y, set II spells 3-4, set
+(L1, R1 until 2026-12-16): set I (the default) puts the class's spells 1-2 on B and Y, set II spells 3-4, set
 III spells 5-6 (wrapping); X cycles the rest. The HUD shows the set's B / Y spells.
 
 Each class names its spells its own way (`som_class_spell_names` in src/som_magic.h), e.g.
@@ -1080,12 +1080,12 @@ their hero dies, Player 2's pad takes over every Player 1 control until Player 1
 presses Start again. The first pad to press a button is Player 1, the next Player 2; a pad that drops
 gets its place back. **Select+Start** held on either pad quits with an auto-save.
 While the AI plays, **L2+Start** on either pad stops it. In field combat, Player 2 uses the same class
-bindings as Player 1: **R2** guards, **R1** changes style, **L3+B** is the style
+bindings as Player 1: **R2** guards, **L1** changes style (no class: weapon), **L3+B** is the style
 shortcut, **L2+R1/L1** changes the controlled member's class, **Y** uses the
 class's second weapon or spell, and **X** casts or uses its class action. **A** evades
 with the class's own dodge and **L2 + D-pad signs, then B/Y** charges a special
 (one such move at a time between the two players). **B** runs the class's own string and
-**L1** locks on; both players keep their own string and target. **L2+X**
+**R1** (held) locks on; both players keep their own string and target. **L2+X**
 requests the actor-specific class move. Party class setup remains in Player 1's
 Classes editor.
 **L2+X** requests the companion class technique for the Girl or Sprite.
@@ -1133,7 +1133,7 @@ fights. A press on pad 2 while you play takes over for good; the switch goes off
 ## Classless games
 
 A new game starts all three heroes without a class: plain weapons, block (R2),
-evade (A) and target (L1). At level 5 a hero may choose the first-tier classes
+evade (A), target (R1 held) and weapon (L1). At level 5 a hero may choose the first-tier classes
 the stats allow (main stat within 2 of the best, second within 6): Swordsmanship
 STR/CON, Martial Arts STR/AGI, Roguecraft AGI/STR, Archery AGI, Magic INT,
 Divine Arts WIS, Support & Dance WIS/AGI. Second tier at level 15, after the

@@ -1,0 +1,10 @@
+# Shoulders (player, 2026-12-16): with a class, an L1 tap turns the class's
+# weapon style (was R1); R1 held is the lock (was L1).
+#! expect-log STYLE BOY Martial Arts: 
+#! expect-no-log WEAPON BOY takes
+#! start party_field.state
+frames 60
+cmd class_1
+frames 30
+hold L 2
+frames 30

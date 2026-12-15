@@ -2648,6 +2648,8 @@ static unsigned som_caster_set(unsigned cls){
 }
 static int style_b_hidden,throw_active;
 static void som_style_cycle(int to,unsigned who);
+static int som_weapon_next_owned(uint8_t *ram,unsigned who);
+static void som_l1_weapon(uint8_t *ram,unsigned who);
 static void som_style_give(unsigned species);
 static const char *const som_weapon_types[8];
 static int som_throw_back_pressed(const uint8_t *ram,uint16_t pressed);
@@ -3516,10 +3518,11 @@ static void som_pad2_poll(void){
         /* classless: the game's weapon, block, target and evade */
         const uint16_t a0=1u<<RETRO_DEVICE_ID_JOYPAD_A;
         pad2_wanted&=(uint16_t)~(a0|l1);
-        if((pad2_pressed&l1)&&!(raw&(l2|r2))){som_lock_swap(0);som_lock_toggle_for(ram,who);som_lock_swap(0);}
+        if((pad2_pressed&r1)&&!(raw&(l2|r2))){som_lock_swap(0);som_lock_toggle_for(ram,who);som_lock_swap(0);}
         som_lock_swap(0);
-        if(lock_slot>=0&&lock_who==who&&!(raw&l1))som_lock_release("L1 let go");
+        if(lock_slot>=0&&lock_who==who&&!(raw&r1))som_lock_release("R1 let go");
         som_lock_swap(0);
+        if((pad2_pressed&l1)&&!(raw&(l2|r2)))(void)som_weapon_next_owned(ram,who);
         if((pad2_pressed&a0)&&!(raw&(l2|r2|l3))&&som_pad2_borrow(who)){
             evade_dir_x=(raw&(1u<<RETRO_DEVICE_ID_JOYPAD_RIGHT))?1:(raw&(1u<<RETRO_DEVICE_ID_JOYPAD_LEFT))?-1:0;
             evade_dir_y=(raw&(1u<<RETRO_DEVICE_ID_JOYPAD_DOWN))?1:(raw&(1u<<RETRO_DEVICE_ID_JOYPAD_UP))?-1:0;
@@ -3608,21 +3611,21 @@ static void som_pad2_poll(void){
         psi_press_at[who]=frame_number?frame_number:1u;
         som_string_swap(0);
     }
-    if((pad2_pressed&l1)&&!(raw&(l2|r2))){
+    if((pad2_pressed&r1)&&!(raw&(l2|r2))){
         som_lock_swap(0);som_lock_toggle_for(ram,who);som_lock_swap(0);
     }
     pad2_wanted&=(uint16_t)~l1;
     som_lock_swap(0);
-    if(lock_slot>=0&&lock_who==who&&!(raw&l1))som_lock_release("L1 let go");
+    if(lock_slot>=0&&lock_who==who&&!(raw&r1))som_lock_release("R1 let go");
     {static int p2_relock_slot=-1;static uint8_t p2_relock_id;
-     som_lock_hold(ram,who,(raw&l1)&&!(raw&(l2|r2)),&p2_relock_slot,&p2_relock_id);}
+     som_lock_hold(ram,who,(raw&r1)&&!(raw&(l2|r2)),&p2_relock_slot,&p2_relock_id);}
     if(lock_slot>=0&&lock_who==who){
         som_lock_steer(ram,(uint16_t)((raw&l2)?0:raw&dpad));
         if(lock_orbiting)
             pad2_wanted=(uint16_t)((pad2_wanted&~dpad)|lock_sf.face);
     }
     som_lock_swap(0);
-    if((pad2_pressed&r1)&&!(raw&(l2|r2)))som_style_cycle(-1,who);
+    if((pad2_pressed&l1)&&!(raw&(l2|r2)))som_style_cycle(-1,who);
     if((raw&l2)&&(raw&x)&&(pad2_pressed&(l2|x))){
         pad2_x_tapped=0;
         if(som_pad2_borrow(who)){
@@ -4253,8 +4256,10 @@ static void som_input_poll(void){
         uint8_t *wram=field?attack_ram:NULL;
         /* what everybody can do, class or not: target and evade */
         uint8_t *basic=attack_ram&&!borrowed?attack_ram:NULL;
-        /* L1 is lock-on only. R1 tap cycles next style. L3+B retains the
-         * previous L1+B modifier. The former L3 ring chords are consumed. */
+        /* R1 held is lock-on; an L1 tap changes the weapon: the class's next
+         * style, or without a class the next owned weapon (player,
+         * 2026-12-16: the lock beside R2's guard). L3+B retains the previous
+         * L1+B modifier. The former L3 ring chords are consumed. */
         const uint16_t l1_bit=(uint16_t)(1u<<RETRO_DEVICE_ID_JOYPAD_L);
         const uint16_t l3_bit=(uint16_t)(1u<<RETRO_DEVICE_ID_JOYPAD_L3);
         const uint16_t r1_bit=(uint16_t)(1u<<RETRO_DEVICE_ID_JOYPAD_R);
@@ -4269,15 +4274,15 @@ static void som_input_poll(void){
            (current&l2_bit)&&!(current&r2)&&class_shoulders&&
            (pressed&(l2_bit|class_shoulders))&&!special_stage&&!bash_stage)
             som_class_cycle((class_shoulders&r1_bit)?1:-1);
-        else if(basic&&!ring_ai_enabled&&!som_manual_disciplines&&(pressed&l1_bit)&&!(current&l2_bit))
-            som_lock_toggle(basic); /* L1 down: lock on (held: stays locked) */
-        /* Hold to lock (player, 2026-12-04): letting go of L1 lets go. */
-        if(lock_slot>=0&&lock_who==som_pad1_member()&&!(current&l1_bit))som_lock_release("L1 let go");
+        else if(basic&&!ring_ai_enabled&&!som_manual_disciplines&&(pressed&r1_bit)&&!(current&l2_bit))
+            som_lock_toggle(basic); /* R1 down: lock on (held: stays locked) */
+        /* Hold to lock (player, 2026-12-04): letting go of R1 lets go. */
+        if(lock_slot>=0&&lock_who==som_pad1_member()&&!(current&r1_bit))som_lock_release("R1 let go");
         {static int p1_relock_slot=-1;static uint8_t p1_relock_id;
-         if(basic&&!ring_ai_enabled)som_lock_hold(basic,som_pad1_member(),(current&l1_bit)&&!(current&l2_bit),&p1_relock_slot,&p1_relock_id);}
-        if(wram&&!ring_ai_enabled&&!som_manual_disciplines&&
-           (pressed&r1_bit)&&!(current&(l2_bit|r2)))
-            som_style_cycle(-1,som_pad1_member());
+         if(basic&&!ring_ai_enabled)som_lock_hold(basic,som_pad1_member(),(current&r1_bit)&&!(current&l2_bit),&p1_relock_slot,&p1_relock_id);}
+        if(basic&&!ring_ai_enabled&&!som_manual_disciplines&&
+           (pressed&l1_bit)&&!(current&(l2_bit|r2)))
+            som_l1_weapon(basic,som_pad1_member());
         if(style_b_hidden&&(pressed&b_bit))som_style_cycle(-1,som_pad1_member());
         if(style_b_hidden)b_weapon_blocked=1;
         /* Wave D: a Swordsman's new R2 press is a timed parry (som_fencing.h). */
@@ -5408,6 +5413,41 @@ static void som_adventurer_blade_frame(uint8_t *ram){
         fprintf(stderr,"[som-ai] ADVENTURER %s draws a dagger for the grass (puts the %s by)\n",
                 som_party_names[who],som_weapon_types[held]);
     }
+}
+/* L1 for a hero without a class (player, 2026-12-16: "L to change weapon
+ * type"): the next weapon type the party owns (7E:CC54 + type, 0xFF = not
+ * found yet), in the game's order (glove, sword, axe, ...). The equip is the
+ * game's own weapon swap; a busy hero says nothing and the press is lost. */
+static int som_weapon_next_owned(uint8_t *ram,unsigned who){
+    if(!ram||who>=SOM_PARTY_MEMBERS||ram[0x7D]==1)return 0;
+    uint8_t *o=ram+0xE000u+0x200u*who;
+    if(o[0]!=1u||(who&&!(o[0x184]|o[0x185])))return 0;
+    if(!who&&!weapon_gfx_verified)return 0;
+    const unsigned held=o[0x1E4]<8u?o[0x1E4]:0u;
+    for(unsigned step=1;step<8u;step++){
+        const unsigned type=(held+step)%8u;
+        if(ram[0xCC54u+type]==0xFFu)continue;         /* not found yet */
+        const int r=who?som_equip_ally_weapon(ram,who,type):som_equip_weapon_direct(ram,type);
+        if(r==SOM_EQUIP_BUSY)return 0;
+        if(r!=SOM_EQUIP_OK)continue;
+        adv_blade[who].active=0;town_weapon[who]=0xFFu;      /* the player's choice now */
+        char text[64];
+        snprintf(text,sizeof(text),"^%s|%s",som_party_names[who],som_weapon_types[type]);
+        som_overlay_say(&overlay,text,SOM_MESSAGE_FRAMES/2u);
+        fprintf(stderr,"[som-ai] WEAPON %s takes the %s (L1)\n",som_party_names[who],som_weapon_types[type]);
+        return 1;
+    }
+    char text[64];
+    snprintf(text,sizeof(text),"^%s|no other weapon",som_party_names[who]);
+    som_overlay_say(&overlay,text,SOM_MESSAGE_FRAMES/2u);
+    fprintf(stderr,"[som-ai] WEAPON %s has no other weapon (L1)\n",som_party_names[who]);
+    return 0;
+}
+/* L1: a class turns its style, a hero without one changes weapon. */
+static void som_l1_weapon(uint8_t *ram,unsigned who){
+    if(who<SOM_PARTY_MEMBERS&&som_disc_member_class(&disciplines,who)>=SOM_DISCIPLINE_COUNT)
+        (void)som_weapon_next_owned(ram,who);
+    else som_style_cycle(-1,who);
 }
 /* See town_weapon. Each hero once per visit: a weapon chosen in the ring
  * in town is the player's and stays. A busy hero is tried again. */
@@ -12257,10 +12297,17 @@ static uint16_t som_world_pad(uint16_t raw){
         if(pressed&b_bit)som_world_do(ram,who,held->id,SOM_OBJACT_THROW,0);
     }else if(!held){
         /* B on an item (player, 2026-12-16): standing on it picks it up, a
-         * chest ahead opens; that press never reaches the game (no swing). */
+         * chest ahead opens; that press never reaches the game (no swing).
+         * Something to hit comes first: a monster close by or anything
+         * breakable ahead (a Monk on a stone facing a rock punches the rock). */
         const SomObjActor a=som_world_actor_of(ram,who);
         uint32_t id=0,target=0;
-        const SomObjAction act=som_object_b_action(&world,&a,SOM_WORLD_UNDERFOOT,&id,&target);
+        const uint8_t *hero=ram+0xE000u+0x200u*who;
+        const int to_hit=som_env_breakable_ahead(ram,hero)||
+            som_bun_toucher(ram,(int)som_word(hero+2),(int)som_word(hero+4),
+                            SOM_BUN_HERO_TOUCH_X*2,SOM_BUN_HERO_TOUCH_Y*2,familiar.slot)>=0;
+        const SomObjAction act=to_hit?SOM_OBJACT_NONE:
+            som_object_b_action(&world,&a,SOM_WORLD_UNDERFOOT,&id,&target);
         if(act!=SOM_OBJACT_NONE&&(pressed&b_bit)&&!(raw&l2)){
             world_hidden_buttons|=b_bit;
             som_world_do(ram,who,id,act,target);
@@ -17140,7 +17187,7 @@ static void som_class_guide_draw(uint8_t *pixels,unsigned width,unsigned height,
             snprintf(line,sizeof(line),"L2+X  %s",som_ally_moves[cls].name);
             som_overlay_label(pixels,width,height,pitch,pixel_format,line,12,166,0,white);
         }
-        som_overlay_label(pixels,width,height,pitch,pixel_format,"R1 Style   R2 Guard",
+        som_overlay_label(pixels,width,height,pitch,pixel_format,"L1 Style  R1 Lock  R2 Guard",
                           12,178,0,white);
         som_overlay_label(pixels,width,height,pitch,pixel_format,"L2+R1/L1 Change class",
                           12,190,0,white);
@@ -22540,10 +22587,10 @@ static void som_lock_frame2(uint8_t *ram){
 /* "Lock-on is an explicit request for targeting assistance" (player,
  * 2026-12-04, P0 directional combat): a hit given or taken no longer locks a
  * pad's hero on (that lock turned him to face the monster every idle frame
- * and made his attacks target-relative). L1 still locks on. */
+ * and made his attacks target-relative). R1 (held) still locks on. */
 static int som_lock_auto(uint8_t *ram,unsigned slot,unsigned who){
     (void)ram;(void)slot;
-    if(test_enabled)fprintf(stderr,"[som-ai] LOCK not taken for %s: only L1 locks on\n",som_party_names[who%3u]);
+    if(test_enabled)fprintf(stderr,"[som-ai] LOCK not taken for %s: only R1 locks on\n",som_party_names[who%3u]);
     return 0;
 }
 /* Screen spots over the monsters with Mentalist marks (or a bent mind);

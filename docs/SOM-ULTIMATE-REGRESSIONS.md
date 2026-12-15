@@ -50,6 +50,8 @@ by hand with a start file. Four now have one:
 | The semantic scan counts deep water as open (map 137) | 2026-12-15 | known limit | headless walk and screenshots | Gate placed by hand. Do not trust `som_sem_open` near water until the scan reads water collision |
 | World file refused at load ("live.txt: damaged", ".prev" too; the save state's world too) | 2026-12-16 live log | open, cause unknown | Link game.log line 200. The same files copied later the same session load cleanly (checksum and every row good), and the per-save world loaded (79 objects) | Keep the damaged bytes next time (copy before rewrite); check for a write racing the load |
 | Items on the ground could not be picked up with B (the only binding was L2 + A, never shown) | 2026-12-16 player | fixed on `feature/som-ultimate` | `S:object_b_pickup` | Verify live |
+| B picked up a stone underfoot instead of punching the rock ahead | 170722c (2026-12-16) | fixed | `S:monk_rock_sprite` failed in the full run (178/179); B now gives way to a monster close by or anything breakable ahead | |
+| Shoulders swapped: R1 held = lock, L1 = weapon/style (was L1 lock, R1 style) | 2026-12-16 player | done | `S:l1_weapon`, `S:l1_style`, lock scenarios on R1 | Verify live; pad 2 the same |
 | ManaPlay not seen live | 2026-12-12 | requires manual verification | | Play one town game on the Link |
 | Wave C intents, Phase C tactics not judged live | 2026-12-05 | requires manual verification | | A live session with the camp encounters |
 

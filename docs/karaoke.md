@@ -19,23 +19,25 @@ python3 tools/karaoke_job.py source.mp4 karaoke-example.mp4 \
 Upload both `karaoke-example.mp4` and `karaoke-example.flxguide` through
 FlXtR's regular phone setup. Keep the basenames identical. The player draws
 upcoming pitch bars, the current lyric phrase, and chord labels from the
-guide. Use the video export with burned-in lyrics for scripts the Steam
-Link pixel font cannot display.
+guide. Steam Link renders Chinese lyrics using the font in the installed
+UltraStar package. A font at `assets/karaoke-cjk.ttf` can also supply the
+characters. For a portable sing-along video, export with burned-in lyrics.
 
 ## Sing guides for YouTube karaoke
 
-On Steam Link, **Settings → Music → MTV Genre → Karaoke + Genre** also adds each
-resolved karaoke track to the installed UltraStar Deluxe song library. The
-same applies when the weighted mix selects the karaoke genre. The export
-runs in the background on SkyLoft and uses the chart aligned to the MTV
-karaoke video. Select **Settings → Karaoke → Open UltraStar** to play the
-imported song and score it. Exiting UltraStar returns to the Karaoke tab.
+On Steam Link, **Settings → Music → MTV Genre → Karaoke + Genre** adds karaoke
+tracks played by MTV to the installed UltraStar Deluxe song library. The
+same applies when the weighted mix selects the karaoke genre. SkyLoft keeps
+the aligned chart so the background export can reuse it. Select **Settings →
+Karaoke → Open UltraStar** to play and score imported songs. Exiting UltraStar
+returns to the Karaoke tab.
 
-YouTube karaoke videos have no vocals, so SkyLoft makes their guides. When a
-karaoke video is queued by a guest, preloaded by MTV or played, the Steam Link
-asks SkyLoft's guide service for it; the pitch bars, lyric line and chords
-appear as soon as the guide is ready, even partway into the song. A new song
-takes about three minutes; after that its guide is stored and loads at once.
+When a karaoke video is queued by a guest, preloaded by MTV or played, the
+Steam Link asks SkyLoft for its guide. **Preparing Guide** stays visible while
+FlXtR waits. The pitch bars, lyric line and chords appear when the guide
+arrives, even partway into the song. A cached guide loads quickly. First-time
+analysis can take several minutes, so preload songs before a karaoke session
+or use local videos with a matching guide.
 
 The service uses a community UltraStar chart from [USDB](https://usdb.animux.de)
 when it finds one, otherwise it finds the original sung recording on YouTube,

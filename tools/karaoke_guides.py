@@ -11,7 +11,7 @@ time, then written as a FlXtR guide the Steam Link player draws.
 GET /guide/<video id>?title=<video title>
     200  the guide (FLXTR-KARAOKE-1 text)
     202  queued or working; ask again
-    404  no guide could be made (JSON reason), retried after a week
+    404  no guide could be made (JSON reason), with shorter retries after download failures
 GET /ultrastar/<video id>?title=<video title>
     200  an UltraStar song archive with a chart aligned to the karaoke video
     202  queued or working
@@ -22,6 +22,7 @@ import argparse
 from http.cookiejar import CookieJar
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import html
+from itertools import count
 import json
 import math
 from pathlib import Path
@@ -55,6 +56,7 @@ ORIGINAL_SKIP = re.compile(
 RATE = 11025            # analysis sample rate
 HOP = 0.1               # chroma frame step, seconds
 FAILED_RETRY = 7 * 86400
+DOWNLOAD_RETRY = 15 * 60
 
 
 def log(*parts):
@@ -67,8 +69,23 @@ def song_from_title(title):
     """'Bonnie Tyler - Total Eclipse of the Heart (Karaoke With Lyrics)' ->
     ('Bonnie Tyler', 'Total Eclipse of the Heart')."""
     text = html.unescape(title)
-    # Bracketed tags almost always describe the upload, not the song.
-    text = re.sub(r"[\(\[\{【][^\)\]\}】]*[\)\]\}】]", " ", text)
+    brackets = re.compile(r"[\(\[\{（【]([^\)\]\}）】]*)[\)\]\}）】]")
+    # Start with the title outside the upload tags. Some videos put the
+    # translated artist and song in parentheses after a generic MV label.
+    names = title_names(brackets.sub(" ", text))
+    if names[1]:
+        return names
+    fallback = ("", "")
+    for match in brackets.finditer(text):
+        names = title_names(match[1])
+        if names[0] and names[1]:
+            return names
+        if not fallback[1] and any(char.isalpha() for char in names[1]):
+            fallback = names
+    return fallback
+
+
+def title_names(text):
     parts = [p.strip() for p in re.split(r"\s+[-–—－|:~]\s+|\s*[|｜]\s*", text) if p.strip()]
     cleaned = []
     for part in parts:
@@ -550,32 +567,32 @@ def write_guide(chart, mapping, offset, chords, output):
     temporary.replace(output)
 
 
-def export_song(video, artist, song, chart, mapping, offset, karaoke, folder, output):
-    chart_path = folder / "aligned.txt"
+def align_chart(artist, song, chart, mapping, offset, output):
     lines = [f"#TITLE:{song}", f"#ARTIST:{artist or 'Unknown artist'}", "#BPM:1500"]
-    scored = 0
     for player, notes, times in aligned_phrases(chart, mapping, offset):
-        lines.append(player)
+        phrase = []
         for note, (start, stop) in zip(notes, times):
             start, stop = max(0, round(start / 10)), round(stop / 10)
             if stop <= start:
                 continue
-            kind = note.kind.upper()
-            pitch = note.pitch + mapping.shift
-            scored += kind in ":*G"
-            lines.append(f"{kind} {start} {stop - start} {pitch} {note.lyric}")
-        lines.append(f"- {max(0, round(max(stop for _, stop in times) / 10))}")
-    if not scored:
+            phrase.append(f"{note.kind.upper()} {start} {stop - start} {note.pitch + mapping.shift} {note.lyric}")
+        if phrase:
+            lines.extend((player, *phrase, f"- {max(0, round(max(stop for _, stop in times) / 10))}"))
+    temporary = output.with_suffix(".tmp")
+    temporary.write_text("\n".join(lines + ["E", ""]), encoding="utf-8")
+    temporary.replace(output)
+
+
+def export_song(video, chart_path, folder, output):
+    if not any(line.startswith((": ", "* ", "G ")) for line in chart_path.read_text(encoding="utf-8").splitlines()):
         raise RuntimeError("the aligned chart has no scored notes")
-    chart_path.write_text("\n".join(lines + ["E", ""]), encoding="utf-8")
 
     url = "https://www.youtube.com/watch?v=" + video
-    run(["yt-dlp", "--no-playlist", "--max-filesize", "256M", "-f", "bv[height<=720]/b[height<=720]",
-         "-o", str(folder / "picture.%(ext)s"), url], timeout=600)
-    picture = next(folder.glob("picture.*"))
-    media = folder / "input.mkv"
-    run(["ffmpeg", "-v", "error", "-i", str(picture), "-i", str(karaoke),
-         "-map", "0:v:0", "-map", "1:a:0", "-c", "copy", str(media)], timeout=120)
+    run(["yt-dlp", "--no-playlist", "--max-filesize", "256M", "-f", "bv[height<=720]+ba/b[height<=720]",
+         "--merge-output-format", "mkv", "-o", str(folder / "input.%(ext)s"), url], timeout=600)
+    media = next(folder.glob("input.*"), None)
+    if media is None:
+        raise RuntimeError("download produced no karaoke video")
     package = folder / "song"
     run([sys.executable, str(Path(__file__).with_name("karaoke.py")), str(media), str(package),
          "--ultrastar", "--chart", str(chart_path)], timeout=600)
@@ -591,9 +608,10 @@ def export_song(video, artist, song, chart, mapping, offset, karaoke, folder, ou
             staged.unlink(missing_ok=True)
 
 
-def make_guide(video, title, data, model, ultrastar=False):
+def make_guide(video, title, data, model):
     from karaoke_chords import read_chords
 
+    started = time.monotonic()
     artist, song = song_from_title(title)
     if not song:
         raise RuntimeError("cannot tell the song from the video title")
@@ -635,15 +653,13 @@ def make_guide(video, title, data, model, ultrastar=False):
         if chart is None:
             chart = generated_chart(vocals, artist, song, model)
         chords = read_chords(karaoke, 0, "ffmpeg")
+        align_chart(artist, song, chart, mapping, offset, data / "charts" / f"{video}.txt")
         output = data / "guides" / f"{video}.flxguide"
         write_guide(chart, mapping, offset, chords, output)
         (data / "guides" / f"{video}.json").write_text(json.dumps(
             {"title": title, "artist": artist, "song": song, "source": source,
              "transpose": mapping.shift, "made": int(time.time())}))
-        log(f"{video}: guide ready ({source})")
-        if ultrastar:
-            export_song(video, artist, song, chart, mapping, offset, karaoke, folder,
-                        data / "songs" / f"{video}.tar")
+        log(f"{video}: guide ready ({source}, {time.monotonic() - started:.1f}s)")
 
 
 # ---------------------------------------------------------------- service
@@ -651,11 +667,14 @@ def make_guide(video, title, data, model, ultrastar=False):
 class Service:
     def __init__(self, data, model):
         self.data, self.model = data, model
-        for name in ("guides", "songs", "failed", "work"):
+        for name in ("guides", "charts", "songs", "failed", "work"):
             (data / name).mkdir(parents=True, exist_ok=True)
         for leftover in (data / "work").iterdir():
             shutil.rmtree(leftover, ignore_errors=True)
-        self.jobs = queue.Queue()
+        # Give interactive lyrics and pitch overlays priority over library
+        # imports waiting in the queue. Each mode keeps its own pending state.
+        self.jobs = queue.PriorityQueue()
+        self.order = count()
         self.pending = set()
         self.current = None
         self.lock = threading.Lock()
@@ -665,36 +684,72 @@ class Service:
         suffix = "-ultrastar" if ultrastar else ""
         return self.data / "failed" / f"{video}{suffix}.json"
 
-    def failed(self, video, ultrastar):
+    def failed(self, video, ultrastar, title):
         path = self.failure_path(video, ultrastar)
-        if path.is_file() and time.time() - path.stat().st_mtime < FAILED_RETRY:
-            return json.loads(path.read_text())
-        return None
+        if not path.is_file():
+            return None
+        failure = json.loads(path.read_text())
+        reason = failure.get("reason", "")
+        retry = failure.get("retry", DOWNLOAD_RETRY if "yt-dlp" in reason else FAILED_RETRY)
+        if time.time() - path.stat().st_mtime >= retry:
+            return None
+        artist, song = song_from_title(title)
+        if song:
+            previous = tuple(map(normal, song_from_title(failure.get("title", ""))))
+            if reason == "cannot tell the song from the video title" or (normal(artist), normal(song)) != previous:
+                return None
+        return failure
 
     def request(self, video, title, ultrastar=False):
         with self.lock:
-            if video in self.pending:
+            key = (video, ultrastar)
+            if key in self.pending:
                 return "working"
             if not title:
                 return "unknown"
-            self.pending.add(video)
-        self.jobs.put((video, title, ultrastar))
+            self.pending.add(key)
+            self.jobs.put((ultrastar, next(self.order), video, title))
         return "queued"
+
+    def prepare(self, video, title, ultrastar):
+        guide = self.data / "guides" / f"{video}.flxguide"
+        if not ultrastar:
+            if not guide.is_file():
+                make_guide(video, title, self.data, self.model)
+            return
+
+        package = self.data / "songs" / f"{video}.tar"
+        if package.is_file():
+            return
+        chart = self.data / "charts" / f"{video}.txt"
+        if not chart.is_file():
+            make_guide(video, title, self.data, self.model)
+        started = time.monotonic()
+        with tempfile.TemporaryDirectory(prefix="export-", dir=self.data / "work") as directory:
+            export_song(video, chart, Path(directory), package)
+        log(f"{video}: UltraStar export ready ({time.monotonic() - started:.1f}s)")
 
     def worker(self):
         while True:
-            video, title, ultrastar = self.jobs.get()
+            ultrastar, _, video, title = self.jobs.get()
             self.current = video
             try:
-                make_guide(video, title, self.data, self.model, ultrastar)
+                self.prepare(video, title, ultrastar)
             except Exception as error:
-                log(f"{video}: no guide: {error}")
-                self.failure_path(video, ultrastar).write_text(
-                    json.dumps({"title": title, "reason": str(error)[:300], "when": int(time.time())}))
+                mode = "UltraStar export" if ultrastar else "guide"
+                log(f"{video}: no {mode}: {error}")
+                command = getattr(error, "cmd", ())
+                retry = DOWNLOAD_RETRY if command and command[0] == "yt-dlp" else FAILED_RETRY
+                failure = self.failure_path(video, ultrastar)
+                temporary = failure.with_suffix(".tmp")
+                temporary.write_text(json.dumps({"title": title, "reason": str(error)[:300],
+                                                 "when": int(time.time()), "retry": retry}))
+                temporary.replace(failure)
             finally:
                 with self.lock:
-                    self.pending.discard(video)
+                    self.pending.discard((video, ultrastar))
                 self.current = None
+                self.jobs.task_done()
 
 
 def handler(service):
@@ -733,7 +788,7 @@ def handler(service):
                     return
             elif guide.is_file():
                 return self.reply(200, guide.read_text(encoding="utf-8"), "text/plain; charset=utf-8")
-            failure = service.failed(video, ultrastar)
+            failure = service.failed(video, ultrastar, title)
             if failure:
                 return self.reply(404, {"status": "failed", "reason": failure.get("reason", "")})
             state = service.request(video, title, ultrastar)

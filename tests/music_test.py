@@ -195,7 +195,7 @@ class MusicTest(unittest.TestCase):
         from unittest.mock import MagicMock
         client=MagicMock()
         client.__enter__.return_value.extract_info.return_value={
-            'id':'abcdefghijk','title':'A music video','duration':200,
+            'id':'abcdefghijk','title':'張三\n月亮代表我的心（伴奏）','duration':200,
             'requested_formats':[
                 {'url':'https://example.test/video','vcodec':'avc1','acodec':'none'},
                 {'url':'https://example.test/audio','vcodec':'none','acodec':'aac'}]}
@@ -204,7 +204,7 @@ class MusicTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as root, patch.object(music,'CACHE',Path(root)), patch.dict(sys.modules,{'yt_dlp':module,'yt_dlp.extractor.youtube':extractors}):
             music.run(['video','https://youtu.be/abcdefghijk?si=share','480'])
             lines=(music.CACHE/'video.txt').read_text().splitlines()
-            self.assertEqual(lines[:3],['A music video','https://example.test/video','https://example.test/audio'])
+            self.assertEqual(lines[:3],['張三 月亮代表我的心（伴奏）','https://example.test/video','https://example.test/audio'])
             self.assertIn('height<=480',module.YoutubeDL.call_args.args[0]['format'])
             self.assertEqual(lines[4],'https://www.youtube.com/watch?v=abcdefghijk')
             with self.assertRaisesRegex(ValueError,'quality'):

@@ -11,6 +11,7 @@ static double youtube_resume;
 static unsigned int youtube_recovery_attempts;
 static int youtube_recovery_pending;
 static char youtube_audio[16004],youtube_agent[502],youtube_next_audio[16004],youtube_next_agent[502];
+static char youtube_next_karaoke_export[152];
 static void youtube_stop(void){
     if(youtube_pid){kill(-youtube_pid,SIGKILL);kill(youtube_pid,SIGKILL);waitpid(youtube_pid,NULL,0);}
     youtube_pid=0;
@@ -97,11 +98,18 @@ static int youtube_poll(void){
         if(youtube_for_tv){tv_active=0;music_video_pause(1);}
         snprintf(status,sizeof(status),"INVALID YOUTUBE VIDEO RESULT");return 1;
     }
-    snprintf(title.title,sizeof(title.title),"%.79s",name);
-    if(youtube_for_tv&&tv_active&&youtube_mtv_karaoke&&title.meta[0])
-        karaoke_export_request(title.meta+32,title.title);
+    size_t display_bytes=strlen(name);
+    if(display_bytes>=sizeof(title.title)){
+        display_bytes=sizeof(title.title)-1;
+        while(display_bytes&&((unsigned char)name[display_bytes]&0xc0)==0x80)display_bytes--;
+    }
+    memcpy(title.title,name,display_bytes);title.title[display_bytes]=0;
+    if(preparing&&!tv_active)return 0;
+    int karaoke=title.meta[0]&&karaoke_video_title(name);
+    int export=karaoke&&youtube_for_tv&&tv_active&&youtube_mtv_karaoke;
+    if(karaoke&&(karaoke_features&KARAOKE_ALL))karaoke_guide_request(title.meta+32,name);
     if(preparing){
-        if(!tv_active){return 0;}
+        snprintf(youtube_next_karaoke_export,sizeof(youtube_next_karaoke_export),"%s",export?name:"");
         /* Keep the current player and its control pipe while a second process
          * demuxes compressed packets behind a gate. It never opens SLVideo. */
         pid_t current=player_pid;PlayerPipe control=player_control;Title playing=playing_title;
@@ -120,6 +128,7 @@ static int youtube_poll(void){
         return 0;
     }
     auto_active=0;restart_position=youtube_resume;youtube_resume=0;launch_player(&title);
+    if(player_pid&&export)karaoke_export_request(title.meta+32,name);
     if(!player_pid&&youtube_for_tv){tv_next_at=SDL_GetTicks()+2500;}
     return 1;
 }

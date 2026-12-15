@@ -414,6 +414,7 @@ test: all
 	$(CC) $(CFLAGS) tests/karaoke_guide_test.c -o build/karaoke-guide-test
 	./build/karaoke-guide-test
 	python3 tests/karaoke_guides_test.py
+	python3 tests/karaoke_fetch_test.py
 	$(CC) $(CFLAGS) $(SDL_CFLAGS) tests/phone_playback_test.c -o build/phone-playback-test $(SDL_LIBS)
 	./build/phone-playback-test
 	$(CC) $(CFLAGS) tests/resolver_test.c -o build/resolver-test -lcurl -ljson-c -lcrypto

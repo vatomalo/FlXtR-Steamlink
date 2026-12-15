@@ -10,9 +10,11 @@ server=$(head -n 1 karaoke-guides.url 2>/dev/null)
 [ -n "$server" ] || server=http://100.69.7.81:43940
 mkdir -p karaoke-guides
 mode=guide
+timeout=20
 out=karaoke-guides/$id.flxguide
 if [ "$3" = --ultrastar ]; then
     mode=ultrastar
+    timeout=180
     [ -x ultrastardx/run.sh ] || exit 0
     mkdir -p ultrastardx/songs || exit 1
     out=ultrastardx/songs/mtv-$id
@@ -24,14 +26,28 @@ lock=karaoke-guides/$id.$mode.lock
 mkdir "$lock" 2>/dev/null || exit 0
 part=$lock/download
 song=
-trap 'rm -f "$part"; if [ -n "$song" ]; then rm -f "$song/song.txt" "$song/audio.mp3" "$song/video.mp4"; rmdir "$song"; fi; rmdir "$lock"' 0
+failed=$out.failed
+[ "$mode" != guide ] || rm -f "$failed"
+trap 'rm -f "$part" "$lock/failure"; if [ -n "$song" ]; then rm -f "$song/song.txt" "$song/audio.mp3" "$song/video.mp4"; rmdir "$song"; fi; rmdir "$lock"' 0
 trap 'exit 1' 1 2 15
 ask() {
     # Tailscale runs in userspace here: reach SkyLoft through its SOCKS proxy.
-    curl -s -G --connect-timeout 8 -m 180 "$@" --data-urlencode "title=$title" -o "$part" -w '%{http_code}' "$server/$mode/$id"
+    if result=$(curl -s -G --connect-timeout 5 -m "$timeout" "$@" --data-urlencode "title=$title" -o "$part" -w '%{http_code}' "$server/$mode/$id"); then
+        printf '%s' "$result"
+    else
+        printf 000
+    fi
+}
+fail() {
+    echo "$(date '+%H:%M:%S') $id no $mode: $1"
+    if [ "$mode" = guide ]; then
+        printf '%s\n' "$1" > "$lock/failure" && mv -f "$lock/failure" "$failed"
+    fi
+    exit 1
 }
 tries=0
-while [ "$tries" -lt 90 ]; do
+errors=0
+while [ "$tries" -lt 180 ]; do
     tries=$((tries + 1))
     code=$(ask --socks5-hostname 127.0.0.1:43928)
     [ "$code" = 000 ] && code=$(ask)
@@ -52,10 +68,15 @@ while [ "$tries" -lt 90 ]; do
                 echo "$(date '+%H:%M:%S') $id guide ready"
                 exit 0
             fi
-            exit 1;;
-        202) sleep 10;;
-        404) echo "$(date '+%H:%M:%S') $id no $mode: $(cat "$part" 2>/dev/null)"; exit 0;;
-        *) sleep 20;;
+            fail 'invalid guide received';;
+        202)
+            errors=0
+            if [ "$tries" -lt 8 ]; then sleep 2; else sleep 5; fi;;
+        404) fail "$(head -c 512 "$part" 2>/dev/null)";;
+        *)
+            errors=$((errors + 1))
+            [ "$errors" -lt 4 ] || fail "cannot reach guide service (HTTP $code)"
+            sleep 3;;
     esac
 done
-echo "$(date '+%H:%M:%S') $id gave up waiting"
+fail 'timed out waiting for SkyLoft'

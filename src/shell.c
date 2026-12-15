@@ -1738,6 +1738,8 @@ static void karaoke_guide_request(const char *id,const char *title){
 #if defined(_WIN32) || defined(__ANDROID__)
     (void)title;
 #else
+    char guide[64];snprintf(guide,sizeof(guide),"karaoke-guides/%s.flxguide",id);
+    if(!access(guide,R_OK))return;
     if(access("./karaoke-guide-fetch.sh",R_OK))return;
     const char *args[]={"sh","-c","sh ./karaoke-guide-fetch.sh \"$0\" \"$1\" </dev/null >>karaoke-guides.log 2>&1 &",id,title,NULL};
     pid_t pid=shell_spawn("/bin/sh",args,NULL,NULL);
@@ -2515,6 +2517,7 @@ static void tv_candidate(void){
 }
 static void tv_cancel_prepared(void){
     if(youtube_preparing){youtube_stop();youtube_preparing=0;}
+    youtube_next_karaoke_export[0]=0;
     if(tv_warm_pid){kill(tv_warm_pid,SIGKILL);waitpid(tv_warm_pid,NULL,0);tv_warm_pid=0;}
     tv_warm_phase=0;tv_warm_retry_at=0;tv_buffer_started=0;tv_warm_ad.url[0]=0;
     if(tv_gate>=0)player_pipe_close(tv_gate);
@@ -2542,7 +2545,13 @@ static void tv_begin_prepared(void){
     tv_history_prepare(&playing_title);unlink("playback-started");unlink("playback-position");
     unlink("youtube-playback-outcome");unlink("playback-request");
     close_ui();char go='G';if(tv_gate>=0){ssize_t n=player_pipe_write(tv_gate,&go,1);(void)n;player_pipe_close(tv_gate);}tv_gate=-1;
-    if(!strcmp(playing_title.kind,"youtube")){strcpy(youtube_audio,youtube_next_audio);strcpy(youtube_agent,youtube_next_agent);auto_active=0;return;}
+    if(!strcmp(playing_title.kind,"youtube")){
+        strcpy(youtube_audio,youtube_next_audio);strcpy(youtube_agent,youtube_next_agent);auto_active=0;
+        if(player_pid&&youtube_next_karaoke_export[0])
+            karaoke_export_request(playing_title.meta+32,youtube_next_karaoke_export);
+        youtube_next_karaoke_export[0]=0;
+        return;
+    }
     TvAiring a;if(tv_airing_read(&a)&&a.id==auto_title.id){a.start=(long long)time(NULL);tv_airing_save(&a);}
 }
 static void tv_stage_source(const Title *source){
@@ -2936,7 +2945,7 @@ static void launch_player(const Title *t) {
            (karaoke_video_title(t->title)||karaoke_guide_requested(t->meta+32))){
             char guide[64];snprintf(guide,sizeof(guide),"karaoke-guides/%s.flxguide",t->meta+32);
             setenv("FLXTR_KARAOKE_GUIDE",guide,1);
-            if(access(guide,R_OK))karaoke_guide_request(t->meta+32,t->title);
+            if(access(guide,R_OK)&&!karaoke_guide_requested(t->meta+32))karaoke_guide_request(t->meta+32,t->title);
         }
         if(api_setup.guest)setenv("FLXTR_GUEST_KARAOKE_URL",api_setup.url,1);
         else unsetenv("FLXTR_GUEST_KARAOKE_URL");

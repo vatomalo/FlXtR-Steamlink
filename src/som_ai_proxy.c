@@ -14901,6 +14901,8 @@ static const uint8_t *mapgen_src;       /* the patched image (read by the worker
 static uint8_t *(*backend_rom)(size_t *);
 static uint8_t *patched_rom;            /* (defined with retro_load_game) */
 static void som_mapgen_gate_frame(const uint8_t *ram);
+static int som_mapgen_field_free(const uint8_t *ram);
+static unsigned som_mapgen_party_level(const uint8_t *ram);
 static int mapgen_trip_used;      /* the party has stood in a room of this trip */
 static uint32_t som_mapgen_room_seed(uint32_t trip,unsigned k){return mapgen_seed+(trip-1u)*SOMG_SLOTS+k;}
 /* Balance: the camp of a room is one of the templates whose level band
@@ -15117,7 +15119,12 @@ static void som_mapgen_load(uint8_t *rom,size_t size){
     const char *trip_text=getenv("FLXTR_SOM_MAPGEN_TRIP");
     int saved[SOMG_SLOTS];
     mapgen_trip=som_mapgen_trip_read(saved);
-    if(trip_text){mapgen_trip=(uint32_t)strtoul(trip_text,NULL,10);for(unsigned k=0;k<SOMG_SLOTS;k++)saved[k]=-1;}
+    if(trip_text){      /* "T" or "T.A.B.C" (test: trip T with camp templates A B C) */
+        unsigned long t=0;int v[SOMG_SLOTS]={-1,-1,-1};
+        const int n=sscanf(trip_text,"%lu%*[ ,.]%d%*[ ,.]%d%*[ ,.]%d",&t,&v[0],&v[1],&v[2]);
+        mapgen_trip=(uint32_t)t;
+        for(unsigned k=0;k<SOMG_SLOTS;k++)saved[k]=n==4&&v[k]>=0&&(unsigned)v[k]<SOM_ECO_TEMPLATES?v[k]:-1;
+    }
     if(!mapgen_trip)mapgen_trip=1;
     mapgen_level=0;
     unsigned made=0,cached=0;
@@ -15346,7 +15353,7 @@ static void som_saga_frame(void){
     if(!ram||ram[0xFF])return;
     som_mapgen_gate_frame(ram);
     const int k=som_mapgen_slot(som_word(ram+0xDC)&0x1FFu);
-    if(k<0||!saga.shown[k]||saga.done[k])return;
+    if(k<0||!saga.shown[k]||saga.done[k]||!som_mapgen_field_free(ram))return;
     int up=0,chief=0;
     for(unsigned slot=0;slot<3u;slot++){
         const uint8_t *m=ram+SOM_BUN_MONSTER_BASE+SOM_BUN_OBJECT*slot;
@@ -15391,7 +15398,23 @@ static void som_mapgen_chain(void){
  * map; walking between them starts a trip. It arms once the party has been
  * 3+ tiles away, so coming back out never sends it straight in again. */
 #define SOM_MAPGEN_GATE_MAP 128u
+#define SOM_MAPGEN_GATE_LEVEL 4u   /* the lowest camp band; the prologue at the falls is level 1 */
 static struct {int on;unsigned x,y;uint8_t armed,hinted;} mapgen_gate;
+/* Field play with the player in control: no event, script or menu running
+ * (the checks the jutsu use). The opening story walks the boy over map 128;
+ * a gate taken then sent the script on inside a generated room (Link,
+ * 2026-12-15: the camp vanished, the boy was put back, the next entry hung). */
+static int som_mapgen_field_free(const uint8_t *ram){
+    return ram[0xE4]==1u&&ram[0xE6]==0x0Fu&&ram[0xD0]==0u&&!ram[0xFF];
+}
+static unsigned som_mapgen_party_level(const uint8_t *ram){
+    unsigned level=0;
+    for(unsigned who=0;who<SOM_PARTY_MEMBERS;who++){
+        const uint8_t *hero=ram+0xE000u+0x200u*who;
+        if(hero[0]==1u&&som_word(hero+0x184)&&hero[0x181]<=98u&&hero[0x181]>level)level=hero[0x181];
+    }
+    return level;
+}
 static int som_mapgen_gate_spot(const SomSemMap *m,unsigned x,unsigned y){
     for(int dy=-2;dy<=1;dy++)for(int dx=-1;dx<=1;dx++){   /* 3x3, walked into from the north */
         if(dy==-2&&dx)continue;
@@ -15403,7 +15426,17 @@ static int som_mapgen_gate_spot(const SomSemMap *m,unsigned x,unsigned y){
 static void som_mapgen_gate_place(unsigned map,const SomSemMap *m){
     if(map!=SOM_MAPGEN_GATE_MAP){mapgen_gate.on=0;return;}
     mapgen_gate.on=0;mapgen_gate.armed=0;mapgen_gate.hinted=0;
-    if(!som_rom)return;
+    const uint8_t *ram=som_field_ram();
+    if(!som_rom||!ram)return;
+    const unsigned level=som_mapgen_party_level(ram);
+    if(level<SOM_MAPGEN_GATE_LEVEL){
+        /* torches of an earlier visit go out of sight with the gate */
+        for(unsigned side=0;side<2u;side++)
+            for(unsigned i=0;i<SOM_OBJ_MAX;i++)
+                if(world.obj[i].id&&world.obj[i].origin==0x47415445u+side&&world.obj[i].map==map)som_world_remove(&world,world.obj[i].id);
+        fprintf(stderr,"[som-ai] MAPGEN gate closed: party level %u (opens at %u)\n",level,SOM_MAPGEN_GATE_LEVEL);
+        return;
+    }
     const size_t tr=somg_at(0xC8,0x3000u+4u*SOMG_EXIT_TRANSITION);
     if((somg_w(som_rom,tr)&0x1FFu)!=map)return;
     const unsigned ax=somg_w(som_rom,tr)>>9,ay=som_rom[tr+2]>>1;
@@ -15432,7 +15465,7 @@ static void som_mapgen_gate_place(unsigned map,const SomSemMap *m){
 }
 static int som_mapgen_command(const char *command);
 static void som_mapgen_gate_frame(const uint8_t *ram){
-    if(!mapgen_gate.on||(som_word(ram+0xDC)&0x1FFu)!=SOM_MAPGEN_GATE_MAP)return;
+    if(!mapgen_gate.on||(som_word(ram+0xDC)&0x1FFu)!=SOM_MAPGEN_GATE_MAP||!som_mapgen_field_free(ram))return;
     const uint8_t *h=ram+0xE000u+0x200u*som_pad1_member_in(ram);
     const int dx=(int)som_word(h+2)-(int)(mapgen_gate.x*16u+8u),dy=(int)som_word(h+4)-(int)(mapgen_gate.y*16u+8u);
     const unsigned d=(unsigned)(abs(dx)+abs(dy));
@@ -15533,11 +15566,7 @@ static void som_mapgen_level(void){
     if(!mapgen_on||frame_number%60u)return;
     const uint8_t *ram=som_field_ram();
     if(!ram)return;
-    unsigned level=0;
-    for(unsigned who=0;who<SOM_PARTY_MEMBERS;who++){
-        const uint8_t *hero=ram+0xE000u+0x200u*who;
-        if(hero[0]==1u&&som_word(hero+0x184)&&hero[0x181]<=98u&&hero[0x181]>level)level=hero[0x181];
-    }
+    const unsigned level=som_mapgen_party_level(ram);
     if(!level||level==mapgen_level)return;
     mapgen_level=level;
     int differ=0;

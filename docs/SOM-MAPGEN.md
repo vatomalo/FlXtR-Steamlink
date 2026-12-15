@@ -26,7 +26,13 @@ Three rooms, maps 500, 501 and 502, one trip through them at a time.
   tiles from where the region lets the party back out. Coming near shows
   "A torch-lit path leads into <place>..."; walking between them starts a
   trip. The gate arms only once the party has been 3 tiles away, so coming
-  back out never sends it straight in again. Without the flag there is no
+  back out never sends it straight in again. It opens at party level 4 (the
+  lowest camp band; checked when the party enters map 128) and only takes
+  the party while the player is in control (field mode, no event or
+  script): the opening story walks a level-1 boy over the falls, and a gate
+  taken then ran the story script on inside a generated room (Link,
+  2026-12-15: the camp vanished, the boy was put back, the next entry hung).
+  Story goals are judged only in control too. Without the flag there is no
   gate and nothing of the region in the game.
 - **A new trip on every entry.** Trip t uses seeds `base + 3(t-1) + k`
   (base: `FLXTR_SOM_MAPGEN_SEED`, else the installation's ecology seed).
@@ -176,6 +182,9 @@ every seed's hash stayed the same.
     second entry, and walked; trip 1's objects cleared.
   - `mapgen_gate`: the torch gate on map 128, walked into, trip 1 entered
     and its story started.
+  - `mapgen_gate_closed`: no gate below party level 4.
+  - `mapgen_wolves`: a trip of werewolf packs (`FLXTR_SOM_MAPGEN_TRIP=2.2.2.2`:
+    trip 2, camp templates 2 2 2) entered and walked.
 
 ## Limits
 

@@ -14905,6 +14905,7 @@ static void som_mapgen_luka_frame(const uint8_t *ram);
 static int som_mapgen_field_free(const uint8_t *ram);
 static unsigned som_mapgen_party_level(const uint8_t *ram);
 static int mapgen_trip_used;      /* the party has stood in a room of this trip */
+static int mapgen_evict;          /* a loaded state's rooms could not be rebuilt: the party is sent home */
 /* Home of the region: the Water Palace. Luka (map 139) keeps it; the gate
  * stands in the hall below her (map 137, the brazier corridor), and a trip
  * ends on the palace's own stairs down from her hall (transition 148, 139 ->
@@ -15696,6 +15697,14 @@ static void som_mapgen_level(void){
     }
 }
 static void som_mapgen_frame(void){
+    if(mapgen_evict){   /* the party stands in a room this image does not hold: home, through the palace stairs */
+        uint8_t *ram=som_field_ram();
+        if(ram&&som_mapgen_slot(som_word(ram+0xDC)&0x1FFu)<0)mapgen_evict=0;
+        else if(ram&&som_mapgen_field_free(ram)&&som_arena_go(ram,SOM_MAPGEN_HOME_TRANSITION,0)){
+            mapgen_evict=0;
+            fprintf(stderr,"[som-ai] MAPGEN party sent home to map %u: the loaded state's rooms are not installed\n",SOM_MAPGEN_GATE_MAP);
+        }
+    }
     som_mapgen_chain();
     som_mapgen_level();
     som_saga_frame();
@@ -20020,10 +20029,116 @@ static void som_generals_state_read(const uint8_t *in,size_t cap){
     fprintf(stderr,"[som-ai] WORLD TIME of the save state: %lu (%lu min)%s\n",(unsigned long)world_clock,
             (unsigned long)(world_clock/SOM_GEN_MINUTE),has_clock?"":" (an older state: time kept)");
 }
+/* ---- the region in save states (docs/SOM-MAPGEN.md, "Save states") ----
+ * A fixed 256-byte section at the very end of the state while the region
+ * is on: which trip was installed (trip, base seed, camp templates, walked
+ * flag, room hashes). Loading a state whose trip is not the installed one
+ * rebuilds that trip's rooms (disk cache, else generated: deterministic),
+ * checks their hashes and installs them in the live cartridge image, so
+ * the state never stands in another trip's room. If that cannot be done
+ * and the party is inside a slot, it is sent home (map 137). A state
+ * without the section (older, or region off) changes nothing. */
+#define SOM_MAPGEN_STATE_MAGIC "SOMMAPG1"
+enum {SOM_MAPGEN_STATE_SIZE=256};
+static size_t som_mapgen_state_size(void){
+    const char *off=getenv("FLXTR_SOM_MAPGEN_STATE");       /* tests: 0 = states without the section (as older ones) */
+    return mapgen_on&&!(off&&!strcmp(off,"0"))?SOM_MAPGEN_STATE_SIZE:0u;
+}
+static void som_put32(uint8_t *p,uint32_t v){p[0]=(uint8_t)v;p[1]=(uint8_t)(v>>8);p[2]=(uint8_t)(v>>16);p[3]=(uint8_t)(v>>24);}
+static uint32_t som_get32(const uint8_t *p){return (uint32_t)p[0]|(uint32_t)p[1]<<8|(uint32_t)p[2]<<16|(uint32_t)p[3]<<24;}
+static void som_mapgen_state_write(uint8_t *out){
+    memset(out,0,SOM_MAPGEN_STATE_SIZE);
+    memcpy(out,SOM_MAPGEN_STATE_MAGIC,8);
+    som_put32(out+8,1u);                                     /* layout version */
+    som_put32(out+12,mapgen_trip);som_put32(out+16,mapgen_seed);
+    for(unsigned k=0;k<SOMG_SLOTS;k++){
+        out[20+k]=(uint8_t)(int8_t)mapgen_camp_template[k];
+        som_put32(out+24+4*k,mapgen_rooms[k]?mapgen_rooms[k]->hash:0u);
+    }
+    out[23]=(uint8_t)(mapgen_trip_used!=0);
+    som_put32(out+SOM_MAPGEN_STATE_SIZE-4,som_world_fnv((const char*)out,SOM_MAPGEN_STATE_SIZE-4));
+}
+static int som_mapgen_state_is(const uint8_t *in){
+    return !memcmp(in,SOM_MAPGEN_STATE_MAGIC,8)&&som_get32(in+8)==1u&&
+           som_get32(in+SOM_MAPGEN_STATE_SIZE-4)==som_world_fnv((const char*)in,SOM_MAPGEN_STATE_SIZE-4);
+}
+/* The trip of a loaded state into the image. 1: installed (or already). */
+static int som_mapgen_state_trip(uint32_t trip,const int tmpl[SOMG_SLOTS],const uint32_t hash[SOMG_SLOTS]){
+    int same=trip==mapgen_trip;
+    for(unsigned k=0;k<SOMG_SLOTS&&same;k++)same=tmpl[k]==mapgen_camp_template[k]&&mapgen_rooms[k]&&mapgen_rooms[k]->hash==hash[k];
+    if(same)return 1;
+    size_t live_size=0;
+    uint8_t *live=backend_rom?backend_rom(&live_size):NULL;
+    if(!live||live_size!=som_rom_size||!patched_rom){
+        fprintf(stderr,"[som-ai] MAPGEN state's trip %lu: this core cannot take rooms mid-game (no retro_flxtr_rom)\n",(unsigned long)trip);
+        return 0;
+    }
+    som_mapgen_stop();                       /* the worker shares the model and the cache */
+    SomgRoom *room[SOMG_SLOTS]={0};
+    int ok=1;unsigned cached=0;
+    for(unsigned k=0;k<SOMG_SLOTS&&ok;k++){
+        if(tmpl[k]<0||(unsigned)tmpl[k]>=SOM_ECO_TEMPLATES||!(room[k]=malloc(sizeof(SomgRoom)))){ok=0;break;}
+        uint8_t kinds[4];som_mapgen_kinds(tmpl[k],kinds);
+        int c=0;
+        ok=som_mapgen_make(som_mapgen_room_seed(trip,k),kinds,room[k],&c)&&room[k]->hash==hash[k];
+        cached+=(unsigned)c;
+        if(!ok)fprintf(stderr,"[som-ai] MAPGEN state's trip %lu room %u: hash %08lX not rebuilt (got %08lX)\n",(unsigned long)trip,k,
+                       (unsigned long)hash[k],(unsigned long)(room[k]?room[k]->hash:0u));
+    }
+    static uint8_t mem[0x10000];
+    for(unsigned k=0;k<SOMG_SLOTS&&ok;k++)
+        ok=somg_install_slot(live,live_size,room[k],k,som_mapgen_exit_of(k))&&
+           somg_install_slot(patched_rom,som_rom_size,room[k],k,som_mapgen_exit_of(k))&&somg_slot_holds(live,live_size,k,room[k],mem);
+    if(!ok){
+        for(unsigned k=0;k<SOMG_SLOTS;k++){
+            if(mapgen_rooms[k]){
+                somg_install_slot(live,live_size,mapgen_rooms[k],k,som_mapgen_exit_of(k));
+                somg_install_slot(patched_rom,som_rom_size,mapgen_rooms[k],k,som_mapgen_exit_of(k));
+            }
+            free(room[k]);
+        }
+        som_mapgen_prepare(mapgen_trip+1u);
+        return 0;
+    }
+    for(unsigned k=0;k<SOMG_SLOTS;k++){
+        free(mapgen_rooms[k]);mapgen_rooms[k]=room[k];
+        mapgen_camp_template[k]=tmpl[k];
+        som_mapgen_encounter_renew(k);
+    }
+    const uint32_t was=mapgen_trip;
+    mapgen_trip=trip;
+    som_mapgen_trip_write(mapgen_trip,mapgen_camp_template);
+    som_saga_start();
+    fprintf(stderr,"[som-ai] MAPGEN state's trip %lu reinstalled (trip %lu was installed; %u of %u rooms from the cache)\n",
+            (unsigned long)trip,(unsigned long)was,cached,(unsigned)SOMG_SLOTS);
+    for(unsigned k=0;k<SOMG_SLOTS;k++)som_mapgen_log_room(k);
+    som_mapgen_prepare(mapgen_trip+1u);
+    return 1;
+}
+static void som_mapgen_state_read(const uint8_t *in){
+    if(!mapgen_on)return;
+    const uint32_t trip=som_get32(in+12),seed=som_get32(in+16);
+    int tmpl[SOMG_SLOTS];uint32_t hash[SOMG_SLOTS];
+    for(unsigned k=0;k<SOMG_SLOTS;k++){tmpl[k]=(int8_t)in[20+k];hash[k]=som_get32(in+24+4*k);}
+    const uint8_t *ram=som_live_wram();
+    const int inside=ram&&som_mapgen_slot(som_word(ram+0xDC)&0x1FFu)>=0;
+    int ok=0;
+    if(seed!=mapgen_seed)
+        fprintf(stderr,"[som-ai] MAPGEN state's base seed %lu is not this region's (%lu)\n",(unsigned long)seed,(unsigned long)mapgen_seed);
+    else ok=trip&&som_mapgen_state_trip(trip,tmpl,hash);
+    if(ok){mapgen_trip_used=in[23]!=0;mapgen_evict=0;return;}
+    if(inside){
+        mapgen_evict=1;
+        fprintf(stderr,"[som-ai] MAPGEN state stands in map %u of trip %lu, which is not installed: sending the party home\n",
+                som_word(ram+0xDC)&0x1FFu,(unsigned long)trip);
+    }else fprintf(stderr,"[som-ai] MAPGEN state's trip %lu not installed; trip %lu kept (outside the region)\n",
+                  (unsigned long)trip,(unsigned long)mapgen_trip);
+}
 RETRO_API size_t retro_serialize_size(void){
     load_backend();
     const size_t core=backend_retro_serialize_size?backend_retro_serialize_size():0;
-    return core?core+SOM_PROG_TRAILER_SIZE+(environment_enabled?SOM_ENV_SAVE_SIZE:0u)+som_world_state_size()+som_generals_state_size():0;
+    return core?core+SOM_PROG_TRAILER_SIZE+(environment_enabled?SOM_ENV_SAVE_SIZE:0u)+som_world_state_size()+som_generals_state_size()+
+                som_mapgen_state_size():0;
 }
 RETRO_API bool retro_serialize(void *data,size_t size){
     if(som_clone_pending)return false;
@@ -20033,6 +20148,10 @@ RETRO_API bool retro_serialize(void *data,size_t size){
     const size_t core=backend_retro_serialize_size?backend_retro_serialize_size():0;
     if(!core||!data||size<core)return false;
     if(!backend_retro_serialize(data,core))return false;
+    {   /* the region's section is the last 256 bytes; the rest as before */
+        const size_t tail=som_mapgen_state_size();
+        if(tail&&size>=core+SOM_PROG_TRAILER_SIZE+tail){size-=tail;som_mapgen_state_write((uint8_t*)data+size);}
+    }
     if(size>=core+SOM_PROG_TRAILER_SIZE){
         som_prog_from_disc(&prog,&disciplines);som_perk_prog_store(&prog);som_look_store(&prog);som_banter_store(&prog);
         som_prog_trailer_write(&prog,(uint8_t*)data+core);
@@ -20098,6 +20217,12 @@ RETRO_API bool retro_unserialize(const void *data,size_t size){
     som_intent_board_clear(&intents);memset(intent_unseen,0,sizeof(intent_unseen));
     load_backend();
     const size_t core=backend_retro_serialize_size?backend_retro_serialize_size():0;
+    /* the region's section, when present, is the last 256 bytes */
+    const uint8_t *mapgen_state=NULL;
+    if(core&&data&&size>=core+SOM_PROG_TRAILER_SIZE+SOM_MAPGEN_STATE_SIZE&&
+       som_mapgen_state_is((const uint8_t*)data+size-SOM_MAPGEN_STATE_SIZE)){
+        size-=SOM_MAPGEN_STATE_SIZE;mapgen_state=(const uint8_t*)data+size;
+    }
     /* after the progression trailer: [environment] [world], each optional */
     const size_t base=core+SOM_PROG_TRAILER_SIZE;
     const uint8_t *bytes=(const uint8_t*)data;
@@ -20137,6 +20262,15 @@ RETRO_API bool retro_unserialize(const void *data,size_t size){
         {   /* restored on a load screen: its end is a load */
             const uint8_t *ram=som_live_wram();
             world_seen_load_screen=ram&&ram[0xE4]==0u;
+        }
+        if(mapgen_state)som_mapgen_state_read(mapgen_state);
+        else if(mapgen_on){
+            const uint8_t *ram=som_live_wram();
+            if(ram&&som_mapgen_slot(som_word(ram+0xDC)&0x1FFu)>=0){
+                mapgen_evict=1;
+                fprintf(stderr,"[som-ai] MAPGEN state without the region's section stands in map %u: sending the party home\n",
+                        som_word(ram+0xDC)&0x1FFu);
+            }
         }
         return true;
     }

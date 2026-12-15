@@ -156,6 +156,30 @@ offsets are the same in Turbo.
    - The item is a keyed world-object chest.
    - The native records along the route are the room's wildlife.
 
+## Save states
+
+A save state holds the WRAM of the room it was taken in, but the rooms
+themselves live in the cartridge image, which changes with every new trip.
+So while the region is on, every state ends with a 256-byte section
+`SOMMAPG1` (layout version 1): trip, base seed, the three camp templates,
+whether the trip was walked, the three room hashes, FNV-1a checksum. It is
+the last section, after progression, environment, world and generals.
+
+On load:
+
+| the state | what happens |
+| --- | --- |
+| its trip is the installed one | nothing |
+| another trip, same base seed | that trip's rooms are rebuilt (disk cache, else generated: deterministic), their hashes checked against the state's, and installed in the live image (`retro_flxtr_rom`) and the proxy's copy; the trip file follows; the worker restarts for the trip after it |
+| rebuilding fails, another base seed, or a core without `retro_flxtr_rom` | inside a generated room: the party is sent home (transition 148 to map 137) as soon as the player is in control; outside: the installed trip is kept |
+| no section (an older build, or region off when saved) | inside a generated room: sent home, since the trip cannot be known; outside: nothing |
+| a section, region off now | the section is skipped |
+
+The world objects and generals come from their own sections of the same
+state, so the trip's chests and camps match it. The story of a reinstalled
+trip restarts from its first act's text (act progress is not in the state).
+`FLXTR_SOM_MAPGEN_STATE=0` writes states without the section (tests only).
+
 ## Commands (proxy)
 
 | Command | What it does |
@@ -204,6 +228,11 @@ every seed's hash stayed the same.
   - `mapgen_gate`: walking up the hall passes the gate; stepping west
     between the torches enters trip 1 and its story starts.
   - `mapgen_gate_closed`: no gate below party level 4.
+  - `mapgen_state`: a state saved in trip 1, loaded after trip 2 was
+    installed live: trip 1 reinstalled from the cache (hashes checked) and
+    walked on into its room 2 and out.
+  - `mapgen_state_home`: a state without the section, loaded inside the
+    region after another trip: the party is sent home to map 137.
   - `mapgen_wolves`: a trip of werewolf packs (`FLXTR_SOM_MAPGEN_TRIP=2.2.2.2`:
     trip 2, camp templates 2 2 2) entered and walked.
 

@@ -1,0 +1,30 @@
+# A state that stands in a generated room but cannot say which trip (saved
+# without the region's section, as states of older builds are), loaded
+# after another trip was installed: the party is sent home to the Water
+# Palace (map 137), never left in another trip's room.
+#! env FLXTR_SOM_MAPGEN=1
+#! env FLXTR_SOM_MAPGEN_SEED=1
+#! env FLXTR_SOM_MAPGEN_STATE=0
+#! expect-log MAPGEN region trip 2 installed live
+#! expect-log MAPGEN state without the region's section stands in map 500: sending the party home
+#! expect-log MAPGEN party sent home to map 137
+#! start potos_falls.state
+poke E200 1
+poke E400 1
+cmd mapgen_enter
+frames 140
+expect u16 00DC == 500
+frames 60
+snapshot old.state
+cmd mapgen_walk
+frames 7300
+expect u16 00DC == 137
+frames 120
+cmd mapgen_enter
+frames 140
+expect u16 00DC == 500
+frames 60
+load old.state
+frames 300
+expect u16 00DC == 137
+shot sent_home

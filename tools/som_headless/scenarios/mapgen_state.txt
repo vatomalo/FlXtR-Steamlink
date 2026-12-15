@@ -1,0 +1,40 @@
+# Save states and the region (docs/SOM-MAPGEN.md, "Save states"): a state
+# saved inside trip 1, loaded after trip 2 was installed live, puts trip 1
+# back in the cartridge image (cache, hashes checked) instead of leaving the
+# party in trip 2's bytes; walking on reaches trip 1's room 2 through the
+# chained arrival. The harness "save" reloads at once: same trip, no change.
+# Needs a core with the retro_flxtr_rom hook.
+#! env FLXTR_SOM_MAPGEN=1
+#! env FLXTR_SOM_MAPGEN_SEED=1
+#! expect-log MAPGEN region trip 2 installed live
+#! expect-log MAPGEN state's trip 1 reinstalled \(trip 2 was installed; 3 of 3 rooms from the cache\)
+#! expect-no-log not rebuilt
+#! expect-no-log sending the party home
+#! expect-no-log party sent home
+#! start potos_falls.state
+poke E200 1
+poke E400 1
+cmd mapgen_enter
+frames 140
+expect u16 00DC == 500
+frames 60
+save trip1.state
+cmd mapgen_walk
+frames 7300
+expect u16 00DC == 137
+frames 120
+cmd mapgen_enter
+frames 140
+expect u16 00DC == 500
+frames 60
+shot trip2_room1
+load trip1.state
+frames 30
+expect u16 00DC == 500
+shot trip1_again
+cmd mapgen_walk
+frames 600
+expect u16 00DC == 501
+shot trip1_room2
+frames 2400
+expect u16 00DC == 137

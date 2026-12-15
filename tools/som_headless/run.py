@@ -234,6 +234,7 @@ def main(argv=None):
                 code = 2
             saves = re.findall(r"\[harness\] save (\S+) \d+ bytes serialize 1", log)
             saves += re.findall(r"\[harness\] dump (\S+) \d+ bytes", log)
+            saves += re.findall(r"\[harness\] snapshot (\S+) \d+ bytes serialize 1", log)
             for saved in saves:
                 remote_path = saved if saved.startswith("/") else run_dir + "/" + saved
                 with open(out / Path(saved).name, "wb") as sink:      # states stay outside Git

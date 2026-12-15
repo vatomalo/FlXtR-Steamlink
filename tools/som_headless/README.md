@@ -27,6 +27,11 @@ ROM-free checks: `PYTHONPATH=tools python3 -m unittest tools/test_som_headless.p
 Headless results are not hardware play: they use scripted input and no monsters are near
 the save's inn.
 
+**Start files.** `~/data/som-headless-states/` holds them, outside Git, because they derive from
+the ROM. `states/*.txt` are recipes that rebuild one from another: for example
+`states/opening_falls.txt` plays New Game from `blank.srm` to the first step at Potos Falls.
+`run.py` copies the files a scenario writes with `save`, `snapshot` or `dump` into `--out`.
+
 ## The whole suite (local x86)
 
 Every scenario names its start file with a `#! start NAME` line, and the settings it needs

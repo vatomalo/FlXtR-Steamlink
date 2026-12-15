@@ -1,3 +1,4 @@
+#! start opening_falls.state
 # Start at the beginning of Potos Falls with a classless progression trailer.
 #! expect-log ADVENTURER restored the Rusty Sword at Potos Falls
 expect u16 00DC == 128

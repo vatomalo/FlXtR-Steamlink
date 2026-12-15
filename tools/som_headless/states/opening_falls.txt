@@ -1,0 +1,32 @@
+# Recipe for the start file opening_falls.state (not in Git: it derives from
+# the ROM). A New Game from blank.srm: title, the creator's naming page, the
+# opening story paged with B, until the boy first stands at Potos Falls with
+# the player in control (map 128, CF10 = 0). 60 more frames let the proxy's
+# progression check (every 30 frames) mark the game classless.
+#
+#   python3 tools/som_headless/run.py --rom turbo.smc \
+#       --start ~/data/som-headless-states/blank.srm --out /tmp/o \
+#       tools/som_headless/states/opening_falls.txt
+#   cp /tmp/o/opening_falls.state ~/data/som-headless-states/
+# (run.py copies relative snapshots into --out)
+#! expect-log PROGRESS new game: classless
+#! start blank.srm
+frames 900
+hold START 4
+frames 160
+hold B 4
+frames 160
+hold B 10
+frames 10
+hold B 4
+frames 10
+hold START 4
+frames 220
+until u16 00DC == 128 20000 B
+until_field 20000 B
+frames 60
+expect u16 00DC == 128
+expect u8 CF10 == 0
+expect u8 E1E4 == 1
+shot opening_falls
+snapshot opening_falls.state

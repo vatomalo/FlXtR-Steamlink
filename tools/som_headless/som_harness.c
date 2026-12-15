@@ -29,6 +29,9 @@
  *   trace N                  hash visible pixels after each of N frames
  *   audio NAME               from now on record the audio output (raw stereo
  *                            s16) to OUTDIR/NAME.raw
+ *   until u8|u16 ADDR OP V MAX [BTN]  run frames until WRAM matches (tap BTN 2 of 30
+ *                            frames to page text); fails after MAX frames
+ *   until_field MAX [BTN]    the same until the player is in control (E4 1, E6 0F, D0 0, FF 0)
  *   expect u8|u16 ADDR OP V  WRAM (7E/7F offset, hex) compared with V
  *                            (OP: == != < <= > >=); a miss fails the run
  *   expect-moved MIN MAX     hero moved MIN..MAX px (Manhattan) since mark
@@ -623,6 +626,30 @@ int main(int argc,char **argv){
             const int ok=moved>=k&&moved<=v;
             fprintf(stderr,"[harness] %s line %lu: hero moved %lu px (want %lu..%lu)\n",
                     ok?"ok":"FAIL",line_no,moved,k,v);
+            failures+=!ok;
+        }else if(!strncmp(line,"until",5)){
+            /* until <u8|u16> <addr> <op> <value> <max frames> [BUTTON]
+             * until_field <max frames> [BUTTON]   (player in control: E4 1, E6 0F, D0 0, FF 0)
+             * Runs frames until the condition holds; with BUTTON, taps it (2 of
+             * every 30 frames) to page text. Fails at the limit. */
+            char btn[64]="";unsigned long most=0;int field=0;
+            if(sscanf(line,"until_field %lu %63s",&most,btn)>=1)field=1;
+            else if(sscanf(line,"until %3s %lx %3s %li %lu %63s",a,&addr,op,(long*)&v,&most,btn)<5||
+                    (strcmp(a,"u8")&&strcmp(a,"u16"))||addr+1u>=0x20000u){
+                fprintf(stderr,"[harness] FAIL line %lu: bad until\n",line_no);return 2;
+            }
+            const unsigned m=btn[0]?button_mask(btn):0u;
+            if(m==0xFFFFFFFFu)return 2;
+            unsigned long n=0;int ok=0;
+            for(;n<=most;n++){
+                if(field)ok=ram[0xE4]==1u&&ram[0xE6]==0x0Fu&&ram[0xD0]==0u&&ram[0xFF]==0u;
+                else{const unsigned long got=!strcmp(a,"u16")?u16(ram+addr):ram[addr];ok=compare(got,op,v)==1;}
+                if(ok||n==most)break;
+                buttons=(uint16_t)(m&&n%30u<2u?m:0u);
+                run();frame++;
+            }
+            buttons=0;
+            fprintf(stderr,"[harness] %s line %lu: until %s after %lu frames\n",ok?"ok":"FAIL",line_no,field?"field":"condition",n);
             failures+=!ok;
         }else if(sscanf(line,"expect %3s %lx %3s %li",a,&addr,op,(long*)&v)==4){
             const int wide=!strcmp(a,"u16");

@@ -1,0 +1,26 @@
+# Luka keeps the region. On a fresh save the hall below her (map 137) has no
+# gate; in her hall (map 139) she speaks of the waters below, which opens it;
+# back down in 137 the torches are lit.
+#! env FLXTR_SOM_MAPGEN=1
+#! env FLXTR_SOM_MAPGEN_SEED=1
+#! expect-log MAPGEN gate closed: Luka has not opened it yet
+#! expect-log MAPGEN Luka opened the gate
+#! expect-log MAPGEN Luka speaks \(opens the gate\): trip 1, [A-Z][a-z]+
+#! expect-log MAPGEN gate at tile \(\d+,\d+\) on map 137 \(2 torches lit\)
+#! start potos_falls.state
+poke E200 1
+poke E400 1
+frames 60
+cmd goto_map 137
+frames 300
+expect u16 00DC == 137
+cmd goto_map 139
+frames 300
+expect u16 00DC == 139
+frames 200
+shot luka_speaks
+frames 400
+cmd goto_map 137
+frames 300
+expect u16 00DC == 137
+shot gate_lit

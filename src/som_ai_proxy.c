@@ -14901,9 +14901,20 @@ static const uint8_t *mapgen_src;       /* the patched image (read by the worker
 static uint8_t *(*backend_rom)(size_t *);
 static uint8_t *patched_rom;            /* (defined with retro_load_game) */
 static void som_mapgen_gate_frame(const uint8_t *ram);
+static void som_mapgen_luka_frame(const uint8_t *ram);
 static int som_mapgen_field_free(const uint8_t *ram);
 static unsigned som_mapgen_party_level(const uint8_t *ram);
 static int mapgen_trip_used;      /* the party has stood in a room of this trip */
+/* Home of the region: the Water Palace. Luka (map 139) keeps it; the gate
+ * stands in the hall below her (map 137, the brazier corridor), and a trip
+ * ends on the palace's own stairs down from her hall (transition 148, 139 ->
+ * 137 tile (9,8)). The gate opens once Luka has spoken of it on this save
+ * (a keeper file beside the trip file). */
+#define SOM_MAPGEN_GATE_MAP 137u
+#define SOM_MAPGEN_KEEPER_MAP 139u
+#define SOM_MAPGEN_HOME_TRANSITION 148u
+static int mapgen_keeper;               /* Luka has opened the gate on this save */
+static struct {uint8_t pending,spoken;unsigned long since;} mapgen_luka;
 static uint32_t som_mapgen_room_seed(uint32_t trip,unsigned k){return mapgen_seed+(trip-1u)*SOMG_SLOTS+k;}
 /* Balance: the camp of a room is one of the templates whose level band
  * holds the party's level (as the ecology compiler does with a map's level),
@@ -14993,6 +15004,16 @@ static void som_mapgen_trip_write(uint32_t trip,const int tmpl[SOMG_SLOTS]){
     fprintf(f,"%lu %d %d %d\n",(unsigned long)trip,tmpl[0],tmpl[1],tmpl[2]);
     if(fclose(f)==0)rename(temp,path);else remove(temp);
 }
+/* "keeper-<rom>-<seed>": present once Luka has opened the gate. */
+static void som_mapgen_keeper_path(char *out,size_t cap){
+    snprintf(out,cap,"%s/keeper-%016llx-%08lx",mapgen_dir,(unsigned long long)prog_rom,(unsigned long)mapgen_seed);
+}
+static void som_mapgen_keeper_write(void){
+    char path[512];som_mapgen_keeper_path(path,sizeof(path));
+    mkdir(mapgen_dir,0755);
+    FILE *f=fopen(path,"w");
+    if(f){fputs("luka\n",f);fclose(f);}
+}
 /* ---- the background worker: the next trip's rooms ---- */
 static pthread_t mapgen_worker;
 static int mapgen_worker_live;
@@ -15074,7 +15095,7 @@ static void som_mapgen_stop(void){
     mapgen_worker_live=0;mapgen_next.quit=0;mapgen_next.busy=0;somg_cancel=0;
 }
 /* ---- install ---- */
-static unsigned som_mapgen_exit_of(unsigned k){return k+1u<SOMG_SLOTS?SOMG_ARRIVAL:SOMG_EXIT_TRANSITION;}
+static unsigned som_mapgen_exit_of(unsigned k){return k+1u<SOMG_SLOTS?SOMG_ARRIVAL:SOM_MAPGEN_HOME_TRANSITION;}
 static void som_mapgen_clones(void){
     static char names[SOMG_SLOTS][32];
     for(unsigned k=0;k<SOMG_SLOTS;k++){
@@ -15112,6 +15133,7 @@ static void som_mapgen_load(uint8_t *rom,size_t size){
     const char *seed_text=getenv("FLXTR_SOM_MAPGEN_SEED");
     mapgen_seed=seed_text?(uint32_t)strtoul(seed_text,NULL,0):som_eco_seed_read();
     const char *why=somg_refusal(rom,size);
+    if(!why&&(somg_w(rom,somg_at(0xC8,0x3000u+4u*SOM_MAPGEN_HOME_TRANSITION))&0x1FFu)!=SOM_MAPGEN_GATE_MAP)why="home transition changed";
     if(why){fprintf(stderr,"[som-ai] MAPGEN off: %s\n",why);return;}
     struct timespec t0,t1;clock_gettime(CLOCK_MONOTONIC,&t0);
     mapgen_model=somg_model_new(rom,size);mapgen_src=rom;
@@ -15126,6 +15148,10 @@ static void som_mapgen_load(uint8_t *rom,size_t size){
         for(unsigned k=0;k<SOMG_SLOTS;k++)saved[k]=n==4&&v[k]>=0&&(unsigned)v[k]<SOM_ECO_TEMPLATES?v[k]:-1;
     }
     if(!mapgen_trip)mapgen_trip=1;
+    {char keeper[512];som_mapgen_keeper_path(keeper,sizeof(keeper));
+     const char *k=getenv("FLXTR_SOM_MAPGEN_KEEPER");          /* tests: 1 = Luka already spoke */
+     mapgen_keeper=k?!strcmp(k,"1"):access(keeper,F_OK)==0;}
+    memset(&mapgen_luka,0,sizeof(mapgen_luka));
     mapgen_level=0;
     unsigned made=0,cached=0;
     for(unsigned k=0;k<SOMG_SLOTS;k++){
@@ -15308,6 +15334,14 @@ static void som_saga_say(unsigned act,const char *text,const char *what){
         memcpy(saga.queue[(saga.head+saga.count)%8u],pages[i],SOM_SAGA_PAGE);saga.count++;
     }
 }
+/* Text (no act placeholders) as top-box pages, after any queued ones. */
+static void som_saga_say_page(const char *text){
+    char pages[SOM_SAGA_PAGES][SOM_SAGA_PAGE];
+    const unsigned n=som_saga_pages(text,pages,SOM_SAGA_PAGES);
+    for(unsigned i=0;i<n&&saga.count<8u;i++){
+        memcpy(saga.queue[(saga.head+saga.count)%8u],pages[i],SOM_SAGA_PAGE);saga.count++;
+    }
+}
 /* One act's text on entering its room: the intro, then the goal. */
 static void som_saga_enter(unsigned k){
     if(k>=SOMG_SLOTS||saga.shown[k])return;
@@ -15352,6 +15386,7 @@ static void som_saga_frame(void){
     const uint8_t *ram=som_field_ram();
     if(!ram||ram[0xFF])return;
     som_mapgen_gate_frame(ram);
+    som_mapgen_luka_frame(ram);
     const int k=som_mapgen_slot(som_word(ram+0xDC)&0x1FFu);
     if(k<0||!saga.shown[k]||saga.done[k]||!som_mapgen_field_free(ram))return;
     int up=0,chief=0;
@@ -15392,14 +15427,22 @@ static void som_mapgen_chain(void){
     som_put_word(ram+0xDC,(uint16_t)(SOMG_MAP+(unsigned)k+1u));
     fprintf(stderr,"[som-ai] MAPGEN room %u leads on to map %u\n",SOMG_MAP+(unsigned)k,SOMG_MAP+(unsigned)k+1u);
 }
-/* ---- the gate: the region's door on map 128 ---- */
+/* ---- the gate: the region's door in the Water Palace (map 137) ---- */
 /* Two lit torches on open ground a few tiles from where the party comes back
- * out of the region (transition 70's arrival), picked on the live collision
- * map; walking between them starts a trip. It arms once the party has been
- * 3+ tiles away, so coming back out never sends it straight in again. */
-#define SOM_MAPGEN_GATE_MAP 128u
+ * out of the region (the home transition's arrival), picked on the live
+ * collision map; walking between them starts a trip. It arms once the party
+ * has been 3+ tiles away, so coming back out never sends it straight in
+ * again. */
 #define SOM_MAPGEN_GATE_LEVEL 4u   /* the lowest camp band; the prologue at the falls is level 1 */
-static struct {int on;unsigned x,y;uint8_t armed,hinted;} mapgen_gate;
+static struct {int on;unsigned x,y,px,py;int vertical;uint8_t armed,hinted;} mapgen_gate;
+/* The gate in map 137, placed by hand (2026-12-15 walk): the hall's floor
+ * is a stone walkway x 6-11 from the forest door (8,25) to Luka's stairs
+ * (8-9,3-7), with water beside it that the collision scan counts as open.
+ * The gap between the two west braziers (x 6-7, rows 13-16) is off the
+ * straight way up: the gate stands there, a torch at each brazier, and is
+ * walked into from the walkway (west). */
+#define SOM_MAPGEN_GATE_PX 104u
+#define SOM_MAPGEN_GATE_PY 240u
 /* Field play with the player in control: no event, script or menu running
  * (the checks the jutsu use). The opening story walks the boy over map 128;
  * a gate taken then sent the script on inside a generated room (Link,
@@ -15437,16 +15480,26 @@ static void som_mapgen_gate_place(unsigned map,const SomSemMap *m){
         fprintf(stderr,"[som-ai] MAPGEN gate closed: party level %u (opens at %u)\n",level,SOM_MAPGEN_GATE_LEVEL);
         return;
     }
-    const size_t tr=somg_at(0xC8,0x3000u+4u*SOMG_EXIT_TRANSITION);
+    if(!mapgen_keeper){
+        fprintf(stderr,"[som-ai] MAPGEN gate closed: Luka has not opened it yet (her hall is map %u)\n",SOM_MAPGEN_KEEPER_MAP);
+        return;
+    }
+    const size_t tr=somg_at(0xC8,0x3000u+4u*SOM_MAPGEN_HOME_TRANSITION);
     if((somg_w(som_rom,tr)&0x1FFu)!=map)return;
     const unsigned ax=somg_w(som_rom,tr)>>9,ay=som_rom[tr+2]>>1;
-    /* rings 3..12 tiles out, the same order every time */
+    if(map==SOM_MAPGEN_GATE_MAP&&som_sem_open(m,SOM_MAPGEN_GATE_PX/16u,SOM_MAPGEN_GATE_PY/16u)){
+        mapgen_gate.on=1;mapgen_gate.vertical=1;
+        mapgen_gate.px=SOM_MAPGEN_GATE_PX;mapgen_gate.py=SOM_MAPGEN_GATE_PY;
+        mapgen_gate.x=mapgen_gate.px/16u;mapgen_gate.y=mapgen_gate.py/16u;
+    }
+    /* elsewhere: rings 3..12 tiles out, the same order every time */
     for(unsigned r=3;r<=12u&&!mapgen_gate.on;r++)
         for(int dy=-(int)r;dy<=(int)r&&!mapgen_gate.on;dy++)for(int dx=-(int)r;dx<=(int)r&&!mapgen_gate.on;dx++){
             if((unsigned)abs(dx)!=r&&(unsigned)abs(dy)!=r)continue;
             const int x=(int)ax+dx,y=(int)ay+dy;
             if(x<2||y<2||!som_mapgen_gate_spot(m,(unsigned)x,(unsigned)y))continue;
-            mapgen_gate.on=1;mapgen_gate.x=(unsigned)x;mapgen_gate.y=(unsigned)y;
+            mapgen_gate.on=1;mapgen_gate.vertical=0;mapgen_gate.x=(unsigned)x;mapgen_gate.y=(unsigned)y;
+            mapgen_gate.px=mapgen_gate.x*16u+8u;mapgen_gate.py=mapgen_gate.y*16u+8u;
         }
     if(!mapgen_gate.on){fprintf(stderr,"[som-ai] MAPGEN gate: no open ground near (%u,%u) on map %u\n",ax,ay,map);return;}
     unsigned made=0;
@@ -15457,7 +15510,8 @@ static void som_mapgen_gate_place(unsigned map,const SomSemMap *m){
         if(found)continue;
         som_world_forget_key(&world,key);
         SomWorldObject *o=som_world_spawn_keyed(&world,SOM_OBJ_KIND_TORCH,map,m->walk_layer>=2u?1u:0u,
-                                                (int32_t)(mapgen_gate.x*16u+8u)+(side?20:-20),(int32_t)(mapgen_gate.y*16u+4u),SOM_OBJ_NONE,key);
+                                                (int32_t)mapgen_gate.px+(mapgen_gate.vertical?0:side?20:-20),
+                                                (int32_t)mapgen_gate.py+(mapgen_gate.vertical?(side?24:-24):-4),SOM_OBJ_NONE,key);
         if(o){o->flags|=SOM_OBJF_LIT;o->origin=key;som_world_mark_placed(&world,key);made++;}
     }
     fprintf(stderr,"[som-ai] MAPGEN gate at tile (%u,%u) on map %u (%u torches lit), %u tiles from the way back\n",
@@ -15467,7 +15521,7 @@ static int som_mapgen_command(const char *command);
 static void som_mapgen_gate_frame(const uint8_t *ram){
     if(!mapgen_gate.on||(som_word(ram+0xDC)&0x1FFu)!=SOM_MAPGEN_GATE_MAP||!som_mapgen_field_free(ram))return;
     const uint8_t *h=ram+0xE000u+0x200u*som_pad1_member_in(ram);
-    const int dx=(int)som_word(h+2)-(int)(mapgen_gate.x*16u+8u),dy=(int)som_word(h+4)-(int)(mapgen_gate.y*16u+8u);
+    const int dx=(int)som_word(h+2)-(int)mapgen_gate.px,dy=(int)som_word(h+4)-(int)mapgen_gate.py;
     const unsigned d=(unsigned)(abs(dx)+abs(dy));
     if(d>=48u){mapgen_gate.armed=1;if(d>=96u)mapgen_gate.hinted=0;return;}
     if(!mapgen_gate.hinted&&mapgen_gate.armed){
@@ -15475,11 +15529,60 @@ static void som_mapgen_gate_frame(const uint8_t *ram){
         char hint[80];snprintf(hint,sizeof(hint),"~A torch-lit path leads|into %s...",mapgen_saga.place);
         som_overlay_say(&overlay,hint,150u);
     }
-    if(mapgen_gate.armed&&abs(dx)<=8&&abs(dy)<=8){
+    if(mapgen_gate.armed&&abs(dx)<=8&&abs(dy)<=(mapgen_gate.vertical?22:8)){   /* anywhere between the torches */
         mapgen_gate.armed=0;
         fprintf(stderr,"[som-ai] MAPGEN gate walked into\n");
         som_mapgen_command("mapgen_enter");
     }
+}
+/* Luka, keeper of the region: a few words (top box) once per visit to her
+ * hall, after a second of the player in control there (her own story
+ * scenes run with the player not in control, and come first). The first
+ * words on a save open the gate. */
+static void som_saga_say_page(const char *text);
+static void som_mapgen_luka_frame(const uint8_t *ram){
+    const unsigned map=som_word(ram+0xDC)&0x1FFu;
+    if(map!=SOM_MAPGEN_KEEPER_MAP){mapgen_luka.pending=0;mapgen_luka.spoken=0;return;}
+    if(mapgen_luka.spoken)return;
+    if(!mapgen_luka.pending){mapgen_luka.pending=1;mapgen_luka.since=frame_number;}
+    if(!som_mapgen_field_free(ram)){mapgen_luka.since=frame_number;return;}
+    if(frame_number<mapgen_luka.since+60u)return;
+    mapgen_luka.spoken=1;
+    char line[SOM_SAGA_TEXT];
+    const unsigned level=som_mapgen_party_level(ram);
+    const char *giver=mapgen_saga.giver;
+    char Giver[24];snprintf(Giver,sizeof(Giver),"%s",giver);
+    if(Giver[0]>='a'&&Giver[0]<='z')Giver[0]=(char)(Giver[0]-32);
+    int done=1;for(unsigned k=0;k<SOMG_SLOTS;k++)done&=saga.done[k];
+    const char *what;
+    /* one page (2 x 32 columns) per line */
+    if(level<SOM_MAPGEN_GATE_LEVEL){
+        what="too young";
+        som_saga_say_page("Luka: The waters below stir. You are not ready for them yet.");
+    }else if(!mapgen_keeper){
+        what="opens the gate";
+        mapgen_keeper=1;som_mapgen_keeper_write();    /* the next entry into map 137 places the gate */
+        fprintf(stderr,"[som-ai] MAPGEN Luka opened the gate (party level %u)\n",level);
+        som_saga_say_page("Luka: The waters under this palace have woken.");
+        som_saga_say_page("They open paths to lands that were not there before.");
+        snprintf(line,sizeof(line),"Two torches burn in the hall below. Between them lies %s.",mapgen_saga.place);
+        som_saga_say_page(line);
+        snprintf(line,sizeof(line),"%s needs help there.",Giver);som_saga_say_page(line);
+        som_saga_say_page("Each time you return, the waters shift. A new path opens.");
+    }else if(done){
+        what="welcomes back";
+        snprintf(line,sizeof(line),"Luka: %s is at peace again.",mapgen_saga.place);som_saga_say_page(line);
+        som_saga_say_page("When you go below, the waters will open a new way.");
+    }else if(mapgen_trip_used){
+        what="the way shifted";
+        snprintf(line,sizeof(line),"Luka: You left %s unfinished.",mapgen_saga.place);som_saga_say_page(line);
+        som_saga_say_page("The waters have moved on. The torches lead elsewhere now.");
+    }else{
+        what="the way waits";
+        som_saga_say_page("Luka: The torches below still burn.");
+        snprintf(line,sizeof(line),"%s waits in %s.",Giver,mapgen_saga.place);som_saga_say_page(line);
+    }
+    fprintf(stderr,"[som-ai] MAPGEN Luka speaks (%s): trip %lu, %s\n",what,(unsigned long)mapgen_trip,mapgen_saga.place);
 }
 /* Chest of the item pocket, once per placement key (taken: never again). */
 static unsigned som_mapgen_item(const SomgRoom *r){
@@ -15510,7 +15613,7 @@ static void som_mapgen_entered(unsigned map,const SomSemMap *m){
     o->origin=key;som_world_mark_placed(&world,key);
     fprintf(stderr,"[som-ai] MAPGEN map %u: chest with item %u at tile (%u,%u)\n",map,item,p->item_x,p->item_y);
 }
-/* mapgen_info, mapgen_enter (from map 128 or 130, through the native
+/* mapgen_info, mapgen_enter (from the gate's map 137, or 128/130 for tests, through the native
  * arrival and fade; a ready next trip is installed first), mapgen_walk (an
  * autopilot along each room's planned route to its exit, room after room,
  * through the game's own collision; a test aid), mapgen_stop. */
@@ -15528,12 +15631,23 @@ static int som_mapgen_command(const char *command){
     }
     if(!strcmp(action,"stop")){mapgen_pilot.on=0;mapgen_pilot.buttons=0;return 1;}
     uint8_t *ram=som_field_ram();
-    if(!strcmp(action,"gate")){       /* test: put the hero 2 tiles north of the gate */
+    if(!strcmp(action,"ascii")){      /* debug: the live map, . open  # blocked  T trigger */
+        SomSemMap m;
+        if(!ram||!som_sem_view(ram,&m))return 0;
+        fprintf(stderr,"[som-ai] MAPGEN ascii map %u %ux%u\n",m.map,m.w,m.h);
+        for(unsigned y=0;y<m.h;y++){
+            char row[129];unsigned n=0;
+            for(unsigned x=0;x<m.w&&n<128u;x++)row[n++]=som_sem_trigger(&m,x,y)?'T':som_sem_open(&m,x,y)?'.':'#';
+            row[n]=0;fprintf(stderr,"[som-ai] MAPGEN ascii %3u %s\n",y,row);
+        }
+        return 1;
+    }
+    if(!strcmp(action,"gate")){       /* test: put the hero 2 tiles before the gate (east of it in 137, else north) */
         if(!ram||!mapgen_gate.on||(som_word(ram+0xDC)&0x1FFu)!=SOM_MAPGEN_GATE_MAP)return 0;
         uint8_t *h=ram+0xE000u+0x200u*som_pad1_member_in(ram);
-        const unsigned x=mapgen_gate.x*16u+8u,y=mapgen_gate.y*16u+8u-32u;
+        const unsigned x=mapgen_gate.px+(mapgen_gate.vertical?32u:0u),y=mapgen_gate.py-(mapgen_gate.vertical?0u:32u);
         h[2]=(uint8_t)x;h[3]=(uint8_t)(x>>8);h[4]=(uint8_t)y;h[5]=(uint8_t)(y>>8);
-        fprintf(stderr,"[som-ai] MAPGEN hero put at (%u,%u) px, north of the gate\n",x,y);
+        fprintf(stderr,"[som-ai] MAPGEN hero put at (%u,%u) px, %s of the gate\n",x,y,mapgen_gate.vertical?"east":"north");
         return 1;
     }
     if(!strcmp(action,"walk")){
@@ -15549,7 +15663,7 @@ static int som_mapgen_command(const char *command){
     if(!ram||ram[0xFF]||ram[0xF1]||ram[0x52]||som_clone_pending||arena_pending||
        native_move_handoff.frames||evade_active||blink_active||special_stage||bash_stage)return 0;
     const unsigned current=som_word(ram+0xDC)&0x1FFu;
-    if(!som_clone_source(current))return 0;
+    if(current!=SOM_MAPGEN_GATE_MAP&&!som_clone_source(current))return 0;   /* 128/130: tests */
     som_mapgen_next_trip();
     if(!som_arena_go(ram,SOMG_ARRIVAL,0))return 0;
     som_clone_pending=&mapgen_clone[0];som_clone_origin=current;som_clone_deadline=frame_number+180u;

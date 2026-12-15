@@ -1,0 +1,22 @@
+# Live crash 2026-12-15 (Link, party level 25): a trip whose camps are all
+# werewolf packs (template 2) never finished entering map 500. Seeds 3-5 as
+# on the Link (base seed 0, trip 2).
+#! env FLXTR_SOM_MAPGEN=1
+#! env FLXTR_SOM_MAPGEN_SEED=0
+#! env FLXTR_SOM_MAPGEN_TRIP=2.2.2.2
+#! expect-log MAPGEN map 500 seed 3 hash F0CE6D76
+#! expect-log MAPGEN entering map 500 from 128 through arrival 71 \(trip 2\)
+#! expect-log SEMANTIC map 500
+#! expect-log SAGA act 1 intro: .
+#! start potos_falls.state
+expect u16 00DC == 128
+poke E200 1
+poke E400 1
+cmd mapgen_enter
+frames 140
+expect u16 00DC == 500
+frames 300
+shot wolves_arrival
+cmd mapgen_walk
+frames 3000
+shot wolves_walk

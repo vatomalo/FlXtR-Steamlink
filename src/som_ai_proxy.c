@@ -14866,6 +14866,7 @@ static uint32_t ecology_seed;
  *   - the installed trip only changes on entering, and is saved, so an
  *     auto-save taken inside the region loads the same rooms. */
 #define SOM_MAPGEN_DIR "/home/apps/retroarch/cores/experimental/som_mapgen"
+#define SOM_MAPGEN_MARKER "/home/apps/retroarch/cores/experimental/som_mapgen_on"
 static const char *mapgen_dir=SOM_MAPGEN_DIR;
 static SomgModel *mapgen_model;
 static const uint8_t *mapgen_src;       /* the patched image (read by the worker: the arrival transition) */
@@ -15070,8 +15071,12 @@ static void som_mapgen_load(uint8_t *rom,size_t size){
     som_mapgen_stop();
     mapgen_on=0;mapgen_trip_used=0;memset(&mapgen_pilot,0,sizeof(mapgen_pilot));
     free(mapgen_model);mapgen_model=NULL;mapgen_src=NULL;
+    /* The flag: FLXTR_SOM_MAPGEN=1, or (where the launcher sets no such
+     * variable, the Steam Link) the opt-in file SOM_MAPGEN_MARKER; =0 wins. */
     const char *option=getenv("FLXTR_SOM_MAPGEN");
-    if(!option||strcmp(option,"1")||prog_rom!=SOM_TURBO_PROFILE_ROM||!rom)return;
+    const int on=option?!strcmp(option,"1"):access(SOM_MAPGEN_MARKER,F_OK)==0;
+    if(!on||prog_rom!=SOM_TURBO_PROFILE_ROM||!rom)return;
+    if(!option)fprintf(stderr,"[som-ai] MAPGEN on by %s\n",SOM_MAPGEN_MARKER);
     const char *dir=getenv("FLXTR_SOM_MAPGEN_DIR");
     mapgen_dir=dir&&*dir?dir:SOM_MAPGEN_DIR;
     const char *seed_text=getenv("FLXTR_SOM_MAPGEN_SEED");

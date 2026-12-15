@@ -5,8 +5,11 @@ ROM image, the way the ecology compiler writes camps. The game then loads
 them itself, with its own loader, piece decoder, collision, monster spawner
 and exit triggers. Nothing new runs on the SNES CPU.
 
-Opt-in: `FLXTR_SOM_MAPGEN=1` (Turbo ROM only). Without it the game is the
-regular game: nothing is generated, written or started.
+Opt-in: `FLXTR_SOM_MAPGEN=1` (Turbo ROM only), or, on the Steam Link,
+whose launcher passes no such variable, the empty file
+`/home/apps/retroarch/cores/experimental/som_mapgen_on` (`FLXTR_SOM_MAPGEN=0`
+overrides it). Without either the game is the regular game: nothing is
+generated, written or started. Delete the file to turn it off again.
 
 ## The region and its trips
 

@@ -1274,6 +1274,7 @@ FORWARD_VOID(retro_set_audio_sample,(retro_audio_sample_t cb),(cb))
 static void (*backend_retro_set_audio_sample_batch)(retro_audio_sample_batch_t cb);
 FORWARD_VOID(retro_set_controller_port_device,(unsigned port,unsigned device),(port,device))
 static void (*backend_retro_reset)(void);
+static int adventurer_sword_tip;
 /* After a console reset WRAM keeps the old field values through the
  * publisher logo, intro and title (7E:00E4/00E6/00DC/E000 unchanged; bare
  * core, 2026-12-03), so the proxy took the intro for the field and acted on
@@ -1303,6 +1304,7 @@ static void som_reset_sleep_check(void){
     }
 }
 RETRO_API void retro_reset(void){
+    adventurer_sword_tip=0;
     shadow_agents.active=0;
     if(on_turbo){reset_sleep=1;reset_left_field=0;reset_sleep_frames=0;
                  fprintf(stderr,"[som-ai] RESET: passing through until the game is in the field again\n");}
@@ -11377,6 +11379,32 @@ static unsigned som_class_supply(uint8_t *ram,unsigned discipline){
     }
     return given;
 }
+/* Turbo's opening normally gives the boy the Rusty Sword before the
+ * Potos Falls grass. Recover a missing inventory entry or a different
+ * equipped weapon here without advancing the native sword event. */
+static void som_adventurer_opening_sword(uint8_t *ram){
+    if(!disciplines.classless||disciplines.selected!=SOM_DISCIPLINE_NONE||
+       !ram||(som_word(ram+0xDC)&0x1FFu)!=128u||(ram[0xCF10]&15u)>=3u||
+       !som_field_idle(ram))return;
+    if(!(ram[0xCF10]&15u)&&!adventurer_sword_tip&&!overlay.frames_left){
+        adventurer_sword_tip=1;
+        som_overlay_say(&overlay,"Follow the river south|Press Attack at the sword",SOM_MESSAGE_FRAMES);
+    }
+    uint8_t *sword=ram+0xCC55u;
+    const unsigned equipped=ram[0xE1E4u];
+    if(*sword==0xFFu){
+        if(equipped==1u){
+            if(ram[0xE1E3u]!=9u)return;
+            *sword=0x40u; /* Rusty Sword already loaded into the native weapon slot. */
+        }else{
+            if(!weapon_gfx_verified)return;
+            *sword=0; /* Native tier zero, equipped through the verified path below. */
+        }
+        fprintf(stderr,"[som-ai] ADVENTURER restored the Rusty Sword at Potos Falls\n");
+    }
+    if(equipped==0u)
+        (void)som_equip_weapon_direct(ram,1u);
+}
 static void som_class_supply_frame(void){
     if((!class_supply_pending&&!class_equip_pending)||
        disciplines.selected>=SOM_DISCIPLINE_COUNT||
@@ -19493,6 +19521,7 @@ static int som_enable_classes_ring(uint8_t *rom,size_t size){
     return 1;
 }
 RETRO_API bool retro_load_game(const struct retro_game_info *game){
+    adventurer_sword_tip=0;
     som_banter_reset();
     som_clones_enabled=0;som_clone_pending=NULL;som_clone_shown=0xffffu;
     native_move_handoff.frames=0;
@@ -21470,6 +21499,7 @@ static void som_run_frame(void){
         som_super_support_frame(backend_retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM));
         som_adventurer_blade_frame(backend_retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM));
         som_town_frame(backend_retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM));
+        som_adventurer_opening_sword(som_live_wram());
         som_class_supply_frame();
         som_ally_equip_frame(backend_retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM));
         som_quick_cast_frame(backend_retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM));

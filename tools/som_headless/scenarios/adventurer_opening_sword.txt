@@ -1,0 +1,10 @@
+# Start at the beginning of Potos Falls with a classless progression trailer.
+#! expect-log ADVENTURER restored the Rusty Sword at Potos Falls
+expect u16 00DC == 128
+expect u8 CF10 == 0
+expect u8 E1E4 == 1
+poke CC55 255
+frames 10
+expect u8 CC55 == 64
+expect u8 E1E3 == 9
+expect u8 CF10 == 0

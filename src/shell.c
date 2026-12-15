@@ -313,7 +313,10 @@ static char adaptive_title_key[16];
 static int quality_height(void);
 static int adaptive_lookup_fallback(void);
 #include "settings_tabs.h"
-static int karaoke_features=KARAOKE_ALL;
+static int karaoke_features=KARAOKE_ALL,karaoke_exit;
+static int karaoke_ultrastar_installed(void){
+    return !access("ultrastardx/run.sh",X_OK)&&!access("karaoke-run.sh",R_OK);
+}
 #include "ambient_effects.h"
 static int music_autoplay=1;
 static int bios_archive_confirm,bios_selected,bios_confirm,bios_on,monochrome_menu,menu_theme,settings_on,quality_setting=DEFAULT_QUALITY,buffer_setting=0,disk_setting=1,subtitle_setting=1,subtitle_scale=2,subtitle_delay;
@@ -2044,9 +2047,9 @@ text(204,96,party_entry==GUEST_KARAOKE?"KARAOKE / GUEST QUEUE":party_entry==4?"T
         text(194,474,status,1,green,86);
     }else if(settings_on){
 #ifdef FLXTR_DESKTOP
-const char *labels[]={"QUALITY TARGET","PREBUFFER","RAM LIMIT","LIBRARY VIEW","SUBTITLES","SUBTITLE SIZE","SUBTITLE DELAY","TV SCHEDULE","TV COMMERCIALS","MENU THEME","GAME BIOS","GAME AUTO RESUME","TV RATING WEIGHT","TV POPULARITY WEIGHT","TV VARIETY WEIGHT","API ACCOUNTS","PARTY GAMES","AUTOPLAY SERIES","AUTO UPDATES","GAME OUTPUT","AUTOPLAY NEXT SONG","MUSIC PLAYER","GAME SCALING","SAMBA DOWNLOAD","SAMBA PASSWORD","SAMBA SHARING","VIDEO SCALING","DEFAULT CORES","ROM PERFORMANCE","MTV GENRE","USB STORAGE SETUP","MTV GENRE WEIGHTS","FUSION GENRE","CONTINUE ON TV","TAILSCALE","AUDIO OUTPUT","TEST AUDIO OUTPUT","STREAM RESOLUTION","STREAM FRAME RATE","STREAM BITRATE","BACKGROUND EFFECT","EFFECT DENSITY","EFFECT SPEED","KARAOKE LIBRARY","LYRIC GUIDE","PITCH GUIDE","CHORD GUIDE","","GUEST KARAOKE"};
+const char *labels[]={"QUALITY TARGET","PREBUFFER","RAM LIMIT","LIBRARY VIEW","SUBTITLES","SUBTITLE SIZE","SUBTITLE DELAY","TV SCHEDULE","TV COMMERCIALS","MENU THEME","GAME BIOS","GAME AUTO RESUME","TV RATING WEIGHT","TV POPULARITY WEIGHT","TV VARIETY WEIGHT","API ACCOUNTS","PARTY GAMES","AUTOPLAY SERIES","AUTO UPDATES","GAME OUTPUT","AUTOPLAY NEXT SONG","MUSIC PLAYER","GAME SCALING","SAMBA DOWNLOAD","SAMBA PASSWORD","SAMBA SHARING","VIDEO SCALING","DEFAULT CORES","ROM PERFORMANCE","MTV GENRE","USB STORAGE SETUP","MTV GENRE WEIGHTS","FUSION GENRE","CONTINUE ON TV","TAILSCALE","AUDIO OUTPUT","TEST AUDIO OUTPUT","STREAM RESOLUTION","STREAM FRAME RATE","STREAM BITRATE","BACKGROUND EFFECT","EFFECT DENSITY","EFFECT SPEED","KARAOKE LIBRARY","LYRIC GUIDE","PITCH GUIDE","CHORD GUIDE","OPEN ULTRASTAR","GUEST KARAOKE"};
 #else
-const char *labels[]={"QUALITY TARGET","RAM PREBUFFER","RAM LIMIT","LIBRARY VIEW","SUBTITLES","SUBTITLE SIZE","SUBTITLE DELAY","TV SCHEDULE","TV COMMERCIALS","MENU THEME","GAME BIOS","GAME AUTO RESUME","TV RATING WEIGHT","TV POPULARITY WEIGHT","TV VARIETY WEIGHT","API ACCOUNTS","PARTY GAMES","AUTOPLAY SERIES","AUTO UPDATES","GAME OUTPUT","AUTOPLAY NEXT SONG","MUSIC PLAYER","GAME SCALING","SAMBA DOWNLOAD","SAMBA PASSWORD","SAMBA SHARING","VIDEO SCALING","DEFAULT CORES","ROM PERFORMANCE","MTV GENRE","USB STORAGE SETUP","MTV GENRE WEIGHTS","FUSION GENRE","CONTINUE ON TV","TAILSCALE","AUDIO OUTPUT","TEST AUDIO OUTPUT","STREAM RESOLUTION","STREAM FRAME RATE","STREAM BITRATE","BACKGROUND EFFECT","EFFECT DENSITY","EFFECT SPEED","KARAOKE LIBRARY","LYRIC GUIDE","PITCH GUIDE","CHORD GUIDE","","GUEST KARAOKE"};
+const char *labels[]={"QUALITY TARGET","RAM PREBUFFER","RAM LIMIT","LIBRARY VIEW","SUBTITLES","SUBTITLE SIZE","SUBTITLE DELAY","TV SCHEDULE","TV COMMERCIALS","MENU THEME","GAME BIOS","GAME AUTO RESUME","TV RATING WEIGHT","TV POPULARITY WEIGHT","TV VARIETY WEIGHT","API ACCOUNTS","PARTY GAMES","AUTOPLAY SERIES","AUTO UPDATES","GAME OUTPUT","AUTOPLAY NEXT SONG","MUSIC PLAYER","GAME SCALING","SAMBA DOWNLOAD","SAMBA PASSWORD","SAMBA SHARING","VIDEO SCALING","DEFAULT CORES","ROM PERFORMANCE","MTV GENRE","USB STORAGE SETUP","MTV GENRE WEIGHTS","FUSION GENRE","CONTINUE ON TV","TAILSCALE","AUDIO OUTPUT","TEST AUDIO OUTPUT","STREAM RESOLUTION","STREAM FRAME RATE","STREAM BITRATE","BACKGROUND EFFECT","EFFECT DENSITY","EFFECT SPEED","KARAOKE LIBRARY","LYRIC GUIDE","PITCH GUIDE","CHORD GUIDE","OPEN ULTRASTAR","GUEST KARAOKE"};
 #endif
 char values[49][40];if(quality_setting==3)snprintf(values[0],40,"AUTO / %dP",adaptive_height);else snprintf(values[0],40,"%dP",qualities[quality_setting]);snprintf(values[1],40,"%d SECONDS",buffer_seconds[buffer_setting]);
         snprintf(values[2],40,"%d MB",disk_megabytes[disk_setting]);snprintf(values[3],40,"%s",coverflow?"COVERFLOW":"SIX-COVER WALL");
@@ -2084,10 +2087,11 @@ char values[49][40];if(quality_setting==3)snprintf(values[0],40,"AUTO / %dP",ada
 #if defined(FLXTR_DESKTOP) || defined(_WIN32)
         for(int i=23;i<=25;i++)snprintf(values[i],40,"STEAM LINK ONLY");
 #endif
-        snprintf(values[43],40,"PLAY IMPORTED SONGS");
+        snprintf(values[43],40,"PLAY LOCAL VIDEOS");
         snprintf(values[44],40,"%s",karaoke_features&KARAOKE_LYRICS?"ON":"OFF");
         snprintf(values[45],40,"%s",karaoke_features&KARAOKE_PITCH?"ON":"OFF");
         snprintf(values[46],40,"%s",karaoke_features&KARAOKE_CHORDS?"ON":"OFF");
+        snprintf(values[47],40,"%s",karaoke_ultrastar_installed()?"SING AND SCORE":"INSTALL PLAYER");
         snprintf(values[48],40,"SCAN QR / VIDEO QUEUE");
         text(194,94,"SETTINGS",3,green,40);
         for(int i=0;i<SETTINGS_TABS;i++){
@@ -3727,6 +3731,12 @@ if(party_entry==3&&(key==SDLK_x||key==SDLK_F2)){FILE *last=fopen("handoff/last",
                 case 44:karaoke_features^=KARAOKE_LYRICS;break;
                 case 45:karaoke_features^=KARAOKE_PITCH;break;
                 case 46:karaoke_features^=KARAOKE_CHORDS;break;
+                case 47:
+                    if(key==SDLK_RETURN){
+                        if(karaoke_ultrastar_installed()){karaoke_exit=1;running=0;}
+                        else snprintf(status,sizeof(status),"INSTALL ULTRASTARDX IN THE FLXTR APP FOLDER");
+                    }
+                    break;
                 case 48:if(key==SDLK_RETURN)accounts_open(GUEST_KARAOKE);break;
                 case 42:ambient_speed=(ambient_speed+step+3)%3;break;
                 case 35:streaming_audio_step(step);break;
@@ -3997,6 +4007,17 @@ int main(int argc,char **argv) {
         else {fprintf(stderr,"Usage: %s [--catalog file] [--screenshot file.bmp] [--frames N] [--no-stars]\n",argv[0]);return 2;}
     }
 
+    if(settings_on&&settings_tab==SETTINGS_KARAOKE){
+        FILE *result=fopen("karaoke-exit-status","r");
+        if(result){
+            int code=-1;
+            if(fscanf(result,"%d",&code)!=1)code=-1;
+            fclose(result);
+            unlink("karaoke-exit-status");
+            settings_row=0;
+            if(code!=0)snprintf(status,sizeof(status),"ULTRASTAR FAILED / SEE KARAOKE.LOG");
+        }
+    }
     if(settings_on&&settings_tab==SETTINGS_STREAMING){
         FILE *test=fopen("moonlight/audio-test-status.txt","r");int code=-1;
         if(test){if(fscanf(test,"%d",&code)!=1)code=-1;fclose(test);}
@@ -4140,7 +4161,7 @@ int main(int argc,char **argv) {
     pid_t children[]={player_pid,catalog_pid,download_bg_pid,prefetch_pid,idle_pid,update_pid,samba_pid,power_pid,video_download_pid,favorite_art_pid,rom_send_pid};
     shutdown_children(children,sizeof(children)/sizeof(children[0]));
     close_ui();for(int i=0;i<4;i++)if(pads[i])SDL_GameControllerClose(pads[i]);
-    SDL_Quit();return stream_audio_test?45:moonlight_exit?44:game_exit?43:restart_shell?42:0;
+    SDL_Quit();return karaoke_exit?49:stream_audio_test?45:moonlight_exit?44:game_exit?43:restart_shell?42:0;
 }
 
 #ifdef _WIN32

@@ -1,92 +1,74 @@
 #!/bin/sh
-# Apply FlXtR's karaoke preferences to the portable player and hand over the display.
+# Run the portable UltraStar player with the same library used by MTV imports.
 set -eu
 cd "$(dirname "$0")"
-app=ultrastardx
+app="$(pwd)/ultrastardx"
 [ -x "$app/run.sh" ] || exit 1
 mkdir -p "$app/songs"
 
-receiver=
-if [ -r /proc/asound/cards ]; then
-    receiver=$(awk '/USB-Audio - Wireless Mic #[0-9]+/ {
-        card=$1
-        sub(/^.*USB-Audio - /, "")
-        printf "%s: USB Audio (hw:%d,0)", $0, card
-        exit
-    }' /proc/asound/cards)
+# Set up an attached SingStar receiver and preserve existing channel assignments.
+receiver=$(awk '/USB-Audio - Wireless Mic #[0-9]+/ {
+    card=$1
+    sub(/^.*USB-Audio - /, "")
+    printf "%s: USB Audio (hw:%d,0)", $0, card
+    exit
+}' /proc/asound/cards 2>/dev/null || true)
+config="$app/config.ini"
+if [ -n "$receiver" ]; then
+    touch "$config"
+    temp=$(mktemp "$app/.config.ini.XXXXXX")
+    trap 'rm -f "$temp"' 0
+    trap 'exit 1' 1 2 15
+    awk -v receiver="$receiver" '
+        BEGIN {
+            next_slot=1
+            receiver_name=device_name(receiver)
+        }
+        {
+            sub(/\r$/, "")
+            if (/^\[/) {
+                if (record) add_receiver()
+                record=(tolower($0)=="[record]")
+                if (record) seen_record=1
+            }
+            if (record && tolower($0) ~ /^(devicename|channel[0-9]+)\[[0-9]+\][ \t]*=/) {
+                slot=$0
+                sub(/^[^[]*\[/, "", slot)
+                sub(/\].*$/, "", slot)
+                if (slot+0>=next_slot) next_slot=slot+1
+
+                if (tolower($0) ~ /^devicename/) {
+                    name=$0
+                    sub(/^[^=]*=[ \t]*/, "", name)
+                    if (device_name(name)==receiver_name) {
+                        configured=1
+                        print "DeviceName[" slot "]=" receiver
+                        next
+                    }
+                }
+            }
+            print
+        }
+        END {
+            if (!seen_record) {
+                print "[Record]"
+                record=1
+            }
+            if (record) add_receiver()
+        }
+        function device_name(value) {
+            sub(/ \(hw:[0-9]+,0\)$/, "", value)
+            return value
+        }
+        function add_receiver() {
+            if (configured) return
+            print "DeviceName[" next_slot "]=" receiver
+            print "Channel1[" next_slot "]=1"
+            print "Channel2[" next_slot "]=2"
+            configured=1
+        }
+    ' "$config" > "$temp"
+    if cmp -s "$temp" "$config"; then rm -f "$temp"; else mv -f "$temp" "$config"; fi
+    trap - 0 1 2 15
 fi
-ini=$app/config.ini
-touch "$ini"
-temp=$(mktemp "$app/.config.ini.XXXXXX")
-trap 'rm -f "$temp"' EXIT
-awk -v receiver="$receiver" '
-    BEGIN {
-        channels=0; monitor=0; delay=140; vocals=100
-    }
-    FILENAME == ARGV[1] {
-        split($0, setting, "=")
-        value=setting[2]
-        if (value !~ /^[0-9]+$/) next
-        if (setting[1]=="karaoke_channels" && value<=2) channels=value+0
-        if (setting[1]=="karaoke_monitor" && value<=1) monitor=value+0
-        if (setting[1]=="karaoke_delay" && value<=500) delay=value+0
-        if (setting[1]=="karaoke_vocals" && value<=100) vocals=value+0
-        next
-    }
-    {
-        sub(/\r$/, "")
-        line[++count]=$0
-    }
-    END {
-        section=""
-        next_device=1
-        for (i=1; i<=count; i++) {
-            field=line[i]
-            if (field ~ /^\[/) section=tolower(field)
-            key=tolower(field)
-            if (section=="[record]" && key ~ /^devicename\[[0-9]+\][ \t]*=/) {
-                index_text=key; sub(/^[^[]*\[/,"",index_text); sub(/\].*$/,"",index_text)
-                slot=index_text+0
-                if (slot>=next_device) next_device=slot+1
-                sub(/^[^=]*=[ \t]*/,"",field)
-                if (field==receiver) device=slot
-            }
-        }
-        if (!device) device=next_device
-        auto_mic=(receiver!="" && channels!=2)
-        section=""
-        for (i=1; i<=count; i++) {
-            field=line[i]
-            if (field ~ /^\[/) {
-                update(section)
-                section=tolower(field)
-                seen[section]=1
-            }
-            key=tolower(field); sub(/=.*/,"",key); sub(/[ \t]+$/,"",key)
-            if (section=="[sound]" && (key=="voicepassthrough" || key=="vocalsvolume")) continue
-            if (section=="[game]" && key=="micdelay") continue
-            if (auto_mic && section=="[record]" &&
-                (key=="devicename[" device "]" || key=="channel1[" device "]" || key=="channel2[" device "]")) continue
-            print field
-        }
-        update(section)
-        if (!seen["[sound]"]) { print "[Sound]"; update("[sound]") }
-        if (!seen["[game]"]) { print "[Game]"; update("[game]") }
-        if (auto_mic && !seen["[record]"]) { print "[Record]"; update("[record]") }
-    }
-    function update(section) {
-        if (section=="[sound]") {
-            print "VoicePassthrough=" (monitor ? "On" : "Off")
-            print "VocalsVolume=" vocals
-        }
-        if (section=="[game]") print "MicDelay=" delay
-        if (auto_mic && section=="[record]") {
-            print "DeviceName[" device "]=" receiver
-            print "Channel1[" device "]=" (channels ? 2 : 1)
-            print "Channel2[" device "]=" (channels ? 1 : 2)
-        }
-    }
-' settings.cfg "$ini" > "$temp"
-mv -f "$temp" "$ini"
-trap - EXIT
-exec "$app/run.sh" -Joypad
+exec "$app/run.sh" -Joypad -ConfigFile "$config" -SongPath "$app/songs"

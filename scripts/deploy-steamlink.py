@@ -16,8 +16,10 @@ from pathlib import Path
 
 BINARIES = ("greenlink", "greenlink-catalog", "greenlink-player", "greenlink-handoff-game")
 MOONLIGHT_FILES = ("moonlight-run.sh", "moonlight/moonlight", "moonlight/flxtr-audio-test", "moonlight/LICENSE", "moonlight/BUILD.txt", "moonlight/SHA256SUMS", "sources/moonlight-flxtr-source.tar.gz")
+KARAOKE_FILES = ("karaoke-guide-fetch.sh", "karaoke-run.sh", "assets/karaoke-required-v1")
 PAYLOAD_FILES = BINARIES + ("greenlink.sh", "power-activity.sh", "assets/som-ai-proxy-required-v1", "tools/usb_setup.py", "tools/usb_mount_template.sh", "tools/handoff.py", "tools/rom_transfer.py", "tools/tailscale_link.py", "tailscale-arm.json", "cores/gambatte_handoff_libretro.so", "cores/gambatte-handoff.json", "cores/GAMBATTE-COPYING.txt", "sources/gambatte-handoff-source.tar.gz", "cores/fceumm_handoff_libretro.so", "cores/fceumm-handoff.json", "cores/FCEUMM-COPYING.txt", "sources/fceumm-handoff-source.tar.gz")
 EXTERNAL_FILES = ("cores/experimental/som_ai_proxy_libretro.so",)
+MANIFEST_FILES = PAYLOAD_FILES + EXTERNAL_FILES + MOONLIGHT_FILES + KARAOKE_FILES
 
 
 def verified_payload(package, destination):
@@ -46,12 +48,14 @@ def verified_payload(package, destination):
         expected = {}
         for line in manifest.decode().splitlines():
             digest, name = line.split()
-            if name not in PAYLOAD_FILES + EXTERNAL_FILES + MOONLIGHT_FILES or name in expected or not re.fullmatch(r"[0-9a-f]{64}", digest):
+            if name not in MANIFEST_FILES or name in expected or not re.fullmatch(r"[0-9a-f]{64}", digest):
                 raise ValueError("Invalid binary manifest")
             expected[name] = digest
         optional = set(expected) & set(MOONLIGHT_FILES[1:])
         if not set(PAYLOAD_FILES).issubset(expected) or (optional and (optional != set(MOONLIGHT_FILES[1:]) or "moonlight-run.sh" not in expected)):
             raise ValueError("Incomplete binary manifest")
+        if set(KARAOKE_FILES) & expected.keys() and not set(KARAOKE_FILES).issubset(expected):
+            raise ValueError("Incomplete Karaoke package")
         files = {name: read(name) for name in expected}
         for name, data in files.items():
             if hashlib.sha256(data).hexdigest() != expected[name]:
@@ -69,7 +73,7 @@ def verified_payload(package, destination):
             for name, data in files.items():
                 info = tarfile.TarInfo(name)
                 info.size = len(data)
-                info.mode = 0o755 if name in PAYLOAD_FILES + EXTERNAL_FILES + MOONLIGHT_FILES else 0o644
+                info.mode = 0o755 if name in MANIFEST_FILES and name != "assets/karaoke-required-v1" else 0o644
                 payload.addfile(info, io.BytesIO(data))
         return version
 

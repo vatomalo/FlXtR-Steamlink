@@ -413,6 +413,7 @@ test: all
 	./build/guest-karaoke-test
 	$(CC) $(CFLAGS) tests/karaoke_guide_test.c -o build/karaoke-guide-test
 	./build/karaoke-guide-test
+	python3 tests/karaoke_guides_test.py
 	$(CC) $(CFLAGS) $(SDL_CFLAGS) tests/phone_playback_test.c -o build/phone-playback-test $(SDL_LIBS)
 	./build/phone-playback-test
 	$(CC) $(CFLAGS) tests/resolver_test.c -o build/resolver-test -lcurl -ljson-c -lcrypto
@@ -532,6 +533,9 @@ test-settings: all
 	./build/handoff-video-settings-test
 	$(CC) $(CFLAGS) $(SDL_CFLAGS) tests/settings_tabs_test.c -o build/settings-tabs-test $(SDL_LIBS) -lSDL2_image -lcurl
 	./build/settings-tabs-test
+	$(CC) $(CFLAGS) $(SDL_CFLAGS) tests/karaoke_settings_test.c -o build/karaoke-settings-test $(SDL_LIBS) -lSDL2_image -lcurl
+	./build/karaoke-settings-test
+	python3 tests/karaoke_launch_test.py
 	$(CC) $(CFLAGS) $(SDL_CFLAGS) tests/samba_service_test.c -o build/samba-service-test $(SDL_LIBS) -lSDL2_image -lcurl
 	./build/samba-service-test
 	python3 tests/samba_install_test.py

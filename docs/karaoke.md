@@ -24,11 +24,12 @@ Link pixel font cannot display.
 
 ## Sing guides for YouTube karaoke
 
-On Steam Link, **Settings → MTV Genre → Karaoke + Genre** also adds each
+On Steam Link, **Settings → Music → MTV Genre → Karaoke + Genre** also adds each
 resolved karaoke track to the installed UltraStar Deluxe song library. The
 same applies when the weighted mix selects the karaoke genre. The export
 runs in the background on SkyLoft and uses the chart aligned to the MTV
-karaoke video. Open UltraStar to play the imported song and score it.
+karaoke video. Select **Settings → Karaoke → Open UltraStar** to play the
+imported song and score it. Exiting UltraStar returns to the Karaoke tab.
 
 YouTube karaoke videos have no vocals, so SkyLoft makes their guides. When a
 karaoke video is queued by a guest, preloaded by MTV or played, the Steam Link
@@ -172,6 +173,8 @@ the upstream Pascal files that use CRLF.
 
 The portable build is at
 `build/steamlink-ultrastar/ultrastardx-steamlink-armv7.tar.gz`.
+Extract the `ultrastardx/` directory into the FlXtR app directory on Steam Link.
+The launcher opens `ultrastardx/songs` and uses `ultrastardx/config.ini`.
 Its `run.sh` selects OpenGL ES and Marvell SDL playback. The ARM executable
 loaded its bundled libraries and ran `-help` under Cortex-A9 emulation.
 Graphics, playback, and scoring still need a hardware run.

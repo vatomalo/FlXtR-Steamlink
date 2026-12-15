@@ -67,6 +67,24 @@ while :; do
     ./greenlink "$@" >>greenlink.log 2>&1
     code=$?
     if [ -r ./power-activity.sh ]; then sh ./power-activity.sh --idle >power-activity.log 2>&1 || true; fi
+    if [ "$code" -eq 49 ]; then
+        mkdir -p handoff; : >handoff/busy
+        sh ./karaoke-run.sh >karaoke.log 2>&1 &
+        karaoke_pid=$!
+        power_guard_pid=
+        if [ -r ./power-activity.sh ]; then
+            sh ./power-activity.sh "$karaoke_pid" >power-activity.log 2>&1 &
+            power_guard_pid=$!
+        fi
+        wait "$karaoke_pid"
+        printf '%d\n' "$?" >karaoke-exit-status
+        if [ -n "$power_guard_pid" ]; then
+            kill -TERM "$power_guard_pid" 2>/dev/null || true
+            wait "$power_guard_pid" 2>/dev/null || true
+        fi
+        set -- --settings-tab KARAOKE
+        continue
+    fi
     if [ "$code" -eq 45 ]; then
         mkdir -p moonlight handoff; : >handoff/busy
         sh ./moonlight-run.sh test >moonlight/audio-test.log 2>&1

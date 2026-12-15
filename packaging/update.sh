@@ -25,6 +25,13 @@ if fetch "$base/latest/download/package-manifest.txt" .update-package-manifest; 
     [ "${#package_version}" -eq 40 ] && [ "${#package_sha}" -eq 64 ] || exit 1
     music_complete=1
     proxy_complete=1
+    karaoke_complete=1
+    karaoke_files='karaoke-run.sh karaoke-guide-fetch.sh'
+    if [ -f assets/karaoke-required-v1 ]; then
+        for part in $karaoke_files; do
+            [ -s "$part" ] || karaoke_complete=0
+        done
+    fi
     if [ -f assets/som-ai-proxy-required-v1 ]; then
         expected_proxy=$(cat .installed-proxy-sha256 2>/dev/null || true)
         actual_proxy=
@@ -44,7 +51,8 @@ if fetch "$base/latest/download/package-manifest.txt" .update-package-manifest; 
     if [ -f assets/tailscale-required-v1 ]; then
         [ -f tools/tailscale_link.py ] && [ -f tailscale-arm.json ] || music_complete=0
     fi
-    if [ "$music_complete" -eq 1 ] && [ "$proxy_complete" -eq 1 ] && [ -f .installed-package-version ] &&
+    if [ "$music_complete" -eq 1 ] && [ "$proxy_complete" -eq 1 ] && [ "$karaoke_complete" -eq 1 ] &&
+       [ -f .installed-package-version ] &&
        [ "$(cat .installed-package-version)" = "$package_version" ] &&
        [ -s .installed-package-sha256 ] &&
        sha256sum -c .installed-package-sha256 >/dev/null 2>&1; then
@@ -66,6 +74,11 @@ if fetch "$base/latest/download/package-manifest.txt" .update-package-manifest; 
     [ -x "$staged/greenlink" ] && [ -x "$staged/greenlink-catalog" ] || exit 1
     [ "$("$staged/greenlink" --version)" = "$package_version" ] || exit 1
     [ "$("$staged/greenlink-catalog" --version)" = "$package_version" ] || { echo "Catalog worker version does not match package" >&2; exit 1; }
+    if [ -f "$staged/assets/karaoke-required-v1" ]; then
+        for part in $karaoke_files; do
+            [ -s "$staged/$part" ] || { echo "Package is missing $part." >&2; exit 1; }
+        done
+    fi
     if [ -f "$staged/assets/som-ai-proxy-required-v1" ]; then
         proxy_source=$staged/cores/experimental/som_ai_proxy_libretro.so
         proxy_dest=/home/apps/retroarch/cores/experimental/som_ai_proxy_libretro.so
@@ -127,13 +140,13 @@ if fetch "$base/latest/download/package-manifest.txt" .update-package-manifest; 
             cp "$staged/retroarch-libs/$part" "retroarch-libs/$part.new" && mv -f "retroarch-libs/$part.new" "retroarch-libs/$part"
         done
     fi
-    for part in moonlight-run.sh karaoke-run.sh deceptive-dice.sh deceptive-dice-release.conf update.sh greenlink.sh power-activity.sh controller-idle.sh samba-run.sh samba-server.sh reset-scummvm-config.sh samba-paths.so samba-packages.json tailscale-arm.json toc.txt catalog.tsv WABT-LICENSE.txt LIBRETRO-API-LICENSE.txt; do
+    for part in moonlight-run.sh $karaoke_files deceptive-dice.sh deceptive-dice-release.conf update.sh greenlink.sh power-activity.sh controller-idle.sh samba-run.sh samba-server.sh reset-scummvm-config.sh samba-paths.so samba-packages.json tailscale-arm.json toc.txt catalog.tsv WABT-LICENSE.txt LIBRETRO-API-LICENSE.txt; do
         if [ -f "$staged/$part" ]; then cp "$staged/$part" "./$part.new" && mv -f "./$part.new" "./$part"; fi
     done
     mv -f .update-backup greenlink.previous
     # A manual install can replace binaries while leaving the version marker.
     # Record hashes from the verified archive, then verify what is on disk.
-    (cd "$staged"; for part in greenlink greenlink-catalog greenlink-player greenlink-download greenlink-audio greenlink-resolver player-menu-v1 greenlink.sh power-activity.sh update.sh controller-idle.sh retroarch-libs/libSDL2-2.0.so.0 cores/snes9x2005_flxtr_libretro.so cores/mame2003_plus_flxtr_libretro.so greenlink-handoff-game tools/handoff.py tools/rom_transfer.py tools/tailscale_link.py tailscale-arm.json cores/gambatte_handoff_libretro.so cores/gambatte-handoff.json cores/fceumm_handoff_libretro.so cores/fceumm-handoff.json; do
+    (cd "$staged"; for part in greenlink greenlink-catalog greenlink-player greenlink-download greenlink-audio greenlink-resolver player-menu-v1 greenlink.sh power-activity.sh update.sh controller-idle.sh $karaoke_files assets/karaoke-required-v1 retroarch-libs/libSDL2-2.0.so.0 cores/snes9x2005_flxtr_libretro.so cores/mame2003_plus_flxtr_libretro.so greenlink-handoff-game tools/handoff.py tools/rom_transfer.py tools/tailscale_link.py tailscale-arm.json cores/gambatte_handoff_libretro.so cores/gambatte-handoff.json cores/fceumm_handoff_libretro.so cores/fceumm-handoff.json; do
         if [ -f "$part" ]; then sha256sum "$part"; fi
     done
     for part in scripts/music-runtime.sh scripts/music-qjs.sh tools/music.py tools/psp_core.py tools/rom_assets.py tools/state_guard.py tools/rom_music.py tools/samba_install.py tools/usb_setup.py tools/usb_mount_template.sh; do

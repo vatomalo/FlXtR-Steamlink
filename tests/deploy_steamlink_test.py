@@ -14,7 +14,7 @@ spec.loader.exec_module(deploy)
 
 
 class DeploymentTest(unittest.TestCase):
-    def package(self, root, *, dirty=b"0\n", corrupt=False, extra=None, duplicate=False, moonlight=False, partial=False):
+    def package(self, root, *, dirty=b"0\n", corrupt=False, extra=None, duplicate=False, moonlight=False, partial=False, karaoke=()):
         elf = b"\x7fELF\x01" + bytes(13) + b"\x28\x00" + bytes(44)
         files = {name: elf if name in deploy.BINARIES else b"#!/bin/sh\nexit 0\n" for name in deploy.PAYLOAD_FILES}
         if moonlight:
@@ -24,7 +24,9 @@ class DeploymentTest(unittest.TestCase):
                 del files["moonlight/LICENSE"]
         files["build-version.txt"] = b"a" * 40 + b"\n"
         files["build-source-dirty.txt"] = dirty
-        names = list(deploy.PAYLOAD_FILES) + [name for name in deploy.MOONLIGHT_FILES if name in files]
+        for name in karaoke:
+            files[name] = b"karaoke fixture\n"
+        names = list(deploy.PAYLOAD_FILES) + [name for name in deploy.MOONLIGHT_FILES if name in files] + list(karaoke)
         files["build-sha256.txt"] = "".join(f"{hashlib.sha256(files[name]).hexdigest()}  {name}\n" for name in names).encode()
         files["settings.cfg"] = b"must not be installed\n"
         if corrupt:
@@ -47,7 +49,7 @@ class DeploymentTest(unittest.TestCase):
             output = root / "payload.tgz"
             self.assertEqual(deploy.verified_payload(self.package(root), output), "a" * 40)
             with tarfile.open(output) as archive:
-                self.assertEqual(set(archive.getnames()), set(deploy.PAYLOAD_FILES) | {"tools", "cores", "sources", "build-version.txt", "build-sha256.txt"})
+                self.assertEqual(set(archive.getnames()), set(deploy.PAYLOAD_FILES) | {"assets", "tools", "cores", "sources", "build-version.txt", "build-sha256.txt"})
 
     def test_invalid_packages_rejected(self):
         for options in ({"dirty": b"1\n"}, {"corrupt": True}, {"extra": "greenlink/../../settings.cfg"}, {"extra": "other/greenlink"}, {"duplicate": True}):
@@ -72,6 +74,22 @@ class DeploymentTest(unittest.TestCase):
             root = Path(directory)
             with self.assertRaises(ValueError):
                 deploy.verified_payload(self.package(root, moonlight=True, partial=True), root / "payload.tgz")
+
+    def test_karaoke_helpers_are_in_verified_payload(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            output = root / "payload.tgz"
+            deploy.verified_payload(self.package(root, karaoke=deploy.KARAOKE_FILES), output)
+            with tarfile.open(output) as archive:
+                for name in deploy.KARAOKE_FILES:
+                    self.assertEqual(archive.extractfile(name).read(), b"karaoke fixture\n")
+
+    def test_karaoke_package_missing_fetch_helper_is_rejected(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            karaoke = tuple(name for name in deploy.KARAOKE_FILES if name != "karaoke-guide-fetch.sh")
+            with self.assertRaisesRegex(ValueError, "Incomplete Karaoke package"):
+                deploy.verified_payload(self.package(root, karaoke=karaoke), root / "payload.tgz")
 
 
 if __name__ == "__main__":

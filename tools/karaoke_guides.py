@@ -34,6 +34,7 @@ import tarfile
 import tempfile
 import threading
 import time
+import unicodedata
 import urllib.parse
 import urllib.request
 
@@ -41,14 +42,15 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from karaoke import parse_chart  # noqa: E402
 
 VIDEO_ID = re.compile(r"[A-Za-z0-9_-]{11}")
+EAST_ASIAN_KARAOKE = r"(?:卡拉\s*[oｏ][kｋ]版?|[纯純]?伴奏(?:版|[带帶])?|カラオケ|오프보컬|노래방)"
 NOISE = re.compile(
     r"\b(?:karaoke|instrumental|off ?vocal|backing track|sing ?along|minus ?one|no vocals?|"
     r"with lyrics|lyrics?|lyric video|version|duos?|duet|hd|hq|4k|official|video|audio|"
-    r"originally performed by|in the style of|key of [a-g][#b]?|key|mv|pv)\b",
+    r"originally performed by|in the style of|key of [a-g][#b]?|key|mv|pv)\b|" + EAST_ASIAN_KARAOKE,
     re.I)
 ORIGINAL_SKIP = re.compile(
     r"\b(?:karaoke|instrumental|off ?vocal|backing|minus ?one|cover|remix|nightcore|sped ?up|"
-    r"slowed|8d|reverb|live|piano|guitar|bass boosted|tutorial|reaction|loop|1 hour|extended)\b",
+    r"slowed|8d|reverb|live|piano|guitar|bass boosted|tutorial|reaction|loop|1 hour|extended)\b|" + EAST_ASIAN_KARAOKE,
     re.I)
 RATE = 11025            # analysis sample rate
 HOP = 0.1               # chroma frame step, seconds
@@ -67,7 +69,7 @@ def song_from_title(title):
     text = html.unescape(title)
     # Bracketed tags almost always describe the upload, not the song.
     text = re.sub(r"[\(\[\{【][^\)\]\}】]*[\)\]\}】]", " ", text)
-    parts = [p.strip() for p in re.split(r"\s+[-–—|:~]\s+|\s*[|｜]\s*", text) if p.strip()]
+    parts = [p.strip() for p in re.split(r"\s+[-–—－|:~]\s+|\s*[|｜]\s*", text) if p.strip()]
     cleaned = []
     for part in parts:
         words = NOISE.sub(" ", part)
@@ -82,7 +84,8 @@ def song_from_title(title):
 
 
 def normal(text):
-    return re.sub(r"[^a-z0-9]+", " ", re.sub(r"['’`]", "", text.lower())).strip()
+    text = unicodedata.normalize("NFKC", text).casefold()
+    return re.sub(r"[\W_]+", " ", re.sub(r"['’`]", "", text)).strip()
 
 
 # ---------------------------------------------------------------- downloads
@@ -101,7 +104,7 @@ def download_audio(url, folder, stem):
     return files[0]
 
 
-def search_original(artist, song, duration):
+def search_original(artist, song, duration, karaoke_video):
     query = f"{artist} {song}".strip()
     entries, seen = [], set()
     # The plain search often ranks the "Artist - Topic" upload first; the
@@ -116,23 +119,30 @@ def search_original(artist, song, duration):
                 entries.append(entry)
     # Uploads put artist and song either way round: both names must appear,
     # in the title or as the channel (YouTube's "Artist - Topic").
-    wanted = set(normal(song + " " + artist).split())
+    artist_name, song_name = normal(artist), normal(song)
+    wanted = set(f"{song_name} {artist_name}".split())
+    # East Asian uploads often join the song title and artist without spaces.
+    joined_names = set()
+    if artist_name and song_name and all(unicodedata.east_asian_width(char) in {"F", "W"}
+                                         for char in artist_name + song_name):
+        joined_names = {artist_name + song_name, song_name + artist_name}
     best, best_score = None, -1
     for entry in entries:
         title = entry.get("title") or ""
         length = entry.get("duration") or 0
-        if ORIGINAL_SKIP.search(title) or not VIDEO_ID.fullmatch(entry.get("id") or ""):
+        ident = entry.get("id") or ""
+        if ident == karaoke_video or ORIGINAL_SKIP.search(title) or not VIDEO_ID.fullmatch(ident):
             continue
         if not length or not 0.8 * duration <= length <= 1.25 * duration:
             continue
         name = normal(title + " " + (entry.get("channel") or entry.get("uploader") or ""))
         words = set(name.split())
-        if wanted and len(wanted & words) * 4 < len(wanted) * 3:
+        if not joined_names & words and len(wanted & words) * 4 < len(wanted) * 3:
             continue
         score = 0
         score += 3 if "topic" in name.split() else 0
         score += 2 if "official audio" in name else 0
-        score += 1 if artist and normal(artist) in name else 0
+        score += 1 if artist_name and artist_name in name else 0
         score -= abs(length - duration) / max(1.0, duration)
         if score > best_score:
             best, best_score = entry, score
@@ -465,10 +475,12 @@ class Usdb:
             self.ready = True
 
     def find(self, artist, song):
+        wanted_song, wanted_artist = normal(song), normal(artist)
+        if not wanted_song:
+            return None
         self.login()
         page = self.post("link=list", {"interpret": artist, "title": song, "limit": "50",
                                        "order": "rating", "ud": "desc"})
-        wanted_song, wanted_artist = normal(song), normal(artist)
         for match in re.finditer(r"<tr[^>]*>(.*?)</tr>", page, re.S | re.I):
             row = match.group(1)
             ident = re.search(r"link=detail&(?:amp;)?id=(\d+)", row)
@@ -604,7 +616,7 @@ def make_guide(video, title, data, model, ultrastar=False):
             except Exception as error:  # a chart is a bonus; fall back
                 log("USDB:", error)
 
-        original = download_audio(search_original(artist, song, duration), folder, "original")
+        original = download_audio(search_original(artist, song, duration, video), folder, "original")
         mapping = align(chroma(decode(original)), karaoke_chroma)
         offset = 0.0
         vocals = separate_vocals(original, folder)

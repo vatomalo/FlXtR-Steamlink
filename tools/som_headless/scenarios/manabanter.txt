@@ -1,3 +1,4 @@
+#! start party_field.state
 #! expect-log \[mana-banter\] topic=0 speaker=[123] turn=1
 #! expect-log \[mana-banter\] topic=0 speaker=[123] turn=2
 frames 140

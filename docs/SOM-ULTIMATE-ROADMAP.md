@@ -1,0 +1,159 @@
+# SOM Ultimate: roadmap
+
+This is the persistent plan. Update it when a stage ends.
+- Status words are those of `SOM-ULTIMATE-FEATURE-MATRIX.md`.
+- Test words are those of `SOM-ULTIMATE-REGRESSIONS.md`.
+- Release categories: **blocker**, **1.0**, **desirable**, **post-1.0**,
+  **experimental**.
+
+Last update: 2026-12-15 (audit; stage A4.1 done).
+
+## Principles that decide order
+
+1. The campaign stays completable, and saves stay safe, before anything new.
+2. Extend the system that exists (see the owners table in
+   `SOM-ULTIMATE-ARCHITECTURE.md` §3); no second source of truth.
+3. A stage ends with:
+   - real-ROM scenarios;
+   - a live check where gameplay changed;
+   - updated docs;
+   - one reviewable commit.
+4. The Link has no frame headroom (`SOM-ULTIMATE-PERFORMANCE.md`). New
+   per-frame work names its cost.
+
+---
+
+## Milestone A: stabilisation
+
+### A1. Green baseline: blocker
+
+- **Status:** 171/176 passed and 0 failed on main (2026-12-15). 4 of the 5
+  "unable to start" fixed (start lines); 1 left.
+- **Files:** `tools/som_headless/`, `~/data/som-headless-states/`.
+- **Acceptance:**
+  - every scenario starts;
+  - the full suite and all 54 unit targets pass on one commit;
+  - the result is recorded in REGRESSIONS.
+- **Missing:** a start state at the very start of Potos Falls (`CF10 == 0`,
+  classless trailer) for `adventurer_opening_sword`. It can be made from
+  `blank.srm` via New Game.
+- **Next:** script that state from `blank.srm` and add it to the states
+  folder README.
+
+### A2. Raids: blocker (they stay off until fixed)
+
+- **Status:** broken, off since 2026-11-18 (red screen: DP $20-$3F
+  corrupted in a combat-mode raid).
+- **Files:** `src/som_raid.h`, raid glue in `som_ai_proxy.c`.
+- **Acceptance:** a raid started from a combat state never touches direct
+  page; a scenario covers it; a live hour with raids on and no red screen.
+- **Tests:** `U:test-som-raid` exists; no real-ROM raid-in-combat
+  scenario.
+- **Next:** reproduce headless from `rabites.state` mid-fight.
+
+### A3. Campaign checkpoints: blocker (B1)
+
+- **Status:** missing past the early maps (Potos, the falls, field, Dwarf
+  inn).
+- **Acceptance:**
+  - a checkpoint state per story segment (the falls, Water Palace, Gaia's
+    Navel, Pandora, the Witch's Castle, Upper Land, Ice Country, Mana
+    Fortress);
+  - each with a scenario that crosses its story transition with the
+    extensions on.
+- **Dependencies:** the player's saves (live `.srm` backups in
+  `~/backups/som-saves`); the story routing knowledge in
+  `som-story-quest` notes.
+- **Platforms:** x86 headless. A live run is needed for B1.
+- **Next:** list the saves already backed up and which segments they cover.
+
+### A4. Save-state integrity: blocker (B3)
+
+- **A4.1 region section. Done 2026-12-15** (`feature/som-ultimate`):
+  - `SOMMAPG1`, the last 256 bytes;
+  - rebuild and reinstall the state's trip from the cache with hashes
+    checked;
+  - if it can't be rebuilt, the party goes home;
+  - tests `S:mapgen_state` and `S:mapgen_state_home` passed;
+  - Link cost of a cache rebuild not measured.
+- **A4.2** Round-trip scenarios for progression, environment, world and
+  generals in one state, plus an "older state" case for each.
+  - Acceptance: every section loads, or is kept with a log line;
+  - no duplicated objects or rewards after load.
+- **A4.3** Table-driven sections (`som_state_sections.h`), extracted when
+  A4.2 touches it (architecture §5).
+- **Known limit:** saga act progress is not in the state. A reinstalled
+  trip's story restarts at act I.
+
+### A5. Link performance table: blocker (B6)
+
+- **Status:** the last full table is from 2026-11-15.
+- **Acceptance:**
+  - P50/P95/P99 frame interval and FPS in field and combat, defaults on,
+    game closed for measurement;
+  - the proxy split by phase.
+- **Next:** at the next time the player hands over the Link.
+
+### A6. Mode policy foundation: 1.0 (enables C)
+
+- **Status:** missing. Arena, region and ManaPlay each handle their own
+  entry and exit.
+- **Acceptance:** `som_mode_policy.h` (pure) covering:
+  - entry and exit conditions;
+  - inventory scope;
+  - rewards;
+  - defeat;
+  - save rule.
+
+  The region and Arena use it; each has entry and exit scenarios.
+
+---
+
+## Milestone B: combat and characters (after A1-A4)
+
+| item | category | status | next action |
+| --- | --- | --- | --- |
+| B1 per-class audit (basic loop, defence, mobility, resources, AI, P2/P3) for all 16 classes; replace `SOM-CLASS-ASSESSMENT.md` | 1.0 | partial | one scenario per class: B string, dodge, X role, AI picks |
+| B2 Caster depth (Mage → Archmage loop: weaving, elemental reactions); casters had identical DPS 11-25 | 1.0 | partial | measure the current caster loop in the Arena, then reactions water+lightning and ice+impact |
+| B3 New classes: Swordmaster, Valkyrie, Starlancer, Gunslinger | desirable | missing | specs first; reuse weapon styles and Artificer ammo |
+| B4 Anatomy sockets beyond the head (hands/grips, back, feet), body types | 1.0 | partial | extend ManaRig per picture: grip socket from weapon frames |
+| B5 Creator tooling: contact-sheet regression over every pose for P1-P3 | 1.0 | partial | `tools/som_anatomy_tool.c` output as an S: test |
+| B6 Skill progression separation (skills / class mastery / proficiency) and anti-farming | 1.0 | partial | audit discipline XP sources against the directive's exploit list |
+| B7 Gambit conditions and presets per class | desirable | partial | |
+| B8 Cooperative techniques (human and AI) | desirable | missing | |
+
+## Milestone C: modes
+
+| item | category | status | next action |
+| --- | --- | --- | --- |
+| C1 Mode policy applied to Arena, region and ManaPlay (A6) | 1.0 | missing | |
+| C2 Region → roguelite: run rules (what survives defeat), run modifiers, a second tile set | desirable | partial (trips, sagas, Luka) | defeat rule in the region: back to Luka, trip items lost |
+| C3 Region topology: branches and optional rooms within 3 slots (slot reuse) | post-1.0 | missing | |
+| C4 Arena modes (tag, survival, boss rush) and balance laboratory | desirable | partial | AI-vs-AI runs reporting win rate, damage and idle time |
+| C5 ManaPlay live verification and AI belief checks | 1.0 | needs verification | one live town game |
+
+## Milestone D: living world
+
+Each item gets the A-style detail when it starts:
+- factions;
+- territory, reusing camps and generals;
+- the nemesis rules, extending lineage;
+- NPC schedules, extending the native walk;
+- reputation and crime;
+- rumours from world state;
+- companion personality and relationships, extending banter;
+- dynamic quests, a shared objective graph seeded from the saga's acts.
+
+## Milestones E-G
+
+- **E (content):** biomes, relics, more social games, professions,
+  equipment, familiars, housing, recruitment.
+- **F (tools):** content schemas, creator tools, UI, tutorials.
+- **G (release):** `SOM-ULTIMATE-RELEASE-CHECKLIST.md`.
+
+## Stage log
+
+| date | stage | result |
+| --- | --- | --- |
+| 2026-12-15 | Audit, six docs | Baseline 54/54 unit; 171/176 real-ROM, 0 failed, 5 unable to start (4 fixed) |
+| 2026-12-15 | A4.1 region save-state section | `S:mapgen_state`, `S:mapgen_state_home` passed; 10/10 mapgen scenarios |

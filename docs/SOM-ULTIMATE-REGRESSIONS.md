@@ -1,0 +1,67 @@
+# SOM Ultimate: regressions and test baseline
+
+Report words (directive 21.6):
+- **passed**
+- **failed**
+- **skipped**
+- **unable to start**
+- **inconclusive**
+- **requires manual verification**
+
+An "unable to start" never counts as a pass.
+
+## 1. Baseline (2026-12-15, main f9fc915)
+
+x86 host, the real Turbo ROM, hook core
+`build/cores-host/snes9x2005_plus_flxtr_libretro.so`, `suite.py -j 12`.
+
+| set | passed | failed | unable to start |
+| --- | ---: | ---: | ---: |
+| Unit targets (`make test-som-*`, 54) | 54 | 0 | 0 |
+| Real-ROM scenarios (176) | 171 | 0 | 5 |
+
+The suite recompiles the proxy from the working tree for every scenario.
+During this baseline the tree also held the new save-state section of
+`feature/som-ultimate`. Those changes are additive, and the two scenarios
+that cover them were run on their own (below).
+
+**Unable to start (no `#! start` line).** All five were written to be run
+by hand with a start file. Four now have one:
+
+| scenario | start file | result | note |
+| --- | --- | --- | --- |
+| manabanter | party_field.state | passed | |
+| shadow_agents | party_field.state | passed | |
+| manablit_field | field.srm | passed | **Default renderer only:** no ManaBlit check (requires manual verification of ManaBlit with `FLXTR_MANABLIT_MODE=hybrid` and the ManaBlit core patch) |
+| manablit_resume | field.srm | passed | same |
+| adventurer_opening_sword | — | unable to start | needs a state at the very start of Potos Falls (`CF10 == 0`) with a classless trailer; no such file in `~/data/som-headless-states` |
+
+**Added on `feature/som-ultimate`.**
+- `mapgen_state`: passed.
+- `mapgen_state_home`: passed.
+
+## 2. Known regressions and disabled features
+
+| item | since | state | evidence | next action |
+| --- | --- | --- | --- | --- |
+| Raids switched off | 2026-11-18 | broken | Red screen live: DP $20-$3F corrupted by a raid in combat mode | Reproduce headless from a combat state, guard raids to field mode, re-enable behind a flag |
+| Generated room taken during the opening story | 2026-12-15 | fixed, c3db443 | Link log: the gate at level 1 let the story script run inside room 500, and the next entry hung | Gate at level ≥4, player in control. Gate moved to the Water Palace (d0cd3a0) |
+| Old save state inside a generated room after the trip changed | until 2026-12-15 | fixed on `feature/som-ultimate` | design gap, not seen live | `SOMMAPG1` section (`SOM-MAPGEN.md` "Save states") |
+| The semantic scan counts deep water as open (map 137) | 2026-12-15 | known limit | headless walk and screenshots | Gate placed by hand. Do not trust `som_sem_open` near water until the scan reads water collision |
+| ManaPlay not seen live | 2026-12-12 | requires manual verification | | Play one town game on the Link |
+| Wave C intents, Phase C tactics not judged live | 2026-12-05 | requires manual verification | | A live session with the camp encounters |
+
+## 3. Branches not on main
+
+By content (`git cherry`), 2026-12-15.
+
+| branch | commits not on main | last | assessment |
+| --- | ---: | --- | --- |
+| feat/som-shuriken-kusarigama, feat/som-weaponmaster-armour, fix/som-hagane-size, fix/som-ninja-shuriken-vertical, fix/som-taijutsu-unarmed-label | 0 | 11-27 | On main by content: can be deleted |
+| fix/som-summon-ukemi-telekinesis-balance-20261120 | 16 of 18 | 11-20 | Includes an Android fix that forwards Psionics and class controls. **Review**: may hold Android control fixes main lacks |
+| feature/som-ultimate-combat-overhaul | 7 | 11-24 | Companion progression persistence, sword profiles, HUD rows. **Review** against later Waves |
+| fix/som-charge-ai-party, fix/som-effect-render-priority | 2 each | 11-26/27 | Review |
+| feature/som-phase-fi-acceptance-e | 1 | 12-07 | Swordsman mastery acceptance scenario. Review, likely mergeable |
+| experiment/som-turbo-ai-input-bridge-20261111, feature/som-ai-android-core-20261113, feature/som-ai-memory-agent-20261112 | 6, 11, 4 | 11-12..14 | Early experiments. Likely superseded by the bridges on main; confirm before deleting |
+
+Nothing here was merged or deleted in this audit.

@@ -48,6 +48,8 @@ by hand with a start file. Four now have one:
 | Generated room taken during the opening story | 2026-12-15 | fixed, c3db443 | Link log: the gate at level 1 let the story script run inside room 500, and the next entry hung | Gate at level ≥4, player in control. Gate moved to the Water Palace (d0cd3a0) |
 | Old save state inside a generated room after the trip changed | until 2026-12-15 | fixed on `feature/som-ultimate` | design gap, not seen live | `SOMMAPG1` section (`SOM-MAPGEN.md` "Save states") |
 | The semantic scan counts deep water as open (map 137) | 2026-12-15 | known limit | headless walk and screenshots | Gate placed by hand. Do not trust `som_sem_open` near water until the scan reads water collision |
+| World file refused at load ("live.txt: damaged", ".prev" too; the save state's world too) | 2026-12-16 live log | open, cause unknown | Link game.log line 200. The same files copied later the same session load cleanly (checksum and every row good), and the per-save world loaded (79 objects) | Keep the damaged bytes next time (copy before rewrite); check for a write racing the load |
+| Items on the ground could not be picked up with B (the only binding was L2 + A, never shown) | 2026-12-16 player | fixed on `feature/som-ultimate` | `S:object_b_pickup` | Verify live |
 | ManaPlay not seen live | 2026-12-12 | requires manual verification | | Play one town game on the Link |
 | Wave C intents, Phase C tactics not judged live | 2026-12-05 | requires manual verification | | A live session with the camp encounters |
 

@@ -367,6 +367,27 @@ int main(void){
                                    (void)som_world_flight_step(&big,52,&env,i,ev,8);}
     const double us=(double)(clock()-c0)*1e6/CLOCKS_PER_SEC/20000.0;
     printf("object layer, %u objects on the map: %.2f us per frame (context + flight scan, x86)\n",SOM_OBJ_MAX,us);
-    puts("PASS: object catalogue, actions, containers, native items, persistence, flight, queries, art");
+    {   /* B on items (2026-12-16): underfoot picks up whatever way the hero faces;
+         * a barrel ahead is left to the game's swing; held hands: none */
+        SomWorld b;som_world_init(&b);
+        SomWorldObject *herb=som_world_spawn(&b,SOM_OBJ_KIND_ITEM,52,0,100,100,4);
+        SomWorldObject *barrel=som_world_spawn(&b,SOM_OBJ_KIND_BARREL,52,0,300,100,SOM_OBJ_NONE);
+        assert(herb&&barrel);
+        uint32_t id=0,target=0;
+        SomObjActor on=actor(0,106,104,0,-1,120);                  /* on the herb, facing away */
+        assert(som_object_b_action(&b,&on,16,&id,&target)==SOM_OBJACT_PICKUP&&id==herb->id);
+        SomObjActor off=actor(0,140,100,1,0,120);                  /* 40 px off, facing it */
+        assert(som_obj_underfoot(&b,&off,16)==0);
+        SomObjActor at_barrel=actor(0,288,100,1,0,220);            /* a barrel ahead: the swing's */
+        assert(som_object_b_action(&b,&at_barrel,16,&id,&target)==SOM_OBJACT_NONE&&id==0);
+        SomObjActor other_floor=on;other_floor.layer=1;
+        assert(som_object_b_action(&b,&other_floor,16,&id,&target)==SOM_OBJACT_NONE);
+        SomWorldObject *stone=som_world_spawn(&b,SOM_OBJ_KIND_STONE,52,0,500,100,SOM_OBJ_NONE);
+        SomObjActor on_stone=actor(0,500,108,1,0,120);
+        assert(stone&&som_object_b_action(&b,&on_stone,16,&id,&target)==SOM_OBJACT_PICKUP&&id==stone->id);
+        assert(som_object_interact(&b,&on_stone,stone->id,SOM_OBJACT_PICKUP,0,&bridge)==SOM_OBJ_OK);
+        assert(som_object_b_action(&b,&on_stone,16,&id,&target)==SOM_OBJACT_NONE);   /* carrying: B throws */
+    }
+    puts("PASS: object catalogue, actions, containers, native items, persistence, flight, queries, art, B on items");
     return 0;
 }

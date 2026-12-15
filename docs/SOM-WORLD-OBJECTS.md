@@ -281,6 +281,16 @@ stops them. A thrown object:
     - anything liftable is picked up.
   - If the object is too heavy, the screen says so.
   - With nothing in reach, A keeps its usual meaning.
+- **B with empty hands** (player, 2026-12-16):
+  - **standing on** a lying item (within 16 px of the hero's feet, whatever way he faces) picks
+    it up: a native item goes to the ring, a small object (a pick box at most 12 px tall:
+    stone, firewood) is carried;
+  - otherwise, ahead in reach: a lying item, a shut chest (opens), or an open chest's first
+    content.
+
+  That press never reaches the game (no swing). Barrels and other big objects are left to the
+  swing, so B still breaks them. Lifting those and putting away stay on L2 + A. The first time
+  the hero stands on an item, the screen shows "B: pick up". Test: `object_b_pickup`.
 - **B while carrying** throws. Hands that are full never swing.
 - The buttons used are hidden from the game and from the other moves until released.
 - Pad 2 and the AI use the same dispatcher through `object_interact <who>` and

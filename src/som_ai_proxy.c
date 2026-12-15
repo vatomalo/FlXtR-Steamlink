@@ -1116,6 +1116,8 @@ static SomEnvSwings world_swings;
 static int world_loaded,world_debug,barrel_art_tried;
 static unsigned world_map=0x10000u;
 static unsigned long world_saved_frame,world_writes,world_write_us;
+#define SOM_WORLD_UNDERFOOT 16             /* px from the hero's feet: B picks up */
+static uint32_t world_b_hint;                 /* the item the B hint was shown for */
 static uint16_t world_hidden_buttons,world_raw_last;   /* pad-1 buttons the object layer took */
 static uint16_t som_world_pad(uint16_t raw);
 static char *world_text;                               /* one buffer for every write */
@@ -12253,6 +12255,21 @@ static uint16_t som_world_pad(uint16_t raw){
     if(held&&(raw&b_bit)){
         world_hidden_buttons|=b_bit;
         if(pressed&b_bit)som_world_do(ram,who,held->id,SOM_OBJACT_THROW,0);
+    }else if(!held){
+        /* B on an item (player, 2026-12-16): standing on it picks it up, a
+         * chest ahead opens; that press never reaches the game (no swing). */
+        const SomObjActor a=som_world_actor_of(ram,who);
+        uint32_t id=0,target=0;
+        const SomObjAction act=som_object_b_action(&world,&a,SOM_WORLD_UNDERFOOT,&id,&target);
+        if(act!=SOM_OBJACT_NONE&&(pressed&b_bit)&&!(raw&l2)){
+            world_hidden_buttons|=b_bit;
+            som_world_do(ram,who,id,act,target);
+        }else if(act==SOM_OBJACT_PICKUP&&id!=world_b_hint){   /* once per item stood on */
+            world_b_hint=id;
+            SomWorldObject *o=som_world_find(&world,id);
+            char buf[40],text[64];
+            if(o){snprintf(text,sizeof(text),"^B: pick up|%s",som_world_name(o,buf,sizeof(buf)));som_overlay_say(&overlay,text,SOM_MESSAGE_FRAMES/2u);}
+        }
     }
     return (uint16_t)(raw&~world_hidden_buttons);
 }

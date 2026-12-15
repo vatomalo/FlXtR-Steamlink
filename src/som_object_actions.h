@@ -404,6 +404,43 @@ static inline int som_world_flying(const SomWorld *w,unsigned map){
         if(w->obj[i].state!=SOM_OBJ_FREE&&w->obj[i].where==SOM_AT_FLYING&&w->obj[i].map==map)return 1;
     return 0;
 }
+/* Underfoot: the nearest live object on the ground of the actor's map and
+ * floor within `radius` px of its feet that it can pick up (a native item,
+ * or a small movable one light enough: a pick box at most SOM_OBJ_SMALL_H
+ * tall, so a stone or firewood but never a barrel), whatever way it faces;
+ * 0 if none. */
+#define SOM_OBJ_SMALL_H 12
+static inline uint32_t som_obj_underfoot(const SomWorld *w,const SomObjActor *a,int radius){
+    uint32_t best=0;long nearest=(long)radius*radius+1;
+    for(unsigned i=0;i<SOM_OBJ_MAX;i++){
+        const SomWorldObject *o=&w->obj[i];
+        if(o->state==SOM_OBJ_FREE||!som_obj_on_ground(o)||!som_obj_live(o)||o->map!=a->map||o->layer!=a->layer)continue;
+        const uint32_t caps=som_obj_caps(o);
+        const SomObjDef *def=som_obj_def(o->kind);
+        if(!(caps&SOM_OBJ_NATIVE_ITEM)&&!((caps&SOM_OBJ_MOVABLE)&&!(caps&SOM_OBJ_SOLID)&&def->body_h<=SOM_OBJ_SMALL_H&&
+                                          def->weight<=a->strength))continue;   /* barrels (26 px tall): B breaks them */
+        const long dx=(long)o->x-a->x,dy=(long)o->y-a->y,d=dx*dx+dy*dy;
+        if(d<nearest){nearest=d;best=o->id;}
+    }
+    return best;
+}
+/* The B button (the game's attack/talk button) on objects, empty hands
+ * only: pick up what lies underfoot (`radius` px); else, in reach ahead,
+ * a native item, a shut chest to open, or a chest's first content. Lifting
+ * and putting away stay on the interact button, so B still breaks barrels.
+ * SOM_OBJACT_NONE: B is the game's. */
+static inline SomObjAction som_object_b_action(SomWorld *w,const SomObjActor *a,int radius,uint32_t *object,uint32_t *target){
+    *object=*target=0;
+    if(som_world_held(w,a->who))return SOM_OBJACT_NONE;
+    const uint32_t under=som_obj_underfoot(w,a,radius);
+    if(under){*object=under;return SOM_OBJACT_PICKUP;}
+    const SomObjAction act=som_object_context(w,a,object,target);
+    const SomWorldObject *o=*object?som_world_find(w,*object):NULL;
+    if(act==SOM_OBJACT_OPEN||act==SOM_OBJACT_TAKE_OUT)return act;
+    if(act==SOM_OBJACT_PICKUP&&o&&(som_obj_caps(o)&SOM_OBJ_NATIVE_ITEM))return act;
+    *object=*target=0;
+    return SOM_OBJACT_NONE;
+}
 /* Companions gather (World Awakens Wave C): the nearest native item lying
  * on the ground within `radius` px of an idle AI companion's feet, same map
  * and floor. *turned is the actor facing it (so it is in reach); 0 if none. */

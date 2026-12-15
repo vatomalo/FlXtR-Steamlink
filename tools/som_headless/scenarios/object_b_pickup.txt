@@ -1,0 +1,25 @@
+# B on items (player, 2026-12-16): standing on a loose item and pressing B
+# picks it up (a herb goes to the item ring, a stone is carried); B again
+# with the stone in hand throws it. Next to a barrel B still breaks it
+# (barrel_* scenarios).
+#! expect-log WORLD BOY pick up object \d+ \(Medical Herb\): done
+#! expect-log WORLD BOY pick up object \d+ \(stone \(placeholder\)\): done
+#! expect-log WORLD BOY throw object \d+ \(stone \(placeholder\)\): done
+#! start rabites.state
+frames 90
+monster 0 -200 200
+monster 1 -200 -200
+monster 2 200 200
+frames 20
+cmd object_spawn item 4 rel 0 4
+frames 10
+hold B 2
+frames 40
+cmd object_list
+cmd object_spawn stone rel 4 6
+frames 10
+hold B 2
+frames 40
+shot carrying
+hold B 2
+frames 60

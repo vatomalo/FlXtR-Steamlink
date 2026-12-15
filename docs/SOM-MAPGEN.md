@@ -1,14 +1,72 @@
-# Seeded generated room (map 500)
+# Seeded generated region (maps 500-502)
 
-`src/som_mapgen.h` builds one field room from a seed and writes it into the
-ROM image at load, the way the ecology compiler writes camps. The game then
-loads that room itself, with its own loader, piece decoder, collision,
-monster spawner and exit triggers. Nothing new runs on the SNES CPU.
+`src/som_mapgen.h` builds field rooms from a seed and writes them into the
+ROM image, the way the ecology compiler writes camps. The game then loads
+them itself, with its own loader, piece decoder, collision, monster spawner
+and exit triggers. Nothing new runs on the SNES CPU.
 
-Opt-in: `FLXTR_SOM_MAPGEN=1` (Turbo ROM only). The seed is
-`FLXTR_SOM_MAPGEN_SEED`, or the installation's ecology seed when that is not
-set. The same ROM and the same seed always give the same bytes, the same
-placements and the same camp.
+Opt-in: `FLXTR_SOM_MAPGEN=1` (Turbo ROM only). Without it the game is the
+regular game: nothing is generated, written or started.
+
+## The region and its trips
+
+Three rooms, maps 500, 501 and 502, one trip through them at a time.
+
+- **Chained by the game's own arrival.** Every room is entered through map
+  129's arrival (transition 71, tile 21,37). The exits of rooms 1 and 2 run
+  transition 71 again; during its fade the proxy turns the target from 129
+  to the next room. The exit of room 3 runs transition 70, back to map 128.
+  If the turn is ever missed, the party lands in the real map 129: never
+  stuck.
+- **The way in: a torch gate on Potos Falls.** With the flag on, map 128
+  gets two lit torches on open ground (3x3, entered from the north) a few
+  tiles from where the region lets the party back out. Coming near shows
+  "A torch-lit path leads into <place>..."; walking between them starts a
+  trip. The gate arms only once the party has been 3 tiles away, so coming
+  back out never sends it straight in again. Without the flag there is no
+  gate and nothing of the region in the game.
+- **A new trip on every entry.** Trip t uses seeds `base + 3(t-1) + k`
+  (base: `FLXTR_SOM_MAPGEN_SEED`, else the installation's ecology seed).
+  Entering from outside installs the next trip when it is ready and the
+  party has stood in a room of the current one; otherwise the same trip
+  again. A new trip clears every world object the last one left on maps
+  500-502 (camp supplies, chests, drops), except what the party carries.
+  The generated rooms get no random population: their routes stay as
+  planned.
+- **Balance.** Each room's camp is a template whose level band holds the
+  party's level (goblins 4-24, werewolves 5-34, the barrow 10-99, the
+  imperial and ninja camps 30-99), as the ecology compiler picks by map
+  level. The game's own scaling then holds members to the party's level.
+  The next trip is re-planned when the party's level band changes.
+
+## Speed: planned around one A9 core
+
+A room costs about 1.2 s on the Steam Link (60-90 ms on x86). It never
+happens on the way in:
+
+| What | How | Cost in play |
+| --- | --- | --- |
+| Model | the sample maps' tile model, built once per ROM load and shared read-only | 45 ms at load |
+| Next trip | a background worker at nice 19 builds the next trip's rooms while the game runs; cancelled on unload | ~1-2 % of the CPU for ~1-3 min |
+| Cache | every room on disk by ROM, seed and camp (`som_mapgen/room-*.bin`, checked by hash on reading) | built once per installation |
+| Entry | the ready rooms are copied into the live cartridge image (`retro_flxtr_rom`, core patch `zzzzzzzzz-rom-write`) and the proxy's copy, while the party is outside every slot | a few KB of copying |
+| ROM load | the saved trip (`som_mapgen/trip-*`: trip and camp templates) is read back from the cache | ~0 ms; 3 rooms (~3.6 s on the A9) only the first time ever |
+
+The installed trip only changes on entering from outside, and is saved, so
+an auto-save taken inside the region loads the same rooms. A RetroArch save
+state from an older trip does not: its rooms are gone (load it outside the
+region). Without the core hook a ready trip is saved and installed at the
+next ROM load instead.
+
+Settings: `FLXTR_SOM_MAPGEN_DIR` (cache and trip files),
+`FLXTR_SOM_MAPGEN_TRIP` (force a trip), `FLXTR_SOM_MAPGEN_NICE` (worker
+priority, default 19), `FLXTR_SOM_MAPGEN_TRACE` (pilot and fade trace).
+
+## The story
+
+Each trip is a three-act story (docs/SOM-SAGA.md): the hook in room 1, the
+complication in room 2 and the resolution in room 3, with a reward chest by
+party level at the end.
 
 ## Native pieces it relies on
 
@@ -57,11 +115,13 @@ offsets are the same in Turbo.
    reach the exit, the camp and the item from the entrance.
 5. **Encode.** Native piece opcodes (literal, run, row copy, LZ), chosen by a
    minimal-bytes parse. Each piece is decoded again to check it.
-6. **Install.** Writes pieces 1020/1021 at `ED:F000` (4 KB, inside the zero
-   tail of Turbo's own piece bank), then the piece list, header, records and
-   events into bank `C8` space. Every target must be blank before writing.
-   After every later ROM patch, `som_mapgen_verify` decodes the room again
-   from the image the core gets. If it differs, the room is switched off.
+6. **Install.** Writes slot k's pieces (4 KB each, inside the zero tail of
+   Turbo's own piece bank, which ends near `ED:3000`), then its piece list,
+   header, records and events into bank `C8` space. Every target must be
+   blank in the image as it comes. After every later ROM patch,
+   `som_mapgen_verify` decodes each room again from the image the core gets;
+   if one differs, the region is off. A live install checks the same in the
+   core's image, and puts the old trip back if it fails.
 7. **Camp, item, encounters.**
    - The camp is a goblin template picked by seed, added as a generated
      `SomEcoEncounter` (`som_eco_add`). Its supplies and general come from the
@@ -73,9 +133,10 @@ offsets are the same in Turbo.
 
 | Command | What it does |
 | --- | --- |
-| `mapgen_info` | Logs the seed, the hash and an ASCII picture of the room |
-| `mapgen_enter` | Goes from a clone source map through arrival 71 and its fade, then redirects to map 500 |
-| `mapgen_walk` | Test autopilot: walks the planned route to the exit under the game's own collision |
+| `mapgen_info` | Logs each room's seed, hash and an ASCII picture |
+| `mapgen_enter` | Installs the next trip when ready, then goes from a clone source map through arrival 71 and its fade to map 500 |
+| `mapgen_gate` | Test: puts the hero 2 tiles north of the gate (map 128) |
+| `mapgen_walk` | Test autopilot: walks each room's planned route to its exit, room after room, under the game's own collision |
 | `mapgen_stop` | Stops the autopilot |
 
 ## Cost (seed 1–60, Turbo ROM)
@@ -102,16 +163,24 @@ every seed's hash stayed the same.
 - `make test-som-mapgen`: ROM-free encoder round trip. Add
   `SOM_ROM=<turbo.smc>` to also check that 60 seeds generate, that they are
   deterministic and distinct, and their connectivity, install and timing.
-- Headless, on the real ROM:
-  - `mapgen_room`: enter, walk to the exit, back on map 128.
+- Headless, on the real ROM (`mapgen_trip` needs a core with the
+  `retro_flxtr_rom` hook, `FLXTR_AI_BASE_CORE`):
+  - `mapgen_room`: enter, walk rooms 1-3 through the chained arrivals, back
+    on map 128; chests in every room.
   - `mapgen_regen`: same seed, same hash and the same loaded room bytes.
-  - `mapgen_seed2`: a different room.
+  - `mapgen_seed2`: a different region.
+  - `mapgen_trip`: trip 2 built in the background, installed live on the
+    second entry, and walked; trip 1's objects cleared.
+  - `mapgen_gate`: the torch gate on map 128, walked into, trip 1 entered
+    and its story started.
 
 ## Limits
 
-- One room (map 500), one tile set (Potos forest), one way in (arrival 71
-  through the clone redirect, started by `mapgen_enter`) and one way out
-  (transition 70 to map 128). No door in the world leads there yet.
-- 3 monster slots and 8 object records, the native limits for one room.
-- 1.2–1.8 s at ROM load on the Link. A cache keyed by seed and ROM hash
-  would make later loads free.
+- One tile set (Potos forest), one way in (the torch gate on map 128,
+  arrival 71 through the clone redirect) and one way out (transition 70 to
+  map 128).
+- 3 monster slots and 6 object records per room.
+- While a transition is staged (`$FF` != 0) `$DC` already names the next
+  map for ~90 frames of walk-out and fade; the world objects and the
+  semantic scan keep the old map until the load (found on these rooms; it
+  applies to native transitions too).

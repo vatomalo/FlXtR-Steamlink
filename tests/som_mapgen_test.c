@@ -63,6 +63,35 @@ int main(void){
         if(!x&&!y)continue;
         if(!x||!y||memcmp(x,y,8)){CHECK(0,"map %u header changed",m);break;}
     }
+    /* a region: one shared model, three slots, the middle one replaced later
+     * (as on a new trip) without touching its neighbours */
+    {
+        memcpy(copy,rom,size);
+        SomgModel *m=somg_model_new(rom,size);
+        CHECK(m!=NULL,"model");
+        static SomgRoom slot[SOMG_SLOTS],again;
+        for(unsigned k=0;k<SOMG_SLOTS&&m;k++){
+            CHECK(somg_generate_with(m,rom,1u+k,camp,&slot[k]),"region seed %u: %s",1u+k,slot[k].why?slot[k].why:"?");
+            CHECK(somg_install_slot(copy,size,&slot[k],k,k+1u<SOMG_SLOTS?SOMG_ARRIVAL:SOMG_EXIT_TRANSITION),"slot %u installs",k);
+        }
+        CHECK(slot[0].hash==a.hash,"the shared model gives the same room (%08X, %08X)",slot[0].hash,a.hash);
+        for(unsigned k=0;k<SOMG_SLOTS;k++)CHECK(somg_slot_holds(copy,size,k,&slot[k],mem),"slot %u decodes to its room",k);
+        for(unsigned k=0;k<SOMG_SLOTS;k++){
+            const size_t ev=somg_at(0xC8,SOMG_EVENTS_AT+SOMG_EVENTS_SLOT*k);
+            CHECK(somg_w(copy,ev)==0x800u+(k+1u<SOMG_SLOTS?SOMG_ARRIVAL:SOMG_EXIT_TRANSITION),"slot %u exit event %04X",k,somg_w(copy,ev));
+            const uint8_t *hh=somg_header(copy,SOMG_MAP+k);
+            CHECK(hh&&!memcmp(hh+8,slot[k].records,8u*SOMG_RECORDS),"slot %u records",k);
+        }
+        CHECK(m&&somg_generate_with(m,rom,4u,camp,&again)&&somg_install_slot(copy,size,&again,1,SOMG_ARRIVAL),"slot 1 replaced");
+        CHECK(somg_slot_holds(copy,size,1,&again,mem)&&somg_slot_holds(copy,size,0,&slot[0],mem)&&
+              somg_slot_holds(copy,size,2,&slot[2],mem),"replacing slot 1 keeps slots 0 and 2");
+        for(unsigned mm=0;mm<511u;mm++)if(mm<SOMG_MAP||mm>SOMG_MAP+SOMG_SLOTS){
+            const uint8_t *x=somg_header(rom,mm),*y=somg_header(copy,mm);
+            if(!x&&!y)continue;
+            if(!x||!y||memcmp(x,y,8)){CHECK(0,"map %u header changed by the region",mm);break;}
+        }
+        free(m);
+    }
     /* many seeds: success rate, time, size; different seeds differ */
     const char *ns=getenv("SOMG_SEEDS");const uint32_t seeds=ns?(uint32_t)strtoul(ns,NULL,0):60u;
     unsigned ok=0,distinct=0,worst_rooms=0;double worst=0,total=0;size_t biggest=0;uint32_t last=0;

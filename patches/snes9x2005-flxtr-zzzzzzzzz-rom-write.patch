@@ -1,0 +1,21 @@
+diff --git a/libretro.c b/libretro.c
+index 65130ed..5fbc45f 100644
+--- a/libretro.c
++++ b/libretro.c
+@@ -838,6 +838,16 @@ RETRO_API const uint8_t *retro_flxtr_main_depth(unsigned *pitch)
+    return GFX.ZBuffer;
+ }
+ 
++/* FlXtR generated rooms: the loaded cartridge image (header removed), so the
++ * proxy can replace a room's bytes between visits. Writes must only touch
++ * data the game has not cached (pieces and tables of a map not loaded). */
++RETRO_API uint8_t *retro_flxtr_rom(size_t *size)
++{
++   if (size)
++      *size = Memory.ROM ? Memory.CalculatedSize : 0;
++   return Memory.ROM;
++}
++
+ bool S9xReadMousePosition(int32_t which1, int32_t* x, int32_t* y, uint32_t* buttons)
+ {
+    (void) which1;

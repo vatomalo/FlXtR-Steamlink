@@ -1,0 +1,23 @@
+# The region's door (docs/SOM-MAPGEN.md): with FLXTR_SOM_MAPGEN=1, Potos
+# Falls gets two lit torches near the way back from the region; walking
+# between them north to south starts a trip through the native arrival.
+#! env FLXTR_SOM_MAPGEN=1
+#! env FLXTR_SOM_MAPGEN_SEED=1
+#! expect-log MAPGEN gate at tile \(\d+,\d+\) on map 128 \(2 torches lit\)
+#! expect-log MAPGEN hero put at
+#! expect-log MAPGEN gate walked into
+#! expect-log MAPGEN entering map 500 from 128 through arrival 71 \(trip 1\)
+#! expect-log SAGA act 1 intro: .
+#! start potos_falls.state
+expect u16 00DC == 128
+poke E200 1
+poke E400 1
+frames 200
+cmd mapgen_gate
+frames 20
+shot gate
+hold DOWN 40
+frames 140
+expect u16 00DC == 500
+frames 400
+shot gate_glade

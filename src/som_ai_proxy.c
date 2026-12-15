@@ -49,6 +49,10 @@ static int shadow_chord;
 #include "som_environment.h"
 #include "som_map_clone.h"
 #include "som_mapgen.h"
+#include "som_saga.h"
+#include <pthread.h>
+#include <sys/resource.h>
+#include <sys/stat.h>
 #include "som_combat_perception.h"
 static SomCombatPerception combat_perception;
 #include "som_telekinesis.h"
@@ -379,15 +383,20 @@ static const SomCloneMap *som_clone_pending;
 static unsigned long som_clone_deadline;
 static unsigned som_clone_origin;
 static unsigned som_clone_shown=0xffffu;
-/* Generated room (src/som_mapgen.h, docs/SOM-MAPGEN.md): FLXTR_SOM_MAPGEN=1. */
-static int mapgen_on;                   /* the room of this ROM load is installed */
-static SomgRoom *mapgen_room;
-static uint32_t mapgen_seed;
-static int mapgen_camp_template=-1;     /* som_eco_templates index of its camp */
-static SomCloneMap mapgen_clone;        /* its native entry: a clone of map 129's arrival */
-static struct {uint8_t on,inside;uint16_t at;unsigned long since,still_since;uint16_t buttons,last_x,last_y;} mapgen_pilot;
+/* Generated region (src/som_mapgen.h, docs/SOM-MAPGEN.md): FLXTR_SOM_MAPGEN=1. */
+static int mapgen_on;                   /* the region of this ROM load is installed */
+static SomgRoom *mapgen_rooms[SOMG_SLOTS];  /* installed: slot k is map SOMG_MAP+k */
+static uint32_t mapgen_seed;            /* base: trip t, slot k is seed + (t-1)*SOMG_SLOTS + k */
+static uint32_t mapgen_trip;            /* the installed trip (1, 2, ...) */
+static int mapgen_camp_template[SOMG_SLOTS];    /* som_eco_templates index of each camp */
+static SomCloneMap mapgen_clone[SOMG_SLOTS];    /* native entry: a clone of map 129's arrival */
+static struct {uint8_t on,settled;uint16_t at,map;unsigned long since,still_since;uint16_t buttons,last_x,last_y;} mapgen_pilot;
+static int som_mapgen_slot(unsigned map){
+    return mapgen_on&&map>=SOMG_MAP&&map<SOMG_MAP+SOMG_SLOTS?(int)(map-SOMG_MAP):-1;
+}
 static const SomCloneMap *som_clone_find(unsigned map){
-    if(mapgen_on&&map==SOMG_MAP)return &mapgen_clone;
+    const int k=som_mapgen_slot(map);
+    if(k>=0)return &mapgen_clone[k];
     return som_clone_by_id(map);
 }
 static int som_mapgen_command(const char *command);
@@ -12350,6 +12359,7 @@ static void som_sem_actors(const uint8_t *ram,SomPopActors *act){
 static void som_eco_map_entered(unsigned map,const SomSemMap *m);
 static void som_mapgen_entered(unsigned map,const SomSemMap *m);
 static void som_world_semantics(uint8_t *ram,unsigned map){
+    if(ram[0xFF])return;                /* walk-out, fade, walk-in: the rooms are mid-change */
     if(world_repopulate){world_repopulate=0;sem_pop_map=0x10000u;}
     if(map!=sem_map){sem_map=map;sem_map_frame=frame_number;return;}
     if(frame_number-sem_map_frame<45ul)return;
@@ -12361,7 +12371,8 @@ static void som_world_semantics(uint8_t *ram,unsigned map){
     struct timespec t0,t1;clock_gettime(CLOCK_MONOTONIC,&t0);
     som_sem_build(&sem_index,&m);
     SomPopActors actors;som_sem_actors(ram,&actors);
-    const unsigned profile=som_pop_profile_auto(m.map,m.tileset,som_rom&&som_eco_combat_map(som_rom,som_rom_size,m.map));
+    const unsigned profile=som_mapgen_slot(m.map)>=0?(unsigned)SOM_POP_NONE:   /* the generated rooms keep their routes clear */
+                           som_pop_profile_auto(m.map,m.tileset,som_rom&&som_eco_combat_map(som_rom,som_rom_size,m.map));
     SomPopReport rep;
     som_population_run(&world,&m,&sem_index,profile,world.seed,&actors,&rep);
     if(fresh)som_eco_map_entered(map,&m);
@@ -12562,7 +12573,10 @@ static void som_world_frame_after(void){
     uint8_t *ram=som_world_ram();
     if(!ram){memset(world_swings.live,0,sizeof(world_swings.live));som_fx_step(&world_fx,frame_number);return;}
     if(!world_loaded)som_world_file_load();
-    const unsigned map=som_word(ram+0xDC);
+    /* $FF != 0: a transition is staged. $DC already names the next map, but
+     * the party walks out of this one for another ~90 frames (traced on the
+     * generated rooms 2026-12-15): it stays the current map until the load. */
+    const unsigned map=ram[0xFF]&&world_map!=0x10000u?world_map:som_word(ram+0xDC);
     if(map!=world_map){
         world_map=map;som_fx_clear(&world_fx);memset(world_swings.live,0,sizeof(world_swings.live));
         som_world_compact(&world,frame_number);
@@ -12908,7 +12922,8 @@ static int som_sem_command(const char *command){
             gen+=o->origin!=0;
             if(o->map==m.map){here++;lit+=(o->flags&SOM_OBJF_LIT)!=0;}
         }
-        const unsigned profile=som_pop_profile_auto(m.map,m.tileset,som_rom&&som_eco_combat_map(som_rom,som_rom_size,m.map));
+        const unsigned profile=som_mapgen_slot(m.map)>=0?(unsigned)SOM_POP_NONE:   /* the generated rooms keep their routes clear */
+                           som_pop_profile_auto(m.map,m.tileset,som_rom&&som_eco_combat_map(som_rom,som_rom_size,m.map));
         fprintf(stderr,"[som-ai] POPULATE stats: map %u profile %s, %u objects here (%u lit), %u generated in all,"
                 " %u placements remembered, last pass %lu us\n",m.map,som_pop_names[profile],here,lit,gen,
                 world.placed_count,sem_cost_us);
@@ -14833,88 +14848,587 @@ static uint8_t ecology_live[SOM_ECO_MAX];   /* which ones (index in som_eco_enco
 static unsigned ecology_generated;      /* made by the compiler at this ROM load */
 static uint32_t ecology_seed;
 
-/* ---- the generated room (src/som_mapgen.h, docs/SOM-MAPGEN.md) ----------- */
-/* Generates and installs the room of this ROM load. The seed is
- * FLXTR_SOM_MAPGEN_SEED, else the ecology seed (per installation): the same
- * ROM and seed give the same room, records and encounter. */
+/* ---- the generated region (src/som_mapgen.h, docs/SOM-MAPGEN.md) --------- */
+/* Three rooms, maps SOMG_MAP..+2, entered through map 129's native arrival
+ * and chained by it (each exit but the last runs transition 71, which the
+ * proxy turns to the next slot; the last runs 70, back to map 128).
+ *
+ * Planned around the Steam Link's one A9 core. A room costs about 1.2 s
+ * there, so it never happens on the way in:
+ *   - the tile model is built once per ROM load and shared;
+ *   - a background worker at nice 19 builds the NEXT trip's rooms while
+ *     the game runs (about 1-2 % of the CPU), cancelled on unload;
+ *   - every room is cached on disk by ROM, seed and camp, so it is built
+ *     once per installation; a ROM load reads the installed trip back;
+ *   - entering from outside swaps the ready rooms into the live cartridge
+ *     image (retro_flxtr_rom, a few KB of copying) - never while the party
+ *     is inside a slot, and never mid-frame;
+ *   - the installed trip only changes on entering, and is saved, so an
+ *     auto-save taken inside the region loads the same rooms. */
+#define SOM_MAPGEN_DIR "/home/apps/retroarch/cores/experimental/som_mapgen"
+static const char *mapgen_dir=SOM_MAPGEN_DIR;
+static SomgModel *mapgen_model;
+static const uint8_t *mapgen_src;       /* the patched image (read by the worker: the arrival transition) */
+static uint8_t *(*backend_rom)(size_t *);
+static uint8_t *patched_rom;            /* (defined with retro_load_game) */
+static void som_mapgen_gate_frame(const uint8_t *ram);
+static int mapgen_trip_used;      /* the party has stood in a room of this trip */
+static uint32_t som_mapgen_room_seed(uint32_t trip,unsigned k){return mapgen_seed+(trip-1u)*SOMG_SLOTS+k;}
+/* Balance: the camp of a room is one of the templates whose level band
+ * holds the party's level (as the ecology compiler does with a map's level),
+ * by the room's seed. Level 0 (no save loaded yet) and below 4 count as 4:
+ * the goblins. The game's own scaling then holds members to party level. */
+static unsigned mapgen_level;           /* the party's highest level, 0 until a field is seen */
+static int som_mapgen_template(uint32_t seed,unsigned level){
+    const unsigned l=level<4u?4u:level;
+    unsigned fit[SOM_ECO_TEMPLATES],nf=0;
+    for(unsigned t=0;t<SOM_ECO_TEMPLATES;t++)
+        if(l>=som_eco_templates[t].min_level&&l<=som_eco_templates[t].max_level)fit[nf++]=t;
+    if(!nf)for(unsigned t=0;t<SOM_ECO_TEMPLATES;t++)if(som_eco_templates[t].faction==SOM_FAC_GOBLIN)fit[nf++]=t;
+    return nf?(int)fit[som_eco_mix(seed,0x43414D50u)%nf]:-1;
+}
+static void som_mapgen_kinds(int t,uint8_t kinds[4]){
+    const SomEcoTemplate *e=&som_eco_templates[t];
+    kinds[0]=e->general;kinds[1]=e->member[0];kinds[2]=e->member[1];kinds[3]=e->member[2];
+}
+/* ---- the room cache ---- */
+#define SOM_MAPGEN_CACHE_MAGIC 0x31474D53u      /* "SMG1" */
+static void som_mapgen_cache_path(char *out,size_t cap,uint32_t seed,const uint8_t kinds[4]){
+    snprintf(out,cap,"%s/room-%016llx-%08lx-%02x%02x%02x%02x.bin",mapgen_dir,(unsigned long long)prog_rom,
+             (unsigned long)seed,kinds[0],kinds[1],kinds[2],kinds[3]);
+}
+static int som_mapgen_cache_read(uint32_t seed,const uint8_t kinds[4],SomgRoom *r){
+    char path[512];som_mapgen_cache_path(path,sizeof(path),seed,kinds);
+    FILE *f=fopen(path,"rb");
+    if(!f)return 0;
+    uint32_t head[3]={0};
+    int ok=fread(head,sizeof(head),1,f)==1&&head[0]==SOM_MAPGEN_CACHE_MAGIC&&head[1]==(uint32_t)sizeof(*r)&&head[2]==seed&&
+           fread(r,sizeof(*r),1,f)==1;
+    fclose(f);
+    r->why=NULL;
+    /* trust nothing: sizes, the camp, and the hash over pieces and records */
+    ok=ok&&r->len1&&r->len2&&r->len1+r->len2<=SOMG_PIECES_LEN&&r->nrec==SOMG_RECORDS&&!memcmp(r->camp_kind,kinds,4);
+    if(ok){
+        uint32_t h=somg_fnv(2166136261u,r->body,r->len1+r->len2);
+        for(unsigned k=0;k<r->nrec;k++)h=somg_fnv(h,r->records[k],8);
+        ok=h==r->hash;
+    }
+    if(!ok)fprintf(stderr,"[som-ai] MAPGEN cache %s unusable: rebuilt\n",path);
+    return ok;
+}
+static void som_mapgen_cache_write(uint32_t seed,const uint8_t kinds[4],const SomgRoom *r){
+    char path[512],temp[520];som_mapgen_cache_path(path,sizeof(path),seed,kinds);
+    mkdir(mapgen_dir,0755);
+    snprintf(temp,sizeof(temp),"%s.tmp",path);
+    FILE *f=fopen(temp,"wb");
+    if(!f)return;
+    const uint32_t head[3]={SOM_MAPGEN_CACHE_MAGIC,(uint32_t)sizeof(*r),seed};
+    SomgRoom copy=*r;copy.why=NULL;
+    const int ok=fwrite(head,sizeof(head),1,f)==1&&fwrite(&copy,sizeof(copy),1,f)==1;
+    if(fclose(f)!=0||!ok){remove(temp);return;}
+    rename(temp,path);
+}
+/* A room from the cache, else generated (and cached). A seed that gives no
+ * room after all retries moves to a derived one; deterministic either way. */
+static int som_mapgen_make(uint32_t seed,const uint8_t kinds[4],SomgRoom *r,int *cached){
+    *cached=0;
+    if(som_mapgen_cache_read(seed,kinds,r)){*cached=1;return 1;}
+    for(uint32_t a=0;a<4u&&!somg_cancel;a++)
+        if(somg_generate_with(mapgen_model,mapgen_src,seed^(a<<24),kinds,r)){som_mapgen_cache_write(seed,kinds,r);return 1;}
+    return 0;
+}
+/* ---- the installed trip, per ROM and base seed ---- */
+static void som_mapgen_trip_path(char *out,size_t cap){
+    snprintf(out,cap,"%s/trip-%016llx-%08lx",mapgen_dir,(unsigned long long)prog_rom,(unsigned long)mapgen_seed);
+}
+/* "trip t0 t1 t2": the trip and its camps' templates, chosen by the party's
+ * level when it was prepared (not known again at a ROM load). */
+static uint32_t som_mapgen_trip_read(int tmpl[SOMG_SLOTS]){
+    char path[512],text[64]={0};som_mapgen_trip_path(path,sizeof(path));
+    FILE *f=fopen(path,"r");
+    if(f){if(!fgets(text,sizeof(text),f))text[0]=0;fclose(f);}
+    unsigned long t=0;int a=-1,b=-1,c=-1;
+    const int n=sscanf(text,"%lu %d %d %d",&t,&a,&b,&c);
+    const int v[3]={a,b,c};
+    for(unsigned k=0;k<SOMG_SLOTS;k++)tmpl[k]=n==4&&v[k]>=0&&(unsigned)v[k]<SOM_ECO_TEMPLATES?v[k]:-1;
+    return t?(uint32_t)t:1u;
+}
+static void som_mapgen_trip_write(uint32_t trip,const int tmpl[SOMG_SLOTS]){
+    char path[512],temp[520];som_mapgen_trip_path(path,sizeof(path));
+    mkdir(mapgen_dir,0755);
+    snprintf(temp,sizeof(temp),"%s.tmp",path);
+    FILE *f=fopen(temp,"w");
+    if(!f)return;
+    fprintf(f,"%lu %d %d %d\n",(unsigned long)trip,tmpl[0],tmpl[1],tmpl[2]);
+    if(fclose(f)==0)rename(temp,path);else remove(temp);
+}
+/* ---- the background worker: the next trip's rooms ---- */
+static pthread_t mapgen_worker;
+static int mapgen_worker_live;
+static pthread_mutex_t mapgen_mu=PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t mapgen_cv=PTHREAD_COND_INITIALIZER;
+static struct {
+    uint32_t trip,seed[SOMG_SLOTS];uint8_t kinds[SOMG_SLOTS][4];int tmpl[SOMG_SLOTS];
+    SomgRoom *room[SOMG_SLOTS];
+    uint8_t state[SOMG_SLOTS];          /* 0 to do, 1 ready, 2 failed */
+    int busy,quit;
+} mapgen_next;
+static void *som_mapgen_work(void *arg){
+    (void)arg;
+    const char *nice_text=getenv("FLXTR_SOM_MAPGEN_NICE");
+    const int nice_value=nice_text?atoi(nice_text):19;
+    /* Linux keeps nice per thread: 0 is this thread, not the emulator's */
+    if(setpriority(PRIO_PROCESS,0,nice_value)!=0)
+        fprintf(stderr,"[som-ai] MAPGEN worker priority %d refused\n",nice_value);
+    pthread_mutex_lock(&mapgen_mu);
+    for(;;){
+        while(!mapgen_next.quit&&!mapgen_next.busy)pthread_cond_wait(&mapgen_cv,&mapgen_mu);
+        if(mapgen_next.quit)break;
+        for(unsigned k=0;k<SOMG_SLOTS&&!mapgen_next.quit;k++){
+            if(mapgen_next.state[k])continue;
+            const uint32_t trip=mapgen_next.trip,seed=mapgen_next.seed[k];
+            uint8_t kinds[4];memcpy(kinds,mapgen_next.kinds[k],4);
+            SomgRoom *r=mapgen_next.room[k];
+            pthread_mutex_unlock(&mapgen_mu);
+            struct timespec t0,t1;clock_gettime(CLOCK_MONOTONIC,&t0);
+            int cached=0;const int ok=som_mapgen_make(seed,kinds,r,&cached);
+            clock_gettime(CLOCK_MONOTONIC,&t1);
+            const double ms=(double)(t1.tv_sec-t0.tv_sec)*1e3+(double)(t1.tv_nsec-t0.tv_nsec)/1e6;
+            if(ok)fprintf(stderr,"[som-ai] MAPGEN worker: trip %lu room %u seed %lu hash %08lX %s in %.0f ms\n",(unsigned long)trip,k,
+                          (unsigned long)seed,(unsigned long)r->hash,cached?"from the cache":"generated",ms);
+            else if(!somg_cancel)fprintf(stderr,"[som-ai] MAPGEN worker: trip %lu room %u seed %lu failed (%s)\n",
+                                         (unsigned long)trip,k,(unsigned long)seed,r->why?r->why:"?");
+            pthread_mutex_lock(&mapgen_mu);
+            mapgen_next.state[k]=ok?1:2;
+        }
+        mapgen_next.busy=0;
+    }
+    pthread_mutex_unlock(&mapgen_mu);
+    return NULL;
+}
+/* Starts building trip `trip` in the background (rooms already cached are
+ * just read). Returns at once. */
+static void som_mapgen_prepare(uint32_t trip){
+    if(!mapgen_on)return;
+    pthread_mutex_lock(&mapgen_mu);
+    if(mapgen_next.busy){pthread_mutex_unlock(&mapgen_mu);return;}
+    mapgen_next.trip=trip;
+    int ok=1;
+    for(unsigned k=0;k<SOMG_SLOTS;k++){
+        mapgen_next.seed[k]=som_mapgen_room_seed(trip,k);
+        mapgen_next.tmpl[k]=som_mapgen_template(mapgen_next.seed[k],mapgen_level);
+        if(mapgen_next.tmpl[k]<0)ok=0;else som_mapgen_kinds(mapgen_next.tmpl[k],mapgen_next.kinds[k]);
+        if(!mapgen_next.room[k])mapgen_next.room[k]=malloc(sizeof(SomgRoom));
+        if(!mapgen_next.room[k])ok=0;
+        mapgen_next.state[k]=0;
+    }
+    if(ok&&!mapgen_worker_live){
+        pthread_attr_t attr;pthread_attr_init(&attr);pthread_attr_setstacksize(&attr,1u<<20);
+        mapgen_worker_live=pthread_create(&mapgen_worker,&attr,som_mapgen_work,NULL)==0;
+        pthread_attr_destroy(&attr);
+        if(!mapgen_worker_live)fprintf(stderr,"[som-ai] MAPGEN worker not started: the next trip comes at a ROM load\n");
+    }
+    if(ok&&mapgen_worker_live){mapgen_next.busy=1;pthread_cond_signal(&mapgen_cv);}
+    pthread_mutex_unlock(&mapgen_mu);
+}
+/* Stops the worker (a room in progress is cancelled) before the image it
+ * reads is freed. */
+static void som_mapgen_stop(void){
+    if(!mapgen_worker_live)return;
+    pthread_mutex_lock(&mapgen_mu);
+    mapgen_next.quit=1;somg_cancel=1;
+    pthread_cond_signal(&mapgen_cv);
+    pthread_mutex_unlock(&mapgen_mu);
+    pthread_join(mapgen_worker,NULL);
+    mapgen_worker_live=0;mapgen_next.quit=0;mapgen_next.busy=0;somg_cancel=0;
+}
+/* ---- install ---- */
+static unsigned som_mapgen_exit_of(unsigned k){return k+1u<SOMG_SLOTS?SOMG_ARRIVAL:SOMG_EXIT_TRANSITION;}
+static void som_mapgen_clones(void){
+    static char names[SOMG_SLOTS][32];
+    for(unsigned k=0;k<SOMG_SLOTS;k++){
+        snprintf(names[k],sizeof(names[k]),"Generated glade %u",k+1u);
+        mapgen_clone[k]=(SomCloneMap){k?names[k]:"Generated glade",(uint16_t)(SOMG_MAP+k),SOMG_TEMPLATE,SOMG_ARRIVAL,
+                                      (uint16_t)(SOMG_HEADER_AT+SOMG_HEADER_SLOT*k),(uint16_t)(SOMG_EVENTS_AT+SOMG_EVENTS_SLOT*k),
+                                      NULL,NULL,0,0,-1,-1};
+    }
+}
+static void som_mapgen_log_room(unsigned k){
+    const SomgRoom *r=mapgen_rooms[k];const SomgPlan *p=&r->plan;
+    const SomEcoTemplate *t=&som_eco_templates[mapgen_camp_template[k]];
+    fprintf(stderr,"[som-ai] MAPGEN map %u seed %lu hash %08lX: %ux%u from %u sample pairs, pieces %zu+%zu of %u bytes;"
+            " rooms %u, region tries %u, widenings %u, propagations %lu, %zu KiB\n",
+            SOMG_MAP+k,(unsigned long)r->seed,(unsigned long)r->hash,SOMG_W,SOMG_H,r->ntok,r->len1,r->len2,
+            (unsigned)SOMG_PIECES_LEN,r->st.room_tries,r->st.region_tries,r->st.widenings,r->st.propagations,r->st.memory/1024u);
+    fprintf(stderr,"[som-ai] MAPGEN entrance (%u,%u) exit (%u,%u) -> transition %u, route %u tiles, %s camp at (%u,%u),"
+            " chest at (%u,%u), wildlife (%u,%u) (%u,%u)\n",p->ent_x,p->ent_y,p->exit_x,p->exit_y,som_mapgen_exit_of(k),
+            p->route_len,t->what,p->camp_x,p->camp_y,p->item_x,p->item_y,p->wild[0][0],p->wild[0][1],p->wild[1][0],p->wild[1][1]);
+}
+/* Generates (or reads) and installs the region of this ROM load: the trip
+ * saved last, so a state saved inside it finds the same rooms. */
 static void som_mapgen_load(uint8_t *rom,size_t size){
-    mapgen_on=0;mapgen_camp_template=-1;memset(&mapgen_pilot,0,sizeof(mapgen_pilot));
+    som_mapgen_stop();
+    mapgen_on=0;mapgen_trip_used=0;memset(&mapgen_pilot,0,sizeof(mapgen_pilot));
+    free(mapgen_model);mapgen_model=NULL;mapgen_src=NULL;
     const char *option=getenv("FLXTR_SOM_MAPGEN");
     if(!option||strcmp(option,"1")||prog_rom!=SOM_TURBO_PROFILE_ROM||!rom)return;
+    const char *dir=getenv("FLXTR_SOM_MAPGEN_DIR");
+    mapgen_dir=dir&&*dir?dir:SOM_MAPGEN_DIR;
     const char *seed_text=getenv("FLXTR_SOM_MAPGEN_SEED");
     mapgen_seed=seed_text?(uint32_t)strtoul(seed_text,NULL,0):som_eco_seed_read();
     const char *why=somg_refusal(rom,size);
     if(why){fprintf(stderr,"[som-ai] MAPGEN off: %s\n",why);return;}
-    /* the camp: one of the goblin templates, by seed */
-    unsigned fit[SOM_ECO_TEMPLATES],nf=0;
-    for(unsigned t=0;t<SOM_ECO_TEMPLATES;t++)if(som_eco_templates[t].faction==SOM_FAC_GOBLIN)fit[nf++]=t;
-    if(!nf)return;
-    mapgen_camp_template=(int)fit[som_eco_mix(mapgen_seed,0x43414D50u)%nf];
-    const SomEcoTemplate *t=&som_eco_templates[mapgen_camp_template];
-    const uint8_t kinds[4]={t->general,t->member[0],t->member[1],t->member[2]};
-    if(!mapgen_room)mapgen_room=malloc(sizeof(*mapgen_room));
-    if(!mapgen_room)return;
     struct timespec t0,t1;clock_gettime(CLOCK_MONOTONIC,&t0);
-    const int made=somg_generate(rom,size,mapgen_seed,kinds,mapgen_room);
+    mapgen_model=somg_model_new(rom,size);mapgen_src=rom;
+    if(!mapgen_model){fprintf(stderr,"[som-ai] MAPGEN off: no model of the sample maps\n");return;}
+    const char *trip_text=getenv("FLXTR_SOM_MAPGEN_TRIP");
+    int saved[SOMG_SLOTS];
+    mapgen_trip=som_mapgen_trip_read(saved);
+    if(trip_text){mapgen_trip=(uint32_t)strtoul(trip_text,NULL,10);for(unsigned k=0;k<SOMG_SLOTS;k++)saved[k]=-1;}
+    if(!mapgen_trip)mapgen_trip=1;
+    mapgen_level=0;
+    unsigned made=0,cached=0;
+    for(unsigned k=0;k<SOMG_SLOTS;k++){
+        const uint32_t seed=som_mapgen_room_seed(mapgen_trip,k);
+        mapgen_camp_template[k]=saved[k]>=0?saved[k]:som_mapgen_template(seed,0);
+        if(!mapgen_rooms[k])mapgen_rooms[k]=malloc(sizeof(SomgRoom));
+        if(mapgen_camp_template[k]<0||!mapgen_rooms[k])return;
+        uint8_t kinds[4];som_mapgen_kinds(mapgen_camp_template[k],kinds);
+        int c=0;
+        if(!som_mapgen_make(seed,kinds,mapgen_rooms[k],&c)){
+            fprintf(stderr,"[som-ai] MAPGEN seed %lu: no room (%s; %u room attempts, %u region tries, %u widenings)\n",
+                    (unsigned long)seed,mapgen_rooms[k]->why?mapgen_rooms[k]->why:"?",mapgen_rooms[k]->st.room_tries,
+                    mapgen_rooms[k]->st.region_tries,mapgen_rooms[k]->st.widenings);
+            return;
+        }
+        made++;cached+=(unsigned)c;
+    }
+    for(unsigned k=0;k<SOMG_SLOTS;k++)
+        if(!somg_install_slot(rom,size,mapgen_rooms[k],k,som_mapgen_exit_of(k))){fprintf(stderr,"[som-ai] MAPGEN install refused\n");return;}
     clock_gettime(CLOCK_MONOTONIC,&t1);
     const double ms=(double)(t1.tv_sec-t0.tv_sec)*1e3+(double)(t1.tv_nsec-t0.tv_nsec)/1e6;
-    const SomgRoom *r=mapgen_room;
-    if(!made||!somg_install(rom,size,r)){
-        fprintf(stderr,"[som-ai] MAPGEN seed %lu: no room (%s; %u room attempts, %u region tries, %u widenings, %.1f ms)\n",
-                (unsigned long)mapgen_seed,made?"install refused":r->why?r->why:"?",r->st.room_tries,r->st.region_tries,r->st.widenings,ms);
+    mapgen_on=1;
+    som_mapgen_clones();
+    fprintf(stderr,"[som-ai] MAPGEN region trip %lu (base seed %lu): %u rooms, %u from the cache, %.1f ms at load\n",
+            (unsigned long)mapgen_trip,(unsigned long)mapgen_seed,made,cached,ms);
+    for(unsigned k=0;k<SOMG_SLOTS;k++)som_mapgen_log_room(k);
+    som_mapgen_prepare(mapgen_trip+1u);
+}
+static void som_saga_start(void);
+/* The camps join the ecology like compiled ones (after som_eco_compile,
+ * which resets the table): their records are already the camps', so apply
+ * matches. At a new trip the slot's entry is rewritten in place (new id: a
+ * new camp, general and supplies). */
+static void som_mapgen_encounter_of(unsigned k,SomEcoEncounter *e){
+    const SomEcoTemplate *t=&som_eco_templates[mapgen_camp_template[k]];
+    const SomgRoom *r=mapgen_rooms[k];
+    memset(e,0,sizeof(*e));
+    e->id=0xD5000000u|(som_eco_mix(r->hash,r->seed)&0x00FFFFFFu);
+    e->what=t->what;e->map=(uint16_t)(SOMG_MAP+k);e->faction=t->faction;e->gclass=t->gclass;
+    e->camp_tx=r->plan.camp_x;e->camp_ty=r->plan.camp_y;e->level_band=2;e->members=4;e->generated=1;e->entry=SOMG_ARRIVAL;
+    for(unsigned j=0;j<4u;j++){
+        SomEcoMember *mb=&e->m[j];
+        mb->index=(uint8_t)j;
+        mb->from_x=mb->to_x=r->records[j][2];mb->from_y=mb->to_y=r->records[j][3];mb->from_kind=mb->to_kind=r->records[j][5];
+        mb->role=(uint8_t)(j?(som_eco_species_caps(mb->to_kind)&SOM_SPC_RANGED?SOM_ROLE_ARCHER:SOM_ROLE_WARRIOR):SOM_ROLE_GENERAL);
+    }
+    e->props=t->props;memcpy(e->p,t->p,sizeof(t->p));
+}
+static void som_mapgen_encounter(void){
+    if(!mapgen_on)return;
+    for(unsigned k=0;k<SOMG_SLOTS;k++){
+        SomEcoEncounter e;som_mapgen_encounter_of(k,&e);
+        if(!som_eco_add(&e))fprintf(stderr,"[som-ai] MAPGEN camp %u not added (encounter table full or id taken)\n",k);
+    }
+    som_saga_start();
+}
+static void som_mapgen_encounter_renew(unsigned k){
+    for(unsigned i=0;i<som_eco_n();i++){
+        SomEcoEncounter *e=&som_eco_encounters[i];
+        if(!e->generated||e->map!=SOMG_MAP+k||(e->id>>24)!=0xD5u)continue;
+        som_mapgen_encounter_of(k,e);
         return;
     }
-    mapgen_on=1;
-    mapgen_clone=(SomCloneMap){"Generated glade",SOMG_MAP,SOMG_TEMPLATE,SOMG_ARRIVAL,SOMG_HEADER_AT,SOMG_EVENTS_AT,
-                               NULL,NULL,0,0,-1,-1};
-    const SomgPlan *p=&r->plan;
-    fprintf(stderr,"[som-ai] MAPGEN map %u seed %lu hash %08lX: %ux%u from %u sample pairs, pieces %zu+%zu of %u bytes;"
-            " rooms %u, region tries %u, widenings %u, propagations %lu, %.1f ms, %zu KiB\n",
-            SOMG_MAP,(unsigned long)mapgen_seed,(unsigned long)r->hash,SOMG_W,SOMG_H,r->ntok,r->len1,r->len2,
-            (unsigned)SOMG_PIECES_LEN,r->st.room_tries,r->st.region_tries,r->st.widenings,r->st.propagations,ms,r->st.memory/1024u);
-    fprintf(stderr,"[som-ai] MAPGEN entrance (%u,%u) exit (%u,%u) -> transition %u, route %u tiles, %s camp at (%u,%u),"
-            " chest at (%u,%u), wildlife (%u,%u) (%u,%u)\n",p->ent_x,p->ent_y,p->exit_x,p->exit_y,SOMG_EXIT_TRANSITION,
-            p->route_len,t->what,p->camp_x,p->camp_y,p->item_x,p->item_y,p->wild[0][0],p->wild[0][1],p->wild[1][0],p->wild[1][1]);
 }
-/* The camp joins the ecology like a compiled one (after som_eco_compile, which
- * resets the table): its records are already the camp's, so apply matches. */
-static void som_mapgen_encounter(void){
-    if(!mapgen_on||mapgen_camp_template<0)return;
-    const SomEcoTemplate *t=&som_eco_templates[mapgen_camp_template];
-    const SomgRoom *r=mapgen_room;
-    SomEcoEncounter e;memset(&e,0,sizeof(e));
-    e.id=0xD5000000u|(som_eco_mix(r->hash,mapgen_seed)&0x00FFFFFFu);
-    e.what=t->what;e.map=SOMG_MAP;e.faction=t->faction;e.gclass=t->gclass;
-    e.camp_tx=r->plan.camp_x;e.camp_ty=r->plan.camp_y;e.level_band=2;e.members=4;e.generated=1;e.entry=SOMG_ARRIVAL;
-    for(unsigned k=0;k<4u;k++){
-        SomEcoMember *mb=&e.m[k];
-        mb->index=(uint8_t)k;
-        mb->from_x=mb->to_x=r->records[k][2];mb->from_y=mb->to_y=r->records[k][3];mb->from_kind=mb->to_kind=r->records[k][5];
-        mb->role=(uint8_t)(k?(som_eco_species_caps(mb->to_kind)&SOM_SPC_RANGED?SOM_ROLE_ARCHER:SOM_ROLE_WARRIOR):SOM_ROLE_GENERAL);
-    }
-    e.props=t->props;memcpy(e.p,t->p,sizeof(t->p));
-    if(!som_eco_add(&e))fprintf(stderr,"[som-ai] MAPGEN camp not added (encounter table full or id taken)\n");
-}
-/* After every ROM patch: the image the core gets must still hold the room
- * exactly (the native decoder reads it back); otherwise the room is off. */
+/* After every ROM patch: the image the core gets must still hold the rooms
+ * exactly (the native decoder reads them back); otherwise the region is off. */
 static void som_mapgen_verify(const uint8_t *rom,size_t size){
     static uint8_t mem[0x10000];
-    unsigned w1,h1,w2,h2;int same=somg_decode_map(rom,size,SOMG_MAP,mem,&w1,&h1,&w2,&h2)&&
-        w1==SOMG_W&&h1==SOMG_H&&w2==SOMG_W&&h2==SOMG_H;
-    for(unsigned i=0;i<SOMG_CELLS&&same;i++)
-        same=mem[(i/SOMG_W)*128u+i%SOMG_W]==mapgen_room->layer[0][i]&&mem[0x4000u+(i/SOMG_W)*128u+i%SOMG_W]==mapgen_room->layer[1][i];
-    fprintf(stderr,"[som-ai] MAPGEN map %u in the loaded ROM image: %s (%ux%u)\n",SOMG_MAP,same?"verified":"DIFFERS, room off",w1,h1);
-    if(!same)mapgen_on=0;
+    for(unsigned k=0;k<SOMG_SLOTS&&mapgen_on;k++){
+        const int same=somg_slot_holds(rom,size,k,mapgen_rooms[k],mem);
+        fprintf(stderr,"[som-ai] MAPGEN map %u in the loaded ROM image: %s (%ux%u)\n",SOMG_MAP+k,same?"verified":"DIFFERS, region off",
+                SOMG_W,SOMG_H);
+        if(!same)mapgen_on=0;
+    }
+    if(!mapgen_on)som_mapgen_stop();
+}
+/* A new trip's rooms are new places: every object the world keeps on maps
+ * SOMG_MAP..+2 (the last trip's chests, camp supplies, anything dropped)
+ * goes, except what the party carries. Archived ones too. */
+static unsigned som_mapgen_purge(void){
+    if(!world_loaded)som_world_file_load();
+    unsigned n=0;
+    for(unsigned i=0;i<SOM_OBJ_MAX;i++){
+        SomWorldObject *o=&world.obj[i];
+        if(o->id&&som_mapgen_slot(o->map)>=0&&o->where!=SOM_AT_HELD&&som_world_remove(&world,o->id))n++;
+    }
+    for(unsigned i=0;i<world.archived;){
+        if(som_mapgen_slot(world.archive[i].map)>=0&&som_world_remove(&world,world.archive[i].id)){n++;continue;}
+        i++;
+    }
+    return n;
+}
+/* Entering from outside: the next trip, when the worker has it. Its rooms go
+ * into the live cartridge image and the proxy's copy; the party is outside
+ * every slot, so none of them is loaded. Returns 1 for a new trip. */
+static int som_mapgen_next_trip(void){
+    if(!mapgen_trip_used){
+        fprintf(stderr,"[som-ai] MAPGEN trip %lu not walked yet: kept\n",(unsigned long)mapgen_trip);
+        return 0;
+    }
+    pthread_mutex_lock(&mapgen_mu);
+    unsigned ready=0;
+    for(unsigned k=0;k<SOMG_SLOTS;k++)ready+=mapgen_next.state[k]==1u;
+    const int all=!mapgen_next.busy&&mapgen_next.trip==mapgen_trip+1u&&ready==SOMG_SLOTS;
+    pthread_mutex_unlock(&mapgen_mu);
+    if(!all){
+        fprintf(stderr,"[som-ai] MAPGEN trip %lu not ready (%u of %u rooms): trip %lu again\n",
+                (unsigned long)(mapgen_trip+1u),ready,(unsigned)SOMG_SLOTS,(unsigned long)mapgen_trip);
+        return 0;
+    }
+    size_t live_size=0;
+    uint8_t *live=backend_rom?backend_rom(&live_size):NULL;
+    if(!live||live_size!=som_rom_size||!patched_rom){
+        som_mapgen_trip_write(mapgen_trip+1u,mapgen_next.tmpl);
+        fprintf(stderr,"[som-ai] MAPGEN core cannot take rooms mid-game (no retro_flxtr_rom): trip %lu at the next ROM load\n",
+                (unsigned long)(mapgen_trip+1u));
+        return 0;
+    }
+    static uint8_t mem[0x10000];
+    int ok=1;
+    for(unsigned k=0;k<SOMG_SLOTS&&ok;k++){
+        SomgRoom *r=mapgen_next.room[k];
+        ok=somg_install_slot(live,live_size,r,k,som_mapgen_exit_of(k))&&somg_install_slot(patched_rom,som_rom_size,r,k,som_mapgen_exit_of(k))&&
+           somg_slot_holds(live,live_size,k,r,mem);
+    }
+    if(!ok){
+        /* put the installed trip back: the slots are ours, nothing else moved */
+        for(unsigned k=0;k<SOMG_SLOTS;k++){
+            somg_install_slot(live,live_size,mapgen_rooms[k],k,som_mapgen_exit_of(k));
+            somg_install_slot(patched_rom,som_rom_size,mapgen_rooms[k],k,som_mapgen_exit_of(k));
+        }
+        fprintf(stderr,"[som-ai] MAPGEN trip %lu did not install: trip %lu again\n",(unsigned long)(mapgen_trip+1u),(unsigned long)mapgen_trip);
+        return 0;
+    }
+    for(unsigned k=0;k<SOMG_SLOTS;k++){
+        SomgRoom *t=mapgen_rooms[k];mapgen_rooms[k]=mapgen_next.room[k];mapgen_next.room[k]=t;
+        mapgen_camp_template[k]=mapgen_next.tmpl[k];
+        som_mapgen_encounter_renew(k);
+    }
+    mapgen_trip++;mapgen_trip_used=0;
+    som_mapgen_trip_write(mapgen_trip,mapgen_camp_template);
+    fprintf(stderr,"[som-ai] MAPGEN %u objects of the last trip cleared\n",som_mapgen_purge());
+    fprintf(stderr,"[som-ai] MAPGEN region trip %lu installed live\n",(unsigned long)mapgen_trip);
+    som_saga_start();
+    for(unsigned k=0;k<SOMG_SLOTS;k++)som_mapgen_log_room(k);
+    som_mapgen_prepare(mapgen_trip+1u);
+    return 1;
+}
+/* ---- the trip's story (src/som_saga.h, docs/SOM-SAGA.md) ---- */
+static SomSaga mapgen_saga;
+static struct {
+    uint8_t shown[SOMG_SLOTS],seen[SOMG_SLOTS],done[SOMG_SLOTS];
+    char queue[8][SOM_SAGA_PAGE];unsigned head,count;
+    unsigned long next_at;
+} saga;
+static const SomEcoEncounter *som_mapgen_encounter_at(unsigned k){
+    for(unsigned i=0;i<som_eco_n();i++){
+        const SomEcoEncounter *e=&som_eco_encounters[i];
+        if(e->generated&&e->map==SOMG_MAP+k&&(e->id>>24)==0xD5u)return e;
+    }
+    return NULL;
+}
+/* The story of the installed trip: parts by the trip's seed, each act's foe
+ * and chief from its room's camp (the general's generation-0 name, as the
+ * roster makes it). */
+static void som_saga_start(void){
+    som_saga_pick(&mapgen_saga,som_saga_mix(mapgen_seed,mapgen_trip));
+    for(unsigned k=0;k<SOMG_SLOTS;k++)som_saga_set_foe(&mapgen_saga,k,som_eco_templates[mapgen_camp_template[k]].what);
+    memset(&saga,0,sizeof(saga));
+    fprintf(stderr,"[som-ai] SAGA trip %lu: parts %u/%u/%u, %s, asked by %s; foes %s, %s, %s\n",(unsigned long)mapgen_trip,
+            mapgen_saga.part[0],mapgen_saga.part[1],mapgen_saga.part[2],mapgen_saga.place,mapgen_saga.giver,
+            mapgen_saga.foe[0],mapgen_saga.foe[1],mapgen_saga.foe[2]);
+}
+static void som_saga_say(unsigned act,const char *text,const char *what){
+    char full[SOM_SAGA_TEXT];som_saga_expand(&mapgen_saga,act,text,full,sizeof(full));
+    fprintf(stderr,"[som-ai] SAGA act %u %s: %s\n",act+1u,what,full);
+    char pages[SOM_SAGA_PAGES][SOM_SAGA_PAGE];
+    const unsigned n=som_saga_pages(full,pages,SOM_SAGA_PAGES);
+    for(unsigned i=0;i<n&&saga.count<8u;i++){
+        memcpy(saga.queue[(saga.head+saga.count)%8u],pages[i],SOM_SAGA_PAGE);saga.count++;
+    }
+}
+/* One act's text on entering its room: the intro, then the goal. */
+static void som_saga_enter(unsigned k){
+    if(k>=SOMG_SLOTS||saga.shown[k])return;
+    saga.shown[k]=1;
+    /* the general as the roster names it (world seed: loaded by now) */
+    const SomEcoEncounter *e=som_mapgen_encounter_at(k);
+    if(e){char name[24];som_eco_general_name(e->faction,e->id,0,world.seed,name,sizeof(name),NULL,0);som_saga_set_chief(&mapgen_saga,k,name);}
+    const SomSagaPart *part=som_saga_part(&mapgen_saga,k);
+    som_saga_say(k,part->intro,"intro");
+    char goal[64];snprintf(goal,sizeof(goal),"Goal: %s",part->goal);
+    som_saga_say(k,goal,"goal");
+}
+/* Balance: the ending's reward chest, by the party's level. */
+static unsigned som_saga_reward_item(uint32_t h){
+    static const uint8_t low[2]={1,4},mid[2]={2,3},high[2]={5,3}; /* Chocolate/Herb, Royal Jam/Walnut, Cup of Wishes/Walnut */
+    const uint8_t *tier=mapgen_level>=25u?high:mapgen_level>=10u?mid:low;
+    return tier[h&1u];
+}
+static void som_saga_reward(const uint8_t *ram){
+    const SomgRoom *r=mapgen_rooms[SOMG_SLOTS-1u];
+    const uint8_t *h=ram+0xE000u+0x200u*som_pad1_member_in(ram);
+    const uint32_t key=som_eco_mix(r->hash,0x52575244u)|1u;          /* "RWRD" */
+    if(som_world_was_placed(&world,key))return;
+    const unsigned item=som_saga_reward_item(som_eco_mix(r->hash,mapgen_trip));
+    SomWorldObject *o=som_world_spawn_keyed(&world,SOM_OBJ_KIND_CHEST,SOMG_MAP+SOMG_SLOTS-1u,(h[0x0B]&0x80u)?1u:0u,
+                                            (int32_t)som_word(h+2)+24,(int32_t)som_word(h+4),item,key);
+    if(!o){fprintf(stderr,"[som-ai] SAGA reward chest refused (world slots)\n");return;}
+    o->origin=key;som_world_mark_placed(&world,key);
+    fprintf(stderr,"[som-ai] SAGA reward chest with item %u (party level %u) beside the hero\n",item,mapgen_level);
+}
+/* The act of the room the party is in: its goal, checked each frame.
+ *   act I   every monster of room 1 down (seen up first);
+ *   act II  room 2's chest open;
+ *   act III room 3's general (record 0: actor +0x034 = 0) down. */
+static void som_saga_frame(void){
+    if(!mapgen_on)return;
+    if(saga.count&&!overlay.frames_left&&frame_number>=saga.next_at){
+        char page[SOM_SAGA_PAGE+1];snprintf(page,sizeof(page),"~%s",saga.queue[saga.head]);
+        som_overlay_say(&overlay,page,200u);
+        saga.head=(saga.head+1u)%8u;saga.count--;saga.next_at=frame_number+210u;
+    }
+    const uint8_t *ram=som_field_ram();
+    if(!ram||ram[0xFF])return;
+    som_mapgen_gate_frame(ram);
+    const int k=som_mapgen_slot(som_word(ram+0xDC)&0x1FFu);
+    if(k<0||!saga.shown[k]||saga.done[k])return;
+    int up=0,chief=0;
+    for(unsigned slot=0;slot<3u;slot++){
+        const uint8_t *m=ram+SOM_BUN_MONSTER_BASE+SOM_BUN_OBJECT*slot;
+        if(!som_bun_monster_alive(m)||(int)slot==familiar.slot)continue;
+        up=1;chief|=som_word(m+0x34)==0u;
+    }
+    int met=0;
+    if(k==0){if(up)saga.seen[0]=1;met=saga.seen[0]&&!up;}
+    else if(k==1){
+        const uint32_t key=som_eco_mix(mapgen_rooms[1]->hash,0x43484553u)|1u;
+        for(unsigned i=0;i<SOM_OBJ_MAX&&!met;i++){
+            const SomWorldObject *o=&world.obj[i];
+            met=o->id&&o->origin==key&&o->kind==SOM_OBJ_KIND_CHEST&&(o->flags&SOM_OBJF_OPEN);
+        }
+    }else{if(chief)saga.seen[2]=1;met=saga.seen[2]&&!chief;}
+    if(!met)return;
+    saga.done[k]=1;
+    som_saga_say((unsigned)k,som_saga_part(&mapgen_saga,(unsigned)k)->done,"done");
+    if(k==SOMG_SLOTS-1)som_saga_reward(ram);
+}
+/* Chained rooms: an exit of slot k < last runs the arrival into map 129;
+ * during its fade the target becomes slot k+1. Missed, the party lands in
+ * the real map 129: never stuck. */
+static void som_mapgen_chain(void){
+    if(!mapgen_on)return;
+    uint8_t *ram=som_live_wram();
+    if(ram&&getenv("FLXTR_SOM_MAPGEN_TRACE")&&som_mapgen_slot(som_word(ram+0xDC)&0x1FFu)>=0&&frame_number%5u==0u){
+        const uint8_t *h=ram+0xE000u;
+        fprintf(stderr,"[som-ai] MAPGEN STAGE f%lu FF %02X F1 %02X E4 %02X E6 %02X D0 %02X 7D %02X DC %04X CE08 %04X hero (%u,%u)\n",frame_number,
+                ram[0xFF],ram[0xF1],ram[0xE4],ram[0xE6],ram[0xD0],ram[0x7D],som_word(ram+0xDC),som_word(ram+0xCE08),som_word(h+2),som_word(h+4));
+    }
+    if(!ram||(ram[0xFF]!=0x40u&&ram[0xFF]!=0x60u)||ram[0xE8]!=0||som_word(ram+0x10E)!=SOMG_ARRIVAL||
+       (som_word(ram+0xDC)&0x1FFu)!=SOMG_TEMPLATE)return;
+    const int k=som_mapgen_slot(som_word(ram+0xCE08)&0x1FFu);
+    if(k<0||k+1>=SOMG_SLOTS)return;
+    som_put_word(ram+0xDC,(uint16_t)(SOMG_MAP+(unsigned)k+1u));
+    fprintf(stderr,"[som-ai] MAPGEN room %u leads on to map %u\n",SOMG_MAP+(unsigned)k,SOMG_MAP+(unsigned)k+1u);
+}
+/* ---- the gate: the region's door on map 128 ---- */
+/* Two lit torches on open ground a few tiles from where the party comes back
+ * out of the region (transition 70's arrival), picked on the live collision
+ * map; walking between them starts a trip. It arms once the party has been
+ * 3+ tiles away, so coming back out never sends it straight in again. */
+#define SOM_MAPGEN_GATE_MAP 128u
+static struct {int on;unsigned x,y;uint8_t armed,hinted;} mapgen_gate;
+static int som_mapgen_gate_spot(const SomSemMap *m,unsigned x,unsigned y){
+    for(int dy=-2;dy<=1;dy++)for(int dx=-1;dx<=1;dx++){   /* 3x3, walked into from the north */
+        if(dy==-2&&dx)continue;
+        const int cx=(int)x+dx,cy=(int)y+dy;
+        if(cx<0||cy<0||!som_sem_open(m,(unsigned)cx,(unsigned)cy)||som_sem_trigger(m,(unsigned)cx,(unsigned)cy))return 0;
+    }
+    return 1;
+}
+static void som_mapgen_gate_place(unsigned map,const SomSemMap *m){
+    if(map!=SOM_MAPGEN_GATE_MAP){mapgen_gate.on=0;return;}
+    mapgen_gate.on=0;mapgen_gate.armed=0;mapgen_gate.hinted=0;
+    if(!som_rom)return;
+    const size_t tr=somg_at(0xC8,0x3000u+4u*SOMG_EXIT_TRANSITION);
+    if((somg_w(som_rom,tr)&0x1FFu)!=map)return;
+    const unsigned ax=somg_w(som_rom,tr)>>9,ay=som_rom[tr+2]>>1;
+    /* rings 3..12 tiles out, the same order every time */
+    for(unsigned r=3;r<=12u&&!mapgen_gate.on;r++)
+        for(int dy=-(int)r;dy<=(int)r&&!mapgen_gate.on;dy++)for(int dx=-(int)r;dx<=(int)r&&!mapgen_gate.on;dx++){
+            if((unsigned)abs(dx)!=r&&(unsigned)abs(dy)!=r)continue;
+            const int x=(int)ax+dx,y=(int)ay+dy;
+            if(x<2||y<2||!som_mapgen_gate_spot(m,(unsigned)x,(unsigned)y))continue;
+            mapgen_gate.on=1;mapgen_gate.x=(unsigned)x;mapgen_gate.y=(unsigned)y;
+        }
+    if(!mapgen_gate.on){fprintf(stderr,"[som-ai] MAPGEN gate: no open ground near (%u,%u) on map %u\n",ax,ay,map);return;}
+    unsigned made=0;
+    for(unsigned side=0;side<2u;side++){
+        const uint32_t key=0x47415445u+side;                         /* "GATE" */
+        int found=0;
+        for(unsigned i=0;i<SOM_OBJ_MAX&&!found;i++)found=world.obj[i].id&&world.obj[i].origin==key&&world.obj[i].map==map;
+        if(found)continue;
+        som_world_forget_key(&world,key);
+        SomWorldObject *o=som_world_spawn_keyed(&world,SOM_OBJ_KIND_TORCH,map,m->walk_layer>=2u?1u:0u,
+                                                (int32_t)(mapgen_gate.x*16u+8u)+(side?20:-20),(int32_t)(mapgen_gate.y*16u+4u),SOM_OBJ_NONE,key);
+        if(o){o->flags|=SOM_OBJF_LIT;o->origin=key;som_world_mark_placed(&world,key);made++;}
+    }
+    fprintf(stderr,"[som-ai] MAPGEN gate at tile (%u,%u) on map %u (%u torches lit), %u tiles from the way back\n",
+            mapgen_gate.x,mapgen_gate.y,map,made,(unsigned)(abs((int)mapgen_gate.x-(int)ax)+abs((int)mapgen_gate.y-(int)ay)));
+}
+static int som_mapgen_command(const char *command);
+static void som_mapgen_gate_frame(const uint8_t *ram){
+    if(!mapgen_gate.on||(som_word(ram+0xDC)&0x1FFu)!=SOM_MAPGEN_GATE_MAP)return;
+    const uint8_t *h=ram+0xE000u+0x200u*som_pad1_member_in(ram);
+    const int dx=(int)som_word(h+2)-(int)(mapgen_gate.x*16u+8u),dy=(int)som_word(h+4)-(int)(mapgen_gate.y*16u+8u);
+    const unsigned d=(unsigned)(abs(dx)+abs(dy));
+    if(d>=48u){mapgen_gate.armed=1;if(d>=96u)mapgen_gate.hinted=0;return;}
+    if(!mapgen_gate.hinted&&mapgen_gate.armed){
+        mapgen_gate.hinted=1;
+        char hint[80];snprintf(hint,sizeof(hint),"~A torch-lit path leads|into %s...",mapgen_saga.place);
+        som_overlay_say(&overlay,hint,150u);
+    }
+    if(mapgen_gate.armed&&abs(dx)<=8&&abs(dy)<=8){
+        mapgen_gate.armed=0;
+        fprintf(stderr,"[som-ai] MAPGEN gate walked into\n");
+        som_mapgen_command("mapgen_enter");
+    }
 }
 /* Chest of the item pocket, once per placement key (taken: never again). */
-static unsigned som_mapgen_item(void){
+static unsigned som_mapgen_item(const SomgRoom *r){
     static const uint8_t items[]={0,1,3,4};             /* Candy, Chocolate, Faerie Walnut, Medical Herb */
-    return items[som_eco_mix(mapgen_room->hash,0x4954454Du)%sizeof(items)];
+    return items[som_eco_mix(r->hash,0x4954454Du)%sizeof(items)];
 }
 static void som_mapgen_entered(unsigned map,const SomSemMap *m){
-    if(!mapgen_on||map!=SOMG_MAP)return;
-    const SomgPlan *p=&mapgen_room->plan;
-    const uint32_t key=som_eco_mix(mapgen_room->hash,0x43484553u)|1u;
+    if(mapgen_on)som_mapgen_gate_place(map,m);
+    const int k=som_mapgen_slot(map);
+    if(k<0)return;
+    mapgen_trip_used=1;
+    som_saga_enter((unsigned)k);
+    const SomgRoom *r=mapgen_rooms[k];
+    const SomgPlan *p=&r->plan;
+    const uint32_t key=som_eco_mix(r->hash,0x43484553u)|1u;
     if(som_world_was_placed(&world,key)){
         fprintf(stderr,"[som-ai] MAPGEN map %u: chest at (%u,%u) already placed\n",map,p->item_x,p->item_y);
         return;
@@ -14923,7 +15437,7 @@ static void som_mapgen_entered(unsigned map,const SomSemMap *m){
         fprintf(stderr,"[som-ai] MAPGEN map %u: chest tile (%u,%u) is not open in the loaded room: refused\n",map,p->item_x,p->item_y);
         return;
     }
-    const unsigned item=som_mapgen_item();
+    const unsigned item=som_mapgen_item(r);
     SomWorldObject *o=som_world_spawn_keyed(&world,SOM_OBJ_KIND_CHEST,map,m->walk_layer>=2u?1u:0u,
                                             (int32_t)p->item_x*16+8,(int32_t)p->item_y*16+8,item,key);
     if(!o){fprintf(stderr,"[som-ai] MAPGEN map %u: chest refused (world slots)\n",map);return;}
@@ -14931,53 +15445,114 @@ static void som_mapgen_entered(unsigned map,const SomSemMap *m){
     fprintf(stderr,"[som-ai] MAPGEN map %u: chest with item %u at tile (%u,%u)\n",map,item,p->item_x,p->item_y);
 }
 /* mapgen_info, mapgen_enter (from map 128 or 130, through the native
- * arrival and fade), mapgen_walk (an autopilot along the planned route to
- * the exit, through the game's own collision; a test aid), mapgen_stop. */
+ * arrival and fade; a ready next trip is installed first), mapgen_walk (an
+ * autopilot along each room's planned route to its exit, room after room,
+ * through the game's own collision; a test aid), mapgen_stop. */
 static int som_mapgen_command(const char *command){
     if(strncmp(command,"mapgen_",7))return -1;
     if(!mapgen_on)return 0;
     const char *action=command+7;
     if(!strcmp(action,"info")){
-        char pic[SOMG_CELLS+SOMG_H+1];somg_ascii(mapgen_room,pic,sizeof(pic));
-        fprintf(stderr,"[som-ai] MAPGEN map %u seed %lu hash %08lX\n%s",SOMG_MAP,(unsigned long)mapgen_seed,
-                (unsigned long)mapgen_room->hash,pic);
+        for(unsigned k=0;k<SOMG_SLOTS;k++){
+            char pic[SOMG_CELLS+SOMG_H+1];somg_ascii(mapgen_rooms[k],pic,sizeof(pic));
+            fprintf(stderr,"[som-ai] MAPGEN map %u seed %lu hash %08lX (trip %lu)\n%s",SOMG_MAP+k,(unsigned long)mapgen_rooms[k]->seed,
+                    (unsigned long)mapgen_rooms[k]->hash,(unsigned long)mapgen_trip,pic);
+        }
         return 1;
     }
     if(!strcmp(action,"stop")){mapgen_pilot.on=0;mapgen_pilot.buttons=0;return 1;}
     uint8_t *ram=som_field_ram();
+    if(!strcmp(action,"gate")){       /* test: put the hero 2 tiles north of the gate */
+        if(!ram||!mapgen_gate.on||(som_word(ram+0xDC)&0x1FFu)!=SOM_MAPGEN_GATE_MAP)return 0;
+        uint8_t *h=ram+0xE000u+0x200u*som_pad1_member_in(ram);
+        const unsigned x=mapgen_gate.x*16u+8u,y=mapgen_gate.y*16u+8u-32u;
+        h[2]=(uint8_t)x;h[3]=(uint8_t)(x>>8);h[4]=(uint8_t)y;h[5]=(uint8_t)(y>>8);
+        fprintf(stderr,"[som-ai] MAPGEN hero put at (%u,%u) px, north of the gate\n",x,y);
+        return 1;
+    }
     if(!strcmp(action,"walk")){
-        if(!ram||(som_word(ram+0xDC)&0x1FFu)!=SOMG_MAP)return 0;
+        if(!ram||som_mapgen_slot(som_word(ram+0xDC)&0x1FFu)<0)return 0;
         memset(&mapgen_pilot,0,sizeof(mapgen_pilot));
-        mapgen_pilot.on=1;mapgen_pilot.inside=1;mapgen_pilot.since=mapgen_pilot.still_since=frame_number;
-        fprintf(stderr,"[som-ai] MAPGEN pilot walks the route (%u tiles) to the exit\n",mapgen_room->plan.route_len);
+        mapgen_pilot.on=1;mapgen_pilot.settled=1;mapgen_pilot.map=(uint16_t)(som_word(ram+0xDC)&0x1FFu);
+        mapgen_pilot.since=mapgen_pilot.still_since=frame_number;
+        fprintf(stderr,"[som-ai] MAPGEN pilot walks the route (%u tiles) to the exit\n",
+                mapgen_rooms[mapgen_pilot.map-SOMG_MAP]->plan.route_len);
         return 1;
     }
     if(strcmp(action,"enter"))return 0;
     if(!ram||ram[0xFF]||ram[0xF1]||ram[0x52]||som_clone_pending||arena_pending||
        native_move_handoff.frames||evade_active||blink_active||special_stage||bash_stage)return 0;
     const unsigned current=som_word(ram+0xDC)&0x1FFu;
-    if(!som_clone_source(current)||!som_arena_go(ram,SOMG_ARRIVAL,0))return 0;
-    som_clone_pending=&mapgen_clone;som_clone_origin=current;som_clone_deadline=frame_number+180u;
-    fprintf(stderr,"[som-ai] MAPGEN entering map %u from %u through arrival %u\n",SOMG_MAP,current,SOMG_ARRIVAL);
+    if(!som_clone_source(current))return 0;
+    som_mapgen_next_trip();
+    if(!som_arena_go(ram,SOMG_ARRIVAL,0))return 0;
+    som_clone_pending=&mapgen_clone[0];som_clone_origin=current;som_clone_deadline=frame_number+180u;
+    fprintf(stderr,"[som-ai] MAPGEN entering map %u from %u through arrival %u (trip %lu)\n",SOMG_MAP,current,SOMG_ARRIVAL,
+            (unsigned long)mapgen_trip);
     return 1;
 }
 /* The pilot: the route cell nearest the hero (never going back), then the
- * one two ahead; at the end the exit marker. The game moves the hero. */
+ * one two ahead; at the end the exit marker. The game moves the hero. In
+ * the next room it starts over; outside the region it stops. */
+/* The party's level, and the next trip re-planned when its level band
+ * changed since it was prepared (rooms already cached are only read). */
+static void som_mapgen_level(void){
+    if(!mapgen_on||frame_number%60u)return;
+    const uint8_t *ram=som_field_ram();
+    if(!ram)return;
+    unsigned level=0;
+    for(unsigned who=0;who<SOM_PARTY_MEMBERS;who++){
+        const uint8_t *hero=ram+0xE000u+0x200u*who;
+        if(hero[0]==1u&&som_word(hero+0x184)&&hero[0x181]<=98u&&hero[0x181]>level)level=hero[0x181];
+    }
+    if(!level||level==mapgen_level)return;
+    mapgen_level=level;
+    int differ=0;
+    pthread_mutex_lock(&mapgen_mu);
+    const uint32_t trip=mapgen_next.trip;
+    for(unsigned k=0;k<SOMG_SLOTS;k++)differ|=som_mapgen_template(mapgen_next.seed[k],level)!=mapgen_next.tmpl[k];
+    const int busy=mapgen_next.busy;
+    pthread_mutex_unlock(&mapgen_mu);
+    if(differ&&trip==mapgen_trip+1u){
+        if(busy){mapgen_level=0;return;}              /* again next second, once the worker is done */
+        fprintf(stderr,"[som-ai] MAPGEN party level %u: trip %lu camps re-planned\n",level,(unsigned long)trip);
+        som_mapgen_prepare(trip);
+    }
+}
 static void som_mapgen_frame(void){
+    som_mapgen_chain();
+    som_mapgen_level();
+    som_saga_frame();
     if(!mapgen_pilot.on)return;
     mapgen_pilot.buttons=0;
     const uint8_t *ram=som_field_ram();
     if(!ram)return;                                         /* fades, transitions */
     const unsigned map=som_word(ram+0xDC)&0x1FFu;
-    if(map!=SOMG_MAP){
-        fprintf(stderr,"[som-ai] MAPGEN pilot left map %u for map %u after %lu frames\n",SOMG_MAP,map,
+    const int k=som_mapgen_slot(map);
+    if(map!=mapgen_pilot.map){
+        if(k<0){
+            fprintf(stderr,"[som-ai] MAPGEN pilot left map %u for map %u after %lu frames\n",mapgen_pilot.map,map,
+                    frame_number-mapgen_pilot.since);
+            mapgen_pilot.on=0;return;
+        }
+        fprintf(stderr,"[som-ai] MAPGEN pilot went on from map %u to map %u after %lu frames\n",mapgen_pilot.map,map,
                 frame_number-mapgen_pilot.since);
-        mapgen_pilot.on=0;return;
+        mapgen_pilot.map=(uint16_t)map;mapgen_pilot.at=0;mapgen_pilot.settled=0;
+        mapgen_pilot.since=mapgen_pilot.still_since=frame_number;
     }
     if(frame_number-mapgen_pilot.since>6000ul){fprintf(stderr,"[som-ai] MAPGEN pilot gave up (time)\n");mapgen_pilot.on=0;return;}
-    const SomgPlan *p=&mapgen_room->plan;
+    const SomgPlan *p=&mapgen_rooms[k]->plan;
     const uint8_t *h=ram+0xE000u+0x200u*som_pad1_member_in(ram);
     const unsigned x=som_word(h+2),y=som_word(h+4),tx=x>>4,ty=y>>4;
+    /* the new map id is staged before its fade: the hero is still in the
+     * last room until it appears at this one's arrival */
+    if(!mapgen_pilot.settled){
+        if(abs((int)tx-(int)p->ent_x)+abs((int)ty-(int)p->ent_y)>4)return;
+        mapgen_pilot.settled=1;mapgen_pilot.still_since=frame_number;
+    }
+    if(getenv("FLXTR_SOM_MAPGEN_TRACE")&&frame_number%30u==0u)
+        fprintf(stderr,"[som-ai] MAPGEN TRACE f%lu map %u member %u at (%u,%u) px tile (%u,%u) route %u\n",frame_number,map,
+                som_pad1_member_in(ram),x,y,tx,ty,mapgen_pilot.at);
     if(x!=mapgen_pilot.last_x||y!=mapgen_pilot.last_y){mapgen_pilot.last_x=(uint16_t)x;mapgen_pilot.last_y=(uint16_t)y;mapgen_pilot.still_since=frame_number;}
     else if(frame_number-mapgen_pilot.still_since==120ul)
         fprintf(stderr,"[som-ai] MAPGEN pilot stuck at (%u,%u) px, route %u of %u\n",x,y,mapgen_pilot.at,p->route_len);
@@ -14988,11 +15563,19 @@ static void som_mapgen_frame(void){
     }
     unsigned gx,gy;
     if(mapgen_pilot.at+3u>=p->route_len){gx=p->exit_x;gy=p->exit_y;}
-    else{const unsigned k=mapgen_pilot.at+2u;gx=p->route[k][0];gy=p->route[k][1];}
+    else{const unsigned j=mapgen_pilot.at+2u;gx=p->route[j][0];gy=p->route[j][1];}
     const int dx=(int)(gx*16u+8u)-(int)x,dy=(int)(gy*16u+10u)-(int)y;
     uint16_t b=0;
     if(dx>3)b|=1u<<RETRO_DEVICE_ID_JOYPAD_RIGHT;else if(dx<-3)b|=1u<<RETRO_DEVICE_ID_JOYPAD_LEFT;
     if(dy>3)b|=1u<<RETRO_DEVICE_ID_JOYPAD_DOWN;else if(dy<-3)b|=1u<<RETRO_DEVICE_ID_JOYPAD_UP;
+    /* held still for a second (a camp member, a prop, a corner): step
+     * sideways to the walking direction for a moment, alternating sides */
+    const unsigned long still=frame_number-mapgen_pilot.still_since;
+    if(still>=60ul&&(still%80ul)<24ul){
+        const int side=(int)((still/80ul)&1u);
+        if(abs(dx)>=abs(dy))b=(uint16_t)(1u<<(side?RETRO_DEVICE_ID_JOYPAD_UP:RETRO_DEVICE_ID_JOYPAD_DOWN));
+        else b=(uint16_t)(1u<<(side?RETRO_DEVICE_ID_JOYPAD_LEFT:RETRO_DEVICE_ID_JOYPAD_RIGHT));
+    }
     mapgen_pilot.buttons=b;
 }
 static void som_eco_scan_log(void){                 /* the encounter table, one line each */
@@ -18755,6 +19338,7 @@ static void load_backend(void){
     som_configure_debug_layers();
     *(void**)(&backend_skip_music)=dlsym(backend,"retro_flxtr_skip_music_voices");
     *(void**)(&backend_main_depth)=dlsym(backend,"retro_flxtr_main_depth");
+    *(void**)(&backend_rom)=dlsym(backend,"retro_flxtr_rom");
     *(void**)(&backend_graphics_compose)=dlsym(backend,"retro_flxtr_graphics_compose");
     *(void**)(&backend_environment_tiles)=dlsym(backend,"retro_flxtr_environment_tiles");
     *(void**)(&backend_set_obj_lookup)=dlsym(backend,"retro_flxtr_set_obj_lookup");
@@ -19015,6 +19599,7 @@ RETRO_API bool retro_load_game(const struct retro_game_info *game){
         fprintf(stderr,"[som-ai] environment profile unavailable for ROM %016llx\n",
                 (unsigned long long)prog_rom);
     som_environment_clear();
+    som_mapgen_stop();                  /* its worker reads the image freed next */
     free(patched_rom);patched_rom=NULL;
     struct retro_game_info patched_game;
     const struct retro_game_info *load_info=game;
@@ -19429,6 +20014,7 @@ static int som_save_auto_state(void){
 }
 RETRO_API void retro_unload_game(void){
     shadow_agents.active=0;
+    som_mapgen_stop();
     if(audio_out.state>0)fprintf(stderr,"[som-ai] AUDIO own output closed: %lu frames, %lu waits (%lu ms), %lu drops\n",
         audio_out.frames_out,audio_out.waits,audio_out.wait_us/1000u,audio_out.drops);
     som_audio_out_close(&audio_out);

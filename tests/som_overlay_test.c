@@ -29,6 +29,15 @@ int main(void){
     som_overlay_draw((uint8_t*)frame,256,224,sizeof(frame[0]),0,&modal,-1,-1);
     bounds(&frame[0][0],256,224,&l,&t,&r,&b);
     assert(r-l+1u>136u&&b-t+1u>=27u); /* status box keeps the 5x7 face */
-    puts("som overlay: compact speech bubble and unchanged modal font");
+    assert(b>=224u/2u);                 /* at the bottom, in the HUD box */
+
+    SomOverlay top;                     /* '~': the same box at the top, clear of the HUD */
+    assert(som_overlay_set(&top,"~abcdefghijklmnopqrstuvwxyz123456|line two",60)&&top.top&&!top.speech_bubble);
+    assert(!strcmp(top.lines[0],"abcdefghijklmnopqrstuvwxyz123456"));
+    memset(frame,0,sizeof(frame));
+    som_overlay_draw((uint8_t*)frame,256,224,sizeof(frame[0]),0,&top,-1,-1);
+    bounds(&frame[0][0],256,224,&l,&t,&r,&b);
+    assert(r-l+1u>136u&&t<16u&&b<224u/2u);
+    puts("som overlay: compact speech bubble, unchanged modal font, top box");
     return 0;
 }

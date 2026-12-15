@@ -15,6 +15,7 @@ typedef struct {
     unsigned line_count;
     unsigned frames_left;
     int speech_bubble; /* '^' prefix: separate non-modal dialogue style */
+    int top;           /* '~' prefix: the status box at the top of the screen, clear of the HUD */
 } SomOverlay;
 
 /* Libretro pixel formats: 0 = 0RGB1555, 1 = XRGB8888, 2 = RGB565. */
@@ -29,6 +30,7 @@ static inline uint32_t som_overlay_color(int format, unsigned r, unsigned g, uns
 static inline int som_overlay_set(SomOverlay *overlay, const char *text, unsigned frames){
     memset(overlay,0,sizeof(*overlay));
     if(text&&text[0]=='^'){overlay->speech_bubble=1;text++;}
+    else if(text&&text[0]=='~'){overlay->top=1;text++;}
     unsigned line=0,column=0;
     for(const char *p=text;p&&*p&&*p!='\n'&&*p!='\r';p++){
         if(*p=='|'){
@@ -93,7 +95,7 @@ static inline void som_overlay_draw(uint8_t *pixels,unsigned width,unsigned heig
     unsigned y0=overlay->speech_bubble?
         (height/2u>box_h+(6u+SOM_BUBBLE_HEAD_PX)*sy?
          height/2u-box_h-(6u+SOM_BUBBLE_HEAD_PX)*sy:2u*sy):
-        height-box_h-8u*sy;
+        overlay->top?8u*sy:height-box_h-8u*sy;
     if(overlay->speech_bubble&&anchor_x>=0&&anchor_y>=0){
         const long cx=(long)anchor_x*(long)sx;
         const long tip=((long)anchor_y-SOM_BUBBLE_HEAD_PX)*(long)sy;

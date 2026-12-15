@@ -34,7 +34,7 @@ test-text-cursor:
 
 test-som-ai-proxy:
 	@mkdir -p build
-	$(CC) $(CFLAGS) tests/som_ai_proxy_test.c -o build/som-ai-proxy-test -ldl -lm
+	$(CC) $(CFLAGS) tests/som_ai_proxy_test.c -o build/som-ai-proxy-test -ldl -lm -lpthread
 	./build/som-ai-proxy-test
 
 .PHONY: test-som-ai-proxy
@@ -222,6 +222,14 @@ test-som-ecology:
 	./build/som-ecology-test
 
 .PHONY: test-som-ecology
+
+test-som-saga:
+	@mkdir -p build
+	$(CC) $(CFLAGS) tests/som_saga_test.c -o build/som-saga-test
+	./build/som-saga-test
+	python3 tools/som_saga_writer.py --check
+
+.PHONY: test-som-saga
 
 test-som-mapgen:
 	@mkdir -p build

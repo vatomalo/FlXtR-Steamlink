@@ -40,16 +40,19 @@ enum {
     SOMG_REGION=8,
     SOMG_ROOM_TRIES=6,SOMG_REGION_TRIES=6,SOMG_WIDEN_TRIES=4,
     SOMG_MAP=500,SOMG_TEMPLATE=129,
+    SOMG_SLOTS=3,                       /* a region: maps SOMG_MAP .. SOMG_MAP+2 */
     SOMG_ARRIVAL=71,            /* 128 -> 129 tile (21,37), walks right */
     SOMG_EXIT_TRANSITION=70,    /* 129 -> 128 tile (41,51): map 129's own exit */
-    SOMG_PID_L1=1020,SOMG_PID_L2=1021,
-    SOMG_PIECES_AT=0x2DF000,SOMG_PIECES_LEN=4096,   /* ED:F000-FFFF: in the 0x00 tail of Turbo's own piece bank */
-    SOMG_HEADER_AT=0x8903,SOMG_HEADER_LEN=253,      /* bank C8 */
-    SOMG_EVENTS_AT=0x8FA8,SOMG_EVENTS_LEN=88,
-    SOMG_PLIST_AT=0x4F82,SOMG_PLIST_LEN=126,
+    SOMG_PID_L1=1020,SOMG_PID_L2=1021,  /* slot 0; slot k uses 1020-2k, 1021-2k */
+    SOMG_PIECES_AT=0x2DF000,SOMG_PIECES_LEN=4096,   /* ED:F000-FFFF for slot 0, ED:E000 slot 1, ED:D000 slot 2:
+                                                       the 0x00 tail of Turbo's own piece bank (pieces end near ED:3000) */
+    SOMG_HEADER_AT=0x8903,SOMG_HEADER_LEN=253,      /* bank C8, slot k at +56k (header + 6 records) */
+    SOMG_EVENTS_AT=0x8FA8,SOMG_EVENTS_LEN=88,       /* slot k at +16k */
+    SOMG_PLIST_AT=0x4F82,SOMG_PLIST_LEN=126,        /* slot k at +12k */
     SOMG_EVENTS=8,
+    SOMG_HEADER_SLOT=8+8*6,SOMG_EVENTS_SLOT=2*8,SOMG_PLIST_SLOT=12,
     SOMG_COPY_BIAS=16,                 /* weight x16 for the pair two back, x8 one back */
-    SOMG_RECORDS=8,
+    SOMG_RECORDS=6,                    /* 4 camp + 2 wildlife: fixed, so the slots pack */
     SOMG_ROUTE_MAX=SOMG_CELLS
 };
 enum {SOMG_CLS_BLOCK,SOMG_CLS_WALK,SOMG_CLS_TRIGGER};
@@ -431,7 +434,9 @@ static int somg_clearing(SomgPlan *p,uint64_t *rng,unsigned at,int w,int h,int r
     }
     return 0;
 }
-static const char *somg_why;     /* why the last plan was refused */
+static __thread const char *somg_why;     /* why the last plan was refused (per thread) */
+/* Set from another thread to stop a generation early (it then fails). */
+static volatile int somg_cancel;
 static int somg_plan(SomgPlan *p,const SomgModel *m,const uint8_t *rom,uint64_t *rng){
     memset(p,0,sizeof(*p));
     for(unsigned i=0;i<SOMG_CELLS;i++)p->fixed[i]=-1;
@@ -680,6 +685,7 @@ static int somg_wfc(SomgWfc *w){
     const unsigned rw=(SOMG_W+SOMG_REGION-1)/SOMG_REGION,rh=(SOMG_H+SOMG_REGION-1)/SOMG_REGION;
     const size_t bytes=sizeof(SomgSet)*SOMG_CELLS;
     for(unsigned r=0;r<rw*rh;r++){
+        if(somg_cancel)return 0;
         memcpy(w->snap,w->dom,bytes);
         int ok=0;
         for(unsigned a=0;a<SOMG_REGION_TRIES&&!ok;a++){
@@ -802,18 +808,27 @@ static inline uint32_t somg_fnv(uint32_t h,const uint8_t *p,size_t n){
 }
 /* Generates the room of `seed` (deterministic). `camp_kind`: general and
  * three members (native monster ids). Returns 1 on success. */
-static int somg_generate(const uint8_t *rom,size_t size,uint32_t seed,const uint8_t camp_kind[4],SomgRoom *out){
+/* The model of this ROM (the sample maps), built once and shared read-only
+ * by every generation, also from another thread. NULL when it cannot be. */
+static SomgModel *somg_model_new(const uint8_t *rom,size_t size){
+    SomgModel *m=calloc(1,sizeof(*m));uint8_t *mem=malloc(0x10000);
+    if(m&&mem&&somg_model_build(m,rom,size,mem)){free(mem);return m;}
+    free(m);free(mem);return NULL;
+}
+/* Generates the room of `seed` with a model already built (deterministic;
+ * reads only the model and the arrival transition of `rom`). */
+static int somg_generate_with(const SomgModel *m,const uint8_t *rom,uint32_t seed,const uint8_t camp_kind[4],SomgRoom *out){
     memset(out,0,sizeof(*out));
     out->seed=seed;memcpy(out->camp_kind,camp_kind,4);
-    SomgModel *m=calloc(1,sizeof(*m));uint8_t *mem=malloc(0x10000);
+    uint8_t *mem=malloc(0x10000);
     SomgSet *dom=malloc(4u*sizeof(SomgSet)*SOMG_CELLS);
     uint16_t *queue=malloc(SOMG_CELLS*4u*sizeof(uint16_t)+2u);uint8_t *queued=malloc(SOMG_CELLS);
     int ok=0;
     out->st.memory=sizeof(*m)+0x10000u+4u*sizeof(SomgSet)*SOMG_CELLS+SOMG_CELLS*4u*sizeof(uint16_t)+SOMG_CELLS;
-    if(!m||!mem||!dom||!queue||!queued||!somg_model_build(m,rom,size,mem))goto done;
+    if(!m||!mem||!dom||!queue||!queued)goto done;
     out->ntok=m->ntok;out->pairs=m->pairs;
     SomgWfc w={m,dom,dom+SOMG_CELLS,dom+2u*SOMG_CELLS,dom+3u*SOMG_CELLS,queue,queued,0,&out->st};
-    for(unsigned attempt=0;attempt<SOMG_ROOM_TRIES&&!ok;attempt++){
+    for(unsigned attempt=0;attempt<SOMG_ROOM_TRIES&&!ok&&!somg_cancel;attempt++){
         out->st.room_tries++;
         uint64_t rng=((uint64_t)seed<<20)^(attempt*0x51ED2701u)^0x4D41504745ull;
         somg_rand(&rng);
@@ -866,26 +881,38 @@ static int somg_generate(const uint8_t *rom,size_t size,uint32_t seed,const uint
         out->hash=h;
     }
 done:
-    free(m);free(mem);free(dom);free(queue);free(queued);
+    free(mem);free(dom);free(queue);free(queued);
     return ok;
+}
+static inline int somg_generate(const uint8_t *rom,size_t size,uint32_t seed,const uint8_t camp_kind[4],SomgRoom *out){
+    SomgModel *m=somg_model_new(rom,size);
+    if(!m){memset(out,0,sizeof(*out));out->seed=seed;out->why="no model";return 0;}
+    const int ok=somg_generate_with(m,rom,seed,camp_kind,out);
+    free(m);return ok;
 }
 
 /* ---- install into the ROM image ------------------------------------------ */
 static inline int somg_blank(const uint8_t *p,size_t n){for(size_t i=0;i<n;i++)if(p[i]!=0xFFu)return 0;return 1;}
 static inline int somg_zero(const uint8_t *p,size_t n){for(size_t i=0;i<n;i++)if(p[i])return 0;return 1;}
-/* Why the ROM cannot take the room (NULL: it can). */
+/* Where slot k (map SOMG_MAP+k) lives. */
+static inline size_t somg_slot_pieces(unsigned k){return SOMG_PIECES_AT-0x1000u*k;}
+static inline unsigned somg_slot_pid(unsigned k,unsigned layer){return SOMG_PID_L1-2u*k+layer;}
+/* Why the ROM cannot take the region (NULL: it can): every slot's space must
+ * be blank in the image as it comes, before any room is installed. */
 static const char *somg_refusal(const uint8_t *rom,size_t size){
     if(size<0x400000u||!somg_turbo_banks(rom,size))return "not Turbo's piece banks";
-    if(!somg_zero(rom+SOMG_PIECES_AT,SOMG_PIECES_LEN))return "piece space ED:F000 not blank";
+    const size_t low=somg_slot_pieces(SOMG_SLOTS-1u);
+    if(!somg_zero(rom+low,SOMG_PIECES_AT+SOMG_PIECES_LEN-low))return "piece space ED:D000-FFFF not blank";
     for(unsigned pid=0x388u;pid<1024u;pid++){         /* nothing of bank ED reaches it */
         const unsigned ptr=somg_w(rom,0x0D0004u+2u*pid);
-        if(ptr!=0xFFFFu&&ptr>=(SOMG_PIECES_AT&0xFFFFu))return "a piece of bank ED lies in the space";
+        if(ptr!=0xFFFFu&&ptr>=(low&0xFFFFu))return "a piece of bank ED lies in the space";
     }
     if(!somg_blank(rom+somg_at(0xC8,SOMG_HEADER_AT),SOMG_HEADER_LEN)||
        !somg_blank(rom+somg_at(0xC8,SOMG_EVENTS_AT),SOMG_EVENTS_LEN)||
        !somg_blank(rom+somg_at(0xC8,SOMG_PLIST_AT),SOMG_PLIST_LEN))return "bank C8 space not blank";
-    if(somg_w(rom,0x0D0004u+2u*SOMG_PID_L1)!=0xFFFFu||somg_w(rom,0x0D0004u+2u*SOMG_PID_L2)!=0xFFFFu)
-        return "piece ids taken";
+    for(unsigned k=0;k<SOMG_SLOTS;k++)
+        if(somg_w(rom,0x0D0004u+2u*somg_slot_pid(k,0))!=0xFFFFu||somg_w(rom,0x0D0004u+2u*somg_slot_pid(k,1))!=0xFFFFu)
+            return "piece ids taken";
     for(unsigned map=0;map<511u;map++){           /* no piece list names them */
         unsigned p=somg_w(rom,somg_at(0xC8,0x5000u+2u*map));
         const unsigned end=somg_w(rom,somg_at(0xC8,0x5000u+2u*map+2u));
@@ -893,55 +920,80 @@ static const char *somg_refusal(const uint8_t *rom,size_t size){
             if(rom[somg_at(0xC8,p)]>=0xFEu)p++;
             const uint8_t *r=rom+somg_at(0xC8,p);
             const unsigned pid=r[2]|(r[3]&1u)<<8|(r[4]&1u)<<9;
-            if(pid==SOMG_PID_L1||pid==SOMG_PID_L2)return "piece ids referenced";
+            if(pid>=somg_slot_pid(SOMG_SLOTS-1u,0)&&pid<=SOMG_PID_L2)return "piece ids referenced";
             p+=5;
         }
     }
     const unsigned tables[3]={0x7000u,0x5000u,0x4000u};
     for(unsigned t=0;t<3u;t++){
         const unsigned empty=somg_w(rom,somg_at(0xC8,tables[t]+2u*(SOMG_MAP-1u)));
-        for(unsigned n=SOMG_MAP;n<=SOMG_MAP+2u;n++)
+        for(unsigned n=SOMG_MAP;n<=SOMG_MAP+SOMG_SLOTS+1u;n++)
             if(somg_w(rom,somg_at(0xC8,tables[t]+2u*n))!=empty)return "map id not free";
     }
     for(unsigned n=0;n<0x400u;n++){
         const unsigned target=somg_w(rom,somg_at(0xC8,0x3000u+4u*n))&0x1FFu;
-        if(target+1u>=SOMG_MAP&&target<=SOMG_MAP+1u)return "a transition targets the map id";
+        if(target>=SOMG_MAP&&target<=SOMG_MAP+SOMG_SLOTS)return "a transition targets the map id";
     }
     const size_t ex=somg_at(0xC8,0x3000u+4u*SOMG_EXIT_TRANSITION);
     if((somg_w(rom,ex)&0x1FFu)!=128u)return "exit transition changed";
+    const size_t ar=somg_at(0xC8,0x3000u+4u*SOMG_ARRIVAL);
+    if((somg_w(rom,ar)&0x1FFu)!=SOMG_TEMPLATE)return "arrival transition changed";
     return NULL;
 }
-static int somg_install(uint8_t *rom,size_t size,const SomgRoom *r){
-    if(somg_refusal(rom,size)||r->len1+r->len2>SOMG_PIECES_LEN||8u+8u*r->nrec>SOMG_HEADER_LEN)return 0;
+/* Writes room `r` into slot k (map SOMG_MAP+k). Its exit markers run
+ * transition `exit_tr`: SOMG_EXIT_TRANSITION (back to map 128) for the last
+ * room, SOMG_ARRIVAL (the arrival into map 129, which the proxy turns to the
+ * next slot) for the others. The caller checked somg_refusal on the image as
+ * it came; later installs overwrite only this slot's own space. */
+static int somg_install_slot(uint8_t *rom,size_t size,const SomgRoom *r,unsigned k,unsigned exit_tr){
+    if(k>=SOMG_SLOTS||size<0x400000u||r->len1+r->len2>SOMG_PIECES_LEN||r->nrec!=SOMG_RECORDS)return 0;
     const uint8_t *th=somg_header(rom,SOMG_TEMPLATE);
     if(!th)return 0;
     /* pieces and their ids */
-    memcpy(rom+SOMG_PIECES_AT,r->body,r->len1+r->len2);
-    somg_put(rom,0x0D0004u+2u*SOMG_PID_L1,SOMG_PIECES_AT&0xFFFFu);
-    somg_put(rom,0x0D0004u+2u*SOMG_PID_L2,(SOMG_PIECES_AT+r->len1)&0xFFFFu);
+    const size_t at=somg_slot_pieces(k);
+    memset(rom+at,0,SOMG_PIECES_LEN);
+    memcpy(rom+at,r->body,r->len1+r->len2);
+    somg_put(rom,0x0D0004u+2u*somg_slot_pid(k,0),at&0xFFFFu);
+    somg_put(rom,0x0D0004u+2u*somg_slot_pid(k,1),(at+r->len1)&0xFFFFu);
     /* piece list: one piece per layer at (0,0), flag 0 range 0-15 */
-    uint8_t *pl=rom+somg_at(0xC8,SOMG_PLIST_AT);
-    const unsigned pids[2]={SOMG_PID_L1,SOMG_PID_L2};
+    uint8_t *pl=rom+somg_at(0xC8,SOMG_PLIST_AT+SOMG_PLIST_SLOT*k);
     for(unsigned l=0;l<2u;l++){
+        const unsigned pid=somg_slot_pid(k,l);
         uint8_t *e=pl+6u*l;
-        e[0]=l?0xFFu:0xFEu;e[1]=0;e[2]=0x0F;e[3]=(uint8_t)pids[l];
-        e[4]=(uint8_t)((pids[l]>>8)&1u);e[5]=(uint8_t)((pids[l]>>9)&1u);
+        e[0]=l?0xFFu:0xFEu;e[1]=0;e[2]=0x0F;e[3]=(uint8_t)pid;
+        e[4]=(uint8_t)((pid>>8)&1u);e[5]=(uint8_t)((pid>>9)&1u);
     }
     /* header: the template's look, no entry event; then the records */
-    uint8_t *h=rom+somg_at(0xC8,SOMG_HEADER_AT);
+    uint8_t *h=rom+somg_at(0xC8,SOMG_HEADER_AT+SOMG_HEADER_SLOT*k);
     memcpy(h,th,8);h[3]&=(uint8_t)~4u;
-    for(unsigned k=0;k<r->nrec;k++)memcpy(h+8u+8u*k,r->records[k],8);
-    /* events: both exit markers run the template's exit transition; the rest
-     * of the list (never indexed: there are two markers) the same */
-    uint8_t *ev=rom+somg_at(0xC8,SOMG_EVENTS_AT);
-    for(unsigned k=0;k<SOMG_EVENTS;k++)somg_put(ev,2u*k,0x800u+SOMG_EXIT_TRANSITION);
-    const unsigned at[3]={SOMG_HEADER_AT,SOMG_PLIST_AT,SOMG_EVENTS_AT},len[3]={8u+8u*r->nrec,12u,2u*SOMG_EVENTS};
+    for(unsigned j=0;j<r->nrec;j++)memcpy(h+8u+8u*j,r->records[j],8);
+    /* events: both exit markers run the exit transition; the rest of the
+     * list (never indexed: there are two markers) the same */
+    uint8_t *ev=rom+somg_at(0xC8,SOMG_EVENTS_AT+SOMG_EVENTS_SLOT*k);
+    for(unsigned j=0;j<SOMG_EVENTS;j++)somg_put(ev,2u*j,0x800u+exit_tr);
+    /* map tables: entry m starts the slot, entry m+1 ends it (and starts the
+     * next slot, which is packed right after) */
+    const unsigned start[3]={SOMG_HEADER_AT+SOMG_HEADER_SLOT*k,SOMG_PLIST_AT+SOMG_PLIST_SLOT*k,SOMG_EVENTS_AT+SOMG_EVENTS_SLOT*k},
+                   len[3]={SOMG_HEADER_SLOT,SOMG_PLIST_SLOT,SOMG_EVENTS_SLOT};
     const unsigned tables[3]={0x7000u,0x5000u,0x4000u};
     for(unsigned t=0;t<3u;t++){
-        somg_put(rom,somg_at(0xC8,tables[t]+2u*SOMG_MAP),at[t]);
-        somg_put(rom,somg_at(0xC8,tables[t]+2u*(SOMG_MAP+1u)),at[t]+len[t]);
+        somg_put(rom,somg_at(0xC8,tables[t]+2u*(SOMG_MAP+k)),start[t]);
+        somg_put(rom,somg_at(0xC8,tables[t]+2u*(SOMG_MAP+k+1u)),start[t]+len[t]);
     }
     return 1;
+}
+/* The single room of the first version: slot 0, back to map 128. */
+static inline int somg_install(uint8_t *rom,size_t size,const SomgRoom *r){
+    if(somg_refusal(rom,size))return 0;
+    return somg_install_slot(rom,size,r,0,SOMG_EXIT_TRANSITION);
+}
+/* 1 when map SOMG_MAP+k of `rom` decodes to room r exactly. */
+static int somg_slot_holds(const uint8_t *rom,size_t size,unsigned k,const SomgRoom *r,uint8_t *mem){
+    unsigned w1,h1,w2,h2;
+    int same=somg_decode_map(rom,size,SOMG_MAP+k,mem,&w1,&h1,&w2,&h2)&&w1==SOMG_W&&h1==SOMG_H&&w2==SOMG_W&&h2==SOMG_H;
+    for(unsigned i=0;i<SOMG_CELLS&&same;i++)
+        same=mem[(i/SOMG_W)*128u+i%SOMG_W]==r->layer[0][i]&&mem[0x4000u+(i/SOMG_W)*128u+i%SOMG_W]==r->layer[1][i];
+    return same;
 }
 /* An ASCII picture of the room ('#' blocking, '.' walkable, 'X' exit,
  * 'E' entrance, 'C' camp, 'I' item, 'w' wildlife, '*' route). */

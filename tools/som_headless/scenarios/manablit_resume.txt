@@ -1,3 +1,7 @@
+# Boots from the battery save to the field (title, Continue). Runs the default
+# renderer: no ManaBlit checks here (needs FLXTR_MANABLIT_MODE=hybrid and a core
+# built with patches/snes9x2005-flxtr-zzzzzz-manablit.patch).
+#! start field.srm
 # Start with field.state captured in the opposite renderer mode.
 trace 120
 shot resumed

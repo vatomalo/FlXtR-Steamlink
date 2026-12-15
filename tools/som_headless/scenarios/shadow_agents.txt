@@ -1,3 +1,4 @@
+#! start party_field.state
 #! expect-log \[shadow-agents\] result=2
 # Start from a verified field state. The harness should provide native WRAM.
 frames 1

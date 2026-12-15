@@ -1,5 +1,7 @@
 # Secret of Mana Ultimate: implementation audit and roadmap (2026-11-15)
 
+> **Superseded (2026-12-15)** by `SOM-ULTIMATE-ROADMAP.md`, `-FEATURE-MATRIX.md`, `-ARCHITECTURE.md`, `-REGRESSIONS.md`, `-PERFORMANCE.md` and `-RELEASE-CHECKLIST.md`. Kept as the 2026-11-15 record.
+
 Branch `feature/som-disciplines-controls-20261114`. "Headless" = the real Turbo ROM and the
 player's SRAM run on the Steam Link through a copy of the proxy (paths redirected to
 `/tmp/flxtrtest`), driven by scripted input with screenshots. "Live" = played by a person.

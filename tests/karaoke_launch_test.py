@@ -26,6 +26,7 @@ with tempfile.TemporaryDirectory(prefix="karaoke fixture ") as directory:
 
     executable(app / "greenlink", """#!/bin/sh
 set -eu
+test "$FLXTR_ULTRASTAR_HANDOFF" = 1
 if [ "$#" -eq 0 ]; then exit 49; fi
 test "$#" -eq 2
 test "$1" = --settings-tab

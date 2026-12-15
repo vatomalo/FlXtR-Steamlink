@@ -7,6 +7,7 @@ int main(void){
     char directory[]="/tmp/flxtr-ultrastar-XXXXXX";
     assert(mkdtemp(directory)&&chdir(directory)==0);
     settings_on=1;
+    assert(unsetenv("FLXTR_ULTRASTAR_HANDOFF")==0);
     settings_tab=SETTINGS_STREAMING;
     settings_row=-1;
     action(SDLK_TAB);
@@ -26,6 +27,9 @@ int main(void){
     fclose(script);
     action(SDLK_RIGHT);
     assert(running&&!karaoke_exit);
+    action(SDLK_RETURN);
+    assert(running&&!karaoke_exit&&strstr(status,"RELAUNCH FLXTR"));
+    assert(setenv("FLXTR_ULTRASTAR_HANDOFF","1",1)==0);
     action(SDLK_RETURN);
     assert(!running&&karaoke_exit);
 

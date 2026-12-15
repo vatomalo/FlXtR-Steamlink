@@ -32,6 +32,7 @@ if [ "$(date +%Y)" -lt 2024 ] && command -v ntpd >/dev/null 2>&1; then
     wait "$clock_pid" 2>/dev/null || true
 fi
 export SDL_GAMECONTROLLERCONFIG="${SDL_GAMECONTROLLERCONFIG:-}"
+export FLXTR_ULTRASTAR_HANDOFF=1
 if [ "$#" -eq 0 ] && [ -f catalog.local.tsv ]; then
     set -- --catalog catalog.local.tsv
 fi

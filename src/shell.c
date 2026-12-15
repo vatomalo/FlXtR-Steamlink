@@ -317,6 +317,10 @@ static int karaoke_features=KARAOKE_ALL,karaoke_exit;
 static int karaoke_ultrastar_installed(void){
     return !access("ultrastardx/run.sh",X_OK)&&!access("karaoke-run.sh",R_OK);
 }
+static int karaoke_ultrastar_handoff(void){
+    const char *ready=getenv("FLXTR_ULTRASTAR_HANDOFF");
+    return ready&&!strcmp(ready,"1");
+}
 #include "ambient_effects.h"
 static int music_autoplay=1;
 static int bios_archive_confirm,bios_selected,bios_confirm,bios_on,monochrome_menu,menu_theme,settings_on,quality_setting=DEFAULT_QUALITY,buffer_setting=0,disk_setting=1,subtitle_setting=1,subtitle_scale=2,subtitle_delay;
@@ -2091,7 +2095,8 @@ char values[49][40];if(quality_setting==3)snprintf(values[0],40,"AUTO / %dP",ada
         snprintf(values[44],40,"%s",karaoke_features&KARAOKE_LYRICS?"ON":"OFF");
         snprintf(values[45],40,"%s",karaoke_features&KARAOKE_PITCH?"ON":"OFF");
         snprintf(values[46],40,"%s",karaoke_features&KARAOKE_CHORDS?"ON":"OFF");
-        snprintf(values[47],40,"%s",karaoke_ultrastar_installed()?"SING AND SCORE":"INSTALL PLAYER");
+        snprintf(values[47],40,"%s",!karaoke_ultrastar_installed()?"INSTALL PLAYER":
+                 karaoke_ultrastar_handoff()?"SING AND SCORE":"RELAUNCH FLXTR");
         snprintf(values[48],40,"SCAN QR / VIDEO QUEUE");
         text(194,94,"SETTINGS",3,green,40);
         for(int i=0;i<SETTINGS_TABS;i++){
@@ -3733,8 +3738,9 @@ if(party_entry==3&&(key==SDLK_x||key==SDLK_F2)){FILE *last=fopen("handoff/last",
                 case 46:karaoke_features^=KARAOKE_CHORDS;break;
                 case 47:
                     if(key==SDLK_RETURN){
-                        if(karaoke_ultrastar_installed()){karaoke_exit=1;running=0;}
-                        else snprintf(status,sizeof(status),"INSTALL ULTRASTARDX IN THE FLXTR APP FOLDER");
+                        if(!karaoke_ultrastar_installed())snprintf(status,sizeof(status),"INSTALL ULTRASTARDX IN THE FLXTR APP FOLDER");
+                        else if(!karaoke_ultrastar_handoff())snprintf(status,sizeof(status),"RELAUNCH FLXTR TO OPEN ULTRASTAR");
+                        else{karaoke_exit=1;running=0;}
                     }
                     break;
                 case 48:if(key==SDLK_RETURN)accounts_open(GUEST_KARAOKE);break;

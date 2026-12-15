@@ -18,22 +18,40 @@ Three rooms, maps 500, 501 and 502, one trip through them at a time.
 - **Chained by the game's own arrival.** Every room is entered through map
   129's arrival (transition 71, tile 21,37). The exits of rooms 1 and 2 run
   transition 71 again; during its fade the proxy turns the target from 129
-  to the next room. The exit of room 3 runs transition 70, back to map 128.
+  to the next room. The exit of room 3 runs transition 148 (the Water
+  Palace's stairs from Luka's hall, 139 -> 137 tile 9,8): a trip ends in the
+  hall below Luka.
   If the turn is ever missed, the party lands in the real map 129: never
   stuck.
-- **The way in: a torch gate on Potos Falls.** With the flag on, map 128
-  gets two lit torches on open ground (3x3, entered from the north) a few
-  tiles from where the region lets the party back out. Coming near shows
-  "A torch-lit path leads into <place>..."; walking between them starts a
-  trip. The gate arms only once the party has been 3 tiles away, so coming
-  back out never sends it straight in again. It opens at party level 4 (the
-  lowest camp band; checked when the party enters map 128) and only takes
-  the party while the player is in control (field mode, no event or
-  script): the opening story walks a level-1 boy over the falls, and a gate
-  taken then ran the story script on inside a generated room (Link,
-  2026-12-15: the camp vanished, the boy was put back, the next entry hung).
-  Story goals are judged only in control too. Without the flag there is no
-  gate and nothing of the region in the game.
+- **Luka keeps the region.** The Water Palace is its home. Entering
+  Luka's hall (map 139) with the player in control for a second, she
+  speaks in the top box, once per visit:
+  - below party level 4: the waters stir, you are not ready;
+  - first time on a save (level 4+): the waters under the palace have woken,
+    two torches burn in the hall below, the place and who needs help. This
+    opens the gate (file `keeper-<rom>-<seed>` beside the trip file;
+    `FLXTR_SOM_MAPGEN_KEEPER=0/1` overrides it in tests);
+  - after a trip with all three acts done: the place is at peace, a new way
+    opens below;
+  - after a trip left unfinished, or with a trip waiting: one line each.
+  Her own story scenes run with the player not in control and come first.
+- **The way in: a torch gate in the hall below Luka (map 137).** The hall
+  floor is a stone walkway (x 6-11) from the forest door (8,25) to Luka's
+  stairs, with water beside it that the collision scan counts as open, so
+  the gate is placed by hand (walked 2026-12-15): in the gap between the two
+  west braziers (tile 6,15; x 6-7 rows 13-16), a torch at each brazier, off
+  the straight way up. Stepping west between the torches starts a trip;
+  walking up the middle never does. Coming near shows "A torch-lit path
+  leads into <place>...". The gate arms only once the party has been 3
+  tiles away, so coming back out never sends it straight in again. It
+  opens at party level 4 (the lowest camp band) once Luka has spoken, and
+  only takes the party while the player is in control (field mode, no
+  event or script). The first gate stood on Potos Falls, where the opening
+  story walked a level-1 boy into it and ran the story script on inside a
+  generated room (Link, 2026-12-15: the camp vanished, the boy was put
+  back, the next entry hung). Story goals are judged only in control too.
+  Without the flag there is no gate, no Luka line and nothing of the region
+  in the game.
 - **A new trip on every entry.** Trip t uses seeds `base + 3(t-1) + k`
   (base: `FLXTR_SOM_MAPGEN_SEED`, else the installation's ecology seed).
   Entering from outside installs the next trip when it is ready and the
@@ -144,7 +162,8 @@ offsets are the same in Turbo.
 | --- | --- |
 | `mapgen_info` | Logs each room's seed, hash and an ASCII picture |
 | `mapgen_enter` | Installs the next trip when ready, then goes from a clone source map through arrival 71 and its fade to map 500 |
-| `mapgen_gate` | Test: puts the hero 2 tiles north of the gate (map 128) |
+| `mapgen_gate` | Test: puts the hero 2 tiles before the gate (east of it on map 137) |
+| `mapgen_ascii` | Debug: the live map as `.` open, `#` blocked, `T` trigger |
 | `mapgen_walk` | Test autopilot: walks each room's planned route to its exit, room after room, under the game's own collision |
 | `mapgen_stop` | Stops the autopilot |
 
@@ -174,23 +193,26 @@ every seed's hash stayed the same.
   deterministic and distinct, and their connectivity, install and timing.
 - Headless, on the real ROM (`mapgen_trip` needs a core with the
   `retro_flxtr_rom` hook, `FLXTR_AI_BASE_CORE`):
-  - `mapgen_room`: enter, walk rooms 1-3 through the chained arrivals, back
-    on map 128; chests in every room.
+  - `mapgen_room`: enter, walk rooms 1-3 through the chained arrivals, out
+    in the Water Palace (map 137); chests in every room.
   - `mapgen_regen`: same seed, same hash and the same loaded room bytes.
   - `mapgen_seed2`: a different region.
   - `mapgen_trip`: trip 2 built in the background, installed live on the
     second entry, and walked; trip 1's objects cleared.
-  - `mapgen_gate`: the torch gate on map 128, walked into, trip 1 entered
-    and its story started.
+  - `mapgen_keeper`: no gate on a fresh save; Luka speaks in map 139 and
+    opens it; back in 137 the torches are lit.
+  - `mapgen_gate`: walking up the hall passes the gate; stepping west
+    between the torches enters trip 1 and its story starts.
   - `mapgen_gate_closed`: no gate below party level 4.
   - `mapgen_wolves`: a trip of werewolf packs (`FLXTR_SOM_MAPGEN_TRIP=2.2.2.2`:
     trip 2, camp templates 2 2 2) entered and walked.
 
 ## Limits
 
-- One tile set (Potos forest), one way in (the torch gate on map 128,
-  arrival 71 through the clone redirect) and one way out (transition 70 to
-  map 128).
+- One tile set (Potos forest), one way in (the torch gate on map 137,
+  arrival 71 through the clone redirect) and one way out (transition 148 to
+  map 137). The rooms still learn their exit tiles from map 129's own exit
+  (transition 70).
 - 3 monster slots and 6 object records per room.
 - While a transition is staged (`$FF` != 0) `$DC` already names the next
   map for ~90 frames of walk-out and fade; the world objects and the

@@ -3,7 +3,7 @@
 # the native arrival (transition 71) and fade, walk each planned route with the
 # test pilot under the game's own collision (camp and wildlife in the way).
 # The exits of 500 and 501 run transition 71 again, which the proxy turns to
-# the next room; the exit of 502 runs transition 70, back to map 128.
+# the next room; the exit of 502 runs transition 148, to the Water Palace (map 137).
 #! env FLXTR_SOM_MAPGEN=1
 #! env FLXTR_SOM_MAPGEN_SEED=1
 #! expect-log MAPGEN map 500 seed 1 hash D81850EE: 32x40
@@ -22,7 +22,7 @@
 #! expect-log MAPGEN map 501: chest with item
 #! expect-log MAPGEN map 502: chest with item
 #! expect-no-log is not open in the loaded room
-#! expect-log MAPGEN pilot left map 502 for map 128
+#! expect-log MAPGEN pilot left map 502 for map 137
 #! expect-log SAGA trip 1: parts \d+/\d+/\d+, [A-Z][a-z]+, asked by
 #! expect-log SAGA act 1 intro: .
 #! expect-log SAGA act 1 goal: Goal: Drive off the goblin hunting party
@@ -53,5 +53,5 @@ shot glade_two
 frames 3000
 shot glade_three
 frames 4000
-expect u16 00DC == 128
-shot back_at_falls
+expect u16 00DC == 137
+shot back_at_palace

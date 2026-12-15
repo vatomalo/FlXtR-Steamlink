@@ -1,6 +1,6 @@
 # Generated region, a new trip on every entry (docs/SOM-MAPGEN.md): trip 1
 # (seeds 1-3) is installed at load; the background worker builds trip 2
-# (seeds 4-6) while the party walks all three rooms back to Potos Falls. The
+# (seeds 4-6) while the party walks all three rooms back to the Water Palace (map 137). The
 # second entry swaps trip 2 into the live cartridge image (retro_flxtr_rom),
 # outside every slot, and the party walks the new rooms through the game's own
 # loader and collision. Needs a core with the retro_flxtr_rom hook.
@@ -12,7 +12,7 @@
 #! expect-log MAPGEN entering map 500 from 128 through arrival 71 \(trip 1\)
 #! expect-log MAPGEN region trip 2 installed live
 #! expect-log MAPGEN map 500 seed 4 hash
-#! expect-log MAPGEN entering map 500 from 128 through arrival 71 \(trip 2\)
+#! expect-log MAPGEN entering map 500 from 137 through arrival 71 \(trip 2\)
 #! expect-log MAPGEN worker: trip 3 room 0 seed 7
 #! expect-log MAPGEN pilot went on from map 501 to map 502
 #! expect-no-log is not open in the loaded room
@@ -31,7 +31,7 @@ expect u16 00DC == 500
 frames 60
 cmd mapgen_walk
 frames 7300
-expect u16 00DC == 128
+expect u16 00DC == 137
 frames 120
 cmd mapgen_enter
 frames 140
@@ -41,5 +41,5 @@ shot trip2_arrival
 cmd mapgen_info
 cmd mapgen_walk
 frames 7300
-expect u16 00DC == 128
+expect u16 00DC == 137
 shot trip2_back

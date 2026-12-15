@@ -1,8 +1,8 @@
-# The torch gate stays closed below party level 4: the opening story walks a
-# level-1 boy over Potos Falls, and a gate taken then ran the story script on
-# inside a generated room (Link, 2026-12-15).
+# The gate stays shut below party level 4 (the opening story is level 1),
+# even with Luka's word given.
 #! env FLXTR_SOM_MAPGEN=1
 #! env FLXTR_SOM_MAPGEN_SEED=1
+#! env FLXTR_SOM_MAPGEN_KEEPER=1
 #! expect-log MAPGEN gate closed: party level 1 \(opens at 4\)
 #! expect-no-log MAPGEN gate at tile
 #! expect-no-log MAPGEN gate walked into
@@ -10,10 +10,12 @@
 poke E181 1
 poke E381 1
 poke E581 1
-expect u16 00DC == 128
-frames 200
+frames 60
+cmd goto_map 137
+frames 300
+expect u16 00DC == 137
 cmd mapgen_gate
 frames 20
-hold DOWN 40
+hold LEFT 40
 frames 200
-expect u16 00DC == 128
+expect u16 00DC == 137

@@ -55,11 +55,11 @@ int main(void){
     assert(!memcmp(native,ram,sizeof(ram)));
 
     som_env_save(&env,rom,130,save);
-    som_env_load(&restored,ram,rom,10,save);
+    assert(som_env_load(&restored,ram,rom,10,save)>0);
     assert(surface(&restored,7,8,10)==SOM_ENV_CHARGED);
     assert(surface(&restored,7,8,112)==SOM_ENV_CHARGED);
     assert(surface(&restored,7,8,113)==SOM_ENV_CLEAR);
-    som_env_load(&restored,ram,rom+1,10,save);
+    assert(som_env_load(&restored,ram,rom+1,10,save)==-1);
     assert(restored.count==0);
     tile(7,8,0);
     som_env_tick(&env,ram,131);

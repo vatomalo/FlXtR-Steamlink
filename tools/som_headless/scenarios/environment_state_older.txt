@@ -1,0 +1,17 @@
+# Save-state integrity (roadmap A4.2): an older state without the
+# environment section. Loading it clears the surfaces (they belong to the
+# RAM of a later moment) and says so. The start file logs the same line;
+# cells=0 after the load (the fire was lit before the snapshot) is the proof.
+#! env FLXTR_SOM_ENVIRONMENT=1
+#! env FLXTR_SOM_ENV_STATE=0
+#! expect-log ENVIRONMENT this save state has none \(an older state\): surfaces cleared
+#! expect-log environment map=128 .* cells=0
+#! expect-no-log ENVIRONMENT restored from the save state
+#! start potos_falls.state
+expect u16 00DC == 128
+cmd env_impact_0_10_44
+frames 10
+snapshot env_fire.state
+load env_fire.state
+frames 10
+cmd env_inspect

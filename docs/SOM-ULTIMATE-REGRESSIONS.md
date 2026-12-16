@@ -36,6 +36,14 @@ by hand with a start file. Four now have one:
 | manablit_resume | field.srm | passed | same |
 | adventurer_opening_sword | — | unable to start | needs a state at the very start of Potos Falls (`CF10 == 0`) with a classless trailer; no such file in `~/data/som-headless-states` |
 
+**2026-12-16 run (feature/som-ultimate after 8d648c9, with A4.2 environment).**
+54/54 unit targets, 185/185 real-ROM scenarios, 0 unable to start. Before it,
+4 failed on the states folder's own x86 core (built 2026-12-05): it lacks the
+`retro_flxtr_rom` hook, so the three mapgen trip scenarios could not install
+rooms mid-game. The folder now holds the 2026-12-15 hook core (old one kept
+as `snes9x2005_plus_x86_libretro.so.pre-romhook-20261216`). The fourth,
+`natural_mixed_camp`, was a real regression (below).
+
 **Added on `feature/som-ultimate`.**
 - `mapgen_state`: passed.
 - `mapgen_state_home`: passed.
@@ -50,6 +58,7 @@ by hand with a start file. Four now have one:
 | The semantic scan counts deep water as open (map 137) | 2026-12-15 | known limit | headless walk and screenshots | Gate placed by hand. Do not trust `som_sem_open` near water until the scan reads water collision |
 | World file refused at load ("live.txt: damaged", ".prev" too; the save state's world too) | 2026-12-16 live log | open, cause unknown | Link game.log line 200. The same files copied later the same session load cleanly (checksum and every row good), and the per-save world loaded (79 objects) | Keep the damaged bytes next time (copy before rewrite); check for a write racing the load |
 | Items on the ground could not be picked up with B (the only binding was L2 + A, never shown) | 2026-12-16 player | fixed on `feature/som-ultimate` | `S:object_b_pickup` | Verify live |
+| B with a full item ring stood on a herb did nothing (no pick-up, no swing): the boy dealt 0 damage in the camp fight | 170722c (2026-12-16) | fixed | `S:natural_mixed_camp` failed on clean HEAD 8d648c9 (BOY 0 damage, "item ring full" ×3); now B on a ring item without room stays the swing; `S:object_b_pickup_ring_full` fails on 8d648c9, passes now | Verify live |
 | B picked up a stone underfoot instead of punching the rock ahead | 170722c (2026-12-16) | fixed | `S:monk_rock_sprite` failed in the full run (178/179); B now gives way to a monster close by or anything breakable ahead | |
 | Shoulders swapped: R1 held = lock, L1 = weapon/style (was L1 lock, R1 style) | 2026-12-16 player | done | `S:l1_weapon`, `S:l1_style`, lock scenarios on R1 | Verify live; pad 2 the same |
 | ManaPlay not seen live | 2026-12-12 | requires manual verification | | Play one town game on the Link |

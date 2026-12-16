@@ -6,7 +6,7 @@ This is the persistent plan. Update it when a stage ends.
 - Release categories: **blocker**, **1.0**, **desirable**, **post-1.0**,
   **experimental**.
 
-Last update: 2026-12-15 (audit; stage A4.1 done).
+Last update: 2026-12-16 (A4.2 environment section).
 
 ## Principles that decide order
 
@@ -83,8 +83,11 @@ Last update: 2026-12-15 (audit; stage A4.1 done).
   - Progress 2026-12-16: progression done (`S:state_progress_roundtrip`: a Monk state
     loaded over a Necromancer brings the Monk back; the restore log names the class).
     World (`S:world_save_slots`), generals (`S:wild_camp_state`) and the region
-    (`S:mapgen_state`) already had theirs. Still open: environment, the "older state"
-    case for each, and one state holding all sections.
+    (`S:mapgen_state`) already had theirs. Environment done 2026-12-16: the section now
+    logs its restore (cells per surface) or why it cleared the surfaces (older state, not a
+    field, other ROM or map); `S:environment_state` (fire comes back over water) and
+    `S:environment_state_older` (`FLXTR_SOM_ENV_STATE=0`). Still open: the "older state"
+    case for progression, world and generals, and one state holding all sections.
 - **A4.3** Table-driven sections (`som_state_sections.h`), extracted when
   A4.2 touches it (architecture §5).
 - **Known limit:** saga act progress is not in the state. A reinstalled
@@ -165,3 +168,4 @@ Each item gets the A-style detail when it starts:
 | 2026-12-16 | B picks up items; R1 lock / L1 weapon (player) | 170722c, 29cb2de; full real-ROM run 178/179 on e71bfa3, the one failure (B took a stone instead of the rock) fixed, 50/50 affected scenarios |
 | 2026-12-16 | A1 opening start state | `opening_falls.state` from a recipe; `S:adventurer_opening_sword` now runs and passes (no scenario left without a start file) |
 | 2026-12-16 | A4.2 progression round trip | `S:state_progress_roundtrip` passed |
+| 2026-12-16 | A4.2 environment round trip + older state; B with a full ring swings again | `S:environment_state`, `S:environment_state_older`, `S:object_b_pickup_ring_full` passed; full run 185/185 real-ROM, 54/54 unit (states folder core updated to the ROM-hook build) |

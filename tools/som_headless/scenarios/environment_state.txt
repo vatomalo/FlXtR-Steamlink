@@ -1,0 +1,17 @@
+# Save-state integrity (roadmap A4.2): the environment section. A state
+# taken with a burning tile, loaded after water made it wet, brings the
+# fire back (and no wet cell). The start file is itself an older state
+# (it logs "has none"), so only refusals are forbidden here.
+#! env FLXTR_SOM_ENVIRONMENT=1
+#! expect-log environment tile=10,44 layer=1 surface=wet cost=0
+#! expect-log ENVIRONMENT restored from the save state: map 128, [1-9]\d* of [1-9]\d* cell\(s\): burning [1-9]\d*, scorched \d+, wet 0,
+#! expect-no-log ENVIRONMENT (save state not taken|of the save state refused)
+#! start potos_falls.state
+expect u16 00DC == 128
+cmd env_impact_0_10_44
+frames 10
+snapshot env_fire.state
+cmd env_impact_1_10_44
+cmd env_inspect
+load env_fire.state
+frames 10

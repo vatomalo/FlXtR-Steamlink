@@ -1,0 +1,27 @@
+# B on an item the item ring has no room for: the press stays the game's
+# swing (natural_mixed_camp: with a full ring the boy stood on a herb and
+# every B tried the pick-up instead, 0 damage). The herb stays on the ground.
+#! expect-no-log WORLD BOY pick up object \d+ \(Medical Herb\)
+#! expect-log WORLD object \d+ none Medical Herb map 130 layer 0 at 496,510 state 1 .* where ground
+#! start rabites.state
+frames 90
+monster 0 -200 200
+monster 1 -200 -200
+monster 2 200 200
+frames 20
+poke CC48 0xE0
+poke CC49 0xE1
+poke CC4A 0xE2
+poke CC4B 0xE3
+poke CC4C 0xE4
+poke CC4D 0xE5
+poke CC4E 0xE6
+poke CC4F 0xE7
+poke CC50 0xE8
+poke CC51 0xE9
+poke CC52 0xEA
+cmd object_spawn item 4 rel 0 4
+frames 10
+hold B 2
+frames 40
+cmd object_list

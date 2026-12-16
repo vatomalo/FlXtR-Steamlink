@@ -12051,21 +12051,24 @@ static int som_item_take(uint8_t *ram,unsigned id){
     return -1;
 }
 /* Give one of item id (a found item): onto its stack (up to 7), else the
- * first empty slot. 0 when the ring has no room. */
-static int som_item_give(uint8_t *ram,unsigned id){
+ * first empty slot. 0 when the ring has no room. With dry set nothing
+ * changes: 1 when it would fit. */
+static int som_item_give_ex(uint8_t *ram,unsigned id,int dry){
     if(!ram||id>10u)return 0;
     for(unsigned slot=0;slot<11u;slot++){
         uint8_t *item=ram+0xCC48u+slot;
         if(*item==0xFF||(*item&0x0Fu)!=id)continue;
         const unsigned code=*item>>4;
         if(code<2u||code>12u||(code&1u))return 0;      /* full (7) or not a verified count */
-        *item=(uint8_t)(*item+0x20u);
+        if(!dry)*item=(uint8_t)(*item+0x20u);
         return 1;
     }
     for(unsigned slot=0;slot<11u;slot++)
-        if(ram[0xCC48u+slot]==0xFF){ram[0xCC48u+slot]=(uint8_t)(0x20u|id);return 1;}
+        if(ram[0xCC48u+slot]==0xFF){if(!dry)ram[0xCC48u+slot]=(uint8_t)(0x20u|id);return 1;}
     return 0;
 }
+static int som_item_give(uint8_t *ram,unsigned id){return som_item_give_ex(ram,id,0);}
+static int som_item_room(uint8_t *ram,unsigned id){return som_item_give_ex(ram,id,1);}
 #define som_world_item_names som_native_item_names
 #define SOM_STATUS_POISON 0x2000u
 /* How many of ring item id the party carries (0..7). */
@@ -12306,8 +12309,12 @@ static uint16_t som_world_pad(uint16_t raw){
         const int to_hit=som_env_breakable_ahead(ram,hero)||
             som_bun_toucher(ram,(int)som_word(hero+2),(int)som_word(hero+4),
                             SOM_BUN_HERO_TOUCH_X*2,SOM_BUN_HERO_TOUCH_Y*2,familiar.slot)>=0;
-        const SomObjAction act=to_hit?SOM_OBJACT_NONE:
+        SomObjAction act=to_hit?SOM_OBJACT_NONE:
             som_object_b_action(&world,&a,SOM_WORLD_UNDERFOOT,&id,&target);
+        if(act==SOM_OBJACT_PICKUP){   /* a ring item the ring has no room for: B stays a swing */
+            const SomWorldObject *o=som_world_find(&world,id);
+            if(o&&(som_obj_caps(o)&SOM_OBJ_NATIVE_ITEM)&&!som_item_room(ram,o->item))act=SOM_OBJACT_NONE;
+        }
         if(act!=SOM_OBJACT_NONE&&(pressed&b_bit)&&!(raw&l2)){
             world_hidden_buttons|=b_bit;
             som_world_do(ram,who,id,act,target);
@@ -20198,10 +20205,16 @@ static void som_mapgen_state_read(const uint8_t *in){
     }else fprintf(stderr,"[som-ai] MAPGEN state's trip %lu not installed; trip %lu kept (outside the region)\n",
                   (unsigned long)trip,(unsigned long)mapgen_trip);
 }
+/* The environment section (som_environment.h) while surfaces are on.
+ * FLXTR_SOM_ENV_STATE=0 (tests) writes states without it, as older ones. */
+static size_t som_env_state_size(void){
+    const char *off=getenv("FLXTR_SOM_ENV_STATE");
+    return environment_enabled&&!(off&&!strcmp(off,"0"))?SOM_ENV_SAVE_SIZE:0u;
+}
 RETRO_API size_t retro_serialize_size(void){
     load_backend();
     const size_t core=backend_retro_serialize_size?backend_retro_serialize_size():0;
-    return core?core+SOM_PROG_TRAILER_SIZE+(environment_enabled?SOM_ENV_SAVE_SIZE:0u)+som_world_state_size()+som_generals_state_size()+
+    return core?core+SOM_PROG_TRAILER_SIZE+som_env_state_size()+som_world_state_size()+som_generals_state_size()+
                 som_mapgen_state_size():0;
 }
 RETRO_API bool retro_serialize(void *data,size_t size){
@@ -20220,7 +20233,7 @@ RETRO_API bool retro_serialize(void *data,size_t size){
         som_prog_from_disc(&prog,&disciplines);som_perk_prog_store(&prog);som_look_store(&prog);som_banter_store(&prog);
         som_prog_trailer_write(&prog,(uint8_t*)data+core);
         size_t at=core+SOM_PROG_TRAILER_SIZE;
-        if(environment_enabled&&size>=core+SOM_PROG_TRAILER_SIZE+SOM_ENV_SAVE_SIZE){
+        if(som_env_state_size()&&size>=core+SOM_PROG_TRAILER_SIZE+SOM_ENV_SAVE_SIZE){
             som_env_save(&environment,prog_rom,(uint32_t)frame_number,(uint8_t*)data+at);
             at+=SOM_ENV_SAVE_SIZE;
         }
@@ -20301,10 +20314,26 @@ RETRO_API bool retro_unserialize(const void *data,size_t size){
         if(!backend_retro_unserialize(data,core))return false;
         som_environment_clear();
         som_weapon_tiles_reconcile(som_live_wram());
-        const uint8_t *ram=environment_enabled&&have_environment?som_live_wram():NULL;
-        if(ram&&ram[0xE4]==1u&&ram[0xE6]==0x0fu&&!ram[0xF1])
-            som_env_load(&environment,ram,prog_rom,(uint32_t)frame_number,
-                            (const uint8_t*)data+core+SOM_PROG_TRAILER_SIZE);
+        if(environment_enabled){   /* surfaces belong to the state's RAM: restored, or cleared with a line */
+            const uint8_t *ram=som_live_wram();
+            const uint8_t *env=(const uint8_t*)data+core+SOM_PROG_TRAILER_SIZE;
+            if(!have_environment)
+                fprintf(stderr,"[som-ai] ENVIRONMENT this save state has none (an older state): surfaces cleared\n");
+            else if(!(ram&&ram[0xE4]==1u&&ram[0xE6]==0x0fu&&!ram[0xF1]))
+                fprintf(stderr,"[som-ai] ENVIRONMENT save state not taken on a field: surfaces cleared\n");
+            else{
+                const int got=som_env_load(&environment,ram,prog_rom,(uint32_t)frame_number,env);
+                if(got<0)fprintf(stderr,"[som-ai] ENVIRONMENT of the save state refused (other ROM or map): surfaces cleared\n");
+                else{
+                    unsigned n[SOM_ENV_SURFACES]={0};
+                    for(unsigned i=0;i<environment.count;i++)
+                        n[som_env_surface(&environment.cells[i],(uint32_t)frame_number)]++;
+                    fprintf(stderr,"[som-ai] ENVIRONMENT restored from the save state: map %u, %d of %u cell(s): burning %u, scorched %u, wet %u, frozen %u, charged %u\n",
+                            environment.map,got,(unsigned)env[18],n[SOM_ENV_BURNING],n[SOM_ENV_SCORCHED],n[SOM_ENV_WET],
+                            n[SOM_ENV_FROZEN],n[SOM_ENV_CHARGED]);
+                }
+            }
+        }
         SomProgress loaded;
         if(som_prog_trailer_read((const uint8_t*)data+core,&loaded)==SOM_PROG_OK){
             if(disciplines.classless&&!loaded.classless)som_disc_init_keep();

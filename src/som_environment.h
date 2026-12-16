@@ -223,13 +223,15 @@ static inline void som_env_save(const SomEnvironment *env,uint64_t rom,uint32_t 
     }
     out[18]=(uint8_t)count;
 }
-static inline void som_env_load(SomEnvironment *env,const uint8_t *ram,uint64_t rom,
-                                uint32_t now,const uint8_t *data){
+/* The cells restored, or -1 when the section is refused (other ROM, other
+ * map, bad header): the environment is then empty. */
+static inline int som_env_load(SomEnvironment *env,const uint8_t *ram,uint64_t rom,
+                               uint32_t now,const uint8_t *data){
     const uint16_t map=som_env_map(ram);
     som_env_reset(env,map);
     if(memcmp(data,"SENV",4)||data[4]!=1u||som_env_word(data+8)!=(uint32_t)rom||
        som_env_word(data+12)!=(uint32_t)(rom>>32)||
-       (data[16]|((unsigned)data[17]<<8))!=map||data[18]>SOM_ENV_LIMIT)return;
+       (data[16]|((unsigned)data[17]<<8))!=map||data[18]>SOM_ENV_LIMIT)return -1;
     for(unsigned i=0;i<data[18];i++){
         const uint8_t *record=data+SOM_ENV_SAVE_HEADER+i*SOM_ENV_SAVE_RECORD;
         const unsigned key=record[0]|((unsigned)record[1]<<8);
@@ -248,6 +250,7 @@ static inline void som_env_load(SomEnvironment *env,const uint8_t *ram,uint64_t 
         env->cells[env->count++]=(SomEnvCell){now+remaining,attrs,(uint16_t)key,
                                             (uint8_t)tile,(uint8_t)surface};
     }
+    return env->count;
 }
 
 #endif

@@ -1,0 +1,23 @@
+# A2 (raids) on the real ROM: the red screen of 2026-11-18 must not come
+# back. The Rabite Elite is elected and captured on map 130, the hero goes
+# into Potos (131) and a raid is forced there. In this save all three
+# monster slots hold villagers (0 HP): combat mode would kill them, so the
+# raid is refused, the combat flag stays off and no villager dies.
+#! touch som_ai_generals_enable
+#! touch som_ai_raids_enable
+#! expect-log RAID captured RABBITE ELITE from slot 0
+#! expect-log RAID refused: a town object holds a monster slot
+#! expect-no-log RAID RABBITE ELITE R\d+ attacks
+#! start rabites.state
+frames 400
+cmd goto_map 131
+frames 400
+until_field 600
+expect u16 00DC == 131
+cmd general_raid
+frames 200
+peek
+expect u8 00ED == 0
+expect u8 E600 == 1
+expect u8 E780 == 0xC0
+expect u16 0020 == 0x1700

@@ -13922,6 +13922,7 @@ static void som_clone_after(void){
 }
 
 static int som_handle_command(const char *command){
+    if(command&&!strcmp(command,"general_raid")){som_general_raid_command();return 1;}
     if(command&&!strncmp(command,"banter_",7)){
         const char *verb=command+7;unsigned who,value;char tail;
         if(!strcmp(verb,"enable")){banter.frequency=2;return 1;}
@@ -15944,7 +15945,12 @@ static void som_raid_frame(uint8_t *ram){
        (raid.have_ended&&frame_number-raid.ended_at<SOM_RAID_GAP_FRAMES)))return;
     raid_forced=0;
     const unsigned placed=som_raid_start(&raid,ram);
-    if(!placed){fprintf(stderr,"[som-ai] RAID refused: no free monster slot, OBJ palette 5-7 or open spot near the hero\n");return;}
+    if(!placed){
+        if(raid.refused_occupied)
+            fprintf(stderr,"[som-ai] RAID refused: a town object holds a monster slot (combat mode would kill it)\n");
+        else fprintf(stderr,"[som-ai] RAID refused: no free monster slot, OBJ palette 5-7 or open spot near the hero\n");
+        return;
+    }
     if(raid.slot[0]>=0){
         som_gen_reset_live(l);
         l->map=map;l->slot=raid.slot[0];l->away=1;l->done=0;l->elected_at=frame_number;

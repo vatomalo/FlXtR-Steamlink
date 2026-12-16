@@ -17,6 +17,16 @@
  * field mode for SOM_RAID_SETTLE_FRAMES, since the town's own object setup
  * clears slots on arrival.
  *
+ * Town safety (A2, 2026-12-17, real ROM): a town's monster slots have no
+ * sprite list buffer (+0x6C = 0; a combat map gives slot k 7E:0D60 +
+ * 0x50 * k, and a town keeps that area blank, CB00). The routine at
+ * $C0:F210 skips list rebuilds on a town map (BIT $ED / BPL), but with
+ * the raid's combat flag it rebuilt a hit raider's list at 7E:0000 +
+ * offsets, over the PPU shadows at $20-$3F: the red screen of 2026-11-18.
+ * A raider therefore gets its slot's buffer when +0x6C is 0. Also a
+ * villager standing in a monster slot has 0 HP and dies the moment combat
+ * is on, so a town raid is refused while any monster slot is active.
+ *
  * Champions: villagers with work frames (src/som_npc_work.h). During a raid
  * the proxy picks a static villager within SOM_RAID_CHAMPION_REACH of a
  * raider, starts one npc_work swing toward it and, halfway through the
@@ -44,6 +54,7 @@
 #define SOM_RAID_SETTLE_FRAMES 120ul
 #define SOM_RAID_TILE_BUFFER 0x5000u
 #define SOM_RAID_TILE_BUFFER_SIZE 0x1000u
+#define SOM_RAID_LIST_BUFFER(slot) (0x0D60u+0x50u*(unsigned)(slot))   /* +0x6C on a combat map */
 
 typedef struct {
     SomFamiliarCarry carry[SOM_RAID_RAIDERS];
@@ -57,6 +68,7 @@ typedef struct {
     int have_ended;
     int strike_target;                      /* raider slot a champion swings at, -1 */
     uint8_t combat_was;                     /* $ED bit 7 before the raid */
+    int refused_occupied;                   /* last start: a town object held a monster slot */
     unsigned strike_npc;
     unsigned long strike_at;
 } SomRaid;
@@ -135,6 +147,15 @@ static inline void som_raid_combat_off(SomRaid *r,uint8_t *ram){
  * (0 = no free slot or palette; the raid is then not active). */
 static inline unsigned som_raid_start(SomRaid *r,uint8_t *ram){
     unsigned placed=0,taken=0;
+    r->refused_occupied=0;
+    if(!(ram[0xED]&0x80u)){                         /* combat would be switched on */
+        for(unsigned slot=0;slot<3u;slot++)
+            if(ram[SOM_FAMILIAR_MONSTER_BASE+slot*SOM_FAMILIAR_OBJECT]==1u){
+                r->refused_occupied=1;
+                for(unsigned k=0;k<SOM_RAID_RAIDERS;k++)r->slot[k]=-1;
+                return 0;
+            }
+    }
     for(unsigned k=0;k<SOM_RAID_RAIDERS;k++){
         r->slot[k]=-1;
         const SomFamiliarCarry *c=&r->carry[k];
@@ -155,6 +176,7 @@ static inline unsigned som_raid_start(SomRaid *r,uint8_t *ram){
                 to[som_familiar_slot_fields[i]]=keep[i][0];
                 to[som_familiar_slot_fields[i]+1]=keep[i][1];
             }
+            if(!som_fam_u16(to+0x6C))som_fam_put16(to+0x6C,SOM_RAID_LIST_BUFFER(slot));
             som_raid_set_palette(to,(unsigned)p,c->object[0x8B]);
             som_raid_paint(c,ram,slot,(unsigned)p);
             som_fam_put16(to+2,(unsigned)x);som_fam_put16(to+4,(unsigned)y);

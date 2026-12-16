@@ -70,6 +70,17 @@ def scenario_env(script_text):
     return out
 
 
+def scenario_markers(script_text):
+    """Marker files a scenario needs in its run folder: '#! touch NAME' lines
+    (e.g. som_ai_generals_enable). Only plain som_* names."""
+    out = []
+    for line in script_text.splitlines():
+        match = re.match(r"#!\s*touch\s+(som_[A-Za-z0-9_.-]+)$", line.strip())
+        if match:
+            out.append(match.group(1))
+    return out
+
+
 def check_log(log, checks):
     failures = []
     for want, pattern in checks:
@@ -173,6 +184,8 @@ def main(argv=None):
             setup.append("cp %s %s" % (shlex.quote(args.start), shlex.quote(start)))
         if os.environ.get("SOM_HEADLESS_CAMERA_OFF") == "1":   # plain frames for look checks
             setup.append("touch %s/som_ai_camera_off" % shlex.quote(run_dir))
+        for marker in scenario_markers(script):
+            setup.append("touch %s/%s" % (shlex.quote(run_dir), marker))
         # SOM_HEADLESS_DATA: a folder on the run host with newer copies
         # (e.g. a freshly built frame pack) that win over the installed ones.
         local = os.environ.get("SOM_HEADLESS_DATA")

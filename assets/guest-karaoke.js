@@ -22,6 +22,33 @@ function rows(text) {
   });
 }
 
+function addableSongs(songs, source) {
+  return songs.map(song => {
+    const li = document.createElement('li');
+    li.className = 'song';
+    const title = document.createElement('span');
+    title.textContent = song.title;
+    const button = document.createElement('button');
+    button.textContent = 'Add';
+    button.setAttribute('aria-label', 'Add ' + song.title);
+    button.onclick = async () => {
+      button.disabled = true;
+      try {
+        const {body} = await post('add', source + ':' + song.id);
+        say(body);
+        button.textContent = 'Added';
+        await refreshQueue();
+      } catch (error) {
+        say(error.message);
+      } finally {
+        button.disabled = false;
+      }
+    };
+    li.append(title, button);
+    return li;
+  });
+}
+
 let previousQueue = null;
 async function refreshQueue() {
   const {body} = await request('queue');
@@ -58,30 +85,7 @@ el('search').onsubmit = async event => {
     const songs = rows(result.body);
     say(songs.length ? '' : 'No videos found. Try a different song or artist.');
     el('matches').hidden = !songs.length;
-    el('results').replaceChildren(...songs.map(song => {
-      const li = document.createElement('li');
-      li.className = 'song';
-      const title = document.createElement('span');
-      title.textContent = song.title;
-      const button = document.createElement('button');
-      button.textContent = 'Add';
-      button.setAttribute('aria-label', 'Add ' + song.title);
-      button.onclick = async () => {
-        button.disabled = true;
-        try {
-          const {body} = await post('add', ticket + ':' + song.id);
-          say(body);
-          button.textContent = 'Added';
-          await refreshQueue();
-        } catch (error) {
-          say(error.message);
-        } finally {
-          button.disabled = false;
-        }
-      };
-      li.append(title, button);
-      return li;
-    }));
+    el('results').replaceChildren(...addableSongs(songs, ticket));
   } catch (error) {
     say(error.message);
   } finally {
@@ -98,3 +102,9 @@ async function watchQueue() {
   setTimeout(watchQueue, 3000);
 }
 watchQueue();
+
+request('setlist').then(({body}) => {
+  const songs = rows(body);
+  el('setlist').replaceChildren(...addableSongs(songs, 'setlist'));
+  el('setlist-section').hidden = !songs.length;
+}).catch(() => {});

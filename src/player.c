@@ -127,6 +127,7 @@ static int apply_view(int notify) {
 #include "tv_runtime.h"
 #include "guest_karaoke_qr.h"
 #include "karaoke_guide.h"
+#include "karaoke_lyrics.h"
 static Uint32 banner_until,banner_next;
 static int banner_lines;
 static void playback_banner_poll(Uint32 now){
@@ -171,20 +172,64 @@ static uint8_t guest_code[GUEST_QR_BUFFER];
 static uint32_t guest_menu_frame[MENU_OVERLAY_HEIGHT][MENU_OVERLAY_WIDTH];
 static uint32_t guest_view_frame[64][480];
 static float guest_menu_width;
-static Uint32 guest_next_refresh;
+static Uint32 guest_next_refresh,guest_overlay_retry;
 static KaraokeGuide karaoke_guide;
+static KaraokeLyrics karaoke_lyrics;
 /* A YouTube karaoke video's guide is made on SkyLoft while it plays; the
  * shell names the file and the player picks it up once it lands. */
-static char karaoke_pending[160];
-static int karaoke_pending_features;
-static Uint32 karaoke_next_check,karaoke_give_up;
+static char karaoke_pending[160],karaoke_failure[sizeof(karaoke_pending)+8];
+static int karaoke_pending_features,karaoke_failed,karaoke_mandarin;
+static Uint32 karaoke_next_check,karaoke_give_up,karaoke_failed_until;
+static struct stat karaoke_file;
+static int karaoke_waiting_for_pinyin(void){
+    return karaoke_guide.count&&karaoke_mandarin&&!karaoke_guide.pinyin;
+}
+static const char *karaoke_status(Uint32 now){
+    if(karaoke_failed&&((Sint32)(karaoke_failed_until-now)>0))
+        return karaoke_waiting_for_pinyin()?"PINYIN UNAVAILABLE":"GUIDE UNAVAILABLE";
+    if(!karaoke_failed&&karaoke_pending[0])
+        return karaoke_waiting_for_pinyin()?"PREPARING PINYIN":"PREPARING GUIDE";
+    return NULL;
+}
+static int karaoke_refresh_guide(void){
+    struct stat info;
+    if(stat(karaoke_pending,&info))return 0;
+    if(!karaoke_guide.count){
+        if(!karaoke_guide_load(&karaoke_guide,karaoke_pending,karaoke_pending_features))return 0;
+        karaoke_file=info;
+        return 1;
+    }
+    /* Downloads replace the guide atomically. Keep singing with the current
+     * guide while waiting for the replacement to include pinyin. */
+    if(info.st_dev==karaoke_file.st_dev&&info.st_ino==karaoke_file.st_ino&&
+       info.st_size==karaoke_file.st_size&&info.st_mtime==karaoke_file.st_mtime)return 0;
+    KaraokeGuide *updated=malloc(sizeof(*updated));
+    if(!updated)return 0;
+    karaoke_file=info;
+    int ready=karaoke_guide_load(updated,karaoke_pending,karaoke_pending_features)&&updated->pinyin;
+    if(ready)karaoke_guide=*updated;
+    free(updated);
+    return ready;
+}
 static void karaoke_guide_poll(Uint32 now){
-    if(!karaoke_pending[0]||karaoke_guide.count||(Sint32)(now-karaoke_next_check)<0)return;
+    if(!karaoke_pending[0]||(Sint32)(now-karaoke_next_check)<0)return;
     karaoke_next_check=now+2000;
-    if(karaoke_guide_load(&karaoke_guide,karaoke_pending,karaoke_pending_features)){
-        fprintf(stderr,"Karaoke guide loaded: %d cues\n",karaoke_guide.count);
-        karaoke_pending[0]=0;guest_next_refresh=0;
-    }else if((Sint32)(now-karaoke_give_up)>=0)karaoke_pending[0]=0;
+    if(karaoke_refresh_guide()){
+        fprintf(stderr,"Karaoke guide loaded: %d cues%s\n",karaoke_guide.count,karaoke_guide.pinyin?" with pinyin":"");
+        karaoke_failed=0;guest_next_refresh=0;
+        if(karaoke_guide_has(&karaoke_guide,KARAOKE_LYRICS)&&subtitle_overlay){
+            SLVideo_HideOverlay(subtitle_overlay);
+            subtitle_visible=-1;
+        }
+        if(!karaoke_waiting_for_pinyin()){karaoke_pending[0]=0;return;}
+    }
+    int expired=(Sint32)(now-karaoke_give_up)>=0;
+    int failed=expired||!access(karaoke_failure,R_OK);
+    if(failed!=karaoke_failed){
+        karaoke_failed=failed;guest_next_refresh=0;
+        if(failed)karaoke_failed_until=now+8000;
+    }
+    if(expired)karaoke_pending[0]=0;
 }
 
 static void karaoke_block(uint32_t *pixels,int pitch,int x,int y,int width,int height,uint32_t color){
@@ -193,14 +238,40 @@ static void karaoke_block(uint32_t *pixels,int pitch,int x,int y,int width,int h
         for(int col=0;col<width;col++)line[col]=color;
     }
 }
+static void karaoke_draw_lyrics(uint32_t *pixels,int pitch,const KaraokeCue *lyrics,const KaraokeCue *pinyin){
+    enum { LYRIC_Y=456, LYRIC_HEIGHT=41, HANZI_HEIGHT=36, PINYIN_HEIGHT=28 };
+    int stride=pitch/(int)sizeof(*pixels);
+    uint32_t *top=pixels+LYRIC_Y*stride;
+    if(pinyin||(lyrics&&karaoke_lyrics_unicode(lyrics->text))){
+        const int width=GUEST_OVERLAY_WIDTH-32;
+        SDL_Surface *upper=lyrics?karaoke_lyrics_line(&karaoke_lyrics,0,lyrics->text,width,HANZI_HEIGHT):NULL;
+        SDL_Surface *lower=pinyin?karaoke_lyrics_line(&karaoke_lyrics,1,pinyin->text,width,PINYIN_HEIGHT):NULL;
+        if(upper&&lower){
+            karaoke_block(pixels,pitch,0,LYRIC_Y,GUEST_OVERLAY_WIDTH,HANZI_HEIGHT+PINYIN_HEIGHT,KARAOKE_LYRIC_PANEL_COLOR);
+            karaoke_lyrics_draw(upper,top,stride,GUEST_OVERLAY_WIDTH,HANZI_HEIGHT);
+            karaoke_lyrics_draw(lower,top+HANZI_HEIGHT*stride,stride,GUEST_OVERLAY_WIDTH,PINYIN_HEIGHT);
+            return;
+        }
+        if(upper||lower){
+            karaoke_block(pixels,pitch,0,LYRIC_Y,GUEST_OVERLAY_WIDTH,LYRIC_HEIGHT,KARAOKE_LYRIC_PANEL_COLOR);
+            karaoke_lyrics_draw(upper?upper:lower,top,stride,GUEST_OVERLAY_WIDTH,LYRIC_HEIGHT);
+            return;
+        }
+    }
+    if(lyrics&&!karaoke_lyrics_unicode(lyrics->text)){
+        karaoke_block(pixels,pitch,0,LYRIC_Y,GUEST_OVERLAY_WIDTH,LYRIC_HEIGHT,KARAOKE_LYRIC_PANEL_COLOR);
+        panel_text(pixels,pitch,LYRIC_Y+12,lyrics->text,76,0xffffffff);
+    }
+}
 static void karaoke_draw(uint32_t *pixels,int pitch,int time_ms){
-    const KaraokeCue *lyrics=NULL,*chord=NULL;
-    const int features=karaoke_guide.features;
+    const KaraokeCue *lyrics=NULL,*pinyin=NULL,*chord=NULL;
+    const int features=karaoke_guide_has(&karaoke_guide,KARAOKE_ALL);
     for(int i=0;i<karaoke_guide.count;i++){
         const KaraokeCue *cue=&karaoke_guide.cues[i];
         if(cue->start>time_ms)break;
         if(cue->end<=time_ms)continue;
         if(cue->kind=='L'&&(features&KARAOKE_LYRICS))lyrics=cue;
+        if(cue->kind=='R'&&(features&KARAOKE_LYRICS))pinyin=cue;
         if(cue->kind=='C'&&(features&KARAOKE_CHORDS))chord=cue;
     }
     if(features&KARAOKE_PITCH){
@@ -224,10 +295,8 @@ static void karaoke_draw(uint32_t *pixels,int pitch,int time_ms){
                                       cue->start<=time_ms?0xfff9d277:0xff8ab8ff);
         }
     }
-    if(lyrics){
-        karaoke_block(pixels,pitch,0,456,GUEST_OVERLAY_WIDTH,41,0xe0142852);
-        panel_text(pixels,pitch,468,lyrics->text,76,0xffffffff);
-    }
+    if(lyrics&&pinyin&&(lyrics->start!=pinyin->start||lyrics->end!=pinyin->end))pinyin=NULL;
+    if(lyrics||pinyin)karaoke_draw_lyrics(pixels,pitch,lyrics,pinyin);
     if(chord){
         char label[32];snprintf(label,sizeof(label),"CHORD %.24s",chord->text);
         karaoke_block(pixels,pitch,0,426,200,25,0xe0142852);
@@ -240,8 +309,18 @@ static int guest_overlay_ready(void){
         guest_code_checked=1;
         guest_code_size=guest_qr_encode(guest_code);
     }
-    if((guest_code_size||karaoke_guide.count)&&view_context&&!guest_overlay)
-        guest_overlay=SLVideo_CreateOverlay(view_context,GUEST_OVERLAY_WIDTH,GUEST_OVERLAY_HEIGHT);
+    Uint32 now=SDL_GetTicks();
+    if(guest_code_size||karaoke_guide_has(&karaoke_guide,KARAOKE_ALL)||karaoke_status(now)){
+        if(view_context&&!guest_overlay&&(!guest_overlay_retry||(Sint32)(now-guest_overlay_retry)>=0)){
+            guest_overlay=SLVideo_CreateOverlay(view_context,GUEST_OVERLAY_WIDTH,GUEST_OVERLAY_HEIGHT);
+            if(!guest_overlay){
+                if(!guest_overlay_retry)fprintf(stderr,"Karaoke/guest overlay unavailable; retrying\n");
+                guest_overlay_retry=now+2000;
+            }
+        }
+    }else if(guest_overlay&&!guest_menu_width&&!overlay_until){
+        SLVideo_HideOverlay(guest_overlay);SLVideo_FreeOverlay(guest_overlay);guest_overlay=NULL;
+    }
     return guest_overlay!=NULL;
 }
 static void guest_overlay_present(void){
@@ -266,11 +345,21 @@ static void guest_overlay_present(void){
     guest_overlay_compose(pixels,pitch/(int)sizeof(*pixels),GUEST_OVERLAY_WIDTH,GUEST_OVERLAY_HEIGHT,
                           menu_width?&panel:NULL,NULL,
                           guest_code,guest_code_size,qr_x,qr_y,qr_width,GUEST_QR_HEIGHT);
-    if(karaoke_guide.count&&!menu_width)karaoke_draw(pixels,pitch,(int)(playback_position()*1000));
+    if(!menu_width){
+        if(karaoke_guide_has(&karaoke_guide,KARAOKE_ALL))karaoke_draw(pixels,pitch,(int)(playback_position()*1000));
+        const char *status=karaoke_status(SDL_GetTicks());
+        if(status){
+            karaoke_block(pixels,pitch,0,16,242,33,KARAOKE_LYRIC_PANEL_COLOR);
+            panel_text(pixels,pitch,25,status,19,0xffffffff);
+        }
+    }
     if(overlay_until)guest_overlay_blit(pixels,pitch/(int)sizeof(*pixels),&notice);
     SLVideo_SetOverlayDisplayArea(guest_overlay,0,0,1,1);
     SLVideo_ShowOverlay(guest_overlay);
-    guest_next_refresh=SDL_GetTicks()+(karaoke_guide.count&&!menu_width?80:1000);
+    int refresh=1000;
+    if(!menu_width&&karaoke_guide_has(&karaoke_guide,KARAOKE_ALL))
+        refresh=karaoke_guide_has(&karaoke_guide,KARAOKE_PITCH)?80:200;
+    guest_next_refresh=SDL_GetTicks()+refresh;
 }
 static uint32_t *guest_view_pixels(void){
     return guest_overlay_ready()?&guest_view_frame[0][0]:NULL;
@@ -324,7 +413,7 @@ static void playback_controls(void) {
         menu_next_refresh=menu_now+1000;
         menu_draw();
     }
-    if(!menu_open&&!overlay_until&&!guest_code_size&&!karaoke_guide.count)subtitle_draw();
+    if(!menu_open&&!overlay_until&&!guest_code_size&&!karaoke_guide_has(&karaoke_guide,KARAOKE_LYRICS))subtitle_draw();
     if(change_view&&view_context){change_view=0;viewing=(viewing+1)%VIEW_COUNT;apply_view(1);}
     if(overlay_until&&(Sint32)(menu_now-overlay_until)>=0)view_notice_expire();
     karaoke_guide_poll(menu_now);
@@ -629,12 +718,18 @@ int main(int argc,char **argv) {
     local_media=phone_local_media(url)||youtube_cache_file(url,".mp4")?url:NULL;
     char guide_path[256];
     const char *guide_features=getenv("FLXTR_KARAOKE_FEATURES");
-    if(!probe&&karaoke_guide_path(url,guide_path,sizeof(guide_path)))
-        karaoke_guide_load(&karaoke_guide,guide_path,guide_features?atoi(guide_features):KARAOKE_ALL);
+    const int features=(guide_features?atoi(guide_features):KARAOKE_ALL)&KARAOKE_ALL;
+    const char *mandarin=getenv("FLXTR_KARAOKE_MANDARIN");
+    karaoke_mandarin=(features&KARAOKE_LYRICS)&&mandarin&&!strcmp(mandarin,"1");
+    if(!probe&&features&&karaoke_guide_path(url,guide_path,sizeof(guide_path))&&
+       karaoke_guide_load(&karaoke_guide,guide_path,features))
+        fprintf(stderr,"Karaoke guide loaded: %d cues\n",karaoke_guide.count);
     const char *remote_guide=getenv("FLXTR_KARAOKE_GUIDE");
-    if(!probe&&!karaoke_guide.count&&remote_guide&&*remote_guide&&strlen(remote_guide)<sizeof(karaoke_pending)){
+    if(!probe&&features&&(!karaoke_guide.count||karaoke_waiting_for_pinyin())&&
+       remote_guide&&*remote_guide&&strlen(remote_guide)<sizeof(karaoke_pending)){
         strcpy(karaoke_pending,remote_guide);
-        karaoke_pending_features=guide_features?atoi(guide_features):KARAOKE_ALL;
+        snprintf(karaoke_failure,sizeof(karaoke_failure),"%s.failed",karaoke_pending);
+        karaoke_pending_features=features;
         karaoke_give_up=SDL_GetTicks()+15*60*1000;
         karaoke_guide_poll(SDL_GetTicks());
     }
@@ -887,7 +982,7 @@ int main(int argc,char **argv) {
             break;
         }
         int track=packet->stream_index;
-        if(track==subtitle_stream&&subtitle_decoder){subtitle_decode(subtitle_decoder,fmt->streams[track],packet);av_packet_unref(packet);if(!menu_open&&!guest_code_size&&!karaoke_guide.count)subtitle_draw();continue;}
+        if(track==subtitle_stream&&subtitle_decoder){subtitle_decode(subtitle_decoder,fmt->streams[track],packet);av_packet_unref(packet);if(!menu_open&&!guest_code_size&&!karaoke_guide_has(&karaoke_guide,KARAOKE_LYRICS))subtitle_draw();continue;}
         if(track!=vi&&track!=ai){av_packet_unref(packet);continue;}
         /* Log anomalous decode/presentation timestamp separation without
          * changing decode-order submission to the H.264 hardware. */
@@ -976,6 +1071,7 @@ done:
     if(view_overlay){SLVideo_HideOverlay(view_overlay);SLVideo_FreeOverlay(view_overlay);view_overlay=NULL;}
     if(banner_overlay){SLVideo_HideOverlay(banner_overlay);SLVideo_FreeOverlay(banner_overlay);}
     if(guest_overlay){SLVideo_HideOverlay(guest_overlay);SLVideo_FreeOverlay(guest_overlay);}
+    karaoke_lyrics_free(&karaoke_lyrics);
     restore_viewport();view_context=NULL;
     if(device)SDL_CloseAudioDevice(device);
     if(video)SLVideo_FreeStream(video);

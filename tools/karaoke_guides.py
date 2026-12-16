@@ -11,7 +11,8 @@ time, then written as a FlXtR guide the Steam Link player draws.
 GET /guide/<video id>?title=<video title>
     200  the guide (FLXTR-KARAOKE-1 text)
     202  queued or working; ask again
-    404  no guide could be made (JSON reason), retried after a week
+    404  no guide could be made (JSON reason), with shorter retries after download failures
+    Optional language=zh adds Mandarin pinyin to Hanzi cues, including cached guides.
 GET /ultrastar/<video id>?title=<video title>
     200  an UltraStar song archive with a chart aligned to the karaoke video
     202  queued or working
@@ -22,6 +23,7 @@ import argparse
 from http.cookiejar import CookieJar
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import html
+from itertools import count
 import json
 import math
 from pathlib import Path
@@ -55,6 +57,11 @@ ORIGINAL_SKIP = re.compile(
 RATE = 11025            # analysis sample rate
 HOP = 0.1               # chroma frame step, seconds
 FAILED_RETRY = 7 * 86400
+DOWNLOAD_RETRY = 15 * 60
+GUIDE_CUE_LIMIT = 4096
+GUIDE_TEXT_BYTES = 159
+GUIDE_PINYIN_BYTES = 383
+CANTONESE = re.compile(r"\bcantonese\b|[粤粵]語|粤语|廣東話|广东话", re.I)
 
 
 def log(*parts):
@@ -67,8 +74,23 @@ def song_from_title(title):
     """'Bonnie Tyler - Total Eclipse of the Heart (Karaoke With Lyrics)' ->
     ('Bonnie Tyler', 'Total Eclipse of the Heart')."""
     text = html.unescape(title)
-    # Bracketed tags almost always describe the upload, not the song.
-    text = re.sub(r"[\(\[\{【][^\)\]\}】]*[\)\]\}】]", " ", text)
+    brackets = re.compile(r"[\(\[\{（【]([^\)\]\}）】]*)[\)\]\}）】]")
+    # Start with the title outside the upload tags. Some videos put the
+    # translated artist and song in parentheses after a generic MV label.
+    names = title_names(brackets.sub(" ", text))
+    if names[1]:
+        return names
+    fallback = ("", "")
+    for match in brackets.finditer(text):
+        names = title_names(match[1])
+        if names[0] and names[1]:
+            return names
+        if not fallback[1] and any(char.isalpha() for char in names[1]):
+            fallback = names
+    return fallback
+
+
+def title_names(text):
     parts = [p.strip() for p in re.split(r"\s+[-–—－|:~]\s+|\s*[|｜]\s*", text) if p.strip()]
     cleaned = []
     for part in parts:
@@ -404,7 +426,7 @@ class PitchTrack:
         return int(round(middle)) - 60
 
 
-def generated_chart(vocals, artist, song, model):
+def generated_chart(vocals, artist, song, model, mandarin):
     """Whisper words + one estimated pitch per word, as an UltraStar chart."""
     from faster_whisper import WhisperModel
     from karaoke_chart import build_chart
@@ -412,8 +434,8 @@ def generated_chart(vocals, artist, song, model):
     whisper = WhisperModel(model, device="cpu", compute_type="int8", cpu_threads=24)
     # Hand Whisper samples: its own file reader breaks with some PyAV releases.
     speech = decode(vocals, 16000)
-    segments, info = whisper.transcribe(speech, word_timestamps=True, vad_filter=True,
-                                        condition_on_previous_text=False)
+    segments, info = whisper.transcribe(speech, language="zh" if mandarin else None,
+                                        word_timestamps=True, vad_filter=True, condition_on_previous_text=False)
     phrases = []
     for segment in segments:
         words = [(w.start, w.end, w.word) for w in (segment.words or []) if w.end > w.start]
@@ -428,7 +450,7 @@ def generated_chart(vocals, artist, song, model):
     karaoke_chart.word_pitch = lambda _samples, start, end: track.word(start, end)
     chart, scored, freestyle = build_chart(phrases, (), song or "Song", artist or "Unknown")
     log(f"generated chart: {scored} pitched words, {freestyle} freestyle")
-    return chart
+    return chart, info.language
 
 
 def chart_activity(chart, frames):
@@ -525,12 +547,53 @@ def aligned_phrases(chart, mapping, offset):
             yield player, notes, times
 
 
-def write_guide(chart, mapping, offset, chords, output):
+def pinyin_text(lyric):
+    if not any(unicodedata.name(char, "").startswith(("CJK UNIFIED IDEOGRAPH-", "CJK COMPATIBILITY IDEOGRAPH-"))
+               for char in lyric):
+        return ""
+    from pypinyin import Style, lazy_pinyin
+
+    parts = []
+    size = 0
+    for token in lazy_pinyin(lyric, style=Style.TONE):
+        token = token.strip()
+        if not token:
+            continue
+        size += len(token.encode("utf-8")) + bool(parts)
+        if size > GUIDE_PINYIN_BYTES:
+            break
+        parts.append(token)
+    return " ".join(parts)
+
+
+def guide_with_pinyin(guide):
+    """Add synchronized romanization while keeping the original cue text and timing."""
+    lines = guide.splitlines(keepends=True)
+    if not lines or lines[0].rstrip("\r\n") != "FLXTR-KARAOKE-1" or any(line.startswith("R\t") for line in lines):
+        return guide
+
+    remaining = GUIDE_CUE_LIMIT + 1 - len(lines)
+    result = []
+    for line in lines:
+        result.append(line)
+        if remaining <= 0 or not line.startswith("L\t"):
+            continue
+        fields = line.rstrip("\r\n").split("\t", 3)
+        if len(fields) == 4 and (pinyin := pinyin_text(fields[3])):
+            if not line.endswith("\n"):
+                result.append("\n")
+            result.append(f"R\t{fields[1]}\t{fields[2]}\t{pinyin}\n")
+            remaining -= 1
+    return "".join(result)
+
+
+def write_guide(chart, mapping, offset, chords, output, mandarin=False):
     cues = []
     for _, notes, times in aligned_phrases(chart, mapping, offset):
         lyric = " ".join("".join(note.lyric for note in notes).split())
         if lyric:
-            cues.append((times[0][0], max(end for _, end in times), "L", lyric[:80]))
+            lyric = lyric[:80].encode("utf-8")[:GUIDE_TEXT_BYTES].decode("utf-8", errors="ignore")
+            cues.append((times[0][0], max(end for _, end in times), "L", lyric))
         for note, (start, end) in zip(notes, times):
             pitch = note.pitch + mapping.shift
             if note.kind in ":*Gg" and -48 <= pitch <= 67 and end > start:
@@ -541,41 +604,42 @@ def write_guide(chart, mapping, offset, chords, output):
     for start, end, kind, text in sorted(cues):
         start = max(0, start)
         text = text.replace("\t", " ").replace("\n", " ")
-        if start < end <= 3600000 and len(lines) < 4097:
+        if start < end <= 3600000 and len(lines) <= GUIDE_CUE_LIMIT:
             lines.append(f"{kind}\t{start}\t{end}\t{text}\n")
     if not any(line.startswith(("N\t", "L\t")) for line in lines):
         raise RuntimeError("the guide has no notes or lyrics")
+    guide = "".join(lines)
     temporary = output.with_suffix(".tmp")
-    temporary.write_text("".join(lines), encoding="utf-8")
+    temporary.write_text(guide_with_pinyin(guide) if mandarin else guide, encoding="utf-8")
     temporary.replace(output)
 
 
-def export_song(video, artist, song, chart, mapping, offset, karaoke, folder, output):
-    chart_path = folder / "aligned.txt"
+def align_chart(artist, song, chart, mapping, offset, output):
     lines = [f"#TITLE:{song}", f"#ARTIST:{artist or 'Unknown artist'}", "#BPM:1500"]
-    scored = 0
     for player, notes, times in aligned_phrases(chart, mapping, offset):
-        lines.append(player)
+        phrase = []
         for note, (start, stop) in zip(notes, times):
             start, stop = max(0, round(start / 10)), round(stop / 10)
             if stop <= start:
                 continue
-            kind = note.kind.upper()
-            pitch = note.pitch + mapping.shift
-            scored += kind in ":*G"
-            lines.append(f"{kind} {start} {stop - start} {pitch} {note.lyric}")
-        lines.append(f"- {max(0, round(max(stop for _, stop in times) / 10))}")
-    if not scored:
+            phrase.append(f"{note.kind.upper()} {start} {stop - start} {note.pitch + mapping.shift} {note.lyric}")
+        if phrase:
+            lines.extend((player, *phrase, f"- {max(0, round(max(stop for _, stop in times) / 10))}"))
+    temporary = output.with_suffix(".tmp")
+    temporary.write_text("\n".join(lines + ["E", ""]), encoding="utf-8")
+    temporary.replace(output)
+
+
+def export_song(video, chart_path, folder, output):
+    if not any(line.startswith((": ", "* ", "G ")) for line in chart_path.read_text(encoding="utf-8").splitlines()):
         raise RuntimeError("the aligned chart has no scored notes")
-    chart_path.write_text("\n".join(lines + ["E", ""]), encoding="utf-8")
 
     url = "https://www.youtube.com/watch?v=" + video
-    run(["yt-dlp", "--no-playlist", "--max-filesize", "256M", "-f", "bv[height<=720]/b[height<=720]",
-         "-o", str(folder / "picture.%(ext)s"), url], timeout=600)
-    picture = next(folder.glob("picture.*"))
-    media = folder / "input.mkv"
-    run(["ffmpeg", "-v", "error", "-i", str(picture), "-i", str(karaoke),
-         "-map", "0:v:0", "-map", "1:a:0", "-c", "copy", str(media)], timeout=120)
+    run(["yt-dlp", "--no-playlist", "--max-filesize", "256M", "-f", "bv[height<=720]+ba/b[height<=720]",
+         "--merge-output-format", "mkv", "-o", str(folder / "input.%(ext)s"), url], timeout=600)
+    media = next(folder.glob("input.*"), None)
+    if media is None:
+        raise RuntimeError("download produced no karaoke video")
     package = folder / "song"
     run([sys.executable, str(Path(__file__).with_name("karaoke.py")), str(media), str(package),
          "--ultrastar", "--chart", str(chart_path)], timeout=600)
@@ -591,9 +655,10 @@ def export_song(video, artist, song, chart, mapping, offset, karaoke, folder, ou
             staged.unlink(missing_ok=True)
 
 
-def make_guide(video, title, data, model, ultrastar=False):
+def make_guide(video, title, data, model, mandarin=False):
     from karaoke_chords import read_chords
 
+    started = time.monotonic()
     artist, song = song_from_title(title)
     if not song:
         raise RuntimeError("cannot tell the song from the video title")
@@ -633,17 +698,19 @@ def make_guide(video, title, data, model, ultrastar=False):
                 log("chart did not match the original; generating instead")
                 chart, source = None, "generated"
         if chart is None:
-            chart = generated_chart(vocals, artist, song, model)
+            chart, language = generated_chart(vocals, artist, song, model, mandarin)
+            mandarin = mandarin or (language == "zh" and not CANTONESE.search(title))
+        elif not mandarin:
+            mandarin = bool(re.search(r"^#LANGUAGE:[ \t]*(?:mandarin(?: chinese)?|cmn|zh|普通[话話]|[国國][语語])[ \t]*$",
+                                      chart, re.IGNORECASE | re.MULTILINE))
         chords = read_chords(karaoke, 0, "ffmpeg")
+        align_chart(artist, song, chart, mapping, offset, data / "charts" / f"{video}.txt")
         output = data / "guides" / f"{video}.flxguide"
-        write_guide(chart, mapping, offset, chords, output)
+        write_guide(chart, mapping, offset, chords, output, mandarin)
         (data / "guides" / f"{video}.json").write_text(json.dumps(
             {"title": title, "artist": artist, "song": song, "source": source,
              "transpose": mapping.shift, "made": int(time.time())}))
-        log(f"{video}: guide ready ({source})")
-        if ultrastar:
-            export_song(video, artist, song, chart, mapping, offset, karaoke, folder,
-                        data / "songs" / f"{video}.tar")
+        log(f"{video}: guide ready ({source}, {time.monotonic() - started:.1f}s)")
 
 
 # ---------------------------------------------------------------- service
@@ -651,11 +718,14 @@ def make_guide(video, title, data, model, ultrastar=False):
 class Service:
     def __init__(self, data, model):
         self.data, self.model = data, model
-        for name in ("guides", "songs", "failed", "work"):
+        for name in ("guides", "charts", "songs", "failed", "work"):
             (data / name).mkdir(parents=True, exist_ok=True)
         for leftover in (data / "work").iterdir():
             shutil.rmtree(leftover, ignore_errors=True)
-        self.jobs = queue.Queue()
+        # Give interactive lyrics and pitch overlays priority over library
+        # imports waiting in the queue. Each mode keeps its own pending state.
+        self.jobs = queue.PriorityQueue()
+        self.order = count()
         self.pending = set()
         self.current = None
         self.lock = threading.Lock()
@@ -665,36 +735,75 @@ class Service:
         suffix = "-ultrastar" if ultrastar else ""
         return self.data / "failed" / f"{video}{suffix}.json"
 
-    def failed(self, video, ultrastar):
+    def failed(self, video, ultrastar, title, mandarin=False):
         path = self.failure_path(video, ultrastar)
-        if path.is_file() and time.time() - path.stat().st_mtime < FAILED_RETRY:
-            return json.loads(path.read_text())
-        return None
+        if not path.is_file():
+            return None
+        failure = json.loads(path.read_text())
+        reason = failure.get("reason", "")
+        retry = failure.get("retry", DOWNLOAD_RETRY if "yt-dlp" in reason else FAILED_RETRY)
+        if time.time() - path.stat().st_mtime >= retry:
+            return None
+        if mandarin and not failure.get("mandarin"):
+            return None
+        artist, song = song_from_title(title)
+        if song:
+            previous = tuple(map(normal, song_from_title(failure.get("title", ""))))
+            if reason == "cannot tell the song from the video title" or (normal(artist), normal(song)) != previous:
+                return None
+        return failure
 
-    def request(self, video, title, ultrastar=False):
+    def request(self, video, title, ultrastar=False, mandarin=False):
         with self.lock:
-            if video in self.pending:
+            key = (video, ultrastar)
+            if key in self.pending:
                 return "working"
             if not title:
                 return "unknown"
-            self.pending.add(video)
-        self.jobs.put((video, title, ultrastar))
+            self.pending.add(key)
+            self.jobs.put((ultrastar, next(self.order), video, title, mandarin))
         return "queued"
+
+    def prepare(self, video, title, ultrastar, mandarin=False):
+        guide = self.data / "guides" / f"{video}.flxguide"
+        if not ultrastar:
+            if not guide.is_file():
+                make_guide(video, title, self.data, self.model, mandarin)
+            return
+
+        package = self.data / "songs" / f"{video}.tar"
+        if package.is_file():
+            return
+        chart = self.data / "charts" / f"{video}.txt"
+        if not chart.is_file():
+            make_guide(video, title, self.data, self.model, mandarin)
+        started = time.monotonic()
+        with tempfile.TemporaryDirectory(prefix="export-", dir=self.data / "work") as directory:
+            export_song(video, chart, Path(directory), package)
+        log(f"{video}: UltraStar export ready ({time.monotonic() - started:.1f}s)")
 
     def worker(self):
         while True:
-            video, title, ultrastar = self.jobs.get()
+            ultrastar, _, video, title, mandarin = self.jobs.get()
             self.current = video
             try:
-                make_guide(video, title, self.data, self.model, ultrastar)
+                self.prepare(video, title, ultrastar, mandarin)
             except Exception as error:
-                log(f"{video}: no guide: {error}")
-                self.failure_path(video, ultrastar).write_text(
-                    json.dumps({"title": title, "reason": str(error)[:300], "when": int(time.time())}))
+                mode = "UltraStar export" if ultrastar else "guide"
+                log(f"{video}: no {mode}: {error}")
+                command = getattr(error, "cmd", ())
+                retry = DOWNLOAD_RETRY if command and command[0] == "yt-dlp" else FAILED_RETRY
+                failure = self.failure_path(video, ultrastar)
+                temporary = failure.with_suffix(".tmp")
+                temporary.write_text(json.dumps({"title": title, "reason": str(error)[:300],
+                                                 "when": int(time.time()), "retry": retry,
+                                                 "mandarin": mandarin}))
+                temporary.replace(failure)
             finally:
                 with self.lock:
-                    self.pending.discard(video)
+                    self.pending.discard((video, ultrastar))
                 self.current = None
+                self.jobs.task_done()
 
 
 def handler(service):
@@ -719,7 +828,9 @@ def handler(service):
                 return self.reply(404, {"error": "not found"})
             mode, video = match.groups()
             ultrastar = mode == "ultrastar"
-            title = urllib.parse.parse_qs(url.query).get("title", [""])[0][:200]
+            query = urllib.parse.parse_qs(url.query)
+            title = query.get("title", [""])[0][:200]
+            mandarin = query.get("language", [""])[0] == "zh"
             guide = service.data / "guides" / f"{video}.flxguide"
             if ultrastar:
                 package = service.data / "songs" / f"{video}.tar"
@@ -732,11 +843,12 @@ def handler(service):
                         shutil.copyfileobj(source, self.wfile)
                     return
             elif guide.is_file():
-                return self.reply(200, guide.read_text(encoding="utf-8"), "text/plain; charset=utf-8")
-            failure = service.failed(video, ultrastar)
+                text = guide.read_text(encoding="utf-8")
+                return self.reply(200, guide_with_pinyin(text) if mandarin else text, "text/plain; charset=utf-8")
+            failure = service.failed(video, ultrastar, title, mandarin)
             if failure:
                 return self.reply(404, {"status": "failed", "reason": failure.get("reason", "")})
-            state = service.request(video, title, ultrastar)
+            state = service.request(video, title, ultrastar, mandarin)
             if state == "unknown":
                 return self.reply(404, {"status": "unknown", "reason": "pass ?title= to request a guide"})
             return self.reply(202, {"status": state})
@@ -751,10 +863,11 @@ def main():
     parser.add_argument("--model", default="small", help="faster-whisper model")
     parser.add_argument("--make", metavar="VIDEO_ID", help="make one guide and exit")
     parser.add_argument("--title", default="", help="video title for --make")
+    parser.add_argument("--language", choices=("zh",), help="request Mandarin pinyin for --make")
     args = parser.parse_args()
     if args.make:
         service = Service(args.data, args.model)
-        make_guide(args.make, args.title, args.data, args.model)
+        make_guide(args.make, args.title, args.data, args.model, args.language == "zh")
         return
     host, _, port = args.listen.rpartition(":")
     server = ThreadingHTTPServer((host, int(port)), handler(Service(args.data, args.model)))

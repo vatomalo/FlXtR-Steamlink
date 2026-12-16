@@ -82,6 +82,11 @@ def clean(value, limit=150):
     value = unicodedata.normalize('NFKD', str(value or '')).encode('ascii', 'ignore').decode()
     return re.sub(r'[\x00-\x1f\x7f]', ' ', value)[:limit]
 
+def youtube_title(value, limit):
+    title = ' '.join(str(value or '').split())
+    title = ''.join(char for char in title if char.isprintable())
+    return title.encode('utf-8')[:limit].decode('utf-8', 'ignore')
+
 def spotify_id(value):
     m = re.fullmatch(r'https://open\.spotify\.com/(?:intl-[a-z]+/)?playlist/([A-Za-z0-9]{22})(?:\?[^\s]*)?', value)
     return m.group(1) if m else None
@@ -358,7 +363,7 @@ VIDEO_ITEM_LIMIT = 64 * 1024 * 1024
 
 
 def video_cache_key(value, height, muxed):
-    return hashlib.sha256(f'v2:{height}:{int(muxed)}:{value}'.encode()).hexdigest()
+    return hashlib.sha256(f'v3:{height}:{int(muxed)}:{value}'.encode()).hexdigest()
 
 
 def video_cache_read(key, allow_links):
@@ -559,7 +564,7 @@ def video_source(value, television=False, muxed=False, height=720, warm=False, r
                         raise ValueError('Invalid video stream address')
                     return value
                 url, sound = checked(video, 2046), checked(audio, 16000)
-                title = clean(info.get('title')) or 'YouTube video'
+                title = youtube_title(info.get('title'), 150) or 'YouTube video'
                 agent = clean(info.get('http_headers', {}).get('User-Agent', 'Mozilla/5.0'), 500)
                 ident = info.get('id', '')
                 page = ('https://www.youtube.com/watch?v=' + ident
@@ -681,9 +686,7 @@ def run(args):
                 if not item or item.get('is_live'):
                     continue
                 ident = item.get('id') or ''
-                title = ' '.join(str(item.get('title') or '').split())
-                title = ''.join(char for char in title if char.isprintable())
-                title = title.encode('utf-8')[:159].decode('utf-8', 'ignore')
+                title = youtube_title(item.get('title'), 159)
                 if title and re.fullmatch(r'[A-Za-z0-9_-]{11}', ident) and ident not in seen:
                     seen.add(ident)
                     print(ident + '\t' + title)

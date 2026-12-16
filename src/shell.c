@@ -1715,10 +1715,11 @@ static int flow_animating(void){return coverflow&&!settings_on&&!about&&!search_
 /* Ask SkyLoft for a karaoke guide in the background. The fetch script waits
  * while the guide is made; the sh in between exits at once and is reaped. */
 static char karaoke_requested[16][12];
+static int karaoke_requested_mandarin[16];
 static int karaoke_requested_next;
-static int karaoke_guide_requested(const char *id){
-    for(int i=0;i<16;i++)if(!strcmp(karaoke_requested[i],id))return 1;
-    return 0;
+static int karaoke_guide_slot(const char *id){
+    for(int i=0;i<16;i++)if(!strcmp(karaoke_requested[i],id))return i;
+    return -1;
 }
 static void karaoke_export_request(const char *id,const char *title){
 #if defined(_WIN32) || defined(__ANDROID__) || defined(FLXTR_DESKTOP)
@@ -1730,16 +1731,22 @@ static void karaoke_export_request(const char *id,const char *title){
     if(pid>0)waitpid(pid,NULL,0);
 #endif
 }
-static void karaoke_guide_request(const char *id,const char *title){
-    if(!karaoke_guide_requested(id)){
-        snprintf(karaoke_requested[karaoke_requested_next],sizeof(karaoke_requested[0]),"%s",id);
-        karaoke_requested_next=(karaoke_requested_next+1)%16;
+static void karaoke_guide_request(const char *id,const char *title,int mandarin){
+    int slot=karaoke_guide_slot(id);
+    if(slot<0){
+        slot=karaoke_requested_next;karaoke_requested_next=(karaoke_requested_next+1)%16;
+        snprintf(karaoke_requested[slot],sizeof(karaoke_requested[0]),"%s",id);
+        karaoke_requested_mandarin[slot]=0;
     }
+    if(mandarin)karaoke_requested_mandarin[slot]=1;
 #if defined(_WIN32) || defined(__ANDROID__)
     (void)title;
 #else
+    char guide[64];snprintf(guide,sizeof(guide),"karaoke-guides/%s.flxguide",id);
+    if(!karaoke_requested_mandarin[slot]&&!access(guide,R_OK))return;
     if(access("./karaoke-guide-fetch.sh",R_OK))return;
-    const char *args[]={"sh","-c","sh ./karaoke-guide-fetch.sh \"$0\" \"$1\" </dev/null >>karaoke-guides.log 2>&1 &",id,title,NULL};
+    const char *mode=karaoke_requested_mandarin[slot]?"--mandarin":"";
+    const char *args[]={"sh","-c","sh ./karaoke-guide-fetch.sh \"$0\" \"$1\" \"$2\" </dev/null >>karaoke-guides.log 2>&1 &",id,title,mode,NULL};
     pid_t pid=shell_spawn("/bin/sh",args,NULL,NULL);
     if(pid>0)waitpid(pid,NULL,0);
 #endif
@@ -1765,7 +1772,7 @@ static void start_update(void) {
 #include "rom_assets_ui.h"
 #include "youtube_video.h"
 /* Guests queue karaoke songs: start their guides before they play. */
-#define GUEST_SONG_QUEUED(id,title) do{if(karaoke_features&KARAOKE_ALL)karaoke_guide_request(id,title);}while(0)
+#define GUEST_SONG_QUEUED(id,title,mandarin) do{if(karaoke_features&KARAOKE_ALL)karaoke_guide_request(id,title,mandarin);}while(0)
 #include "guest_karaoke.h"
 #include "power_activity.h"
 #include "settings_services.h"
@@ -2515,6 +2522,7 @@ static void tv_candidate(void){
 }
 static void tv_cancel_prepared(void){
     if(youtube_preparing){youtube_stop();youtube_preparing=0;}
+    youtube_next_karaoke_export[0]=0;
     if(tv_warm_pid){kill(tv_warm_pid,SIGKILL);waitpid(tv_warm_pid,NULL,0);tv_warm_pid=0;}
     tv_warm_phase=0;tv_warm_retry_at=0;tv_buffer_started=0;tv_warm_ad.url[0]=0;
     if(tv_gate>=0)player_pipe_close(tv_gate);
@@ -2542,7 +2550,13 @@ static void tv_begin_prepared(void){
     tv_history_prepare(&playing_title);unlink("playback-started");unlink("playback-position");
     unlink("youtube-playback-outcome");unlink("playback-request");
     close_ui();char go='G';if(tv_gate>=0){ssize_t n=player_pipe_write(tv_gate,&go,1);(void)n;player_pipe_close(tv_gate);}tv_gate=-1;
-    if(!strcmp(playing_title.kind,"youtube")){strcpy(youtube_audio,youtube_next_audio);strcpy(youtube_agent,youtube_next_agent);auto_active=0;return;}
+    if(!strcmp(playing_title.kind,"youtube")){
+        strcpy(youtube_audio,youtube_next_audio);strcpy(youtube_agent,youtube_next_agent);auto_active=0;
+        if(player_pid&&youtube_next_karaoke_export[0])
+            karaoke_export_request(playing_title.meta+32,youtube_next_karaoke_export);
+        youtube_next_karaoke_export[0]=0;
+        return;
+    }
     TvAiring a;if(tv_airing_read(&a)&&a.id==auto_title.id){a.start=(long long)time(NULL);tv_airing_save(&a);}
 }
 static void tv_stage_source(const Title *source){
@@ -2931,12 +2945,16 @@ static void launch_player(const Title *t) {
          * when it lands, even after the song has started. MTV preloads come
          * through here too, so the next song's guide starts early. */
         unsetenv("FLXTR_KARAOKE_GUIDE");
+        unsetenv("FLXTR_KARAOKE_MANDARIN");
         if(!strcmp(t->kind,"youtube")&&(karaoke_features&KARAOKE_ALL)&&
-           !strncmp(t->meta,"https://www.youtube.com/watch?v=",32)&&strlen(t->meta+32)==11&&
-           (karaoke_video_title(t->title)||karaoke_guide_requested(t->meta+32))){
-            char guide[64];snprintf(guide,sizeof(guide),"karaoke-guides/%s.flxguide",t->meta+32);
-            setenv("FLXTR_KARAOKE_GUIDE",guide,1);
-            if(access(guide,R_OK))karaoke_guide_request(t->meta+32,t->title);
+           !strncmp(t->meta,"https://www.youtube.com/watch?v=",32)&&strlen(t->meta+32)==11){
+            const char *id=t->meta+32;int slot=karaoke_guide_slot(id);
+            if(slot>=0||karaoke_video_title(t->title)){
+                char guide[64];snprintf(guide,sizeof(guide),"karaoke-guides/%s.flxguide",id);
+                setenv("FLXTR_KARAOKE_GUIDE",guide,1);
+                if(slot>=0&&karaoke_requested_mandarin[slot])setenv("FLXTR_KARAOKE_MANDARIN","1",1);
+                if(slot<0&&access(guide,R_OK))karaoke_guide_request(id,t->title,0);
+            }
         }
         if(api_setup.guest)setenv("FLXTR_GUEST_KARAOKE_URL",api_setup.url,1);
         else unsetenv("FLXTR_GUEST_KARAOKE_URL");

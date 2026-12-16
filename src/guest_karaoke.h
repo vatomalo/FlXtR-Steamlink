@@ -6,7 +6,7 @@
 #define GUEST_QUEUE 24
 #define GUEST_SEARCH_SLOTS 8
 
-typedef struct {char id[12],title[160];} GuestSong;
+typedef struct {char id[12],title[160];int mandarin;} GuestSong;
 static struct {
     unsigned ticket;
     int ready,count;
@@ -32,6 +32,36 @@ static void guest_reset(void){
 static int guest_id(const char *id){
     return strlen(id)==11&&strspn(id,"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-")==11;
 }
+static int guest_read_songs(FILE *file,GuestSong *songs,int capacity,int setlist){
+    int count=0;char line[512];
+    while(count<capacity&&fgets(line,sizeof(line),file)){
+        if(!strchr(line,'\n')){
+            int c;while((c=fgetc(file))!='\n'&&c!=EOF){}
+            continue;
+        }
+        line[strcspn(line,"\r\n")]=0;
+        char *title=strchr(line,'\t');
+        if(!title)continue;
+        *title++=0;
+        char *language=strchr(title,'\t');
+        if(language){
+            *language++=0;
+            if(!setlist||strcmp(language,"zh"))continue;
+        }
+        if(!guest_id(line)||!*title||strlen(title)>=sizeof(songs[0].title))continue;
+        GuestSong *song=&songs[count++];
+        memcpy(song->id,line,sizeof(song->id));
+        snprintf(song->title,sizeof(song->title),"%.159s",title);
+        song->mandarin=language!=NULL;
+    }
+    return count;
+}
+static int guest_load_setlist(GuestSong songs[GUEST_QUEUE]){
+    FILE *file=fopen("karaoke-setlist.tsv","r");
+    if(!file)return 0;
+    int count=guest_read_songs(file,songs,GUEST_QUEUE,1);
+    fclose(file);return count;
+}
 static void guest_poll(void){
     if(!guest_worker.id)return;
     int code=1;
@@ -45,16 +75,7 @@ static void guest_poll(void){
     guest_results[slot].ready=code==0?1:-1;
     FILE *f=code==0?fopen(guest_result_file,"r"):NULL;
     if(f){
-        char line[512];
-        while(guest_results[slot].count<GUEST_RESULTS&&fgets(line,sizeof(line),f)){
-            char *title=strchr(line,'\t');
-            if(!title||!strchr(title,'\n'))continue;
-            *title++=0;title[strcspn(title,"\r\n")]=0;
-            if(!guest_id(line)||!*title||strchr(title,'\t'))continue;
-            GuestSong *song=&guest_results[slot].songs[guest_results[slot].count++];
-            memcpy(song->id,line,sizeof(song->id));
-            snprintf(song->title,sizeof(song->title),"%.159s",title);
-        }
+        guest_results[slot].count=guest_read_songs(f,guest_results[slot].songs,GUEST_RESULTS,0);
         fclose(f);
     }
     unlink(guest_result_file);
@@ -105,6 +126,10 @@ static unsigned guest_parse_ticket(const char *text,const char *suffix){
 }
 static int guest_get(const char *route,char *out,size_t size){
     if(!strcmp(route,"queue"))return guest_list(guest_queue,guest_count,out,size);
+    if(!strcmp(route,"setlist")){
+        GuestSong songs[GUEST_QUEUE];int count=guest_load_setlist(songs);
+        return guest_list(songs,count,out,size);
+    }
     if(strncmp(route,"results/",8))return 404;
     unsigned ticket=guest_parse_ticket(route+8,"");
     if(!ticket)return 404;
@@ -114,6 +139,28 @@ static int guest_get(const char *route,char *out,size_t size){
     if(guest_results[slot].ready<0){snprintf(out,size,"Video search failed. Please try again.");return 503;}
     return guest_list(guest_results[slot].songs,guest_results[slot].count,out,size);
 }
+static int guest_add(const char *id,const GuestSong *songs,int count,char *out,size_t size){
+    for(int i=0;i<count;i++){
+        const GuestSong *song=&songs[i];
+        if(strcmp(id,song->id))continue;
+        for(int j=0;j<guest_count;j++)if(!strcmp(id,guest_queue[j].id)){
+            if(song->mandarin&&!guest_queue[j].mandarin){
+                guest_queue[j]=*song;
+#ifdef GUEST_SONG_QUEUED
+                GUEST_SONG_QUEUED(song->id,song->title,song->mandarin);
+#endif
+            }
+            snprintf(out,size,"Already in the queue.");return 200;
+        }
+        if(guest_count==GUEST_QUEUE){snprintf(out,size,"Queue is full.");return 409;}
+        guest_queue[guest_count++]=*song;
+#ifdef GUEST_SONG_QUEUED
+        GUEST_SONG_QUEUED(song->id,song->title,song->mandarin);
+#endif
+        snprintf(out,size,"Added to the queue.");return 200;
+    }
+    return 404;
+}
 static int guest_post(const char *field,const char *encoded,char *out,size_t size){
     char value[256];
     if(phone_decode(encoded,value,sizeof(value)))return 400;
@@ -121,37 +168,49 @@ static int guest_post(const char *field,const char *encoded,char *out,size_t siz
     if(strcmp(field,"add"))return 403;
     const char *id=strchr(value,':');
     if(!id||!guest_id(id+1))return 400;
+    if(!strncmp(value,"setlist:",8)){
+        GuestSong songs[GUEST_QUEUE];int count=guest_load_setlist(songs);
+        return guest_add(id+1,songs,count,out,size);
+    }
     unsigned ticket=guest_parse_ticket(value,id);
     if(!ticket)return 400;
     id++;
     unsigned slot=ticket%GUEST_SEARCH_SLOTS;
     if(guest_results[slot].ticket!=ticket){snprintf(out,size,"Search again to add this song.");return 404;}
-    for(int i=0;i<guest_results[slot].count;i++){
-        GuestSong *song=&guest_results[slot].songs[i];
-        if(strcmp(id,song->id))continue;
-        for(int j=0;j<guest_count;j++)if(!strcmp(id,guest_queue[j].id)){
-            snprintf(out,size,"Already in the queue.");return 200;
-        }
-        if(guest_count==GUEST_QUEUE){snprintf(out,size,"Queue is full.");return 409;}
-        guest_queue[guest_count++]=*song;
-#ifdef GUEST_SONG_QUEUED
-        GUEST_SONG_QUEUED(song->id,song->title);
-#endif
-        snprintf(out,size,"Added to the queue.");return 200;
-    }
-    return 404;
+    return guest_add(id,guest_results[slot].songs,guest_results[slot].count,out,size);
 }
 static void guest_remove_next(void){
     if(guest_count>0)memmove(guest_queue,guest_queue+1,(size_t)(--guest_count)*sizeof(guest_queue[0]));
 }
+static int guest_local_song(const GuestSong *song,Title *video){
+    if(!guest_id(song->id))return 0;
+    snprintf(video->url,sizeof(video->url),"phone-files/karaoke-yt-%s.mp4",song->id);
+    char guide[128];
+    if(!karaoke_guide_path(video->url,guide,sizeof(guide)))return 0;
+    snprintf(video->title,sizeof(video->title),"%.79s",song->title);
+    strcpy(video->kind,"karaoke");
+    return 1;
+}
 static void guest_play_next(void){
     if(!guest_count){snprintf(status,sizeof(status),"QUEUE IS EMPTY / SCAN TO ADD A SONG");return;}
+    if(player_pid||youtube_pid||catalog_pid||update_pid){
+        snprintf(status,sizeof(status),"VIDEO PLAYER IS BUSY / TRY AGAIN");return;
+    }
+    tv_active=auto_active=0;tv_cancel_prepared();viewing=default_viewing;
+    Title local={0};
+    if(guest_local_song(&guest_queue[0],&local)){
+        restart_position=0;launch_player(&local);
+        if(player_pid>0)guest_remove_next();
+        return;
+    }
     char url[64];
     snprintf(url,sizeof(url),"https://www.youtube.com/watch?v=%s",guest_queue[0].id);
-    tv_active=auto_active=0;tv_cancel_prepared();viewing=default_viewing;
     if(youtube_spawn(url,0)){
         snprintf(status,sizeof(status),"VIDEO PLAYER IS BUSY / TRY AGAIN");
         return;
     }
+#ifdef GUEST_SONG_QUEUED
+    GUEST_SONG_QUEUED(guest_queue[0].id,guest_queue[0].title,guest_queue[0].mandarin);
+#endif
     guest_remove_next();
 }

@@ -1,7 +1,7 @@
 #!/bin/sh
 # Ask SkyLoft for the sing guide of a YouTube karaoke video and wait while it
 # is made. The player picks karaoke-guides/<id>.flxguide up as soon as it lands.
-# Usage: karaoke-guide-fetch.sh VIDEO_ID 'Video title' [--ultrastar]
+# Usage: karaoke-guide-fetch.sh VIDEO_ID 'Video title' [--ultrastar|--mandarin]
 cd "$(dirname "$0")"
 id=$1 title=$2
 case "$id" in ''|*[!A-Za-z0-9_-]*) exit 2;; esac
@@ -11,6 +11,7 @@ server=$(head -n 1 karaoke-guides.url 2>/dev/null)
 mkdir -p karaoke-guides
 mode=guide
 timeout=20
+language=
 out=karaoke-guides/$id.flxguide
 if [ "$3" = --ultrastar ]; then
     mode=ultrastar
@@ -20,7 +21,8 @@ if [ "$3" = --ultrastar ]; then
     out=ultrastardx/songs/mtv-$id
     [ -d "$out" ] && exit 0
 else
-    [ -s "$out" ] && exit 0
+    if [ "$3" = --mandarin ]; then language=zh; fi
+    if [ -s "$out" ] && { [ -z "$language" ] || grep -q '^R[[:space:]]' "$out"; }; then exit 0; fi
 fi
 lock=karaoke-guides/$id.$mode.lock
 mkdir "$lock" 2>/dev/null || exit 0
@@ -32,6 +34,7 @@ trap 'rm -f "$part" "$lock/failure"; if [ -n "$song" ]; then rm -f "$song/song.t
 trap 'exit 1' 1 2 15
 ask() {
     # Tailscale runs in userspace here: reach SkyLoft through its SOCKS proxy.
+    if [ -n "$language" ]; then set -- "$@" --data-urlencode "language=$language"; fi
     if result=$(curl -s -G --connect-timeout 5 -m "$timeout" "$@" --data-urlencode "title=$title" -o "$part" -w '%{http_code}' "$server/$mode/$id"); then
         printf '%s' "$result"
     else
@@ -64,6 +67,9 @@ while [ "$tries" -lt 180 ]; do
                 exit 0
             fi
             if [ "$(head -n 1 "$part")" = FLXTR-KARAOKE-1 ]; then
+                if [ -n "$language" ] && ! grep -q '^R[[:space:]]' "$part"; then
+                    fail 'guide has no Mandarin pinyin'
+                fi
                 mv -f "$part" "$out" || exit 1
                 echo "$(date '+%H:%M:%S') $id guide ready"
                 exit 0

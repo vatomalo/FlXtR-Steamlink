@@ -107,7 +107,7 @@ static int youtube_poll(void){
     if(preparing&&!tv_active)return 0;
     int karaoke=title.meta[0]&&karaoke_video_title(name);
     int export=karaoke&&youtube_for_tv&&tv_active&&youtube_mtv_karaoke;
-    if(karaoke&&(karaoke_features&KARAOKE_ALL))karaoke_guide_request(title.meta+32,name);
+    if(karaoke&&(karaoke_features&KARAOKE_ALL))karaoke_guide_request(title.meta+32,name,0);
     if(preparing){
         snprintf(youtube_next_karaoke_export,sizeof(youtube_next_karaoke_export),"%s",export?name:"");
         /* Keep the current player and its control pipe while a second process

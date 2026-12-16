@@ -19,9 +19,10 @@ python3 tools/karaoke_job.py source.mp4 karaoke-example.mp4 \
 Upload both `karaoke-example.mp4` and `karaoke-example.flxguide` through
 FlXtR's regular phone setup. Keep the basenames identical. The player draws
 upcoming pitch bars, the current lyric phrase, and chord labels from the
-guide. Steam Link renders Chinese lyrics using the font in the installed
-UltraStar package. A font at `assets/karaoke-cjk.ttf` can also supply the
-characters. For a portable sing-along video, export with burned-in lyrics.
+guide. Steam Link renders Chinese lyrics and Mandarin pinyin on two lines
+when the guide includes both. FlXtR uses the font in the installed UltraStar
+package or a font at `assets/karaoke-cjk.ttf`. For a portable sing-along
+video, export with burned-in lyrics.
 
 ## Sing guides for YouTube karaoke
 
@@ -64,6 +65,11 @@ playback menu is open.
 
 This session plays karaoke videos through FlXtR. The separate UltraStar
 Deluxe song library uses its own player and scoring.
+
+Place a UTF-8 `karaoke-setlist.tsv` in the FlXtR app directory to show
+**Prepared songs** on the guest page. Each line contains a YouTube video ID
+and a title separated by a tab. Add a third field of `zh` for a Mandarin song
+to request matching Hanzi and pinyin guides.
 
 ## Generate a chart
 

@@ -30,6 +30,7 @@ int main(void){
     request("POST","","control=p",403);
     request("POST","","subdl=keep-this-private",403);
     request("GET","queue","",200);
+    request("GET","setlist","",200);
     request("POST","","search=Artist+and+song",200);
     Uint32 began=SDL_GetTicks();
     while(guest_worker.id){assert(SDL_GetTicks()-began<3000);guest_poll();SDL_Delay(1);}
@@ -49,6 +50,18 @@ int main(void){
     while(guest_worker.id){assert(SDL_GetTicks()-began<3000);guest_poll();SDL_Delay(1);}
     request("GET","results/2","",200);
     assert(guest_count==1);
+
+    FILE *setlist=fopen("karaoke-setlist.tsv","w");assert(setlist);
+    fputs("11111111111\t林志炫 - 單身情歌\tzh\n22222222222\tInvalid language\tzz\n",setlist);
+    fclose(setlist);
+    request("GET","setlist","",200);
+    assert(strstr(api_setup.output,"11111111111\t林志炫 - 單身情歌"));
+    assert(!strstr(api_setup.output,"22222222222"));
+    request("POST","","add=setlist%3A22222222222",404);
+    request("POST","","add=setlist%3A11111111111",200);
+    request("POST","","add=setlist%3A11111111111",200);
+    assert(guest_count==2&&guest_queue[1].mandarin);
+    unlink("karaoke-setlist.tsv");
 
     guest_count=GUEST_QUEUE;
     for(int i=0;i<guest_count;i++){

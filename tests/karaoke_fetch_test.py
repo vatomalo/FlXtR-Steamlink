@@ -83,6 +83,27 @@ printf 200
         self.assertIn('歌詞', guide.read_text())
         self.assertFalse(failure.exists())
 
+    def test_mandarin_fetch_upgrades_existing_hanzi_only_guide(self):
+        directory = self.app / 'karaoke-guides'
+        directory.mkdir()
+        guide = directory / f'{VIDEO}.flxguide'
+        guide.write_text('FLXTR-KARAOKE-1\nL\t0\t1000\t歌詞\n')
+        self.fake('curl', '''
+output= language=
+while [ "$#" -gt 0 ]; do
+    case "$1" in
+        -o) shift; output=$1;;
+        language=zh) language=zh;;
+    esac
+    shift
+done
+test "$language" = zh
+printf 'FLXTR-KARAOKE-1\nL\t0\t1000\t歌詞\nR\t0\t1000\tgēcí\n' > "$output"
+printf 200
+''')
+        self.assertEqual(self.fetch('--mandarin').returncode, 0)
+        self.assertIn('gēcí', guide.read_text())
+
 
 if __name__ == '__main__':
     unittest.main()

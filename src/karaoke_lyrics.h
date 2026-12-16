@@ -4,6 +4,7 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
+#include "karaoke_guide.h"
 
 #define KARAOKE_LYRIC_PANEL_COLOR 0xe0142852u
 
@@ -11,14 +12,18 @@
  * runtime supplies a font with Simplified and Traditional Chinese glyphs. */
 typedef struct _TTF_Font KaraokeFont;
 typedef struct {
+    SDL_Surface *pixels;
+    char text[KARAOKE_CUE_TEXT];
+    int width,height;
+} KaraokeLyricLine;
+typedef struct {
     void *library;
     KaraokeFont *font;
     int tried;
     void (*quit)(void);
     void (*close)(KaraokeFont *);
     SDL_Surface *(*render)(KaraokeFont *, const char *, SDL_Color);
-    SDL_Surface *line;
-    char text[81];
+    KaraokeLyricLine lines[2];
 } KaraokeLyrics;
 
 static inline int karaoke_lyrics_unicode(const char *line){
@@ -48,15 +53,31 @@ fail:
     return 0;
 }
 
-static inline SDL_Surface *karaoke_lyrics_line(KaraokeLyrics *lyrics,const char *line){
+static inline SDL_Surface *karaoke_lyrics_fit(SDL_Surface *line,int width,int height){
+    if(!line||(line->w<=width&&line->h<=height))return line;
+    if(line->w*height>line->h*width)height=line->h*width/line->w;
+    else width=line->w*height/line->h;
+    SDL_Surface *fitted=SDL_CreateRGBSurface(0,width,height,32,0x00ff0000,0x0000ff00,0x000000ff,0xff000000);
+    if(fitted){
+        SDL_SetSurfaceBlendMode(line,SDL_BLENDMODE_NONE);
+        if(SDL_BlitScaled(line,NULL,fitted,NULL)<0){SDL_FreeSurface(fitted);fitted=NULL;}
+    }
+    SDL_FreeSurface(line);
+    return fitted;
+}
+
+static inline SDL_Surface *karaoke_lyrics_line(KaraokeLyrics *lyrics,int slot,const char *line,int width,int height){
     if(!karaoke_lyrics_open(lyrics))return NULL;
-    if(!strcmp(lyrics->text,line))return lyrics->line;
-    SDL_FreeSurface(lyrics->line);
-    snprintf(lyrics->text,sizeof(lyrics->text),"%.80s",line);
+    KaraokeLyricLine *cached=&lyrics->lines[slot];
+    if(cached->width==width&&cached->height==height&&!strcmp(cached->text,line))return cached->pixels;
+    SDL_FreeSurface(cached->pixels);
+    snprintf(cached->text,sizeof(cached->text),"%s",line);
+    cached->width=width;cached->height=height;
     SDL_Surface *drawn=lyrics->render(lyrics->font,line,(SDL_Color){255,255,255,255});
-    lyrics->line=drawn?SDL_ConvertSurfaceFormat(drawn,SDL_PIXELFORMAT_ARGB8888,0):NULL;
+    SDL_Surface *converted=drawn?SDL_ConvertSurfaceFormat(drawn,SDL_PIXELFORMAT_ARGB8888,0):NULL;
     SDL_FreeSurface(drawn);
-    return lyrics->line;
+    cached->pixels=karaoke_lyrics_fit(converted,width,height);
+    return cached->pixels;
 }
 
 static inline void karaoke_lyrics_draw(const SDL_Surface *line,uint32_t *pixels,int stride,int width,int height){
@@ -80,7 +101,7 @@ static inline void karaoke_lyrics_draw(const SDL_Surface *line,uint32_t *pixels,
 }
 
 static inline void karaoke_lyrics_free(KaraokeLyrics *lyrics){
-    SDL_FreeSurface(lyrics->line);
+    for(size_t i=0;i<sizeof(lyrics->lines)/sizeof(lyrics->lines[0]);i++)SDL_FreeSurface(lyrics->lines[i].pixels);
     if(lyrics->font){lyrics->close(lyrics->font);lyrics->quit();}
     if(lyrics->library)SDL_UnloadObject(lyrics->library);
 }

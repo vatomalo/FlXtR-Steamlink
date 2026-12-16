@@ -178,24 +178,50 @@ static KaraokeLyrics karaoke_lyrics;
 /* A YouTube karaoke video's guide is made on SkyLoft while it plays; the
  * shell names the file and the player picks it up once it lands. */
 static char karaoke_pending[160],karaoke_failure[sizeof(karaoke_pending)+8];
-static int karaoke_pending_features,karaoke_failed;
+static int karaoke_pending_features,karaoke_failed,karaoke_mandarin;
 static Uint32 karaoke_next_check,karaoke_give_up,karaoke_failed_until;
+static struct stat karaoke_file;
+static int karaoke_waiting_for_pinyin(void){
+    return karaoke_guide.count&&karaoke_mandarin&&!karaoke_guide.pinyin;
+}
 static const char *karaoke_status(Uint32 now){
-    if(karaoke_failed)return (Sint32)(karaoke_failed_until-now)>0?"GUIDE UNAVAILABLE":NULL;
-    if(karaoke_pending[0])return "PREPARING GUIDE";
+    if(karaoke_failed&&((Sint32)(karaoke_failed_until-now)>0))
+        return karaoke_waiting_for_pinyin()?"PINYIN UNAVAILABLE":"GUIDE UNAVAILABLE";
+    if(!karaoke_failed&&karaoke_pending[0])
+        return karaoke_waiting_for_pinyin()?"PREPARING PINYIN":"PREPARING GUIDE";
     return NULL;
 }
+static int karaoke_refresh_guide(void){
+    struct stat info;
+    if(stat(karaoke_pending,&info))return 0;
+    if(!karaoke_guide.count){
+        if(!karaoke_guide_load(&karaoke_guide,karaoke_pending,karaoke_pending_features))return 0;
+        karaoke_file=info;
+        return 1;
+    }
+    /* Downloads replace the guide atomically. Keep singing with the current
+     * guide while waiting for the replacement to include pinyin. */
+    if(info.st_dev==karaoke_file.st_dev&&info.st_ino==karaoke_file.st_ino&&
+       info.st_size==karaoke_file.st_size&&info.st_mtime==karaoke_file.st_mtime)return 0;
+    KaraokeGuide *updated=malloc(sizeof(*updated));
+    if(!updated)return 0;
+    karaoke_file=info;
+    int ready=karaoke_guide_load(updated,karaoke_pending,karaoke_pending_features)&&updated->pinyin;
+    if(ready)karaoke_guide=*updated;
+    free(updated);
+    return ready;
+}
 static void karaoke_guide_poll(Uint32 now){
-    if(!karaoke_pending[0]||karaoke_guide.count||(Sint32)(now-karaoke_next_check)<0)return;
+    if(!karaoke_pending[0]||(Sint32)(now-karaoke_next_check)<0)return;
     karaoke_next_check=now+2000;
-    if(karaoke_guide_load(&karaoke_guide,karaoke_pending,karaoke_pending_features)){
-        fprintf(stderr,"Karaoke guide loaded: %d cues\n",karaoke_guide.count);
-        karaoke_pending[0]=0;karaoke_failed=0;guest_next_refresh=0;
+    if(karaoke_refresh_guide()){
+        fprintf(stderr,"Karaoke guide loaded: %d cues%s\n",karaoke_guide.count,karaoke_guide.pinyin?" with pinyin":"");
+        karaoke_failed=0;guest_next_refresh=0;
         if(karaoke_guide_has(&karaoke_guide,KARAOKE_LYRICS)&&subtitle_overlay){
             SLVideo_HideOverlay(subtitle_overlay);
             subtitle_visible=-1;
         }
-        return;
+        if(!karaoke_waiting_for_pinyin()){karaoke_pending[0]=0;return;}
     }
     int expired=(Sint32)(now-karaoke_give_up)>=0;
     int failed=expired||!access(karaoke_failure,R_OK);
@@ -212,14 +238,40 @@ static void karaoke_block(uint32_t *pixels,int pitch,int x,int y,int width,int h
         for(int col=0;col<width;col++)line[col]=color;
     }
 }
+static void karaoke_draw_lyrics(uint32_t *pixels,int pitch,const KaraokeCue *lyrics,const KaraokeCue *pinyin){
+    enum { LYRIC_Y=456, LYRIC_HEIGHT=41, HANZI_HEIGHT=36, PINYIN_HEIGHT=28 };
+    int stride=pitch/(int)sizeof(*pixels);
+    uint32_t *top=pixels+LYRIC_Y*stride;
+    if(pinyin||(lyrics&&karaoke_lyrics_unicode(lyrics->text))){
+        const int width=GUEST_OVERLAY_WIDTH-32;
+        SDL_Surface *upper=lyrics?karaoke_lyrics_line(&karaoke_lyrics,0,lyrics->text,width,HANZI_HEIGHT):NULL;
+        SDL_Surface *lower=pinyin?karaoke_lyrics_line(&karaoke_lyrics,1,pinyin->text,width,PINYIN_HEIGHT):NULL;
+        if(upper&&lower){
+            karaoke_block(pixels,pitch,0,LYRIC_Y,GUEST_OVERLAY_WIDTH,HANZI_HEIGHT+PINYIN_HEIGHT,KARAOKE_LYRIC_PANEL_COLOR);
+            karaoke_lyrics_draw(upper,top,stride,GUEST_OVERLAY_WIDTH,HANZI_HEIGHT);
+            karaoke_lyrics_draw(lower,top+HANZI_HEIGHT*stride,stride,GUEST_OVERLAY_WIDTH,PINYIN_HEIGHT);
+            return;
+        }
+        if(upper||lower){
+            karaoke_block(pixels,pitch,0,LYRIC_Y,GUEST_OVERLAY_WIDTH,LYRIC_HEIGHT,KARAOKE_LYRIC_PANEL_COLOR);
+            karaoke_lyrics_draw(upper?upper:lower,top,stride,GUEST_OVERLAY_WIDTH,LYRIC_HEIGHT);
+            return;
+        }
+    }
+    if(lyrics&&!karaoke_lyrics_unicode(lyrics->text)){
+        karaoke_block(pixels,pitch,0,LYRIC_Y,GUEST_OVERLAY_WIDTH,LYRIC_HEIGHT,KARAOKE_LYRIC_PANEL_COLOR);
+        panel_text(pixels,pitch,LYRIC_Y+12,lyrics->text,76,0xffffffff);
+    }
+}
 static void karaoke_draw(uint32_t *pixels,int pitch,int time_ms){
-    const KaraokeCue *lyrics=NULL,*chord=NULL;
+    const KaraokeCue *lyrics=NULL,*pinyin=NULL,*chord=NULL;
     const int features=karaoke_guide_has(&karaoke_guide,KARAOKE_ALL);
     for(int i=0;i<karaoke_guide.count;i++){
         const KaraokeCue *cue=&karaoke_guide.cues[i];
         if(cue->start>time_ms)break;
         if(cue->end<=time_ms)continue;
         if(cue->kind=='L'&&(features&KARAOKE_LYRICS))lyrics=cue;
+        if(cue->kind=='R'&&(features&KARAOKE_LYRICS))pinyin=cue;
         if(cue->kind=='C'&&(features&KARAOKE_CHORDS))chord=cue;
     }
     if(features&KARAOKE_PITCH){
@@ -243,17 +295,8 @@ static void karaoke_draw(uint32_t *pixels,int pitch,int time_ms){
                                       cue->start<=time_ms?0xfff9d277:0xff8ab8ff);
         }
     }
-    if(lyrics&&!karaoke_lyrics_unicode(lyrics->text)){
-        karaoke_block(pixels,pitch,0,456,GUEST_OVERLAY_WIDTH,41,KARAOKE_LYRIC_PANEL_COLOR);
-        panel_text(pixels,pitch,468,lyrics->text,76,0xffffffff);
-    }else if(lyrics){
-        SDL_Surface *line=karaoke_lyrics_line(&karaoke_lyrics,lyrics->text);
-        if(line){
-            karaoke_block(pixels,pitch,0,456,GUEST_OVERLAY_WIDTH,41,KARAOKE_LYRIC_PANEL_COLOR);
-            karaoke_lyrics_draw(line,(uint32_t *)((char *)pixels+456*pitch),
-                                pitch/(int)sizeof(*pixels),GUEST_OVERLAY_WIDTH,41);
-        }
-    }
+    if(lyrics&&pinyin&&(lyrics->start!=pinyin->start||lyrics->end!=pinyin->end))pinyin=NULL;
+    if(lyrics||pinyin)karaoke_draw_lyrics(pixels,pitch,lyrics,pinyin);
     if(chord){
         char label[32];snprintf(label,sizeof(label),"CHORD %.24s",chord->text);
         karaoke_block(pixels,pitch,0,426,200,25,0xe0142852);
@@ -676,11 +719,14 @@ int main(int argc,char **argv) {
     char guide_path[256];
     const char *guide_features=getenv("FLXTR_KARAOKE_FEATURES");
     const int features=(guide_features?atoi(guide_features):KARAOKE_ALL)&KARAOKE_ALL;
+    const char *mandarin=getenv("FLXTR_KARAOKE_MANDARIN");
+    karaoke_mandarin=(features&KARAOKE_LYRICS)&&mandarin&&!strcmp(mandarin,"1");
     if(!probe&&features&&karaoke_guide_path(url,guide_path,sizeof(guide_path))&&
        karaoke_guide_load(&karaoke_guide,guide_path,features))
         fprintf(stderr,"Karaoke guide loaded: %d cues\n",karaoke_guide.count);
     const char *remote_guide=getenv("FLXTR_KARAOKE_GUIDE");
-    if(!probe&&features&&!karaoke_guide.count&&remote_guide&&*remote_guide&&strlen(remote_guide)<sizeof(karaoke_pending)){
+    if(!probe&&features&&(!karaoke_guide.count||karaoke_waiting_for_pinyin())&&
+       remote_guide&&*remote_guide&&strlen(remote_guide)<sizeof(karaoke_pending)){
         strcpy(karaoke_pending,remote_guide);
         snprintf(karaoke_failure,sizeof(karaoke_failure),"%s.failed",karaoke_pending);
         karaoke_pending_features=features;

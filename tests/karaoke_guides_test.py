@@ -65,9 +65,9 @@ class KaraokeGuidesTest(unittest.TestCase):
             self.assertEqual(service.request("lmnopqrstuv", "歌手 - 世界", ultrastar=True), "queued")
             self.assertEqual(service.request("abcdefghijk", "歌手 - 你好"), "queued")
             self.assertEqual(service.request("abcdefghijk", "歌手 - 你好"), "working")
-            self.assertEqual(service.jobs.get_nowait(), (False, 2, "abcdefghijk", "歌手 - 你好"))
-            self.assertEqual(service.jobs.get_nowait(), (True, 0, "abcdefghijk", "歌手 - 你好"))
-            self.assertEqual(service.jobs.get_nowait(), (True, 1, "lmnopqrstuv", "歌手 - 世界"))
+            self.assertEqual(service.jobs.get_nowait(), (False, 2, "abcdefghijk", "歌手 - 你好", False))
+            self.assertEqual(service.jobs.get_nowait(), (True, 0, "abcdefghijk", "歌手 - 你好", False))
+            self.assertEqual(service.jobs.get_nowait(), (True, 1, "lmnopqrstuv", "歌手 - 世界", False))
 
     def test_transient_download_failures_and_corrected_titles_can_retry(self):
         video = "abcdefghijk"
@@ -107,7 +107,7 @@ class KaraokeGuidesTest(unittest.TestCase):
                 patch.object(karaoke_guides, "search_original"),
                 patch.object(karaoke_guides, "align", return_value=Mapping()),
                 patch.object(karaoke_guides, "separate_vocals"),
-                patch.object(karaoke_guides, "generated_chart", return_value=chart) as generate,
+                patch.object(karaoke_guides, "generated_chart", return_value=(chart, "en")) as generate,
                 patch("karaoke_chords.read_chords", return_value=[]),
             ):
                 service.prepare(video, title, False)
@@ -124,6 +124,14 @@ class KaraokeGuidesTest(unittest.TestCase):
                 analyze.assert_not_called()
                 self.assertEqual(export.call_args.args[1], chart_path)
                 self.assertEqual(export.call_args.args[3], data / "songs" / f"{video}.tar")
+
+    def test_pinyin_rows_share_hanzi_timing_and_keep_other_cues(self):
+        raw = ("FLXTR-KARAOKE-1\nL\t400\t800\t你好\nN\t460\t650\t0\n"
+               "L\t900\t1200\tworld\n")
+        with patch.object(karaoke_guides, "pinyin_text", side_effect=["nǐ hǎo", ""]):
+            paired = karaoke_guides.guide_with_pinyin(raw)
+        self.assertEqual(paired, raw.replace("你好\n", "你好\nR\t400\t800\tnǐ hǎo\n"))
+        self.assertEqual(karaoke_guides.guide_with_pinyin(paired), paired)
 
 
 if __name__ == "__main__":

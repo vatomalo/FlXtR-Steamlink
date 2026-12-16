@@ -69,7 +69,9 @@ Deluxe song library uses its own player and scoring.
 Place a UTF-8 `karaoke-setlist.tsv` in the FlXtR app directory to show
 **Prepared songs** on the guest page. Each line contains a YouTube video ID
 and a title separated by a tab. Add a third field of `zh` for a Mandarin song
-to request matching Hanzi and pinyin guides.
+to request matching Hanzi and pinyin guides. FlXtR plays a matching
+`phone-files/karaoke-yt-VIDEO_ID.mp4` and `.flxguide` pair directly from the
+device when a guest queues that video ID.
 
 ## Generate a chart
 

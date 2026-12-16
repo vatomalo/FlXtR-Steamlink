@@ -182,11 +182,29 @@ static int guest_post(const char *field,const char *encoded,char *out,size_t siz
 static void guest_remove_next(void){
     if(guest_count>0)memmove(guest_queue,guest_queue+1,(size_t)(--guest_count)*sizeof(guest_queue[0]));
 }
+static int guest_local_song(const GuestSong *song,Title *video){
+    if(!guest_id(song->id))return 0;
+    snprintf(video->url,sizeof(video->url),"phone-files/karaoke-yt-%s.mp4",song->id);
+    char guide[128];
+    if(!karaoke_guide_path(video->url,guide,sizeof(guide)))return 0;
+    snprintf(video->title,sizeof(video->title),"%.79s",song->title);
+    strcpy(video->kind,"karaoke");
+    return 1;
+}
 static void guest_play_next(void){
     if(!guest_count){snprintf(status,sizeof(status),"QUEUE IS EMPTY / SCAN TO ADD A SONG");return;}
+    if(player_pid||youtube_pid||catalog_pid||update_pid){
+        snprintf(status,sizeof(status),"VIDEO PLAYER IS BUSY / TRY AGAIN");return;
+    }
+    tv_active=auto_active=0;tv_cancel_prepared();viewing=default_viewing;
+    Title local={0};
+    if(guest_local_song(&guest_queue[0],&local)){
+        restart_position=0;launch_player(&local);
+        if(player_pid>0)guest_remove_next();
+        return;
+    }
     char url[64];
     snprintf(url,sizeof(url),"https://www.youtube.com/watch?v=%s",guest_queue[0].id);
-    tv_active=auto_active=0;tv_cancel_prepared();viewing=default_viewing;
     if(youtube_spawn(url,0)){
         snprintf(status,sizeof(status),"VIDEO PLAYER IS BUSY / TRY AGAIN");
         return;

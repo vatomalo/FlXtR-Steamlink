@@ -90,7 +90,17 @@ int main(void){
     file=fopen(chart,"w");assert(file);fclose(file);
     browse=(Browse){OFFLINE_MODE,1,1,0,0,0,"",""};
     video_download_list();assert(count==1&&!strcmp(titles[0].url,video));
-    unlink(video);unlink(chart);rmdir("phone-files");
+    unlink(video);unlink(chart);
+    const GuestSong prepared={"11111111111","林志炫 - 單身情歌",1};
+    Title local={0};
+    const char *saved_video="phone-files/karaoke-yt-11111111111.mp4";
+    const char *saved_guide="phone-files/karaoke-yt-11111111111.flxguide";
+    file=fopen(saved_video,"w");assert(file);fclose(file);
+    assert(!guest_local_song(&prepared,&local));
+    file=fopen(saved_guide,"w");assert(file);fclose(file);
+    assert(guest_local_song(&prepared,&local));
+    assert(!strcmp(local.title,prepared.title)&&!strcmp(local.url,saved_video)&&!strcmp(local.kind,"karaoke"));
+    unlink(saved_video);unlink(saved_guide);rmdir("phone-files");
 
     SDL_Quit();
     unlink("music-cache/guest-search.log");rmdir("music-cache");

@@ -166,7 +166,8 @@ static void playback_banner_poll(Uint32 now){
 /* Keep the QR on the same hardware overlay as the menu and notices. The
  * menu can animate in software without moving or shrinking the QR. */
 enum { GUEST_OVERLAY_WIDTH=960,GUEST_OVERLAY_HEIGHT=540,GUEST_QR_HEIGHT=108 };
-static CSLVideoOverlay *guest_overlay;
+static CSLVideoOverlay *guest_overlay[2];
+static unsigned guest_overlay_front;
 static int guest_code_checked,guest_code_size;
 static uint8_t guest_code[GUEST_QR_BUFFER];
 static uint32_t guest_menu_frame[MENU_OVERLAY_HEIGHT][MENU_OVERLAY_WIDTH];
@@ -174,6 +175,8 @@ static uint32_t guest_view_frame[64][480];
 static float guest_menu_width;
 static Uint32 guest_next_refresh,guest_overlay_retry;
 static KaraokeGuide karaoke_guide;
+static uint64_t guest_overlay_hash;
+static int guest_overlay_presented;
 static KaraokeLyrics karaoke_lyrics;
 /* A YouTube karaoke video's guide is made on SkyLoft while it plays; the
  * shell names the file and the player picks it up once it lands. */
@@ -239,7 +242,8 @@ static void karaoke_block(uint32_t *pixels,int pitch,int x,int y,int width,int h
     }
 }
 static void karaoke_draw_lyrics(uint32_t *pixels,int pitch,const KaraokeCue *lyrics,const KaraokeCue *pinyin){
-    enum { LYRIC_Y=456, LYRIC_HEIGHT=41, HANZI_HEIGHT=36, PINYIN_HEIGHT=28 };
+    /* Keep the bilingual panel clear of the display's bottom overscan. */
+    enum { LYRIC_Y=414, LYRIC_HEIGHT=72, HANZI_HEIGHT=42, PINYIN_HEIGHT=30 };
     int stride=pitch/(int)sizeof(*pixels);
     uint32_t *top=pixels+LYRIC_Y*stride;
     if(pinyin||(lyrics&&karaoke_lyrics_unicode(lyrics->text))){
@@ -283,7 +287,7 @@ static void karaoke_draw(uint32_t *pixels,int pitch,int time_ms){
             if(cue->kind!='N'||cue->end<=time_ms)continue;
             if(!showing){
                 reference=cue->pitch;
-                karaoke_block(pixels,pitch,80,355,800,68,0xc0142852);
+                karaoke_block(pixels,pitch,80,300,800,68,0xc0142852);
                 showing=1;
             }
             int x=80+(cue->start>time_ms?cue->start-time_ms:0)/5;
@@ -291,7 +295,7 @@ static void karaoke_draw(uint32_t *pixels,int pitch,int time_ms){
             int note=cue->pitch-reference;
             if(note<-8)note=-8;
             if(note>8)note=8;
-            if(right>x)karaoke_block(pixels,pitch,x,384-note*3,right-x,6,
+            if(right>x)karaoke_block(pixels,pitch,x,329-note*3,right-x,6,
                                       cue->start<=time_ms?0xfff9d277:0xff8ab8ff);
         }
     }
@@ -299,8 +303,8 @@ static void karaoke_draw(uint32_t *pixels,int pitch,int time_ms){
     if(lyrics||pinyin)karaoke_draw_lyrics(pixels,pitch,lyrics,pinyin);
     if(chord){
         char label[32];snprintf(label,sizeof(label),"CHORD %.24s",chord->text);
-        karaoke_block(pixels,pitch,0,426,200,25,0xe0142852);
-        panel_text(pixels,pitch,431,label,15,0xfff9d277);
+        karaoke_block(pixels,pitch,0,375,200,25,0xe0142852);
+        panel_text(pixels,pitch,380,label,15,0xfff9d277);
     }
 }
 
@@ -311,23 +315,34 @@ static int guest_overlay_ready(void){
     }
     Uint32 now=SDL_GetTicks();
     if(guest_code_size||karaoke_guide_has(&karaoke_guide,KARAOKE_ALL)||karaoke_status(now)){
-        if(view_context&&!guest_overlay&&(!guest_overlay_retry||(Sint32)(now-guest_overlay_retry)>=0)){
-            guest_overlay=SLVideo_CreateOverlay(view_context,GUEST_OVERLAY_WIDTH,GUEST_OVERLAY_HEIGHT);
-            if(!guest_overlay){
+        if(view_context&&!guest_overlay[0]&&(!guest_overlay_retry||(Sint32)(now-guest_overlay_retry)>=0)){
+            guest_overlay[0]=SLVideo_CreateOverlay(view_context,GUEST_OVERLAY_WIDTH,GUEST_OVERLAY_HEIGHT);
+            guest_overlay[1]=guest_overlay[0]?SLVideo_CreateOverlay(view_context,GUEST_OVERLAY_WIDTH,GUEST_OVERLAY_HEIGHT):NULL;
+            if(guest_overlay[0]&&guest_overlay[1]){
+                guest_overlay_front=0;
+                guest_overlay_presented=0;
+            }else{
+                if(guest_overlay[0])SLVideo_FreeOverlay(guest_overlay[0]);
+                if(guest_overlay[1])SLVideo_FreeOverlay(guest_overlay[1]);
+                guest_overlay[0]=guest_overlay[1]=NULL;
                 if(!guest_overlay_retry)fprintf(stderr,"Karaoke/guest overlay unavailable; retrying\n");
                 guest_overlay_retry=now+2000;
             }
         }
-    }else if(guest_overlay&&!guest_menu_width&&!overlay_until){
-        SLVideo_HideOverlay(guest_overlay);SLVideo_FreeOverlay(guest_overlay);guest_overlay=NULL;
+    }else if(guest_overlay[0]&&!guest_menu_width&&!overlay_until){
+        SLVideo_HideOverlay(guest_overlay[guest_overlay_front]);
+        SLVideo_FreeOverlay(guest_overlay[0]);SLVideo_FreeOverlay(guest_overlay[1]);
+        guest_overlay[0]=guest_overlay[1]=NULL;
+        guest_overlay_presented=0;
     }
-    return guest_overlay!=NULL;
+    return guest_overlay[0]!=NULL&&guest_overlay[1]!=NULL;
 }
 static void guest_overlay_present(void){
     if(!guest_overlay_ready())return;
+    const unsigned back=guest_overlay_front^1u;
     uint32_t *pixels=NULL;
     int pitch=0;
-    SLVideo_GetOverlayPixels(guest_overlay,&pixels,&pitch);
+    SLVideo_GetOverlayPixels(guest_overlay[back],&pixels,&pitch);
     if(!pixels||pitch<GUEST_OVERLAY_WIDTH*(int)sizeof(*pixels))return;
     int qr_width=GUEST_QR_HEIGHT;
     if(screen_w>0&&screen_h>0)
@@ -354,11 +369,25 @@ static void guest_overlay_present(void){
         }
     }
     if(overlay_until)guest_overlay_blit(pixels,pitch/(int)sizeof(*pixels),&notice);
-    SLVideo_SetOverlayDisplayArea(guest_overlay,0,0,1,1);
-    SLVideo_ShowOverlay(guest_overlay);
+    /* The SDK warns that changing one visible overlay tears. Draw into the
+     * hidden surface, then flip to it once the full frame is ready. */
+    uint64_t hash=1469598103934665603ull;
+    for(int y=0;y<GUEST_OVERLAY_HEIGHT;y++){
+        const uint8_t *row=(const uint8_t*)pixels+(size_t)y*pitch;
+        for(int x=0;x<GUEST_OVERLAY_WIDTH*(int)sizeof(*pixels);x++){
+            hash^=row[x];hash*=1099511628211ull;
+        }
+    }
+    if(!guest_overlay_presented||hash!=guest_overlay_hash){
+        SLVideo_SetOverlayDisplayArea(guest_overlay[back],0,0,1,1);
+        SLVideo_ShowOverlay(guest_overlay[back]);
+        guest_overlay_front=back;
+        guest_overlay_hash=hash;
+        guest_overlay_presented=1;
+    }
     int refresh=1000;
     if(!menu_width&&karaoke_guide_has(&karaoke_guide,KARAOKE_ALL))
-        refresh=karaoke_guide_has(&karaoke_guide,KARAOKE_PITCH)?80:200;
+        refresh=karaoke_guide_has(&karaoke_guide,KARAOKE_PITCH)?160:200;
     guest_next_refresh=SDL_GetTicks()+refresh;
 }
 static uint32_t *guest_view_pixels(void){
@@ -368,20 +397,20 @@ static uint32_t *guest_menu_pixels(void){
     return guest_overlay_ready()?&guest_menu_frame[0][0]:NULL;
 }
 static int guest_menu_show(float width){
-    if(!guest_overlay)return 0;
+    if(!guest_overlay[0])return 0;
     guest_menu_width=width;
     guest_overlay_present();
     return 1;
 }
 static void guest_menu_clear(void){
-    if(!guest_overlay)return;
+    if(!guest_overlay[0])return;
     guest_menu_width=0;
     guest_overlay_present();
 }
 static void view_notice_expire(void){
     if(view_overlay&&!menu_open)SLVideo_HideOverlay(view_overlay);
     overlay_until=0;subtitle_visible=-2;
-    if(guest_overlay)guest_overlay_present();
+    if(guest_overlay[0])guest_overlay_present();
 }
 static void playback_controls(void) {
     int64_t controls_began=av_gettime_relative();
@@ -1070,7 +1099,9 @@ done:
     fprintf(stderr,"Audio samples queued: %llu\n",(unsigned long long)audio_samples);
     if(view_overlay){SLVideo_HideOverlay(view_overlay);SLVideo_FreeOverlay(view_overlay);view_overlay=NULL;}
     if(banner_overlay){SLVideo_HideOverlay(banner_overlay);SLVideo_FreeOverlay(banner_overlay);}
-    if(guest_overlay){SLVideo_HideOverlay(guest_overlay);SLVideo_FreeOverlay(guest_overlay);}
+    if(guest_overlay[0])SLVideo_HideOverlay(guest_overlay[guest_overlay_front]);
+    if(guest_overlay[0])SLVideo_FreeOverlay(guest_overlay[0]);
+    if(guest_overlay[1])SLVideo_FreeOverlay(guest_overlay[1]);
     karaoke_lyrics_free(&karaoke_lyrics);
     restore_viewport();view_context=NULL;
     if(device)SDL_CloseAudioDevice(device);

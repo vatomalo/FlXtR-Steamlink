@@ -1,0 +1,17 @@
+# Save-state integrity (roadmap A4.2): the progression section. A state
+# taken as Monk, loaded after switching to Necromancer, brings the Monk back
+# (class, classless flag) and only once: the harness "save" reloads at once
+# (same class), the later "load" restores the earlier one.
+#! expect-log DISCIPLINE selected=1
+#! expect-log DISCIPLINE selected=13
+#! expect-log PROGRESS restored from the save state \(slot \d+\): class 1 \(classless 0\)
+#! expect-no-log PROGRESS trailer of the save state unreadable
+#! start party_field.state
+frames 60
+cmd class_1
+frames 30
+snapshot monk.state
+cmd class_13
+frames 30
+load monk.state
+frames 30

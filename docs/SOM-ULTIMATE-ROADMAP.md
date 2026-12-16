@@ -80,6 +80,11 @@ Last update: 2026-12-15 (audit; stage A4.1 done).
   generals in one state, plus an "older state" case for each.
   - Acceptance: every section loads, or is kept with a log line;
   - no duplicated objects or rewards after load.
+  - Progress 2026-12-16: progression done (`S:state_progress_roundtrip`: a Monk state
+    loaded over a Necromancer brings the Monk back; the restore log names the class).
+    World (`S:world_save_slots`), generals (`S:wild_camp_state`) and the region
+    (`S:mapgen_state`) already had theirs. Still open: environment, the "older state"
+    case for each, and one state holding all sections.
 - **A4.3** Table-driven sections (`som_state_sections.h`), extracted when
   A4.2 touches it (architecture §5).
 - **Known limit:** saga act progress is not in the state. A reinstalled
@@ -157,3 +162,6 @@ Each item gets the A-style detail when it starts:
 | --- | --- | --- |
 | 2026-12-15 | Audit, six docs | Baseline 54/54 unit; 171/176 real-ROM, 0 failed, 5 unable to start (4 fixed) |
 | 2026-12-15 | A4.1 region save-state section | `S:mapgen_state`, `S:mapgen_state_home` passed; 10/10 mapgen scenarios |
+| 2026-12-16 | B picks up items; R1 lock / L1 weapon (player) | 170722c, 29cb2de; full real-ROM run 178/179 on e71bfa3, the one failure (B took a stone instead of the rock) fixed, 50/50 affected scenarios |
+| 2026-12-16 | A1 opening start state | `opening_falls.state` from a recipe; `S:adventurer_opening_sword` now runs and passes (no scenario left without a start file) |
+| 2026-12-16 | A4.2 progression round trip | `S:state_progress_roundtrip` passed |

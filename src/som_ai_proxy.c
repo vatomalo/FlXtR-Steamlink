@@ -20311,8 +20311,8 @@ RETRO_API bool retro_unserialize(const void *data,size_t size){
             prog=loaded;som_banter_restore(&prog);som_prog_to_disc(&prog,&disciplines);som_perk_prog_restore(&prog);
             som_look_restore(&prog,0);
             prog_session_first=0;prog_was_field=1;
-            fprintf(stderr,"[som-ai] PROGRESS restored from the save state (slot %u)\n",
-                    prog.slot<SOM_PROG_SLOTS?prog.slot+1u:0u);
+            fprintf(stderr,"[som-ai] PROGRESS restored from the save state (slot %u): class %u (classless %u)\n",
+                    prog.slot<SOM_PROG_SLOTS?prog.slot+1u:0u,(unsigned)disciplines.selected,(unsigned)disciplines.classless);
         }else fprintf(stderr,"[som-ai] PROGRESS trailer of the save state unreadable\n");
         if(world_at){
             const size_t gens_at=som_generals_state_find(bytes,size,world_at);

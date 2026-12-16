@@ -6,7 +6,7 @@ This is the persistent plan. Update it when a stage ends.
 - Release categories: **blocker**, **1.0**, **desirable**, **post-1.0**,
   **experimental**.
 
-Last update: 2026-12-16 (A4.2 environment section).
+Last update: 2026-12-16 (A4.2 done: older states, one state with all sections).
 
 ## Principles that decide order
 
@@ -76,7 +76,7 @@ Last update: 2026-12-16 (A4.2 environment section).
   - if it can't be rebuilt, the party goes home;
   - tests `S:mapgen_state` and `S:mapgen_state_home` passed;
   - Link cost of a cache rebuild not measured.
-- **A4.2** Round-trip scenarios for progression, environment, world and
+- **A4.2. Done 2026-12-16.** Round-trip scenarios for progression, environment, world and
   generals in one state, plus an "older state" case for each.
   - Acceptance: every section loads, or is kept with a log line;
   - no duplicated objects or rewards after load.
@@ -86,8 +86,16 @@ Last update: 2026-12-16 (A4.2 environment section).
     (`S:mapgen_state`) already had theirs. Environment done 2026-12-16: the section now
     logs its restore (cells per surface) or why it cleared the surfaces (older state, not a
     field, other ROM or map); `S:environment_state` (fire comes back over water) and
-    `S:environment_state_older` (`FLXTR_SOM_ENV_STATE=0`). Still open: the "older state"
-    case for progression, world and generals, and one state holding all sections.
+    `S:environment_state_older` (`FLXTR_SOM_ENV_STATE=0`). Older states and all sections
+    done 2026-12-16: `FLXTR_SOM_PROG_STATE=0` (core bytes only), `FLXTR_SOM_WORLD_STATE=0`
+    (world and generals absent) and `FLXTR_SOM_GEN_STATE=0` write states as older builds did;
+    each load keeps the missing sections with a line (before, a core-only state loaded silently,
+    and a state without a world kept the generals silently; a core-only state inside the
+    region now sends the party home like one without the region's section). A region restore
+    of the installed trip logs `MAPGEN restored from the save state`. Scenarios
+    `S:state_progress_older`, `S:world_state_older` (the barrel spawned after the snapshot
+    stays, once), `S:generals_state_older`, `S:state_all_sections` (Monk, fire, world with
+    barrel 1 and no barrel 2, generals and region trip 1 back in one load).
 - **A4.3** Table-driven sections (`som_state_sections.h`), extracted when
   A4.2 touches it (architecture §5).
 - **Known limit:** saga act progress is not in the state. A reinstalled
@@ -169,3 +177,4 @@ Each item gets the A-style detail when it starts:
 | 2026-12-16 | A1 opening start state | `opening_falls.state` from a recipe; `S:adventurer_opening_sword` now runs and passes (no scenario left without a start file) |
 | 2026-12-16 | A4.2 progression round trip | `S:state_progress_roundtrip` passed |
 | 2026-12-16 | A4.2 environment round trip + older state; B with a full ring swings again | `S:environment_state`, `S:environment_state_older`, `S:object_b_pickup_ring_full` passed; full run 185/185 real-ROM, 54/54 unit (states folder core updated to the ROM-hook build) |
+| 2026-12-16 | A4.2 done: older states for progression, world, generals; one state with all sections | `S:state_progress_older`, `S:world_state_older`, `S:generals_state_older`, `S:state_all_sections` passed; full run 189/189 real-ROM, 54/54 unit |

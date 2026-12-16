@@ -1,0 +1,16 @@
+# Save-state integrity (roadmap A4.2): an older state with the world but
+# without the generals section (FLXTR_SOM_GEN_STATE=0). Loading it
+# restores the world and keeps the generals, with a line for each.
+#! env FLXTR_SOM_GEN_STATE=0
+#! expect-log harness\] load gen_old.state \d+ bytes ok
+#! expect-log WORLD restored from the save state: \d+ objects
+#! expect-log GENERALS this save state has none: generals kept
+#! expect-log PROGRESS restored from the save state
+#! expect-no-log harness\] snapshot gen_old.state(.*\n)*.*GENERALS restored from the save state
+#! expect-no-log GENERALS of the save state unreadable
+#! start party_field.state
+frames 60
+snapshot gen_old.state
+frames 10
+load gen_old.state
+frames 30

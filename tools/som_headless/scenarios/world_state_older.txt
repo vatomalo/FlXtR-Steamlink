@@ -1,0 +1,22 @@
+# Save-state integrity (roadmap A4.2): an older state without the world
+# section (FLXTR_SOM_WORLD_STATE=0; the generals section goes with it, as
+# it only ever followed the world). Loading it keeps the world as it is
+# and says so: the barrel spawned after the snapshot is still there, once.
+#! env FLXTR_SOM_WORLD_STATE=0
+#! expect-log WORLD spawned barrel 1
+#! expect-log harness\] load world_old.state \d+ bytes ok
+#! expect-log WORLD this save state has no world: world kept as it was
+#! expect-log GENERALS this save state has none: generals kept
+#! expect-log harness\] load world_old.state(.*\n)*.*WORLD object 1 wood barrel
+#! expect-no-log harness\] snapshot world_old.state(.*\n)*.*WORLD restored from the save state
+#! expect-no-log WORLD object 2 wood barrel
+#! expect-no-log PROGRESS trailer of the save state unreadable
+#! start party_field.state
+frames 60
+snapshot world_old.state
+cmd object_spawn barrel rel 40 0
+frames 10
+load world_old.state
+frames 30
+cmd object_list
+cmd world_validate

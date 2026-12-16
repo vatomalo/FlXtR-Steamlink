@@ -20001,8 +20001,14 @@ RETRO_API bool retro_load_game(const struct retro_game_info *game){
  * the environment section. Its size follows the world, so a state is only
  * as big as the world in it. */
 #define SOM_WORLD_STATE_MAGIC "SOMWRLD4"
+/* Tests (roadmap A4.2): FLXTR_SOM_<name>_STATE=0 writes states without that
+ * section, as older builds did. PROG drops every section after the core. */
+static int som_state_section_off(const char *name){
+    const char *off=getenv(name);
+    return off&&!strcmp(off,"0");
+}
 static size_t som_world_state_size(void){
-    if(!game_loaded||!on_turbo||!test_enabled)return 0;
+    if(!game_loaded||!on_turbo||!test_enabled||som_state_section_off("FLXTR_SOM_WORLD_STATE"))return 0;
     if(!world_loaded)som_world_file_load();
     return (12u+som_world_text_bound(&world)+255u)&~(size_t)255u;
 }
@@ -20047,7 +20053,7 @@ static int som_world_state_read(const uint8_t *in,size_t cap){
  * line), so a state without it is an older state: the generals are kept. */
 #define SOM_GEN_STATE_MAGIC "SOMGENS3"
 static size_t som_generals_state_size(void){
-    if(!som_world_state_size()||(!ecology_on&&!generals_on))return 0;
+    if(!som_world_state_size()||(!ecology_on&&!generals_on)||som_state_section_off("FLXTR_SOM_GEN_STATE"))return 0;
     static char text[SOM_GEN_TEXT];
     return (12u+som_generals_own_text(text,sizeof(text))+255u)&~(size_t)255u;
 }
@@ -20197,7 +20203,11 @@ static void som_mapgen_state_read(const uint8_t *in){
     if(seed!=mapgen_seed)
         fprintf(stderr,"[som-ai] MAPGEN state's base seed %lu is not this region's (%lu)\n",(unsigned long)seed,(unsigned long)mapgen_seed);
     else ok=trip&&som_mapgen_state_trip(trip,tmpl,hash);
-    if(ok){mapgen_trip_used=in[23]!=0;mapgen_evict=0;return;}
+    if(ok){
+        mapgen_trip_used=in[23]!=0;mapgen_evict=0;
+        fprintf(stderr,"[som-ai] MAPGEN restored from the save state: trip %lu (walked %u)\n",(unsigned long)trip,(unsigned)mapgen_trip_used);
+        return;
+    }
     if(inside){
         mapgen_evict=1;
         fprintf(stderr,"[som-ai] MAPGEN state stands in map %u of trip %lu, which is not installed: sending the party home\n",
@@ -20208,12 +20218,12 @@ static void som_mapgen_state_read(const uint8_t *in){
 /* The environment section (som_environment.h) while surfaces are on.
  * FLXTR_SOM_ENV_STATE=0 (tests) writes states without it, as older ones. */
 static size_t som_env_state_size(void){
-    const char *off=getenv("FLXTR_SOM_ENV_STATE");
-    return environment_enabled&&!(off&&!strcmp(off,"0"))?SOM_ENV_SAVE_SIZE:0u;
+    return environment_enabled&&!som_state_section_off("FLXTR_SOM_ENV_STATE")?SOM_ENV_SAVE_SIZE:0u;
 }
 RETRO_API size_t retro_serialize_size(void){
     load_backend();
     const size_t core=backend_retro_serialize_size?backend_retro_serialize_size():0;
+    if(core&&som_state_section_off("FLXTR_SOM_PROG_STATE"))return core;
     return core?core+SOM_PROG_TRAILER_SIZE+som_env_state_size()+som_world_state_size()+som_generals_state_size()+
                 som_mapgen_state_size():0;
 }
@@ -20350,8 +20360,12 @@ RETRO_API bool retro_unserialize(const void *data,size_t size){
             else if(ecology_on||generals_on)
                 fprintf(stderr,"[som-ai] GENERALS this save state has none: generals kept\n");
         }
-        else if(on_turbo&&test_enabled)
-            fprintf(stderr,"[som-ai] WORLD this save state has no world: world kept as it was\n");
+        else{
+            if(on_turbo&&test_enabled)
+                fprintf(stderr,"[som-ai] WORLD this save state has no world: world kept as it was\n");
+            if(ecology_on||generals_on)
+                fprintf(stderr,"[som-ai] GENERALS this save state has none: generals kept\n");
+        }
         {   /* restored on a load screen: its end is a load */
             const uint8_t *ram=som_live_wram();
             world_seen_load_screen=ram&&ram[0xE4]==0u;
@@ -20368,7 +20382,25 @@ RETRO_API bool retro_unserialize(const void *data,size_t size){
         return true;
     }
     const bool loaded=backend_retro_unserialize&&backend_retro_unserialize(data,size);
-    if(loaded){som_environment_clear();som_weapon_tiles_reconcile(som_live_wram());}
+    if(loaded){
+        som_environment_clear();som_weapon_tiles_reconcile(som_live_wram());
+        if(core&&size==core){      /* an older state: the core's bytes only; every section is kept with a line */
+            fprintf(stderr,"[som-ai] PROGRESS this save state has none (an older state): progression kept (class %u, classless %u)\n",
+                    (unsigned)disciplines.selected,(unsigned)disciplines.classless);
+            if(environment_enabled)
+                fprintf(stderr,"[som-ai] ENVIRONMENT this save state has none (an older state): surfaces cleared\n");
+            if(on_turbo&&test_enabled)
+                fprintf(stderr,"[som-ai] WORLD this save state has no world: world kept as it was\n");
+            if(ecology_on||generals_on)
+                fprintf(stderr,"[som-ai] GENERALS this save state has none: generals kept\n");
+            const uint8_t *ram=som_live_wram();
+            if(mapgen_on&&ram&&som_mapgen_slot(som_word(ram+0xDC)&0x1FFu)>=0){
+                mapgen_evict=1;
+                fprintf(stderr,"[som-ai] MAPGEN state without the region's section stands in map %u: sending the party home\n",
+                        som_word(ram+0xDC)&0x1FFu);
+            }
+        }
+    }
     return loaded;
 }
 static char som_auto_state_path[1024];

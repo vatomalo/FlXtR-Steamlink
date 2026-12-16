@@ -1,0 +1,22 @@
+# Save-state integrity (roadmap A4.2): an older state without the
+# progression trailer (the core's bytes only, FLXTR_SOM_PROG_STATE=0, as
+# before the trailer existed). Loading it keeps the progression in memory
+# and says so: the Necromancer chosen after the snapshot stays.
+#! env FLXTR_SOM_PROG_STATE=0
+#! expect-log DISCIPLINE selected=1
+#! expect-log DISCIPLINE selected=13
+#! expect-log harness\] load monk_old.state \d+ bytes ok
+#! expect-log GENERALS this save state has none: generals kept
+#! expect-log PROGRESS this save state has none \(an older state\): progression kept \(class 13, classless 0\)
+#! expect-log harness\] snapshot monk_old.state(.*\n)*.*WORLD this save state has no world: world kept as it was(.*\n)*.*harness\] load monk_old.state
+#! expect-no-log harness\] snapshot monk_old.state(.*\n)*.*PROGRESS restored from the save state
+#! expect-no-log PROGRESS trailer of the save state unreadable
+#! start party_field.state
+frames 60
+cmd class_1
+frames 30
+snapshot monk_old.state
+cmd class_13
+frames 30
+load monk_old.state
+frames 30

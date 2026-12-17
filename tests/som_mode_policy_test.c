@@ -113,7 +113,7 @@ static void region_cycle(void){
     put16(0xE182,0);put16(0xE382,0);ram[0xE186]=0;
     const unsigned act=som_mode_end(&s,SOM_MODE_END_DEFEAT,3200);
     assert((act&SOM_ACT_GO_HOME)&&(act&SOM_ACT_RING_DROP_GAINS)&&(act&SOM_ACT_VITALS_ENTRY));
-    assert(som_mode_way_out(&s)==148u||(act&SOM_ACT_GO_HOME));
+    assert(som_mode_way_out(&s)==148u);                                          /* no way back: home */
     assert(som_mode_policy(s.mode)->home_transition==148u);
     assert(som_mode_apply(&s,act,ram)==2);                                   /* the Walnut and the Chocolate */
     assert(count(0)==1&&count(1)==0&&count(3)==2&&count(4)==2);

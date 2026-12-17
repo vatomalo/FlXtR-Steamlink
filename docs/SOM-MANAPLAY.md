@@ -98,6 +98,15 @@ AI-only tournaments, seeds fixed:
 
 8 players on the standard pool lean to the town (71% in `bal` runs); not tuned yet.
 
+## Mode policy (2026-12-17)
+
+Town of Shadows in the town is a mode of `src/som_mode_policy.h` (roadmap A6/C1): in place on
+the town map, entered from field control with enough people, ended by its game over, a map
+change, `manaplay_stop` or another mode starting. Items kept, no rewards, all classes. The
+session (48,920 bytes) is not in save states, so loading a state ends a running game with
+"TOWN game ended: a save state was loaded" (S:mode_manaplay_load). Saving the session in the
+state, rewards and a defeat rule for hero seats are left to MP-E.
+
 ## Not done (honest list)
 
 - **No way to play it in the game yet:** no venue, no controller menus, no journal screen,

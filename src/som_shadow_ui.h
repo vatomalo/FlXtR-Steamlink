@@ -13,11 +13,15 @@ static void sa_draw(const SaSession *s,unsigned action,unsigned selection,int jo
     SA_RECT(0,0,256,224,19,22,35);
     SA_LABEL("SHADOW AGENTS / CLASSIC RIVALRY",8);
     char line[44];
-    snprintf(line,sizeof(line),"SEALS AND SCROLLS %u/3    %u:%02u",sa_have(s,0),
-             (s->limit-s->ticks)/3600u,((s->limit-s->ticks)/60u)%60u);
+    snprintf(line,sizeof(line),"CITY %03X PEOPLE %u SEALS %u/3",s->city_map,s->town_count,sa_have(s,0));
     SA_LABEL(line,21);
+    snprintf(line,sizeof(line),"%u:%02u  WFC COPY",(s->limit-s->ticks)/3600u,((s->limit-s->ticks)/60u)%60u);
+    SA_LABEL(line,29);
     for(unsigned y=0;y<SA_H;y++)for(unsigned x=0;x<SA_W;x++){
-        if(sa_floor(x,y))SA_RECT(8+x*12,34+y*12,11,11,66,63,83);
+        const unsigned t=s->city_tiles[y][x];
+        if(t==SA_CITY_STREET)SA_RECT(8+x*12,34+y*12,11,11,66,63,83);
+        else if(t==SA_CITY_PLAZA)SA_RECT(8+x*12,34+y*12,11,11,111,101,82);
+        else if(t==SA_CITY_PARK)SA_RECT(8+x*12,34+y*12,11,11,52,92,63);
         else SA_RECT(8+x*12,34+y*12,12,12,49,42,61);
     }
     for(unsigned i=0;i<2;i++)SA_RECT(9+sa_exits[i].x*12,35+sa_exits[i].y*12,9,9,59,157,105);
@@ -28,6 +32,12 @@ static void sa_draw(const SaSession *s,unsigned action,unsigned selection,int jo
     }
     for(unsigned i=0;i<SA_ITEMS;i++)if(s->item[i].place==SA_GROUND)
         SA_RECT(12+s->item[i].ground.x*12,38+s->item[i].ground.y*12,4,4,245,211,108);
+    for(unsigned i=0;i<s->town_count;i++){
+        const SaTownPerson *p=&s->townspeople[i];
+        const unsigned x=11+p->pos.x*12,y=37+p->pos.y*12;
+        SA_RECT(x,y,6,7,p->talked?106:185,p->talked?183:157,207);
+        SA_RECT(x+1,y,4,2,246,224,190);
+    }
     for(unsigned i=0;i<SA_AGENTS;i++){
         const SaAgent *a=&s->agent[i];
         if(i&&!s->result&&!sa_visible(s->agent[0].pos,a->pos))continue;
@@ -46,7 +56,7 @@ static void sa_draw(const SaSession *s,unsigned action,unsigned selection,int jo
                 const SaEvent *e=&s->events[replay];
                 if(e->action==SA_EVENT_END)snprintf(line,sizeof(line),"%u / %u  MATCH ENDED",replay+1u,s->event_count);
                 else{
-                    const char *event=e->action<7?sa_actions[e->action]:e->action==SA_FOUND?"RECOVERED ITEM":"TRAP TRIGGERED";
+                    const char *event=e->action<8?sa_actions[e->action]:e->action==SA_FOUND?"RECOVERED ITEM":"TRAP TRIGGERED";
                     snprintf(line,sizeof(line),"%u / %u  AGENT %u %s %u",replay+1u,s->event_count,e->who+1u,event,e->box+1u);
                 }
                 SA_LABEL(line,138);

@@ -14558,15 +14558,18 @@ static void som_check_message(void){
     fprintf(stderr,"[som-ai] DEBUG MESSAGE %s\n",content);
     if(gambits.debug_messages)som_overlay_set(&overlay,content,SOM_MESSAGE_FRAMES);
 }
-static void shadow_begin(uint32_t seed){
+static void shadow_begin(uint32_t seed,const uint8_t *live_ram){
     sa_begin(&shadow_agents,seed,8,seed%3u);
+    (void)sa_city_clone(&shadow_agents,live_ram);
     shadow_action=shadow_slot=shadow_journal=shadow_paused=shadow_previous=shadow_replay=0;
+    fprintf(stderr,"[shadow-agents] TELEPORT map=%03X WFC city clone townspeople=%u seed=%08X\n",
+            shadow_agents.city_map,shadow_agents.town_count,shadow_agents.city_seed);
 }
 RETRO_API bool flxtr_som_ai_command(const char *command){
     if(command&&game_loaded&&on_turbo&&!strncmp(command,"shadow_agents ",14)){
         unsigned seed;char tail;
         if(sscanf(command+14,"%u %c",&seed,&tail)!=1)return false;
-        shadow_begin(seed);return true;
+        shadow_begin(seed,som_live_wram());return true;
     }
     if(command&&shadow_agents.active&&!strcmp(command,"shadow_agents_exit")){
         shadow_agents.active=0;return true;
@@ -21815,7 +21818,7 @@ static int shadow_frame(void){
         const int held=(shadow_input(RETRO_DEVICE_ID_JOYPAD_SELECT)|shadow_input(RETRO_DEVICE_ID_JOYPAD_R))==chord;
         if(!held){shadow_chord=0;return 0;}
         if(shadow_chord)return 0;
-        shadow_chord=1;shadow_begin((uint32_t)frame_number+1u);
+        shadow_chord=1;shadow_begin((uint32_t)frame_number+1u,som_live_wram());
     }
     if(physical_poll)physical_poll();
     unsigned pad=0;
@@ -21827,17 +21830,17 @@ static int shadow_frame(void){
     }
     if((pressed&(1u<<RETRO_DEVICE_ID_JOYPAD_START))&&(pad&chord)!=chord)shadow_paused=!shadow_paused;
     if(!shadow_paused&&!shadow_agents.result){
-        if(pressed&(1u<<RETRO_DEVICE_ID_JOYPAD_L))shadow_action=(shadow_action+6u)%7u;
-        if(pressed&(1u<<RETRO_DEVICE_ID_JOYPAD_R)&&!(pad&(1u<<RETRO_DEVICE_ID_JOYPAD_SELECT)))shadow_action=(shadow_action+1u)%7u;
+        if(pressed&(1u<<RETRO_DEVICE_ID_JOYPAD_L))shadow_action=(shadow_action+7u)%8u;
+        if(pressed&(1u<<RETRO_DEVICE_ID_JOYPAD_R)&&!(pad&(1u<<RETRO_DEVICE_ID_JOYPAD_SELECT)))shadow_action=(shadow_action+1u)%8u;
         if(pressed&(1u<<RETRO_DEVICE_ID_JOYPAD_X))shadow_slot=(shadow_slot+1u)%3u;
         if(pressed&(1u<<RETRO_DEVICE_ID_JOYPAD_Y))shadow_journal=!shadow_journal;
         if(!shadow_journal){
             const unsigned directions=(pad>>RETRO_DEVICE_ID_JOYPAD_UP)&15u;
             if((pressed&(15u<<RETRO_DEVICE_ID_JOYPAD_UP))||shadow_agents.ticks%8u==0){
-                if(directions&4u)sa_move(&shadow_agents.agent[0],-1,0);
-                else if(directions&8u)sa_move(&shadow_agents.agent[0],1,0);
-                else if(directions&1u)sa_move(&shadow_agents.agent[0],0,-1);
-                else if(directions&2u)sa_move(&shadow_agents.agent[0],0,1);
+                if(directions&4u)sa_move(&shadow_agents,&shadow_agents.agent[0],-1,0);
+                else if(directions&8u)sa_move(&shadow_agents,&shadow_agents.agent[0],1,0);
+                else if(directions&1u)sa_move(&shadow_agents,&shadow_agents.agent[0],0,-1);
+                else if(directions&2u)sa_move(&shadow_agents,&shadow_agents.agent[0],0,1);
             }
             if((pressed&(1u<<RETRO_DEVICE_ID_JOYPAD_A))&&!sa_exit_ready(&shadow_agents,0))
                 sa_action(&shadow_agents,0,shadow_action,shadow_slot);

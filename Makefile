@@ -265,6 +265,12 @@ test-som-lock-reach:
 
 .PHONY: test-som-armour
 
+test-som-mode-policy:
+	@mkdir -p build
+	$(CC) $(CFLAGS) tests/som_mode_policy_test.c -o build/som-mode-policy-test
+	./build/som-mode-policy-test
+
+.PHONY: test-som-mode-policy
 test-som-raid:
 	@mkdir -p build
 	$(CC) $(CFLAGS) tests/som_raid_test.c -o build/som-raid-test

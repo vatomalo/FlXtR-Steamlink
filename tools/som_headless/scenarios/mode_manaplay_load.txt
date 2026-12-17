@@ -1,0 +1,18 @@
+# Mode policy: a Town of Shadows game runs through the same lifecycle (in
+# place, on the town map). Its session is not in save states, so loading a
+# state ends it (the state's villagers and the game could not agree).
+#! expect-log TOWN Shadows begins on map 257
+#! expect-log MODE manaplay active: phase active, ended none, entry 1, from map 257
+#! expect-log TOWN game ended: a save state was loaded
+#! expect-log MODE after load: campaign idle \(from the state's record, was manaplay\)
+#! expect-log MODE info: campaign idle, ended none, entries 1
+#! start potos_house.state
+cmd camera_off
+frames 20
+snapshot before.state
+cmd manaplay_town 7
+frames 120
+cmd mode_info
+load before.state
+frames 30
+cmd mode_info

@@ -648,12 +648,18 @@ int main(void){
         const uint32_t kept_id=kept->id;
         const size_t world_part=som_world_state_size();
         assert(world_part>=256u&&!(world_part%256u));
-        assert(retro_serialize_size()==16+SOM_PROG_TRAILER_SIZE+world_part);
+        /* ... and the mode lifecycle's record, last (som_mode_policy.h) */
+        assert(retro_serialize_size()==16+SOM_PROG_TRAILER_SIZE+world_part+SOM_MODE_STATE_SIZE);
         static uint8_t state[16+SOM_PROG_TRAILER_SIZE+65536];
         const size_t state_size=retro_serialize_size();
         disciplines.level[3]=7;fake_core_state[0]=42;
+        som_mode_reset(&mode_state);som_mode_begin(&mode_state,SOM_MODE_REGION,mocked_wram,SOM_MODE_NO_TRANSITION,NULL,0);
         assert(retro_serialize(state,state_size));
         assert(!memcmp(state+16+SOM_PROG_TRAILER_SIZE,"SOMWRLD4",8));
+        assert(!memcmp(state+state_size-SOM_MODE_STATE_SIZE,SOM_MODE_STATE_MAGIC,8));
+        som_mode_reset(&mode_state);
+        assert(retro_unserialize(state,state_size)&&som_mode_is(&mode_state,SOM_MODE_REGION)&&mode_state.entries==1u);
+        assert(retro_unserialize(state,state_size-SOM_MODE_STATE_SIZE)&&!som_mode_busy(&mode_state));   /* no record, outside */
         disciplines.level[3]=1;fake_core_state[0]=0;
         som_world_remove(&world,kept_id);                                     /* broken after the state */
         som_world_spawn(&world,SOM_OBJ_KIND_STONE,52,0,140,100,SOM_OBJ_NONE);

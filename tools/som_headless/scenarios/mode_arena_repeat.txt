@@ -1,0 +1,32 @@
+# Mode policy: entering the arena twice (camp 4, the imperial patrol) makes
+# one visit each: one stand-in general (never two), entry 2 counted, the
+# way back the same.
+#! expect-log MODE arena active: phase active, ended none, entry 1
+#! expect-log MODE arena over: phase idle, ended normal, entry 1
+#! expect-log MODE arena active: phase active, ended none, entry 2
+#! expect-log MODE arena over: phase idle, ended normal, entry 2
+#! expect-log MODE info: arena idle, ended normal, entries 2, arena stand-ins 1
+#! expect-no-log arena stand-ins [2-9]
+#! expect-no-log MODE .* refused
+#! start map52.state
+cmd camera_off
+frames 30
+cmd arena_camp 4
+frames 300
+expect u16 00DC == 361
+frames 500
+poke E004 88
+poke E005 1
+hold DOWN 90
+frames 300
+expect u16 00DC == 52
+cmd arena_camp 4
+frames 300
+expect u16 00DC == 361
+frames 500
+poke E004 88
+poke E005 1
+hold DOWN 90
+frames 300
+expect u16 00DC == 52
+cmd mode_info

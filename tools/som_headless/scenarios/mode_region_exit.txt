@@ -1,0 +1,24 @@
+# Mode policy: the region walked through (the test pilot, rooms 500-502)
+# and out at the Water Palace (map 137) is a normal end: what the trip gave
+# is kept (a Barrel poked in as a found item stays; a Walnut would be eaten by the sprite AI for MP).
+#! env FLXTR_SOM_MAPGEN=1
+#! env FLXTR_SOM_MAPGEN_SEED=1
+#! expect-log MODE region entering: phase entering, ended none, entry 1, from map 128
+#! expect-log MODE region active
+#! expect-log MAPGEN pilot left map 502 for map 137
+#! expect-log MAPGEN left the region for map 137: what the trip gave is kept
+#! expect-log MODE region left: phase idle, ended normal, entry 1
+#! expect-no-log MAPGEN beaten
+#! start potos_falls.state
+poke E200 1
+poke E400 1
+cmd mapgen_enter
+frames 140
+expect u16 00DC == 500
+frames 60
+poke CC4A 42
+cmd mapgen_walk
+frames 7300
+expect u16 00DC == 137
+expect u8 CC4A == 42
+cmd mode_info

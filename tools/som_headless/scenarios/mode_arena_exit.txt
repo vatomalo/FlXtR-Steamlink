@@ -1,0 +1,29 @@
+# Mode policy (roadmap A6/C1): Watts' arena through the shared lifecycle.
+# Watts' yes raises flag CD (here poked: waves); the party goes in from map
+# 52 (entering -> active), the first wave comes, then Down at the gate takes
+# it back the way it came (exiting -> idle), the story flag restored.
+#! expect-log ARENA enter from map 52, back by transition 1E7
+#! expect-log MODE arena entering: phase entering, ended none, entry 1, from map 52, way out 1E7
+#! expect-log MODE arena active: phase active
+#! expect-log Wave 1 of 10
+#! expect-log ARENA leave by transition 1E7
+#! expect-log MODE arena leaving: phase exiting, ended normal
+#! expect-log MODE arena over: phase idle, ended normal, entry 1, from map 52
+#! expect-log MODE info: arena idle, ended normal, entries 1
+#! expect-no-log MODE .* refused
+#! start map52.state
+cmd camera_off
+frames 30
+expect u16 00DC == 52
+poke CFCD 1
+frames 300
+expect u16 00DC == 361
+expect u8 CFCE != 0
+frames 300
+poke E004 88
+poke E005 1
+hold DOWN 90
+frames 300
+expect u16 00DC == 52
+expect u8 CFCE == 0
+cmd mode_info

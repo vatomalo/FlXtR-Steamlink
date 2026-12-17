@@ -1,0 +1,33 @@
+# Mode policy: entering the region again after a trip ended (here by a
+# defeat) makes one visit each and no duplicate: one chest in the first
+# room, no placement key twice, entry 2 counted.
+#! env FLXTR_SOM_MAPGEN=1
+#! env FLXTR_SOM_MAPGEN_SEED=1
+#! expect-log MODE region active: phase active, ended none, entry 1
+#! expect-log MODE region over: phase idle, ended defeat, entry 1
+#! expect-log MODE region active: phase active, ended none, entry 2
+#! expect-log MODE info: region active, ended none, entries 2, arena stand-ins 0, region objects \d+ \(chests 1/\d/\d, duplicates 0\)
+#! expect-no-log duplicates [1-9]
+#! expect-no-log MODE .* refused
+#! start potos_falls.state
+poke E200 1
+poke E400 1
+cmd mapgen_enter
+frames 140
+expect u16 00DC == 500
+frames 100
+cmd mode_info
+poke E182 0
+poke E183 0
+poke E382 0
+poke E383 0
+poke E582 0
+poke E583 0
+frames 400
+expect u16 00DC == 137
+frames 120
+cmd mapgen_enter
+frames 140
+expect u16 00DC == 500
+frames 100
+cmd mode_info

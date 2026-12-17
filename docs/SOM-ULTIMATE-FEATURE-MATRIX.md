@@ -31,7 +31,7 @@ Baseline results are in `SOM-ULTIMATE-REGRESSIONS.md`.
 | Native core integration (snes9x2005 + FlXtR patches, `retro_flxtr_rom` hook) | verified | daily live use; hook core deployed L:12-15 | `patches/snes9x2005-*.patch`, `scripts/build-cores.sh` |
 | Libretro proxy (wraps the core, all extended runtime) | verified | live; U:test-som-ai-proxy | `src/som_ai_proxy.c` (23,000 lines: see architecture) |
 | WRAM / VRAM / OAM / ROM access, runtime ROM patching | verified | live; mapgen live install S:mapgen_trip | `som_ai_proxy.c`, `som_mapgen.h` |
-| Save-state extension sections (progression, environment, world, generals, region) | needs verification | S:world_save_slots, S:mapgen_state, S:mapgen_state_home | `som_progress.h`, `som_world_store.h`, `som_ai_proxy.c` |
+| Save-state extension sections (progression, environment, world, generals, region, mode record) | needs verification | S:world_save_slots, S:mapgen_state, S:mapgen_state_home, S:mode_arena_state, S:mode_region_state | `som_progress.h`, `som_world_store.h`, `som_mode_policy.h`, `som_ai_proxy.c` |
 | Persistent world file (format 4, checksummed, transactional, atomic writes) | needs verification | U:test-som-world-e0, D:SOM-WORLD-OBJECTS | `som_world_store.h` |
 | Performance instrumentation | verified | D:SOM-ARM-PERFORMANCE-RESULTS, live FPS 48.6 L:12-11 | `som_perf.h` |
 | Headless real-ROM harness | verified | 178 scenarios, 54 unit targets | `tools/som_headless/` |
@@ -112,10 +112,11 @@ Hunter, Necromancer, Artificer and Mentalist, plus the classless start.
 | mode | status | evidence / gap |
 | --- | --- | --- |
 | Original campaign with extensions | needs verification | No automated campaign checkpoints past the early maps |
-| Watts' Arena (waves, rematches, camps) | needs verification | U:test-som-arena, S:arena_imperial |
-| Generated region (roguelite base): 3 rooms, gate, Luka keeper, sagas | needs verification | 10 S:mapgen_* scenarios; deployed L:12-15, not yet played |
-| Roguelite run rules (defeat, modifiers, run progression) | missing | Trips have no run rules |
-| ManaPlay (Town of Shadows, Impostor's Guild, Royal Court) | needs verification | S:manaplay*; MP-A built (D:SOM-MANAPLAY); not seen live |
+| Mode policy and lifecycle (entry/exit, inventory scope, defeat, rewards, save rule) for Arena, region, ManaPlay | needs verification | U:test-som-mode-policy; S:mode_arena_exit, S:mode_arena_defeat, S:mode_arena_state, S:mode_arena_repeat, S:mode_region_exit, S:mode_region_defeat, S:mode_region_state, S:mode_region_repeat, S:mode_manaplay_load (`som_mode_policy.h`, 2026-12-17); not seen live |
+| Watts' Arena (waves, rematches, camps) | needs verification | U:test-som-arena, S:arena_imperial, S:mode_arena_* (entry/exit, defeat, save state inside, repeat entry through the mode policy) |
+| Generated region (roguelite base): 3 rooms, gate, Luka keeper, sagas | needs verification | 10 S:mapgen_* + 4 S:mode_region_* scenarios; deployed L:12-15, not yet played |
+| Roguelite run rules (defeat, modifiers, run progression) | partial | Defeat rule built (C2): back to Luka, trip items lost, HP/MP as at entry (S:mode_region_defeat, S:mode_region_state); no run modifiers or run progression |
+| ManaPlay (Town of Shadows, Impostor's Guild, Royal Court) | needs verification | S:manaplay*, S:mode_manaplay_load (start/end through the mode lifecycle; a state load ends a town game); MP-A built (D:SOM-MANAPLAY); not seen live |
 | Shadow agents | broken | S:shadow_agents cannot start (see regressions) |
 | Deceptive Dice | superseded | Separate native game in the FlXtR Games menu (D:DECEPTIVE-DICE), not inside SoM |
 | Card game, fishing, racing, other town activities | missing | |

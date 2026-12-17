@@ -673,7 +673,8 @@ int main(void){
         {   /* layout 2 (A4.3): the same sections in checked frames */
             static uint8_t box[16+SOM_SS_HEADER+3*SOM_SS_FRAME+SOM_PROG_TRAILER_SIZE+65536];
             const size_t box_size=retro_serialize_size();
-            assert(box_size==16+SOM_SS_HEADER+2*SOM_SS_FRAME+SOM_PROG_TRAILER_SIZE+som_world_text_bound(&world)&&box_size<=sizeof(box));
+            assert(box_size==16+SOM_SS_HEADER+3*SOM_SS_FRAME+SOM_PROG_TRAILER_SIZE+som_world_text_bound(&world)+
+                   SOM_MODE_STATE_SIZE&&box_size<=sizeof(box));
             const unsigned objects=som_world_active_count(&world);
             disciplines.level[3]=6;fake_core_state[0]=43;
             assert(retro_serialize(box,box_size));
@@ -699,6 +700,17 @@ int main(void){
             disciplines.level[3]=2;som_world_spawn(&world,SOM_OBJ_KIND_STONE,52,0,160,100,SOM_OBJ_NONE);
             assert(retro_unserialize(box,world_payload+10)&&disciplines.level[3]==6&&som_world_active_count(&world)==objects+1u);
             assert(retro_unserialize(box,16)&&fake_core_state[0]==43);              /* core bytes only */
+            /* the mode lifecycle's record (A6), the last frame: back after a load; none -> outside */
+            som_mode_reset(&mode_state);som_mode_begin(&mode_state,SOM_MODE_REGION,mocked_wram,SOM_MODE_NO_TRANSITION,NULL,0);
+            const size_t mode_size=retro_serialize_size();
+            assert(mode_size<=sizeof(box)&&retro_serialize(box,mode_size));
+            som_mode_reset(&mode_state);
+            assert(retro_unserialize(box,mode_size)&&som_mode_is(&mode_state,SOM_MODE_REGION)&&mode_state.entries==1u);
+            setenv("FLXTR_SOM_MODE_STATE","0",1);
+            const size_t bare=retro_serialize_size();
+            assert(bare==mode_size-SOM_SS_FRAME-SOM_MODE_STATE_SIZE&&retro_serialize(box,bare));
+            unsetenv("FLXTR_SOM_MODE_STATE");
+            assert(retro_unserialize(box,bare)&&!som_mode_busy(&mode_state));       /* no record, outside */
         }
         world_dir=SOM_WORLD_DIR;world_file=SOM_WORLD_FILE;world_loaded=0;som_world_init(&world);
         backend_retro_serialize_size=NULL;backend_retro_serialize=NULL;backend_retro_unserialize=NULL;

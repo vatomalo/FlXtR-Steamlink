@@ -70,6 +70,7 @@ static SomCombatPerception combat_perception;
 #include "som_art_gen.h"
 #include "som_anatomy_rom.h"
 #include "som_arena.h"
+#include "som_mode_policy.h"
 #include "som_enemy_tactics.h"
 #include "som_enemy_intent.h"
 #include "som_armour.h"
@@ -2240,9 +2241,20 @@ static int weapon_mask_generated;
 static int som_duel_foe(const uint8_t *ram,unsigned who);
 static int som_duel_hit(uint8_t *ram,unsigned who,unsigned damage);
 static int som_duel_cast(uint8_t *ram,unsigned who,unsigned spell,const uint8_t *row);
-static int arena_enabled,arena_back=-1,arena_pending;
-static unsigned arena_door,arena_rope;
-static unsigned long arena_since,arena_at;
+static int arena_enabled;
+static unsigned arena_door;
+static unsigned long arena_at;
+/* Every non-campaign mode's lifecycle (som_mode_policy.h): which mode runs,
+ * its phase, and the entry snapshot (the arena's way back and Magic Rope
+ * spot, the region's item ring and vitals). Saved in states (SOMMODE1). */
+static SomModeState mode_state={.snap={.back=SOM_MODE_NO_TRANSITION}};
+/* A mode with maps of its own is under way: no other map change starts. */
+static int som_mode_moving(void){return som_mode_busy(&mode_state)&&som_mode_policy(mode_state.mode)->map_first;}
+static void som_mode_log(const char *what);
+static void som_mode_begun(unsigned mode,const uint8_t *ram,unsigned back);
+static int som_mode_open(unsigned mode,const SomModeEntry *entry);
+static void som_mode_info(void);
+static void som_town_stop(const char *why);
 static unsigned arena_camp_enc;
 static unsigned arena_mode,arena_wave,arena_phase,arena_seen,arena_wins[2],arena_struck[2];
 static unsigned long arena_hurt[2];
@@ -3962,6 +3974,10 @@ static void som_shadows_start(uint8_t *ram,unsigned host,const char *host_name,u
     const unsigned player=som_pad1_member_in(ram)%3u;
     static const char *const hero_names[3]={"Boy","Girl","Sprite"};
     const unsigned map=som_bun_u16(ram+0xDCu)&0x1FFu;
+    {   /* the mode policy: one mode at a time (people are counted by mpw_begin) */
+        const SomModeEntry entry={1,1,0,0,(uint8_t)(n+3u),0};
+        if(!som_mode_open(SOM_MODE_MANAPLAY,&entry))return;
+    }
     if(!mpw_begin(&town,map,player,heroes|1u<<player,slot,n,hero_names,host_name,host_npc>>9,
                   host==MP_HOST_VILLAGER?0u:1u,((uint64_t)time(NULL)<<20)^frame_number)){
         char line[96];
@@ -3976,13 +3992,14 @@ static void som_shadows_start(uint8_t *ram,unsigned host,const char *host_name,u
     town.host=(uint8_t)host;town_menu_live=0;
     fprintf(stderr,"[som-ai] TOWN Shadows begins on map %u: %u people, you are the %s\n",
             map,town.s.n,mp_sh_roles[town.s.truth.role[0]].name);
+    som_mode_begun(SOM_MODE_MANAPLAY,ram,SOM_MODE_NO_TRANSITION);
 }
 /* One frame of the town game (field play, menus closed). */
 static void som_shadows_frame(uint8_t *ram){
     const uint8_t d0=ram[0xD0u];
     if((som_bun_u16(ram+0xDCu)&0x1FFu)!=town.map&&ram[0xE4]==1u){
         fprintf(stderr,"[som-ai] TOWN game left (map changed)\n");
-        town.active=0;town.night=0;town_menu_live=town_note_live=0;return;
+        som_town_stop(NULL);return;
     }
     /* a talk to someone at the table becomes the game's menu */
     if(!mp_offer.d0_was&&d0&&!town_menu_live&&!town_note_live){
@@ -4029,6 +4046,17 @@ static void som_shadows_frame(uint8_t *ram){
     if(!town.active){
         town.night=0;
         fprintf(stderr,"[som-ai] TOWN game over: winner %u, you %s\n",town.s.winner,town.s.winners&1u?"won":"lost");
+        if(som_mode_is(&mode_state,SOM_MODE_MANAPLAY)){
+            som_mode_end(&mode_state,SOM_MODE_END_NORMAL,(uint32_t)frame_number);som_mode_log("over");
+        }
+    }
+}
+/* The town game ends without a winner (map change, another mode, a test). */
+static void som_town_stop(const char *why){
+    if(why&&town.active)fprintf(stderr,"[som-ai] TOWN game ended: %s\n",why);
+    town.active=0;town.night=0;town_menu_live=town_note_live=0;
+    if(som_mode_is(&mode_state,SOM_MODE_MANAPLAY)){
+        som_mode_end(&mode_state,SOM_MODE_END_ABANDON,(uint32_t)frame_number);som_mode_log("over");
     }
 }
 /* Town of Shadows invitations (see mp_offer). A talk starts when the event
@@ -13864,7 +13892,7 @@ static int som_clone_command(const char *command){
         }
         return 1;
     }
-    if(!ram||ram[0xFF]||ram[0xF1]||ram[0x52]||som_clone_pending||arena_pending||
+    if(!ram||ram[0xFF]||ram[0xF1]||ram[0x52]||som_clone_pending||som_mode_moving()||
        native_move_handoff.frames||evade_active||blink_active||special_stage||bash_stage)return 0;
     const unsigned current=som_word(ram+0xDC)&0x1ffu;
     if(!strcmp(action,"return")){
@@ -14079,6 +14107,7 @@ static int som_handle_command(const char *command){
     if(!strcmp(command,"combat_trace 1")||!strcmp(command,"combat_trace 0")){
         combat_trace=command[13]=='1';combat_trace_cursor=combat.next_seq?combat.next_seq-1u:0u;return 1;
     }
+    if(!strcmp(command,"mode_info")){som_mode_info();return 1;}
     {   /* "arena_camp <n>": encounter n fought in the arena (tests) */
         unsigned want;uint8_t *ram=som_live_wram();
         if(sscanf(command,"arena_camp %u",&want)==1){
@@ -14120,7 +14149,7 @@ static int som_handle_command(const char *command){
         }
     }
     if(!strcmp(command,"manaplay_stop")){            /* tests: end a town game at once */
-        town.active=0;town.night=0;town_menu_live=town_note_live=0;
+        som_town_stop(NULL);
         return 1;
     }
     if(!strncmp(command,"manaplay_town",13)){
@@ -14138,6 +14167,7 @@ static int som_handle_command(const char *command){
                       strtoull(command+14,NULL,10));
             memset(&journal,0,sizeof(journal));
             fprintf(stderr,"[som-ai] TOWN fixed seed: you are the %s\n",mp_sh_roles[town.s.truth.role[0]].name);
+            if(!town.active)som_town_stop(NULL);
         }
         return town.active;
     }
@@ -14988,6 +15018,7 @@ static int mapgen_evict;          /* a loaded state's rooms could not be rebuilt
 #define SOM_MAPGEN_KEEPER_MAP 139u
 #define SOM_MAPGEN_HOME_TRANSITION 148u
 static int mapgen_keeper;               /* Luka has opened the gate on this save */
+static int mapgen_by_gate;              /* mapgen_enter comes from the torch gate, not a test command */
 static struct {uint8_t pending,spoken;unsigned long since;} mapgen_luka;
 static uint32_t som_mapgen_room_seed(uint32_t trip,unsigned k){return mapgen_seed+(trip-1u)*SOMG_SLOTS+k;}
 /* Balance: the camp of a room is one of the templates whose level band
@@ -15631,7 +15662,7 @@ static void som_mapgen_gate_frame(const uint8_t *ram){
     if(mapgen_gate.armed&&abs(dx)<=8&&abs(dy)<=(mapgen_gate.vertical?22:8)){   /* anywhere between the torches */
         mapgen_gate.armed=0;
         fprintf(stderr,"[som-ai] MAPGEN gate walked into\n");
-        som_mapgen_command("mapgen_enter");
+        mapgen_by_gate=1;som_mapgen_command("mapgen_enter");mapgen_by_gate=0;
     }
 }
 /* Luka, keeper of the region: a few words (top box) once per visit to her
@@ -15768,12 +15799,20 @@ static int som_mapgen_command(const char *command){
         return 1;
     }
     if(strcmp(action,"enter"))return 0;
-    if(!ram||ram[0xFF]||ram[0xF1]||ram[0x52]||som_clone_pending||arena_pending||
+    if(!ram||ram[0xFF]||ram[0xF1]||ram[0x52]||som_clone_pending||som_mode_moving()||
        native_move_handoff.frames||evade_active||blink_active||special_stage||bash_stage)return 0;
     const unsigned current=som_word(ram+0xDC)&0x1FFu;
     if(current!=SOM_MAPGEN_GATE_MAP&&!som_clone_source(current))return 0;   /* 128/130: tests */
+    {   /* the mode policy's entry: through the gate, level and Luka's word;
+         * the test command (from 137, 128 or 130) skips those two */
+        const int gate=mapgen_by_gate;
+        const unsigned level=som_mapgen_party_level(ram);
+        const SomModeEntry entry={1,1,(uint8_t)(gate?(level>255u?255u:level):255u),(uint8_t)(gate?mapgen_keeper!=0:1),0,0};
+        if(!som_mode_open(SOM_MODE_REGION,&entry))return 0;
+    }
     som_mapgen_next_trip();
     if(!som_arena_go(ram,SOMG_ARRIVAL,0))return 0;
+    som_mode_begun(SOM_MODE_REGION,ram,SOM_MODE_NO_TRANSITION);
     som_clone_pending=&mapgen_clone[0];som_clone_origin=current;som_clone_deadline=frame_number+180u;
     fprintf(stderr,"[som-ai] MAPGEN entering map %u from %u through arrival %u (trip %lu)\n",SOMG_MAP,current,SOMG_ARRIVAL,
             (unsigned long)mapgen_trip);
@@ -17914,19 +17953,174 @@ static void som_arena_duel(uint8_t *ram){
         if(som_duel_hit(ram,pair[i],som_arena_damage(a,b))&&hit==2)arena_struck[i]=1;
     }
 }
-/* All three down among waves or bosses: back to Watts, no game over. */
-static void som_arena_defeat(uint8_t *ram){
-    if(!ram||!ram[0xCF00u+SOM_ARENA_KEEP]||arena_pending==2||ram[0xE000]!=1||
-       (som_word(ram+0xDC)&0x1FFu)!=SOM_ARENA_MAP||!som_arena_all_down(ram))return;
-    som_arena_clear_list(ram);
+/* ---- Mode lifecycle glue (som_mode_policy.h): the arena, the region and
+ * ManaPlay begin, end, lose and load through one state machine; the
+ * policy table decides what an end restores. ---- */
+static void som_mode_log(const char *what){
+    fprintf(stderr,"[som-ai] MODE %s %s: phase %s, ended %s, entry %lu, from map %u, way out %03X\n",
+            som_mode_name(mode_state.mode),what,som_mode_phase_names[mode_state.phase%SOM_MODE_PHASES],
+            som_mode_end_names[mode_state.ended<=SOM_MODE_END_FAILED?mode_state.ended:0],
+            (unsigned long)mode_state.entries,mode_state.snap.origin_map,som_mode_way_out(&mode_state));
+}
+/* The AI settings in the entry snapshot (no mode restores them yet: AI_KEEP). */
+static void som_mode_ai_bytes(uint8_t out[SOM_MODE_AI_BYTES]){
+    memset(out,0,SOM_MODE_AI_BYTES);
+    memcpy(out,gambits.weight,6u);memcpy(out+6,gambits.combat,8u);
+    out[14]=(uint8_t)gambits.fight_level;out[15]=(uint8_t)(gambits.player2!=0);
+}
+/* Begin `mode` after its entry check; a town game running ends first (one
+ * mode at a time). 0 with a log line when refused. */
+static int som_mode_open(unsigned mode,const SomModeEntry *entry){
+    if(mode!=SOM_MODE_MANAPLAY&&som_mode_is(&mode_state,SOM_MODE_MANAPLAY))som_town_stop("the party leaves for another mode");
+    const int refusal=som_mode_can_enter(&mode_state,mode,entry);
+    if(refusal){
+        fprintf(stderr,"[som-ai] MODE %s refused: %s (%s running)\n",som_mode_name(mode),som_mode_refusal_names[refusal],
+                som_mode_busy(&mode_state)?som_mode_name(mode_state.mode):"nothing");
+        return 0;
+    }
+    return 1;
+}
+static void som_mode_begun(unsigned mode,const uint8_t *ram,unsigned back){
+    uint8_t ai[SOM_MODE_AI_BYTES];som_mode_ai_bytes(ai);
+    som_mode_begin(&mode_state,mode,ram,back,ai,(uint32_t)frame_number);
+    som_mode_log(mode_state.phase==SOM_MODE_ACTIVE?"active":"entering");
+}
+/* The arena's own words in the mode record: kind, wave, phase, seen, wins,
+ * frames to the next step (+1, 0 none). */
+static void som_arena_mode_store(void){
+    if(!som_mode_is(&mode_state,SOM_MODE_ARENA))return;
+    uint8_t *e=mode_state.extra;
+    const unsigned long left=arena_at?(arena_at>frame_number?arena_at-frame_number:0ul)+1ul:0ul;
+    e[0]=(uint8_t)arena_mode;e[1]=(uint8_t)arena_wave;e[2]=(uint8_t)arena_phase;e[3]=(uint8_t)arena_seen;
+    e[4]=(uint8_t)arena_wins[0];e[5]=(uint8_t)arena_wins[1];
+    e[6]=(uint8_t)(left>0xFFFFul?0xFFFFul:left);e[7]=(uint8_t)((left>0xFFFFul?0xFFFFul:left)>>8);
+}
+static void som_arena_mode_restore(int from_record){
+    const uint8_t *e=mode_state.extra;
+    arena_door=0;arena_struck[0]=arena_struck[1]=0;arena_hurt[0]=arena_hurt[1]=0;
+    if(!from_record){arena_mode=0;arena_wave=1;arena_phase=3;arena_at=0;arena_seen=0;arena_wins[0]=arena_wins[1]=0;return;}
+    arena_mode=e[0]&15u;arena_wave=e[1]?e[1]:1u;arena_phase=e[2]<=3u?e[2]:0u;arena_seen=e[3];
+    arena_wins[0]=e[4];arena_wins[1]=e[5];
+    const unsigned at=(unsigned)e[6]|(unsigned)e[7]<<8;
+    arena_at=at?frame_number+at-1u:0ul;
+}
+/* The end of a mode the party has left (or never reached): the arena's
+ * story flag back, and the Magic Rope's spot after a visit. HP and MP as at
+ * entry only now, after the game's own recovery script (it heals) ran. */
+static void som_mode_finished(uint8_t *ram,unsigned mode){
+    if(mode_state.ended==SOM_MODE_END_DEFEAT&&som_mode_policy(mode)->defeat_vitals==SOM_VITALS_ENTRY){
+        som_mode_apply(&mode_state,SOM_ACT_VITALS_ENTRY,ram);
+        fprintf(stderr,"[som-ai] MODE %s: HP and MP as at entry (%u/%u/%u HP)\n",som_mode_name(mode),
+                som_word(ram+0xE182),som_word(ram+0xE382),som_word(ram+0xE582));
+    }
+    if(mode==SOM_MODE_ARENA){
+        som_arena_restore(ram);
+        if(mode_state.ended==SOM_MODE_END_NORMAL||mode_state.ended==SOM_MODE_END_DEFEAT){
+            ram[0x108]=(uint8_t)mode_state.snap.rope;ram[0x109]=(uint8_t)(mode_state.snap.rope>>8);
+        }
+        arena_door=0;
+    }
+}
+/* Once per frame in field control (after the defeat check): arrivals,
+ * walking out, the end of the way out, entries that never arrived. The
+ * town game ends itself (som_shadows_frame). */
+static void som_mode_frame(uint8_t *ram){
+    if(!ram||!som_mode_busy(&mode_state)||mode_state.mode==SOM_MODE_MANAPLAY)return;
+    if(som_clone_pending||ram[0xE000]!=1||ram[0xE4]!=1||ram[0xE6]!=0x0F||ram[0xD0]||ram[0xFF]||ram[0x7D]==1)return;
+    const unsigned mode=mode_state.mode,map=som_word(ram+0xDC)&0x1FFu;
+    const int ev=som_mode_tick(&mode_state,map,(uint32_t)frame_number);
+    if(ev==SOM_MODE_EV_NONE)return;
+    if(ev==SOM_MODE_EV_ARRIVED){som_mode_log("active");return;}
+    som_mode_finished(ram,mode);
+    if(ev==SOM_MODE_EV_LEFT&&mode==SOM_MODE_REGION)
+        fprintf(stderr,"[som-ai] MAPGEN left the region for map %u: what the trip gave is kept\n",map);
+    som_mode_log(ev==SOM_MODE_EV_FAILED?"entry failed":ev==SOM_MODE_EV_LEFT?"left":"over");
+}
+/* All down inside a mode: the policy's defeat. The arena (among waves or
+ * bosses) carries the party back to Watts' door; the region (roadmap C2)
+ * back to Luka's hall, trip items lost, HP and MP as at entry. Runs before
+ * the game's game-over event, in its first frame. */
+static void som_mode_defeat(uint8_t *ram){
+    if(!ram||mode_state.phase!=SOM_MODE_ACTIVE||ram[0xE000]!=1)return;
+    const unsigned mode=mode_state.mode;
+    const SomModePolicy *p=som_mode_policy(mode);
+    if(p->defeat!=SOM_DEFEAT_CARRY_OUT&&p->defeat!=SOM_DEFEAT_SEND_HOME)return;
+    const unsigned map=som_word(ram+0xDC)&0x1FFu;
+    if(!som_mode_in_area(&mode_state,map)||!som_arena_all_down(ram))return;
+    if(mode==SOM_MODE_ARENA&&!ram[0xCF00u+SOM_ARENA_KEEP])return;
+    const unsigned way=p->defeat==SOM_DEFEAT_CARRY_OUT?som_mode_way_out(&mode_state):p->home_transition;
+    if(mode==SOM_MODE_ARENA)som_arena_clear_list(ram);
     for(unsigned k=0;k<3u;k++){
         uint8_t *m=ram+0xE600u+0x200u*k;
         if(m[0]==1&&m[0x180]<0x57u)m[0]=0x80;
     }
-    if(!som_arena_carry_home(ram,arena_back>=0?(unsigned)arena_back:SOM_ARENA_HOME))return;
-    arena_pending=2;arena_phase=3;
-    som_arena_say("Beaten!|Watts carries you out");
-    fprintf(stderr,"[som-ai] ARENA beaten: home by transition %03X\n",arena_back>=0?(unsigned)arena_back:SOM_ARENA_HOME);
+    if(!som_arena_carry_home(ram,way))return;
+    const unsigned act=som_mode_end(&mode_state,SOM_MODE_END_DEFEAT,(uint32_t)frame_number);
+    const unsigned lost=som_mode_apply(&mode_state,act&~SOM_ACT_VITALS_ENTRY,ram);   /* vitals once home */
+    if(mode==SOM_MODE_ARENA){
+        arena_phase=3;
+        som_arena_say("Beaten!|Watts carries you out");
+        fprintf(stderr,"[som-ai] ARENA beaten: home by transition %03X\n",way);
+    }else{
+        char text[64];
+        if(lost)snprintf(text,sizeof(text),"Beaten!|%u trip item%s lost",lost,lost==1u?"":"s");
+        else snprintf(text,sizeof(text),"Beaten!|Luka's waters carry you back");
+        som_arena_say(text);
+        fprintf(stderr,"[som-ai] MAPGEN beaten in map %u: back to Luka by transition %03X, %u trip item(s) lost, HP and MP as at entry\n",
+                map,way,lost);
+    }
+    som_mode_log("defeat");
+}
+/* After a state load (retro_unserialize): the state's mode record, or none.
+ * The loaded RAM stands in the arena when it is on map 361 with the visit's
+ * keep flag, in the region on maps 500-502. */
+static void som_mode_after_load(const uint8_t *record){
+    uint8_t *ram=som_live_wram();
+    if(!ram||!on_turbo)return;
+    const unsigned map=som_word(ram+0xDC)&0x1FFu;
+    unsigned in=SOM_MODE_NONE,was=SOM_MODE_NONE;
+    if(arena_enabled&&map==SOM_ARENA_MAP&&ram[0xCF00u+SOM_ARENA_KEEP])in=SOM_MODE_ARENA;
+    else if(mapgen_on&&som_mapgen_slot(map)>=0)in=SOM_MODE_REGION;
+    const int got=som_mode_on_load(&mode_state,record,in,ram,(uint32_t)frame_number,&was);
+    if(town.active&&!som_mode_is(&mode_state,SOM_MODE_MANAPLAY)){
+        town.active=0;town.night=0;town_menu_live=town_note_live=0;
+        fprintf(stderr,"[som-ai] TOWN game ended: a save state was loaded (town games are not in states)\n");
+    }
+    if(som_mode_is(&mode_state,SOM_MODE_ARENA))som_arena_mode_restore(got==SOM_LOAD_RESUME);
+    static const char *const how[]={"from the state's record","adopted: no record, the way back is home",
+                                    "sending the party home","ended"};
+    if(som_mode_busy(&mode_state)||was)
+        fprintf(stderr,"[som-ai] MODE after load: %s %s (%s, was %s)\n",som_mode_name(som_mode_busy(&mode_state)?mode_state.mode:in),
+                som_mode_busy(&mode_state)?som_mode_phase_names[mode_state.phase]:"idle",
+                !record&&got==SOM_LOAD_RESUME?"no record, outside every mode":how[got&3],som_mode_name(was));
+}
+/* Test command mode_info. */
+static void som_mode_info(void){
+    unsigned standins=0;
+    for(unsigned i=0;i<general_count;i++)standins+=generals[i].id&&som_gen_arena(&generals[i]);
+    const uint8_t *ram=som_live_wram();
+    char ring[3*SOM_MODE_RING_SLOTS+1]="";
+    for(unsigned i=0;ram&&i<SOM_MODE_RING_SLOTS;i++)snprintf(ring+3*i,4,"%02X ",ram[SOM_MODE_RING+i]);
+    /* the region's objects (active and archived): chests per room, placement keys seen twice */
+    uint32_t keys[SOM_OBJ_MAX+SOM_WORLD_RECORDS];unsigned nkeys=0,objects=0,dup=0,chests[SOM_MODE_REGION_SLOTS]={0};
+    for(unsigned i=0;i<SOM_OBJ_MAX+world.archived;i++){
+        const int live=i<SOM_OBJ_MAX;
+        const uint32_t id=live?world.obj[i].id:world.archive[i-SOM_OBJ_MAX].id;
+        const unsigned omap=live?world.obj[i].map:world.archive[i-SOM_OBJ_MAX].map;
+        const uint32_t origin=live?world.obj[i].origin:world.archive[i-SOM_OBJ_MAX].origin;
+        const unsigned kind=live?world.obj[i].kind:world.archive[i-SOM_OBJ_MAX].kind;
+        if(!id||omap<SOM_MODE_REGION_MAP||omap>=SOM_MODE_REGION_MAP+SOM_MODE_REGION_SLOTS)continue;
+        objects++;
+        if(kind==SOM_OBJ_KIND_CHEST)chests[omap-SOM_MODE_REGION_MAP]++;
+        if(!origin)continue;
+        for(unsigned k=0;k<nkeys;k++)if(keys[k]==origin){dup++;break;}
+        keys[nkeys++]=origin;
+    }
+    fprintf(stderr,"[som-ai] MODE info: %s %s, ended %s, entries %lu, arena stand-ins %u, region objects %u "
+            "(chests %u/%u/%u, duplicates %u), map %u, ring %s\n",
+            som_mode_name(mode_state.mode),som_mode_phase_names[mode_state.phase%SOM_MODE_PHASES],
+            som_mode_end_names[mode_state.ended<=SOM_MODE_END_FAILED?mode_state.ended:0],(unsigned long)mode_state.entries,
+            standins,objects,chests[0],chests[1],chests[2],dup,ram?som_word(ram+0xDC)&0x1FFu:0u,ring);
 }
 /* Watts' arena (som_arena.h): the trip there on a yes, and back when the lead
  * hero stands in the gate and Down is held. */
@@ -17936,27 +18130,23 @@ static void som_arena_frame(uint8_t *ram){
     const uint8_t *table=som_rom_at(0xC83000u,0x1000u);
     if(!table)return;
     const int visiting=ram[0xCF00u+SOM_ARENA_KEEP]!=0;
-    if(visiting&&map!=SOM_ARENA_MAP&&(!arena_since||frame_number-arena_since>600ul||arena_pending==2)){
-        som_arena_restore(ram);
-        if(arena_pending==2){                        /* home: the Magic Rope's spot too */
-            ram[0x108]=(uint8_t)arena_rope;ram[0x109]=(uint8_t)(arena_rope>>8);
-        }
-        arena_pending=0;arena_back=-1;
-    }
+    /* a visit's flag with no visit running (a state taken in the fade): the story's flag back */
+    if(visiting&&map!=SOM_ARENA_MAP&&!som_mode_is(&mode_state,SOM_MODE_ARENA))som_arena_restore(ram);
     if(ram[0xCF00u+SOM_ARENA_FLAG]){
         const unsigned mode=ram[0xCF00u+SOM_ARENA_FLAG]&15u;
         ram[0xCF00u+SOM_ARENA_FLAG]=0;
         const int back=som_arena_transition_to(table,map,som_word(ram+0x10E));
-        arena_rope=som_word(ram+0x108);
-        if(map!=SOM_ARENA_MAP&&back>=0&&som_arena_go(ram,SOM_ARENA_TRANSITION,1)){
-            arena_back=back;arena_pending=1;arena_since=frame_number;
+        const SomModeEntry entry={1,1,0,0,0,0};
+        if(map!=SOM_ARENA_MAP&&back>=0&&som_mode_open(SOM_MODE_ARENA,&entry)&&som_arena_go(ram,SOM_ARENA_TRANSITION,1)){
+            som_mode_begun(SOM_MODE_ARENA,ram,(unsigned)back);
             arena_mode=mode;arena_wave=1;arena_phase=0;arena_at=0;arena_wins[0]=arena_wins[1]=0;
             fprintf(stderr,"[som-ai] ARENA enter from map %u, back by transition %03X\n",map,(unsigned)back);
         }
         return;
     }
     if(map!=SOM_ARENA_MAP){arena_door=0;return;}
-    if(!visiting)return;                             /* the story's own visit */
+    if(!visiting||!som_mode_is(&mode_state,SOM_MODE_ARENA))return;   /* the story's own visit */
+    if(mode_state.phase!=SOM_MODE_ACTIVE)return;
     if(!arena_at&&arena_phase==0)arena_at=frame_number+180ul;
     if(arena_mode==SOM_ARENA_DUEL)som_arena_duel(ram);
     else if(arena_mode==SOM_ARENA_CAMP)som_arena_camp(ram);
@@ -17968,9 +18158,13 @@ static void som_arena_frame(uint8_t *ram){
     arena_door=gate?arena_door+1u:0u;
     if(arena_door<SOM_ARENA_LEAVE_FRAMES)return;
     arena_door=0;
-    if(som_arena_go(ram,arena_back>=0?(unsigned)arena_back:SOM_ARENA_HOME,0)){
-        arena_pending=2;
-        fprintf(stderr,"[som-ai] ARENA leave by transition %03X\n",arena_back>=0?(unsigned)arena_back:SOM_ARENA_HOME);
+    const unsigned way=som_mode_way_out(&mode_state);
+    if(som_arena_go(ram,way,0)){
+        const unsigned act=som_mode_end(&mode_state,SOM_MODE_END_NORMAL,(uint32_t)frame_number);
+        som_mode_apply(&mode_state,act,ram);
+        if(act&SOM_ACT_CLEAN)som_arena_clear_list(ram);
+        fprintf(stderr,"[som-ai] ARENA leave by transition %03X\n",way);
+        som_mode_log("leaving");
     }
 }
 static void som_portal_frame(uint8_t *ram){
@@ -19943,7 +20137,7 @@ RETRO_API bool retro_load_game(const struct retro_game_info *game){
         talk_reach_on=som_talk_reach_patch(patched_rom,game->size);
         arena_enabled=som_arena_patch(patched_rom+(game->size%0x8000u==512u?512u:0u),
                                       game->size-(game->size%0x8000u==512u?512u:0u));
-        arena_back=-1;arena_door=0;arena_pending=0;arena_since=0;
+        arena_door=0;som_mode_reset(&mode_state);
         fprintf(stderr,"[som-ai] ARENA Watts %s\n",arena_enabled?"sends to the arena":"left as he is (scripts differ)");
         if(map_patches||classes_ring_enabled||talk_reach_on||arena_enabled||som_clones_enabled||ecology_applied||mapgen_on){
             patched_game=*game;patched_game.data=patched_rom;load_info=&patched_game;
@@ -20282,6 +20476,12 @@ static void som_mapgen_state_read(const uint8_t *in){
 }
 /* The environment section (som_environment.h) while surfaces are on.
  * FLXTR_SOM_ENV_STATE=0 (tests) writes states without it, as older ones. */
+/* The mode lifecycle's record (som_mode_policy.h, SOMMODE1, 128 bytes) is
+ * the very last section, after the region's; FLXTR_SOM_MODE_STATE=0 (tests)
+ * writes states without it, as older ones. */
+static size_t som_mode_state_size(void){
+    return game_loaded&&on_turbo&&!som_state_section_off("FLXTR_SOM_MODE_STATE")?SOM_MODE_STATE_SIZE:0u;
+}
 static size_t som_env_state_size(void){
     return environment_enabled&&!som_state_section_off("FLXTR_SOM_ENV_STATE")?SOM_ENV_SAVE_SIZE:0u;
 }
@@ -20289,20 +20489,21 @@ static size_t som_env_state_size(void){
  * Layout 2: a container after the core's bytes, one checked frame per
  * section. Layout 1 (main before A4.3) is still read, and written when
  * FLXTR_SOM_STATE_LAYOUT=1 (tests: states as the previous build made them). */
-enum {SOM_SEC_PROG,SOM_SEC_ENV,SOM_SEC_WORLD,SOM_SEC_GENS,SOM_SEC_MAPGEN,SOM_SEC_N};
+enum {SOM_SEC_PROG,SOM_SEC_ENV,SOM_SEC_WORLD,SOM_SEC_GENS,SOM_SEC_MAPGEN,SOM_SEC_MODE,SOM_SEC_N};
 static const SomStateSectionDef som_state_defs[SOM_SEC_N]={
     {"PROG","progression",2,2,SOM_PROG_TRAILER_SIZE},
     {"ENVI","environment",1,1,SOM_ENV_SAVE_SIZE},
     {"WRLD","world",4,4,64u<<20},
     {"GENS","generals",3,3,SOM_GEN_TEXT},
     {"MAPG","region",1,2,SOM_MAPGEN_STATE_SIZE},
+    {"MODE","mode",1,1,SOM_MODE_STATE_SIZE},       /* som_mode_policy.h record (A6) */
 };
 static const SomStateLegacy som_state_legacy={
     SOM_PROG_TRAILER_SIZE,SOM_ENV_SAVE_SIZE,SOM_WORLD_STATE_MAGIC,SOM_GEN_STATE_MAGIC,SOM_MAPGEN_STATE_MAGIC,
     SOM_MAPGEN_STATE_SIZE,1u,1u,SOM_SEC_PROG,SOM_SEC_ENV,SOM_SEC_WORLD,SOM_SEC_GENS,SOM_SEC_MAPGEN};
 /* What the runtime keeps when a section is unusable (one line names it). */
 static const char *const som_state_kept[SOM_SEC_N]={"progression kept","surfaces cleared","world kept as it was",
-                                                    "generals kept","treated as absent"};
+                                                    "generals kept","treated as absent","no mode record"};
 static int som_state_legacy_layout(void){
     const char *v=getenv("FLXTR_SOM_STATE_LAYOUT");
     return v&&!strcmp(v,"1");
@@ -20317,6 +20518,7 @@ static void som_state_bounds(size_t len[SOM_SEC_N]){
         if(som_generals_state_size()){static char text[SOM_GEN_TEXT];len[SOM_SEC_GENS]=som_generals_own_text(text,sizeof(text));}
     }
     len[SOM_SEC_MAPGEN]=som_mapgen_state_size();
+    len[SOM_SEC_MODE]=som_mode_state_size();
 }
 RETRO_API size_t retro_serialize_size(void){
     load_backend();
@@ -20360,7 +20562,8 @@ static void som_state_write_sections(uint8_t *out,size_t cap){
         som_env_save(&environment,prog_rom,(uint32_t)frame_number,p);
         som_ss_close(&w,som_state_defs[SOM_SEC_ENV].tag,1,SOM_ENV_SAVE_SIZE);
     }
-    const size_t tail=som_mapgen_state_size()?SOM_SS_FRAME+SOM_MAPGEN_STATE_SIZE:0u;   /* kept for the region */
+    const size_t mode_tail=som_mode_state_size()?SOM_SS_FRAME+SOM_MODE_STATE_SIZE:0u;   /* kept for the mode record */
+    const size_t tail=(som_mapgen_state_size()?SOM_SS_FRAME+SOM_MAPGEN_STATE_SIZE:0u)+mode_tail;   /* and the region */
     if(som_world_state_size()){
         size_t n=0;
         p=som_ss_payload(&w,&room);
@@ -20374,9 +20577,13 @@ static void som_state_write_sections(uint8_t *out,size_t cap){
                 fprintf(stderr,"[som-ai] GENERALS did not fit in the save state\n");
         }
     }
-    if(tail&&(p=som_ss_payload(&w,&room))&&room>=SOM_MAPGEN_STATE_SIZE){
+    if(som_mapgen_state_size()&&(p=som_ss_payload(&w,&room))&&room>=SOM_MAPGEN_STATE_SIZE){
         som_mapgen_state_write(p,2u);
         som_ss_close(&w,som_state_defs[SOM_SEC_MAPGEN].tag,2,SOM_MAPGEN_STATE_SIZE);
+    }
+    if(mode_tail&&(p=som_ss_payload(&w,&room))&&room>=SOM_MODE_STATE_SIZE){   /* last: som_mode_policy.h */
+        som_arena_mode_store();som_mode_pack(&mode_state,p);
+        som_ss_close(&w,som_state_defs[SOM_SEC_MODE].tag,1,SOM_MODE_STATE_SIZE);
     }
     som_ss_finish(&w);
 }
@@ -20455,6 +20662,8 @@ RETRO_API bool retro_unserialize(const void *data,size_t size){
         SomProgress loaded;
         const int prog_ok=sec[SOM_SEC_PROG].status==SOM_SS_OK&&sec[SOM_SEC_PROG].len>=SOM_PROG_TRAILER_SIZE&&
                           som_prog_trailer_read(bytes+sec[SOM_SEC_PROG].at,&loaded)==SOM_PROG_OK;
+        const uint8_t *mode_record=sec[SOM_SEC_MODE].status==SOM_SS_OK&&sec[SOM_SEC_MODE].len==SOM_MODE_STATE_SIZE&&
+                                   som_mode_record_is(bytes+sec[SOM_SEC_MODE].at)?bytes+sec[SOM_SEC_MODE].at:NULL;
         const uint8_t *mapgen_state=sec[SOM_SEC_MAPGEN].status==SOM_SS_OK&&sec[SOM_SEC_MAPGEN].len==SOM_MAPGEN_STATE_SIZE&&
                                     som_mapgen_state_is(bytes+sec[SOM_SEC_MAPGEN].at)?bytes+sec[SOM_SEC_MAPGEN].at:NULL;
         if(!backend_retro_unserialize(data,core))return false;
@@ -20532,6 +20741,7 @@ RETRO_API bool retro_unserialize(const void *data,size_t size){
                         som_word(ram+0xDC)&0x1FFu);
             }
         }
+        som_mode_after_load(mode_record);
         return true;
     }
     const bool loaded=backend_retro_unserialize&&backend_retro_unserialize(data,size);
@@ -20553,6 +20763,7 @@ RETRO_API bool retro_unserialize(const void *data,size_t size){
                         som_word(ram+0xDC)&0x1FFu);
             }
         }
+        som_mode_after_load(NULL);
     }
     return loaded;
 }
@@ -22085,7 +22296,8 @@ static void som_run_frame(void){
         som_bash_tick();
         if(fuma.active)som_fuma_frame(backend_retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM));
         if(blink_active)som_blink_frame(backend_retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM));
-        if(arena_enabled)som_arena_defeat(backend_retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM));
+        som_mode_defeat(backend_retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM));      /* before the game over */
+        som_mode_frame(backend_retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM));
         if(arena_enabled)som_arena_frame(backend_retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM));
         if(portals.count)som_portal_frame(backend_retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM));
         if(monk_glove_raised>=0||disciplines.selected==SOM_DISC_MARTIAL_ARTS)

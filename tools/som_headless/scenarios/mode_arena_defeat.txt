@@ -1,0 +1,26 @@
+# Mode policy: all down in the arena (waves) is the policy's defeat: no game
+# over, the party stood up and carried back the way it came (map 52),
+# items as they were.
+#! expect-log ARENA enter from map 52, back by transition 1E7
+#! expect-log MODE arena active
+#! expect-log ARENA beaten: home by transition 1E7
+#! expect-log MODE arena defeat: phase exiting, ended defeat
+#! expect-log MODE arena over: phase idle, ended defeat
+#! start map52.state
+cmd camera_off
+frames 30
+poke CFCD 1
+frames 300
+expect u16 00DC == 361
+frames 200
+poke E182 0
+poke E183 0
+poke E382 0
+poke E383 0
+poke E582 0
+poke E583 0
+frames 400
+expect u16 00DC == 52
+expect u16 E182 >= 1
+expect u8 CFCE == 0
+cmd mode_info

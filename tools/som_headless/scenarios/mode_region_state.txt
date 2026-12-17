@@ -1,0 +1,48 @@
+# Mode policy: a save state taken inside the region (a Barrel found there),
+# loaded after the party was beaten and sent home, comes back consistent:
+# the trip goes on from the state's record (the entry ring and vitals), so
+# a second defeat again takes exactly that Barrel and restores the entry HP.
+#! env FLXTR_SOM_MAPGEN=1
+#! env FLXTR_SOM_MAPGEN_SEED=1
+#! expect-log harness\] snapshot in_region.state \d+ bytes serialize 1
+#! expect-log MODE region over: phase idle, ended defeat
+#! expect-log MODE after load: region active \(from the state's record, was campaign\)
+#! expect-log load in_region.state(.*\n)*.*MAPGEN beaten in map 500: back to Luka by transition 094, 1 trip item\(s\) lost
+#! expect-no-log adopted
+#! expect-no-log sending the party home
+#! expect-log load in_region.state(.*\n)*.*MODE region: HP and MP as at entry \(50/
+#! start potos_falls.state
+poke E200 1
+poke E400 1
+poke E182 50
+poke E183 0
+cmd mapgen_enter
+frames 140
+expect u16 00DC == 500
+frames 60
+poke CC4A 42
+snapshot in_region.state
+poke E182 0
+poke E183 0
+poke E382 0
+poke E383 0
+poke E582 0
+poke E583 0
+frames 400
+expect u16 00DC == 137
+expect u8 CC4A == 255
+load in_region.state
+frames 30
+expect u16 00DC == 500
+expect u8 CC4A == 42
+cmd mode_info
+poke E182 0
+poke E183 0
+poke E382 0
+poke E383 0
+poke E582 0
+poke E583 0
+frames 400
+expect u16 00DC == 137
+expect u16 E182 >= 50
+expect u8 CC4A == 255

@@ -86,7 +86,7 @@ The A9 budget is in `SOM-ULTIMATE-PERFORMANCE.md`.
 | Encounters and camps | `som_ecology.h` | generals, mapgen |
 | Generated rooms | `som_mapgen.h` (pure) + proxy install/worker | saga, gate |
 | Text on screen | `som_overlay.h` (one overlay; `^` bubble, `~` top box) | all |
-| Mode entry/exit | **missing**: each mode does its own (arena: story flag + transition; region: gate + clone redirect; ManaPlay: town state) | see §5 |
+| Mode entry/exit | `som_mode_policy.h` (pure: policy table + lifecycle + entry snapshot); proxy glue `som_mode_open/begun/frame/defeat/after_load`, one `mode_state` | Arena, region, ManaPlay |
 
 ## 4. Persistence: categories and owners
 
@@ -99,6 +99,7 @@ The A9 budget is in `SOM-ULTIMATE-PERFORMANCE.md`.
 | ↳ world objects | state | `som_world_store.h` | text format 4, FNV, END line |
 | ↳ generals and world time | state | `som_general.h` | `SOMGENS3`, 256-aligned |
 | ↳ generated region | state | proxy (`SOMMAPG1`, 256 bytes) | version 2 with the story's progress (version 1 read), FNV; `SOM-MAPGEN.md` "Save states" |
+| ↳ mode record | state | `som_mode_policy.h` (`SOMMODE1`, 128 bytes, `MODE` frame, the last) | version 1, FNV inside, CRC-32 frame; `FLXTR_SOM_MODE_STATE=0` omits it (tests) |
 | Save-owned progression | `SOM_PROG_DIR`, one record per save fingerprint | `som_progress.h` | atomic (temp, fsync, rename) |
 | Persistent world | world file + per-save snapshots | `som_world_store.h` | transactional load, `.prev` generation |
 | Generated rooms (cache) | `som_mapgen/room-*` | proxy | magic + size + seed; disposable |
@@ -121,8 +122,8 @@ Rules:
   1. the map generator's runtime (install, worker, gate, saga glue, about
      900 lines), into `som_mapgen_runtime.h`;
   2. save-state sections, into one table-driven `som_state_sections.h` (done, A4.3);
-  3. the mode entry/exit policy (below).
-- **Mode policy (to build: roadmap C1).** One struct per mode covering:
+  3. the mode entry/exit policy (below): done 2026-12-17.
+- **Mode policy (`som_mode_policy.h`, roadmap A6/C1).** One struct per mode covering:
   - entry and exit conditions;
   - permitted abilities;
   - inventory scope (kept, temporary, lost);
@@ -130,9 +131,19 @@ Rules:
   - defeat rule;
   - save rule.
 
-  Arena, region and ManaPlay register a policy, and the proxy enforces it
-  at the shared points (rewards in combat events, death in game-over
-  reload, chests in world objects).
+  Arena, region and ManaPlay each have a row in `som_mode_policies[]`.
+  One `SomModeState` runs idle -> entering -> active -> exiting -> idle;
+  `som_mode_begin` snapshots the party (HP, MP, positions), the item ring,
+  AI settings and the way back. The proxy enforces it at:
+  - entry (`som_mode_open`: one mode at a time, a town game ends first);
+  - the frame (`som_mode_frame`: arrival, walking out, the way home ending);
+  - defeat (`som_mode_defeat`, before the game over: carry out or send home,
+    ring and vitals by the policy);
+  - state load (`som_mode_after_load`: resume from the record, adopt, or end).
+
+  Not yet routed through it: rewards (arena gold stays in the arena glue,
+  region chests in world objects), class availability (every mode allows all
+  classes; the field is there), AI restoration (all modes keep the settings).
 - **No LLM at run time is required.** The bridges and offline writers
   (`tools/som_saga_writer.py`) only add content, and that content is
   validated and committed.

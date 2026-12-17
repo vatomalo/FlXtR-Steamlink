@@ -60,6 +60,14 @@ Three rooms, maps 500, 501 and 502, one trip through them at a time.
   500-502 (camp supplies, chests, drops), except what the party carries.
   The generated rooms get no random population: their routes stay as
   planned.
+- **Defeat (roadmap C2, mode policy `som_mode_policy.h`).** All party
+  members at 0 HP in a room of the region is not a game over: in the first
+  frame the party is stood up (the game's own recovery script) and taken
+  back to Luka's hall (transition 148 to map 137). Every ring item is cut
+  back to its count when the party entered (items found on the trip are
+  lost, items used stay used), and once home HP and MP are put back to their
+  entry values. Walking out of the last room keeps everything. Before
+  2026-12-17 a defeat here was the game's own game over.
 - **Balance.** Each room's camp is a template whose level band holds the
   party's level (goblins 4-24, werewolves 5-34, the barrow 10-99, the
   imperial and ninja camps 30-99), as the ecology compiler picks by map
@@ -168,6 +176,9 @@ seen, acts done, reward earned, current act, objective, the story's key),
 FNV-1a checksum. Since A4.3 it is the `MAPG` frame of the state's section
 container (`src/som_state_sections.h`); in states of the previous layout it
 is the last 256 bytes (version 1, no story progress).
+The mode record (`SOMMODE1`, 128 bytes, `som_mode_policy.h`: the trip's
+entry ring and vitals for the defeat rule) is the container's last frame,
+`MODE`.
 
 On load:
 
@@ -243,6 +254,11 @@ every seed's hash stayed the same.
     region after another trip: the party is sent home to map 137.
   - `mapgen_wolves`: a trip of werewolf packs (`FLXTR_SOM_MAPGEN_TRIP=2.2.2.2`:
     trip 2, camp templates 2 2 2) entered and walked.
+  - Mode policy (`mode_region_*`): `exit` (walked out, a found item kept),
+    `defeat` (back to Luka, the found item lost, entry HP), `state` (a
+    state taken inside, loaded after a defeat, then beaten again: same
+    item lost, same entry HP), `repeat` (second entry: one chest in room
+    500, no placement twice).
 
 ## Limits
 

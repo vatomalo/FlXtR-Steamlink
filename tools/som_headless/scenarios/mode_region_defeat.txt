@@ -1,0 +1,39 @@
+# Mode policy, roadmap C2: all down inside the generated region sends the
+# party back to Luka (transition 148 to map 137, the hall below her), with
+# the trip's items lost (each item cut back to its count at entry: the
+# Barrel found here goes, what was carried in stays) and HP and MP as at
+# entry (after the game's own recovery script; the
+# girl's healing AI may add to it afterwards). No
+# game over.
+#! env FLXTR_SOM_MAPGEN=1
+#! env FLXTR_SOM_MAPGEN_SEED=1
+#! expect-log MODE region entering: phase entering, ended none, entry 1, from map 128, way out 094
+#! expect-log MODE region active
+#! expect-log MAPGEN beaten in map 500: back to Luka by transition 094, 1 trip item\(s\) lost, HP and MP as at entry
+#! expect-log MODE region defeat: phase exiting, ended defeat
+#! expect-log MODE region over: phase idle, ended defeat
+#! expect-log MODE info: region idle, ended defeat, entries 1
+#! expect-log MODE region: HP and MP as at entry \(50/
+#! start potos_falls.state
+poke E200 1
+poke E400 1
+poke E182 50
+poke E183 0
+cmd mode_info
+cmd mapgen_enter
+frames 140
+expect u16 00DC == 500
+frames 60
+poke CC4A 42
+cmd mode_info
+poke E182 0
+poke E183 0
+poke E382 0
+poke E383 0
+poke E582 0
+poke E583 0
+frames 400
+expect u16 00DC == 137
+expect u16 E182 >= 50
+expect u8 CC4A == 255
+cmd mode_info

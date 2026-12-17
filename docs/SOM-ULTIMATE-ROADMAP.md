@@ -6,7 +6,7 @@ This is the persistent plan. Update it when a stage ends.
 - Release categories: **blocker**, **1.0**, **desirable**, **post-1.0**,
   **experimental**.
 
-Last update: 2026-12-17 (A2: red-screen cause found and fixed headless; live hour pending).
+Last update: 2026-12-17 (A6 mode policy built; C1 Arena/region/ManaPlay on it, C2 region defeat rule; branch feature/som-a6-mode-policy).
 
 ## Principles that decide order
 
@@ -157,8 +157,11 @@ Last update: 2026-12-17 (A2: red-screen cause found and fixed headless; live hou
 
 ### A6. Mode policy foundation: 1.0 (enables C)
 
-- **Status:** missing. Arena, region and ManaPlay each handle their own
-  entry and exit.
+- **Status:** done headless 2026-12-17 (branch `feature/som-a6-mode-policy`,
+  not merged, not live). `src/som_mode_policy.h` (pure) holds one policy
+  row per mode and one lifecycle: idle -> entering -> active -> exiting ->
+  idle, with an entry snapshot (party HP/MP/positions, item ring, AI bytes,
+  way back, Magic Rope spot) and a 128-byte `SOMMODE1` save-state record.
 - **Acceptance:** `som_mode_policy.h` (pure) covering:
   - entry and exit conditions;
   - inventory scope;
@@ -167,6 +170,16 @@ Last update: 2026-12-17 (A2: red-screen cause found and fixed headless; live hou
   - save rule.
 
   The region and Arena use it; each has entry and exit scenarios.
+- **Tests:** `U:test-som-mode-policy`; `S:mode_arena_exit`,
+  `S:mode_arena_defeat`, `S:mode_arena_state`, `S:mode_arena_repeat`,
+  `S:mode_region_exit`, `S:mode_region_defeat`, `S:mode_region_state`,
+  `S:mode_region_repeat`, `S:mode_manaplay_load`.
+- **Save hook:** three small insertions in `retro_serialize_size`,
+  `retro_serialize`, `retro_unserialize` (the record is the very last
+  section, stripped first on load); to fold into `som_state_sections.h`.
+- **Not in the policy yet:** rewards are described but paid by each mode's
+  own glue (arena gold, region chests); class availability and AI
+  restoration are fields only (every mode: all classes, AI kept).
 
 ---
 
@@ -187,8 +200,8 @@ Last update: 2026-12-17 (A2: red-screen cause found and fixed headless; live hou
 
 | item | category | status | next action |
 | --- | --- | --- | --- |
-| C1 Mode policy applied to Arena, region and ManaPlay (A6) | 1.0 | missing | |
-| C2 Region → roguelite: run rules (what survives defeat), run modifiers, a second tile set | desirable | partial (trips, sagas, Luka) | defeat rule in the region: back to Luka, trip items lost |
+| C1 Mode policy applied to Arena, region and ManaPlay (A6) | 1.0 | needs verification (headless 2026-12-17; arena and region entry/exit/defeat/state/repeat, ManaPlay start/end/load) | live: one arena visit and one region defeat on the Link; route rewards through the policy |
+| C2 Region → roguelite: run rules (what survives defeat), run modifiers, a second tile set | desirable | partial (trips, sagas, Luka, defeat rule) | defeat rule built 2026-12-17 (back to Luka, trip items lost, HP/MP as at entry); next: run modifiers |
 | C3 Region topology: branches and optional rooms within 3 slots (slot reuse) | post-1.0 | missing | |
 | C4 Arena modes (tag, survival, boss rush) and balance laboratory | desirable | partial | AI-vs-AI runs reporting win rate, damage and idle time |
 | C5 ManaPlay live verification and AI belief checks | 1.0 | needs verification | one live town game |
@@ -225,3 +238,4 @@ Each item gets the A-style detail when it starts:
 | 2026-12-16 | A4.2 done: older states for progression, world, generals; one state with all sections | `S:state_progress_older`, `S:world_state_older`, `S:generals_state_older`, `S:state_all_sections` passed; full run 189/189 real-ROM, 54/54 unit |
 | 2026-12-17 | A2 raids: red screen reproduced, cause found, fixed headless | `S:raid_combat_town`, `S:raid_combat_town_fight` passed; full run 191/191 real-ROM, 54/54 unit |
 | 2026-12-17 | A4.3 table-driven state sections (`SOMSTAT2` container, CRC-32, transactional, previous layout still read); saga progress in the region section (v2) | `S:saga_state_resume`, `S:saga_state_reward`, `S:saga_state_older`, `S:state_all_sections_legacy` passed; full run 195/195 real-ROM, 55/55 unit (new `test-som-state-sections`) |
+| 2026-12-17 | A6 mode policy; C1 Arena/region/ManaPlay on it; C2 region defeat rule (branch `feature/som-a6-mode-policy`) | 9 new `S:mode_*` passed; full run 200/200 real-ROM, 55/55 unit (with `U:test-som-mode-policy`) |

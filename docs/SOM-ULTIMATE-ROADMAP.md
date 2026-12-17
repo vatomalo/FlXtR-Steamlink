@@ -192,7 +192,7 @@ Last update: 2026-12-17 (A6 mode policy built; C1 Arena/region/ManaPlay on it, C
 | B3 New classes: Swordmaster, Valkyrie, Starlancer, Gunslinger | desirable | missing | specs first; reuse weapon styles and Artificer ammo |
 | B4 Anatomy sockets beyond the head (hands/grips, back, feet), body types | 1.0 | partial | extend ManaRig per picture: grip socket from weapon frames |
 | B5 Creator tooling: contact-sheet regression over every pose for P1-P3 | 1.0 | partial | `tools/som_anatomy_tool.c` output as an S: test |
-| B6 Skill progression separation (skills / class mastery / proficiency) and anti-farming | 1.0 | partial | audit discipline XP sources against the directive's exploit list |
+| B6 Skill progression separation (skills / class mastery / proficiency) and anti-farming; class commitment (P1) | 1.0 | needs verification (12-17, `feature/som-b6-progression`) | live check of the commit/respec menu; fold weapon styles into the record; teach the Qwen bridge the commitments (D:SOM-PROGRESSION section 5) |
 | B7 Gambit conditions and presets per class | desirable | partial | |
 | B8 Cooperative techniques (human and AI) | desirable | missing | |
 
@@ -239,3 +239,4 @@ Each item gets the A-style detail when it starts:
 | 2026-12-17 | A2 raids: red screen reproduced, cause found, fixed headless | `S:raid_combat_town`, `S:raid_combat_town_fight` passed; full run 191/191 real-ROM, 54/54 unit |
 | 2026-12-17 | A4.3 table-driven state sections (`SOMSTAT2` container, CRC-32, transactional, previous layout still read); saga progress in the region section (v2) | `S:saga_state_resume`, `S:saga_state_reward`, `S:saga_state_older`, `S:state_all_sections_legacy` passed; full run 195/195 real-ROM, 55/55 unit (new `test-som-state-sections`) |
 | 2026-12-17 | A6 mode policy; C1 Arena/region/ManaPlay on it; C2 region defeat rule (branch `feature/som-a6-mode-policy`) | 9 new `S:mode_*` passed; full run 200/200 real-ROM, 55/55 unit (with `U:test-som-mode-policy`) |
+| 2026-12-17 | B6 progression audit, anti-farming ledger, class commitment (P1), `feature/som-b6-progression` | D:SOM-PROGRESSION; new `U:test-som-progression`; 11 new scenarios (`S:commit_*`, `S:xp_*`); full run 202/202 real-ROM, 55/55 unit; not seen live |

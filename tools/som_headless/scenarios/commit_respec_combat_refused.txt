@@ -1,0 +1,10 @@
+# Respec is refused on a combat map (B6; start: rabites.state, map 130).
+#! expect-log COMMIT BOY commits to Swordsmanship \(1/3, the AI\)
+#! expect-log COMMIT BOY release Swordsmanship refused: not on a combat map
+#! expect-log COMMIT report BOY: 1/3 \[Swordsmanship\] wearing Swordsmanship, sealed 0, respecs 0
+#! start rabites.state
+expect u16 00DC == 130
+frames 30
+cmd class_0
+cmd respec_0_0
+cmd commit_report

@@ -1,0 +1,60 @@
+# Class commitment through the ring's class menu (roadmap B6, directive P1;
+# start: rabites.state, map 130). The AI's pick commits Swordsmanship first
+# (the ring is driven like perks_menu.txt, which also wears a class). In the
+# menu, B on an uncommitted class asks first, B again commits and wears it,
+# any other button cancels; a fourth class is refused; R2 (release) is
+# refused on a combat map.
+#! expect-log COMMIT migrated BOY: no class yet
+#! expect-log COMMIT BOY commits to Swordsmanship \(1/3, the AI\)
+#! expect-log PARTY menu opened from the ring
+#! expect-log COMMIT asks: BOY commit to Martial Arts\? \(B yes\)\n(.*\n)*?.*COMMIT cancelled
+#! expect-log COMMIT BOY commits to Martial Arts \(2/3, confirmed in the menu\)
+#! expect-log COMMIT BOY commits to Ninjutsu \(3/3, confirmed in the menu\)
+#! expect-log COMMIT refused for BOY: all classes committed
+#! expect-log COMMIT refused for BOY: not on a combat map
+#! expect-log COMMIT report BOY: 3/3 \[Swordsmanship, Martial Arts, Ninjutsu\] wearing Ninjutsu
+#! expect-no-log COMMIT BOY commits to Magic
+#! start rabites.state
+expect u16 00DC == 130
+cmd camera_off
+frames 60
+cmd class_0
+frames 30
+hold R3 2
+frames 60
+hold UP 2
+frames 40
+hold UP 2
+frames 40
+hold RIGHT 2
+frames 40
+hold B 2
+frames 20
+shot commit_menu_open
+hold DOWN 2
+frames 6
+hold B 2
+frames 10
+shot commit_menu_ask
+hold A 2
+frames 10
+hold B 2
+frames 10
+hold B 2
+frames 10
+hold DOWN 2
+frames 6
+hold B 2
+frames 10
+hold B 2
+frames 10
+hold DOWN 2
+frames 6
+hold B 2
+frames 10
+hold UP 2
+frames 6
+hold R2 2
+frames 10
+shot commit_menu_full
+cmd commit_report

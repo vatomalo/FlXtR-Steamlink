@@ -1,0 +1,26 @@
+# Save-state replay (B6): a state taken before a hit, loaded after it, brings
+# the discipline XP back to the snapshot; the replayed hit then adds one
+# (smaller, the species fades) award to it, never a second on top of the
+# first. Start: rabites.state (map 130), Swordsmanship 0/100.
+#! expect-log XP Swordsmanship \+10 \(weapon hit\) -> Lv1 10/100
+#! expect-log PROGRESS restored from the save state(.*\n)*?.*XP Swordsmanship \+[1-9] \(weapon hit\) -> Lv1 [1-9]/100
+#! expect-no-log XP Swordsmanship \+\d+ \(weapon hit\) -> Lv1 1[1-9]/100
+#! start rabites.state
+expect u16 00DC == 130
+cmd class_0
+frames 30
+monster 1 -200 -200
+monster 2 200 200
+hold RIGHT 2
+frames 10
+snapshot before.state
+monster 0 20 0
+hold B 2
+frames 60
+load before.state
+frames 30
+monster 1 -200 -200
+monster 2 200 200
+monster 0 20 0
+hold B 2
+frames 60

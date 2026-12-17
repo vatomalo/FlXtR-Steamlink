@@ -1,0 +1,16 @@
+# Anti-farming (B6): guarding (R2) against a Rabite's attacks teaches
+# nothing (no block award exists; guarded hits are not XP). Start:
+# rabites.state (map 130).
+#! expect-no-log \] XP \w
+#! start rabites.state
+expect u16 00DC == 130
+cmd class_0
+frames 30
+hold RIGHT 2
+monster 1 -90 -60
+monster 2 -90 60
+monster 0 16 0
+hold R2 120
+monster 0 16 0
+hold R2 120
+peek

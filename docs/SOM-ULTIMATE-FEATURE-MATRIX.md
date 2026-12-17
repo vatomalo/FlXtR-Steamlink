@@ -79,11 +79,12 @@ Hunter, Necromancer, Artificer and Mentalist, plus the classless start.
 
 | subsystem | status | evidence / gap |
 | --- | --- | --- |
-| Discipline XP from use, diminishing returns | needs verification | S:no_free*; "no free XP" |
+| Discipline XP from use, diminishing returns | needs verification | S:no_free*, S:combat_rabites; weapon hits train the striker's class and weapon (12-17) |
 | Perks (221-perk DB, inherited perks) | needs verification | S:perks*, U:test-som-perks, D:SOM_PERK_DATABASE |
 | Classless start, level 5 unlocks | needs verification | memory 11-25 |
-| Skill levels separate from class mastery | partial | Disciplines hold levels; equipment proficiency and reputation are missing |
-| Anti-farming (invulnerable targets, harmless blocks) | partial | Free-XP guard only |
+| Skill levels separate from class mastery | partial | D:SOM-PROGRESSION (audit of every track, 12-17): game level and weapon proficiency (native), discipline levels (party), commitments (per hero), styles, perks. Weapon styles still device-wide; reputation missing |
+| Class commitment (max 3 per hero, confirmed in the menu, respec off combat maps, AI follows, migration) | needs verification | U:test-som-progression, U:test-som-ai-proxy, S:commit_menu_flow, S:commit_switch_refused, S:commit_state_roundtrip, S:commit_respec_town, S:commit_respec_combat_refused; not seen live |
+| Anti-farming (invulnerable targets, own summons, objects, heals, dodge repeats, guards, state replays) | needs verification | Confirmed-hit ledger, repeat guard, heal gain (D:SOM-PROGRESSION section 3); U:test-som-progression; S:xp_barrel_no_xp, S:xp_familiar_no_xp, S:xp_heal_full_no_xp, S:xp_guard_no_xp, S:xp_dodge_repeat, S:xp_state_replay |
 
 ## AI
 

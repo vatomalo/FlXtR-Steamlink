@@ -1,0 +1,16 @@
+# Anti-farming (B6): healing a full-HP party teaches nothing. A Cleric boy
+# casts his healing spell (the game's own, through the AI's cast_heal) on a
+# party at full HP: no discipline XP. (Spell XP comes only from a hostile
+# target's lost HP; the Cleric's Healing Touch pays only for HP restored,
+# unit-tested in test-som-ai-proxy.) Start: party_field.state.
+#! expect-log CAST BOY
+#! expect-no-log \] XP \w
+#! start party_field.state
+frames 60
+cmd class_4
+frames 30
+poke E186 99
+cmd cast_heal
+frames 120
+cmd cast_heal
+frames 120

@@ -1194,3 +1194,21 @@ Above the AP pips each panel shows an up arrow with the item and the ring's coun
 (`CA6`), and for ammunition classes a down arrow with the count: S shuriken (Ninja),
 J javelins (Archer), B bombs (Artificer), H Holy Water (Hunter). Red at 0.
 Scenario: `quick_items` (start `party_field.state`).
+
+## Class commitment and the class menu (2026-12-17)
+
+The full model, with the progression audit and the anti-farming rules, is in
+`docs/SOM-PROGRESSION.md`. Each hero commits to at most three classes, and only
+committed classes can be worn. Field controls are unchanged; the class menu
+(R3 ring, ACT, Classes) gains these:
+
+| button | in the class list |
+| --- | --- |
+| B | a committed class: wear it (B on the worn one: no class). An uncommitted class asks "Commit to X?"; B again commits and wears it, any other button cancels |
+| R2 | release (respec) the committed class under the cursor: asks first, refused on combat maps; the slot stays sealed until the next save |
+| X, Y, L1/R1, Select, A | as before (party member, reorder, pages, guide, back) |
+
+Rows show `*` for the worn class and `+` for the other committed ones. The
+left window shows "Committed n/3". L2+R1 / L2+L1 in the field step through
+the committed classes only. They wait while the hero attacks, is mid-move, or
+was hit in the last second.

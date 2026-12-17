@@ -140,7 +140,26 @@ typedef struct {
      * stats allow now. classless 0 = an older save: everything is open. */
     uint8_t classless;
     uint16_t held[3],can[3];
+    /* Class commitment (directive P1, 2026-12-17; docs/SOM-PROGRESSION.md).
+     * Each hero commits to at most SOM_COMMIT_MAX classes (bit = class); only
+     * a committed class can be the active one (no class, the Adventurer, is
+     * always allowed). Committing is a confirmed menu action; releasing one
+     * (respec) is allowed only off combat maps, and its slot stays sealed
+     * until the game is saved again (the inn). commit_set 0: not in force yet
+     * (no save in play); every progression load migrates and sets it.
+     * migrated: the last load migrated an older record (the proxy logs it);
+     * unkept: classes the hero had that migration could not commit. */
+    uint8_t commit_set,migrated;
+    uint16_t committed[3],unkept[3];
+    uint8_t sealed[3];
+    uint16_t respecs[3];
+    /* The menu's confirmation: 0 none, else class + 1 (confirm_release: a
+     * release, else a commitment) for hero confirm_who. */
+    uint8_t confirm,confirm_who,confirm_release;
+    uint8_t refusal;        /* the last SOM_DISC_COMMIT_REFUSED's SOM_COMMIT_* */
+    uint8_t combat_map;     /* set by the caller: releasing is refused on combat maps */
 } SomDisciplines;
+#define SOM_COMMIT_MAX 3u
 /* First-tier classes from level 5, second-tier from level 15 after the
  * class they grow out of. A class asks for a main stat near the hero's best
  * (within SOM_UNLOCK_MAIN) and a second one not far behind. Stats are
@@ -205,11 +224,117 @@ static inline const char *som_unlock_reason(unsigned cls){
 static const char *const som_party_names[SOM_PARTY_MEMBERS]={"BOY","GIRL","SPRITE"};
 enum {SOM_DISC_NONE, SOM_DISC_OPENED, SOM_DISC_CLOSED, SOM_DISC_SELECTED,
       SOM_DISC_WHO, SOM_DISC_PARTY_SELECTED, SOM_DISC_ORDERED,
-      SOM_DISC_LOCKED};
+      SOM_DISC_LOCKED,
+      /* class commitment (2026-12-17) */
+      SOM_DISC_COMMIT_ASK,      /* B on an uncommitted class (or R2 on a committed one): asks */
+      SOM_DISC_COMMITTED,       /* confirmed: committed and worn */
+      SOM_DISC_RELEASED,        /* confirmed: released (respec) */
+      SOM_DISC_COMMIT_CANCELLED,
+      SOM_DISC_COMMIT_REFUSED}; /* d->refusal says why (SOM_COMMIT_*) */
 /* Member 0 the boy, 1 the girl, 2 the sprite: that member's class. */
 static inline unsigned som_disc_member_class(const SomDisciplines *d,unsigned who){
     if(!d)return SOM_DISCIPLINE_NONE;
     return who==0u?d->selected:who<SOM_PARTY_MEMBERS?d->party[who-1u]:SOM_DISCIPLINE_NONE;
+}
+/* ---- Class commitment (per hero; docs/SOM-PROGRESSION.md) -------------- */
+static inline unsigned som_commit_bits(unsigned v){unsigned n=0;while(v){n+=v&1u;v>>=1;}return n;}
+static inline unsigned som_commit_count(const SomDisciplines *d,unsigned who){
+    return d&&who<3u?som_commit_bits(d->committed[who]):0u;
+}
+/* Is cls among the hero's commitments? No class, and any class while the
+ * rule is not in force (no save in play), count as yes. */
+static inline int som_commit_has(const SomDisciplines *d,unsigned who,unsigned cls){
+    if(!d||!d->commit_set||cls>=SOM_DISCIPLINE_COUNT)return 1;
+    return who<3u&&(d->committed[who]>>cls&1u);
+}
+/* Commitment slots still open (a released slot stays sealed until a save). */
+static inline unsigned som_commit_free(const SomDisciplines *d,unsigned who){
+    if(!d||who>=3u)return 0u;
+    const unsigned used=som_commit_count(d,who)+d->sealed[who];
+    return used>=SOM_COMMIT_MAX?0u:SOM_COMMIT_MAX-used;
+}
+/* May the hero make cls the active class now (unlocked and committed)? */
+static inline int som_disc_may_switch(const SomDisciplines *d,unsigned who,unsigned cls){
+    return som_disc_may(d,who,cls)&&som_commit_has(d,who,cls);
+}
+enum {SOM_COMMIT_OK,SOM_COMMIT_ALREADY,SOM_COMMIT_LOCKED,SOM_COMMIT_FULL,SOM_COMMIT_SEALED,
+      SOM_COMMIT_NOT,SOM_COMMIT_COMBAT,SOM_COMMIT_BAD,SOM_COMMIT_RESULTS};
+static const char *const som_commit_names[SOM_COMMIT_RESULTS]={
+    "committed","already committed","locked (level and stats)","all classes committed",
+    "a released slot is sealed until the next save","not committed","not on a combat map",
+    "no such class"};
+/* Commit hero `who` to cls (the menu asks first). Also counts as held, so
+ * second-tier classes that grow out of it open. */
+static inline int som_commit_add(SomDisciplines *d,unsigned who,unsigned cls){
+    if(!d||who>=3u||cls>=SOM_DISCIPLINE_COUNT)return SOM_COMMIT_BAD;
+    if(!d->commit_set)return SOM_COMMIT_OK;              /* not in force: nothing to record */
+    if(d->committed[who]>>cls&1u)return SOM_COMMIT_ALREADY;
+    if(!som_disc_may(d,who,cls))return SOM_COMMIT_LOCKED;
+    if(!som_commit_free(d,who))
+        return som_commit_count(d,who)>=SOM_COMMIT_MAX?SOM_COMMIT_FULL:SOM_COMMIT_SEALED;
+    d->committed[who]|=(uint16_t)(1u<<cls);
+    d->held[who]|=(uint16_t)(1u<<cls);
+    d->unkept[who]&=(uint16_t)~(1u<<cls);
+    return SOM_COMMIT_OK;
+}
+/* Respec: release a commitment. Only off combat maps (towns, inns); the
+ * slot stays sealed until the game is saved; levels are kept (they are the
+ * party's). A hero wearing that class becomes classless. */
+static inline int som_commit_release(SomDisciplines *d,unsigned who,unsigned cls,int combat_map){
+    if(!d||who>=3u||cls>=SOM_DISCIPLINE_COUNT||!d->commit_set)return SOM_COMMIT_BAD;
+    if(!(d->committed[who]>>cls&1u))return SOM_COMMIT_NOT;
+    if(combat_map)return SOM_COMMIT_COMBAT;
+    d->committed[who]&=(uint16_t)~(1u<<cls);
+    if(d->sealed[who]<SOM_COMMIT_MAX)d->sealed[who]++;
+    if(d->respecs[who]<0xFFFFu)d->respecs[who]++;
+    if(who==0u&&d->selected==cls)d->selected=SOM_DISCIPLINE_NONE;
+    if(who&&d->party[who-1u]==cls)d->party[who-1u]=SOM_DISCIPLINE_NONE;
+    return SOM_COMMIT_OK;
+}
+/* The game was saved (the inn): sealed slots open again. */
+static inline void som_commit_saved(SomDisciplines *d){if(d)memset(d->sealed,0,sizeof(d->sealed));}
+/* A new game: the rule in force, nobody committed. */
+static inline void som_commit_fresh(SomDisciplines *d){
+    d->commit_set=1;d->migrated=0;
+    memset(d->committed,0,sizeof(d->committed));memset(d->unkept,0,sizeof(d->unkept));
+    memset(d->sealed,0,sizeof(d->sealed));memset(d->respecs,0,sizeof(d->respecs));
+}
+/* Migration of a record from before commitments: each hero commits the
+ * class worn now, then the classes held (classless games), most used first
+ * (level, then experience), up to SOM_COMMIT_MAX. Classes that did not fit
+ * are left in unkept (logged; their levels stay). Returns how many classes
+ * were committed in all; nothing happens when the rule is already set. */
+static inline unsigned som_commit_migrate(SomDisciplines *d){
+    if(!d||d->commit_set)return 0u;
+    som_commit_fresh(d);d->migrated=1;
+    unsigned total=0;
+    for(unsigned who=0;who<3u;who++){
+        const unsigned cur=som_disc_member_class(d,who);
+        uint16_t wanted=d->held[who];
+        if(cur<SOM_DISCIPLINE_COUNT){wanted|=(uint16_t)(1u<<cur);d->committed[who]=(uint16_t)(1u<<cur);}
+        while(som_commit_count(d,who)<SOM_COMMIT_MAX){
+            int best=-1;
+            for(unsigned c=0;c<SOM_DISCIPLINE_COUNT;c++){
+                if(!(wanted>>c&1u)||(d->committed[who]>>c&1u))continue;
+                if(best<0||d->level[c]>d->level[best]||
+                   (d->level[c]==d->level[best]&&d->experience[c]>d->experience[best]))best=(int)c;
+            }
+            if(best<0)break;
+            d->committed[who]|=(uint16_t)(1u<<best);
+        }
+        d->held[who]|=d->committed[who];
+        d->unkept[who]=(uint16_t)(wanted&~d->committed[who]);
+        total+=som_commit_count(d,who);
+    }
+    return total;
+}
+/* Switching the active class in the field (L2+R1, the AI's pick): not
+ * mid-attack, not mid-move, not while hurt. In the ring menu (the game is
+ * paused) it is always allowed. */
+#define SOM_COMMIT_HURT_FRAMES 60ul
+static inline int som_commit_switch_ok(int in_menu,int attacking,int busy,unsigned long since_hurt){
+    if(in_menu)return 1;
+    return !attacking&&!busy&&since_hurt>=SOM_COMMIT_HURT_FRAMES;
 }
 static inline unsigned som_disc_class_profile(unsigned cls){
     switch(cls){
@@ -322,7 +447,7 @@ static inline unsigned som_disc_order_step_for(const SomDisciplines *d,unsigned 
     unsigned next=cur;
     for(unsigned i=0;i<SOM_DISCIPLINE_COUNT;i++){
         next=som_disc_order_step(d,next,dir);
-        if(som_disc_may(d,who,next))return next;
+        if(som_disc_may_switch(d,who,next))return next;
     }
     return cur;
 }
@@ -359,7 +484,7 @@ static inline int som_disc_award(SomDisciplines *d,unsigned skill,unsigned amoun
  * and Y, B or A put it down (the order is the caller's to save). */
 static inline int som_disc_press(SomDisciplines *d,uint16_t pressed){
     if(!pressed)return SOM_DISC_NONE;
-    if(!d->open){d->open=1;d->cursor=0;d->who=0;d->grab=0;return SOM_DISC_OPENED;}
+    if(!d->open){d->open=1;d->cursor=0;d->who=0;d->grab=0;d->confirm=0;return SOM_DISC_OPENED;}
     if(d->who>=SOM_PARTY_MEMBERS)d->who=0;
     const unsigned n=SOM_DISCIPLINE_COUNT;
     if(d->cursor>=n)d->cursor=0;
@@ -378,6 +503,25 @@ static inline int som_disc_press(SomDisciplines *d,uint16_t pressed){
         }
         return SOM_DISC_NONE;
     }
+    if(d->confirm){                  /* a question is open: B yes, anything else no */
+        const unsigned cls=d->confirm-1u,who=d->confirm_who%SOM_PARTY_MEMBERS;
+        const int release=d->confirm_release;
+        d->confirm=0;d->confirm_release=0;
+        if(!(pressed&(1u<<RETRO_DEVICE_ID_JOYPAD_B)))return SOM_DISC_COMMIT_CANCELLED;
+        const int r=release?som_commit_release(d,who,cls,d->combat_map):som_commit_add(d,who,cls);
+        if(r!=SOM_COMMIT_OK){d->refusal=(uint8_t)r;return SOM_DISC_COMMIT_REFUSED;}
+        if(release)return SOM_DISC_RELEASED;
+        if(who)d->party[who-1u]=(uint8_t)cls;else d->selected=(uint8_t)cls;
+        return SOM_DISC_COMMITTED;
+    }
+    if(pressed&(1u<<RETRO_DEVICE_ID_JOYPAD_R2)){     /* R2: release (respec), asked first */
+        const uint8_t cls=d->order[d->cursor];
+        if(!d->commit_set)return SOM_DISC_NONE;
+        const int r=!(d->committed[d->who]>>cls&1u)?SOM_COMMIT_NOT:d->combat_map?SOM_COMMIT_COMBAT:SOM_COMMIT_OK;
+        if(r!=SOM_COMMIT_OK){d->refusal=(uint8_t)r;return SOM_DISC_COMMIT_REFUSED;}
+        d->confirm=(uint8_t)(cls+1u);d->confirm_who=d->who;d->confirm_release=1;
+        return SOM_DISC_COMMIT_ASK;
+    }
     if(pressed&(1u<<RETRO_DEVICE_ID_JOYPAD_Y)){d->grab=1;return SOM_DISC_NONE;}
     if(pressed&(1u<<RETRO_DEVICE_ID_JOYPAD_X)){     /* X: next member */
         d->who=(uint8_t)((d->who+1u)%SOM_PARTY_MEMBERS);
@@ -388,6 +532,14 @@ static inline int som_disc_press(SomDisciplines *d,uint16_t pressed){
     if(pressed&(1u<<RETRO_DEVICE_ID_JOYPAD_B)){
         const uint8_t cls=d->order[d->cursor];
         if(som_disc_member_class(d,d->who)!=cls&&!som_disc_may(d,d->who,cls))return SOM_DISC_LOCKED;
+        if(som_disc_member_class(d,d->who)!=cls&&!som_commit_has(d,d->who,cls)){
+            if(!som_commit_free(d,d->who)){
+                d->refusal=(uint8_t)(som_commit_count(d,d->who)>=SOM_COMMIT_MAX?SOM_COMMIT_FULL:SOM_COMMIT_SEALED);
+                return SOM_DISC_COMMIT_REFUSED;
+            }
+            d->confirm=(uint8_t)(cls+1u);d->confirm_who=d->who;d->confirm_release=0;
+            return SOM_DISC_COMMIT_ASK;
+        }
         if(d->who){
             uint8_t *c=&d->party[d->who-1u];
             *c=*c==cls?SOM_DISCIPLINE_NONE:cls;
@@ -407,7 +559,8 @@ static inline int som_disc_line(const SomDisciplines *d,unsigned line,char out[3
     if(line>SOM_DISCIPLINE_COUNT)return 0;
     const unsigned row=line-1u,i=d->order[row]%SOM_DISCIPLINE_COUNT;
     snprintf(out,33,"%c%c %-17s Lv%3u",
-        d->cursor==row?(d->grab?'=':'>'):' ',som_disc_member_class(d,who)==i?'*':' ',
+        d->cursor==row?(d->grab?'=':'>'):' ',som_disc_member_class(d,who)==i?'*':
+        d->commit_set&&(d->committed[who]>>i&1u)?'+':' ',
         som_discipline_names[i],(unsigned)d->level[i]);
     return 1;
 }
@@ -506,15 +659,25 @@ static inline void som_disc_draw(uint8_t *pixels,unsigned width,unsigned height,
     som_overlay_label(pixels,width,height,pitch,format,
                       equipped<SOM_DISCIPLINE_COUNT?som_discipline_names[equipped]:"None",
                       53,57,1,white);
-    if(equipped<SOM_DISCIPLINE_COUNT){
+    if(d->confirm){
+        snprintf(text,sizeof(text),"%s %s?",d->confirm_release?"Release":"Commit",
+                 som_discipline_titles[(d->confirm-1u)%SOM_DISCIPLINE_COUNT]);
+        som_overlay_label(pixels,width,height,pitch,format,text,53,73,1,gold);
+    }else if(equipped<SOM_DISCIPLINE_COUNT){
         snprintf(text,sizeof(text),"Level %u",(unsigned)d->level[equipped]);
         som_overlay_label(pixels,width,height,pitch,format,text,53,73,1,white);
     }
-    som_overlay_label(pixels,width,height,pitch,format,"B Equip",13,113,0,white);
-    som_overlay_label(pixels,width,height,pitch,format,"X Party",13,127,0,white);
-    som_overlay_label(pixels,width,height,pitch,format,d->grab?"Y Drop":"Y Reorder",13,141,0,white);
-    som_overlay_label(pixels,width,height,pitch,format,"L1/R1 Pages",13,155,0,white);
-    som_overlay_label(pixels,width,height,pitch,format,"Select Guide",13,169,0,white);
+    if(d->commit_set){
+        snprintf(text,sizeof(text),"Committed %u/%u",som_commit_count(d,who),SOM_COMMIT_MAX);
+        som_overlay_label(pixels,width,height,pitch,format,text,53,84,1,white);
+    }
+    som_overlay_label(pixels,width,height,pitch,format,d->confirm?"B Yes  A No":
+                      d->commit_set?"B Commit/Equip":"B Equip",13,111,0,d->confirm?gold:white);
+    som_overlay_label(pixels,width,height,pitch,format,"X Party",13,123,0,white);
+    som_overlay_label(pixels,width,height,pitch,format,d->grab?"Y Drop":"Y Reorder",13,135,0,white);
+    som_overlay_label(pixels,width,height,pitch,format,"R2 Release",13,147,0,white);
+    som_overlay_label(pixels,width,height,pitch,format,"L1/R1 Pages",13,159,0,white);
+    som_overlay_label(pixels,width,height,pitch,format,"Select Guide",13,171,0,white);
     som_overlay_label(pixels,width,height,pitch,format,"A Back",13,183,0,white);
     som_overlay_label(pixels,width,height,pitch,format,"Classes",115,21,0,gold);
     som_overlay_label(pixels,width,height,pitch,format,"Lv",235,21,0,gold);
@@ -522,7 +685,8 @@ static inline void som_disc_draw(uint8_t *pixels,unsigned width,unsigned height,
         const unsigned cls=d->order[row]%SOM_DISCIPLINE_COUNT;
         const int open=som_disc_may(d,who,cls);
         if(open)snprintf(text,sizeof(text),"%c%c %-16s %3u",
-                 row==d->cursor?(d->grab?'=':'>'):' ',cls==equipped?'*':' ',
+                 row==d->cursor?(d->grab?'=':'>'):' ',cls==equipped?'*':
+                 d->commit_set&&(d->committed[who]>>cls&1u)?'+':' ',
                  som_discipline_names[cls],(unsigned)d->level[cls]);
         else snprintf(text,sizeof(text),"%c  %-14.14s %s",
                  row==d->cursor?(d->grab?'=':'>'):' ',som_discipline_names[cls],

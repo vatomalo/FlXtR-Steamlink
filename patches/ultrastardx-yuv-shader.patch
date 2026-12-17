@@ -1,0 +1,212 @@
+--- a/src/base/URenderer.pas
++++ b/src/base/URenderer.pas
+@@ -175,0 +176 @@
++      function UpdateYUV420Data(Y, U, V: PByte; Width, Height: word; YStride, UStride, VStride: integer; BT709, FullRange: boolean): boolean; virtual;
+@@ -318,0 +320,5 @@
++
++function TTexture.UpdateYUV420Data(Y, U, V: PByte; Width, Height: word; YStride, UStride, VStride: integer; BT709, FullRange: boolean): boolean;
++begin
++  Result := false;
++end;
+--- a/src/base/URenderer_OpenGL.pas
++++ b/src/base/URenderer_OpenGL.pas
+@@ -70,0 +71,2 @@
++      YUVModeLocation, YUVYLocation, YUVULocation, YUVVLocation: GLint;
++      YUVOffsetLocation, YUVRLocation, YUVGLocation, YUVBLocation: GLint;
+@@ -248,0 +251,8 @@
++    'uniform sampler2D texY;                        ' + #10 +
++    'uniform sampler2D texU;                        ' + #10 +
++    'uniform sampler2D texV;                        ' + #10 +
++    'uniform int yuvMode;                           ' + #10 +
++    'uniform vec3 yuvOffset;                        ' + #10 +
++    'uniform vec3 yuvR;                             ' + #10 +
++    'uniform vec3 yuvG;                             ' + #10 +
++    'uniform vec3 yuvB;                             ' + #10 +
+@@ -251 +261,4 @@
+-    '  [FRAG_OUT] = [TEXTURE_FUNC](tex, tc) * col;  ' + #10 +
++    '  if (yuvMode == 1) {                          ' + #10 +
++    '    vec3 yuv = vec3([TEXTURE_FUNC](texY, tc).r, [TEXTURE_FUNC](texU, tc).r, [TEXTURE_FUNC](texV, tc).r) + yuvOffset; ' + #10 +
++    '    [FRAG_OUT] = vec4(dot(yuv, yuvR), dot(yuv, yuvG), dot(yuv, yuvB), 1.0) * col; ' + #10 +
++    '  } else [FRAG_OUT] = [TEXTURE_FUNC](tex, tc) * col; ' + #10 +
+@@ -294,0 +308,5 @@
++      UTexID, VTexID: GLuint;
++      YUVActive, YUVBT709, YUVFullRange: boolean;
++      YUVWidth, YUVHeight: word;
++      PlaneData: PByte;
++      PlaneCapacity: PtrUInt;
+@@ -300,0 +319 @@
++      function UpdateYUV420Data(Y, U, V: PByte; Width, Height: word; YStride, UStride, VStride: integer; BT709, FullRange: boolean): boolean; override;
+@@ -311,0 +331 @@
++  UTexID := 0; VTexID := 0; PlaneData := nil; PlaneCapacity := 0; YUVActive := false; YUVWidth := 0; YUVHeight := 0;
+@@ -348,0 +369 @@
++  UTexID := 0; VTexID := 0; PlaneData := nil; PlaneCapacity := 0; YUVActive := false; YUVWidth := 0; YUVHeight := 0;
+@@ -354 +375,6 @@
+-    glDeleteTextures(1, @TexID);
++  begin
++    if TexID <> 0 then glDeleteTextures(1, @TexID);
++    if UTexID <> 0 then glDeleteTextures(1, @UTexID);
++    if VTexID <> 0 then glDeleteTextures(1, @VTexID);
++  end;
++  if PlaneData <> nil then FreeMem(PlaneData);
+@@ -359 +385,5 @@
+-begin
++var
++  Format: GLenum;
++begin
++  if (Typ = TEXTURE_TYPE_PLAIN) then Format := GL_RGB else Format := GL_RGBA;
++  YUVActive := false;
+@@ -362 +392,3 @@
+-  if (Typ = TEXTURE_TYPE_PLAIN) then
++  if (YUVWidth <> 0) or (W <> Width) or (H <> Height) then
++    glTexImage2D(GL_TEXTURE_2D, 0, Format, Width, Height, 0, Format, GL_UNSIGNED_BYTE, Data)
++  else if (Typ = TEXTURE_TYPE_PLAIN) then
+@@ -366,0 +399 @@
++  W := Width; H := Height; YUVWidth := 0; YUVHeight := 0;
+@@ -373,0 +407,56 @@
++function TTexture_OpenGL.UpdateYUV420Data(Y, U, V: PByte; Width, Height: word; YStride, UStride, VStride: integer; BT709, FullRange: boolean): boolean;
++var
++  ChromaWidth, ChromaHeight, YSize, CSize, Required, Row: integer;
++  P: PByte;
++begin
++  Result := false;
++  if (Y = nil) or (U = nil) or (V = nil) or (Width = 0) or (Height = 0) or
++     ((Width and 1) <> 0) or ((Height and 1) <> 0) then Exit;
++  ChromaWidth := Width div 2;
++  ChromaHeight := Height div 2;
++  YSize := Width * Height;
++  CSize := ChromaWidth * ChromaHeight;
++  Required := YSize + 2 * CSize;
++  if PlaneCapacity < PtrUInt(Required) then
++  begin
++    if PlaneData <> nil then FreeMem(PlaneData);
++    GetMem(PlaneData, Required);
++    PlaneCapacity := Required;
++  end;
++  P := PlaneData;
++  for Row := 0 to Height - 1 do
++  begin Move((Y + Row * YStride)^, P^, Width); Inc(P, Width); end;
++  for Row := 0 to ChromaHeight - 1 do
++  begin Move((U + Row * UStride)^, P^, ChromaWidth); Inc(P, ChromaWidth); end;
++  for Row := 0 to ChromaHeight - 1 do
++  begin Move((V + Row * VStride)^, P^, ChromaWidth); Inc(P, ChromaWidth); end;
++
++  if UTexID = 0 then glGenTextures(1, @UTexID);
++  if VTexID = 0 then glGenTextures(1, @VTexID);
++  glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
++  glBindTexture(GL_TEXTURE_2D, TexID);
++  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
++  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
++  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
++  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
++  if (YUVWidth <> Width) or (YUVHeight <> Height) then glTexImage2D(GL_TEXTURE_2D, 0, GL_LUMINANCE, Width, Height, 0, GL_LUMINANCE, GL_UNSIGNED_BYTE, PlaneData)
++  else glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, Width, Height, GL_LUMINANCE, GL_UNSIGNED_BYTE, PlaneData);
++  glBindTexture(GL_TEXTURE_2D, UTexID);
++  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
++  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
++  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
++  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
++  if (YUVWidth <> Width) or (YUVHeight <> Height) then glTexImage2D(GL_TEXTURE_2D, 0, GL_LUMINANCE, ChromaWidth, ChromaHeight, 0, GL_LUMINANCE, GL_UNSIGNED_BYTE, PGLvoid(PtrUInt(PlaneData) + PtrUInt(YSize)))
++  else glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, ChromaWidth, ChromaHeight, GL_LUMINANCE, GL_UNSIGNED_BYTE, PGLvoid(PtrUInt(PlaneData) + PtrUInt(YSize)));
++  glBindTexture(GL_TEXTURE_2D, VTexID);
++  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
++  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
++  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
++  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
++  if (YUVWidth <> Width) or (YUVHeight <> Height) then glTexImage2D(GL_TEXTURE_2D, 0, GL_LUMINANCE, ChromaWidth, ChromaHeight, 0, GL_LUMINANCE, GL_UNSIGNED_BYTE, PGLvoid(PtrUInt(PlaneData) + PtrUInt(YSize + CSize)))
++  else glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, ChromaWidth, ChromaHeight, GL_LUMINANCE, GL_UNSIGNED_BYTE, PGLvoid(PtrUInt(PlaneData) + PtrUInt(YSize + CSize)));
++  glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
++  W := Width; H := Height; YUVWidth := Width; YUVHeight := Height; YUVActive := true; YUVBT709 := BT709; YUVFullRange := FullRange; fIsEmpty := false;
++  Result := true;
++end;
++
+@@ -389 +478,3 @@
+-    glDeleteTextures(1, @TexID);
++    if TexID <> 0 then glDeleteTextures(1, @TexID);
++    if UTexID <> 0 then glDeleteTextures(1, @UTexID);
++    if VTexID <> 0 then glDeleteTextures(1, @VTexID);
+@@ -391 +482,3 @@
+-  end;
++    UTexID := 0; VTexID := 0;
++  end;
++  YUVActive := false; YUVWidth := 0; YUVHeight := 0;
+@@ -403,0 +497 @@
++  T.YUVActive := false;
+@@ -454,0 +549,9 @@
++  YUVModeLocation := glGetUniformLocation(MainProgram, 'yuvMode');
++  YUVYLocation := glGetUniformLocation(MainProgram, 'texY');
++  YUVULocation := glGetUniformLocation(MainProgram, 'texU');
++  YUVVLocation := glGetUniformLocation(MainProgram, 'texV');
++  YUVOffsetLocation := glGetUniformLocation(MainProgram, 'yuvOffset');
++  YUVRLocation := glGetUniformLocation(MainProgram, 'yuvR');
++  YUVGLocation := glGetUniformLocation(MainProgram, 'yuvG');
++  YUVBLocation := glGetUniformLocation(MainProgram, 'yuvB');
++  glUniform1i(YUVYLocation, 0); glUniform1i(YUVULocation, 1); glUniform1i(YUVVLocation, 2);
+@@ -748,0 +852,21 @@
++  if (Prog = MainProgram) and Tex.YUVActive then
++  begin
++    glUniform1i(YUVModeLocation, 1);
++    glUniform3f(YUVOffsetLocation, -16/255, -128/255, -128/255);
++    if Tex.YUVFullRange then
++    begin
++      glUniform3f(YUVOffsetLocation, 0, -0.5, -0.5);
++      if Tex.YUVBT709 then
++      begin glUniform3f(YUVRLocation, 1, 0, 1.5748); glUniform3f(YUVGLocation, 1, -0.1873, -0.4681); glUniform3f(YUVBLocation, 1, 1.8556, 0); end
++      else
++      begin glUniform3f(YUVRLocation, 1, 0, 1.402); glUniform3f(YUVGLocation, 1, -0.3441, -0.7141); glUniform3f(YUVBLocation, 1, 1.772, 0); end;
++    end
++    else if Tex.YUVBT709 then
++    begin glUniform3f(YUVRLocation, 1.16438, 0, 1.7927); glUniform3f(YUVGLocation, 1.16438, -0.2132, -0.5329); glUniform3f(YUVBLocation, 1.16438, 2.1124, 0); end
++    else
++    begin glUniform3f(YUVRLocation, 1.16438, 0, 1.596); glUniform3f(YUVGLocation, 1.16438, -0.3918, -0.813); glUniform3f(YUVBLocation, 1.16438, 2.0172, 0); end;
++    glActiveTexture(GL_TEXTURE1); glBindTexture(GL_TEXTURE_2D, Tex.UTexID);
++    glActiveTexture(GL_TEXTURE2); glBindTexture(GL_TEXTURE_2D, Tex.VTexID);
++    glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D, Tex.TexID);
++  end
++  else if Prog = MainProgram then glUniform1i(YUVModeLocation, 0);
+@@ -895,0 +1020,6 @@
++  if (Prog = MainProgram) and Tex.YUVActive then
++  begin
++    glActiveTexture(GL_TEXTURE1); glBindTexture(GL_TEXTURE_2D, 0);
++    glActiveTexture(GL_TEXTURE2); glBindTexture(GL_TEXTURE_2D, 0);
++    glActiveTexture(GL_TEXTURE0);
++  end;
+--- a/src/media/UVideo.pas
++++ b/src/media/UVideo.pas
+@@ -844,0 +845 @@
++  YUVUploaded: boolean;
+@@ -955,9 +956,22 @@
+-  // otherwise we convert the pixeldata from YUV to RGB
+-  try
+-
+-  errnum := sws_scale(fSwScaleContext, @fAVFrame.data, @fAVFrame.linesize,
+-          0, fCodecContext^.Height,
+-          @fAVFrameRGB.data, @fAVFrameRGB.linesize);
+-  except
+-    ;
+-  end;
++  // Keep planar 4:2:0 frames in YUV form and let the GLES fragment shader
++  // perform color conversion while sampling the three plane textures.
++  YUVUploaded := false;
++  if (fAVFrame^.we_do_not_use_format = 0) or (fAVFrame^.we_do_not_use_format = 12) then
++    if (fScaledWidth = fCodecContext^.Width) and (fScaledHeight = fCodecContext^.Height) then
++      YUVUploaded := fFrameTex.UpdateYUV420Data(fAVFrame^.data[0], fAVFrame^.data[1], fAVFrame^.data[2],
++        fCodecContext^.Width, fCodecContext^.Height, fAVFrame^.linesize[0], fAVFrame^.linesize[1], fAVFrame^.linesize[2],
++        (fCodecContext^.Height >= 720), (fAVFrame^.we_do_not_use_format = 12));
++
++  // Keep the existing CPU conversion for unsupported formats and scaled video.
++  if not YUVUploaded then
++  begin
++    try
++      errnum := sws_scale(fSwScaleContext, @fAVFrame.data, @fAVFrame.linesize,
++              0, fCodecContext^.Height,
++              @fAVFrameRGB.data, @fAVFrameRGB.linesize);
++    except
++      errnum := -1;
++    end;
++  end
++  else
++    errnum := 0;
+@@ -988 +1002,2 @@
+-  fFrameTex.UpdateData(fAVFrameRGB^.data[0], fScaledWidth, fScaledHeight, fAVFrameRGB.linesize[0] div PIXEL_FMT_SIZE, VIDEO_TEXTURE_TYP);
++  if not YUVUploaded then
++    fFrameTex.UpdateData(fAVFrameRGB^.data[0], fScaledWidth, fScaledHeight, fAVFrameRGB.linesize[0] div PIXEL_FMT_SIZE, VIDEO_TEXTURE_TYP);

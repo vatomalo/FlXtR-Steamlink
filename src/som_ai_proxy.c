@@ -50,6 +50,7 @@ static int shadow_chord;
 #include "som_map_clone.h"
 #include "som_mapgen.h"
 #include "som_saga.h"
+#include "som_state_sections.h"
 #include <pthread.h>
 #include <sys/resource.h>
 #include <sys/stat.h>
@@ -15376,7 +15377,7 @@ static int som_mapgen_next_trip(void){
 /* ---- the trip's story (src/som_saga.h, docs/SOM-SAGA.md) ---- */
 static SomSaga mapgen_saga;
 static struct {
-    uint8_t shown[SOMG_SLOTS],seen[SOMG_SLOTS],done[SOMG_SLOTS];
+    uint8_t shown[SOMG_SLOTS],seen[SOMG_SLOTS],done[SOMG_SLOTS],rewarded;
     char queue[8][SOM_SAGA_PAGE];unsigned head,count;
     unsigned long next_at;
 } saga;
@@ -15415,13 +15416,35 @@ static void som_saga_say_page(const char *text){
         memcpy(saga.queue[(saga.head+saga.count)%8u],pages[i],SOM_SAGA_PAGE);saga.count++;
     }
 }
+/* The general of act k's camp as the roster names it (world seed: loaded by now). */
+static void som_saga_chief(unsigned k){
+    const SomEcoEncounter *e=som_mapgen_encounter_at(k);
+    if(e){char name[24];som_eco_general_name(e->faction,e->id,0,world.seed,name,sizeof(name),NULL,0);som_saga_set_chief(&mapgen_saga,k,name);}
+}
+/* The story's key in save states: which trip's story the progress is of. */
+static uint32_t som_saga_key(void){return som_saga_mix(mapgen_seed,mapgen_trip);}
+static void som_saga_progress_get(SomSagaProgress *p){
+    memset(p,0,sizeof(*p));
+    for(unsigned k=0;k<SOMG_SLOTS&&k<SOM_SAGA_ACTS;k++){
+        p->shown|=(uint8_t)((saga.shown[k]!=0)<<k);p->seen|=(uint8_t)((saga.seen[k]!=0)<<k);p->done|=(uint8_t)((saga.done[k]!=0)<<k);
+    }
+    p->rewarded=saga.rewarded!=0;
+}
+/* A save state's progress in place of the live one; pages still queued
+ * belong to the other timeline and go. */
+static void som_saga_progress_set(const SomSagaProgress *p){
+    memset(&saga,0,sizeof(saga));
+    for(unsigned k=0;k<SOMG_SLOTS&&k<SOM_SAGA_ACTS;k++){
+        saga.shown[k]=p->shown>>k&1u;saga.seen[k]=p->seen>>k&1u;saga.done[k]=p->done>>k&1u;
+        if(saga.shown[k])som_saga_chief(k);
+    }
+    saga.rewarded=p->rewarded;
+}
 /* One act's text on entering its room: the intro, then the goal. */
 static void som_saga_enter(unsigned k){
     if(k>=SOMG_SLOTS||saga.shown[k])return;
     saga.shown[k]=1;
-    /* the general as the roster names it (world seed: loaded by now) */
-    const SomEcoEncounter *e=som_mapgen_encounter_at(k);
-    if(e){char name[24];som_eco_general_name(e->faction,e->id,0,world.seed,name,sizeof(name),NULL,0);som_saga_set_chief(&mapgen_saga,k,name);}
+    som_saga_chief(k);
     const SomSagaPart *part=som_saga_part(&mapgen_saga,k);
     som_saga_say(k,part->intro,"intro");
     char goal[64];snprintf(goal,sizeof(goal),"Goal: %s",part->goal);
@@ -15437,13 +15460,19 @@ static void som_saga_reward(const uint8_t *ram){
     const SomgRoom *r=mapgen_rooms[SOMG_SLOTS-1u];
     const uint8_t *h=ram+0xE000u+0x200u*som_pad1_member_in(ram);
     const uint32_t key=som_eco_mix(r->hash,0x52575244u)|1u;          /* "RWRD" */
-    if(som_world_was_placed(&world,key))return;
+    if(saga.rewarded||som_world_was_placed(&world,key)){saga.rewarded=1;return;}
     const unsigned item=som_saga_reward_item(som_eco_mix(r->hash,mapgen_trip));
     SomWorldObject *o=som_world_spawn_keyed(&world,SOM_OBJ_KIND_CHEST,SOMG_MAP+SOMG_SLOTS-1u,(h[0x0B]&0x80u)?1u:0u,
                                             (int32_t)som_word(h+2)+24,(int32_t)som_word(h+4),item,key);
     if(!o){fprintf(stderr,"[som-ai] SAGA reward chest refused (world slots)\n");return;}
-    o->origin=key;som_world_mark_placed(&world,key);
+    o->origin=key;som_world_mark_placed(&world,key);saga.rewarded=1;
     fprintf(stderr,"[som-ai] SAGA reward chest with item %u (party level %u) beside the hero\n",item,mapgen_level);
+}
+/* Act k's goal met: its ending, and after the last act the reward. */
+static void som_saga_complete(unsigned k,const uint8_t *ram){
+    saga.done[k]=1;
+    som_saga_say(k,som_saga_part(&mapgen_saga,k)->done,"done");
+    if(k==SOMG_SLOTS-1u)som_saga_reward(ram);
 }
 /* The act of the room the party is in: its goal, checked each frame.
  *   act I   every monster of room 1 down (seen up first);
@@ -15477,10 +15506,7 @@ static void som_saga_frame(void){
             met=o->id&&o->origin==key&&o->kind==SOM_OBJ_KIND_CHEST&&(o->flags&SOM_OBJF_OPEN);
         }
     }else{if(chief)saga.seen[2]=1;met=saga.seen[2]&&!chief;}
-    if(!met)return;
-    saga.done[k]=1;
-    som_saga_say((unsigned)k,som_saga_part(&mapgen_saga,(unsigned)k)->done,"done");
-    if(k==SOMG_SLOTS-1)som_saga_reward(ram);
+    if(met)som_saga_complete((unsigned)k,ram);
 }
 /* Chained rooms: an exit of slot k < last runs the arrival into map 129;
  * during its fade the target becomes slot k+1. Missed, the party lands in
@@ -15704,6 +15730,15 @@ static int som_mapgen_command(const char *command){
     }
     if(!strcmp(action,"stop")){mapgen_pilot.on=0;mapgen_pilot.buttons=0;return 1;}
     uint8_t *ram=som_field_ram();
+    if(!strcmp(action,"act_done")){   /* test: the room's act counts as met (its goal is checked as in play otherwise) */
+        const int k=ram?som_mapgen_slot(som_word(ram+0xDC)&0x1FFu):-1;
+        if(k<0||!saga.shown[k]||saga.done[k]){
+            fprintf(stderr,"[som-ai] SAGA act_done refused: %s\n",k<0?"not in a generated room":!saga.shown[k]?"act not begun":"act already done");
+            return 0;
+        }
+        som_saga_complete((unsigned)k,ram);
+        return 1;
+    }
     if(!strcmp(action,"ascii")){      /* debug: the live map, . open  # blocked  T trigger */
         SomSemMap m;
         if(!ram||!som_sem_view(ram,&m))return 0;
@@ -19998,9 +20033,11 @@ RETRO_API bool retro_load_game(const struct retro_game_info *game){
  * is the same moment), writes it beside the auto-state and a detached
  * helper renames it into place once RetroArch has exited, after any
  * partial write of its own. FLXTR_SOM_AUTO_STATE=0 turns this off. */
-/* retro_serialize*: the core's state, then the progression trailer. A state
- * of exactly the core's size (older states) loads as before and keeps the
- * progression in memory. */
+/* retro_serialize*: the core's state, then the proxy's sections (one
+ * container since A4.3, src/som_state_sections.h; the layout of the
+ * sections below is the previous one, still read). A state of exactly the
+ * core's size (older states) loads as before and keeps the progression in
+ * memory. */
 /* The world section of a save state (Phase E0): "SOMWRLD4", the text's
  * length (4 bytes, little-endian), the world as text (som_world_store.h),
  * zero padding to a multiple of 256. It follows the progression trailer and
@@ -20028,17 +20065,16 @@ static int som_world_state_write(uint8_t *out,size_t cap){
     out[8]=(uint8_t)n;out[9]=(uint8_t)(n>>8);out[10]=(uint8_t)(n>>16);out[11]=(uint8_t)(n>>24);
     return 1;
 }
-static int som_world_state_at(const uint8_t *p,size_t cap){
-    return cap>=12u&&!memcmp(p,SOM_WORLD_STATE_MAGIC,8);
+/* The world's text into a section payload (layout 2): its length, 0 when it did not fit. */
+static size_t som_world_state_text(uint8_t *out,size_t cap){
+    world.rom=prog_rom?prog_rom:world.rom;
+    return som_world_save_text(&world,(char*)out,cap);
 }
-/* 1: the state's world is in play now; 0: refused (the world is unchanged). */
-static int som_world_state_read(const uint8_t *in,size_t cap){
-    if(!som_world_state_at(in,cap))return 0;
-    const size_t n=(size_t)in[8]|(size_t)in[9]<<8|(size_t)in[10]<<16|(size_t)in[11]<<24;
-    if(n>cap-12u)return 0;
+/* 1: the state's world (its text, n bytes) is in play now; 0: refused (the world is unchanged). */
+static int som_world_state_read(const uint8_t *src,size_t n){
     char *text=som_world_text_buf(n+1u);
     if(!text)return 0;
-    memcpy(text,in+12,n);text[n]=0;
+    memcpy(text,src,n);text[n]=0;
     if(!world_loaded)som_world_file_load();
     int why=0;
     if(!som_world_load_text_ex(&world,text,prog_rom,&why)){
@@ -20073,24 +20109,23 @@ static int som_generals_state_write(uint8_t *out,size_t cap){
     memcpy(out+12,text,n);
     return 1;
 }
-/* The generals section after the world section at `world` (0: none). */
-static size_t som_generals_state_find(const uint8_t *bytes,size_t size,size_t world){
-    if(!world||size-world<12u)return 0;
-    const uint8_t *w=bytes+world;
-    const size_t n=(size_t)w[8]|(size_t)w[9]<<8|(size_t)w[10]<<16|(size_t)w[11]<<24;
-    if(n>size-world-12u)return 0;
-    for(size_t at=world+((12u+n+255u)&~(size_t)255u);at+12u<=size;at+=256u)
-        if(!memcmp(bytes+at,SOM_GEN_STATE_MAGIC,8))return at;
-    return 0;
+/* The generals' text into a section payload (layout 2): its length, 0 when it did not fit. */
+static size_t som_generals_state_text(uint8_t *out,size_t cap){
+    static char text[SOM_GEN_TEXT];
+    const size_t n=som_generals_own_text(text,sizeof(text));
+    if(!n||n>cap)return 0;
+    memcpy(out,text,n);
+    return n;
 }
-static void som_generals_state_read(const uint8_t *in,size_t cap){
-    const size_t n=(size_t)in[8]|(size_t)in[9]<<8|(size_t)in[10]<<16|(size_t)in[11]<<24;
-    if(n>cap-12u||n>=SOM_GEN_TEXT){
+/* The state's generals (their text, n bytes); found by the section walk
+ * (src/som_state_sections.h), so only the text is left to check here. */
+static void som_generals_state_read(const uint8_t *src,size_t n){
+    if(n>=SOM_GEN_TEXT){
         fprintf(stderr,"[som-ai] GENERALS of the save state unreadable: generals kept\n");
         return;
     }
     static char text[SOM_GEN_TEXT];
-    memcpy(text,in+12,n);text[n]=0;
+    memcpy(text,src,n);text[n]=0;
     char *live=strstr(text,"\n" SOM_GEN_LIVE_MARK);
     if(live){live[1]=0;live+=sizeof(SOM_GEN_LIVE_MARK);}
     SomGeneral own[SOM_GEN_MAX];
@@ -20120,30 +20155,53 @@ static void som_generals_state_read(const uint8_t *in,size_t cap){
  * checks their hashes and installs them in the live cartridge image, so
  * the state never stands in another trip's room. If that cannot be done
  * and the party is inside a slot, it is sent home (map 137). A state
- * without the section (older, or region off) changes nothing. */
+ * without the section (older, or region off) changes nothing.
+ * Layout version 2 (A4.3) adds the story's progress at byte 36 (16 bytes,
+ * som_saga_progress_encode): a state loaded inside the region resumes the
+ * same act. Version 1 (before) is still read: the story restarts at act I. */
 #define SOM_MAPGEN_STATE_MAGIC "SOMMAPG1"
-enum {SOM_MAPGEN_STATE_SIZE=256};
+enum {SOM_MAPGEN_STATE_SIZE=256,SOM_MAPGEN_STATE_SAGA=36};
 static size_t som_mapgen_state_size(void){
     const char *off=getenv("FLXTR_SOM_MAPGEN_STATE");       /* tests: 0 = states without the section (as older ones) */
     return mapgen_on&&!(off&&!strcmp(off,"0"))?SOM_MAPGEN_STATE_SIZE:0u;
 }
 static void som_put32(uint8_t *p,uint32_t v){p[0]=(uint8_t)v;p[1]=(uint8_t)(v>>8);p[2]=(uint8_t)(v>>16);p[3]=(uint8_t)(v>>24);}
 static uint32_t som_get32(const uint8_t *p){return (uint32_t)p[0]|(uint32_t)p[1]<<8|(uint32_t)p[2]<<16|(uint32_t)p[3]<<24;}
-static void som_mapgen_state_write(uint8_t *out){
+static void som_mapgen_state_write(uint8_t *out,uint32_t version){
     memset(out,0,SOM_MAPGEN_STATE_SIZE);
     memcpy(out,SOM_MAPGEN_STATE_MAGIC,8);
-    som_put32(out+8,1u);                                     /* layout version */
+    som_put32(out+8,version);                                /* layout version: 1 legacy, 2 with the story */
     som_put32(out+12,mapgen_trip);som_put32(out+16,mapgen_seed);
     for(unsigned k=0;k<SOMG_SLOTS;k++){
         out[20+k]=(uint8_t)(int8_t)mapgen_camp_template[k];
         som_put32(out+24+4*k,mapgen_rooms[k]?mapgen_rooms[k]->hash:0u);
     }
     out[23]=(uint8_t)(mapgen_trip_used!=0);
+    if(version>=2u){SomSagaProgress sp;som_saga_progress_get(&sp);som_saga_progress_encode(&sp,som_saga_key(),out+SOM_MAPGEN_STATE_SAGA);}
     som_put32(out+SOM_MAPGEN_STATE_SIZE-4,som_world_fnv((const char*)out,SOM_MAPGEN_STATE_SIZE-4));
 }
 static int som_mapgen_state_is(const uint8_t *in){
-    return !memcmp(in,SOM_MAPGEN_STATE_MAGIC,8)&&som_get32(in+8)==1u&&
+    return !memcmp(in,SOM_MAPGEN_STATE_MAGIC,8)&&som_get32(in+8)>=1u&&som_get32(in+8)<=2u&&
            som_get32(in+SOM_MAPGEN_STATE_SIZE-4)==som_world_fnv((const char*)in,SOM_MAPGEN_STATE_SIZE-4);
+}
+/* The story's progress of a restored trip (its trip is installed now). */
+static void som_mapgen_saga_read(const uint8_t *in){
+    static const char *const act[]={"I","II","III","the end"};
+    SomSagaProgress sp;
+    const int got=som_get32(in+8)>=2u?som_saga_progress_decode(in+SOM_MAPGEN_STATE_SAGA,som_saga_key(),&sp):SOM_SAGA_PROGRESS_NONE;
+    if(got!=SOM_SAGA_PROGRESS_OK){
+        memset(&saga,0,sizeof(saga));
+        fprintf(stderr,"[som-ai] SAGA %s: trip %lu's story restarts at act I\n",
+                got==SOM_SAGA_PROGRESS_NONE?"this save state has no act progress (an older state)":
+                got==SOM_SAGA_PROGRESS_OTHER?"act progress of the save state is another trip's":"act progress of the save state unreadable",
+                (unsigned long)mapgen_trip);
+        return;
+    }
+    som_saga_progress_set(&sp);
+    const unsigned now=som_saga_progress_act(&sp),goal=som_saga_progress_objective(&sp);
+    fprintf(stderr,"[som-ai] SAGA restored from the save state: trip %lu at act %s, objective %s (done %u/%u/%u, reward %s)\n",
+            (unsigned long)mapgen_trip,act[now<4u?now:3u],goal==SOM_SAGA_NO_OBJECTIVE?"none":act[goal],
+            sp.done&1u,sp.done>>1&1u,sp.done>>2&1u,sp.rewarded?"earned":"not earned");
 }
 /* The trip of a loaded state into the image. 1: installed (or already). */
 static int som_mapgen_state_trip(uint32_t trip,const int tmpl[SOMG_SLOTS],const uint32_t hash[SOMG_SLOTS]){
@@ -20212,6 +20270,7 @@ static void som_mapgen_state_read(const uint8_t *in){
     if(ok){
         mapgen_trip_used=in[23]!=0;mapgen_evict=0;
         fprintf(stderr,"[som-ai] MAPGEN restored from the save state: trip %lu (walked %u)\n",(unsigned long)trip,(unsigned)mapgen_trip_used);
+        som_mapgen_saga_read(in);
         return;
     }
     if(inside){
@@ -20226,12 +20285,100 @@ static void som_mapgen_state_read(const uint8_t *in){
 static size_t som_env_state_size(void){
     return environment_enabled&&!som_state_section_off("FLXTR_SOM_ENV_STATE")?SOM_ENV_SAVE_SIZE:0u;
 }
+/* ---- the sections, table-driven (src/som_state_sections.h, roadmap A4.3) ----
+ * Layout 2: a container after the core's bytes, one checked frame per
+ * section. Layout 1 (main before A4.3) is still read, and written when
+ * FLXTR_SOM_STATE_LAYOUT=1 (tests: states as the previous build made them). */
+enum {SOM_SEC_PROG,SOM_SEC_ENV,SOM_SEC_WORLD,SOM_SEC_GENS,SOM_SEC_MAPGEN,SOM_SEC_N};
+static const SomStateSectionDef som_state_defs[SOM_SEC_N]={
+    {"PROG","progression",2,2,SOM_PROG_TRAILER_SIZE},
+    {"ENVI","environment",1,1,SOM_ENV_SAVE_SIZE},
+    {"WRLD","world",4,4,64u<<20},
+    {"GENS","generals",3,3,SOM_GEN_TEXT},
+    {"MAPG","region",1,2,SOM_MAPGEN_STATE_SIZE},
+};
+static const SomStateLegacy som_state_legacy={
+    SOM_PROG_TRAILER_SIZE,SOM_ENV_SAVE_SIZE,SOM_WORLD_STATE_MAGIC,SOM_GEN_STATE_MAGIC,SOM_MAPGEN_STATE_MAGIC,
+    SOM_MAPGEN_STATE_SIZE,1u,1u,SOM_SEC_PROG,SOM_SEC_ENV,SOM_SEC_WORLD,SOM_SEC_GENS,SOM_SEC_MAPGEN};
+/* What the runtime keeps when a section is unusable (one line names it). */
+static const char *const som_state_kept[SOM_SEC_N]={"progression kept","surfaces cleared","world kept as it was",
+                                                    "generals kept","treated as absent"};
+static int som_state_legacy_layout(void){
+    const char *v=getenv("FLXTR_SOM_STATE_LAYOUT");
+    return v&&!strcmp(v,"1");
+}
+/* Payload bounds of the sections this state will hold (0: not written). */
+static void som_state_bounds(size_t len[SOM_SEC_N]){
+    memset(len,0,sizeof(size_t)*SOM_SEC_N);
+    len[SOM_SEC_PROG]=SOM_PROG_TRAILER_SIZE;
+    len[SOM_SEC_ENV]=som_env_state_size();
+    if(som_world_state_size()){
+        len[SOM_SEC_WORLD]=som_world_text_bound(&world);
+        if(som_generals_state_size()){static char text[SOM_GEN_TEXT];len[SOM_SEC_GENS]=som_generals_own_text(text,sizeof(text));}
+    }
+    len[SOM_SEC_MAPGEN]=som_mapgen_state_size();
+}
 RETRO_API size_t retro_serialize_size(void){
     load_backend();
     const size_t core=backend_retro_serialize_size?backend_retro_serialize_size():0;
-    if(core&&som_state_section_off("FLXTR_SOM_PROG_STATE"))return core;
-    return core?core+SOM_PROG_TRAILER_SIZE+som_env_state_size()+som_world_state_size()+som_generals_state_size()+
-                som_mapgen_state_size():0;
+    if(!core)return 0;
+    if(som_state_section_off("FLXTR_SOM_PROG_STATE"))return core;
+    if(som_state_legacy_layout())
+        return core+SOM_PROG_TRAILER_SIZE+som_env_state_size()+som_world_state_size()+som_generals_state_size()+som_mapgen_state_size();
+    size_t len[SOM_SEC_N];som_state_bounds(len);
+    return core+som_ss_size(len,SOM_SEC_N);
+}
+/* Layout 1, byte for byte as before A4.3 (tests only). */
+static void som_state_write_legacy(uint8_t *data,size_t core,size_t size){
+    {   /* the region's section is the last 256 bytes; the rest as before */
+        const size_t tail=som_mapgen_state_size();
+        if(tail&&size>=core+SOM_PROG_TRAILER_SIZE+tail){size-=tail;som_mapgen_state_write(data+size,1u);}
+    }
+    if(size<core+SOM_PROG_TRAILER_SIZE)return;
+    som_prog_trailer_write(&prog,data+core);
+    size_t at=core+SOM_PROG_TRAILER_SIZE;
+    if(som_env_state_size()&&size>=core+SOM_PROG_TRAILER_SIZE+SOM_ENV_SAVE_SIZE){
+        som_env_save(&environment,prog_rom,(uint32_t)frame_number,data+at);
+        at+=SOM_ENV_SAVE_SIZE;
+    }
+    size_t gens=som_generals_state_size();
+    if(gens>=size-at)gens=0;
+    if(size>at&&!som_world_state_write(data+at,size-at-gens))
+        fprintf(stderr,"[som-ai] WORLD did not fit in the save state\n");
+    else if(gens&&!som_generals_state_write(data+size-gens,gens))
+        fprintf(stderr,"[som-ai] GENERALS did not fit in the save state\n");
+}
+/* Layout 2: one frame per section, each written into the room left. */
+static void som_state_write_sections(uint8_t *out,size_t cap){
+    SomStateWriter w;
+    if(!som_ss_begin(&w,out,cap))return;
+    size_t room=0;uint8_t *p=som_ss_payload(&w,&room);
+    if(p&&room>=SOM_PROG_TRAILER_SIZE){
+        som_prog_trailer_write(&prog,p);som_ss_close(&w,som_state_defs[SOM_SEC_PROG].tag,2,SOM_PROG_TRAILER_SIZE);
+    }else{fprintf(stderr,"[som-ai] PROGRESS did not fit in the save state\n");som_ss_finish(&w);return;}
+    if(som_env_state_size()&&(p=som_ss_payload(&w,&room))&&room>=SOM_ENV_SAVE_SIZE){
+        som_env_save(&environment,prog_rom,(uint32_t)frame_number,p);
+        som_ss_close(&w,som_state_defs[SOM_SEC_ENV].tag,1,SOM_ENV_SAVE_SIZE);
+    }
+    const size_t tail=som_mapgen_state_size()?SOM_SS_FRAME+SOM_MAPGEN_STATE_SIZE:0u;   /* kept for the region */
+    if(som_world_state_size()){
+        size_t n=0;
+        p=som_ss_payload(&w,&room);
+        if(p&&room>tail)n=som_world_state_text(p,room-tail);
+        if(!n||!som_ss_close(&w,som_state_defs[SOM_SEC_WORLD].tag,4,n))
+            fprintf(stderr,"[som-ai] WORLD did not fit in the save state\n");
+        else if(som_generals_state_size()){
+            n=0;p=som_ss_payload(&w,&room);
+            if(p&&room>tail)n=som_generals_state_text(p,room-tail);
+            if(!n||!som_ss_close(&w,som_state_defs[SOM_SEC_GENS].tag,3,n))
+                fprintf(stderr,"[som-ai] GENERALS did not fit in the save state\n");
+        }
+    }
+    if(tail&&(p=som_ss_payload(&w,&room))&&room>=SOM_MAPGEN_STATE_SIZE){
+        som_mapgen_state_write(p,2u);
+        som_ss_close(&w,som_state_defs[SOM_SEC_MAPGEN].tag,2,SOM_MAPGEN_STATE_SIZE);
+    }
+    som_ss_finish(&w);
 }
 RETRO_API bool retro_serialize(void *data,size_t size){
     if(som_clone_pending)return false;
@@ -20241,25 +20388,10 @@ RETRO_API bool retro_serialize(void *data,size_t size){
     const size_t core=backend_retro_serialize_size?backend_retro_serialize_size():0;
     if(!core||!data||size<core)return false;
     if(!backend_retro_serialize(data,core))return false;
-    {   /* the region's section is the last 256 bytes; the rest as before */
-        const size_t tail=som_mapgen_state_size();
-        if(tail&&size>=core+SOM_PROG_TRAILER_SIZE+tail){size-=tail;som_mapgen_state_write((uint8_t*)data+size);}
-    }
-    if(size>=core+SOM_PROG_TRAILER_SIZE){
-        som_prog_from_disc(&prog,&disciplines);som_perk_prog_store(&prog);som_look_store(&prog);som_banter_store(&prog);
-        som_prog_trailer_write(&prog,(uint8_t*)data+core);
-        size_t at=core+SOM_PROG_TRAILER_SIZE;
-        if(som_env_state_size()&&size>=core+SOM_PROG_TRAILER_SIZE+SOM_ENV_SAVE_SIZE){
-            som_env_save(&environment,prog_rom,(uint32_t)frame_number,(uint8_t*)data+at);
-            at+=SOM_ENV_SAVE_SIZE;
-        }
-        size_t gens=som_generals_state_size();
-        if(gens>=size-at)gens=0;
-        if(size>at&&!som_world_state_write((uint8_t*)data+at,size-at-gens))
-            fprintf(stderr,"[som-ai] WORLD did not fit in the save state\n");
-        else if(gens&&!som_generals_state_write((uint8_t*)data+size-gens,gens))
-            fprintf(stderr,"[som-ai] GENERALS did not fit in the save state\n");
-    }
+    if(size==core||som_state_section_off("FLXTR_SOM_PROG_STATE"))return true;
+    som_prog_from_disc(&prog,&disciplines);som_perk_prog_store(&prog);som_look_store(&prog);som_banter_store(&prog);
+    if(som_state_legacy_layout())som_state_write_legacy((uint8_t*)data,core,size);
+    else som_state_write_sections((uint8_t*)data+core,size-core);
     return true;
 }
 /* After a state load: the hidden-weapon bookkeeping (weapon_native_tiles,
@@ -20310,32 +20442,45 @@ RETRO_API bool retro_unserialize(const void *data,size_t size){
     som_intent_board_clear(&intents);memset(intent_unseen,0,sizeof(intent_unseen));
     load_backend();
     const size_t core=backend_retro_serialize_size?backend_retro_serialize_size():0;
-    /* the region's section, when present, is the last 256 bytes */
-    const uint8_t *mapgen_state=NULL;
-    if(core&&data&&size>=core+SOM_PROG_TRAILER_SIZE+SOM_MAPGEN_STATE_SIZE&&
-       som_mapgen_state_is((const uint8_t*)data+size-SOM_MAPGEN_STATE_SIZE)){
-        size-=SOM_MAPGEN_STATE_SIZE;mapgen_state=(const uint8_t*)data+size;
+    /* the proxy's sections: found and checked before anything is applied */
+    SomStateLayout layout;
+    int kind=SOM_SS_NONE;
+    if(core&&data&&size>core){
+        kind=som_ss_parse((const uint8_t*)data,size,core,som_state_defs,SOM_SEC_N,&layout);
+        if(!kind)kind=som_ss_parse_legacy((const uint8_t*)data,size,core,&som_state_legacy,&layout);
     }
-    /* after the progression trailer: [environment] [world], each optional */
-    const size_t base=core+SOM_PROG_TRAILER_SIZE;
-    const uint8_t *bytes=(const uint8_t*)data;
-    size_t world_at=0;
-    if(core&&data&&size>base){
-        if(som_world_state_at(bytes+base,size-base))world_at=base;
-        else if(size>base+SOM_ENV_SAVE_SIZE&&som_world_state_at(bytes+base+SOM_ENV_SAVE_SIZE,size-base-SOM_ENV_SAVE_SIZE))
-            world_at=base+SOM_ENV_SAVE_SIZE;
-    }
-    const int have_environment=size==base+SOM_ENV_SAVE_SIZE||world_at==base+SOM_ENV_SAVE_SIZE;
-    if(core&&data&&(size==base||have_environment||world_at)){
+    if(kind){
+        const uint8_t *bytes=(const uint8_t*)data;
+        const SomStateSlot *sec=layout.s;
+        SomProgress loaded;
+        const int prog_ok=sec[SOM_SEC_PROG].status==SOM_SS_OK&&sec[SOM_SEC_PROG].len>=SOM_PROG_TRAILER_SIZE&&
+                          som_prog_trailer_read(bytes+sec[SOM_SEC_PROG].at,&loaded)==SOM_PROG_OK;
+        const uint8_t *mapgen_state=sec[SOM_SEC_MAPGEN].status==SOM_SS_OK&&sec[SOM_SEC_MAPGEN].len==SOM_MAPGEN_STATE_SIZE&&
+                                    som_mapgen_state_is(bytes+sec[SOM_SEC_MAPGEN].at)?bytes+sec[SOM_SEC_MAPGEN].at:NULL;
         if(!backend_retro_unserialize(data,core))return false;
+        int cut=0;
+        for(unsigned i=0;i<SOM_SEC_N;i++){
+            if(sec[i].status<=SOM_SS_OK)continue;
+            cut|=sec[i].status==SOM_SS_TRUNCATED;
+            fprintf(stderr,"[som-ai] STATE section %s (version %u) %s: %s\n",som_state_defs[i].name,(unsigned)sec[i].version,
+                    som_ss_status_names[sec[i].status],som_state_kept[i]);
+        }
+        if(sec[SOM_SEC_MAPGEN].status==SOM_SS_OK&&!mapgen_state)
+            fprintf(stderr,"[som-ai] STATE section region unreadable: %s\n",som_state_kept[SOM_SEC_MAPGEN]);
+        if(layout.unknown)
+            fprintf(stderr,"[som-ai] STATE %u unknown section(s) skipped (first %s)\n",layout.unknown,layout.unknown_tag);
+        if(layout.truncated&&!cut)    /* a section cut short has its line already */
+            fprintf(stderr,"[som-ai] STATE save state cut short (%u of %u sections read): the rest kept\n",layout.frames,layout.declared);
+        const int have_environment=sec[SOM_SEC_ENV].status==SOM_SS_OK;
         som_environment_clear();
         som_weapon_tiles_reconcile(som_live_wram());
         if(environment_enabled){   /* surfaces belong to the state's RAM: restored, or cleared with a line */
             const uint8_t *ram=som_live_wram();
-            const uint8_t *env=(const uint8_t*)data+core+SOM_PROG_TRAILER_SIZE;
-            if(!have_environment)
-                fprintf(stderr,"[som-ai] ENVIRONMENT this save state has none (an older state): surfaces cleared\n");
-            else if(!(ram&&ram[0xE4]==1u&&ram[0xE6]==0x0fu&&!ram[0xF1]))
+            const uint8_t *env=bytes+sec[SOM_SEC_ENV].at;
+            if(!have_environment){
+                if(sec[SOM_SEC_ENV].status==SOM_SS_ABSENT)
+                    fprintf(stderr,"[som-ai] ENVIRONMENT this save state has none (an older state): surfaces cleared\n");
+            }else if(!(ram&&ram[0xE4]==1u&&ram[0xE6]==0x0fu&&!ram[0xF1]))
                 fprintf(stderr,"[som-ai] ENVIRONMENT save state not taken on a field: surfaces cleared\n");
             else{
                 const int got=som_env_load(&environment,ram,prog_rom,(uint32_t)frame_number,env);
@@ -20350,26 +20495,28 @@ RETRO_API bool retro_unserialize(const void *data,size_t size){
                 }
             }
         }
-        SomProgress loaded;
-        if(som_prog_trailer_read((const uint8_t*)data+core,&loaded)==SOM_PROG_OK){
+        if(prog_ok){
             if(disciplines.classless&&!loaded.classless)som_disc_init_keep();
             prog=loaded;som_banter_restore(&prog);som_prog_to_disc(&prog,&disciplines);som_perk_prog_restore(&prog);
             som_look_restore(&prog,0);
             prog_session_first=0;prog_was_field=1;
             fprintf(stderr,"[som-ai] PROGRESS restored from the save state (slot %u): class %u (classless %u)\n",
                     prog.slot<SOM_PROG_SLOTS?prog.slot+1u:0u,(unsigned)disciplines.selected,(unsigned)disciplines.classless);
-        }else fprintf(stderr,"[som-ai] PROGRESS trailer of the save state unreadable\n");
-        if(world_at){
-            const size_t gens_at=som_generals_state_find(bytes,size,world_at);
-            som_world_state_read(bytes+world_at,(gens_at?gens_at:size)-world_at);
-            if(gens_at)som_generals_state_read(bytes+gens_at,size-gens_at);
-            else if(ecology_on||generals_on)
+        }else if(sec[SOM_SEC_PROG].status==SOM_SS_OK)fprintf(stderr,"[som-ai] PROGRESS trailer of the save state unreadable\n");
+        else if(sec[SOM_SEC_PROG].status==SOM_SS_ABSENT)
+            fprintf(stderr,"[som-ai] PROGRESS this save state has none: progression kept (class %u, classless %u)\n",
+                    (unsigned)disciplines.selected,(unsigned)disciplines.classless);
+        if(sec[SOM_SEC_WORLD].status==SOM_SS_OK){
+            som_world_state_read(bytes+sec[SOM_SEC_WORLD].at,sec[SOM_SEC_WORLD].len);
+            if(sec[SOM_SEC_GENS].status==SOM_SS_OK)som_generals_state_read(bytes+sec[SOM_SEC_GENS].at,sec[SOM_SEC_GENS].len);
+            else if(sec[SOM_SEC_GENS].status==SOM_SS_ABSENT&&(ecology_on||generals_on))
                 fprintf(stderr,"[som-ai] GENERALS this save state has none: generals kept\n");
-        }
-        else{
-            if(on_turbo&&test_enabled)
+        }else{
+            if(sec[SOM_SEC_WORLD].status==SOM_SS_ABSENT&&on_turbo&&test_enabled)
                 fprintf(stderr,"[som-ai] WORLD this save state has no world: world kept as it was\n");
-            if(ecology_on||generals_on)
+            if(sec[SOM_SEC_GENS].status==SOM_SS_OK)
+                fprintf(stderr,"[som-ai] GENERALS of the save state skipped with its world: generals kept\n");
+            else if(sec[SOM_SEC_GENS].status==SOM_SS_ABSENT&&(ecology_on||generals_on))
                 fprintf(stderr,"[som-ai] GENERALS this save state has none: generals kept\n");
         }
         {   /* restored on a load screen: its end is a load */

@@ -98,6 +98,59 @@ static inline size_t som_saga_expand(const SomSaga *s,unsigned act,const char *t
     out[o]=0;
     return o;
 }
+/* Progress through a trip's story, as save states keep it (the region's
+ * section, docs/SOM-MAPGEN.md "Save states"). One bit per act:
+ *   shown   the act's intro and goal were given (its room entered);
+ *   seen    its goal's foe was seen up (acts I and III need that first);
+ *   done    its goal was met;
+ *   rewarded the ending's reward chest was granted.
+ * The current act is the first not done; the active objective the last act
+ * shown and not done (none: 0xFF). */
+typedef struct {uint8_t shown,seen,done,rewarded;} SomSagaProgress;
+enum {SOM_SAGA_PROGRESS_SIZE=16,SOM_SAGA_PROGRESS_VERSION=1,SOM_SAGA_NO_OBJECTIVE=0xFF};
+static inline unsigned som_saga_progress_act(const SomSagaProgress *p){
+    unsigned a=0;
+    while(a<SOM_SAGA_ACTS&&(p->done>>a&1u))a++;
+    return a;
+}
+static inline unsigned som_saga_progress_objective(const SomSagaProgress *p){
+    for(unsigned a=SOM_SAGA_ACTS;a-->0;)if((p->shown>>a&1u)&&!(p->done>>a&1u))return a;
+    return SOM_SAGA_NO_OBJECTIVE;
+}
+static inline uint32_t som_saga_progress_sum(const uint8_t *p,size_t n){
+    uint32_t h=2166136261u;
+    for(size_t i=0;i<n;i++){h^=p[i];h*=16777619u;}
+    return h;
+}
+/* 16 bytes: version, shown, seen, done, rewarded, current act, objective,
+ * 0, the story's key (som_saga_mix of base seed and trip), FNV-1a. */
+static inline void som_saga_progress_encode(const SomSagaProgress *p,uint32_t key,uint8_t out[SOM_SAGA_PROGRESS_SIZE]){
+    memset(out,0,SOM_SAGA_PROGRESS_SIZE);
+    out[0]=SOM_SAGA_PROGRESS_VERSION;
+    out[1]=p->shown;out[2]=p->seen;out[3]=p->done;out[4]=p->rewarded;
+    out[5]=(uint8_t)som_saga_progress_act(p);out[6]=(uint8_t)som_saga_progress_objective(p);
+    for(unsigned i=0;i<4u;i++)out[8+i]=(uint8_t)(key>>(8u*i));
+    const uint32_t h=som_saga_progress_sum(out,12);
+    for(unsigned i=0;i<4u;i++)out[12+i]=(uint8_t)(h>>(8u*i));
+}
+enum {SOM_SAGA_PROGRESS_OK=1,SOM_SAGA_PROGRESS_NONE=0,SOM_SAGA_PROGRESS_BAD=-1,SOM_SAGA_PROGRESS_OTHER=-2};
+/* NONE: all zero (written before act progress was kept). BAD: checksum,
+ * version or contradicting bits. OTHER: another trip's story. */
+static inline int som_saga_progress_decode(const uint8_t in[SOM_SAGA_PROGRESS_SIZE],uint32_t key,SomSagaProgress *p){
+    int zero=1;
+    for(unsigned i=0;i<SOM_SAGA_PROGRESS_SIZE;i++)zero&=!in[i];
+    if(zero)return SOM_SAGA_PROGRESS_NONE;
+    const uint32_t h=(uint32_t)in[12]|(uint32_t)in[13]<<8|(uint32_t)in[14]<<16|(uint32_t)in[15]<<24;
+    if(in[0]!=SOM_SAGA_PROGRESS_VERSION||h!=som_saga_progress_sum(in,12))return SOM_SAGA_PROGRESS_BAD;
+    SomSagaProgress q={in[1],in[2],in[3],in[4]};
+    const uint8_t all=(uint8_t)((1u<<SOM_SAGA_ACTS)-1u);
+    if((q.shown|q.seen|q.done)&~all||q.rewarded>1u||(q.done&~q.shown)||(q.rewarded&&!(q.done>>(SOM_SAGA_ACTS-1)&1u))||
+       in[5]!=som_saga_progress_act(&q)||in[6]!=som_saga_progress_objective(&q))return SOM_SAGA_PROGRESS_BAD;
+    const uint32_t k=(uint32_t)in[8]|(uint32_t)in[9]<<8|(uint32_t)in[10]<<16|(uint32_t)in[11]<<24;
+    if(k!=key)return SOM_SAGA_PROGRESS_OTHER;
+    *p=q;
+    return SOM_SAGA_PROGRESS_OK;
+}
 /* Word wrap into overlay pages of two lines of SOM_SAGA_COLS ("a|b").
  * Returns the number of pages; text past the last page is dropped. */
 static inline unsigned som_saga_pages(const char *text,char pages[][SOM_SAGA_PAGE],unsigned max){

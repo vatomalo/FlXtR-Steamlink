@@ -1,0 +1,44 @@
+# Save-state integrity (roadmap A4.3): the previous layout (FLXTR_SOM_STATE_LAYOUT=1,
+# as main wrote states before A4.3) of state_all_sections still loads: one state holding every section
+# (progression, environment, world, generals, region). Taken as Monk with
+# a burning tile and one barrel; before the load the class becomes
+# Necromancer, water makes the tile wet and a second barrel is spawned.
+# The load brings each section back with its line: the Monk, the fire,
+# the world of the snapshot (barrel 1 once, no barrel 2), the generals.
+#! env FLXTR_SOM_ENVIRONMENT=1
+#! env FLXTR_SOM_MAPGEN=1
+#! env FLXTR_SOM_MAPGEN_SEED=1
+#! env FLXTR_SOM_STATE_LAYOUT=1
+#! expect-log WORLD spawned barrel 1
+#! expect-log WORLD spawned barrel 2
+#! expect-log harness\] snapshot all.state \d+ bytes serialize 1
+#! expect-log harness\] load all.state \d+ bytes ok
+#! expect-log ENVIRONMENT restored from the save state: map 128, [1-9]\d* of [1-9]\d* cell\(s\): burning [1-9]\d*, scorched \d+, wet 0,
+#! expect-log PROGRESS restored from the save state \(slot \d+\): class 1 \(classless 0\)
+#! expect-log WORLD restored from the save state: [1-9]\d* objects
+#! expect-log GENERALS restored from the save state:
+#! expect-log harness\] snapshot all.state(.*\n)*.*MAPGEN restored from the save state: trip 1\b(.*\n)*.*harness\] load all.state
+#! expect-log harness\] load all.state(.*\n)*.*WORLD object 1 wood barrel
+#! expect-no-log harness\] load all.state(.*\n)*.*WORLD object 2 wood barrel
+#! expect-log WORLD validate: ok
+#! expect-no-log STATE section
+#! expect-log harness\] snapshot all.state(.*\n)*.*SAGA this save state has no act progress \(an older state\)(.*\n)*.*harness\] load all.state
+#! expect-no-log harness\] snapshot all.state(.*\n)*.*(has none|has no world|unreadable|state refused|did not fit|not taken on a field|sending the party home)
+#! start potos_falls.state
+expect u16 00DC == 128
+frames 30
+cmd class_1
+frames 30
+cmd env_impact_0_10_44
+cmd object_spawn barrel rel 40 0
+frames 10
+snapshot all.state
+cmd class_13
+cmd env_impact_1_10_44
+cmd object_spawn barrel rel -40 0
+frames 30
+load all.state
+frames 30
+cmd object_list
+cmd world_validate
+cmd env_inspect

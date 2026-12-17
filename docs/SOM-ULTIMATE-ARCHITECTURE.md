@@ -93,12 +93,12 @@ The A9 budget is in `SOM-ULTIMATE-PERFORMANCE.md`.
 | category | where | owner | format / safety |
 | --- | --- | --- | --- |
 | Native SRAM (the game's saves) | `.srm` | the game | never written by the proxy |
-| Emulator save state | `.state*` | RetroArch + proxy sections | core state, then the proxy sections below |
+| Emulator save state | `.state*` | RetroArch + proxy sections | core state, then the proxy sections below: one `SOMSTAT2` container of CRC-32 frames (`som_state_sections.h`, A4.3); the previous layout still read |
 | ↳ progression trailer | state | `som_progress.h` | versioned |
 | ↳ environment | state | `som_environment.h` | fixed size |
 | ↳ world objects | state | `som_world_store.h` | text format 4, FNV, END line |
 | ↳ generals and world time | state | `som_general.h` | `SOMGENS3`, 256-aligned |
-| ↳ generated region | state | proxy (`SOMMAPG1`, last 256 bytes) | version 1, FNV; `SOM-MAPGEN.md` "Save states" |
+| ↳ generated region | state | proxy (`SOMMAPG1`, 256 bytes) | version 2 with the story's progress (version 1 read), FNV; `SOM-MAPGEN.md` "Save states" |
 | Save-owned progression | `SOM_PROG_DIR`, one record per save fingerprint | `som_progress.h` | atomic (temp, fsync, rename) |
 | Persistent world | world file + per-save snapshots | `som_world_store.h` | transactional load, `.prev` generation |
 | Generated rooms (cache) | `som_mapgen/room-*` | proxy | magic + size + seed; disposable |
@@ -120,7 +120,7 @@ Rules:
 - **Extraction order** (when a stage touches the area anyway):
   1. the map generator's runtime (install, worker, gate, saga glue, about
      900 lines), into `som_mapgen_runtime.h`;
-  2. save-state sections, into one table-driven `som_state_sections.h`;
+  2. save-state sections, into one table-driven `som_state_sections.h` (done, A4.3);
   3. the mode entry/exit policy (below).
 - **Mode policy (to build: roadmap C1).** One struct per mode covering:
   - entry and exit conditions;

@@ -64,6 +64,14 @@ after another, in the status box at the top of the screen (overlay prefix
 `~`, clear of the party panels), and checks the goals each frame. The log carries every line
 (`SAGA act N intro|goal|done: ...`).
 
+Save states keep the story's progress (acts shown, foes seen, acts done,
+reward earned) in the region's section (`SOM-MAPGEN.md` "Save states"), so a
+state loaded inside the region resumes the same act and never grants the
+reward twice; `som_saga_progress_encode/decode` in `src/som_saga.h`. The
+test aid `mapgen_act_done` meets the act of the room the party is in through
+the same completion as in play (refused outside a generated room, before
+the act began, or when it is already met).
+
 ## Tests
 
 - `make test-som-saga`: deterministic picks, every part reachable,
@@ -72,4 +80,5 @@ after another, in the status box at the top of the screen (overlay prefix
 - `make test-som-overlay`: the top box.
 - Headless: `mapgen_room` checks the story lines of the first trip,
   `mapgen_trip` an act finished and its reward chest, `mapgen_gate` the
-  story starting after the gate.
+  story starting after the gate; `saga_state_resume`, `saga_state_reward`
+  and `saga_state_older` the progress in save states.

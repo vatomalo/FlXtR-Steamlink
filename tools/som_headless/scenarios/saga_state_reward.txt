@@ -1,0 +1,42 @@
+# Saga progress in save states (roadmap A4.3): a state taken after act III
+# was met and the ending's reward chest granted, loaded three times, keeps
+# act III done and the reward earned: no second chest, and the act cannot
+# be met again; the room lists its own chest and the reward chest, no
+# third. Needs a core with the retro_flxtr_rom hook.
+#! env FLXTR_SOM_MAPGEN=1
+#! env FLXTR_SOM_MAPGEN_SEED=1
+#! expect-log SAGA act 3 done: .
+#! expect-log SAGA reward chest with item
+#! expect-no-log SAGA reward chest(.*\n)*.*SAGA reward chest
+#! expect-log SAGA restored from the save state: trip 1 at act .*\(done [01]/[01]/1, reward earned\)
+#! expect-no-log SAGA restored from the save state: .*reward not earned
+#! expect-no-log SAGA this save state has no act progress
+#! expect-log harness\] load end.state(.*\n)*.*SAGA act_done refused: act already done
+#! expect-log (\[som-ai\] WORLD object \d+ wood chest map 502 .*\n){2}
+#! expect-no-log (\[som-ai\] WORLD object \d+ wood chest map 502 .*\n){3}
+#! expect-no-log sending the party home
+#! expect-no-log STATE section
+#! start potos_falls.state
+poke E200 1
+poke E400 1
+cmd mapgen_enter
+frames 140
+expect u16 00DC == 500
+frames 60
+cmd mapgen_walk
+until u16 00DC == 502 4000
+cmd mapgen_stop
+frames 300
+cmd mapgen_act_done
+frames 60
+snapshot end.state
+load end.state
+frames 60
+load end.state
+frames 60
+load end.state
+frames 60
+expect u16 00DC == 502
+cmd mapgen_act_done
+cmd object_list
+shot rewarded

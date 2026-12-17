@@ -1,0 +1,42 @@
+# Saga progress in save states (roadmap A4.3, the known limit of A4.1): a
+# state taken in trip 1's second room after act I was met, loaded after
+# trip 2 was installed live, reinstalls trip 1 and resumes its story at
+# act II (before, the reinstalled story restarted at act I and act II could
+# never be met in that room). act_done is the test aid that meets the act
+# of the room the party is in through the same completion as in play.
+# Needs a core with the retro_flxtr_rom hook.
+#! env FLXTR_SOM_MAPGEN=1
+#! env FLXTR_SOM_MAPGEN_SEED=1
+#! expect-log SAGA act 1 done: .
+#! expect-log MAPGEN region trip 2 installed live
+#! expect-log harness\] snapshot act2.state(.*\n)*.*MAPGEN state's trip 1 reinstalled \(trip 2 was installed(.*\n)*.*SAGA restored from the save state: trip 1 at act II, objective II \(done 1/0/0, reward not earned\)(.*\n)*.*harness\] load act2.state
+#! expect-log harness\] load act2.state(.*\n)*.*SAGA act 2 done: .
+#! expect-no-log act_done refused
+#! expect-no-log sending the party home
+#! expect-no-log STATE section
+#! start potos_falls.state
+poke E200 1
+poke E400 1
+cmd mapgen_enter
+frames 140
+expect u16 00DC == 500
+frames 300
+cmd mapgen_act_done
+cmd mapgen_walk
+until u16 00DC == 501 3000
+cmd mapgen_stop
+frames 300
+snapshot act2.state
+cmd mapgen_walk
+until u16 00DC == 137 9000
+frames 120
+cmd mapgen_enter
+frames 140
+expect u16 00DC == 500
+frames 60
+load act2.state
+frames 60
+expect u16 00DC == 501
+cmd mapgen_act_done
+frames 30
+shot resumed

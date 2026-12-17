@@ -231,6 +231,13 @@ test-som-saga:
 
 .PHONY: test-som-saga
 
+test-som-state-sections:
+	@mkdir -p build
+	$(CC) $(CFLAGS) tests/som_state_sections_test.c -o build/som-state-sections-test
+	./build/som-state-sections-test
+
+.PHONY: test-som-state-sections
+
 test-som-mapgen:
 	@mkdir -p build
 	$(CC) $(CFLAGS) tests/som_mapgen_test.c -o build/som-mapgen-test

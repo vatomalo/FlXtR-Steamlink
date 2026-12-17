@@ -1,0 +1,39 @@
+# Saga progress in save states (roadmap A4.3): a state in the previous
+# layout (FLXTR_SOM_STATE_LAYOUT=1: as main wrote states before A4.3, the
+# region's section at version 1 without act progress) still loads: trip 1
+# is reinstalled and its story restarts at act I with a line: act I is
+# given again on the room's entry and can be met again. Needs a core with
+# the retro_flxtr_rom hook.
+#! env FLXTR_SOM_MAPGEN=1
+#! env FLXTR_SOM_MAPGEN_SEED=1
+#! env FLXTR_SOM_STATE_LAYOUT=1
+#! expect-log SAGA act 1 done: .
+#! expect-log MAPGEN region trip 2 installed live
+#! expect-log harness\] snapshot old.state(.*\n)*.*MAPGEN state's trip 1 reinstalled \(trip 2 was installed
+#! expect-log MAPGEN state's trip 1 reinstalled(.*\n)*.*MAPGEN restored from the save state: trip 1(.*\n)*.*SAGA this save state has no act progress
+#! expect-log SAGA this save state has no act progress \(an older state\): trip 1's story restarts at act I
+#! expect-log harness\] load old.state(.*\n)*.*SAGA act 1 intro: .(.*\n)*.*SAGA act 1 done: .
+#! expect-log harness\] snapshot old.state(.*\n)*.*PROGRESS restored from the save state(.*\n)*.*harness\] load old.state
+#! expect-no-log sending the party home
+#! expect-no-log STATE section
+#! start potos_falls.state
+poke E200 1
+poke E400 1
+cmd mapgen_enter
+frames 140
+expect u16 00DC == 500
+frames 300
+cmd mapgen_act_done
+frames 30
+snapshot old.state
+cmd mapgen_walk
+until u16 00DC == 137 9000
+frames 120
+cmd mapgen_enter
+frames 140
+expect u16 00DC == 500
+frames 60
+load old.state
+frames 60
+expect u16 00DC == 500
+cmd mapgen_act_done

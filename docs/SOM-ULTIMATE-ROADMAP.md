@@ -110,10 +110,41 @@ Last update: 2026-12-17 (A2: red-screen cause found and fixed headless; live hou
     `S:state_progress_older`, `S:world_state_older` (the barrel spawned after the snapshot
     stays, once), `S:generals_state_older`, `S:state_all_sections` (Monk, fire, world with
     barrel 1 and no barrel 2, generals and region trip 1 back in one load).
-- **A4.3** Table-driven sections (`som_state_sections.h`), extracted when
-  A4.2 touches it (architecture §5).
-- **Known limit:** saga act progress is not in the state. A reinstalled
-  trip's story restarts at act I.
+- **A4.3 table-driven sections. Done 2026-12-17** (`feature/som-a43-state-sections`):
+  - `src/som_state_sections.h` (pure): a container after the core's bytes,
+    `SOMSTAT2` header then one frame per section (tag, version, length,
+    CRC-32); the proxy's table names progression `PROG`, environment `ENVI`,
+    world `WRLD`, generals `GENS`, region `MAPG`, each with its versions and
+    a size bound;
+  - load is transactional: every frame is walked and checked (tag, version,
+    bound, inside the buffer, CRC) before the core's bytes or any section are
+    applied; a bad section is skipped with one `STATE section ...` line and
+    the runtime keeps it (surfaces cleared, region treated as absent); an
+    unknown tag is skipped; a frame cut short (interrupted write) ends the
+    walk, the frames before it stand; absent sections keep their old lines;
+  - the previous layout (main before A4.3) is still read by
+    `som_ss_parse_legacy`, finding the sections exactly as before; tests
+    write it with `FLXTR_SOM_STATE_LAYOUT=1`;
+  - unit `test-som-state-sections` (bad size, checksum, CRC field, version,
+    unknown tag, a length past the end, every cut of the buffer, zeroed tail,
+    repeated parse, repeated tag, writer bounds, legacy shapes); the proxy
+    unit test checks both layouts (repeated load, damaged world and
+    progression, an interrupted write);
+  - real ROM: every A4.1/A4.2 state scenario unchanged and passing;
+    `S:state_all_sections_legacy` (the previous layout of every section).
+- **Saga progress in the state. Done 2026-12-17** (was the known limit
+  "a reinstalled trip's story restarts at act I"): the region section is now
+  version 2 with the story's progress (acts shown, foes seen, acts done,
+  reward earned; current act and objective; the trip's story key; FNV).
+  Loading a state inside the region resumes the same act, and an act already
+  met or a reward already earned stays so. A version-1 section (previous
+  layout) loads and restarts the story at act I with a line.
+  `S:saga_state_resume` (trip 1 reinstalled after trip 2, act II resumes and
+  can be met), `S:saga_state_reward` (three loads after the reward: one
+  reward chest, act III cannot be met again), `S:saga_state_older`.
+  - Not covered: the queued story pages of the moment of the save are not
+    kept (they belong to the other timeline); an older build cannot read a
+    layout-2 state (it would hand the whole buffer to the core).
 
 ### A5. Link performance table: blocker (B6)
 
@@ -193,3 +224,4 @@ Each item gets the A-style detail when it starts:
 | 2026-12-16 | A4.2 environment round trip + older state; B with a full ring swings again | `S:environment_state`, `S:environment_state_older`, `S:object_b_pickup_ring_full` passed; full run 185/185 real-ROM, 54/54 unit (states folder core updated to the ROM-hook build) |
 | 2026-12-16 | A4.2 done: older states for progression, world, generals; one state with all sections | `S:state_progress_older`, `S:world_state_older`, `S:generals_state_older`, `S:state_all_sections` passed; full run 189/189 real-ROM, 54/54 unit |
 | 2026-12-17 | A2 raids: red screen reproduced, cause found, fixed headless | `S:raid_combat_town`, `S:raid_combat_town_fight` passed; full run 191/191 real-ROM, 54/54 unit |
+| 2026-12-17 | A4.3 table-driven state sections (`SOMSTAT2` container, CRC-32, transactional, previous layout still read); saga progress in the region section (v2) | `S:saga_state_resume`, `S:saga_state_reward`, `S:saga_state_older`, `S:state_all_sections_legacy` passed; full run 195/195 real-ROM, 55/55 unit (new `test-som-state-sections`) |

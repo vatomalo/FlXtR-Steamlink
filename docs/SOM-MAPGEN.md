@@ -160,10 +160,14 @@ offsets are the same in Turbo.
 
 A save state holds the WRAM of the room it was taken in, but the rooms
 themselves live in the cartridge image, which changes with every new trip.
-So while the region is on, every state ends with a 256-byte section
-`SOMMAPG1` (layout version 1): trip, base seed, the three camp templates,
-whether the trip was walked, the three room hashes, FNV-1a checksum. It is
-the last section, after progression, environment, world and generals.
+So while the region is on, every state holds a 256-byte section
+`SOMMAPG1`: trip, base seed, the three camp templates, whether the trip was
+walked, the three room hashes, and (layout version 2, since A4.3) the
+story's progress at byte 36 (`som_saga_progress_encode`: acts shown, foes
+seen, acts done, reward earned, current act, objective, the story's key),
+FNV-1a checksum. Since A4.3 it is the `MAPG` frame of the state's section
+container (`src/som_state_sections.h`); in states of the previous layout it
+is the last 256 bytes (version 1, no story progress).
 
 On load:
 
@@ -176,8 +180,11 @@ On load:
 | a section, region off now | the section is skipped |
 
 The world objects and generals come from their own sections of the same
-state, so the trip's chests and camps match it. The story of a reinstalled
-trip restarts from its first act's text (act progress is not in the state).
+state, so the trip's chests and camps match it. The story resumes where the
+state was taken (`SAGA restored from the save state: trip N at act II, ...`):
+acts met and the reward stay met, so nothing is granted twice. A version-1
+section, or progress of another trip's story, restarts the story at act I
+with a line.
 `FLXTR_SOM_MAPGEN_STATE=0` writes states without the section (tests only).
 
 ## Commands (proxy)
@@ -190,6 +197,7 @@ trip restarts from its first act's text (act progress is not in the state).
 | `mapgen_ascii` | Debug: the live map as `.` open, `#` blocked, `T` trigger |
 | `mapgen_walk` | Test autopilot: walks each room's planned route to its exit, room after room, under the game's own collision |
 | `mapgen_stop` | Stops the autopilot |
+| `mapgen_act_done` | Test: the act of the room the party is in counts as met (its ending, after act III the reward) |
 
 ## Cost (seed 1–60, Turbo ROM)
 

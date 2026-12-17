@@ -648,6 +648,7 @@ int main(void){
         const uint32_t kept_id=kept->id;
         const size_t world_part=som_world_state_size();
         assert(world_part>=256u&&!(world_part%256u));
+        setenv("FLXTR_SOM_STATE_LAYOUT","1",1);     /* layout 1: states as main wrote them before A4.3 */
         assert(retro_serialize_size()==16+SOM_PROG_TRAILER_SIZE+world_part);
         static uint8_t state[16+SOM_PROG_TRAILER_SIZE+65536];
         const size_t state_size=retro_serialize_size();
@@ -668,6 +669,37 @@ int main(void){
         assert(retro_unserialize(state,16)&&disciplines.level[3]==7);        /* old state */
         state[16+20]^=1;assert(retro_unserialize(state,state_size));         /* bad trailer */
         assert(disciplines.level[3]==7);
+        unsetenv("FLXTR_SOM_STATE_LAYOUT");
+        {   /* layout 2 (A4.3): the same sections in checked frames */
+            static uint8_t box[16+SOM_SS_HEADER+3*SOM_SS_FRAME+SOM_PROG_TRAILER_SIZE+65536];
+            const size_t box_size=retro_serialize_size();
+            assert(box_size==16+SOM_SS_HEADER+2*SOM_SS_FRAME+SOM_PROG_TRAILER_SIZE+som_world_text_bound(&world)&&box_size<=sizeof(box));
+            const unsigned objects=som_world_active_count(&world);
+            disciplines.level[3]=6;fake_core_state[0]=43;
+            assert(retro_serialize(box,box_size));
+            assert(som_ss_is_container(box+16,box_size-16)&&!memcmp(box+16+SOM_SS_HEADER,"PROG",4));
+            assert(!memcmp(box+16+SOM_SS_HEADER+SOM_SS_FRAME+SOM_PROG_TRAILER_SIZE,"WRLD",4));
+            disciplines.level[3]=1;fake_core_state[0]=0;
+            som_world_spawn(&world,SOM_OBJ_KIND_STONE,52,0,160,100,SOM_OBJ_NONE);
+            assert(retro_unserialize(box,box_size)&&fake_core_state[0]==43&&disciplines.level[3]==6);
+            assert(som_world_active_count(&world)==objects);                         /* the state's world */
+            assert(retro_unserialize(box,box_size)&&som_world_active_count(&world)==objects);   /* again: the same */
+            som_world_spawn(&world,SOM_OBJ_KIND_STONE,52,0,160,100,SOM_OBJ_NONE);
+            const size_t world_payload=16+SOM_SS_HEADER+2*SOM_SS_FRAME+SOM_PROG_TRAILER_SIZE;
+            box[world_payload+3]^=1;                                                  /* damaged world: CRC, kept */
+            disciplines.level[3]=1;fake_core_state[0]=0;
+            assert(retro_unserialize(box,box_size)&&fake_core_state[0]==43&&disciplines.level[3]==6);
+            assert(som_world_active_count(&world)==objects+1u);
+            box[world_payload+3]^=1;
+            box[16+SOM_SS_HEADER+SOM_SS_FRAME+20]^=1;                                 /* damaged progression: kept */
+            disciplines.level[3]=2;
+            assert(retro_unserialize(box,box_size)&&disciplines.level[3]==2&&som_world_active_count(&world)==objects);
+            box[16+SOM_SS_HEADER+SOM_SS_FRAME+20]^=1;
+            /* interrupted write: the world's frame cut short; the progression before it stands */
+            disciplines.level[3]=2;som_world_spawn(&world,SOM_OBJ_KIND_STONE,52,0,160,100,SOM_OBJ_NONE);
+            assert(retro_unserialize(box,world_payload+10)&&disciplines.level[3]==6&&som_world_active_count(&world)==objects+1u);
+            assert(retro_unserialize(box,16)&&fake_core_state[0]==43);              /* core bytes only */
+        }
         world_dir=SOM_WORLD_DIR;world_file=SOM_WORLD_FILE;world_loaded=0;som_world_init(&world);
         backend_retro_serialize_size=NULL;backend_retro_serialize=NULL;backend_retro_unserialize=NULL;
         backend=NULL;

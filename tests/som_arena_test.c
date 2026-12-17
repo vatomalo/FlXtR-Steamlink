@@ -13,10 +13,6 @@ int main(int argc,char **argv){
     assert(!som_arena_take_mode(ram)&&ram[0xCF00u+SOM_ARENA_FLAG]==SOM_ARENA_CAMP);
     ram[0xD0]=0;ram[0x7D]=1;assert(!som_arena_take_mode(ram));
     ram[0x7D]=0;assert(som_arena_take_mode(ram)==SOM_ARENA_CAMP&&!ram[0xCF00u+SOM_ARENA_FLAG]);
-    SomArenaTownRoute town={0};som_arena_town_agree(&town,0x112u);
-    assert(!som_arena_town_exit(&town,0x112u)); /* agreement alone waits in the shop */
-    assert(som_arena_town_exit(&town,0x012u));  /* next map/layer is the shop exit */
-    assert(!som_arena_town_exit(&town,0x013u)); /* one-shot route */
     assert(som_arena_go(ram,0x2C2u,1)&&ram[0xD0]==1&&ram[0xD3]==0x7E);
     const uint8_t want[]={0x1A,0xC2,0};
     assert(ram[0xCF56]==5&&ram[0xCFCE]==1);

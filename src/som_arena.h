@@ -35,14 +35,6 @@ static inline unsigned som_arena_take_mode(uint8_t *ram){
     if(mode)ram[0xCF00u+SOM_ARENA_FLAG]=0;
     return mode;
 }
-typedef struct {unsigned source_map,waiting_for_exit;} SomArenaTownRoute;
-static inline void som_arena_town_agree(SomArenaTownRoute *route,unsigned map){
-    if(route){route->source_map=map;route->waiting_for_exit=1u;}
-}
-static inline int som_arena_town_exit(SomArenaTownRoute *route,unsigned map){
-    if(!route||!route->waiting_for_exit||map==route->source_map)return 0;
-    route->waiting_for_exit=0;return 1;
-}
 typedef struct {uint16_t event;uint8_t pointer[3];} SomArenaEvent;
 /* Watts' own block (1B0-1B7) holds the new scripts; the others point to it. */
 static const SomArenaEvent som_arena_events[]={

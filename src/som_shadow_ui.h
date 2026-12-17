@@ -2,7 +2,7 @@
 #define FLXTR_SOM_SHADOW_UI_H
 
 static void sa_draw(const SaSession *s,unsigned action,unsigned selection,int journal,int paused,unsigned replay,
-                    int format,retro_video_refresh_t video){
+                    const char *intro_host,unsigned intro_page,int format,retro_video_refresh_t video){
     if(!video)return;
     static uint32_t buffer[256*224];
     uint8_t *pixels=(uint8_t*)buffer;
@@ -43,6 +43,24 @@ static void sa_draw(const SaSession *s,unsigned action,unsigned selection,int jo
         if(i&&!s->result&&!sa_visible(s->agent[0].pos,a->pos))continue;
         SA_RECT(10+a->pos.x*12,35+a->pos.y*12,7,9,i?226:67,i?94:204,a->stun?245:172);
         SA_RECT(11+a->pos.x*12,36+a->pos.y*12,5,3,243,214,182);
+    }
+    if(intro_page){
+        SA_RECT(16,146,224,64,25,28,48);
+        if(intro_page==1){
+            snprintf(line,sizeof(line),"%s INVITES YOU IN",intro_host?intro_host:"THE SHOPKEEPER");
+            SA_LABEL(line,154);
+            SA_LABEL("A SHADOW TOWN OF THIS PLACE",169);
+            SA_LABEL("A: CONTINUE",195);
+        }else if(intro_page==2){
+            SA_LABEL("THE TOWN FOLLOWS THE SAME STREETS",154);
+            SA_LABEL("AND PEOPLE YOU LEFT BEHIND",169);
+            SA_LABEL("A: CONTINUE",195);
+        }else{
+            SA_LABEL("FIND THREE SEALS AND ESCAPE",154);
+            SA_LABEL("A: BEGIN",195);
+        }
+        video(pixels,256,224,pitch);
+        return;
     }
     if(s->result||journal||paused){
         SA_RECT(23,58,210,111,26,28,50);

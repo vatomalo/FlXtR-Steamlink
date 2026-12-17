@@ -21,7 +21,9 @@
 static SaSession shadow_agents;
 static unsigned shadow_action,shadow_slot,shadow_journal,shadow_paused,shadow_previous,shadow_replay;
 static int shadow_chord;
-static SomArenaTownRoute shadow_town_route;
+static unsigned shadow_intro_page;
+static char shadow_intro_host[32];
+static int shadow_begin(uint32_t seed,const uint8_t *live_ram);
 #include "som_camera.h"
 #include "som_light.h"
 #include "som_stealth.h"
@@ -1315,7 +1317,6 @@ RETRO_API void retro_reset(void){
     adventurer_sword_tip=0;
     memset(&intro_skip,0,sizeof(intro_skip));
     shadow_agents.active=0;
-    memset(&shadow_town_route,0,sizeof(shadow_town_route));
     if(on_turbo){reset_sleep=1;reset_left_field=0;reset_sleep_frames=0;
                  fprintf(stderr,"[som-ai] RESET: passing through until the game is in the field again\n");}
     som_clone_pending=NULL;som_clone_shown=0xffffu;
@@ -4109,10 +4110,12 @@ static void som_mp_offers(uint8_t *ram){
         if(mp_offer.accepted){
             mp_offer.accepted=0;
             if(mp_offer.host==MP_HOST_NEKO||mp_offer.host==MP_HOST_MERCHANT){
-                som_arena_town_agree(&shadow_town_route,som_word(ram+0xDCu));
-                som_overlay_set(&overlay,"Agreed! Exit the shop|to enter Town of Shadows",SOM_MESSAGE_FRAMES);
-                fprintf(stderr,"[shadow-agents] SHOPKEEPER %s accepted at map=%03X; waiting for shop exit\n",
-                        mp_offer.name,som_word(ram+0xDCu));
+                const uint32_t seed=(uint32_t)frame_number^som_word(ram+0xDCu)*0x9E3779B9u^som_word(ram+0x10Eu);
+                if(shadow_begin(seed,ram)){
+                    shadow_intro_page=1;
+                    snprintf(shadow_intro_host,sizeof(shadow_intro_host),"%s",mp_offer.name);
+                    fprintf(stderr,"[shadow-agents] SHOPKEEPER %s accepted; entered WFC town immediately\n",mp_offer.name);
+                }else som_overlay_set(&overlay,"WFC town unavailable|Ask the shopkeeper again",SOM_MESSAGE_FRAMES);
             }else{
                 som_shadows_start(ram,mp_offer.host,mp_offer.name,mp_offer.npc);
             }
@@ -14642,6 +14645,7 @@ static int shadow_begin(uint32_t seed,const uint8_t *live_ram){
         return 0;
     }
     shadow_action=shadow_slot=shadow_journal=shadow_paused=shadow_previous=shadow_replay=0;
+    shadow_intro_page=0;
     fprintf(stderr,"[shadow-agents] ENTER WFC town map=%03X people=%u seed=%08X\n",
             shadow_agents.city_map,shadow_agents.town_count,shadow_agents.city_seed);
     return 1;
@@ -17977,16 +17981,6 @@ static void som_arena_defeat(uint8_t *ram){
     som_arena_say("Beaten!|Watts carries you out");
     fprintf(stderr,"[som-ai] ARENA beaten: home by transition %03X\n",arena_back>=0?(unsigned)arena_back:SOM_ARENA_HOME);
 }
-/* Enter the WFC town after an accepted shopkeeper invitation and an actual
- * exit from the shop. This runs independently of the optional test systems. */
-static void som_shadow_route_frame(uint8_t *ram){
-    if(!shadow_town_route.waiting_for_exit||!ram||ram[0xE000]!=1||
-       ram[0xE4]!=1||ram[0xE6]!=0x0F||ram[0xD0]!=0||ram[0x7D]==1)return;
-    const unsigned live_map=som_word(ram+0xDC),map=live_map&0x1FFu;
-    if(!som_arena_town_exit(&shadow_town_route,live_map))return;
-    const uint32_t seed=(uint32_t)frame_number^(map*0x9E3779B9u)^som_word(ram+0x10Eu);
-    if(!shadow_begin(seed,ram))som_overlay_set(&overlay,"WFC town unavailable|Ask the shopkeeper again",SOM_MESSAGE_FRAMES);
-}
 /* Watts' arena (som_arena.h): the trip there on a yes, and back when the lead
  * hero stands in the gate and Down is held. */
 static void som_arena_frame(uint8_t *ram){
@@ -19847,7 +19841,6 @@ RETRO_API bool retro_load_game(const struct retro_game_info *game){
     adventurer_sword_tip=0;
     memset(&intro_skip,0,sizeof(intro_skip));
     shadow_agents.active=0;
-    memset(&shadow_town_route,0,sizeof(shadow_town_route));
     som_banter_reset();
     som_clones_enabled=0;som_clone_pending=NULL;som_clone_shown=0xffffu;
     native_move_handoff.frames=0;
@@ -20393,7 +20386,6 @@ RETRO_API bool retro_unserialize(const void *data,size_t size){
     banter.active=0;banter.pending.at=0;banter_map=0xFFFFu;banter.ready=frame_number+1800u;
     memset(&intro_skip,0,sizeof(intro_skip));
     shadow_agents.active=0;
-    memset(&shadow_town_route,0,sizeof(shadow_town_route));
     reset_sleep=0;
     som_clone_pending=NULL;som_clone_shown=0xffffu;
     native_move_handoff.frames=0;
@@ -20556,7 +20548,6 @@ static int som_save_auto_state(void){
 RETRO_API void retro_unload_game(void){
     memset(&intro_skip,0,sizeof(intro_skip));
     shadow_agents.active=0;
-    memset(&shadow_town_route,0,sizeof(shadow_town_route));
     som_mapgen_stop();
     if(audio_out.state>0)fprintf(stderr,"[som-ai] AUDIO own output closed: %lu frames, %lu waits (%lu ms), %lu drops\n",
         audio_out.frames_out,audio_out.waits,audio_out.wait_us/1000u,audio_out.drops);
@@ -21923,6 +21914,14 @@ static int shadow_frame(void){
     for(unsigned i=0;i<16;i++)pad|=shadow_input(i);
     unsigned pressed=pad&~shadow_previous;
     shadow_previous=pad;
+    if(shadow_intro_page){
+        if(pressed&(1u<<RETRO_DEVICE_ID_JOYPAD_A))shadow_intro_page++;
+        if(shadow_intro_page>3u)shadow_intro_page=0;
+        sa_draw(&shadow_agents,shadow_action,shadow_slot,shadow_journal,shadow_paused,shadow_replay,
+                shadow_intro_page?shadow_intro_host:NULL,shadow_intro_page,pixel_format,frontend_video);
+        if(frontend_audio_batch){static const int16_t silence[1068];frontend_audio_batch(silence,534);}
+        return 1;
+    }
     if((shadow_agents.result||shadow_paused)&&(pressed&(1u<<RETRO_DEVICE_ID_JOYPAD_B))){
         shadow_agents.active=0;return 1;
     }
@@ -21951,7 +21950,7 @@ static int shadow_frame(void){
         if((pressed&(1u<<RETRO_DEVICE_ID_JOYPAD_L))&&shadow_replay)shadow_replay--;
         if((pressed&(1u<<RETRO_DEVICE_ID_JOYPAD_R))&&shadow_replay+1u<shadow_agents.event_count)shadow_replay++;
     }
-    sa_draw(&shadow_agents,shadow_action,shadow_slot,shadow_journal,shadow_paused,shadow_replay,pixel_format,frontend_video);
+    sa_draw(&shadow_agents,shadow_action,shadow_slot,shadow_journal,shadow_paused,shadow_replay,NULL,0,pixel_format,frontend_video);
     if(frontend_audio_batch){
         static const int16_t silence[1068];
         frontend_audio_batch(silence,534);
@@ -22121,7 +22120,6 @@ static void som_run_frame(void){
     if(environment_enabled)som_environment_frame();
     som_native_move_after();
     uint8_t *post_ram=(on_turbo||som_time_active(&temporal))?som_live_wram():NULL;
-    if(on_turbo&&post_ram)som_shadow_route_frame(post_ram);
     if(turbo_test&&post_ram){som_flight_frame(post_ram);som_nimbus_party_frame(post_ram);}
     if(som_time_active(&temporal))som_bullet_world(post_ram);
     if(turbo_test)som_shuriken_throw(post_ram);

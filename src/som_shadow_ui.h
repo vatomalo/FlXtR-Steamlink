@@ -11,7 +11,7 @@ static void sa_draw(const SaSession *s,unsigned action,unsigned selection,int jo
 #define SA_RECT(x,y,w,h,r,g,b) som_overlay_fill(pixels,pitch,format,x,y,w,h,som_overlay_color(format,r,g,b))
 #define SA_LABEL(text,y) som_overlay_label(pixels,256,224,pitch,format,text,128,y,1,ink)
     SA_RECT(0,0,256,224,19,22,35);
-    SA_LABEL("SHADOW AGENTS / CLASSIC RIVALRY",8);
+    SA_LABEL("TOWN OF SHADOWS",8);
     char line[44];
     snprintf(line,sizeof(line),"CITY %03X PEOPLE %u SEALS %u/3",s->city_map,s->town_count,sa_have(s,0));
     SA_LABEL(line,21);

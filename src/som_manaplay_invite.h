@@ -1,7 +1,7 @@
 #ifndef FLXTR_SOM_MANAPLAY_INVITE_H
 #define FLXTR_SOM_MANAPLAY_INVITE_H
-/* Town of Shadows invitations in the game's own dialogue box (as Watts'
- * arena does, som_arena.h): small event scripts written to free WRAM and run
+/* Town of Shadows invitations in the game's own dialogue box: small event
+ * scripts written to free WRAM and run
  * by the game's event VM (som-decomp docs/cutscene-engine.md 6, 14).
  *
  *   Neko / a merchant: their talk starts with "Shop / Shadows / Leave";

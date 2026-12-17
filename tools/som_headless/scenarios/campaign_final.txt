@@ -12,6 +12,7 @@
 # too (same frame on the plain core, 2026-12-17). No pad input during the
 # ending. The ending's credits/reset (PARTY_CMD 0x11) are not reached:
 # requires manual verification.
+#! expect-log HUD party panels off: the game.s HUD is hidden
 #! start campaign/synthetic_mana_beast.state
 expect u16 00DC == 253
 expect u8 E780 == 0x7F

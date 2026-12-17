@@ -18409,6 +18409,28 @@ static void som_portal_frame(uint8_t *ram){
  * field message boxes, which previously required destructive framebuffer
  * reconstruction. Migrate saves made with the former 10/20/26 px lift.
  * Do not change scroll in menus, cutscenes or other non-field modes. */
+/* The game's own HUD gone while field mode (E4 1, E6 0F) stays: the
+ * ending's last text screen (A3, 2026-12-17: the party panels covered it).
+ * In 152 field-mode dumps (field, dialogue, cutscenes, combat) at least one
+ * native HUD portrait was always in OAM; the ending has none. They must be
+ * gone for 8 frames so a short gap never hides the panels. The sprite's
+ * naming screen keeps the portraits and every byte tried ($CC, $0A, $D0)
+ * also changes in dialogue, so it is not covered yet (REGRESSIONS).
+ * Once per video frame. */
+static int som_hud_native_off(const uint8_t *ram){
+    static unsigned gone;
+    static int was;
+    int x,y,any=0;
+    for(unsigned who=0;who<SOM_PARTY_MEMBERS&&!any;who++)any=som_hud_member_portrait(ram,who,&x,&y);
+    gone=any?0u:gone<255u?gone+1u:gone;
+    const int off=gone>=8u;
+    if(off!=was){
+        was=off;
+        fprintf(stderr,"[som-ai] HUD party panels %s (map %u)\n",off?"off: the game's HUD is hidden":"back",
+                som_word(ram+0xDC)&0x1FFu);
+    }
+    return off;
+}
 static void som_hud_lift(uint8_t *ram,int menu){
     if(!ram||menu||ram[0xE000]!=1||ram[0xE4]!=1||ram[0xE6]!=0x0F||
        ram[0xD0]!=0||ram[0x7D]==1||ram[0x41]!=0)return;
@@ -19353,7 +19375,7 @@ static void som_video_refresh_inner(const void *data,unsigned width,unsigned hei
         backend_retro_get_memory_size(RETRO_MEMORY_SYSTEM_RAM)==SOM_WRAM_SIZE?
         (const uint8_t*)backend_retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM):NULL;
     const int party_hud_layer=game_loaded&&on_turbo&&hud_ram&&data&&
-        hud_ram[0xE4]==1u&&hud_ram[0xE6]==0x0Fu&&
+        hud_ram[0xE4]==1u&&hud_ram[0xE6]==0x0Fu&&!som_hud_native_off(hud_ram)&&
         (width==SOM_CAM_W||width==2u*SOM_CAM_W)&&
         (height==SOM_CAM_H||height==2u*SOM_CAM_H);
     /* Class title next to the HUD portrait, under the HP numbers. Around the

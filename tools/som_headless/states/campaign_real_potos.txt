@@ -1,0 +1,58 @@
+# Recipe for two REAL campaign checkpoints (not in Git: they derive from the
+# ROM and the player's own save). Start: campaign/player_20261113.srm, a copy
+# of the player's battery save backed up 2026-11-13 (~/backups/som-saves/
+# 20261113-214008): slot 1, the boy alone at level 6, Potos (house 259),
+# story flag CF10 = 3 (event 0x105 of map 129 sets 3: the sword is pulled and
+# the boy has come back through the forest; the Mantis Ant is still ahead).
+# Everything after Continue is plain pad input; no WRAM is written.
+#
+#   1. real_potos_village_20261113.state: Continue, walk out of the house
+#      (DOWN) into Potos Village, map 131, player in control.
+#   2. real_mantis_ant_20261113.state: walk to the village elders (the route
+#      below was planned with route.py from a dump of state 1; the villager
+#      cells are avoided), touch the elder's group (record 2, kind 0xC9,
+#      event 0x10C): the game's own cutscene sets CF10 = 5, then 6 and changes
+#      to map 260 with the Mantis Ant (boss 0x57) in slot 0.
+#
+#   python3 tools/som_headless/run.py --rom turbo.smc \
+#       --start ~/data/som-headless-states/campaign/player_20261113.srm --out /tmp/o \
+#       tools/som_headless/states/campaign_real_potos.txt
+#   cp /tmp/o/real_*_20261113.state ~/data/som-headless-states/campaign/
+#! start campaign/player_20261113.srm
+frames 900
+hold B 4
+frames 200
+hold B 4
+frames 200
+hold B 4
+frames 200
+hold B 4
+frames 300
+until_field 3000 B
+expect u16 00DC == 259
+expect u8 CF10 == 3
+expect u8 E000 == 1
+expect u8 E200 == 0
+hold DOWN 120
+until_field 900
+frames 30
+expect u16 00DC == 131
+snapshot real_potos_village_20261113.state
+walkto 328 632 62
+walkto 328 504 158
+walkto 344 504 46
+walkto 344 424 110
+walkto 488 424 174
+walkto 488 344 110
+walkto 568 344 110
+walkto 584 330 60
+hold UP 30
+until u16 00DC == 260 6000 B
+until_field 6000 B
+frames 30
+expect u16 00DC == 260
+expect u8 CF10 == 6
+expect u8 E600 == 1
+expect u8 E780 == 0x57
+shot real_mantis_ant
+snapshot real_mantis_ant_20261113.state

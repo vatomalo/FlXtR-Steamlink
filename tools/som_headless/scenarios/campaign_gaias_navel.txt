@@ -1,0 +1,233 @@
+# A3 campaign segment: Gaia's Navel, the Tropicallo and the Sprite joining.
+# Start: campaign/synthetic_tropicallo.state, SYNTHETIC: the player's
+# 2026-12-04 save (real; the Tropicallo is long beaten there, CF14 = 15) with
+# CF14 = 0 written and map 290 entered by goto_map (recipe
+# states/campaign_synthetic.txt). The sprite is already in that party, so the
+# recruitment below re-runs on a party that has him (his stats reset).
+# SYNTHETIC SHORTCUT: each of the four rounds is ended by poking the boss's
+# HP to 1 with 5 pending damage; the death, the boss event 0x1B9 (CF14 + 1,
+# map 290 again) and everything after are the game's. All extensions on.
+# Story transitions: CF14 0 -> 4 over four rounds; then the after-fight scene
+# (record 1, kind 0x8C, event 0x1D3): the sprite's naming screen (a letter
+# typed with B, START), CF14 -> 6.., CF15 7 -> 8, CF0E 1 -> 2: party recruitment.
+# The return to map 287 (record 2, event 0x1D4) did not happen headless:
+# requires manual verification.
+#! start campaign/synthetic_tropicallo.state
+expect u16 00DC == 290
+expect u8 CF14 == 0
+expect u8 E780 == 0x59
+frames 60
+until u16 E782 != 0 3000
+poke E782 1
+poke E783 0
+poke E7F1 5
+until u8 CF14 == 1 6000 B
+until_field 4000 B
+until u8 E780 == 0x59 3000
+until u16 E782 != 0 3000
+poke E782 1
+poke E783 0
+poke E7F1 5
+until u8 CF14 == 2 6000 B
+until_field 4000 B
+until u8 E780 == 0x59 3000
+until u16 E782 != 0 3000
+poke E782 1
+poke E783 0
+poke E7F1 5
+until u8 CF14 == 3 6000 B
+until_field 4000 B
+until u8 E780 == 0x59 3000
+until u16 E782 != 0 3000
+poke E782 1
+poke E783 0
+poke E7F1 5
+until u8 CF14 == 4 6000 B
+until_field 4000 B
+frames 60
+peek
+expect u8 CF14 == 4
+expect u8 E780 == 0x8C
+walkto 466 644 60
+hold LEFT 2
+hold B 2
+frames 20
+expect u8 00D0 != 0
+# page the text up to the naming screen (B taps type the name's letters there)
+hold B 2
+frames 28
+hold B 2
+frames 28
+hold B 2
+frames 28
+hold B 2
+frames 28
+hold B 2
+frames 28
+hold B 2
+frames 28
+hold B 2
+frames 28
+hold B 2
+frames 28
+hold B 2
+frames 28
+hold B 2
+frames 28
+hold B 2
+frames 28
+hold B 2
+frames 28
+hold B 2
+frames 28
+hold B 2
+frames 28
+hold B 2
+frames 28
+hold B 2
+frames 28
+hold B 2
+frames 28
+hold B 2
+frames 28
+hold B 2
+frames 28
+hold B 2
+frames 28
+hold B 2
+frames 28
+hold B 2
+frames 28
+hold B 2
+frames 28
+hold B 2
+frames 28
+hold B 2
+frames 28
+hold B 2
+frames 28
+hold B 2
+frames 28
+hold B 2
+frames 28
+hold B 2
+frames 28
+hold B 2
+frames 28
+hold B 2
+frames 28
+hold B 2
+frames 28
+hold B 2
+frames 28
+hold B 2
+frames 28
+hold B 2
+frames 28
+hold B 2
+frames 28
+hold B 2
+frames 28
+hold B 2
+frames 28
+hold B 2
+frames 28
+hold B 2
+frames 28
+hold B 2
+frames 28
+hold B 2
+frames 28
+hold B 2
+frames 28
+hold B 2
+frames 28
+hold B 2
+frames 28
+hold B 2
+frames 28
+hold B 2
+frames 28
+hold B 2
+frames 28
+hold B 2
+frames 28
+hold B 2
+frames 28
+hold B 2
+frames 28
+hold B 2
+frames 28
+hold B 2
+frames 28
+hold B 2
+frames 28
+hold B 2
+frames 28
+hold B 2
+frames 28
+hold B 2
+frames 28
+hold B 2
+frames 28
+hold B 2
+frames 28
+hold B 2
+frames 28
+hold B 2
+frames 28
+hold B 2
+frames 28
+hold B 2
+frames 28
+hold B 2
+frames 28
+hold B 2
+frames 28
+hold B 2
+frames 28
+hold B 2
+frames 28
+hold B 2
+frames 28
+hold B 2
+frames 28
+hold B 2
+frames 28
+hold B 2
+frames 28
+hold B 2
+frames 28
+hold B 2
+frames 28
+hold B 2
+frames 28
+hold B 2
+frames 28
+hold B 2
+frames 28
+hold B 2
+frames 28
+hold B 2
+frames 28
+hold B 2
+frames 28
+hold B 2
+frames 28
+hold B 2
+frames 28
+hold B 2
+frames 28
+hold B 2
+frames 28
+shot naming
+hold START 2
+frames 120
+shot named
+until_field 4000 B
+frames 30
+peek
+expect u16 00DC == 290
+expect u8 CF14 >= 6
+expect u8 CF15 == 8
+expect u8 CF0E == 2

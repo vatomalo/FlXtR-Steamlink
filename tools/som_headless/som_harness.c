@@ -36,6 +36,8 @@
  *                            (OP: == != < <= > >=); a miss fails the run
  *   expect-moved MIN MAX     hero moved MIN..MAX px (Manhattan) since mark
  *   mark                     remember the hero position for expect-moved
+ *   walkto X Y MAX           hold the d-pad toward hero pixel (X, Y) until within
+ *                            2 px; fails after MAX frames, on a map change or event
  *   poke ADDR V              write byte V to WRAM (7E/7F offset, hex)
  *   monster SLOT DX DY       move monster SLOT relative to the hero
  *   rock CODE [WHO]          give the tile kinds under a right-facing fist jab
@@ -576,6 +578,26 @@ int main(int argc,char **argv){
         }else if(!strcmp(line,"unload")){unload_game();fputs("[harness] unloaded\n",stderr);break;}
         else if(!strcmp(line,"reset")){reset();fputs("[harness] reset\n",stderr);}
         else if(!strcmp(line,"mark")){mark_x=(int)u16(ram+0xE002);mark_y=(int)u16(ram+0xE004);}
+        else if(sscanf(line,"walkto %li %li %lu",(long*)&v,(long*)&addr,&k)==3){
+            /* walkto X Y MAX: hold the pad toward hero 0's pixel (X, Y) until it
+             * is within 2 px on both axes (closed loop, plain d-pad input; the
+             * route's corners are the scenario's job). Fails after MAX frames
+             * or when the map changes or an event takes control first. */
+            const long tx=(long)v,ty=(long)addr;
+            const unsigned map0=u16(ram+0xDC);
+            unsigned long n=0;int ok=0;
+            for(;n<=k;n++){
+                const long dx=tx-(long)u16(ram+0xE002),dy=ty-(long)u16(ram+0xE004);
+                if(labs(dx)<=2&&labs(dy)<=2){ok=1;break;}
+                if(n==k||u16(ram+0xDC)!=map0||ram[0xD0]!=0u)break;
+                buttons=(uint16_t)((dx>2?1u<<7:dx<-2?1u<<6:0u)|(dy>2?1u<<5:dy<-2?1u<<4:0u));
+                run();frame++;
+            }
+            buttons=0;
+            fprintf(stderr,"[harness] %s line %lu: walkto %ld,%ld after %lu frames (hero %u,%u map %u)\n",
+                    ok?"ok":"FAIL",line_no,tx,ty,n,u16(ram+0xE002),u16(ram+0xE004),u16(ram+0xDC));
+            failures+=!ok;
+        }
         else if(sscanf(line,"poke %lx %li",&addr,(long*)&v)==2){
             if(addr>=0x20000u||v>0xFFu){
                 fprintf(stderr,"[harness] FAIL line %lu: bad poke\n",line_no);return 2;

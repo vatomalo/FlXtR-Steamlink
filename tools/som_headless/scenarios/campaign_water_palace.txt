@@ -1,0 +1,35 @@
+# A3 campaign segment: the Water Palace. Start:
+# campaign/synthetic_water_palace.state, SYNTHETIC: the player's 2026-12-04
+# save (real; the palace is behind that save: CF11 = 14, CF1E = 8) with map
+# 139 entered by goto_map, no flag written (recipe states/campaign_synthetic.txt).
+# All extensions on. Pad input only after the start:
+# 1. dialogue: Luka (record 3, kind 0xA1, event 0x13D) talked to with B from
+#    below; her lines run, no story flag changes this late (CF11 stays 14);
+# 2. door: the palace's exit to map 135 (tiles 26-27, 14).
+# The palace's story transition (the Jabberwocky's attack and the return
+# here) is campaign_water_palace_jabberwocky.
+#! start campaign/synthetic_water_palace.state
+expect u16 00DC == 139
+expect u8 CF11 == 14
+walkto 440 216 46
+walkto 392 216 78
+walkto 392 296 110
+walkto 296 296 126
+hold UP 1
+hold B 2
+frames 20
+expect u8 00D0 != 0
+shot luka
+until_field 4000 B
+expect u8 CF11 == 14
+expect u8 CF1E == 8
+walkto 392 296 126
+walkto 392 216 110
+walkto 440 216 78
+hold DOWN 30
+until u16 00DC == 135 300 DOWN
+until_field 900
+frames 30
+peek
+shot exit
+expect u16 00DC == 135

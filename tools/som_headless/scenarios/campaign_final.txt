@@ -1,0 +1,32 @@
+# A3 campaign segment: final completion, the Mana Beast and the ending.
+# Start: campaign/synthetic_mana_beast.state, SYNTHETIC: the player's
+# 2026-12-04 save (real; far behind) with CF4E = 8 written and map 253
+# entered by goto_map (recipe states/campaign_synthetic.txt).
+# SYNTHETIC SHORTCUT: the fight is skipped. The boss HP is poked to 1 with 5
+# pending damage (+0x182 / +0x1F1 of monster slot 0); its death, the death
+# cutscene, the boss record event (flags, map change) are the game's own.
+# All extensions on (default proxy features).
+# Story transition: the ending. CF4E -> 9, flag 0 cleared, the ending's
+# scenes (maps 8, 180, 149, 146, 152, 103, 101) up to the last text on map
+# 107 ("...and history repeats...then ends..."), where the plain core stops
+# too (same frame on the plain core, 2026-12-17). No pad input during the
+# ending. The ending's credits/reset (PARTY_CMD 0x11) are not reached:
+# requires manual verification.
+#! start campaign/synthetic_mana_beast.state
+expect u16 00DC == 253
+expect u8 E780 == 0x7F
+frames 60
+poke E782 1
+poke E783 0
+poke E7F1 5
+frames 30
+until u8 00D0 != 0 6000
+until u16 00DC == 8 9000
+until u16 00DC == 107 30000
+frames 3000
+peek
+shot the_end
+expect u16 00DC == 107
+expect u8 CF4E == 9
+expect u8 CF00 == 0
+expect u8 00D0 == 0x81

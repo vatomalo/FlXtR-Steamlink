@@ -1,0 +1,38 @@
+# A3 campaign segment: where the player's latest save stands (before Upper
+# Land). Start: campaign/real_house262_20261204.state, a REAL checkpoint (the
+# player's 2026-12-04 Steam Link save, Continue only: recipe
+# states/campaign_real_20261204.txt). All extensions on. Pad input only:
+# 1. door: out of house 262 into map 144, then into house 263 by its door;
+# 2. dialogue: villager slot 3 (kind 0xC4, event 0x141) on map 144, with B.
+# The next story transition (the trip to Upper Land and the Spring Beak) is
+# far from here: requires manual verification (synthetic: campaign_upper_land).
+#! start campaign/real_house262_20261204.state
+expect u16 00DC == 262
+expect u8 CF21 == 0
+hold DOWN 120
+until_field 900
+frames 30
+expect u16 00DC == 144
+walkto 360 680 62
+walkto 360 568 142
+walkto 216 568 174
+hold UP 1
+hold B 2
+frames 20
+expect u8 00D0 != 0
+shot villager
+until_field 3000 B
+expect u16 00DC == 144
+expect u8 CF21 == 0
+walkto 360 568 174
+walkto 360 680 142
+walkto 328 680 46
+walkto 328 712 62
+walkto 520 712 222
+hold UP 30
+until u16 00DC == 263 300 UP
+until_field 900
+frames 30
+peek
+shot house263
+expect u16 00DC == 263

@@ -1,0 +1,26 @@
+# A3 campaign segment: the Witch's Castle, the Spikey Tiger. Start:
+# campaign/synthetic_spikey_tiger.state, SYNTHETIC: the player's 2026-12-04
+# save (real) with CF17 = 5 written and map 310 entered by goto_map (recipe
+# states/campaign_synthetic.txt). Segment name from the boss (community
+# guides); the ROM only gives the map and flag.
+# SYNTHETIC SHORTCUT: the fight is skipped. The boss HP is poked to 1 with 5
+# pending damage (+0x182 / +0x1F1 of monster slot 0); its death, the death
+# cutscene, the boss record event (flags, map change) are the game's own.
+# All extensions on (default proxy features).
+# Story transition: boss event 0x1E2 sets CF17 = 6 and changes to map 309.
+#! start campaign/synthetic_spikey_tiger.state
+expect u16 00DC == 310
+expect u8 E780 == 0x5B
+frames 60
+poke E782 1
+poke E783 0
+poke E7F1 5
+frames 30
+until u8 00D0 != 0 900
+until u16 00DC == 309 8000 B
+until_field 6000 B
+frames 30
+peek
+shot after
+expect u16 00DC == 309
+expect u8 CF17 == 6

@@ -1,0 +1,48 @@
+# A3 campaign segment: Potos Falls (story start). Start: opening_falls.state,
+# a REAL New Game (recipe states/opening_falls.txt; CF10 = 0, classless), all
+# extensions on (default proxy features). The hero is PLACED by position
+# pokes (the falls' ramps join floor heights the route planner does not
+# model); every event below is the game's own.
+# 1. cutscene: the falls' story gate (scripted tile, event 0x104): while
+#    CF10 = 0 the hero turns, says why he cannot go on, and the script ends
+#    (the tile of trigger_evade_story.txt, walked onto with DOWN).
+# 2. door: the falls' exit to the forest (map 129, the tile of
+#    trigger_evade_exit.txt), walked onto with RIGHT.
+# 3. story transition: map 129's entry event 0x105 sets CF10 = 3.
+# Not covered: the sword in the stream (record 0, kind 0xD8, event 0x103)
+# did not start from a placed hero with B or by walking into it, with the
+# extensions on or on the plain core (2026-12-17): requires manual verification.
+#! start opening_falls.state
+expect u16 00DC == 128
+expect u8 CF10 == 0
+expect u8 00D0 == 0
+poke E002 0x88
+poke E003 0x02
+poke E004 0x4C
+poke E005 0x03
+poke 00A8 0x08
+poke 00A9 0x02
+poke 00AA 0xEC
+poke 00AB 0x02
+hold DOWN 30
+expect u8 00D0 != 0
+shot gate
+until_field 3000 B
+expect u16 00DC == 128
+expect u8 CF10 == 0
+poke E002 0xEC
+poke E003 0x02
+poke E004 0x28
+poke E005 0x03
+poke 00A8 0x6C
+poke 00A9 0x02
+poke 00AA 0xB2
+poke 00AB 0x02
+hold RIGHT 40
+until u16 00DC == 129 600 RIGHT
+until_field 3000 B
+frames 30
+peek
+shot forest
+expect u16 00DC == 129
+expect u8 CF10 == 3

@@ -6,7 +6,7 @@ This is the persistent plan. Update it when a stage ends.
 - Release categories: **blocker**, **1.0**, **desirable**, **post-1.0**,
   **experimental**.
 
-Last update: 2026-12-17 (A2: red-screen cause found and fixed headless; live hour pending).
+Last update: 2026-12-17 (A2: red-screen cause found and fixed headless; live hour pending. A3: campaign checkpoints headless, real + synthetic).
 
 ## Principles that decide order
 
@@ -67,19 +67,66 @@ Last update: 2026-12-17 (A2: red-screen cause found and fixed headless; live hou
 
 ### A3. Campaign checkpoints: blocker (B1)
 
-- **Status:** missing past the early maps (Potos, the falls, field, Dwarf
-  inn).
-- **Acceptance:**
-  - a checkpoint state per story segment (the falls, Water Palace, Gaia's
-    Navel, Pandora, the Witch's Castle, Upper Land, Ice Country, Mana
-    Fortress);
-  - each with a scenario that crosses its story transition with the
-    extensions on.
-- **Dependencies:** the player's saves (live `.srm` backups in
-  `~/backups/som-saves`); the story routing knowledge in
-  `som-story-quest` notes.
-- **Platforms:** x86 headless. A live run is needed for B1.
-- **Next:** list the saves already backed up and which segments they cover.
+- **Status:** headless done 2026-12-17 (`feature/som-a3-checkpoints`): a
+  checkpoint and a passing scenario for every segment, **real** where the
+  player's saves reach, **synthetic** beyond. Live run still needed for B1.
+- **Saves found** (`~/backups/som-saves`, copied to
+  `~/data/som-headless-states/campaign/`, which has a README):
+  - `20261113-214008` = `20261113-230840` (byte-identical): boy alone,
+    level 6, Potos house 259, CF10 = 3 (sword pulled, Mantis Ant ahead);
+  - `20261204-link`: party 26/25/25, house 262 off map 144, past the
+    Jabberwocky (CF1E = 8); the Spring Beak (Upper Land, CF21 = 0) is next;
+  - `20261113-214008/...state.auto` (4096 bytes) is not a snes9x state:
+    unusable.
+- **Kinds:**
+  - **real:** the player's save, then pad input only;
+  - **synthetic:** a real checkpoint with story flags written and/or the map
+    entered with `goto_map`; files are `synthetic_*`;
+  - **shortcut:** a boss fight skipped by poking its HP to 1 with 5 pending
+    damage. The death, the boss's event script, its flags and its map
+    change stay native.
+- **How segments were mapped:** boss records from the ROM (`map_record`
+  in `~/data/som-db`) give each boss's map and story flag. The boss
+  event scripts (flag writes, MAP_CHANGE) were scanned from the ROM.
+  Place names come from the boss (community guides): the ROM has none.
+
+| segment | checkpoint | kind | scenario | crosses | result |
+| --- | --- | --- | --- | --- | --- |
+| Potos Falls | `opening_falls.state` (New Game recipe) | real | `campaign_potos_falls` | gate cutscene 0x104; exit 128→129; CF10 0→3 | passed |
+| Potos / Mantis Ant | `campaign/real_potos_village_20261113`, `real_mantis_ant_20261113` | real | `campaign_potos_village`, `campaign_mantis_ant` | villager talk; house door; elders' cutscene → map 260, CF10 3→6; Mantis death (shortcut) → map 131, CF10 ≥7, CF0B = 2 | passed |
+| Water Palace | `campaign/synthetic_water_palace` (flags unchanged), `synthetic_jabberwocky` (CF50 = 1) | synthetic | `campaign_water_palace`, `campaign_water_palace_jabberwocky` | Luka talk; exit 139→135; Jabberwocky death (shortcut) → map 139, CF1E = 5 | passed |
+| Gaia's Navel | `campaign/synthetic_tropicallo` (CF14 = 0) | synthetic | `campaign_gaias_navel` | four Tropicallo rounds (shortcut), CF14 0→4; the sprite's naming screen; CF15 7→8, CF0E 1→2 (recruitment) | passed; the walk back to 287 requires manual verification |
+| Pandora (ruins) | `campaign/synthetic_pandora_ruins` (CF1A = 5) | synthetic | `campaign_pandora_ruins` | native scene into the Wall Face room 166; death (shortcut) → 164 → 167, CF1A = 7 | passed |
+| Witch's Castle | `campaign/synthetic_spikey_tiger` (CF17 = 5) | synthetic | `campaign_witch_castle` | Spikey Tiger death (shortcut) → map 309, CF17 = 6 | passed |
+| Player's latest save | `campaign/real_house262_20261204` | real | `campaign_upper_land_eve` | house doors 262→144→263; villager talk | passed; the trip on to Upper Land requires manual verification |
+| Upper Land | `campaign/synthetic_spring_beak` (flags unchanged) | synthetic | `campaign_upper_land` | Spring Beak death (shortcut): CF21 = 3, CF22 = 1, after-scene | passed |
+| Ice Country | `campaign/synthetic_frost_gigas` | synthetic | `campaign_ice_country` | Frost Gigas death (shortcut) → 363 → 75, CF26 = CF56 = 6 | passed |
+| Later transitions | `campaign/synthetic_minotaur` | synthetic | `campaign_later_minotaur` | Minotaur death (shortcut): CF2C = 3 | passed |
+| Mana Fortress | `campaign/synthetic_buffy`, `synthetic_dread_slime` | synthetic | `campaign_mana_fortress`, `campaign_mana_fortress_dread_slime` | deaths (shortcut) → 248 / 250, CF4E 0→1 | passed |
+| Final completion | `campaign/synthetic_mana_beast` (CF4E = 8) | synthetic | `campaign_final` | Mana Beast death (shortcut): CF4E = 9, flag 0 cleared, the ending (maps 8, 180, 149, 146, 152, 103, 101) to the last text on 107 | passed (same frame on the plain core); credits/reset require manual verification |
+
+Real campaign progress from the player's saves is unavailable past the
+2026-12-04 save (Upper Land and later). Every synthetic row stays synthetic
+until a real save reaches it.
+
+- **Not reproduced:**
+  - the sword in the stream at the falls (record 0, event 0x103). A placed
+    hero with B, or walking into it, did not start it, with the extensions
+    on or on the plain core. Requires manual verification.
+- **Found:** with the extensions on, the party panels, the class text and a
+  stray sprite are drawn over two screens: the mid-game naming screen, and
+  the ending's last text. Parts of the help text are covered. The plain core
+  shows neither (REGRESSIONS §2).
+- **Tools:**
+  - harness `walkto X Y MAX`: closed-loop d-pad walk;
+  - `tools/som_headless/route.py`: plans `walkto` lines from a WRAM dump;
+  - recipes `states/campaign_real_potos.txt`, `campaign_real_20261204.txt`,
+    `campaign_synthetic.txt`.
+- **Next:**
+  - a live run on the Link (B1);
+  - replace synthetic rows with real ones as the player's saves advance
+    (back up the `.srm` and add a recipe);
+  - fix the overlay on non-field screens (owner of `som_party_panels`).
 
 ### A4. Save-state integrity: blocker (B3)
 
@@ -193,3 +240,4 @@ Each item gets the A-style detail when it starts:
 | 2026-12-16 | A4.2 environment round trip + older state; B with a full ring swings again | `S:environment_state`, `S:environment_state_older`, `S:object_b_pickup_ring_full` passed; full run 185/185 real-ROM, 54/54 unit (states folder core updated to the ROM-hook build) |
 | 2026-12-16 | A4.2 done: older states for progression, world, generals; one state with all sections | `S:state_progress_older`, `S:world_state_older`, `S:generals_state_older`, `S:state_all_sections` passed; full run 189/189 real-ROM, 54/54 unit |
 | 2026-12-17 | A2 raids: red screen reproduced, cause found, fixed headless | `S:raid_combat_town`, `S:raid_combat_town_fight` passed; full run 191/191 real-ROM, 54/54 unit |
+| 2026-12-17 | A3 campaign checkpoints (headless) | 3 real + 11 synthetic checkpoints with recipes; 15 `S:campaign_*` passed (every segment, opening to the ending); full run 206/206 real-ROM, 54/54 unit; found: party panels over the naming screen and the ending text (REGRESSIONS §2) |

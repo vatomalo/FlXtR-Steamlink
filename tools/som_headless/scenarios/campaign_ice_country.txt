@@ -1,0 +1,28 @@
+# A3 campaign segment: Ice Country, the Frost Gigas. Start:
+# campaign/synthetic_frost_gigas.state, SYNTHETIC: the player's 2026-12-04
+# save (real; Upper Land not yet done there, so the route before this boss is
+# NOT marked done) with map 364 entered by goto_map, no flag written.
+# SYNTHETIC SHORTCUT: the fight is skipped. The boss HP is poked to 1 with 5
+# pending damage (+0x182 / +0x1F1 of monster slot 0); its death, the death
+# cutscene, the boss record event (flags, map change) are the game's own.
+# All extensions on (default proxy features).
+# Story transition: boss event 0x66D: CF26 and CF56 to 6, change to map 363,
+# then the script's second change to map 75.
+#! start campaign/synthetic_frost_gigas.state
+expect u16 00DC == 364
+expect u8 E780 == 0x5E
+frames 60
+poke E782 1
+poke E783 0
+poke E7F1 5
+frames 30
+until u8 00D0 != 0 900
+until u16 00DC == 363 8000 B
+until u16 00DC == 75 8000 B
+until_field 6000 B
+frames 30
+peek
+shot after
+expect u16 00DC == 75
+expect u8 CF26 == 6
+expect u8 CF56 == 6

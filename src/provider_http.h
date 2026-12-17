@@ -3,7 +3,15 @@
 /* Use fixed provider origins, never arbitrary headers from catalogue rows. */
 static void provider_http_options(AVDictionary **options){
     const char *provider=getenv("FLXTR_MEDIA_PROVIDER");
-    if(provider&&!strcmp(provider,"sflix")){
+    if(provider&&!strcmp(provider,"flixer")){
+        av_dict_set(options,"headers","Origin: https://flixer.gd\r\n",0);
+        av_dict_set(options,"referer","https://flixer.gd/",0);
+        av_dict_set(options,"user_agent","Mozilla/5.0",0);
+    }else if(provider&&!strcmp(provider,"hianime")){
+        av_dict_set(options,"headers","Origin: https://zokoanime.video\r\n",0);
+        av_dict_set(options,"referer","https://zokoanime.video/",0);
+        av_dict_set(options,"user_agent","Mozilla/5.0",0);
+    }else if(provider&&!strcmp(provider,"sflix")){
         av_dict_set(options,"referer","https://vidspark.to/",0);
         av_dict_set(options,"user_agent","Mozilla/5.0",0);
         /* This CDN uses .js/.json playlists and extensionless segment URLs.

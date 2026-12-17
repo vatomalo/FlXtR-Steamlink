@@ -59,7 +59,7 @@ static size_t receive(void *data,size_t size,size_t count,void *opaque){
 static CURL *catalog_http;
 static void catalog_http_reset(void){if(catalog_http)curl_easy_cleanup(catalog_http);catalog_http=NULL;}
 static void catalog_http_close(void){catalog_http_reset();curl_global_cleanup();}
-static int fetch_referred(const char *url,Buffer *b,const char *referer){
+static int fetch_request(const char *url,Buffer *b,const char *referer,const char *json){
     if(!catalog_http)catalog_http=curl_easy_init();
     CURL *c=catalog_http;if(!c)return -1;curl_easy_reset(c);
     curl_easy_setopt(c,CURLOPT_URL,url);
@@ -76,6 +76,13 @@ static int fetch_referred(const char *url,Buffer *b,const char *referer){
 #else
     curl_easy_setopt(c,CURLOPT_PROTOCOLS,CURLPROTO_HTTPS);curl_easy_setopt(c,CURLOPT_REDIR_PROTOCOLS,CURLPROTO_HTTPS);
 #endif
+    struct curl_slist *headers=NULL;
+    if(json){
+        headers=curl_slist_append(NULL,"Content-Type: application/json");
+        if(!headers)return -1;
+        curl_easy_setopt(c,CURLOPT_HTTPHEADER,headers);
+        curl_easy_setopt(c,CURLOPT_POSTFIELDS,json);
+    }
     CURLcode rc;long code=0;
     for(int attempt=0;attempt<2;attempt++){
         if(attempt){
@@ -85,13 +92,16 @@ static int fetch_referred(const char *url,Buffer *b,const char *referer){
         }
         rc=curl_easy_perform(c);
         code=0;curl_easy_getinfo(c,CURLINFO_RESPONSE_CODE,&code);
-        if(rc==CURLE_OK&&code==200)return 0;
+        if(rc==CURLE_OK&&code==200)break;
         if((rc!=CURLE_RECV_ERROR&&rc!=CURLE_WRITE_ERROR&&
             rc!=CURLE_OPERATION_TIMEDOUT&&rc!=CURLE_PARTIAL_FILE)||attempt)break;
     }
+    if(headers){curl_easy_setopt(c,CURLOPT_HTTPHEADER,NULL);curl_slist_free_all(headers);}
+    if(rc==CURLE_OK&&code==200)return 0;
     fprintf(stderr,"Catalog HTTP %ld / error %d\n",code,(int)rc);
     return -1;
 }
+static int fetch_referred(const char *url,Buffer *b,const char *referer){return fetch_request(url,b,referer,NULL);}
 static int fetch(const char *url,Buffer *b){return fetch_referred(url,b,NULL);}
 static json_object *get_json(const char *path){
     char url[1024];
@@ -220,6 +230,10 @@ static int sources(int page,int id,int season,int episode){
     }fclose(f);return 0;
 }
 #include "kissanime.h"
+#include "nineanime.h"
+#include "animekai.h"
+#include "hianime.h"
+#include "anime_alternatives.h"
 #include "archive.h"
 #include "tv_catalog.h"
 #include "gamez_catalog.h"
@@ -778,8 +792,8 @@ int main(int argc,char **argv){
     else if(!strcmp(kind,"archive-files"))rc=archive_files(page,argv[3]);
     else if(!strcmp(kind,"kiss"))rc=kiss_list_filtered(page,argv[3],id,season);
     else if(!strcmp(kind,"kiss-episodes"))rc=kiss_episodes(id,page);
-    else if(!strcmp(kind,"kiss-source"))rc=kiss_source(id,episode,"");
-    else if(!strcmp(kind,"kiss-quality"))rc=kiss_source(id,episode,argc==8?argv[7]:"");
+    else if(!strcmp(kind,"kiss-source"))rc=anime_episode_sources(id,episode);
+    else if(!strcmp(kind,"kiss-quality"))rc=argc==8?anime_alternative(id,episode,argv[7]):-1;
     else if(!strcmp(kind,"source"))rc=sources(page,id,season,episode);
     else if((!strcmp(kind,"movie")||!strcmp(kind,"tv"))&&!*argv[3]&&!id&&!season&&!local_list(kind,page,argv[3]))rc=0;
     else rc=remote_list(kind,page,argv[3],id,season);

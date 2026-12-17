@@ -1,7 +1,8 @@
 #ifndef FLXTR_SOM_ARENA_H
 #define FLXTR_SOM_ARENA_H
-/* Watts' arena (player, 2026-11-25): the smith no longer forges. Every Watts in
- * the game asks to send the party to an arena, and what his forging unlocked
+/* Watts' arena and Town of Shadows (player, 2026-11-25): the smith no longer
+ * forges. Every Watts offers arena events plus an explicit Town of Shadows
+ * opt-in; only that choice arms the WFC-town route. What his forging unlocked
  * is simply true (event flag 14: 2 = sword repaired, which the Dwarf elder's
  * event waits for; 7 = axe sold, shortcut open).
  *
@@ -21,12 +22,28 @@
 #define SOM_ARENA_BOSS_DONE 5u
 #define SOM_ARENA_FLAG 0xCDu
 #define SOM_ARENA_KEEP 0xCEu
-enum {SOM_ARENA_WAVES=1,SOM_ARENA_BOSSES=2,SOM_ARENA_DUEL=3};
+enum {SOM_ARENA_WAVES=1,SOM_ARENA_BOSSES=2,SOM_ARENA_DUEL=3,SOM_ARENA_SHADOWS=4};
 #define SOM_ARENA_HOME 0x0FCu            /* Watts' forge, map 294: if the way back is lost */
 #define SOM_ARENA_SCRIPT 0xFFA0u         /* free WRAM */
 #define SOM_ARENA_DOOR_Y 21u             /* tile row of the arena's gate */
 #define SOM_ARENA_LEAVE_FRAMES 45u
 #define SOM_ARENA_POINTERS 0x206000u
+/* Watts writes the selected destination before the event closes. Consume it
+ * only on the first idle field frame after the player has made a choice. */
+static inline unsigned som_arena_take_mode(uint8_t *ram){
+    if(!ram||ram[0xD0]!=0u||ram[0xE4]!=1u||ram[0xE6]!=0x0Fu||ram[0x7D]==1u)return 0u;
+    const unsigned mode=ram[0xCF00u+SOM_ARENA_FLAG]&15u;
+    if(mode)ram[0xCF00u+SOM_ARENA_FLAG]=0;
+    return mode;
+}
+typedef struct {unsigned source_map,waiting_for_exit;} SomArenaTownRoute;
+static inline void som_arena_town_agree(SomArenaTownRoute *route,unsigned map){
+    if(route){route->source_map=map;route->waiting_for_exit=1u;}
+}
+static inline int som_arena_town_exit(SomArenaTownRoute *route,unsigned map){
+    if(!route||!route->waiting_for_exit||map==route->source_map)return 0;
+    route->waiting_for_exit=0;return 1;
+}
 typedef struct {uint16_t event;uint8_t pointer[3];} SomArenaEvent;
 /* Watts' own block (1B0-1B7) holds the new scripts; the others point to it. */
 static const SomArenaEvent som_arena_events[]={
@@ -87,11 +104,11 @@ static inline int som_arena_patch(uint8_t *rom,size_t size){
           0x50);
     TEXT("Watts:My hammer's resting. These days I test fighters, not metal!");
     BYTES(0x28,0x00,0x52);
-    TEXT("My arena is open. What will it be?|");
+    TEXT("Choose your next challenge.|");
     BYTES(0x58,0x5A,0x01);TEXT("Waves");
     BYTES(0x5A,0x08);TEXT("Bosses");
     BYTES(0x5A,0x10);TEXT("Duel");
-    BYTES(0x5A,0x16);TEXT("No");                   /* cancel, waves, bosses, duel, no */
+    BYTES(0x5A,0x16);TEXT("Town of Shadows");      /* explicit opt-in; B cancels */
     BYTES(0x5B,0x11,0xB5,0x11,0xB6,0x11,0xB7,0x14,0x82,0x11,0xB5);
     at[1]=n;                                       /* 1B1: the sword is already fine */
     BYTES(0x1E,0x8A,0x1F,0x08,0x2F,0x44,0x30,0x14,0x02,0x02);
@@ -101,9 +118,9 @@ static inline int som_arena_patch(uint8_t *rom,size_t size){
     BYTES(0x42,0xC2,0x1F,0x11,0xB4,0x1E,0x92,0x1F,0x08,0x2F,0x44,0x29,0xC2);
     at[4]=n;                                       /* 1B4 */
     BYTES(0x02);
-    at[5]=n;                                       /* 1B5: no */
-    BYTES(0x50);TEXT("Suit yourself! I'll be here when you feel like a fight.|");
-    BYTES(0x28,0x00,0x51,0x00);
+    at[5]=n;                                       /* 1B5: accept Town of Shadows */
+    BYTES(0x50);TEXT("The shadow town awaits. Step outside to enter its WFC copy!|");
+    BYTES(0x28,0x00,0x51,0x30,SOM_ARENA_FLAG,SOM_ARENA_SHADOWS,0x00);
     at[6]=n;                                       /* 1B6: waves */
     BYTES(0x50);TEXT("Ten waves, each tougher! Hold down at the gate to leave.|");
     BYTES(0x28,0x00,0x51,0x30,SOM_ARENA_FLAG,SOM_ARENA_WAVES,0x00);

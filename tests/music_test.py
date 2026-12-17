@@ -196,6 +196,35 @@ class MusicTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,'quality'):
                 music.run(['video','https://youtu.be/abcdefghijk','999'])
 
+    def test_video_cache_replay_expiry_and_complete_split_download(self):
+        from io import BytesIO
+
+        class Response(BytesIO):
+            status = 200
+            headers = {'Content-Length': '4'}
+
+            def geturl(self):
+                return 'https://example.test/media'
+
+        page = 'https://www.youtube.com/watch?v=abcdefghijk'
+        key = music.video_cache_key(page, 720, False)
+        lines = ['Clip', 'https://example.test/video', 'https://example.test/audio', 'Agent', page]
+        with tempfile.TemporaryDirectory() as root, patch.object(music, 'CACHE', Path(root)):
+            music.video_cache_store(key, lines)
+            music.run(['video', page])  # No extractor needed on a hit.
+            self.assertEqual((music.CACHE / 'video.txt').read_text().splitlines(), lines)
+            with patch.object(music.time, 'time', return_value=music.time.time() + 901):
+                self.assertIsNone(music.video_cache_read(key, True))
+            with patch.object(music.urllib.request, 'urlopen', side_effect=[Response(b'1234'), Response(b'12')]):
+                self.assertEqual(music.video_cache_store(key, lines, warm=True), lines)
+                self.assertFalse(list((music.CACHE / 'video-media').glob('download-*')))
+                self.assertFalse(list((music.CACHE / 'video-media').glob('*.mp4')))
+            with patch.object(music.urllib.request, 'urlopen', side_effect=[Response(b'1234'), Response(b'abcd')]):
+                local = music.video_cache_store(key, lines, warm=True)
+            self.assertEqual(Path(local[1]).read_bytes(), b'1234')
+            self.assertEqual(Path(local[2]).read_bytes(), b'abcd')
+            self.assertEqual(music.video_cache_read(key, False), local)
+
     def test_mtv_skips_recent_long_and_live_entries(self):
         from unittest.mock import MagicMock
         client=MagicMock()

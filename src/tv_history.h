@@ -4,12 +4,18 @@ typedef struct {int id,season,episode;} TvRecent;
 static inline int tv_recent_read(TvRecent *rows){
     FILE *f=fopen("tv-recent.tsv","r");if(!f)return 0;
     int n=0;char line[96];while(n<32&&fgets(line,sizeof(line),f)){
-        TvRecent r;if(sscanf(line,"%d %d %d",&r.id,&r.season,&r.episode)==3&&r.id>0&&r.season>0&&r.episode>0)rows[n++]=r;
+        TvRecent r;if(sscanf(line,"%d %d %d",&r.id,&r.season,&r.episode)==3&&r.id>0&&((r.season>0&&r.episode>0)||(!r.season&&!r.episode)))rows[n++]=r;
     }fclose(f);return n;
 }
 static inline int tv_recent_has(int id,int season,int episode,int cooldown){
     TvRecent rows[32];int n=tv_recent_read(rows);
-    for(int i=0;i<n;i++)if(rows[i].id==id&&((rows[i].season==season&&rows[i].episode==episode)||(cooldown&&i>=n-6)))return 1;
+    for(int i=0;i<n;i++)if(rows[i].id==id&&rows[i].season>0&&
+       ((rows[i].season==season&&rows[i].episode==episode)||(cooldown&&i>=n-6)))return 1;
+    return 0;
+}
+static inline int tv_recent_movie_has(int id){
+    TvRecent rows[32];int n=tv_recent_read(rows);
+    for(int i=0;i<n;i++)if(rows[i].id==id&&!rows[i].season)return 1;
     return 0;
 }
 static inline void tv_recent_add(int id,int season,int episode){

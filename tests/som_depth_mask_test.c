@@ -13,5 +13,10 @@ int main(void){
     som_mask_behind_foreground(frame,base,4,1,8,2,depth,4,44);
     assert(frame[0]==9&&frame[1]==9&&frame[2]==9&&frame[3]==9);
     assert(memcmp(frame+4,base+4,4)==0);
+    const uint8_t mixed_depth[4]={11,12,13,46};
+    memset(frame,9,sizeof(frame));
+    som_mask_behind_foreground(frame,base,4,1,8,2,mixed_depth,4,44);
+    assert(frame[0]==9&&frame[1]==9&&frame[2]==9&&frame[3]==9);
+    assert(memcmp(frame+4,base+4,4)==0);
     return 0;
 }

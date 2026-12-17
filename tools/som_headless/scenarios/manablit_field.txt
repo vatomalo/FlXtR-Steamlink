@@ -1,0 +1,26 @@
+frames 900
+shot title
+hold B 4
+frames 200
+hold B 4
+frames 200
+hold B 4
+frames 200
+hold B 4
+frames 300
+expect u8 00E4 == 1
+expect u8 00E6 == 0x0F
+expect u8 00D0 == 0
+shot field
+dump field
+save field.state
+cmd class_0
+hold RIGHT 20
+hold B 8
+frames 60
+shot battle
+trace 120
+dump battle
+bench 1200
+shot end
+dump end

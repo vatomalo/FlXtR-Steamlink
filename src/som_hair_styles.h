@@ -70,7 +70,7 @@ static inline uint8_t som_strand(int x,int y,int edge){
  * bx0, by0). Returns 1 if anything changes. eye_from_top: remembered
  * per hero (hair top to eyes) for frames that show no eyes. */
 static inline int som_hair_style_edit(unsigned style,unsigned who,const uint8_t (*img)[48],int bx0,int by0,
-                                      int *eye_from_top,SomHairEdit *out){
+                                      unsigned facing,int *eye_from_top,SomHairEdit *out){
     memset(out->px,0xFF,sizeof(out->px));out->any=0;
     out->x0=bx0-SOM_EDIT_MARGIN;out->y0=by0-SOM_EDIT_MARGIN;
     if(style==SOM_OWN_NATIVE||style>=SOM_OWN_STYLES)return 0;
@@ -84,7 +84,11 @@ static inline int som_hair_style_edit(unsigned style,unsigned who,const uint8_t 
     int cx=(L+R+1)/2;
     {int s=0,n=0;for(int y=T;y<T+5&&y<48;y++)for(int x=0;x<48;x++)if(som_own_hair(who,img[y][x])){s+=x;n++;}if(n)cx=s/n;}
     int ex=cx,ey=T+*eye_from_top;
-    const unsigned view=som_hair_view(img,top,cx,&ex,&ey);
+    unsigned view=som_hair_view(img,top,cx,&ex,&ey);
+    if(facing==0x00u)view=SOM_VIEW_BACK;
+    else if(facing==0x01u)view=SOM_VIEW_FRONT;
+    else if(facing==0x02u)view=SOM_VIEW_RIGHT;
+    else if(facing==0x82u)view=SOM_VIEW_LEFT;
     if(view!=SOM_VIEW_BACK&&ey-T>5&&ey-T<20)*eye_from_top=ey-T;
     else ey=T+*eye_from_top;
     const int E=ey;                                    /* the eye line */

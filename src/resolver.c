@@ -45,7 +45,7 @@ static char *request_stage(const char *url,struct curl_slist *headers,int media,
     curl_easy_setopt(c,CURLOPT_FOLLOWLOCATION,media?1L:0L);curl_easy_setopt(c,CURLOPT_MAXREDIRS,5L);
     curl_easy_setopt(c,CURLOPT_SSL_VERIFYPEER,1L);curl_easy_setopt(c,CURLOPT_SSL_VERIFYHOST,2L);
     curl_easy_setopt(c,CURLOPT_CAINFO,FLXTR_CA_BUNDLE);
-    curl_easy_setopt(c,CURLOPT_USERAGENT,RESOLVER_UA);curl_easy_setopt(c,CURLOPT_ACCEPT_ENCODING,"");
+    curl_easy_setopt(c,CURLOPT_USERAGENT,media?"Mozilla/5.0":RESOLVER_UA);curl_easy_setopt(c,CURLOPT_ACCEPT_ENCODING,"");
 #if LIBCURL_VERSION_NUM >= 0x075500
     curl_easy_setopt(c,CURLOPT_PROTOCOLS_STR,media?"http,https":"https");curl_easy_setopt(c,CURLOPT_REDIR_PROTOCOLS_STR,"http,https");
 #else
@@ -283,7 +283,10 @@ static int qualities(json_object *root,const char *server){
     if(!valid_url(url)){fprintf(stderr,"Selected server has no compatible direct link\n");return -1;}
     strcpy(choices[0].label,"AUTO");snprintf(choices[0].meta,sizeof(choices[0].meta),"%s / BEST COMPATIBLE",server);strcpy(choices[0].url,url);source_subtitles(root,selected,choices[0].subs_eng,choices[0].subs_nor,choices[0].subs_spa);count=1;
     subtitle_log("source=%s JSON english=%s norwegian=%s",server,choices[0].subs_eng[0]?"yes":"no",choices[0].subs_nor[0]?"yes":"no");
-    char *manifest=request(url,NULL,1);
+    struct curl_slist *headers=header(NULL,"Origin",FLIXER_SITE);
+    headers=header(headers,"Referer",FLIXER_SITE "/");
+    char *manifest=request(url,headers,1);
+    curl_slist_free_all(headers);
     if(!manifest){subtitle_log("HLS manifest fetch failed source=%s",server);fprintf(stderr,"Subtitle discovery for %s: manifest unavailable (English %s, Norwegian %s)\n",server,choices[0].subs_eng[0]?"available":"absent",choices[0].subs_nor[0]?"available":"absent");return 0;}
     /* strtok_r mutates playlists; inspect renditions before variants. */
     char *subtitle_manifest=strdup(manifest);

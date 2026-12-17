@@ -17,6 +17,12 @@ int main(void){
     f=fopen("provider","r");assert(f);assert(fread(provider,1,sizeof(provider)-1,f)>0);fclose(f);
     assert(!strcmp(attempts,"alpha\nfmovies\nsflix\n")&&!strcmp(provider,"sflix"));
     assert(!auto_active&&!strcmp(status,"PLAYBACK FINISHED")&&browse.mode==4);
+    executable("greenlink-catalog","#!/bin/sh\nif [ \"$1\" = source ]; then\nprintf 'alpha\\tSERVER\\t\\t\\tserver\\t61222\\t1\\t1\\t0\\n'\nelse\nprintf 'AUTO\\talpha / BEST COMPATIBLE\\t\\thttps://media.example/master.m3u8\\tsource\\t61222\\t1\\t1\\t0\\n'\nfi\n");
+    play();start=SDL_GetTicks();
+    while(catalog_pid||player_pid){assert(SDL_GetTicks()-start<5000);if(catalog_pid)finish_catalog();if(player_pid){int status;if(waitpid(player_pid,&status,WNOHANG)==player_pid)finish_player(status);}SDL_Delay(1);}
+    memset(provider,0,sizeof(provider));
+    f=fopen("provider","r");assert(f);assert(fread(provider,1,sizeof(provider)-1,f)>0);fclose(f);
+    assert(!strcmp(provider,"flixer"));
     close_ui();SDL_Quit();
     puts("PASS: Flixer -> FMovies -> SFlix, failed providers advance, saved preferences preserve order and playback receives provider headers");return 0;
 }

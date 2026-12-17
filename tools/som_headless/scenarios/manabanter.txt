@@ -1,0 +1,10 @@
+#! expect-log \[mana-banter\] topic=0 speaker=[123] turn=1
+#! expect-log \[mana-banter\] topic=0 speaker=[123] turn=2
+frames 140
+cmd banter_debug 1
+cmd banter_trigger 0
+frames 90
+shot manabanter
+frames 300
+cmd banter_history
+bench 1200

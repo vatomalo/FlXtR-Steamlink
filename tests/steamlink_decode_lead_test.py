@@ -9,7 +9,7 @@ import time
 
 binary, fixture = (Path(arg).resolve() for arg in sys.argv[1:3])
 results = []
-for configured, expected in ((None, 100), ("1000", 1000), ("2000", 2000), ("9999", 100)):
+for configured, expected in ((None, 250), ("1000", 1000), ("2000", 2000), ("9999", 250)):
     with tempfile.TemporaryDirectory() as directory:
         home = Path(directory)
         (home / "phone-files").mkdir()

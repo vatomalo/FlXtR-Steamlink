@@ -84,4 +84,26 @@ static inline int tv_play_closed(int id,int season,int episode){
             closed=strcmp(row.event,"started")!=0;
     }fclose(f);return closed;
 }
+/* Match film IDs separately from series IDs. A finished programme is a
+ * stronger preference signal than a skip, even when the skip is newer. */
+enum { TV_TASTE_SKIPPED=1,TV_TASTE_COMPLETED=2 };
+typedef struct {int id;unsigned flags;} TvTaste;
+static inline void tv_taste_read(TvTaste *titles,int count,int movies){
+    FILE *file=fopen("tv-play-history.tsv","r");if(!file)return;
+    const char *kind=movies?"movie":"episode";
+    char line[512];TvPlayRecord row;
+    while(fgets(line,sizeof(line),file)){
+        if(!strchr(line,'\n')){int c;while((c=fgetc(file))!=EOF&&c!='\n'){}continue;}
+        if(!tv_play_parse(line,&row)||strcmp(row.kind,kind))continue;
+        unsigned flag=!strcmp(row.event,"completed")?TV_TASTE_COMPLETED:
+            !strcmp(row.event,"skipped")?TV_TASTE_SKIPPED:0;
+        if(!flag)continue;
+        for(int i=0;i<count;i++)if(row.id==titles[i].id)titles[i].flags|=flag;
+    }
+    fclose(file);
+}
+static inline int tv_taste_score(unsigned flags){
+    if(flags&TV_TASTE_COMPLETED)return 12;
+    return flags&TV_TASTE_SKIPPED?-30:0;
+}
 #endif

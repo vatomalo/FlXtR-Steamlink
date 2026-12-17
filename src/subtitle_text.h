@@ -9,4 +9,10 @@ static void subtitle_text(char *out,size_t size,const char *in,int ass){
         c=display_next(&in);
         if(c=='\n'||c>=32)out[n++]=(char)c;
     }out[n]=0;
+    /* Some subtitle sources prefix the cue text with stray commas. */
+    const char *start=out+strspn(out," ");
+    if(*start==','){
+        start+=strspn(start,", ");
+        memmove(out,start,strlen(start)+1);
+    }
 }

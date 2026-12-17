@@ -70,6 +70,8 @@ int main(void){
     uint8_t *e=pk+10;
     e[0]=0x9D;e[1]=10;e[4]=20;e[7]=30;e[10]=1;e[11]=200;e[12]=0;e[13]=0;
     e[41+256+5*16+5]=3;e[41+256+6*16+5]=6;e[41+256+7*16+5]=16;
+    e[41+256+15*16+7]=6;
+    e[41+5*16+7]=1;e[41+2*256+5*16+7]=2;
     e[35]=0xFF;e[36]=0xFF;e[37]=7;e[38]=11;e[39]=0xFF;e[40]=0xFF;
     SomHeadPack hp={0};
     assert(!som_heads_parse(&hp,pk,10));
@@ -80,6 +82,11 @@ int main(void){
      assert(!som_head_eyes(som_head_entry(&hp,0),0,&x,&y));                     /* from behind: none */
      assert(som_head_eyes(som_head_entry(&hp,0),1,&x,&y)&&x==7&&y==11);
      x=y=0;assert(som_head_eyes(som_head_entry(&hp,0),2,&x,&y)&&x==7&&y==11);} /* side: the front's */
+    {SomAnatomyPoint neck=som_head_neck(som_head_entry(&hp,0),1u);
+     assert(neck.x==7&&neck.y==15);}
+    {SomHeadRig rig;assert(som_head_rig_measure(som_head_entry(&hp,0),&rig));
+     assert(rig.asset_id==0x9D&&rig.width>0&&rig.height>0);
+     assert(rig.neck[SOM_FACE_DOWN].x==7&&rig.neck[SOM_FACE_DOWN].y==15);}
     uint8_t live[32]={0};
     live[2*13]=31;                                   /* entry 13: pure red */
     assert(som_head_index(e,0,6,live)==6&&som_head_index(e,1,5,live)==6&&som_head_index(e,2,7,live)==7);

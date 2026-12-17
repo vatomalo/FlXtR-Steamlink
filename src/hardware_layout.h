@@ -61,6 +61,8 @@ static int hardware_viewport_apply(VideoRect *rect,int display_w,int display_h,i
     mapped=(VideoRect){(int16_t)left,(int16_t)top,(int16_t)(right-left),(int16_t)(bottom-top)};
     }
     if(mapped.w<=0||mapped.h<=0)return -1;
+    if(!memcmp(&source,&before_source,sizeof(source))&&
+       !memcmp(&mapped,&before_output,sizeof(mapped)))return 0;
     fprintf(stderr,"Video scaler: input %d,%d %dx%d / original output %d,%d %dx%d / requested %d,%d %dx%d / mapped %d,%d %dx%d / display %dx%d / coordinates=%s\n",
         source.x,source.y,source.w,source.h,
         native.x,native.y,native.w,native.h,
@@ -83,10 +85,20 @@ static void restore_viewport(void) {
         scaling_set(viewport_handle,viewport_plane,&scaling_original_source,&scaling_original_output);
     scaling_saved=0;viewport_handle=NULL;
 }
-static inline int hardware_youtube_viewport(VideoRect *rect,int display_w,int display_h){
-    /* PR #21 was verified on YouTube playback: this plane is display-sized.
-     * Reusing the underscan bounds here makes Stretch a no-op. Encoded sizes
-     * belong only to video_rect() for Fit/Pixel, never to this source window. */
-    return hardware_viewport_apply(rect,display_w,display_h,display_w,display_h,1);
+static inline int hardware_youtube_viewport(VideoRect *rect,int display_w,int display_h,
+                                             int decoded_w,int decoded_h){
+    /* The usual YouTube plane uses display coordinates. Some streams open
+     * with a decoded-size plane instead. Match its reported source and use
+     * the direct path for the display-sized or legacy underscan case. */
+    VideoRect input,output;
+    if(viewport_handle&&scaling_get&&
+       (scaling_saved||(scaling_get(viewport_handle,viewport_plane,&input,&output)==0))){
+        if(scaling_saved){input=scaling_original_source;output=scaling_original_output;}
+        if(input.w==decoded_w&&input.h==decoded_h&&
+           output.w==decoded_w&&output.h==decoded_h&&
+           (decoded_w!=display_w||decoded_h!=display_h))
+            return hardware_viewport(rect,display_w,display_h,decoded_w,decoded_h);
+    }
+    return hardware_viewport_apply(rect,display_w,display_h,decoded_w,decoded_h,1);
 }
 #endif

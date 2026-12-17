@@ -1,0 +1,203 @@
+--- a/source/gfx.c
++++ b/source/gfx.c
+@@ -11,6 +11,12 @@
+ #include "cheats.h"
+ 
+ #include <retro_inline.h>
++#include <stdio.h>
++
++#include "flxtr_manablit.h"
++
++static bool manablit_hybrid, manablit_diagnostics;
++static unsigned manablit_passes;
+ 
+ #define M7 19
+ 
+@@ -112,10 +118,16 @@
+ 
+ bool S9xInitGFX(void)
+ {
++   const char *render_mode = getenv("FLXTR_MANABLIT_MODE");
+    uint32_t r, g, b;
+    uint32_t PixelOdd = 1;
+    uint32_t PixelEven = 2;
+    uint8_t bitshift;
++   manablit_hybrid = render_mode && !strcmp(render_mode, "hybrid");
++   manablit_diagnostics = getenv("FLXTR_MANABLIT_DIAGNOSTICS") != NULL;
++   manablit_passes = 0;
++   if (manablit_hybrid)
++      ManaBlitInit();
+    for (bitshift = 0; bitshift < 4; bitshift++)
+    {
+       int32_t i;
+@@ -1765,6 +1777,27 @@
+    BG.PaletteMask = PaletteMasks[BGMode][bg];
+    BG.DirectColourMode = (BGMode == 3 || BGMode == 4) && bg == 0 && (GFX.r2130 & 1);
+ 
++   if (manablit_hybrid && BGMode <= 1 && BG.TileSize == 8 &&
++       !(PPU.BGMosaic[bg] && PPU.Mosaic > 1) &&
++       !GFX.Pseudo && !IPPU.HalfWidthPixels && !IPPU.DoubleWidthPixels &&
++       !IPPU.DoubleHeightPixels && !IPPU.Interlace &&
++       (GFX.S != GFX.Screen || !(GFX.r2131 & (1 << bg))) &&
++       !(BG.TileAddress & ((BG.BitShift * 8) - 1)))
++   {
++      const ManaBlitLayerV1 view = {
++         Memory.VRAM, IPPU.ScreenColors, LineData, GFX.pCurrentClip,
++         (uint16_t *)GFX.S, GFX.DB, GFX.PPL, GFX.StartY, GFX.EndY,
++         bg, PPU.BG[bg].SCBase << 1, PPU.BG[bg].SCSize, BG.TileAddress,
++         BG.BitShift, BG.PaletteMask, BG.PaletteShift, BGMode == 0 ? bg << 5 : 0,
++         { Z1, Z2 }
++      };
++      ManaBlitDrawLayer(&view);
++      if (manablit_diagnostics && (++manablit_passes == 1 || !(manablit_passes & 4095)))
++         fprintf(stderr, "[manablit] replacement background passes: %u\n", manablit_passes);
++      return;
++   }
++
++
+    if (PPU.BGMosaic [bg] && PPU.Mosaic > 1)
+    {
+       DrawBackgroundMosaic(BGMode, bg, Z1, Z2);
+--- /dev/null
++++ b/source/flxtr_manablit.h
+@@ -0,0 +1,140 @@
++#ifndef FLXTR_MANABLIT_H
++#define FLXTR_MANABLIT_H
++
++/* Internal ABI v1. All views are borrowed synchronously for one layer pass.
++ * The caller owns raster timing, palette conversion and destination depth. */
++typedef struct
++{
++   const uint8_t *vram;
++   const uint16_t *palette;
++   const SLineData *lines;
++   const ClipData *clip;
++   uint16_t *pixels;
++   uint8_t *depth;
++   unsigned pitch, first, last, layer, map, map_size, graphics;
++   unsigned bpp, palette_mask, palette_shift, palette_base;
++   uint8_t priority[2];
++} ManaBlitLayerV1;
++
++#define MANABLIT_CACHE_SLOTS 512u
++typedef struct
++{
++   unsigned key;
++   uint32_t pass;
++   uint8_t source[32];
++   uint8_t pixels[64];
++   bool empty;
++} ManaBlitTile;
++
++static ManaBlitTile manablit_tiles[MANABLIT_CACHE_SLOTS];
++static uint32_t manablit_pass;
++static uint8_t manablit_planes[256][8];
++
++static void ManaBlitInit(void)
++{
++   unsigned byte, x;
++   memset(manablit_tiles, 0, sizeof(manablit_tiles));
++   manablit_pass = 0;
++   for (byte = 0; byte < 256; byte++)
++      for (x = 0; x < 8; x++)
++         manablit_planes[byte][x] = (byte >> (7 - x)) & 1;
++}
++
++static const ManaBlitTile *ManaBlitLookup(const ManaBlitLayerV1 *view, unsigned address)
++{
++   const unsigned bytes = view->bpp * 8;
++   const unsigned key = (address << 3) | view->bpp;
++   ManaBlitTile *tile = &manablit_tiles[((address >> 4) ^ (address >> 13) ^
++         view->bpp) & (MANABLIT_CACHE_SLOTS - 1)];
++   const uint8_t *source = view->vram + address;
++   unsigned y, x, p;
++   if (tile->key == key && tile->pass == manablit_pass)
++      return tile;
++   tile->pass = manablit_pass;
++   if (tile->key == key && !memcmp(tile->source, source, bytes))
++      return tile;
++   tile->key = key;
++   memcpy(tile->source, source, bytes);
++   memset(tile->pixels, 0, sizeof(tile->pixels));
++   tile->empty = true;
++   for (p = 0; p < view->bpp; p++)
++      for (y = 0; y < 8; y++)
++      {
++         const unsigned plane = source[(p >> 1) * 16 + y * 2 + (p & 1)];
++         tile->empty &= plane == 0;
++         for (x = 0; x < 8; x++)
++            tile->pixels[y * 8 + x] |= manablit_planes[plane][x] << p;
++      }
++   return tile;
++}
++
++static void ManaBlitDrawLayer(const ManaBlitLayerV1 *view)
++{
++   unsigned y, group, window;
++   const unsigned windows = view->clip->Count[view->layer];
++   if (++manablit_pass == 0)
++   {
++      ManaBlitInit();
++      manablit_pass = 1;
++   }
++   for (y = view->first; y <= view->last; y += group)
++   {
++      const unsigned vo = view->lines[y].BG[view->layer].VOffset;
++      const unsigned ho = view->lines[y].BG[view->layer].HOffset;
++      const unsigned row = y + vo;
++      const unsigned tile_y = row >> 3;
++      const unsigned page_y = (view->map_size & 2) && (tile_y & 32) ?
++         (1 + (view->map_size & 1)) * 2048 : 0;
++      const unsigned row_address = view->map + page_y + (tile_y & 31) * 64;
++      for (group = 1; group < 8 - (row & 7) && y + group <= view->last; group++)
++         if (view->lines[y + group].BG[view->layer].VOffset != vo ||
++             view->lines[y + group].BG[view->layer].HOffset != ho)
++            break;
++
++      for (window = 0; window < (windows ? windows : 1); window++)
++      {
++         unsigned x = windows ? view->clip->Left[window][view->layer] : 0;
++         const unsigned right = windows ? view->clip->Right[window][view->layer] : 256;
++         while (x < right)
++         {
++            const unsigned world_x = ho + x;
++            const unsigned page_x = (view->map_size & 1) && (world_x & 256) ? 2048 : 0;
++            const unsigned map_address = (row_address + page_x + ((world_x >> 3) & 31) * 2) & 0xffff;
++            const unsigned entry = view->vram[map_address] | (view->vram[map_address + 1] << 8);
++            const unsigned address = (view->graphics + (entry & 1023) * view->bpp * 8) & 0xffff;
++            const ManaBlitTile *tile = ManaBlitLookup(view, address);
++            const unsigned offset = world_x & 7;
++            unsigned length = 8 - offset, dy, dx;
++            if (length > right - x)
++               length = right - x;
++            if (!tile->empty)
++            {
++               const uint8_t priority = view->priority[(entry >> 13) & 1];
++               const unsigned colours = view->palette_base +
++                  (((entry >> 10) & view->palette_mask) << view->palette_shift);
++               const uint16_t *palette = view->palette + colours;
++               const unsigned flip_x = (entry & 0x4000) ? 7 : 0;
++               const unsigned flip_y = (entry & 0x8000) ? 7 : 0;
++               for (dy = 0; dy < group; dy++)
++               {
++                  const uint8_t *indices = tile->pixels + (((row + dy) & 7) ^ flip_y) * 8;
++                  const unsigned screen = (y + dy) * view->pitch + x;
++                  uint16_t *pixels = view->pixels + screen;
++                  uint8_t *depth = view->depth + screen;
++                  for (dx = 0; dx < length; dx++)
++                  {
++                     const unsigned colour = indices[(offset + dx) ^ flip_x];
++                     if (colour && depth[dx] < priority)
++                     {
++                        pixels[dx] = palette[colour];
++                        depth[dx] = priority;
++                     }
++                  }
++               }
++            }
++            x += length;
++         }
++      }
++   }
++}
++#endif

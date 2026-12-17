@@ -1,0 +1,23 @@
+# Anti-farming (B6): dodging again and again beside the same idle Rabite pays
+# one near miss; that monster pays again only after SOM_XP_REPEAT_FRAMES.
+# Start: rabites.state (map 130).
+#! expect-log XP Swordsmanship \+\d+ \(near miss\)
+#! expect-no-log near miss\)(.*\n)*.*near miss\)
+#! start rabites.state
+expect u16 00DC == 130
+cmd class_0
+frames 30
+monster 0 -200 200
+monster 1 -200 -200
+monster 2 12 0
+hold A 1
+frames 40
+monster 2 12 0
+hold A 1
+frames 40
+monster 2 12 0
+hold A 1
+frames 40
+monster 2 12 0
+hold A 1
+frames 40

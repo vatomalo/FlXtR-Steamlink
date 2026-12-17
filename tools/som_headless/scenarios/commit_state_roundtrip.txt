@@ -1,0 +1,27 @@
+# Class commitment in the save-state's progression section (B6; start:
+# party_field.state, whose section was written before commitments: an
+# older payload, migrated with a line). A state taken with the boy committed
+# to Monk alone, loaded after he committed to two more, brings back his one
+# commitment; the girl's commitment comes back too.
+#! expect-log COMMIT migrated GIRL: Divine Arts
+#! expect-log COMMIT BOY commits to Martial Arts \(1/3, the AI\)
+#! expect-log COMMIT GIRL commits to Ninjutsu \(2/3, the AI\)
+#! expect-log COMMIT BOY commits to Necromancy \(2/3, the AI\)
+#! expect-log COMMIT BOY commits to Archery \(3/3, the AI\)
+#! expect-log COMMIT report BOY: 3/3 \[Martial Arts, Archery, Necromancy\] wearing Archery
+#! expect-log PROGRESS restored from the save state \(slot \d+\): class 1 \(classless 0\)\n(.*\n)*?.*COMMIT report BOY: 1/3 \[Martial Arts\] wearing Martial Arts
+#! expect-log COMMIT report BOY: 1/3 \[Martial Arts\] wearing Martial Arts(.*\n)*?.*COMMIT report GIRL: 2/3 \[Ninjutsu, Divine Arts\] wearing Ninjutsu
+#! expect-no-log PROGRESS trailer of the save state unreadable
+#! start party_field.state
+frames 60
+cmd class_1
+cmd ally_class_1_02
+frames 30
+snapshot committed.state
+cmd class_13
+cmd class_11
+frames 10
+cmd commit_report
+load committed.state
+frames 30
+cmd commit_report

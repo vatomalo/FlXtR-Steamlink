@@ -1,0 +1,23 @@
+# Anti-farming (B6): a world object (a barrel) is not a monster. Sword hits
+# on it break it the game's way but train no discipline. Start: map52.state.
+#! expect-log hit object 1 \(wood barrel\)
+#! expect-no-log \] XP \w
+#! start map52.state
+frames 90
+cmd class_0
+frames 30
+monster 0 -200 200
+monster 1 -200 -200
+monster 2 200 200
+hold RIGHT 8
+frames 30
+cmd object_debug on
+cmd object_spawn barrel
+hold B 2
+frames 40
+hold B 2
+frames 40
+hold B 2
+frames 40
+hold B 2
+frames 40

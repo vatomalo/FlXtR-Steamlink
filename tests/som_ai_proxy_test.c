@@ -843,7 +843,7 @@ int main(void){
         mocked_wram[0xE600+0x59]=0;mocked_wram[0xE600+0x1F0]=0;
         mocked_wram[0xE782]--;
         som_combat_observe(mocked_wram);
-        som_combo_frame();
+        som_combo_frame();som_xp_ledger_frame();   /* the ledger pays the confirmed HP loss */
         assert(combo.hits==h+1);
     }
     assert(combo.mixes==1&&som_combo_level(&combo)==3);  /* 5 hits = 2, +1 mix */
@@ -4441,6 +4441,72 @@ int main(void){
         assert(som_caster_swing_idle(cram,1u,5u));                       /* too far */
         assert(!som_caster_swing_idle(cram,1u,3u));                      /* the Mage is not held */
         familiar.slot=keep_fam;
+    }
+    {   /* Class commitment through the AI's and the tests' commands (B6, directive P1):
+         * a free slot commits, a full hero is refused, switches wait while
+         * the hero attacks or was just hit, a release needs a town and
+         * seals its slot until the next save. */
+        backend_retro_get_memory_data=mocked_memory_data;
+        backend_retro_get_memory_size=mocked_memory_size;
+        memset(mocked_wram,0,sizeof(mocked_wram));
+        mocked_wram[0xE000]=1;mocked_wram[0xE4]=1;mocked_wram[0xE6]=0x0F;mocked_wram[0xED]=0x80;
+        som_disc_init(&disciplines);disc_file="/nonexistent/flxtr-disciplines";
+        som_commit_fresh(&disciplines);               /* an old save, migrated: all open, none committed */
+        som_cev_clear(&combat);memset(hero_hurt_frame,0,sizeof(hero_hurt_frame));
+        som_manual_disciplines=0;prog.owner=0;frame_number=50000;
+        evade_active=flykick.active=blink_active=throw_active=0;special_stage=0;bash_stage=0;
+        assert(som_handle_command("class_0")&&som_handle_command("class_1")&&som_handle_command("class_2"));
+        assert(som_commit_count(&disciplines,0)==3&&disciplines.selected==2);
+        assert(!som_handle_command("class_3")&&disciplines.selected==2);   /* the AI respects the three */
+        assert(som_handle_command("class_0")&&disciplines.selected==0);    /* among its own: free */
+        assert(som_handle_command("class_none")&&disciplines.selected==SOM_DISCIPLINE_NONE);
+        assert(som_handle_command("ally_class_1_05")&&disciplines.party[0]==5&&som_commit_has(&disciplines,1,5));
+        assert(!som_commit_has(&disciplines,0,5));                          /* per hero */
+        hero_hurt_frame[0]=frame_number;
+        assert(!som_handle_command("class_1"));                            /* just hit */
+        frame_number+=SOM_COMMIT_HURT_FRAMES;
+        combat.a[0].present=1;combat.a[0].attacking=1;
+        assert(!som_handle_command("class_1"));                            /* mid-attack */
+        combat.a[0].attacking=0;
+        assert(som_handle_command("class_1")&&disciplines.selected==1);
+        assert(!som_handle_command("respec_0_1"));                         /* a combat map */
+        mocked_wram[0xED]=0;
+        assert(som_handle_command("respec_0_1")&&disciplines.selected==SOM_DISCIPLINE_NONE);
+        assert(!som_handle_command("class_3")&&!som_handle_command("commit_0_3"));   /* sealed */
+        som_commit_saved(&disciplines);
+        assert(som_handle_command("commit_0_3")&&som_commit_has(&disciplines,0,3)&&disciplines.selected==SOM_DISCIPLINE_NONE);
+        assert(som_handle_command("commit_report"));
+        /* Healing teaches only real healing: a Cleric's touch on a full-HP
+         * ally gives nothing, on a hurt one Divine Arts. */
+        static uint8_t hram[0x20000];
+        uint8_t *boy=hram+0xE000u,*girl=hram+0xE200u;
+        boy[0]=1;som_put_word(boy+2,100);som_put_word(boy+4,100);som_put_word(boy+0x182,80);som_put_word(boy+0x184,80);
+        girl[0]=1;som_put_word(girl+2,110);som_put_word(girl+4,100);som_put_word(girl+0x182,50);som_put_word(girl+0x184,50);
+        const int keep_fam=familiar.slot;familiar.slot=-1;
+        const uint32_t xp0=disciplines.experience[SOM_DISC_CLERIC];const uint16_t lv0=disciplines.level[SOM_DISC_CLERIC];
+        frame_number+=10;som_cleric_touch(hram,0u,1u);
+        assert(disciplines.experience[SOM_DISC_CLERIC]==xp0&&disciplines.level[SOM_DISC_CLERIC]==lv0);
+        som_put_word(girl+0x182,20);
+        frame_number+=10;som_cleric_touch(hram,0u,1u);
+        assert(disciplines.experience[SOM_DISC_CLERIC]>xp0||disciplines.level[SOM_DISC_CLERIC]>lv0);
+        familiar.slot=keep_fam;
+        /* The ledger: a blow on a monster that loses no HP pays nothing. */
+        som_xpl_clear(&xp_ledger);
+        mocked_wram[0xE600]=1;mocked_wram[0xE780]=7;som_put_word(mocked_wram+0xE782,40);
+        som_cev_clear(&combat);som_combat_observe(mocked_wram);xp_ledger_cursor=0;
+        const uint32_t sw0=disciplines.experience[0];const uint16_t sl0=disciplines.level[0];
+        som_xp_on_monster(0u,0u,SOM_XP_HIT,1u,40u,0,"test blow");
+        for(unsigned f=0;f<=SOM_XPL_WINDOW;f++){frame_number++;som_combat_observe(mocked_wram);som_xp_ledger_frame();}
+        assert(disciplines.experience[0]==sw0&&disciplines.level[0]==sl0&&xp_ledger.withheld==1);
+        som_xp_on_monster(0u,0u,SOM_XP_HIT,1u,40u,0,"test blow");
+        frame_number++;som_put_word(mocked_wram+0xE782,30);som_combat_observe(mocked_wram);som_xp_ledger_frame();
+        assert(xp_ledger.confirmed==1&&(disciplines.experience[0]>sw0||disciplines.level[0]>sl0));
+        familiar.slot=0;                                                    /* the heroes' own monster */
+        som_xp_on_monster(0u,0u,SOM_XP_HIT,1u,40u,0,"test blow");
+        assert(xp_ledger.refused==1);
+        familiar.slot=keep_fam;
+        memset(mocked_wram,0,sizeof(mocked_wram));
+        som_disc_init(&disciplines);
     }
     puts("PASS: Turbo actions, tile steps, ring AI signal, idle auto-start, override, and WRAM export");
     return 0;

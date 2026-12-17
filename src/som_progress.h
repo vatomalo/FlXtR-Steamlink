@@ -54,6 +54,15 @@ typedef struct {
     uint8_t look_set;
     uint8_t look[3][3];
     uint8_t banter_set,banter_profile[14];
+    /* Class commitments per hero (2026-12-17), one line
+     * "commit1 <committed boy> <girl> <sprite> <sealed b g s> <respecs b g s>"
+     * (hex masks, decimal counts). The line has its own version: older
+     * builds skip it, and records without it (all before 2026-12-17) load
+     * with commit_set 0, which the loader migrates (som_commit_migrate). */
+    uint8_t commit_set;
+    uint16_t committed[3];
+    uint8_t sealed[3];
+    uint16_t respecs[3];
 } SomProgress;
 
 static inline uint64_t som_prog_hash(const uint8_t *data,size_t size){
@@ -88,6 +97,10 @@ static inline void som_prog_from_disc(SomProgress *p,const SomDisciplines *d){
     memcpy(p->held,d->held,sizeof(p->held));
     memcpy(p->level,d->level,sizeof(p->level));
     memcpy(p->experience,d->experience,sizeof(p->experience));
+    p->commit_set=d->commit_set;
+    memcpy(p->committed,d->committed,sizeof(p->committed));
+    memcpy(p->sealed,d->sealed,sizeof(p->sealed));
+    memcpy(p->respecs,d->respecs,sizeof(p->respecs));
 }
 static inline void som_prog_to_disc(const SomProgress *p,SomDisciplines *d){
     d->selected=p->selected;
@@ -97,12 +110,24 @@ static inline void som_prog_to_disc(const SomProgress *p,SomDisciplines *d){
     memcpy(d->level,p->level,sizeof(d->level));
     memcpy(d->experience,p->experience,sizeof(d->experience));
     memset(d->last_event,0,sizeof(d->last_event));
+    /* Commitments: the record's, or (an older record) migrated from the
+     * classes worn and held; d->migrated tells the caller to log it. */
+    d->commit_set=p->commit_set;d->migrated=0;d->confirm=0;
+    memcpy(d->committed,p->committed,sizeof(d->committed));
+    memcpy(d->sealed,p->sealed,sizeof(d->sealed));
+    memcpy(d->respecs,p->respecs,sizeof(d->respecs));
+    memset(d->unkept,0,sizeof(d->unkept));
+    if(d->commit_set)for(unsigned w=0;w<3u;w++)d->held[w]|=d->committed[w];
+    else som_commit_migrate(d);
 }
 /* A new game in the classless rules: nobody has a class. */
 static inline void som_prog_classless(SomProgress *p){
     p->classless=1;p->selected=SOM_DISCIPLINE_NONE;
     p->party[0]=p->party[1]=SOM_DISCIPLINE_NONE;
     memset(p->held,0,sizeof(p->held));
+    p->commit_set=1;
+    memset(p->committed,0,sizeof(p->committed));memset(p->sealed,0,sizeof(p->sealed));
+    memset(p->respecs,0,sizeof(p->respecs));
 }
 /* Text form; the last line is "sum <fnv of everything before it>". Returns
  * the length written, 0 if it did not fit. */
@@ -148,6 +173,14 @@ static inline size_t som_prog_format(const SomProgress *p,char *out,size_t cap){
         if(w<0||(size_t)w>=cap-n)return 0;
         n+=(size_t)w;
     }
+    if(p->commit_set){
+        w=snprintf(out+n,cap-n,"commit1 %04x %04x %04x %u %u %u %u %u %u\n",(unsigned)p->committed[0],
+                   (unsigned)p->committed[1],(unsigned)p->committed[2],(unsigned)p->sealed[0],
+                   (unsigned)p->sealed[1],(unsigned)p->sealed[2],(unsigned)p->respecs[0],
+                   (unsigned)p->respecs[1],(unsigned)p->respecs[2]);
+        if(w<0||(size_t)w>=cap-n)return 0;
+        n+=(size_t)w;
+    }
     if(p->banter_set){
         if(cap-n<60u)return 0;
         memcpy(out+n,"banter1 ",8);n+=8;
@@ -184,6 +217,17 @@ static inline int som_prog_parse(const char *text,size_t len,SomProgress *p){
                (q2>=SOM_DISCIPLINE_COUNT&&q2!=SOM_DISCIPLINE_NONE))return SOM_PROG_CORRUPT;
             q.classless=1;q.party[0]=(uint8_t)g;q.party[1]=(uint8_t)q2;
             for(unsigned j=0;j<3u;j++)q.held[j]=(uint16_t)h[j];
+        }
+        else if(!strncmp(line,"commit1 ",8)){
+            unsigned c[3],sl[3],r[3];
+            if(sscanf(line,"commit1 %x %x %x %u %u %u %u %u %u",&c[0],&c[1],&c[2],&sl[0],&sl[1],&sl[2],
+                      &r[0],&r[1],&r[2])!=9)return SOM_PROG_CORRUPT;
+            for(unsigned j=0;j<3u;j++){
+                if(c[j]>0xFFFFu||som_commit_bits(c[j])>SOM_COMMIT_MAX||sl[j]>SOM_COMMIT_MAX||r[j]>0xFFFFu)
+                    return SOM_PROG_CORRUPT;
+                q.committed[j]=(uint16_t)c[j];q.sealed[j]=(uint8_t)sl[j];q.respecs[j]=(uint16_t)r[j];
+            }
+            q.commit_set=1;
         }
         else if(sscanf(line,"selected %u",&selected)==1)seen|=8;
         else if(sscanf(line,"d %u %u %lu",&i,&level,&xp)==3){

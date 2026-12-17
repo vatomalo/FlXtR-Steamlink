@@ -1,0 +1,30 @@
+# Class commitment (B6, directive P1; start: rabites.state): the AI's class
+# picks commit while a slot is free (three at most), switch freely among the
+# committed ones, and an uncommitted fourth is refused; L2+R1 steps through
+# the committed classes only.
+#! expect-log COMMIT BOY commits to Swordsmanship \(1/3, the AI\)
+#! expect-log COMMIT BOY commits to Martial Arts \(2/3, the AI\)
+#! expect-log COMMIT BOY commits to Ninjutsu \(3/3, the AI\)
+#! expect-log CLASS Dark Arts refused for BOY: all classes committed
+#! expect-log DISCIPLINE selected=0 by the AI(.*\n)*.*DISCIPLINE selected=1 by the AI(.*\n)*.*DISCIPLINE selected=2 by the AI(.*\n)*.*DISCIPLINE selected=0 by the AI
+#! expect-log DISCIPLINE selected=1 by L2\+R1
+#! expect-log COMMIT report BOY: 3/3 \[Swordsmanship, Martial Arts, Ninjutsu\] wearing Martial Arts
+#! expect-no-log DISCIPLINE selected=5
+#! expect-no-log COMMIT BOY commits to Dark Arts
+#! start rabites.state
+expect u16 00DC == 130
+monster 0 -200 200
+monster 1 -200 -200
+monster 2 200 200
+frames 30
+cmd class_0
+cmd class_1
+cmd class_2
+cmd class_5
+frames 10
+cmd class_0
+frames 30
+hold L2 4
+hold L2,R 3
+frames 30
+cmd commit_report

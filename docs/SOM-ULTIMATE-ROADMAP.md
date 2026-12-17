@@ -148,7 +148,7 @@ Last update: 2026-12-17 (A2: red-screen cause found and fixed headless; live hou
 | B3 New classes: Swordmaster, Valkyrie, Starlancer, Gunslinger | desirable | missing | specs first; reuse weapon styles and Artificer ammo |
 | B4 Anatomy sockets beyond the head (hands/grips, back, feet), body types | 1.0 | partial | extend ManaRig per picture: grip socket from weapon frames |
 | B5 Creator tooling: contact-sheet regression over every pose for P1-P3 | 1.0 | partial | `tools/som_anatomy_tool.c` output as an S: test |
-| B6 Skill progression separation (skills / class mastery / proficiency) and anti-farming | 1.0 | partial | audit discipline XP sources against the directive's exploit list |
+| B6 Skill progression separation (skills / class mastery / proficiency) and anti-farming; class commitment (P1) | 1.0 | needs verification (12-17, `feature/som-b6-progression`) | live check of the commit/respec menu; fold weapon styles into the record; teach the Qwen bridge the commitments (D:SOM-PROGRESSION section 5) |
 | B7 Gambit conditions and presets per class | desirable | partial | |
 | B8 Cooperative techniques (human and AI) | desirable | missing | |
 
@@ -193,3 +193,4 @@ Each item gets the A-style detail when it starts:
 | 2026-12-16 | A4.2 environment round trip + older state; B with a full ring swings again | `S:environment_state`, `S:environment_state_older`, `S:object_b_pickup_ring_full` passed; full run 185/185 real-ROM, 54/54 unit (states folder core updated to the ROM-hook build) |
 | 2026-12-16 | A4.2 done: older states for progression, world, generals; one state with all sections | `S:state_progress_older`, `S:world_state_older`, `S:generals_state_older`, `S:state_all_sections` passed; full run 189/189 real-ROM, 54/54 unit |
 | 2026-12-17 | A2 raids: red screen reproduced, cause found, fixed headless | `S:raid_combat_town`, `S:raid_combat_town_fight` passed; full run 191/191 real-ROM, 54/54 unit |
+| 2026-12-17 | B6 progression audit, anti-farming ledger, class commitment (P1), `feature/som-b6-progression` | D:SOM-PROGRESSION; new `U:test-som-progression`; 11 new scenarios (`S:commit_*`, `S:xp_*`); full run 202/202 real-ROM, 55/55 unit; not seen live |

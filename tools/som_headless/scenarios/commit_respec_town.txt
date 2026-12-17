@@ -1,0 +1,21 @@
+# Respec (B6, directive P1; start: potos_house.state, inside a Potos house:
+# not a combat map). A committed class can be released there; the hero is
+# classless again, the levels stay, and the freed slot is sealed until the
+# next save, so classes cannot be cycled for free.
+#! expect-log COMMIT BOY commits to Swordsmanship \([12]/3, the AI\)
+#! expect-log COMMIT BOY released Swordsmanship \(respec 1\): slot sealed until the next save
+#! expect-log CLASS \w[\w &]* refused for BOY: a released slot is sealed until the next save
+#! expect-log COMMIT report BOY: 2/3 \[.*\] wearing .*, sealed 1, respecs 1
+#! expect-no-log COMMIT BOY release Swordsmanship refused
+#! start potos_house.state
+frames 60
+expect u8 00ED < 0x80
+cmd class_0
+frames 10
+cmd respec_0_0
+frames 10
+cmd class_1
+cmd class_2
+cmd class_3
+frames 10
+cmd commit_report

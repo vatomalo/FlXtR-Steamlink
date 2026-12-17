@@ -1380,11 +1380,15 @@ static void som_look_restore(const SomProgress *p,int keep){
             if(som_head_entry(&head_pack,i)[0]==p->look[who][1]){creator_hair[who]=(uint8_t)(i+SOM_OWN_STYLES);break;}
     }
 }
+static void som_commit_log(unsigned who,unsigned cls,const char *by);
+static void som_commit_migration_report(void);
 /* The creator's first class: held (so a classless game allows it) and worn. */
 static void som_creator_class_apply(unsigned who){
     if(who>=SOM_PARTY_MEMBERS||!creator_class[who]||creator_class[who]>SOM_DISCIPLINE_COUNT)return;
     const unsigned cls=creator_class[who]-1u;
     disciplines.held[who]|=(uint16_t)(1u<<cls);
+    if(som_commit_add(&disciplines,who,cls)==SOM_COMMIT_OK&&disciplines.commit_set)
+        som_commit_log(who,cls,"the creator's first class");
     if(who==0u){disciplines.selected=(uint8_t)cls;som_disc_save();som_class_selected();}
     else{
         const uint8_t was=disciplines.who;
@@ -1477,6 +1481,7 @@ static void som_prog_frame(void){
         const uint64_t fp=som_prog_slot_fingerprint(sram,k);
         if(prog_baseline&&fp!=prog_seen[k]&&in_play==(int)k){
             prog.owner=fp;prog.slot=k;prog.rom=prog_rom;
+            som_commit_saved(&disciplines);        /* rested: released class slots open again */
             const int ok=som_prog_write();
             fprintf(stderr,"[som-ai] PROGRESS saved with slot %u (%016llx)%s\n",k+1u,
                     (unsigned long long)fp,ok?"":": write failed");
@@ -1498,6 +1503,7 @@ static void som_prog_frame(void){
             else{
                 som_prog_fresh(&prog,prog_rom);som_banter_restore(&prog);
                 const uint8_t keep=disciplines.selected;
+                prog.selected=keep;                /* migrated as the class worn */
                 som_prog_to_disc(&prog,&disciplines);som_perk_prog_restore(&prog);disciplines.selected=keep;
                 som_look_restore(&prog,0);
             }
@@ -1513,13 +1519,14 @@ static void som_prog_frame(void){
             for(unsigned who=0;who<SOM_PARTY_MEMBERS;who++)som_creator_class_apply(who);   /* the look is kept */
         }else if(in_play<0&&prog_session_first){
             const uint8_t keep=disciplines.selected;
-            som_prog_fresh(&prog,prog_rom);som_prog_to_disc(&prog,&disciplines);som_perk_prog_restore(&prog);
+            som_prog_fresh(&prog,prog_rom);prog.selected=keep;som_prog_to_disc(&prog,&disciplines);som_perk_prog_restore(&prog);
             disciplines.selected=keep;
             fprintf(stderr,"[som-ai] PROGRESS new game (no matching save): fresh progression\n");
         }
         prog_session_first=0;
     }
     prog_was_field=field;
+    som_commit_migration_report();
 }
 /* Classless games, every 30 frames: what each hero may become (level and
  * stats), what they have been, and a note when the first choice opens. */
@@ -1611,6 +1618,7 @@ static uint8_t *som_live_wram(void){
  * damage and its owner from the game's own records; the proxy's own damage
  * arrives through som_damage_queue's hook. */
 static SomCombat combat;
+static unsigned long hero_hurt_frame[3];   /* a hero last lost HP (class switches wait) */
 static int combat_trace=-1;                 /* log every event (FLXTR_SOM_COMBAT_TRACE=1, cmd combat_trace) */
 static uint32_t combat_trace_cursor;
 static SomCevActorView combat_view[SOM_CEV_ACTORS];   /* this frame's, for consumers */
@@ -1825,14 +1833,12 @@ static SomXpDecay xp_decay;
 static int xp_dirty;
 static unsigned long xp_saved_frame;
 enum {SOM_XPK_HIT=1,SOM_XPK_FLOW,SOM_XPK_DODGE,SOM_XPK_SPELL,SOM_XPK_CLONE,SOM_XPK_FAMILIAR};
-static void som_xp_give(unsigned discipline,unsigned base,unsigned species,unsigned kind,
-                        const char *why){
-    if(discipline>=SOM_DISCIPLINE_COUNT)return;
+static int som_xp_give_id(unsigned discipline,unsigned base,unsigned species,const char *why,uint64_t event){
+    if(discipline>=SOM_DISCIPLINE_COUNT)return 0;
     const unsigned amount=som_xp_scaled(&xp_decay,species,base,frame_number);
     const unsigned before=disciplines.level[discipline];
     const uint32_t perks_before=som_perk_bits(&disciplines);
-    if(!amount||!som_disc_award(&disciplines,discipline,amount,
-                                som_xp_event(frame_number,kind),1))return;
+    if(!amount||!som_disc_award(&disciplines,discipline,amount,event,1))return 0;
     xp_dirty=1;
     const uint32_t gained=som_perk_bits(&disciplines)&~perks_before;
     for(size_t i=0;i<SOM_PERK_COUNT&&perks_enabled;i++)
@@ -1849,6 +1855,66 @@ static void som_xp_give(unsigned discipline,unsigned base,unsigned species,unsig
             amount,why,(unsigned)disciplines.level[discipline],
             (unsigned long)disciplines.experience[discipline],
             som_disc_next_xp(disciplines.level[discipline]));
+    return 1;
+}
+static void som_xp_give(unsigned discipline,unsigned base,unsigned species,unsigned kind,
+                        const char *why){
+    (void)som_xp_give_id(discipline,base,species,why,som_xp_event(frame_number,kind));
+}
+/* Anti-farming (src/som_xp.h): awards against a monster wait in the ledger
+ * until it really lost HP (or was defeated); evasions pay once per monster
+ * occupant per SOM_XP_REPEAT_FRAMES. */
+static SomXpLedger xp_ledger;
+static SomXpRepeat xp_repeat;
+static uint32_t xp_ledger_cursor;
+static void som_style_give(unsigned species);
+/* hp_before: the monster's HP before this blow (0xFFFF: unknown, take now). */
+static void som_xp_on_monster(unsigned slot,unsigned discipline,unsigned base,unsigned kind,
+                              unsigned hp_before,int style,const char *why){
+    const uint8_t *ram=som_live_wram();
+    if(!ram||slot>2u||discipline>=SOM_DISCIPLINE_COUNT)return;
+    const uint8_t *m=ram+0xE600u+0x200u*slot;
+    if(hp_before==0xFFFFu)hp_before=som_word(m+0x182);
+    const int r=som_xpl_add(&xp_ledger,discipline,base,kind,slot,m[0x180],som_cev_gen(&combat,3u+slot),
+                            hp_before,(int)slot==familiar.slot,style,frame_number,why);
+    if(r==SOM_XPL_OWN_SIDE)
+        fprintf(stderr,"[som-ai] XP-GUARD refused (%s): monster %u is on the heroes' side\n",why,slot);
+}
+/* Once a frame after the combat observer: pay what landed, withhold what
+ * did not (an invulnerable target, a blow that never resolved). */
+static void som_xp_ledger_frame(void){
+    const uint8_t *ram=som_live_wram();
+    if(!ram)return;
+    uint32_t defeated_gen[3]={0,0,0};int defeated[3]={0,0,0};
+    const SomCombatEvent *ev;
+    while((ev=som_cev_next(&combat,&xp_ledger_cursor)))
+        if(ev->kind==SOM_CEV_DEFEATED&&ev->target>=3u&&ev->target<SOM_CEV_ACTORS){
+            defeated[ev->target-3u]=1;defeated_gen[ev->target-3u]=ev->target_gen;
+        }
+    for(unsigned i=0;i<SOM_XPL_CAP;i++){
+        SomXpPending *e=&xp_ledger.p[i];
+        if(!e->used)continue;
+        const uint8_t *m=ram+0xE600u+0x200u*e->slot;
+        const int verdict=som_xpl_judge(e,som_cev_gen(&combat,3u+e->slot),som_word(m+0x182),
+                                        defeated[e->slot]&&defeated_gen[e->slot]==e->gen,frame_number);
+        if(verdict==SOM_XPL_WAIT)continue;
+        if(verdict==SOM_XPL_CONFIRMED){
+            xp_ledger.confirmed++;
+            if(som_xp_give_id(e->discipline,e->base,e->species,e->why,som_xpl_event(e))&&e->style)
+                som_style_give(e->species);
+        }else{
+            xp_ledger.withheld++;
+            fprintf(stderr,"[som-ai] XP-GUARD withheld (%s): monster %u lost no HP\n",e->why?e->why:"?",(unsigned)e->slot);
+        }
+        e->used=0;
+    }
+}
+/* A save state loaded: nothing in flight is paid, and the replayed fight
+ * meets the same fading per-species table (it is not in the state). The
+ * progression itself comes back from the state's own section. */
+static void som_xp_on_state_load(void){
+    som_xpl_clear(&xp_ledger);
+    xp_ledger_cursor=combat.next_seq?combat.next_seq-1u:0u;
 }
 static void som_xp_flush(int now){
     if(xp_dirty&&(now||frame_number-xp_saved_frame>=3600ul)){
@@ -2553,14 +2619,86 @@ static unsigned som_pad1_member(void){
     if(!ram)return 0;
     return som_pad1_member_in(ram);
 }
+/* Class commitment glue (src/som_disciplines.h, docs/SOM-PROGRESSION.md).
+ * May hero `who` change class now? In the ring menu always (the game is
+ * paused); in the field not mid-attack, not mid-move and not within
+ * SOM_COMMIT_HURT_FRAMES of a hit. */
+static int som_class_switch_ok(unsigned who,const char **why){
+    const int attacking=who<SOM_PARTY_MEMBERS&&combat.a[who].present&&combat.a[who].attacking;
+    const int busy=who==som_actor&&som_actor_busy();
+    const unsigned long since=hero_hurt_frame[who%SOM_PARTY_MEMBERS]?
+        frame_number-hero_hurt_frame[who%SOM_PARTY_MEMBERS]:~0ul;
+    if(som_commit_switch_ok(som_manual_disciplines,attacking,busy,since))return 1;
+    if(why)*why=attacking?"mid-attack":busy?"mid-move":"just hit";
+    return 0;
+}
+static void som_commit_log(unsigned who,unsigned cls,const char *by){
+    fprintf(stderr,"[som-ai] COMMIT %s commits to %s (%u/%u, %s)\n",som_party_names[who%SOM_PARTY_MEMBERS],
+            som_discipline_names[cls%SOM_DISCIPLINE_COUNT],som_commit_count(&disciplines,who),SOM_COMMIT_MAX,by);
+}
+/* A load that migrated an older record: say what each hero committed and
+ * what did not fit (its levels stay). */
+static void som_commit_migration_report(void){
+    if(!disciplines.migrated)return;
+    disciplines.migrated=0;
+    for(unsigned who=0;who<SOM_PARTY_MEMBERS;who++){
+        char list[160]="",rest[160]="";
+        for(unsigned c=0;c<SOM_DISCIPLINE_COUNT;c++){
+            char *t=(disciplines.committed[who]>>c&1u)?list:(disciplines.unkept[who]>>c&1u)?rest:NULL;
+            if(t)snprintf(t+strlen(t),sizeof(list)-strlen(t),"%s%s",*t?", ":"",som_discipline_names[c]);
+        }
+        fprintf(stderr,"[som-ai] COMMIT migrated %s: %s%s%s\n",som_party_names[who],*list?list:"no class yet",
+                *rest?"; not committed (levels kept): ":"",rest);
+    }
+}
+/* The AI's (or a test's) pick for hero `who`: a committed class is worn;
+ * an uncommitted one is committed first while the hero has a slot open
+ * (the AI follows the player's rules: never more than SOM_COMMIT_MAX). */
+static int som_class_pick(unsigned who,unsigned cls,const char *by){
+    som_commit_migration_report();          /* a load's migration first, as it was */
+    if(who>=SOM_PARTY_MEMBERS)return 0;
+    if(cls<SOM_DISCIPLINE_COUNT&&!som_disc_may(&disciplines,who,cls))return 0;
+    if(som_disc_member_class(&disciplines,who)==cls)return 1;
+    const char *why="";
+    if(!som_class_switch_ok(who,&why)){
+        fprintf(stderr,"[som-ai] CLASS %s switch refused: %s\n",som_party_names[who],why);
+        return 0;
+    }
+    if(cls<SOM_DISCIPLINE_COUNT&&!som_commit_has(&disciplines,who,cls)){
+        const int r=som_commit_add(&disciplines,who,cls);
+        if(r!=SOM_COMMIT_OK){
+            fprintf(stderr,"[som-ai] CLASS %s refused for %s: %s\n",som_discipline_names[cls],
+                    som_party_names[who],som_commit_names[r]);
+            return 0;
+        }
+        som_commit_log(who,cls,by);
+    }
+    if(who){
+        const uint8_t was=disciplines.who;
+        disciplines.party[who-1u]=(uint8_t)cls;disciplines.who=(uint8_t)who;
+        som_party_class_saved();disciplines.who=was;
+    }else{disciplines.selected=(uint8_t)cls;som_disc_save();som_class_selected();}
+    if(prog.owner)som_prog_write();
+    return 1;
+}
 static void som_class_cycle_member(unsigned who,int dir){
     if(who>=SOM_PARTY_MEMBERS||dir==0)return;
+    som_commit_migration_report();
     /* Through the player's class order (the menu's Y moves a class). */
     const unsigned cur=som_disc_member_class(&disciplines,who);
     const unsigned next=som_disc_order_step_for(&disciplines,who,cur,dir);
     if(next>=SOM_DISCIPLINE_COUNT||next==cur){
-        if(next>=SOM_DISCIPLINE_COUNT)som_overlay_say(&overlay,"No class yet|Level 5 opens the first",SOM_MESSAGE_FRAMES/2u);
+        if(next>=SOM_DISCIPLINE_COUNT)som_overlay_say(&overlay,disciplines.commit_set&&
+            !som_commit_count(&disciplines,who)&&disciplines.can[who]?
+            "No class committed|R3 ring: Classes":"No class yet|Level 5 opens the first",SOM_MESSAGE_FRAMES/2u);
         return;
+    }
+    {   /* committed classes only, and not mid-attack or while hit */
+        const char *why="";
+        if(!som_class_switch_ok(who,&why)){
+            fprintf(stderr,"[som-ai] CLASS %s switch refused: %s\n",som_party_names[who],why);
+            return;
+        }
     }
     if(who){                        /* the girl or the sprite: her own class */
         disciplines.party[who-1u]=(uint8_t)next;disciplines.who=(uint8_t)who;
@@ -2716,6 +2854,7 @@ static void som_hit_puffs_frame(void){
         unsigned h=som_word(o+0x182);
         int active=o[0]==1u&&(i<3u||o[0x180]<0x80u);
         if(active&&live[i]&&id[i]==o[0x180]&&hp[i]>h){
+            if(i<3u)hero_hurt_frame[i]=frame_number?frame_number:1u;   /* class switches wait (commitment) */
             som_bun_boom(bunshin_booms,(int)som_word(o+2),(int)som_word(o+4),2,frame_number);
             som_cam_impact(&camera,hp[i]-h,som_word(o+0x184));    /* the camera feels the hit */
         }
@@ -2738,8 +2877,8 @@ static void som_combo_frame(void){
      * blast), and a killing blow counts though the slot empties at once. */
     static uint32_t combo_cursor;
     unsigned dealt[3]={0,0,0};
+    const unsigned striker=pad2_combo_actor<SOM_PARTY_MEMBERS?pad2_combo_actor:som_pad1_member_in(ram);
     {
-        const unsigned striker=pad2_combo_actor<SOM_PARTY_MEMBERS?pad2_combo_actor:som_pad1_member_in(ram);
         const SomCombatEvent *ev;
         while((ev=som_cev_next(&combat,&combo_cursor))){
             if(ev->kind!=SOM_CEV_DAMAGE||ev->target<3u||ev->target>=SOM_CEV_ACTORS||ev->owner!=striker)continue;
@@ -2756,14 +2895,16 @@ static void som_combo_frame(void){
         /* Every confirmed blow of his earns its rewards (weapon XP, style,
          * on-hit perks, Backstab), whether a B string or a plain swing landed
          * it: strings clear the ladder below, which used to drop them. */
+        /* HP before this frame's blows (the ledger pays once it is lower) */
+        const unsigned hp_before=combo_live[i]&&combo_ids[i]==e[0x180]?combo_hp[i]:0xFFFFu;
         if(dealt[i]&&(int)i!=familiar.slot){
             last_attack_frame=frame_number;
-            const unsigned weapon=ram[0xE1E4],sel=disciplines.selected;
-            som_xp_give(sel==SOM_DISC_NINJUTSU&&weapon==0u?SOM_DISC_NINJUTSU:   /* Taijutsu */
+            /* the striker's own weapon and class (2026-12-17: it used to be the boy's) */
+            const unsigned weapon=ram[0xE1E4u+0x200u*striker],sel=som_disc_member_class(&disciplines,striker);
+            som_xp_on_monster(i,sel==SOM_DISC_NINJUTSU&&weapon==0u?SOM_DISC_NINJUTSU:   /* Taijutsu */
                         som_xp_weapon_discipline(weapon,sel,
                             sel<SOM_DISCIPLINE_COUNT?som_disc_weapons[sel]:NULL),
-                        SOM_XP_HIT,e[0x180],SOM_XPK_HIT,"weapon hit");
-            som_style_give(e[0x180]);
+                        SOM_XP_HIT,SOM_XPK_HIT,hp_before,1,"weapon hit");
             som_perk_hit_exact((uint8_t*)ram,pad2_combo_actor<SOM_PARTY_MEMBERS?pad2_combo_actor:
                                som_pad1_member_in(ram),i,dealt[i],hp);
             if(sel==SOM_DISC_ROGUE&&frame_number<backstab_until){          /* Backstab */
@@ -2788,7 +2929,7 @@ static void som_combo_frame(void){
                         combo.hits,bonus,i);
             }
             if(combo.mixes!=mixes_before)
-                som_xp_give(SOM_DISC_FLOW,SOM_XP_FLOW,e[0x180],SOM_XPK_FLOW,"weapon switch hit");
+                som_xp_on_monster(i,SOM_DISC_FLOW,SOM_XP_FLOW,SOM_XPK_FLOW,hp_before,0,"weapon switch hit");
             if(som_combo_effective_level()){
                 if(som_combo_effective_level()>combo_cam_level)som_cam_combo(&camera,e);   /* push in */
                 combo_cam_level=som_combo_effective_level();
@@ -4814,8 +4955,44 @@ static void som_input_poll(void){
             }else if(som_juke_press(&jukebox,menu_pressed,request,sizeof(request)))
                 som_juke_send(request);
         }else if(som_manual_disciplines && menu_pressed){
+            {const uint8_t *r=som_live_wram();disciplines.combat_map=(uint8_t)(r&&(r[0xED]&0x80u));}
+            const unsigned asked_who=disciplines.who%SOM_PARTY_MEMBERS;
+            som_commit_migration_report();
             int result=som_disc_press(&disciplines,menu_pressed);
-            if(result==SOM_DISC_CLOSED){
+            if(result==SOM_DISC_COMMIT_ASK){
+                const unsigned cls=(disciplines.confirm-1u)%SOM_DISCIPLINE_COUNT;
+                char text[80];
+                snprintf(text,sizeof(text),"^%s %s?|B yes  (%u/%u committed)",disciplines.confirm_release?
+                         "Release":"Commit to",som_discipline_titles[cls],som_commit_count(&disciplines,asked_who),SOM_COMMIT_MAX);
+                som_overlay_say(&overlay,text,SOM_MESSAGE_FRAMES);
+                fprintf(stderr,"[som-ai] COMMIT asks: %s %s %s? (B yes)\n",som_party_names[asked_who],
+                        disciplines.confirm_release?"release":"commit to",som_discipline_names[cls]);
+            }else if(result==SOM_DISC_COMMITTED){
+                const unsigned cls=som_disc_member_class(&disciplines,asked_who);
+                som_commit_log(asked_who,cls,"confirmed in the menu");
+                if(asked_who){const uint8_t was=disciplines.who;disciplines.who=(uint8_t)asked_who;
+                              som_party_class_saved();disciplines.who=was;}
+                else{som_disc_save();som_class_selected();
+                     fprintf(stderr,"[som-ai] DISCIPLINE selected=%u (saved)\n",(unsigned)disciplines.selected);}
+                if(prog.owner)som_prog_write();
+            }else if(result==SOM_DISC_RELEASED){
+                fprintf(stderr,"[som-ai] COMMIT %s released a class (respec %u): %u/%u committed, slot sealed until the next save\n",
+                        som_party_names[asked_who],(unsigned)disciplines.respecs[asked_who],
+                        som_commit_count(&disciplines,asked_who),SOM_COMMIT_MAX);
+                som_overlay_say(&overlay,"^Class released|the slot opens after a save",SOM_MESSAGE_FRAMES);
+                if(asked_who){const uint8_t was=disciplines.who;disciplines.who=(uint8_t)asked_who;
+                              som_party_class_saved();disciplines.who=was;}
+                else{som_disc_save();som_class_selected();}
+                if(prog.owner)som_prog_write();
+            }else if(result==SOM_DISC_COMMIT_CANCELLED){
+                fprintf(stderr,"[som-ai] COMMIT cancelled\n");
+            }else if(result==SOM_DISC_COMMIT_REFUSED){
+                char text[80];
+                snprintf(text,sizeof(text),"^Class|%s",som_commit_names[disciplines.refusal%SOM_COMMIT_RESULTS]);
+                som_overlay_say(&overlay,text,SOM_MESSAGE_FRAMES);
+                fprintf(stderr,"[som-ai] COMMIT refused for %s: %s\n",som_party_names[asked_who],
+                        som_commit_names[disciplines.refusal%SOM_COMMIT_RESULTS]);
+            }else if(result==SOM_DISC_CLOSED){
                 som_manual_disciplines=0;
                 fprintf(stderr,"[som-ai] MANUAL DISCIPLINES closed\n");
             }else if(result==SOM_DISC_SELECTED){
@@ -5996,9 +6173,10 @@ static void som_cleric_touch(uint8_t *ram,unsigned who,unsigned map){
     if(best>=0){
         uint8_t *o=ram+0xE000u+0x200u*(unsigned)best;
         const unsigned heal=10u+me[0x181]/2u+level/2u;
+        const unsigned gain=som_xp_heal_gain(som_word(o+0x182),som_word(o+0x184),heal);
         som_queue_heal(o,heal);
         som_class_show(who,SOM_BOLT_TOUCH,(int)som_word(o+2),(int)som_word(o+4),me[0x10],map);
-        som_xp_give(SOM_DISC_CLERIC,SOM_XP_SPELL,0x7Fu,SOM_XPK_SPELL,"healing touch");
+        if(gain)som_xp_give(SOM_DISC_CLERIC,SOM_XP_SPELL,0x7Fu,SOM_XPK_SPELL,"healing touch");
         fprintf(stderr,"[som-ai] TOUCH %s heals %s %u\n",som_party_names[who],som_party_names[best],heal);
         return;
     }
@@ -6042,7 +6220,7 @@ static void som_dancer_ribbon(uint8_t *ram,unsigned who,unsigned map){
         som_queue_damage(m,damage,who,SOM_ABIL_CLASS_ATTACK);monster_hit_frame[k]=frame_number;monster_hit_who[k]=who;
         const int slowed=som_class_status(m,0x0004u,40u);
         som_judged_hit(ram,who,k);
-        som_xp_give(7u,SOM_XP_SPELL/2u,m[0x180],SOM_XPK_SPELL,"ribbon");
+        som_xp_on_monster(k,7u,SOM_XP_SPELL/2u,SOM_XPK_SPELL,0xFFFFu,0,"ribbon");
         fprintf(stderr,"[som-ai] RIBBON %s hits monster %u for %u%s\n",som_party_names[who],k,damage,
                 slowed?" and slows it":"");
     }
@@ -6071,7 +6249,7 @@ static void som_warlock_chain(uint8_t *ram,unsigned who,unsigned map){
     som_queue_damage(m,damage,who,SOM_ABIL_CLASS_ATTACK);monster_hit_frame[best]=frame_number;monster_hit_who[best]=who;
     som_judged_hit(ram,who,(unsigned)best);
     if(som_word(me+0x182)<som_word(me+0x184)&&!som_undead(m[0x180]))som_queue_heal(me,damage/8u+1u);
-    som_xp_give(5u,SOM_XP_SPELL,m[0x180],SOM_XPK_SPELL,"hex chain");
+    som_xp_on_monster((unsigned)best,5u,SOM_XP_SPELL,SOM_XPK_SPELL,0xFFFFu,0,"hex chain");
     const int slot=som_bolt_fire(mage_bolts,who,6u,x,y,me[0x10],0u,map,frame_number);
     if(slot>0){
         SomBolt *b=&mage_bolts[slot-1];
@@ -6324,8 +6502,8 @@ static void som_mage_bolt_frame(uint8_t *ram,int after){
                som_class_status((uint8_t*)m,0x0004u,60u))
                 fprintf(stderr,"[som-ai] SUITON slows monster %d\n",slot);
             if(b->who==0u&&disciplines.selected<SOM_DISCIPLINE_COUNT)
-                som_xp_give(som_xp_spell_discipline(disciplines.selected),SOM_XP_SPELL,
-                            m[0x180],SOM_XPK_SPELL,"mage bolt hit");
+                som_xp_on_monster((unsigned)slot,som_xp_spell_discipline(disciplines.selected),SOM_XP_SPELL,
+                                  SOM_XPK_SPELL,0xFFFFu,0,"mage bolt hit");
         }
     }
 }
@@ -6585,8 +6763,14 @@ static unsigned som_hero_place(const uint8_t *hero){return hero[0x00B];}
 static void som_bunshin_explode(uint8_t *ram,unsigned who,int x,int y){
     som_bun_boom(bunshin_booms,x,y,0,frame_number);
     const unsigned damage=som_bunshin_damage(who);
+    unsigned pend[3],hpb[3];
+    for(unsigned k=0;k<3u;k++){const uint8_t *m=ram+0xE600u+0x200u*k;pend[k]=som_damage_pending(m);hpb[k]=som_word(m+0x182);}
     const unsigned hit=som_bun_blast_by(ram,x,y,damage,familiar.slot,who,SOM_ABIL_CLONE_BLAST);
-    if(hit)som_xp_give(SOM_DISC_NINJUTSU,SOM_XP_CLONE,0xF0u,SOM_XPK_CLONE,"clone explosion");
+    for(unsigned k=0;hit&&k<3u;k++)              /* one award, on the first monster the blast reached */
+        if(som_damage_pending(ram+0xE600u+0x200u*k)>pend[k]){
+            som_xp_on_monster(k,SOM_DISC_NINJUTSU,SOM_XP_CLONE,SOM_XPK_CLONE,hpb[k],0,"clone explosion");
+            break;
+        }
     fprintf(stderr,"[som-ai] BUNSHIN %s explosion at %d,%d: %u monster(s), %u damage\n",
             som_party_names[who%SOM_PARTY_MEMBERS],x,y,hit,damage);
     for(unsigned w=0;w<SOM_PARTY_MEMBERS;w++)    /* a clone's blast is never the exchange strike */
@@ -7041,8 +7225,8 @@ static void som_fuma_frame(uint8_t *ram){
             /* The boomerang just hit it: Coup de Grace and Last Resort apply. */
             fuma_damage+=som_perk_bonus(fuma.slot%SOM_PARTY_MEMBERS,(unsigned)fuma_target,fuma_damage,"fuma strike");
             monster_hit_frame[fuma_target]=frame_number;monster_hit_who[fuma_target]=fuma.slot%SOM_PARTY_MEMBERS;
+            som_xp_on_monster((unsigned)fuma_target,SOM_DISC_NINJUTSU,SOM_XP_HIT,SOM_XPK_HIT,0xFFFFu,0,"fuma strike");
             som_damage_queue(m,fuma_damage,fuma.slot%SOM_PARTY_MEMBERS,SOM_ABIL_FUMA);
-            som_xp_give(SOM_DISC_NINJUTSU,SOM_XP_HIT,m[0x180],SOM_XPK_HIT,"fuma strike");
             fprintf(stderr,"[som-ai] FUMA strike: %u damage queued on monster %d\n",
                     fuma_damage,fuma_target);
         }else fprintf(stderr,"[som-ai] FUMA strike missed: monster %d gone\n",fuma_target);
@@ -7900,7 +8084,8 @@ static int som_kawarimi_one(uint8_t *ram,unsigned who){
         fprintf(stderr,"[som-ai] KAWARIMI exchanged with %s %lu: hero %d,%d -> %d,%d, it -> %d,%d\n",
                 anchor_name,(unsigned long)anchor->id,x0,y0,x,y,x0,y0);
     }else som_overlay_say(&overlay,"^" SOM_KAWARIMI_NAME "!",SOM_MESSAGE_FRAMES/2u);
-    if(toucher>=0)
+    if(toucher>=0&&toucher<3&&toucher!=familiar.slot&&
+       som_xp_repeat_ok(&xp_repeat,SOM_XPK_DODGE,(unsigned)toucher,som_cev_gen(&combat,3u+(unsigned)toucher),frame_number))
         som_xp_give(SOM_DISC_NINJUTSU,SOM_XP_DODGE,
                     ram[SOM_BUN_MONSTER_BASE+SOM_BUN_OBJECT*(unsigned)toucher+0x180u],
                     SOM_XPK_DODGE,"kawarimi");
@@ -8009,7 +8194,8 @@ static void som_hop_step(void){
     }
     if(!evade_xp_given&&som_actor_class()<SOM_DISCIPLINE_COUNT){
         const int near=som_bun_toucher(ram,x,y,SOM_XP_NEAR_MISS_PX,SOM_XP_NEAR_MISS_PX,familiar.slot);
-        if(near>=0){
+        if(near>=0&&near<3&&combat.a[3u+(unsigned)near].alive&&
+           som_xp_repeat_ok(&xp_repeat,SOM_XPK_DODGE,(unsigned)near,som_cev_gen(&combat,3u+(unsigned)near),frame_number)){
             evade_xp_given=1;
             som_xp_give(som_actor_class(),SOM_XP_DODGE,
                         ram[0xE600u+0x200u*(unsigned)near+0x180u],SOM_XPK_DODGE,"near miss");
@@ -12026,9 +12212,9 @@ static void som_throw_frame(uint8_t *ram){
     m[2]=(uint8_t)x;m[3]=(uint8_t)(x>>8);m[4]=(uint8_t)y;m[5]=(uint8_t)(y>>8);
     if(m[0x1ED]<SOM_THROW_DAZE)m[0x1ED]=SOM_THROW_DAZE;
     if(t>=SOM_THROW_FRAMES){
+        som_xp_on_monster((unsigned)throw_slot,SOM_DISC_BUSHIDO,SOM_XP_HIT,SOM_XPK_HIT,0xFFFFu,0,"throw");
         som_damage_queue(m,throw_damage,som_actor,SOM_ABIL_OBJECT);
         som_monster_hit((unsigned)throw_slot);
-        som_xp_give(SOM_DISC_BUSHIDO,SOM_XP_HIT,m[0x180],SOM_XPK_HIT,"throw");
         fprintf(stderr,"[som-ai] THROW landed: %u on monster %d\n",throw_damage,throw_slot);
         throw_active=0;
     }
@@ -14241,10 +14427,7 @@ static int som_handle_command(const char *command){
         unsigned who=0,cls=0;char tail;
         if(!strncmp(command,"ally_class_",11)&&sscanf(command+11,"%1u_%2u%c",&who,&cls,&tail)==2&&
            who>=1u&&who<=2u&&cls<SOM_DISCIPLINE_COUNT){
-            if(!som_disc_may(&disciplines,who,cls))return 0;
-            disciplines.party[who-1u]=(uint8_t)cls;disciplines.who=(uint8_t)who;
-            som_party_class_saved();
-            return 1;
+            return som_class_pick(who,cls,"the AI");
         }
     }
     {
@@ -14354,8 +14537,44 @@ static int som_handle_command(const char *command){
     if(!strncmp(command,"party_class_",12)){
         unsigned w=0,c=0;
         if(sscanf(command+12,"%u_%u",&w,&c)!=2||w<1u||w>2u||c>=SOM_DISCIPLINE_COUNT)return 0;
-        disciplines.party[w-1u]=(uint8_t)c;
-        som_party_class_saved();
+        return som_class_pick(w,c,"a test");
+    }
+    /* Class commitment (docs/SOM-PROGRESSION.md): commit_W_C commits hero W
+     * (0 boy, 1 girl, 2 sprite) to class C without wearing it (the menu's
+     * confirmed B); respec_W_C releases it (refused on combat maps);
+     * commit_report logs every hero's commitments. */
+    if(!strncmp(command,"commit_",7)||!strncmp(command,"respec_",7))som_commit_migration_report();
+    if(!strncmp(command,"commit_report",13)&&!command[13]){
+        for(unsigned w=0;w<SOM_PARTY_MEMBERS;w++){
+            char list[160]="";
+            for(unsigned c=0;c<SOM_DISCIPLINE_COUNT;c++)if(disciplines.committed[w]>>c&1u)
+                snprintf(list+strlen(list),sizeof(list)-strlen(list),"%s%s",*list?", ":"",som_discipline_names[c]);
+            const unsigned cls=som_disc_member_class(&disciplines,w);
+            fprintf(stderr,"[som-ai] COMMIT report %s: %u/%u [%s] wearing %s, sealed %u, respecs %u%s\n",
+                    som_party_names[w],som_commit_count(&disciplines,w),SOM_COMMIT_MAX,list,
+                    cls<SOM_DISCIPLINE_COUNT?som_discipline_names[cls]:"no class",(unsigned)disciplines.sealed[w],
+                    (unsigned)disciplines.respecs[w],disciplines.commit_set?"":" (not in force)");
+        }
+        return 1;
+    }
+    if(!strncmp(command,"commit_",7)||!strncmp(command,"respec_",7)){
+        unsigned w=0,c=0;char tail;
+        if(sscanf(command+7,"%1u_%2u%c",&w,&c,&tail)!=2||w>2u||c>=SOM_DISCIPLINE_COUNT)return 0;
+        const int release=command[0]=='r';
+        const uint8_t *r=som_live_wram();
+        const int res=release?som_commit_release(&disciplines,w,c,r&&(r[0xED]&0x80u)):som_commit_add(&disciplines,w,c);
+        if(res!=SOM_COMMIT_OK){
+            fprintf(stderr,"[som-ai] COMMIT %s %s %s refused: %s\n",som_party_names[w],release?"release":"commit to",
+                    som_discipline_names[c],som_commit_names[res]);
+            return 0;
+        }
+        if(release){
+            fprintf(stderr,"[som-ai] COMMIT %s released %s (respec %u): slot sealed until the next save\n",
+                    som_party_names[w],som_discipline_names[c],(unsigned)disciplines.respecs[w]);
+            if(w){const uint8_t was=disciplines.who;disciplines.who=(uint8_t)w;som_party_class_saved();disciplines.who=was;}
+            else{som_disc_save();som_class_selected();}
+        }else som_commit_log(w,c,"a command");
+        if(prog.owner)som_prog_write();
         return 1;
     }
     /* class_level_C_N: class C at level N (tests of level-gated moves) */
@@ -14394,8 +14613,7 @@ static int som_handle_command(const char *command){
         if(n!=SOM_DISCIPLINE_NONE&&(!end||*end||end==command+6||n>=SOM_DISCIPLINE_COUNT))return 0;
         if(!som_disc_may(&disciplines,0u,(unsigned)n))return 0;
         if(disciplines.selected!=n){
-            disciplines.selected=(uint8_t)n;
-            som_disc_save();som_class_selected();
+            if(!som_class_pick(0u,(unsigned)n,"the AI"))return 0;
             if(gambits.debug_messages&&n<SOM_DISCIPLINE_COUNT){
                 char text[64];
                 snprintf(text,sizeof(text),"^%s|AI chose this class",som_discipline_names[n]);
@@ -20302,6 +20520,7 @@ RETRO_API bool retro_unserialize(const void *data,size_t size){
     if(som_nimbus_any())som_nimbus_land_all(som_live_wram());
     ally_order.until=0;
     som_prt_flush(&perk_rt);som_time_reset(&temporal);
+    som_xp_on_state_load();
     memset(revivals,0,sizeof(revivals));
     memset(attack_dirs,0,sizeof(attack_dirs));      /* no stale directional request after a load */
     memset(arsenal,0,sizeof(arsenal));
@@ -20627,10 +20846,9 @@ static void som_familiar_frame(void){
     }
     const unsigned long strike_before=familiar.last_strike;
     int state=som_familiar_tick(&familiar,ram,frame_number);
-    if(state==SOM_FAMILIAR_HERE&&familiar.last_strike!=strike_before&&familiar.target>=0)
-        som_xp_give(SOM_DISC_SUMMONING,SOM_XP_FAMILIAR,
-                    ram[0xE600u+0x200u*(unsigned)familiar.target+0x180u],SOM_XPK_FAMILIAR,
-                    "familiar strike");
+    if(state==SOM_FAMILIAR_HERE&&familiar.last_strike!=strike_before&&familiar.target>=0&&familiar.target<3)
+        som_xp_on_monster((unsigned)familiar.target,SOM_DISC_SUMMONING,SOM_XP_FAMILIAR,SOM_XPK_FAMILIAR,
+                          0xFFFFu,0,"familiar strike");
     if(state==SOM_FAMILIAR_HERE&&!familiar_is_native_control&&!familiar_undead)
         som_familiar_reapply(&familiar_carry,ram,som_vram()); /* own slot only */
     if(state==SOM_FAMILIAR_HERE){
@@ -22030,7 +22248,7 @@ static void som_run_frame(void){
     som_pad2_guard_finish();
     if(turbo_test)som_revival_frame(post_ram);
     const uint64_t perf_core_us=perf_core?som_perf_now_us()-perf_core:0;
-    if(test_enabled&&on_turbo){som_hit_puffs_frame();som_combo_frame();}
+    if(test_enabled&&on_turbo){som_hit_puffs_frame();som_combo_frame();som_xp_ledger_frame();}
     if(turbo_test&&post_ram)som_arsenal_frame(post_ram);
     if(turbo_test&&post_ram){
         som_mage_bolt_frame(post_ram,1);

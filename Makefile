@@ -172,6 +172,13 @@ test-som-weapon-styles:
 
 .PHONY: test-som-weapon-styles
 
+test-som-progression:
+	@mkdir -p build
+	$(CC) $(CFLAGS) tests/som_progression_test.c -o build/som-progression-test
+	./build/som-progression-test
+
+.PHONY: test-som-progression
+
 test-som-combo:
 	@mkdir -p build
 	$(CC) $(CFLAGS) tests/som_combo_test.c -o build/som-combo-test

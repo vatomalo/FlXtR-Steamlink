@@ -1,0 +1,31 @@
+# Anti-farming (B6): the heroes' own monster (a Necromancer's raised
+# familiar) is no training target. The boy, now a Swordsman, swings at it
+# beside him and his sword lands (the game takes HP off
+# it): no weapon XP. Start: rabites.state (map 130).
+#! expect-log UNDEAD familiar in slot \d rises as Beast Zombie
+#! expect-log CEV f\d+ damage weapon: BOY -> monster 1 gen \d+, \d+ \[confirmed\]
+#! expect-no-log XP \w+ \+\d+ \(weapon hit\)
+#! start rabites.state
+expect u16 00DC == 130
+cmd class_13
+frames 120
+monster 1 30 0
+poke E800 0
+cmd summon_familiar
+frames 120
+monster 0 -200 200
+monster 2 200 200
+cmd class_0
+cmd combat_trace 1
+frames 30
+monster 1 20 0
+hold RIGHT 2
+hold B 2
+frames 40
+monster 1 20 0
+hold B 2
+frames 40
+monster 1 20 0
+hold B 2
+frames 40
+peek

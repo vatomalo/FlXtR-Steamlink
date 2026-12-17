@@ -27,6 +27,14 @@ ROM-free checks: `PYTHONPATH=tools python3 -m unittest tools/test_som_headless.p
 Headless results are not hardware play: they use scripted input and no monsters are near
 the save's inn.
 
+**Campaign checkpoints (A3).** `states/campaign_*.txt` rebuild the files of
+`~/data/som-headless-states/campaign/` (README there): real ones from the
+player's backed-up saves with pad input only, synthetic ones (`synthetic_*`)
+with story flags and `goto_map`. Scenarios `scenarios/campaign_*.txt` cross
+each segment's story transition. `walkto X Y MAX` walks the hero with the
+d-pad (closed loop); `route.py DUMP.wram TX TY [--into] [--any-floor]` plans
+the `walkto` lines from a `dump`.
+
 **Start files.** `~/data/som-headless-states/` holds them, outside Git, because they derive from
 the ROM. `states/*.txt` are recipes that rebuild one from another: for example
 `states/opening_falls.txt` plays New Game from `blank.srm` to the first step at Potos Falls.

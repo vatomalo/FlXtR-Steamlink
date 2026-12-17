@@ -1,0 +1,28 @@
+# A3 campaign segment: Upper Land, the Spring Beak. Start:
+# campaign/synthetic_spring_beak.state, SYNTHETIC: the player's 2026-12-04
+# save (real, CF21 = 0: the Spring Beak is the next boss of that save) with
+# map 60 entered by goto_map, no flag written (recipe states/campaign_synthetic.txt).
+# SYNTHETIC SHORTCUT: the fight is skipped. The boss HP is poked to 1 with 5
+# pending damage (+0x182 / +0x1F1 of monster slot 0); its death, the death
+# cutscene, the boss record event (flags, map change) are the game's own.
+# All extensions on (default proxy features).
+# Story transition: boss event 0x251 sets CF21 = 3, CF22 = 1; the native
+# after-fight scene then walks the party (control taken, returned).
+#! start campaign/synthetic_spring_beak.state
+expect u16 00DC == 60
+expect u8 E780 == 0x5D
+frames 60
+poke E782 1
+poke E783 0
+poke E7F1 5
+frames 30
+until u8 00D0 != 0 900
+until u8 CF21 == 3 8000 B
+until_field 8000 B
+frames 30
+peek
+shot after
+expect u16 00DC == 60
+expect u8 CF21 == 3
+expect u8 CF22 == 1
+expect u8 E600 == 0

@@ -1,0 +1,40 @@
+# A3 campaign segment: the Pandora Ruins, the Wall Face. Start:
+# campaign/synthetic_pandora_ruins.state, SYNTHETIC: the player's 2026-12-04
+# save (real; the ruins are behind that save, CF1A = 8) with CF1A = 5 written
+# and map 164 entered by goto_map (recipe states/campaign_synthetic.txt). All
+# extensions on. Segment name from the boss (community guides).
+# 1. cutscene + story transition into the boss room: walking up to record 0
+#    (kind 0xBF, event 0x16D) starts the native scene that raises CF1A and
+#    changes to map 166 with the Wall Face (0x58) and its second part (0x6C);
+# 2. SYNTHETIC SHORTCUT: both parts' HP poked to 1 with 5 pending damage;
+#    boss event 0x16E: CF1A -> 7, map 164, then map 167.
+#! start campaign/synthetic_pandora_ruins.state
+expect u16 00DC == 164
+expect u8 CF1A == 5
+walkto 456 680 46
+walkto 312 680 174
+walkto 312 262 462
+hold UP 10
+until u8 00D0 != 0 300 UP
+until u16 00DC == 166 6000 B
+until_field 3000 B
+frames 30
+peek
+shot wall_face
+expect u16 00DC == 166
+expect u8 E780 == 0x58
+expect u8 CF1A == 8
+poke E782 1
+poke E783 0
+poke E7F1 5
+poke E982 1
+poke E983 0
+poke E9F1 5
+until u16 00DC == 164 8000 B
+until u16 00DC == 167 8000 B
+until_field 6000 B
+frames 30
+peek
+shot after
+expect u16 00DC == 167
+expect u8 CF1A == 7

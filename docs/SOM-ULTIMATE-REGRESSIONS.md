@@ -63,8 +63,21 @@ as `snes9x2005_plus_x86_libretro.so.pre-romhook-20261216`). The fourth,
 | B with a full item ring stood on a herb did nothing (no pick-up, no swing): the boy dealt 0 damage in the camp fight | 170722c (2026-12-16) | fixed | `S:natural_mixed_camp` failed on clean HEAD 8d648c9 (BOY 0 damage, "item ring full" ×3); now B on a ring item without room stays the swing; `S:object_b_pickup_ring_full` fails on 8d648c9, passes now | Verify live |
 | B picked up a stone underfoot instead of punching the rock ahead | 170722c (2026-12-16) | fixed | `S:monk_rock_sprite` failed in the full run (178/179); B now gives way to a monster close by or anything breakable ahead | |
 | Shoulders swapped: R1 held = lock, L1 = weapon/style (was L1 lock, R1 style) | 2026-12-16 player | done | `S:l1_weapon`, `S:l1_style`, lock scenarios on R1 | Verify live; pad 2 the same |
+| Party panels and class text drawn over non-field screens: the sprite's naming screen after the Tropicallo, and the ending's last text ("...then ends...") | found 2026-12-17 (A3) | open, not fixed (`som_ai_proxy.c`, owned by another stream) | `S:campaign_gaias_navel` shot `naming`, `S:campaign_final` shot `the_end`. On the naming screen the help text is partly covered and a stray purple sprite sits on "L M". The plain core, run from the same state cut to the core's 564,544 bytes, shows neither. Cause, partly: `party_hud_layer` (`som_ai_proxy.c` ~18908) only checks field mode (E4 = 1, E6 = 0x0F), and both screens keep it. The stray sprite was not traced | Gate the panels on the game's own HUD being shown, then add a pixel check to the two scenarios |
 | ManaPlay not seen live | 2026-12-12 | requires manual verification | | Play one town game on the Link |
 | Wave C intents, Phase C tactics not judged live | 2026-12-05 | requires manual verification | | A live session with the camp encounters |
+
+**A3 campaign scenarios (2026-12-17, `feature/som-a3-checkpoints`).** 15
+`campaign_*` scenarios, one or two per story segment (ROADMAP A3 table): 15
+passed; full run 206/206 real-ROM, 54/54 unit targets. Kinds: real (the player's saves + pad input), synthetic (story flags
+written and/or `goto_map`), and boss fights skipped by an HP poke with the
+death and story script native. The sword at the falls (event 0x103) could
+not be started headless, on the plain core either: requires manual
+verification. So do the Tropicallo scene's walk back to 287, the trip from
+the 2026-12-04 save to Upper Land, and the credits after the ending's last
+text. `tools/test_som_headless.py` was red on main (its command list lacked
+`until`, `until_field` and `trace`, used by `raid_combat_town*` and
+`manablit_field`); it now lists them and `walkto`, and passes.
 
 ## 3. Branches not on main
 

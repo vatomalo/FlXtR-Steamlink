@@ -14,7 +14,7 @@ Nothing is met on the strength of compiling or of a menu entry existing.
 
 | # | gate | status | evidence needed |
 | --- | --- | --- | --- |
-| B1 | The original campaign can be completed, opening to Mana Fortress, with the default extensions on | open | Campaign checkpoint states plus scenarios for each boss transition (roadmap A3); at least one full live run |
+| B1 | The original campaign can be completed, opening to Mana Fortress, with the default extensions on | open | Campaign checkpoint states plus scenarios for each boss transition (roadmap A3: headless done 2026-12-17, real/synthetic per segment); at least one full live run |
 | B2 | No known way to corrupt a native save (SRAM) | open | Audit: the proxy never writes SRAM. Tests for game-over reload and every mode exit |
 | B3 | Save states load into the right state for every proxy section (progression, environment, world, generals, region) | open: region met 2026-12-15 (`S:mapgen_state*`) | Round trip and old-state scenarios for each section |
 | B4 | Every mode exit restores the campaign (arena, region, ManaPlay) | open | Mode policy (C1) plus entry and exit scenarios |

@@ -1,0 +1,26 @@
+# A3 campaign segment: the Water Palace, the Jabberwocky's attack. Start:
+# campaign/synthetic_jabberwocky.state, SYNTHETIC: the player's 2026-12-04
+# save (real) with CF50 = 1 written and map 143 entered by goto_map (recipe
+# states/campaign_synthetic.txt).
+# SYNTHETIC SHORTCUT: the fight is skipped. The boss HP is poked to 1 with 5
+# pending damage (+0x182 / +0x1F1 of monster slot 0); its death, the death
+# cutscene, the boss record event (flags, map change) are the game's own.
+# All extensions on (default proxy features).
+# Story transition: boss event 0x20C sets CF1E = 5, CF50 = 0 and changes to
+# the Water Palace, map 139.
+#! start campaign/synthetic_jabberwocky.state
+expect u16 00DC == 143
+expect u8 E780 == 0x5C
+frames 60
+poke E782 1
+poke E783 0
+poke E7F1 5
+frames 30
+until u16 00DC == 139 8000 B
+until_field 6000 B
+frames 30
+peek
+shot water_palace
+expect u16 00DC == 139
+expect u8 CF1E == 5
+expect u8 CF50 == 0

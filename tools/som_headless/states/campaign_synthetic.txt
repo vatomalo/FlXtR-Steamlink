@@ -1,0 +1,158 @@
+# Recipe for the SYNTHETIC campaign checkpoints (not in Git). None of them is
+# real play: each starts from the REAL checkpoint real_house262_20261204.state
+# (the player's 2026-12-04 save, see campaign_real_20261204.txt), optionally
+# writes story flags (7E:CF00 + n), and enters the segment's map with the
+# proxy's test command `goto_map MAP` (the game's own map change through a
+# transition of the ROM's table, as an event script does). Party, levels,
+# items and every other flag stay the player's. The flags each one writes are
+# the boss record's own condition (map records, som-decomp docs/maps.md 10):
+#
+#   synthetic_water_palace.state       map 139, flags unchanged (already past)
+#   synthetic_jabberwocky.state        CF50 = 1, map 143 (Jabberwocky 0x5C)
+#   synthetic_tropicallo.state         CF14 = 0, map 290 (Tropicallo 0x59)
+#   synthetic_pandora_ruins.state      CF1A = 5, map 164 (Wall Face antechamber)
+#   synthetic_spikey_tiger.state       CF17 = 5, map 310 (Spikey Tiger 0x5B)
+#   synthetic_spring_beak.state        map 60 (Spring Beak 0x5D), flags unchanged
+#   synthetic_frost_gigas.state        map 364 (Frost Gigas 0x5E), flags unchanged
+#   synthetic_minotaur.state           map 347 (Minotaur 0x5A), flags unchanged
+#   synthetic_buffy.state              map 244 (Buffy 0x78), flags unchanged
+#   synthetic_dread_slime.state        map 488 (Dread Slime 0x7C), flags unchanged
+#   synthetic_mana_beast.state         CF4E = 8, map 253 (Mana Beast 0x7F)
+#
+# "flags unchanged" still means out of order: the player's save has not
+# reached those segments, so earlier bosses of the route are not marked done.
+#
+#   python3 tools/som_headless/run.py --rom turbo.smc --timeout 900 \
+#       --start ~/data/som-headless-states/campaign/real_house262_20261204.state \
+#       --out /tmp/o tools/som_headless/states/campaign_synthetic.txt
+#   cp /tmp/o/synthetic_*.state ~/data/som-headless-states/campaign/
+#! start campaign/real_house262_20261204.state
+frames 30
+save base.state
+
+# water_palace
+load base.state
+cmd goto_map 139
+until u16 00DC == 139 600
+until_field 3000 B
+frames 30
+expect u16 00DC == 139
+snapshot synthetic_water_palace.state
+
+# jabberwocky
+load base.state
+poke CF50 1
+cmd goto_map 143
+until u16 00DC == 143 600
+until_field 3000 B
+frames 30
+expect u16 00DC == 143
+expect u8 CF50 == 1
+expect u8 E600 == 1
+expect u8 E780 == 0x5C
+snapshot synthetic_jabberwocky.state
+
+# tropicallo
+load base.state
+poke CF14 0
+cmd goto_map 290
+until u16 00DC == 290 600
+until_field 3000 B
+frames 30
+expect u16 00DC == 290
+expect u8 CF14 == 0
+expect u8 E600 == 1
+expect u8 E780 == 0x59
+snapshot synthetic_tropicallo.state
+
+# pandora_ruins
+load base.state
+poke CF1A 5
+cmd goto_map 164
+until u16 00DC == 164 600
+until_field 3000 B
+frames 30
+expect u16 00DC == 164
+expect u8 CF1A == 5
+snapshot synthetic_pandora_ruins.state
+
+# spikey_tiger
+load base.state
+poke CF17 5
+cmd goto_map 310
+until u16 00DC == 310 600
+until_field 3000 B
+frames 30
+expect u16 00DC == 310
+expect u8 CF17 == 5
+expect u8 E600 == 1
+expect u8 E780 == 0x5B
+snapshot synthetic_spikey_tiger.state
+
+# spring_beak
+load base.state
+cmd goto_map 60
+until u16 00DC == 60 600
+until_field 3000 B
+frames 30
+expect u16 00DC == 60
+expect u8 E600 == 1
+expect u8 E780 == 0x5D
+snapshot synthetic_spring_beak.state
+
+# frost_gigas
+load base.state
+cmd goto_map 364
+until u16 00DC == 364 600
+until_field 3000 B
+frames 30
+expect u16 00DC == 364
+expect u8 E600 == 1
+expect u8 E780 == 0x5E
+snapshot synthetic_frost_gigas.state
+
+# minotaur
+load base.state
+cmd goto_map 347
+until u16 00DC == 347 600
+until_field 3000 B
+frames 30
+expect u16 00DC == 347
+expect u8 E600 == 1
+expect u8 E780 == 0x5A
+snapshot synthetic_minotaur.state
+
+# buffy
+load base.state
+cmd goto_map 244
+until u16 00DC == 244 600
+until_field 3000 B
+frames 30
+expect u16 00DC == 244
+expect u8 E600 == 1
+expect u8 E780 == 0x78
+snapshot synthetic_buffy.state
+
+# dread_slime
+load base.state
+cmd goto_map 488
+until u16 00DC == 488 600
+until_field 3000 B
+frames 30
+expect u16 00DC == 488
+expect u8 E600 == 1
+expect u8 E780 == 0x7C
+snapshot synthetic_dread_slime.state
+
+# mana_beast
+load base.state
+poke CF4E 8
+cmd goto_map 253
+until u16 00DC == 253 600
+until_field 3000 B
+frames 30
+expect u16 00DC == 253
+expect u8 CF4E == 8
+expect u8 E600 == 1
+expect u8 E780 == 0x7F
+snapshot synthetic_mana_beast.state

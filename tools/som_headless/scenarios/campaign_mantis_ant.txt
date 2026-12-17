@@ -1,0 +1,26 @@
+# A3 campaign segment: the Mantis Ant (Potos). Start:
+# campaign/real_mantis_ant_20261113.state, a REAL checkpoint (the player's
+# 2026-11-13 save played forward with pad input to the boss arena, map 260:
+# recipe states/campaign_real_potos.txt). All extensions on.
+# SYNTHETIC SHORTCUT: the fight itself is skipped. The boss's HP is poked to
+# 1 with 5 pending damage (+0x182 / +0x1F1 of slot 0); its death, the death
+# cutscene and the boss's own event (0x112: CF10 -> 7.., CF0B = 2, map change
+# to Potos) are the game's.
+#! start campaign/real_mantis_ant_20261113.state
+expect u16 00DC == 260
+expect u8 CF10 == 6
+expect u8 E780 == 0x57
+frames 60
+poke E782 1
+poke E783 0
+poke E7F1 5
+frames 30
+until u8 00D0 != 0 900
+until u16 00DC == 131 8000 B
+until_field 6000 B
+frames 30
+peek
+shot potos_after
+expect u16 00DC == 131
+expect u8 CF10 >= 7
+expect u8 CF0B == 2

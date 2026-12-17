@@ -1,0 +1,50 @@
+# A3 campaign segment: Potos Village up to the Mantis Ant. Start:
+# campaign/real_potos_village_20261113.state, a REAL checkpoint (the player's
+# 2026-11-13 save, Continue and walk out of the house: recipe
+# states/campaign_real_potos.txt; CF10 = 3, the boy alone at level 6). All
+# extensions on. Plain pad input only, no WRAM writes:
+# 1. dialogue: a villager (slot 8, kind 0xC7, event 0x109) talked to with B;
+# 2. story transition: touching the elders' group (record 2, event 0x10C)
+#    plays the native cutscene, CF10 3 -> 6, and changes to map 260 with
+#    the Mantis Ant (boss 0x57) in monster slot 0;
+# 3. door (from the start again): into the house (map 259) and out (map 131).
+#! start campaign/real_potos_village_20261113.state
+expect u16 00DC == 131
+expect u8 CF10 == 3
+save start.state
+walkto 328 632 62
+walkto 328 504 158
+walkto 344 504 46
+walkto 344 424 110
+walkto 472 424 160
+hold UP 1
+hold B 2
+frames 20
+expect u8 00D0 != 0
+shot villager
+until_field 3000 B
+expect u8 CF10 == 3
+walkto 488 424 40
+walkto 488 344 110
+walkto 568 344 110
+walkto 584 330 60
+hold UP 30
+expect u8 00D0 != 0
+until u16 00DC == 260 6000 B
+until_field 6000 B
+frames 30
+peek
+shot mantis
+expect u16 00DC == 260
+expect u8 CF10 == 6
+expect u8 E600 == 1
+expect u8 E780 == 0x57
+load start.state
+hold UP 40
+until u16 00DC == 259 300
+until_field 900
+expect u16 00DC == 259
+hold DOWN 120
+until_field 900
+frames 30
+expect u16 00DC == 131

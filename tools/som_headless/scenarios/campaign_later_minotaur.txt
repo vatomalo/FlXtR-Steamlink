@@ -1,0 +1,26 @@
+# A3 campaign segment: a later major transition, the Minotaur. Start:
+# campaign/synthetic_minotaur.state, SYNTHETIC: the player's 2026-12-04 save
+# (real; far behind this point, earlier bosses NOT marked done) with map 347
+# entered by goto_map, no flag written.
+# SYNTHETIC SHORTCUT: the fight is skipped. The boss HP is poked to 1 with 5
+# pending damage (+0x182 / +0x1F1 of monster slot 0); its death, the death
+# cutscene, the boss record event (flags, map change) are the game's own.
+# All extensions on (default proxy features).
+# Story transition: boss event 0x2CA sets CF2C = 3 (no map change).
+#! start campaign/synthetic_minotaur.state
+expect u16 00DC == 347
+expect u8 E780 == 0x5A
+frames 60
+poke E782 1
+poke E783 0
+poke E7F1 5
+frames 30
+until u8 00D0 != 0 900
+until u8 CF2C == 3 8000 B
+until_field 8000 B
+frames 30
+peek
+shot after
+expect u16 00DC == 347
+expect u8 CF2C == 3
+expect u8 E600 == 0

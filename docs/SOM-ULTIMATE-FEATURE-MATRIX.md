@@ -112,7 +112,7 @@ Hunter, Necromancer, Artificer and Mentalist, plus the classless start.
 
 | mode | status | evidence / gap |
 | --- | --- | --- |
-| Original campaign with extensions | needs verification | No automated campaign checkpoints past the early maps |
+| Original campaign with extensions | needs verification | Campaign checkpoints + 15 scenarios, every segment opening to the ending, pass headless (ROADMAP A3; real up to the player's 2026-12-04 save, synthetic beyond); no full live run yet |
 | Mode policy and lifecycle (entry/exit, inventory scope, defeat, rewards, save rule) for Arena, region, ManaPlay | needs verification | U:test-som-mode-policy; S:mode_arena_exit, S:mode_arena_defeat, S:mode_arena_state, S:mode_arena_repeat, S:mode_region_exit, S:mode_region_defeat, S:mode_region_state, S:mode_region_repeat, S:mode_manaplay_load (`som_mode_policy.h`, 2026-12-17); not seen live |
 | Watts' Arena (waves, rematches, camps) | needs verification | U:test-som-arena, S:arena_imperial, S:mode_arena_* (entry/exit, defeat, save state inside, repeat entry through the mode policy) |
 | Generated region (roguelite base): 3 rooms, gate, Luka keeper, sagas | needs verification | 10 S:mapgen_* + 4 S:mode_region_* scenarios; deployed L:12-15, not yet played |

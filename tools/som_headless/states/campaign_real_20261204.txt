@@ -1,0 +1,35 @@
+# Recipe for a REAL campaign checkpoint (not in Git). Start:
+# campaign/player_20261204.srm, a copy of the player's battery save from the
+# Steam Link backed up 2026-12-04 (~/backups/som-saves/20261204-link): slot 1,
+# boy 26 / girl 25 / sprite 25, inside house 262 (its only exit leads to map
+# 144). Story: past the Tropicallo (CF14 = 15), the Spikey Tiger (CF17 = 7),
+# the Fire Gigas (CF18 = 8), the Kilroy (CF1B = 5) and the Jabberwocky's
+# return to the Water Palace (CF1E = 8, CF50 back to 0); the Spring Beak
+# (Upper Land, CF21 = 0) and every later boss are still ahead.
+# Continue only (plain pad input); no WRAM is written.
+#
+#   python3 tools/som_headless/run.py --rom turbo.smc \
+#       --start ~/data/som-headless-states/campaign/player_20261204.srm --out /tmp/o \
+#       tools/som_headless/states/campaign_real_20261204.txt
+#   cp /tmp/o/real_house262_20261204.state ~/data/som-headless-states/campaign/
+#! start campaign/player_20261204.srm
+frames 900
+hold B 4
+frames 200
+hold B 4
+frames 200
+hold B 4
+frames 200
+hold B 4
+frames 300
+until_field 3000 B
+frames 30
+expect u16 00DC == 262
+expect u8 CF14 == 15
+expect u8 CF1B == 5
+expect u8 CF21 == 0
+expect u8 E000 == 1
+expect u8 E200 == 1
+expect u8 E400 == 1
+shot real_house262
+snapshot real_house262_20261204.state

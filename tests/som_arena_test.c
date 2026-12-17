@@ -9,6 +9,10 @@ int main(int argc,char **argv){
     assert(som_arena_transition_to(table,361u,9u)==9&&som_arena_transition_to(table,361u,7u)==5);
     assert(som_arena_transition_to(table,300u,9u)==-1);
     ram[0xE4]=1;ram[0xE6]=0x0F;
+    ram[0xCF00u+SOM_ARENA_FLAG]=SOM_ARENA_CAMP;ram[0xD0]=1;
+    assert(!som_arena_take_mode(ram)&&ram[0xCF00u+SOM_ARENA_FLAG]==SOM_ARENA_CAMP);
+    ram[0xD0]=0;ram[0x7D]=1;assert(!som_arena_take_mode(ram));
+    ram[0x7D]=0;assert(som_arena_take_mode(ram)==SOM_ARENA_CAMP&&!ram[0xCF00u+SOM_ARENA_FLAG]);
     assert(som_arena_go(ram,0x2C2u,1)&&ram[0xD0]==1&&ram[0xD3]==0x7E);
     const uint8_t want[]={0x1A,0xC2,0};
     assert(ram[0xCF56]==5&&ram[0xCFCE]==1);
@@ -51,6 +55,16 @@ int main(int argc,char **argv){
     uint8_t *rom=calloc(1,0x400000u);
     assert(rom&&!som_arena_patch(rom,0x400000u));
     for(size_t i=0;i<0x400000u;i++)assert(!rom[i]);
+    for(unsigned i=0;i<sizeof(som_arena_events)/sizeof(som_arena_events[0]);i++)
+        memcpy(rom+SOM_ARENA_POINTERS+3u*som_arena_events[i].event,
+               som_arena_events[i].pointer,3u);
+    {const uint8_t smith[]={0x06,0x03,0x2D,0x08,0x42,0x14,0x11,0x11,0xB3};
+     const uint8_t gate[]={0x42,0x14,0x01,0x10,0x00,0x06};
+     const uint8_t met[]={0x30,0x14,0x06};
+     memcpy(rom+SOM_ARENA_BLOCK,smith,sizeof(smith));
+     memcpy(rom+0x21A5D6u,gate,sizeof(gate));
+     memcpy(rom+0x2115D7u,met,sizeof(met));memcpy(rom+0x21162Cu,met,sizeof(met));}
+    assert(som_arena_patch(rom,0x400000u)&&!som_arena_patch(rom,0x400000u));
     if(argc>1){                                           /* the player's own ROM */
         FILE *f=fopen(argv[1],"rb");
         assert(f&&fread(rom,1,0x400000u,f)==0x400000u);

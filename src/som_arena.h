@@ -21,12 +21,20 @@
 #define SOM_ARENA_BOSS_DONE 5u
 #define SOM_ARENA_FLAG 0xCDu
 #define SOM_ARENA_KEEP 0xCEu
-enum {SOM_ARENA_WAVES=1,SOM_ARENA_BOSSES=2,SOM_ARENA_DUEL=3,SOM_ARENA_CAMP=4};   /* 4: test command only */
+enum {SOM_ARENA_WAVES=1,SOM_ARENA_BOSSES=2,SOM_ARENA_DUEL=3,SOM_ARENA_CAMP=4};
 #define SOM_ARENA_HOME 0x0FCu            /* Watts' forge, map 294: if the way back is lost */
 #define SOM_ARENA_SCRIPT 0xFFA0u         /* free WRAM */
 #define SOM_ARENA_DOOR_Y 21u             /* tile row of the arena's gate */
 #define SOM_ARENA_LEAVE_FRAMES 45u
 #define SOM_ARENA_POINTERS 0x206000u
+/* Watts writes the selected destination before the event closes. Consume it
+ * only on the first idle field frame after the player has made a choice. */
+static inline unsigned som_arena_take_mode(uint8_t *ram){
+    if(!ram||ram[0xD0]!=0u||ram[0xE4]!=1u||ram[0xE6]!=0x0Fu||ram[0x7D]==1u)return 0u;
+    const unsigned mode=ram[0xCF00u+SOM_ARENA_FLAG]&15u;
+    if(mode)ram[0xCF00u+SOM_ARENA_FLAG]=0;
+    return mode;
+}
 typedef struct {uint16_t event;uint8_t pointer[3];} SomArenaEvent;
 /* Watts' own block (1B0-1B7) holds the new scripts; the others point to it. */
 static const SomArenaEvent som_arena_events[]={

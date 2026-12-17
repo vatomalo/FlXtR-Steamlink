@@ -189,6 +189,15 @@ Its `run.sh` selects OpenGL ES and Marvell SDL playback. The ARM executable
 loaded its bundled libraries and ran `-help` under Cortex-A9 emulation.
 Graphics, playback, and scoring still need a hardware run.
 
+For the shader video path, apply
+[`ultrastardx-yuv-shader.patch`](../patches/ultrastardx-yuv-shader.patch) after
+the GLES patch. Unscaled YUV420P/YUVJ420P frames upload as three luminance
+textures and the fragment shader converts them to RGB; other formats and
+resized frames keep the existing CPU conversion. H.264 decoding remains on the
+CPU, so this cuts conversion and upload work but does not provide hardware
+video decoding. A GLES device run is needed to confirm shader compatibility
+and measure the frame rate on the Steam Link.
+
 The Steam Link SDL probe reported one output and zero inputs on the Marvell
 driver, and one input and zero outputs on ALSA. UltraStar Deluxe's PortAudio
 build uses SDL for playback and PortAudio for capture. A cross-built PortAudio

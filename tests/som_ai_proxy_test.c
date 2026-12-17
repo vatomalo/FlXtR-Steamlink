@@ -1009,12 +1009,16 @@ int main(void){
     gambits.debug_messages=1;som_check_message();
     assert(access(message_path,F_OK)!=0&&overlay.line_count==2);
     assert(overlay.speech_bubble&&!strcmp(overlay.lines[0],"using Candy"));
+    mocked_wram[0xE4]=1;mocked_wram[0xE6]=0x0F;mocked_wram[0xE000]=1;
+    mocked_wram[0xE182]=50;mocked_wram[0xDC]=130;
+    render_policy_previous_map=130;render_policy_seen=-1;
     som_video_refresh(core_frame,256,224,512);
     assert(shown_frame!=core_frame&&shown_frame==overlay_frame);
     size_t lit=0;
     for(size_t i=0;i<256u*224u;i++)lit+=((const uint16_t*)shown_frame)[i]!=0;
     assert(lit>1000);
     for(size_t i=0;i<256u*224u;i++)assert(((uint16_t*)core_frame)[i]==0);
+    mocked_wram[0xE4]=0; /* transition state suppresses the next empty-overlay frame */
     overlay.frames_left=0;
     som_video_refresh(core_frame,256,224,512);
     assert(shown_frame==core_frame);
@@ -1031,13 +1035,13 @@ int main(void){
             wide[y][x]=x<256?(uint16_t)(y*256+x+1):0u;
         som_overlay_set(&overlay,"AI: padded pitch",30);
         som_video_refresh(wide,256,224,1024);
-        assert(shown_frame==overlay_frame&&shown_pitch==512);
-        const uint16_t *out=(const uint16_t*)shown_frame;
-        size_t same=0;
-        for(unsigned y=0;y<224;y++)for(unsigned x=0;x<256;x++)same+=out[y*256u+x]==wide[y][x];
-        assert(same>256u*224u-6000u);                      /* only the message box differs */
-        for(unsigned y=0;y<224;y+=37)assert(out[y*256u]==wide[y][0]);   /* 512-byte rows */
-        assert(out[223u*256u+255u]==wide[223][255]);
+        assert(shown_frame==wide&&shown_pitch==1024); /* unloaded/title states suppress stale prompts */
+        static uint16_t packed[224][256];
+        for(unsigned y=0;y<224;y++)memcpy(packed[y],wide[y],sizeof(packed[y]));
+        som_overlay_draw((uint8_t*)packed,256,224,512,2,&overlay,-1,-1);
+        size_t changed=0;
+        for(unsigned y=0;y<224;y++)for(unsigned x=0;x<256;x++)changed+=packed[y][x]!=wide[y][x];
+        assert(changed>0); /* explicit pitch-aware box draw */
         som_video_refresh(wide,256,224,200);              /* pitch < row: untouched */
         assert(shown_frame==wide&&shown_pitch==200);
         overlay.frames_left=0;

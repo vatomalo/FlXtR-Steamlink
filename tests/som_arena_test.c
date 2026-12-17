@@ -3,12 +3,27 @@
 #include <stdio.h>
 #include <stdlib.h>
 static uint8_t ram[0x20000];
+static int contains(const uint8_t *hay,size_t hn,const uint8_t *needle,size_t nn){
+    for(size_t i=0;i+nn<=hn;i++)if(!memcmp(hay+i,needle,nn))return 1;
+    return 0;
+}
 int main(int argc,char **argv){
     uint8_t table[0x1000]={0};
     table[4*5]=0x69;table[4*5+1]=0x01;table[4*9]=0x69;table[4*9+1]=0x01;       /* 5 and 9 -> 361 */
     assert(som_arena_transition_to(table,361u,9u)==9&&som_arena_transition_to(table,361u,7u)==5);
     assert(som_arena_transition_to(table,300u,9u)==-1);
     ram[0xE4]=1;ram[0xE6]=0x0F;
+    ram[0xCF00u+SOM_ARENA_FLAG]=SOM_ARENA_SHADOWS;ram[0xD0]=1;
+    assert(!som_arena_take_mode(ram)&&ram[0xCF00u+SOM_ARENA_FLAG]==SOM_ARENA_SHADOWS);
+    ram[0xD0]=0;ram[0x7D]=1;assert(!som_arena_take_mode(ram));
+    ram[0x7D]=0;assert(som_arena_take_mode(ram)==SOM_ARENA_SHADOWS&&!ram[0xCF00u+SOM_ARENA_FLAG]);
+    uint8_t encoded[32];unsigned encoded_n=0;
+    assert(som_arena_text(encoded,&encoded_n,sizeof(encoded),"Town of Shadows"));
+    assert(encoded_n==15u&&encoded[0]==(uint8_t)(0x9Bu+'T'-'A'));
+    SomArenaTownRoute town={0};som_arena_town_agree(&town,0x112u);
+    assert(!som_arena_town_exit(&town,0x112u)); /* agreement alone waits in the shop */
+    assert(som_arena_town_exit(&town,0x012u));  /* next map/layer is the shop exit */
+    assert(!som_arena_town_exit(&town,0x013u)); /* one-shot route */
     assert(som_arena_go(ram,0x2C2u,1)&&ram[0xD0]==1&&ram[0xD3]==0x7E);
     const uint8_t want[]={0x1A,0xC2,0};
     assert(ram[0xCF56]==5&&ram[0xCFCE]==1);
@@ -51,6 +66,21 @@ int main(int argc,char **argv){
     uint8_t *rom=calloc(1,0x400000u);
     assert(rom&&!som_arena_patch(rom,0x400000u));
     for(size_t i=0;i<0x400000u;i++)assert(!rom[i]);
+    for(unsigned i=0;i<sizeof(som_arena_events)/sizeof(som_arena_events[0]);i++)
+        memcpy(rom+SOM_ARENA_POINTERS+3u*som_arena_events[i].event,
+               som_arena_events[i].pointer,3u);
+    {const uint8_t smith[]={0x06,0x03,0x2D,0x08,0x42,0x14,0x11,0x11,0xB3};
+     const uint8_t gate[]={0x42,0x14,0x01,0x10,0x00,0x06};
+     const uint8_t met[]={0x30,0x14,0x06};
+     memcpy(rom+SOM_ARENA_BLOCK,smith,sizeof(smith));
+     memcpy(rom+0x21A5D6u,gate,sizeof(gate));
+     memcpy(rom+0x2115D7u,met,sizeof(met));memcpy(rom+0x21162Cu,met,sizeof(met));}
+    assert(som_arena_patch(rom,0x400000u)&&!som_arena_patch(rom,0x400000u));
+    {uint8_t town_text[32];unsigned town_n=0;
+     const uint8_t agree[]={0x30,SOM_ARENA_FLAG,SOM_ARENA_SHADOWS,0};
+     assert(som_arena_text(town_text,&town_n,sizeof(town_text),"Town of Shadows"));
+     assert(contains(rom+SOM_ARENA_BLOCK,SOM_ARENA_BLOCK_END-SOM_ARENA_BLOCK,town_text,town_n));
+     assert(contains(rom+SOM_ARENA_BLOCK,SOM_ARENA_BLOCK_END-SOM_ARENA_BLOCK,agree,sizeof(agree)));}
     if(argc>1){                                           /* the player's own ROM */
         FILE *f=fopen(argv[1],"rb");
         assert(f&&fread(rom,1,0x400000u,f)==0x400000u);

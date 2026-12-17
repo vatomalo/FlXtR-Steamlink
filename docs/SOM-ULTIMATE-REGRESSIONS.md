@@ -52,7 +52,7 @@ as `snes9x2005_plus_x86_libretro.so.pre-romhook-20261216`). The fourth,
 
 | item | since | state | evidence | next action |
 | --- | --- | --- | --- | --- |
-| Raids switched off | 2026-11-18 | broken | Red screen live: DP $20-$3F corrupted by a raid in combat mode | Reproduce headless from a combat state, guard raids to field mode, re-enable behind a flag |
+| Raids switched off | 2026-11-18 | fixed headless 2026-12-17, still off by default | Red screen live: DP $20-$3F corrupted by a raid in combat mode. Cause: a town monster slot has no sprite list buffer (+0x6C = 0), so a hit raider's list went to 7E:0020 (ROADMAP A2) | Live hour with the marker on; `S:raid_combat_town`, `S:raid_combat_town_fight` |
 | Generated room taken during the opening story | 2026-12-15 | fixed, c3db443 | Link log: the gate at level 1 let the story script run inside room 500, and the next entry hung | Gate at level ≥4, player in control. Gate moved to the Water Palace (d0cd3a0) |
 | Old save state inside a generated room after the trip changed | until 2026-12-15 | fixed on `feature/som-ultimate` | design gap, not seen live | `SOMMAPG1` section (`SOM-MAPGEN.md` "Save states") |
 | The semantic scan counts deep water as open (map 137) | 2026-12-15 | known limit | headless walk and screenshots | Gate placed by hand. Do not trust `som_sem_open` near water until the scan reads water collision |

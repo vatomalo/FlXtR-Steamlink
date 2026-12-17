@@ -35,12 +35,22 @@ int main(void){
     ram[0xE600]=1;ram[0xE68B]=0x2C;                         /* villager on palette 6 */
     assert(som_raid_free_palette(ram,1u<<5)==7);
 
-    /* Start: the villager in monster slot 0 (object 3, palette 6) is kept;
-     * raiders go to slots 1 and 2 with their own tile bases, palettes 5, 7. */
+    /* A town with a villager in monster slot 0: combat would kill it, so
+     * no raid, and the combat flag stays off. */
     town();
     ram[0xE600]=1;ram[0xE63D]=0xC4;ram[0xE68B]=0x2C;put16(0xE68A,0x2C40);
     put16(0xE88A,0x0848);put16(0xE86E,0x0E80);put16(0xEA8A,0x0860);put16(0xEA6E,0x0EA0);
-    assert(som_raid_start(&r,ram)==2&&r.active&&r.map==131);
+    assert(som_raid_start(&r,ram)==0&&!r.active&&r.refused_occupied&&!(ram[0xED]&0x80));
+    assert(r.slot[0]==-1&&r.slot[1]==-1&&ram[0xE800]==0);
+
+    /* Start (on a map already in combat mode, so the villager stays): the
+     * villager in monster slot 0 (object 3, palette 6) is kept; raiders go
+     * to slots 1 and 2 with their own tile bases, palettes 5, 7. */
+    ram[0xED]=0x80;put16(0xEA6C,0x0E00);
+    assert(som_raid_start(&r,ram)==2&&r.active&&r.map==131&&!r.refused_occupied);
+    /* A slot without a sprite list buffer (towns) gets the combat map's. */
+    assert(som_fam_u16(ram+0xE86C)==0x0DB0&&som_fam_u16(ram+0xEA6C)==0x0E00);
+    r.combat_was=0;                 /* as if the raid had switched it on */
     assert(r.slot[0]==1&&r.slot[1]==2&&r.palette[0]==5&&r.palette[1]==7);
     assert(ram[0xE63D]==0xC4&&ram[0xE68B]==0x2C&&som_fam_u16(ram+0xE68A)==0x2C40);
     assert(ram[0xE88A]==0x48&&ram[0xE88B]==0x2A&&som_fam_u16(ram+0xE86E)==0x0E80);  /* own base, palette 5 */

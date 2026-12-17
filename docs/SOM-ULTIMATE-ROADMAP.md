@@ -6,7 +6,7 @@ This is the persistent plan. Update it when a stage ends.
 - Release categories: **blocker**, **1.0**, **desirable**, **post-1.0**,
   **experimental**.
 
-Last update: 2026-12-16 (A4.2 done: older states, one state with all sections).
+Last update: 2026-12-17 (A2: red-screen cause found and fixed headless; live hour pending).
 
 ## Principles that decide order
 
@@ -27,29 +27,43 @@ Last update: 2026-12-16 (A4.2 done: older states, one state with all sections).
 
 ### A1. Green baseline: blocker
 
-- **Status:** 171/176 passed and 0 failed on main (2026-12-15). 4 of the 5
-  "unable to start" fixed (start lines); 1 left.
+- **Status:** done 2026-12-16: every scenario starts (the last one,
+  `adventurer_opening_sword`, uses `opening_falls.state`); full runs since
+  then pass on one commit (stage log).
 - **Files:** `tools/som_headless/`, `~/data/som-headless-states/`.
 - **Acceptance:**
   - every scenario starts;
   - the full suite and all 54 unit targets pass on one commit;
   - the result is recorded in REGRESSIONS.
-- **Missing:** a start state at the very start of Potos Falls (`CF10 == 0`,
-  classless trailer) for `adventurer_opening_sword`. It can be made from
-  `blank.srm` via New Game.
-- **Next:** script that state from `blank.srm` and add it to the states
-  folder README.
 
 ### A2. Raids: blocker (they stay off until fixed)
 
-- **Status:** broken, off since 2026-11-18 (red screen: DP $20-$3F
-  corrupted in a combat-mode raid).
+- **Status:** fixed headless 2026-12-17, still off by default (marker
+  `som_ai_raids_enable`) until the live hour.
+- **Cause (real ROM, write watch on a debug x86 core):**
+  - a town's monster slots have no sprite list buffer (`+0x6C` = 0); a
+    combat map gives slot k `7E:0D60 + 0x50 * k`;
+  - `$C0:F210` rebuilds an object's list only on a combat map
+    (`BIT $ED / BPL`), and a raid turns that flag on;
+  - so the first hit on a raider wrote its list at `7E:0020` on
+    (`$C0:F2C3`, `$C0:F2EE`, `$C0:F6B5`), over the PPU shadows.
+  - Also a villager in a monster slot has 0 HP and dies when combat turns
+    on (live: villager C4 dying).
+- **Fix:**
+  - a raider placed in a slot with `+0x6C` = 0 gets that slot's buffer;
+  - a town raid is refused while any monster slot is active ("RAID
+    refused: a town object holds a monster slot").
+- **Limit:** where a villager stands in a monster slot (the live Potos had
+  C4 in object 3) there is no raid. Letting villagers step aside is a
+  later change.
 - **Files:** `src/som_raid.h`, raid glue in `som_ai_proxy.c`.
 - **Acceptance:** a raid started from a combat state never touches direct
   page; a scenario covers it; a live hour with raids on and no red screen.
-- **Tests:** `U:test-som-raid` exists; no real-ROM raid-in-combat
-  scenario.
-- **Next:** reproduce headless from `rabites.state` mid-fight.
+- **Tests:** `U:test-som-raid` (refusal, buffer); `S:raid_combat_town`
+  (refused in Potos, no villager dies, flag off); `S:raid_combat_town_fight`
+  (slots emptied, 11 hits, repelled, `$20` stays `1700`).
+- **Next:** with the user: install, marker on, an hour with raids on the
+  Link (the save must reach a town with free monster slots).
 
 ### A3. Campaign checkpoints: blocker (B1)
 
@@ -178,3 +192,4 @@ Each item gets the A-style detail when it starts:
 | 2026-12-16 | A4.2 progression round trip | `S:state_progress_roundtrip` passed |
 | 2026-12-16 | A4.2 environment round trip + older state; B with a full ring swings again | `S:environment_state`, `S:environment_state_older`, `S:object_b_pickup_ring_full` passed; full run 185/185 real-ROM, 54/54 unit (states folder core updated to the ROM-hook build) |
 | 2026-12-16 | A4.2 done: older states for progression, world, generals; one state with all sections | `S:state_progress_older`, `S:world_state_older`, `S:generals_state_older`, `S:state_all_sections` passed; full run 189/189 real-ROM, 54/54 unit |
+| 2026-12-17 | A2 raids: red screen reproduced, cause found, fixed headless | `S:raid_combat_town`, `S:raid_combat_town_fight` passed; full run 191/191 real-ROM, 54/54 unit |

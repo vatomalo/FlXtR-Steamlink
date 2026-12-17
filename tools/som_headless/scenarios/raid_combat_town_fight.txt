@@ -1,0 +1,213 @@
+# A2 (raids) on the real ROM: the fight that left the screen red live
+# (2026-11-18). Potos (131) with its monster slots emptied (live, objects
+# 4/5 were empty), a forced Rabite Elite raid in combat mode, and the boy
+# hits the raiders until they are down. Before the fix the first hit made
+# $C0:F210 build the raider's sprite list at 7E:0020 (+0x6C was 0 in town):
+# $20 went 1700 -> 83E0 and the PPU shadows were lost. Now each raider has
+# its slot's buffer (0D60 + 0x50 * slot) and the direct page stays.
+#! touch som_ai_generals_enable
+#! touch som_ai_raids_enable
+#! expect-log RAID RABBITE ELITE R1 attacks map 131 with 2 raider\(s\): slots 0/1
+#! expect-log XP Swordsmanship \+\d+ \(weapon hit\)
+#! expect-log RAID on map 131 REPELLED
+#! start rabites.state
+frames 400
+cmd goto_map 131
+frames 400
+until_field 600
+poke E600 0
+poke E800 0
+poke EA00 0
+frames 10
+cmd general_raid
+frames 120
+expect u8 00ED == 0x80
+expect u16 E66C == 0x0D60
+expect u16 E86C == 0x0DB0
+shot raid_start
+monster 0 0 -16
+monster 1 16 0
+hold UP 2
+hold B 6
+frames 30
+expect u16 0020 == 0x1700
+hold RIGHT 2
+hold B 6
+frames 30
+expect u16 0020 == 0x1700
+hold UP 2
+hold B 6
+frames 30
+expect u16 0020 == 0x1700
+hold RIGHT 2
+hold B 6
+frames 30
+expect u16 0020 == 0x1700
+monster 0 0 -16
+monster 1 16 0
+hold UP 2
+hold B 6
+frames 30
+expect u16 0020 == 0x1700
+hold RIGHT 2
+hold B 6
+frames 30
+expect u16 0020 == 0x1700
+hold UP 2
+hold B 6
+frames 30
+expect u16 0020 == 0x1700
+hold RIGHT 2
+hold B 6
+frames 30
+expect u16 0020 == 0x1700
+monster 0 0 -16
+monster 1 16 0
+hold UP 2
+hold B 6
+frames 30
+expect u16 0020 == 0x1700
+hold RIGHT 2
+hold B 6
+frames 30
+expect u16 0020 == 0x1700
+hold UP 2
+hold B 6
+frames 30
+expect u16 0020 == 0x1700
+hold RIGHT 2
+hold B 6
+frames 30
+expect u16 0020 == 0x1700
+monster 0 0 -16
+monster 1 16 0
+hold UP 2
+hold B 6
+frames 30
+expect u16 0020 == 0x1700
+hold RIGHT 2
+hold B 6
+frames 30
+expect u16 0020 == 0x1700
+hold UP 2
+hold B 6
+frames 30
+expect u16 0020 == 0x1700
+hold RIGHT 2
+hold B 6
+frames 30
+expect u16 0020 == 0x1700
+monster 0 0 -16
+monster 1 16 0
+hold UP 2
+hold B 6
+frames 30
+expect u16 0020 == 0x1700
+hold RIGHT 2
+hold B 6
+frames 30
+expect u16 0020 == 0x1700
+hold UP 2
+hold B 6
+frames 30
+expect u16 0020 == 0x1700
+hold RIGHT 2
+hold B 6
+frames 30
+expect u16 0020 == 0x1700
+monster 0 0 -16
+monster 1 16 0
+hold UP 2
+hold B 6
+frames 30
+expect u16 0020 == 0x1700
+hold RIGHT 2
+hold B 6
+frames 30
+expect u16 0020 == 0x1700
+hold UP 2
+hold B 6
+frames 30
+expect u16 0020 == 0x1700
+hold RIGHT 2
+hold B 6
+frames 30
+expect u16 0020 == 0x1700
+monster 0 0 -16
+monster 1 16 0
+hold UP 2
+hold B 6
+frames 30
+expect u16 0020 == 0x1700
+hold RIGHT 2
+hold B 6
+frames 30
+expect u16 0020 == 0x1700
+hold UP 2
+hold B 6
+frames 30
+expect u16 0020 == 0x1700
+hold RIGHT 2
+hold B 6
+frames 30
+expect u16 0020 == 0x1700
+monster 0 0 -16
+monster 1 16 0
+hold UP 2
+hold B 6
+frames 30
+expect u16 0020 == 0x1700
+hold RIGHT 2
+hold B 6
+frames 30
+expect u16 0020 == 0x1700
+hold UP 2
+hold B 6
+frames 30
+expect u16 0020 == 0x1700
+hold RIGHT 2
+hold B 6
+frames 30
+expect u16 0020 == 0x1700
+monster 0 0 -16
+monster 1 16 0
+hold UP 2
+hold B 6
+frames 30
+expect u16 0020 == 0x1700
+hold RIGHT 2
+hold B 6
+frames 30
+expect u16 0020 == 0x1700
+hold UP 2
+hold B 6
+frames 30
+expect u16 0020 == 0x1700
+hold RIGHT 2
+hold B 6
+frames 30
+expect u16 0020 == 0x1700
+monster 0 0 -16
+monster 1 16 0
+hold UP 2
+hold B 6
+frames 30
+expect u16 0020 == 0x1700
+hold RIGHT 2
+hold B 6
+frames 30
+expect u16 0020 == 0x1700
+hold UP 2
+hold B 6
+frames 30
+expect u16 0020 == 0x1700
+hold RIGHT 2
+hold B 6
+frames 30
+expect u16 0020 == 0x1700
+frames 120
+peek
+expect u16 0020 == 0x1700
+expect u16 0030 == 0x0000
+expect u8 00ED == 0
+shot raid_end

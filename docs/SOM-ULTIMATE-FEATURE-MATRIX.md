@@ -100,7 +100,7 @@ Hunter, Necromancer, Artificer and Mentalist, plus the classless start.
 | subsystem | status | evidence / gap |
 | --- | --- | --- |
 | Ecology, camps, wildlife (Wild Kingdom) | needs verification | Deployed 12-04; S:wild* |
-| Raids | broken | **Off** since the red screen of 11-18 (DP $20-$3F corrupted in a combat-mode raid) |
+| Raids | needs verification | **Off** by default. Red screen of 11-18 fixed headless 12-17 (raider sprite list buffer, no town raid while a villager holds a monster slot); live hour pending |
 | World objects (barrels, chests, torches, population) | needs verification | S:barrel*, S:object*, S:world* |
 | NPC schedules | prototype | Tools-side schedules, native NPC walk (D:SOM-LIVING-WORLD, 11-13) |
 | NPC memory (villager learning) | needs verification | Bridge sqlite; stitched speech |

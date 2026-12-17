@@ -34,7 +34,7 @@ final class RetroTouchPad extends View {
         labels[1] = playStation ? "□" : "Y";
         labels[9] = playStation ? "△" : "X";
         labels[2] = "SELECT"; labels[3] = "START";
-        labels[10] = "L"; labels[11] = "R"; labels[12] = "L2"; labels[13] = mana ? "AI" : "R2";
+        labels[10] = "L"; labels[11] = "R"; labels[12] = "L2"; labels[13] = "R2";
         labels[14] = "L3"; labels[15] = "R3";
         setContentDescription("Virtual controller");
     }

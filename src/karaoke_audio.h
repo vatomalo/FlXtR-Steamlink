@@ -2,7 +2,7 @@
 #define FLXTR_KARAOKE_AUDIO_H
 /* Adds the microphones to the player's own sound. The Steam Link accepts one
  * PCM output at a time, so a second program cannot play the voices. SDL's
- * queue holds half a second; here the same queue is kept by the player and the
+ * queue holds up to three seconds; here the same queue is kept by the player and the
  * voices are mixed in the device callback, after it. Without microphones
  * every call goes straight to SDL. */
 #include <SDL.h>
@@ -12,7 +12,7 @@
 #include <unistd.h>
 #include "karaoke_mic_mix.h"
 
-enum { KARAOKE_PCM_BYTES=48000*4*2, KARAOKE_MIC_FRAMES=4800,
+enum { KARAOKE_PCM_BYTES=48000*4*4, KARAOKE_MIC_FRAMES=4800,
        KARAOKE_MIC_SPARE=240, KARAOKE_MIC_SLACK=960 };   /* 5 ms, 20 ms */
 static struct {
     int on,fd,volume,ready;

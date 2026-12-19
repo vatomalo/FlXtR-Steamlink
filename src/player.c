@@ -25,9 +25,9 @@
 #include <sys/stat.h>
 #include <pthread.h>
 #include "hardware_layout.h"
-#include "steamlink_video_stats.h"
 #include "font.h"
 #include "steamlink_av_sync.h"
+#include "steamlink_video_stats.h"
 #include "provider_http.h"
 #ifndef FLXTR_VERSION
 #define FLXTR_VERSION "development"
@@ -629,6 +629,7 @@ static void timing_poll(void){
     unsigned underflows=av_sync.underflows;
     unsigned frames=av_sync.frames,drops=av_sync.dropped,resets=av_sync.resets,slow=av_sync.slow,hardware_ms=av_sync.hardware_ms;
     int error=av_sync.error,count=av_sync.count;
+    int64_t screen_gap=av_sync.screen_gap;
     int64_t position=sync_position_locked(),video=av_sync.last_video,late=av_sync.maximum_late;
     av_sync.slow=0;
     pthread_mutex_unlock(&av_sync.mutex);
@@ -654,9 +655,9 @@ static void timing_poll(void){
     if(now>=next_log||error){
         next_log=now+1000000;
         char line[256];
-        snprintf(line,sizeof(line),"AV sync: audio=%.3f queued=%.0fms video_pts=%.3f delta=%.0fms packets=%d frames=%u dropped=%u resets=%u max_late=%.0fms underruns=%u hardware_queue=%ums%s\n",
+        snprintf(line,sizeof(line),"AV sync: audio=%.3f queued=%.0fms video_pts=%.3f delta=%.0fms packets=%d frames=%u dropped=%u resets=%u max_late=%.0fms underruns=%u hardware_queue=%ums screen=%+.0fms%s\n",
             position/1000000.0,queued*1000.0/(48000*4),video/1000000.0,(video-position)/1000.0,
-            count,frames,drops,resets,late/1000.0,underflows,hardware_ms,error?" decoder_error":"");
+            count,frames,drops,resets,late/1000.0,underflows,hardware_ms,screen_gap/1000.0,error?" decoder_error":"");
         fputs(line,stderr);
         struct stat st;if(!stat("timing.log",&st)&&st.st_size>1048576)rename("timing.log","timing.previous.log");
         FILE *log=fopen("timing.log","a");if(log){fputs(line,log);fclose(log);}

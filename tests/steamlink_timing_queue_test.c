@@ -20,9 +20,9 @@ int main(void){
     CSLVideoStream *video=SLVideo_CreateStream(context,k_ESLVideoFormatH264,0);
     AVRational fps={30,1};
     assert(!sync_open(device,1024,context,video,fps,0));sync_pause(1);
-    for(int i=0;i<130;i++)video_packet(i*33333LL,i==0||i==129);
+    for(int i=0;i<SYNC_VIDEO_PACKETS+2;i++)video_packet(i*33333LL,i==0||i==SYNC_VIDEO_PACKETS+1);
     pthread_mutex_lock(&av_sync.mutex);
-    assert(av_sync.count==1&&av_sync.queue[av_sync.head].reset&&av_sync.dropped==129);
+    assert(av_sync.count==1&&av_sync.queue[av_sync.head].reset&&av_sync.dropped==SYNC_VIDEO_PACKETS+1);
     assert(av_sync.bytes<=SYNC_VIDEO_BYTES);
     pthread_mutex_unlock(&av_sync.mutex);
     /* A paused worker may not submit the queued future keyframe. */

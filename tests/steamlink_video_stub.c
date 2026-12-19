@@ -7,14 +7,21 @@
 CSLVideoContext *SLVideo_CreateContext(void){fputs("TEST SLVIDEO CONTEXT OPEN\n",stderr);return (CSLVideoContext*)malloc(1);}
 void SLVideo_FreeContext(CSLVideoContext *c){free(c);}
 CSLVideoStream *SLVideo_CreateStream(CSLVideoContext *c,ESLVideoFormat f,int low){(void)c;(void)f;(void)low;return (CSLVideoStream*)malloc(1);}
-uint32_t SLVideo_GetQueuedVideoMS(CSLVideoStream *s){(void)s;return 0;}
+static unsigned submitted;
+/* Goes through the player's statistics hook to steamlink_renderer_stub.c. */
+int MV_PE_GetRendererStatistics(void *,unsigned,void *) __attribute__((weak));
+uint32_t SLVideo_GetQueuedVideoMS(CSLVideoStream *s){
+    (void)s;char result[48]={0};
+    if(MV_PE_GetRendererStatistics)MV_PE_GetRendererStatistics(NULL,submitted,result);
+    return 0;
+}
 void SLVideo_FreeStream(CSLVideoStream *s){free(s);}
 void SLVideo_GetDisplayResolution(CSLVideoContext *c,int *w,int *h){(void)c;*w=1280;*h=720;}
 void SLVideo_SetStreamTargetFramerate(CSLVideoStream *s,unsigned n,unsigned d){(void)s;(void)n;(void)d;}
 int SLVideo_BeginFrame(CSLVideoStream *s,int n){(void)s;return n>0&&!getenv("FLXTR_TEST_VIDEO_REJECT")?0:-1;}
 int SLVideo_WriteFrameData(CSLVideoStream *s,void *p,int n){(void)s;return p&&n>0?0:-1;}
 int SLVideo_SubmitFrame(CSLVideoStream *s){
-    static unsigned frames;(void)s;frames++;
+    static unsigned frames;(void)s;frames++;submitted=frames;
     if(getenv("FLXTR_TEST_VIDEO_STALL")&&frames>=120&&frames<=125){
         struct timespec delay={0,300000000};nanosleep(&delay,NULL);
     }

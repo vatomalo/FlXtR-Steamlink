@@ -55,7 +55,9 @@ int MV_PE_GetRendererStatistics(void *handle,unsigned stream,void *result){
     if(!next)next=(VideoStatsCall)dlsym(RTLD_NEXT,"MV_PE_GetRendererStatistics");
     if(!next)return -1;
     int rc=next(handle,stream,result);
-    if(!rc&&result){video_delay_trial(handle,stream);video_stats_log("renderer",stream,result,&last);}
+    if(!rc&&result){
+        uint32_t shown;memcpy(&shown,(const char*)result+4,4);sync_screen_us=(int64_t)shown*100/9;   /* 90 kHz */
+        video_delay_trial(handle,stream);video_stats_log("renderer",stream,result,&last);}
     return rc;
 }
 int MV_PE_GetDecoderStatistics(void *handle,unsigned stream,void *result){

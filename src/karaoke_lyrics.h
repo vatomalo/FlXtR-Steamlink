@@ -23,7 +23,7 @@ typedef struct {
     void (*quit)(void);
     void (*close)(KaraokeFont *);
     SDL_Surface *(*render)(KaraokeFont *, const char *, SDL_Color);
-    KaraokeLyricLine lines[2];
+    KaraokeLyricLine lines[3];      /* lyric, pinyin, title */
 } KaraokeLyrics;
 
 static inline int karaoke_lyrics_unicode(const char *line){
@@ -98,6 +98,17 @@ static inline void karaoke_lyrics_draw(const SDL_Surface *line,uint32_t *pixels,
                    ((alpha+(panel>>8&255)*background/255)<<8)|(alpha+(panel&255)*background/255);
         }
     }
+}
+
+/* A title the pixel font cannot show. Returns 0 when it can, or without a font. */
+static inline int karaoke_lyrics_title(KaraokeLyrics *lyrics,uint32_t *pixels,int pitch,int x,int y,int width,const char *title){
+    int wide=0;
+    for(const unsigned char *c=(const unsigned char *)title;*c;c++)if(*c>=0xe3&&*c<=0xed)wide=1;
+    SDL_Surface *line=wide?karaoke_lyrics_line(lyrics,2,title,width,24):NULL;
+    if(!line)return 0;
+    int stride=pitch/(int)sizeof(*pixels);
+    karaoke_lyrics_draw(line,pixels+(y-5)*stride+x,stride,line->w,24);
+    return 1;
 }
 
 static inline void karaoke_lyrics_free(KaraokeLyrics *lyrics){

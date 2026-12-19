@@ -36,6 +36,20 @@ class KaraokeFetchTests(unittest.TestCase):
         return subprocess.run(['sh', 'karaoke-guide-fetch.sh', VIDEO, '歌手 - 歌曲（伴奏）', *options],
                               cwd=self.app, env=env, capture_output=True, text=True, timeout=10)
 
+    def test_lock_left_by_a_power_cut_expires(self):
+        self.fake('curl', 'while [ "$#" -gt 0 ]; do [ "$1" != -o ] || output=$2; shift; done\n'
+                          "printf 'FLXTR-KARAOKE-1\\nL\\t1\\t2\\ta\\n' > \"$output\"; printf 200")
+        lock = self.app / 'karaoke-guides' / f'{VIDEO}.guide.lock'
+        lock.mkdir(parents=True)
+        (lock / 'download').write_text('partial')
+        self.assertEqual(self.fetch().returncode, 0)
+        guide = self.app / 'karaoke-guides' / f'{VIDEO}.flxguide'
+        self.assertFalse(guide.exists())
+        os.utime(lock, (1, 1))
+        self.assertEqual(self.fetch().returncode, 0)
+        self.assertTrue(guide.exists())
+        self.assertFalse(lock.exists())
+
     def test_partial_success_response_retries_over_direct_connection(self):
         assets = {'song.txt': 'scoring chart', 'audio.mp3': 'audio', 'video.mp4': 'video'}
         with tarfile.open(self.app / 'response.tar', 'w') as archive:

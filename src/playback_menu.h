@@ -107,6 +107,9 @@ static void menu_draw(void){
         /* A series takes the first line and moves the rest down. */
         const int below=*banner_series?22:0;
         if(below)menu_text(pixels,pitch,57,banner_series,0xffffffff);
+#ifdef PLAYBACK_TITLE_DRAW
+        if(!PLAYBACK_TITLE_DRAW(pixels,pitch,24,57+below,690,banner_title))
+#endif
         menu_text(pixels,pitch,57+below,*banner_title?banner_title:"UNKNOWN TITLE",below?0xffd5eaff:0xffffffff);
         char detail[64];
         playback_banner_detail(detail,time(NULL),media_duration,playback_position(),paused);

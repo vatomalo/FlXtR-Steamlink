@@ -4,7 +4,13 @@
 
 Open **Settings → Karaoke → Karaoke Library** to play imported songs. The
 same settings tab lets you turn **Lyric Guide**, **Pitch Guide**, and
-**Chord Guide** on or off independently. The playback menu opens with
+**Chord Guide** on or off independently. Lyrics start on and show Hanzi with
+pinyin in the upper half of the picture. Pitch and chords are estimates and
+start off.
+
+**Microphone on TV** plays the SingStar microphones through the TV during
+karaoke songs, at 50 to 200% volume or off. It also sets voice passthrough in
+UltraStar. The playback menu opens with
 **Start** on a controller or **Tab** on a keyboard.
 
 Generate a matching video and FlXtR timing file in one command. The job uses
@@ -41,9 +47,10 @@ analysis can take several minutes, so preload songs before a karaoke session
 or use local videos with a matching guide.
 
 The service uses a community UltraStar chart from [USDB](https://usdb.animux.de)
-when it finds one, otherwise it finds the original sung recording on YouTube,
-separates the vocals (Demucs), times the words (Whisper) and estimates one
-note per word. Either is lined up with the karaoke video by time warping, so
+when it finds one, otherwise it finds the original sung recording on YouTube
+and separates the vocals (Demucs). Line-timed lyrics published on
+[LRCLIB](https://lrclib.net) are matched to the singer; without them Whisper
+listens for the words. One note is estimated per word. Either is lined up with the karaoke video by time warping, so
 a shorter edit, a slightly different tempo or a transposed key still matches.
 
 Start or update the service on SkyLoft with `scripts/run-karaoke-guides.sh`.

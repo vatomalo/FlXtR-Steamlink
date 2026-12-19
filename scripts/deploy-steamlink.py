@@ -16,7 +16,7 @@ from pathlib import Path
 
 BINARIES = ("greenlink", "greenlink-catalog", "greenlink-player", "greenlink-handoff-game")
 MOONLIGHT_FILES = ("moonlight-run.sh", "moonlight/moonlight", "moonlight/flxtr-audio-test", "moonlight/LICENSE", "moonlight/BUILD.txt", "moonlight/SHA256SUMS", "sources/moonlight-flxtr-source.tar.gz")
-KARAOKE_FILES = ("karaoke-guide-fetch.sh", "karaoke-run.sh", "assets/karaoke-required-v1")
+KARAOKE_FILES = ("karaoke-guide-fetch.sh", "karaoke-run.sh", "karaoke-mic", "assets/karaoke-required-v1")
 PAYLOAD_FILES = BINARIES + ("greenlink.sh", "power-activity.sh", "assets/som-ai-proxy-required-v1", "tools/usb_setup.py", "tools/usb_mount_template.sh", "tools/handoff.py", "tools/rom_transfer.py", "tools/tailscale_link.py", "tailscale-arm.json", "cores/gambatte_handoff_libretro.so", "cores/gambatte-handoff.json", "cores/GAMBATTE-COPYING.txt", "sources/gambatte-handoff-source.tar.gz", "cores/fceumm_handoff_libretro.so", "cores/fceumm-handoff.json", "cores/FCEUMM-COPYING.txt", "sources/fceumm-handoff-source.tar.gz")
 EXTERNAL_FILES = ("cores/experimental/som_ai_proxy_libretro.so",)
 MANIFEST_FILES = PAYLOAD_FILES + EXTERNAL_FILES + MOONLIGHT_FILES + KARAOKE_FILES
@@ -60,7 +60,7 @@ def verified_payload(package, destination):
         for name, data in files.items():
             if hashlib.sha256(data).hexdigest() != expected[name]:
                 raise ValueError(f"Package hash mismatch: {name}")
-            if name in BINARIES + EXTERNAL_FILES + ("moonlight/moonlight", "moonlight/flxtr-audio-test") and (data[:5] != b"\x7fELF\x01" or int.from_bytes(data[18:20], "little") != 40):
+            if name in BINARIES + EXTERNAL_FILES + ("karaoke-mic", "moonlight/moonlight", "moonlight/flxtr-audio-test") and (data[:5] != b"\x7fELF\x01" or int.from_bytes(data[18:20], "little") != 40):
                 raise ValueError(f"Not a 32-bit ARM ELF executable: {name}")
         files["build-version.txt"] = (version + "\n").encode()
         files["build-sha256.txt"] = manifest

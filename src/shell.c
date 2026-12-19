@@ -313,7 +313,9 @@ static char adaptive_title_key[16];
 static int quality_height(void);
 static int adaptive_lookup_fallback(void);
 #include "settings_tabs.h"
-static int karaoke_features=KARAOKE_ALL,karaoke_exit;
+/* Lyrics bring the pinyin; pitch and chords are estimates and start off.
+ * The microphone level is a percentage; 0 is off. */
+static int karaoke_features=KARAOKE_LYRICS,karaoke_mic=100,karaoke_exit;
 static int karaoke_ultrastar_installed(void){
     return !access("ultrastardx/run.sh",X_OK)&&!access("karaoke-run.sh",R_OK);
 }
@@ -358,7 +360,7 @@ static void save_settings(void){
     /* The same audio preference is shared by Moonlight and native playback. */
     streaming_save();
     FILE *f=fopen("settings.cfg.next","w");if(!f)return;
-    fprintf(f,"karaoke_features=%d\n",karaoke_features);
+    fprintf(f,"karaoke_features=%d\nkaraoke_mic=%d\n",karaoke_features,karaoke_mic);
     fprintf(f,"series_autoplay=%d\nvideo_view=%d\n",series_autoplay,default_viewing);
     fprintf(f,"mtv_genre=%d\nmtv_fusion_genre=%d\n",mtv_genre,mtv_fusion_genre);
     fprintf(f,"gamez_genre=%d\ngamez_order=%d\n",gamez_genre,gamez_order);
@@ -383,7 +385,7 @@ static void load_settings(void){
     mtv_fusion_genre=access("mtv-fusion-style.txt",R_OK)?0:MTV_FUSION_CUSTOM;
     memcpy(tv_blocks,tv_defaults,sizeof(tv_blocks));
     FILE *f=fopen("settings.cfg","r");if(!f)return;char line[80],key[32];int value;
-    int theme_found=0,old_tv_schedule=0,schedule_version=0;
+    int theme_found=0,old_tv_schedule=0,schedule_version=0,mic_found=0;
     while(fgets(line,sizeof(line),f))if(sscanf(line,"%31[^=]=%d",key,&value)==2){
         int handled=0;
         for(int i=0;i<3;i++){
@@ -402,6 +404,7 @@ static void load_settings(void){
         else if(!strcmp(key,"mtv_genre")&&value>=0&&value<MTV_GENRES)mtv_genre=value;
         else if(!strcmp(key,"mtv_fusion_genre")&&mtv_fusion_valid(value))mtv_fusion_genre=value;
         else if(!strcmp(key,"karaoke_features")&&value>=0&&value<=KARAOKE_ALL)karaoke_features=value;
+        else if(!strcmp(key,"karaoke_mic")&&value>=0&&value<=200&&value%50==0){karaoke_mic=value;mic_found=1;}
         else if(!strcmp(key,"tv_schedule_version"))schedule_version=value;
         else if(!strcmp(key,"tv_rating")&&value>=1&&value<=5)tv_rating_weight=value;
         else if(!strcmp(key,"tv_popularity")&&value>=0&&value<=5)tv_popularity_weight=value;
@@ -433,6 +436,8 @@ static void load_settings(void){
         else if(!strncmp(key,"tv_topic_",9)&&strlen(key)==10&&key[9]>='0'&&key[9]<'0'+TV_BLOCKS)tv_blocks[key[9]-'0'].topic=value;
         else if(!strncmp(key,"tv_genre_",9)&&strlen(key)==10&&key[9]>='0'&&key[9]<'0'+TV_BLOCKS)tv_blocks[key[9]-'0'].genre=value;
     }fclose(f);
+    /* Versions before the microphone setting saved every guide as on. */
+    if(!mic_found)karaoke_features=KARAOKE_LYRICS;
     if(schedule_version<2){
         const int hours[]={0,6,9,11,13,15,17,19,21,23},genres[]={3,4,1,9,8,2,5,7,6,0};int stock=1;
         for(int i=0;i<TV_BLOCKS;i++)if(tv_blocks[i].hour!=hours[i]||tv_blocks[i].genre!=genres[i])stock=0;
@@ -822,7 +827,9 @@ static void rect(int x,int y,int w,int h,SDL_Color c,int fill) {
     SDL_Rect r={x,y,w,h}; color(c);
     if(fill) SDL_RenderFillRect(renderer,&r); else SDL_RenderDrawRect(renderer,&r);
 }
+#include "menu_cjk.h"
 static void text(int x,int y,const char *str,int scale,SDL_Color c,int limit) {
+    if(menu_cjk_draw(renderer,x,y,str,scale,c,limit))return;
     int n=0; color(c);
     for(;*str && n<limit; n++,x+=6*scale) {
         unsigned char ch=(unsigned char)toupper(display_next(&str));
@@ -838,7 +845,8 @@ static void text(int x,int y,const char *str,int scale,SDL_Color c,int limit) {
 static void wrap(int x,int y,const char *str,int cols,int lines,SDL_Color c) {
     for(int row=0;*str && row<lines;row++) {
         char line[81]; size_t len=strlen(str), n=len<(size_t)cols?len:(size_t)cols;
-        if(len>n) { size_t k=n; while(k>0 && str[k]!=' ') k--; if(k>0)n=k; }
+        if(menu_cjk(str))n=menu_cjk_prefix(str,cols<40?cols:40);
+        else if(len>n) { size_t k=n; while(k>0 && str[k]!=' ') k--; if(k>0)n=k; }
         memcpy(line,str,n); line[n]=0; text(x,y+row*20,line,2,c,cols);
         str+=n; while(*str==' ')str++;
     }
@@ -849,7 +857,8 @@ static void wrap_detail(int x,int y,const char *str,int lines,SDL_Color ink){
     const int cols=35;
     for(int row=0;*str&&row<lines;row++){
         char line[40];size_t n=strlen(str);
-        if(n>(size_t)cols){n=cols;while(n>1&&str[n]!=' ')n--;}
+        if(menu_cjk(str)){n=menu_cjk_prefix(str,26);while(n>=sizeof(line)||(n&&((unsigned char)str[n]&0xc0)==0x80))n--;}
+        else if(n>(size_t)cols){n=cols;while(n>1&&str[n]!=' ')n--;}
         if(!n)break;
         memcpy(line,str,n);line[n]=0;
         text(x,y+row*15,line,1,ink,cols);
@@ -1771,6 +1780,14 @@ static void start_update(void) {
 #include "preview_inset.h"
 #include "rom_assets_ui.h"
 #include "youtube_video.h"
+/* Songs to sing along to: guest requests, karaoke uploads and local videos
+ * that came with a guide. */
+static int karaoke_song(const Title *t){
+    char guide[256];
+    return api_setup.guest||!strcmp(t->kind,"karaoke")||
+        (!strcmp(t->kind,"youtube")&&karaoke_video_title(t->title))||
+        (karaoke_guide_path(t->url,guide,sizeof(guide))&&!access(guide,R_OK));
+}
 /* Guests queue karaoke songs: start their guides before they play. */
 #define GUEST_SONG_QUEUED(id,title,mandarin) do{if(karaoke_features&KARAOKE_ALL)karaoke_guide_request(id,title,mandarin);}while(0)
 #include "guest_karaoke.h"
@@ -2058,11 +2075,11 @@ text(204,96,party_entry==GUEST_KARAOKE?"KARAOKE / GUEST QUEUE":party_entry==4?"T
         text(194,474,status,1,green,86);
     }else if(settings_on){
 #ifdef FLXTR_DESKTOP
-const char *labels[]={"QUALITY TARGET","PREBUFFER","RAM LIMIT","LIBRARY VIEW","SUBTITLES","SUBTITLE SIZE","SUBTITLE DELAY","TV SCHEDULE","TV COMMERCIALS","MENU THEME","GAME BIOS","GAME AUTO RESUME","TV RATING WEIGHT","TV POPULARITY WEIGHT","TV VARIETY WEIGHT","API ACCOUNTS","PARTY GAMES","AUTOPLAY SERIES","AUTO UPDATES","GAME OUTPUT","AUTOPLAY NEXT SONG","MUSIC PLAYER","GAME SCALING","SAMBA DOWNLOAD","SAMBA PASSWORD","SAMBA SHARING","VIDEO SCALING","DEFAULT CORES","ROM PERFORMANCE","MTV GENRE","USB STORAGE SETUP","MTV GENRE WEIGHTS","FUSION GENRE","CONTINUE ON TV","TAILSCALE","AUDIO OUTPUT","TEST AUDIO OUTPUT","STREAM RESOLUTION","STREAM FRAME RATE","STREAM BITRATE","BACKGROUND EFFECT","EFFECT DENSITY","EFFECT SPEED","KARAOKE LIBRARY","LYRIC GUIDE","PITCH GUIDE","CHORD GUIDE","OPEN ULTRASTAR","GUEST KARAOKE"};
+const char *labels[]={"QUALITY TARGET","PREBUFFER","RAM LIMIT","LIBRARY VIEW","SUBTITLES","SUBTITLE SIZE","SUBTITLE DELAY","TV SCHEDULE","TV COMMERCIALS","MENU THEME","GAME BIOS","GAME AUTO RESUME","TV RATING WEIGHT","TV POPULARITY WEIGHT","TV VARIETY WEIGHT","API ACCOUNTS","PARTY GAMES","AUTOPLAY SERIES","AUTO UPDATES","GAME OUTPUT","AUTOPLAY NEXT SONG","MUSIC PLAYER","GAME SCALING","SAMBA DOWNLOAD","SAMBA PASSWORD","SAMBA SHARING","VIDEO SCALING","DEFAULT CORES","ROM PERFORMANCE","MTV GENRE","USB STORAGE SETUP","MTV GENRE WEIGHTS","FUSION GENRE","CONTINUE ON TV","TAILSCALE","AUDIO OUTPUT","TEST AUDIO OUTPUT","STREAM RESOLUTION","STREAM FRAME RATE","STREAM BITRATE","BACKGROUND EFFECT","EFFECT DENSITY","EFFECT SPEED","KARAOKE LIBRARY","LYRIC GUIDE","PITCH GUIDE","CHORD GUIDE","OPEN ULTRASTAR","GUEST KARAOKE","MICROPHONE ON TV"};
 #else
-const char *labels[]={"QUALITY TARGET","RAM PREBUFFER","RAM LIMIT","LIBRARY VIEW","SUBTITLES","SUBTITLE SIZE","SUBTITLE DELAY","TV SCHEDULE","TV COMMERCIALS","MENU THEME","GAME BIOS","GAME AUTO RESUME","TV RATING WEIGHT","TV POPULARITY WEIGHT","TV VARIETY WEIGHT","API ACCOUNTS","PARTY GAMES","AUTOPLAY SERIES","AUTO UPDATES","GAME OUTPUT","AUTOPLAY NEXT SONG","MUSIC PLAYER","GAME SCALING","SAMBA DOWNLOAD","SAMBA PASSWORD","SAMBA SHARING","VIDEO SCALING","DEFAULT CORES","ROM PERFORMANCE","MTV GENRE","USB STORAGE SETUP","MTV GENRE WEIGHTS","FUSION GENRE","CONTINUE ON TV","TAILSCALE","AUDIO OUTPUT","TEST AUDIO OUTPUT","STREAM RESOLUTION","STREAM FRAME RATE","STREAM BITRATE","BACKGROUND EFFECT","EFFECT DENSITY","EFFECT SPEED","KARAOKE LIBRARY","LYRIC GUIDE","PITCH GUIDE","CHORD GUIDE","OPEN ULTRASTAR","GUEST KARAOKE"};
+const char *labels[]={"QUALITY TARGET","RAM PREBUFFER","RAM LIMIT","LIBRARY VIEW","SUBTITLES","SUBTITLE SIZE","SUBTITLE DELAY","TV SCHEDULE","TV COMMERCIALS","MENU THEME","GAME BIOS","GAME AUTO RESUME","TV RATING WEIGHT","TV POPULARITY WEIGHT","TV VARIETY WEIGHT","API ACCOUNTS","PARTY GAMES","AUTOPLAY SERIES","AUTO UPDATES","GAME OUTPUT","AUTOPLAY NEXT SONG","MUSIC PLAYER","GAME SCALING","SAMBA DOWNLOAD","SAMBA PASSWORD","SAMBA SHARING","VIDEO SCALING","DEFAULT CORES","ROM PERFORMANCE","MTV GENRE","USB STORAGE SETUP","MTV GENRE WEIGHTS","FUSION GENRE","CONTINUE ON TV","TAILSCALE","AUDIO OUTPUT","TEST AUDIO OUTPUT","STREAM RESOLUTION","STREAM FRAME RATE","STREAM BITRATE","BACKGROUND EFFECT","EFFECT DENSITY","EFFECT SPEED","KARAOKE LIBRARY","LYRIC GUIDE","PITCH GUIDE","CHORD GUIDE","OPEN ULTRASTAR","GUEST KARAOKE","MICROPHONE ON TV"};
 #endif
-char values[49][40];if(quality_setting==3)snprintf(values[0],40,"AUTO / %dP",adaptive_height);else snprintf(values[0],40,"%dP",qualities[quality_setting]);snprintf(values[1],40,"%d SECONDS",buffer_seconds[buffer_setting]);
+char values[50][40];if(quality_setting==3)snprintf(values[0],40,"AUTO / %dP",adaptive_height);else snprintf(values[0],40,"%dP",qualities[quality_setting]);snprintf(values[1],40,"%d SECONDS",buffer_seconds[buffer_setting]);
         snprintf(values[2],40,"%d MB",disk_megabytes[disk_setting]);snprintf(values[3],40,"%s",coverflow?"COVERFLOW":"SIX-COVER WALL");
         snprintf(values[4],40,"%s",subtitle_setting==1?"AUTOMATIC":subtitle_language_table[subtitle_setting].name);snprintf(values[5],40,"%s",subtitle_scale==2?"NORMAL":"LARGE");snprintf(values[6],40,"%+d SECONDS",subtitle_delay);
         snprintf(values[7],40,"EDIT HOURS / GENRES");snprintf(values[8],40,"%s",tv_breaks?"BETWEEN PROGRAMS":"OFF");snprintf(values[9],40,"%s",menu_theme_names[menu_theme]);snprintf(values[10],40,"VIEW BIOS STATUS");snprintf(values[11],40,"%s",game_autostate?"ON":"OFF");
@@ -2105,6 +2122,7 @@ char values[49][40];if(quality_setting==3)snprintf(values[0],40,"AUTO / %dP",ada
         snprintf(values[47],40,"%s",!karaoke_ultrastar_installed()?"INSTALL PLAYER":
                  karaoke_ultrastar_handoff()?"SING AND SCORE":"RELAUNCH FLXTR");
         snprintf(values[48],40,"SCAN QR / VIDEO QUEUE");
+        if(karaoke_mic)snprintf(values[49],40,"%d%% VOLUME",karaoke_mic);else snprintf(values[49],40,"OFF");
         text(194,94,"SETTINGS",3,green,40);
         for(int i=0;i<SETTINGS_TABS;i++){
             int width=SETTINGS_TABS>7?91:103;
@@ -2958,6 +2976,10 @@ static void launch_player(const Title *t) {
         }
         if(api_setup.guest)setenv("FLXTR_GUEST_KARAOKE_URL",api_setup.url,1);
         else unsetenv("FLXTR_GUEST_KARAOKE_URL");
+        if(karaoke_mic&&karaoke_song(t)){
+            char level[8];snprintf(level,sizeof(level),"%d",karaoke_mic);
+            setenv("FLXTR_KARAOKE_MIC",level,1);
+        }else unsetenv("FLXTR_KARAOKE_MIC");
         char auto_mask[16];snprintf(auto_mask,sizeof(auto_mask),"%d",tv_preloading?0:adaptive_blocked);
         setenv("FLXTR_ADAPTIVE_BLOCKED",auto_mask,1);
         setenv("FLXTR_ADAPTIVE_RESOLVE",!strcmp(t->kind,"youtube")&&t->meta[0]?"1":"0",1);
@@ -3762,6 +3784,7 @@ if(party_entry==3&&(key==SDLK_x||key==SDLK_F2)){FILE *last=fopen("handoff/last",
                     }
                     break;
                 case 48:if(key==SDLK_RETURN)accounts_open(GUEST_KARAOKE);break;
+                case 49:karaoke_mic=(karaoke_mic+step*50+250)%250;break;
                 case 42:ambient_speed=(ambient_speed+step+3)%3;break;
                 case 35:streaming_audio_step(step);break;
                 case 36:

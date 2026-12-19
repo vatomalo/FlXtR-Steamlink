@@ -20,6 +20,7 @@ GET /ultrastar/<video id>?title=<video title>
 """
 
 import argparse
+from collections import Counter
 from http.cookiejar import CookieJar
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import html
@@ -37,6 +38,7 @@ import tempfile
 import threading
 import time
 import unicodedata
+import urllib.error
 import urllib.parse
 import urllib.request
 
@@ -52,12 +54,14 @@ NOISE = re.compile(
     re.I)
 ORIGINAL_SKIP = re.compile(
     r"\b(?:karaoke|instrumental|off ?vocal|backing|minus ?one|cover|remix|nightcore|sped ?up|"
-    r"slowed|8d|reverb|live|piano|guitar|bass boosted|tutorial|reaction|loop|1 hour|extended)\b|" + EAST_ASIAN_KARAOKE,
+    r"slowed|8d|reverb|live|piano|guitar|bass boosted|tutorial|reaction|loop|1 hour|extended|"
+    r"concert|festival|unplugged|acoustic|montreux)\b|現場|现场|演唱[會会]|音樂會|音乐会|ライブ|라이브|" + EAST_ASIAN_KARAOKE,
     re.I)
 RATE = 11025            # analysis sample rate
 HOP = 0.1               # chroma frame step, seconds
 FAILED_RETRY = 7 * 86400
 DOWNLOAD_RETRY = 15 * 60
+DOWNLOAD_PAUSES = (2, 5, 15)    # seconds before each further yt-dlp attempt
 GUIDE_CUE_LIMIT = 4096
 GUIDE_TEXT_BYTES = 159
 GUIDE_PINYIN_BYTES = 383
@@ -117,9 +121,23 @@ def run(command, **kwargs):
     return subprocess.run(command, check=True, **kwargs)
 
 
+def yt_dlp(*arguments, **kwargs):
+    """Run yt-dlp, trying again when it fails: YouTube answers some downloads
+    with 403 and serves the same video a moment later. Each attempt asks for
+    fresh media addresses."""
+    command = ["yt-dlp", *arguments]
+    for pause in DOWNLOAD_PAUSES:
+        try:
+            return run(command, **kwargs)
+        except subprocess.CalledProcessError as error:
+            log(f"yt-dlp failed ({error.returncode}), trying again in {pause}s")
+            time.sleep(pause)
+    return run(command, **kwargs)
+
+
 def download_audio(url, folder, stem):
-    run(["yt-dlp", "--no-playlist", "--quiet", "--no-warnings", "-f", "bestaudio/best",
-         "-o", str(folder / (stem + ".%(ext)s")), url], timeout=600)
+    yt_dlp("--no-playlist", "--quiet", "--no-warnings", "-f", "bestaudio/best",
+           "-o", str(folder / (stem + ".%(ext)s")), url, timeout=600)
     files = sorted(folder.glob(stem + ".*"))
     if not files:
         raise RuntimeError("download produced no audio")
@@ -132,9 +150,8 @@ def search_original(artist, song, duration, karaoke_video):
     # The plain search often ranks the "Artist - Topic" upload first; the
     # "official audio" search catches label uploads the plain one buries.
     for phrase in (query, query + " official audio"):
-        found = subprocess.run(
-            ["yt-dlp", "--flat-playlist", "--dump-single-json", "--no-warnings", f"ytsearch10:{phrase}"],
-            check=True, capture_output=True, text=True, timeout=120).stdout
+        found = yt_dlp("--flat-playlist", "--dump-single-json", "--no-warnings", f"ytsearch10:{phrase}",
+                       capture_output=True, text=True, timeout=120).stdout
         for entry in json.loads(found).get("entries") or []:
             if entry.get("id") not in seen:
                 seen.add(entry.get("id"))
@@ -148,7 +165,7 @@ def search_original(artist, song, duration, karaoke_video):
     if artist_name and song_name and all(unicodedata.east_asian_width(char) in {"F", "W"}
                                          for char in artist_name + song_name):
         joined_names = {artist_name + song_name, song_name + artist_name}
-    best, best_score = None, -1
+    best, best_score = None, float("-inf")
     for entry in entries:
         title = entry.get("title") or ""
         length = entry.get("duration") or 0
@@ -159,9 +176,13 @@ def search_original(artist, song, duration, karaoke_video):
             continue
         name = normal(title + " " + (entry.get("channel") or entry.get("uploader") or ""))
         words = set(name.split())
-        if not joined_names & words and len(wanted & words) * 4 < len(wanted) * 3:
-            continue
         score = 0
+        if not joined_names & words and len(wanted & words) * 4 < len(wanted) * 3:
+            # YouTube's own album uploads can name the artist in another
+            # script. The time warp still has to match the recording.
+            if "topic" not in words or not song_name or song_name != normal(title):
+                continue
+            score = -4
         score += 3 if "topic" in name.split() else 0
         score += 2 if "official audio" in name else 0
         score += 1 if artist_name and artist_name in name else 0
@@ -426,8 +447,37 @@ class PitchTrack:
         return int(round(middle)) - 60
 
 
-def generated_chart(vocals, artist, song, model, mandarin):
-    """Whisper words + one estimated pitch per word, as an UltraStar chart."""
+LINE_PAUSE = 0.9        # a rest this long starts a new lyric line
+LINE_LENGTH = 7.0       # seconds before a line without rests is split
+WORD_LENGTH = 2.5       # Whisper stretches a word over the music after it
+
+
+def sung_lines(words):
+    """Whisper segments can span a whole verse and the instrumental after it.
+    Cut them where the singer rests, and long lines at their longest rest."""
+    words = [(start, min(end, start + WORD_LENGTH), text) for start, end, text in words]
+    lines = [[words[0]]]
+    for word in words[1:]:
+        if word[0] - lines[-1][-1][1] >= LINE_PAUSE:
+            lines.append([])
+        lines[-1].append(word)
+    result = []
+    while lines:
+        line = lines.pop(0)
+        if line[-1][1] - line[0][0] > LINE_LENGTH and len(line) > 3:
+            middle = (line[0][0] + line[-1][1]) / 2
+            # The longest rest; near the middle when there is none.
+            cut = max(range(1, len(line)), key=lambda i: (line[i][0] - line[i - 1][1]) -
+                      0.15 * abs(line[i][0] - middle))
+            lines[:0] = [line[:cut], line[cut:]]
+        else:
+            result.append(line)
+    return result
+
+
+def generated_chart(vocals, artist, song, model, mandarin, candidates=(), duration=0):
+    """Whisper words + one estimated pitch per word, as an UltraStar chart.
+    The published words are used instead when the ones heard locate them."""
     from faster_whisper import WhisperModel
     from karaoke_chart import build_chart
 
@@ -440,17 +490,211 @@ def generated_chart(vocals, artist, song, model, mandarin):
     for segment in segments:
         words = [(w.start, w.end, w.word) for w in (segment.words or []) if w.end > w.start]
         if words:
-            phrases.append((words, True))
+            phrases.extend((line, True) for line in sung_lines(words))
     log(f"whisper: {len(phrases)} phrases, language {info.language}")
     if not phrases:
         raise RuntimeError("no sung words were recognised in the original")
     import karaoke_chart
     track = PitchTrack(speech)
+    lines = heard_lyrics(candidates, phrases, track, duration)
+    if lines:
+        phrases = [(lyric_words(*line), True) for line in lines]
     # build_chart asks word_pitch(samples, start, end) for each word.
     karaoke_chart.word_pitch = lambda _samples, start, end: track.word(start, end)
     chart, scored, freestyle = build_chart(phrases, (), song or "Song", artist or "Unknown")
     log(f"generated chart: {scored} pitched words, {freestyle} freestyle")
-    return chart, info.language
+    return chart, info.language, "lyrics" if lines else "generated"
+
+
+# ---------------------------------------------------------------- published lyrics
+
+LRCLIB = "https://lrclib.net/api/search?"
+LRC_LINE = re.compile(r"((?:\[\d+:\d+(?:\.\d+)?\])+)(.*)")
+LRC_CREDIT = re.compile(r"[:：]|^\W*$")
+LYRIC_LEAD = 0.8        # seconds a line is shown before it is sung
+
+
+def lrclib(**fields):
+    request = urllib.request.Request(LRCLIB + urllib.parse.urlencode(fields),
+                                     headers={"User-Agent": "karaoke-guides/1.0"})
+    for pause in (5, 20, 0):
+        try:
+            with urllib.request.urlopen(request, timeout=30) as response:
+                return json.loads(response.read().decode("utf-8", "replace"))
+        except urllib.error.HTTPError as error:
+            if error.code not in (429, 503) or not pause:
+                raise
+            time.sleep(pause)
+
+
+def proper_names(artist, song):
+    """Uploads are named 'Artist - Song' or 'Song - Artist'. Ask which order
+    published recordings have, and use their capitals for a SHOUTED title."""
+    if not artist or not song:
+        return artist, song
+    found = []
+    for a, b in ((artist, song), (song, artist)):
+        for entry in lrclib(artist_name=a, track_name=b):
+            names = entry.get("artistName") or "", entry.get("trackName") or ""
+            if tuple(map(normal, names)) == (normal(a), normal(b)):
+                found.append(((a, b), names))
+    if not found:
+        return artist, song
+    order = Counter(order for order, _ in found).most_common(1)[0][0]
+    spelled = Counter(names for key, names in found if key == order and not names[1].isupper()
+                      and not names[0].islower()).most_common(1)
+    shouted = any(len(name) > 3 and name.isupper() for name in order)
+    return spelled[0][0] if shouted and spelled else order
+
+
+def parse_lrc(text):
+    lines = []
+    for row in text.splitlines():
+        found = LRC_LINE.match(row.strip())
+        if not found:
+            continue
+        words = " ".join(found.group(2).split())
+        for minutes, seconds in re.findall(r"\[(\d+):(\d+(?:\.\d+)?)\]", found.group(1)):
+            lines.append((int(minutes) * 60 + float(seconds), words))
+    return sorted(lines)
+
+
+def find_lyrics(artist, song, duration):
+    """Line-timed lyrics for recordings about as long as the original."""
+    entries = lrclib(track_name=song, artist_name=artist)
+    wanted, found = normal(song), []
+    for entry in entries:
+        length = entry.get("duration") or 0
+        if not entry.get("syncedLyrics") or abs(length - duration) > 6 or wanted not in normal(entry.get("trackName") or ""):
+            continue
+        lines = parse_lrc(entry["syncedLyrics"])
+        if sum(bool(words) for _, words in lines) >= 8:
+            found.append((abs(length - duration), lines))
+    found.sort(key=lambda item: item[0])
+    return [lines for _, lines in found[:8]]
+
+
+def place_lyrics(candidates, track, duration):
+    """Pick the lyrics whose lines begin where the singer does, allowing for
+    a recording that starts a little earlier or later. None when no set fits."""
+    import numpy as np
+    voiced = ~np.isnan(track.midi)
+    total = np.concatenate([[0], np.cumsum(voiced)])
+    step = track.STEP / track.RATE
+
+    def share(start, end):
+        a = np.clip((start / step).astype(int), 0, len(voiced))
+        b = np.clip((end / step).astype(int), 0, len(voiced))
+        return (total[b] - total[a]) / np.maximum(1, b - a)
+
+    best, best_score = None, 0.0
+    for lines in candidates:
+        starts = np.array([start for start, words in lines if words and not LRC_CREDIT.search(words)])
+        if len(starts) < 8:
+            continue
+        for lag in np.arange(-4, 4.01, 0.05):
+            at = starts + lag
+            score = float(np.mean(share(at + 0.05, at + 0.65) - share(at - 0.45, at - 0.05))) - 0.01 * abs(lag)
+            if score > best_score + 0.005:
+                best, best_score = (lines, float(lag)), score
+    if best is None or best_score < 0.18:
+        log(f"published lyrics do not fit the recording (score {best_score:.2f})")
+        return None
+    lines, lag = best
+    log(f"published lyrics: {len(lines)} lines, shift {lag:+.2f}s, score {best_score:.2f}")
+    return lay_lines(lines, lag, track, duration)
+
+
+def lay_lines(lines, lag, track, duration):
+    import numpy as np
+    voiced = ~np.isnan(track.midi)
+    step = track.STEP / track.RATE
+    placed = []
+    for index, (start, words) in enumerate(lines):
+        if not words or LRC_CREDIT.search(words):
+            continue
+        start = max(0.0, start + lag)
+        limit = lines[index + 1][0] + lag if index + 1 < len(lines) else duration
+        limit = min(limit, start + 12, duration)
+        sung = np.nonzero(voiced[int(start / step):int(limit / step)])[0]
+        end = min(limit, start + (sung[-1] + 1) * step + 0.15) if len(sung) else limit
+        if end - start >= 0.3:
+            placed.append((start, end, words))
+    return placed
+
+
+def sounds(words):
+    """(time, sound) for each syllable. Pinyin without tones makes simplified,
+    traditional and misheard characters with the same sound equal."""
+    from pypinyin import lazy_pinyin
+    return [(start, sound.casefold()) for start, _, text in words
+            for sound in lazy_pinyin(re.sub(r"\W+", "", text))]
+
+
+def heard_lag(lines, heard):
+    """Share of lines whose words were heard at one common shift, and it."""
+    places = {}
+    for at in range(len(heard) - 2):
+        places.setdefault(tuple(sound for _, sound in heard[at:at + 3]), []).append(heard[at][0])
+    offsets = []
+    for index, (start, text) in enumerate(lines):
+        if not text or LRC_CREDIT.search(text):
+            continue
+        end = min(lines[index + 1][0], start + 7) if index + 1 < len(lines) else start + 4
+        said = sounds(lyric_words(start, max(end, start + 0.5), text))
+        if len(said) >= 3:
+            offsets.append([time - said[at][0] for at in range(len(said) - 2)
+                            for time in places.get(tuple(sound for _, sound in said[at:at + 3]), ())
+                            if abs(time - said[at][0]) <= 12])
+    best = (0.0, 0.0)
+    for lag in (step / 10 for step in range(-100, 101)):
+        near = [min(line, key=lambda offset: abs(offset - lag)) for line in offsets if line]
+        near = sorted(offset for offset in near if abs(offset - lag) <= 1)
+        if len(near) >= 6 and len(near) / len(offsets) > best[0]:
+            best = (len(near) / len(offsets), near[len(near) // 2])
+    return best
+
+
+def heard_lyrics(candidates, phrases, track, duration):
+    heard = sounds([word for words, _ in phrases for word in words])
+    found = [(heard_lag(lines, heard), lines) for lines in candidates]
+    if not found:
+        return None
+    (share, lag), lines = max(found, key=lambda item: item[0][0])
+    log(f"published lyrics by ear: {share:.0%} of the lines heard, shift {lag:+.2f}s")
+    return lay_lines(lines, lag, track, duration) if share >= 0.4 else None
+
+
+def lyric_words(start, end, text):
+    """Spread a line's syllables over the time it is sung."""
+    parts = re.findall(r"[\u3400-\u9fff\uf900-\ufaff\u3040-\u30ff\uac00-\ud7af]\W*|[^\W\u3400-\u9fff\uf900-\ufaff\u3040-\u30ff\uac00-\ud7af]+\W*", text)
+    if not parts:
+        return []
+    weights = [1 + 0.15 * max(0, len(part.strip()) - 1) for part in parts]
+    scale, at, words = (end - start) / sum(weights), start, []
+    for part, weight in zip(parts, weights):
+        words.append((at, at + weight * scale, part))
+        at += weight * scale
+    return words
+
+
+def lyrics_chart(vocals, artist, song, duration, candidates):
+    import karaoke_chart
+    if not candidates:
+        log("no published lyrics with timing")
+        return None, None
+    track = PitchTrack(decode(vocals, 16000))
+    lines = place_lyrics(candidates, track, duration)
+    if not lines:
+        return None, None
+    karaoke_chart.word_pitch = lambda _samples, start, end: track.word(start, end)
+    chart, scored, freestyle = karaoke_chart.build_chart(
+        [(lyric_words(*line), True) for line in lines], (), song, artist or "Unknown")
+    log(f"lyrics chart: {scored} pitched words, {freestyle} freestyle")
+    text = "".join(words for _, _, words in lines)
+    chinese = sum("\u4e00" <= char <= "\u9fff" for char in text)
+    kana = sum("\u3040" <= char <= "\u30ff" for char in text)
+    return chart, "zh" if chinese > len(text) / 2 and not kana else None
 
 
 def chart_activity(chart, frames):
@@ -587,13 +831,16 @@ def guide_with_pinyin(guide):
     return "".join(result)
 
 
-def write_guide(chart, mapping, offset, chords, output, mandarin=False):
-    cues = []
+def write_guide(chart, mapping, offset, chords, output, mandarin=False, lyrics=True):
+    cues, shown = [], 0
     for _, notes, times in aligned_phrases(chart, mapping, offset):
         lyric = " ".join("".join(note.lyric for note in notes).split())
-        if lyric:
+        if lyric and lyrics:
             lyric = lyric[:80].encode("utf-8")[:GUIDE_TEXT_BYTES].decode("utf-8", errors="ignore")
-            cues.append((times[0][0], max(end for _, end in times), "L", lyric))
+            # Show the words a moment early, once the line before is over.
+            start, end = times[0][0], max(end for _, end in times)
+            cues.append((max(min(shown, start), start - round(LYRIC_LEAD * 1000)), end, "L", lyric))
+            shown = end
         for note, (start, end) in zip(notes, times):
             pitch = note.pitch + mapping.shift
             if note.kind in ":*Gg" and -48 <= pitch <= 67 and end > start:
@@ -635,8 +882,8 @@ def export_song(video, chart_path, folder, output):
         raise RuntimeError("the aligned chart has no scored notes")
 
     url = "https://www.youtube.com/watch?v=" + video
-    run(["yt-dlp", "--no-playlist", "--max-filesize", "256M", "-f", "bv[height<=720]+ba/b[height<=720]",
-         "--merge-output-format", "mkv", "-o", str(folder / "input.%(ext)s"), url], timeout=600)
+    yt_dlp("--no-playlist", "--max-filesize", "256M", "-f", "bv[height<=720]+ba/b[height<=720]",
+           "--merge-output-format", "mkv", "-o", str(folder / "input.%(ext)s"), url, timeout=600)
     media = next(folder.glob("input.*"), None)
     if media is None:
         raise RuntimeError("download produced no karaoke video")
@@ -662,6 +909,10 @@ def make_guide(video, title, data, model, mandarin=False):
     artist, song = song_from_title(title)
     if not song:
         raise RuntimeError("cannot tell the song from the video title")
+    try:
+        artist, song = proper_names(artist, song)
+    except Exception as error:
+        log("names:", error)
     log(f"{video}: artist '{artist}' song '{song}'")
     with tempfile.TemporaryDirectory(prefix="guide-", dir=data / "work") as directory:
         folder = Path(directory)
@@ -682,7 +933,8 @@ def make_guide(video, title, data, model, mandarin=False):
                 log("USDB:", error)
 
         original = download_audio(search_original(artist, song, duration, video), folder, "original")
-        mapping = align(chroma(decode(original)), karaoke_chroma)
+        original_samples = decode(original)
+        mapping = align(chroma(original_samples), karaoke_chroma)
         offset = 0.0
         vocals = separate_vocals(original, folder)
         if chart is not None:
@@ -697,8 +949,19 @@ def make_guide(video, title, data, model, mandarin=False):
             else:
                 log("chart did not match the original; generating instead")
                 chart, source = None, "generated"
+        language = None
         if chart is None:
-            chart, language = generated_chart(vocals, artist, song, model, mandarin)
+            length, candidates = len(original_samples) / RATE, []
+            try:
+                candidates = find_lyrics(artist, song, length) or (artist and find_lyrics(song, artist, length)) or []
+                chart, language = lyrics_chart(vocals, artist, song, length, candidates)
+                source = "lyrics"
+            except Exception as error:  # fall back to listening
+                log("lyrics:", error)
+            mandarin = mandarin or (language == "zh" and not CANTONESE.search(title))
+        if chart is None:
+            chart, language, source = generated_chart(
+                vocals, artist, song, model, mandarin, candidates, length)
             mandarin = mandarin or (language == "zh" and not CANTONESE.search(title))
         elif not mandarin:
             mandarin = bool(re.search(r"^#LANGUAGE:[ \t]*(?:mandarin(?: chinese)?|cmn|zh|普通[话話]|[国國][语語])[ \t]*$",
@@ -706,7 +969,9 @@ def make_guide(video, title, data, model, mandarin=False):
         chords = read_chords(karaoke, 0, "ffmpeg")
         align_chart(artist, song, chart, mapping, offset, data / "charts" / f"{video}.txt")
         output = data / "guides" / f"{video}.flxguide"
-        write_guide(chart, mapping, offset, chords, output, mandarin)
+        # Misheard words are worse than none: the video shows its own lyrics.
+        # Chinese keeps them, because the pinyin is made from them.
+        write_guide(chart, mapping, offset, chords, output, mandarin, source != "generated" or mandarin)
         (data / "guides" / f"{video}.json").write_text(json.dumps(
             {"title": title, "artist": artist, "song": song, "source": source,
              "transpose": mapping.shift, "made": int(time.time())}))

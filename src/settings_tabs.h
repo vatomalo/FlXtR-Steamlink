@@ -20,7 +20,7 @@ static const SettingsTab settings_tabs[]={
     {"SERVICES",8,{23,24,25,15,18,30,33,34}},
     {"GENERAL",7,{3,9,16,40,41,42,35}},
     {"STREAM",5,{35,36,37,38,39}},
-    {"KARAOKE",6,{47,43,48,44,45,46}}
+    {"KARAOKE",7,{47,43,48,49,44,45,46}}
 };
 static int settings_tab,settings_row=-1;
 static void settings_switch(int step){

@@ -7,6 +7,7 @@
 #include <pthread.h>
 #include <stdio.h>
 #include "audio_master_clock.h"
+#include "karaoke_audio.h"
 #define SYNC_VIDEO_PACKETS 128
 #define SYNC_VIDEO_BYTES (8*1024*1024)
 typedef struct {AVPacket *packet;int64_t dts,pts;int reset;} SyncVideoPacket;
@@ -22,7 +23,7 @@ static struct {
 static unsigned sync_epoch;
 static int64_t sync_position_locked(void){
     if(av_sync.paused)return av_sync.pause_position;
-    Uint32 queued_bytes=SDL_GetQueuedAudioSize(av_sync.device);
+    Uint32 queued_bytes=karaoke_audio_queued(av_sync.device);
     int64_t queued=queued_bytes/4;
     int64_t position=audio_master_read_frames_at(&av_sync.clock,queued,48000,av_gettime_relative());
     if(av_sync.started&&!av_sync.eof&&!queued&&position>=av_sync.clock.tail){
@@ -72,7 +73,7 @@ static void sync_video_hold_poll(void){
     pthread_mutex_unlock(&av_sync.mutex);
 }
 static void sync_audio_start_locked(int force){
-    if(!av_sync.started&&audio_master_can_start(SDL_GetQueuedAudioSize(av_sync.device),
+    if(!av_sync.started&&audio_master_can_start(karaoke_audio_queued(av_sync.device),
                                                av_sync.pcm_limit,av_sync.frames,force)){
         av_sync.started=1;
         if(!av_sync.paused&&!av_sync.video_hold)SDL_PauseAudioDevice(av_sync.device,0);
@@ -225,7 +226,7 @@ static void sync_audio_start(int force){
 }
 static int sync_audio_queue(const uint8_t *pcm,int samples,int64_t timestamp){
     pthread_mutex_lock(&av_sync.mutex);
-    int error=SDL_QueueAudio(av_sync.device,pcm,(Uint32)samples*4);
+    int error=karaoke_audio_queue(av_sync.device,pcm,(Uint32)samples*4);
     if(!error){
         int first=!av_sync.clock.ready;
         audio_master_append(&av_sync.clock,timestamp,samples,48000);

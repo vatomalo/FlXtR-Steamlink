@@ -5,6 +5,7 @@
 #define _POSIX_C_SOURCE 200809L
 #include <SDL.h>
 #include "global_audio_output.h"
+#include "karaoke_audio.h"
 #include <SLVideo.h>
 #include <libavformat/avformat.h>
 #include <libavcodec/avcodec.h>
@@ -122,12 +123,14 @@ static int apply_view(int notify) {
 #define PLAYBACK_MENU_PIXELS() guest_menu_pixels()
 #define PLAYBACK_MENU_COMPOSITE(width) guest_menu_show(width)
 #define PLAYBACK_MENU_CLEAR() guest_menu_clear()
+#include "karaoke_guide.h"
+#include "karaoke_lyrics.h"
+static KaraokeLyrics karaoke_lyrics;
+#define PLAYBACK_TITLE_DRAW(pixels,pitch,x,y,width,title) karaoke_lyrics_title(&karaoke_lyrics,pixels,pitch,x,y,width,title)
 #include "playback_menu.h"
 #include "playback_started.h"
 #include "tv_runtime.h"
 #include "guest_karaoke_qr.h"
-#include "karaoke_guide.h"
-#include "karaoke_lyrics.h"
 static Uint32 banner_until,banner_next;
 static int banner_lines;
 static void playback_banner_poll(Uint32 now){
@@ -157,7 +160,7 @@ static void playback_banner_poll(Uint32 now){
         panel_text(pixels,pitch,y,display,39,0xffffffff);y+=24;
     }
     playback_banner_fit(display,title);
-    panel_text(pixels,pitch,y,display,39,lines==3?0xffd5eaff:0xffffffff);
+    if(!PLAYBACK_TITLE_DRAW(pixels,pitch,16,y,464,title))panel_text(pixels,pitch,y,display,39,lines==3?0xffd5eaff:0xffffffff);
     panel_text(pixels,pitch,y+27,detail,39,0xffd5eaff);
     const float area=0.1f*height/62.0f;
     SLVideo_SetOverlayDisplayArea(banner_overlay,0.03f,(subtitle_visible>=0?0.74f:0.95f)-area,0.46f,area);
@@ -177,7 +180,6 @@ static Uint32 guest_next_refresh,guest_overlay_retry;
 static KaraokeGuide karaoke_guide;
 static uint64_t guest_overlay_hash;
 static int guest_overlay_presented;
-static KaraokeLyrics karaoke_lyrics;
 /* A YouTube karaoke video's guide is made on SkyLoft while it plays; the
  * shell names the file and the player picks it up once it lands. */
 static char karaoke_pending[160],karaoke_failure[sizeof(karaoke_pending)+8];
@@ -242,8 +244,9 @@ static void karaoke_block(uint32_t *pixels,int pitch,int x,int y,int width,int h
     }
 }
 static void karaoke_draw_lyrics(uint32_t *pixels,int pitch,const KaraokeCue *lyrics,const KaraokeCue *pinyin){
-    /* Keep the bilingual panel clear of the display's bottom overscan. */
-    enum { LYRIC_Y=414, LYRIC_HEIGHT=72, HANZI_HEIGHT=42, PINYIN_HEIGHT=30 };
+    /* Karaoke videos have their own words in the lower half: keep the panel in
+     * the upper half, below the guest QR code and the status label. */
+    enum { LYRIC_Y=136, LYRIC_HEIGHT=72, HANZI_HEIGHT=42, PINYIN_HEIGHT=30 };
     int stride=pitch/(int)sizeof(*pixels);
     uint32_t *top=pixels+LYRIC_Y*stride;
     if(pinyin||(lyrics&&karaoke_lyrics_unicode(lyrics->text))){
@@ -481,7 +484,7 @@ static int queue_audio(AVCodecContext *codec,SwrContext *swr,AVPacket *pkt,AVFra
         if(!audio_pcm){av_frame_unref(frame);return AVERROR(ENOMEM);}
         int samples=swr_convert(swr,&audio_pcm,out_count,(const uint8_t**)frame->extended_data,frame->nb_samples);
         if(samples>0) {
-            while(!stopped&&SDL_GetQueuedAudioSize(device)>av_sync.pcm_limit){playback_controls();SDL_Delay(2);}
+            while(!stopped&&karaoke_audio_queued(device)>av_sync.pcm_limit){playback_controls();SDL_Delay(2);}
             int64_t timestamp=frame->best_effort_timestamp;
             if(timestamp!=AV_NOPTS_VALUE)
                 timestamp=av_rescale_q(timestamp,codec->pkt_timebase,AV_TIME_BASE_Q)-media_offset-
@@ -498,7 +501,7 @@ static int queue_audio(AVCodecContext *codec,SwrContext *swr,AVPacket *pkt,AVFra
                 static const uint8_t silence[4800*4]={0};
                 int64_t missing=(timestamp-initial)*48000/1000000;
                 while(missing>0&&!stopped){
-                    while(!stopped&&SDL_GetQueuedAudioSize(device)>av_sync.pcm_limit){playback_controls();SDL_Delay(2);}
+                    while(!stopped&&karaoke_audio_queued(device)>av_sync.pcm_limit){playback_controls();SDL_Delay(2);}
                     int n=missing>4800?4800:(int)missing;
                     if(sync_audio_queue(silence,n,initial)<0){av_frame_unref(frame);return AVERROR(EIO);}
                     audio_samples+=(unsigned)n;missing-=n;
@@ -512,7 +515,7 @@ static int queue_audio(AVCodecContext *codec,SwrContext *swr,AVPacket *pkt,AVFra
                 fprintf(stderr,"Audio timestamp discontinuity: expected=%.3f actual=%.3f; drain and reanchor\n",
                     expected/1000000.0,timestamp/1000000.0);
                 sync_audio_start(1);
-                while(!stopped&&SDL_GetQueuedAudioSize(device)){playback_controls();SDL_Delay(2);}
+                while(!stopped&&karaoke_audio_queued(device)){playback_controls();SDL_Delay(2);}
                 pthread_mutex_lock(&av_sync.mutex);
                 audio_master_reset(&av_sync.clock,timestamp,av_sync.clock.latency);
                 sync_clear_video_locked();av_sync.recover=1;
@@ -593,6 +596,25 @@ static void adaptive_evaluate(int64_t starvation){
     char line[160];snprintf(line,sizeof(line),"Auto decision: %dp -> %dp reason=%d at %.3f sec\n",adaptive_policy.actual,target,reason,position);adaptive_trace(line);
     requested_action=46;stopped=1;
 }
+/* Sing through the TV: the helper records the microphones and ends with this
+ * process. Started with the picture, so a preloading video never opens them. */
+static void karaoke_mic_start(void){
+    static int started;
+    if(started||!karaoke_audio.on)return;
+    started=1;
+    int voice[2];
+    if(access("./karaoke-mic",X_OK)||pipe(voice))return;
+    pid_t child=fork();
+    if(child==0){
+        dup2(voice[1],STDOUT_FILENO);
+        for(int fd=3;fd<256;fd++)close(fd);
+        execl("./karaoke-mic","karaoke-mic",(char*)NULL);
+        _exit(127);
+    }
+    close(voice[1]);
+    if(child<0){perror("Microphone");close(voice[0]);return;}
+    karaoke_audio_microphone(av_sync.device,voice[0]);
+}
 /* Rate-limited diagnostics and worker->UI handoff. Never manipulate overlays
  * or adaptive policy from the video worker. */
 static void timing_poll(void){
@@ -611,11 +633,12 @@ static void timing_poll(void){
     av_sync.slow=0;
     pthread_mutex_unlock(&av_sync.mutex);
     int64_t now=av_gettime_relative();
-    Uint32 queued=SDL_GetQueuedAudioSize(av_sync.device);
+    Uint32 queued=karaoke_audio_queued(av_sync.device);
     adaptive_audio+=(int)(underflows-seen_underflows);seen_underflows=underflows;
     adaptive_slow+=(int)slow;
     if(frames&&!seen_frames){
         playback_mark_started(timing_position());
+        karaoke_mic_start();
         banner_until=SDL_GetTicks()+PLAYBACK_BANNER_SECONDS*1000;
         banner_next=0;
         fast_view_until=now+2000000;next_view_attempt=now;
@@ -651,7 +674,7 @@ static void timing_poll(void){
 static void playback_buffer_wait(int64_t waited){
     /* Called with the FIFO unlocked, even while the network demux is stalled.
      * React before the socket's long timeout; exclude tiny scheduling waits. */
-    if(waited>=25000&&av_sync.initialized&&SDL_GetQueuedAudioSize(av_sync.device)<48000*4/50)adaptive_evaluate(waited);
+    if(waited>=25000&&av_sync.initialized&&karaoke_audio_queued(av_sync.device)<48000*4/50)adaptive_evaluate(waited);
 }
 static int playback_seek(double position){
     int64_t actual;
@@ -965,6 +988,8 @@ int main(int argc,char **argv) {
         swr=swr_alloc_set_opts(NULL,AV_CH_LAYOUT_STEREO,AV_SAMPLE_FMT_S16,48000,layout,audio->sample_fmt,audio->sample_rate,0,NULL);
         if(!swr||swr_init(swr)<0)goto done;
         SDL_AudioSpec wanted;SDL_zero(wanted);wanted.freq=48000;wanted.format=AUDIO_S16SYS;wanted.channels=2;wanted.samples=1024;
+        const char *mic_level=getenv("FLXTR_KARAOKE_MIC");
+        karaoke_audio_prepare(&wanted,mic_level?atoi(mic_level):0);
         SDL_AudioSpec obtained;
         device=flxtr_open_audio_output(&wanted,&obtained);
         if(!device){fprintf(stderr,"Audio output unavailable: %s\n",SDL_GetError());goto done;}
@@ -989,7 +1014,7 @@ int main(int argc,char **argv) {
         if(ram_seek>=0){
             int64_t target=ram_seek;ram_seek=-1;
             video=sync_close();SDL_PauseAudioDevice(device,1);
-            SDL_ClearQueuedAudio(device);avcodec_flush_buffers(audio);
+            karaoke_audio_clear(device);avcodec_flush_buffers(audio);
             swr_close(swr);if(swr_init(swr)<0)goto done;
             av_bsf_flush(bsf);subtitle_seek_us=target;
             if(subtitle_decoder)avcodec_flush_buffers(subtitle_decoder);
@@ -1048,7 +1073,7 @@ int main(int argc,char **argv) {
         if(audio&&queue_audio(audio,swr,NULL,frame,device)<0)goto done;
         sync_audio_start(1);
         pthread_mutex_lock(&av_sync.mutex);av_sync.eof=1;pthread_mutex_unlock(&av_sync.mutex);
-        while(device&&SDL_GetQueuedAudioSize(device)&&!stopped){playback_controls();SDL_Delay(5);}
+        while(device&&karaoke_audio_queued(device)&&!stopped){playback_controls();SDL_Delay(5);}
         int64_t drain_until=av_gettime_relative()+2000000;
         for(;;){
             pthread_mutex_lock(&av_sync.mutex);int pending=av_sync.count+av_sync.busy;pthread_mutex_unlock(&av_sync.mutex);

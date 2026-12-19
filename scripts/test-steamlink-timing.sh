@@ -25,4 +25,7 @@ python3 tests/steamlink_timing_seek_test.py build/timing-tests/audio-master buil
 python3 tests/steamlink_subtitle_clock_test.py build/timing-tests/audio-master build/timing-tests/captions.mkv build/timing-tests/offset-external.mkv
 FLXTR_TEST_DECODE_LEAD_MS=1550 FLXTR_TEST_SUBTITLE_DELAY_MS=250 python3 tests/steamlink_subtitle_clock_test.py build/timing-tests/audio-master build/timing-tests/captions.mkv build/timing-tests/offset-external.mkv
 python3 tests/steamlink_decode_lead_test.py build/timing-tests/audio-master build/timing-tests/video.mp4
+cc -std=c99 -Wall -Wextra -Werror -fPIC -shared tests/steamlink_renderer_stub.c -o build/timing-tests/librenderer.so
+cc -std=c99 -Wall -Wextra -Werror -Itests/steamlink_stub -Isrc $flags src/player.c tests/steamlink_video_stub.c -o build/timing-tests/screen $libs -Wl,--no-as-needed -Lbuild/timing-tests -lrenderer -Wl,-rpath,/src/build/timing-tests -ldl -lm -lpthread
+python3 tests/steamlink_screen_start_test.py build/timing-tests/screen build/timing-tests/video.mp4
 '

@@ -10,6 +10,11 @@ RUN python -c "from faster_whisper import WhisperModel; WhisperModel('small', de
     && python -c "from demucs.pretrained import get_model; get_model('htdemucs')" \
     && chmod -R a+rX /models
 RUN pip install --no-cache-dir pypinyin==0.55.0
-COPY --chmod=0644 tools/karaoke_guides.py tools/karaoke.py tools/karaoke_chart.py tools/karaoke_chords.py /app/
+# YouTube changes often: raise this version when downloads start failing. yt-dlp
+# needs a JavaScript runtime (deno) for YouTube.
+RUN pip install --no-cache-dir "yt-dlp[default]==2026.12.12" deno && deno --version
+# Make /app first: COPY --chmod would also give a new folder mode 0644, which
+# the service account cannot open.
 WORKDIR /app
+COPY --chmod=0644 tools/karaoke_guides.py tools/karaoke.py tools/karaoke_chart.py tools/karaoke_chords.py /app/
 ENTRYPOINT ["python", "/app/karaoke_guides.py"]

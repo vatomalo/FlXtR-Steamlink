@@ -35,6 +35,7 @@ cp "$src" "$out"
     (stage / 'assets/karaoke-required-v1').write_text('1\n')
     for name in ('karaoke-run.sh', 'karaoke-guide-fetch.sh'):
         shutil.copy(root / 'packaging' / name, stage / name)
+    (stage / 'karaoke-mic').write_bytes(b'microphone fixture')
     shutil.copy(stage / 'greenlink', stage / 'greenlink-audio')
     for name in ('scripts/music-runtime.sh', 'scripts/music-qjs.sh', 'tools/music.py', 'tools/usb_setup.py', 'tools/usb_mount_template.sh', 'music-runtime/usr/bin/python3'):
         path = stage / name
@@ -79,7 +80,7 @@ cp "$src" "$out"
     assert (app / 'karaoke-guide-fetch.sh').is_file()
     (app / 'music-runtime/usr/bin/python3').write_bytes(b'broken runtime')
     assert 'Installed complete' in run()
-    for name in ('greenlink', 'greenlink-catalog', 'greenlink.sh', 'power-activity.sh', 'tools/usb_setup.py', 'tools/usb_mount_template.sh', 'retroarch-libs/libSDL2-2.0.so.0', 'karaoke-run.sh', 'karaoke-guide-fetch.sh'):
+    for name in ('greenlink', 'greenlink-catalog', 'greenlink.sh', 'power-activity.sh', 'tools/usb_setup.py', 'tools/usb_mount_template.sh', 'retroarch-libs/libSDL2-2.0.so.0', 'karaoke-run.sh', 'karaoke-guide-fetch.sh', 'karaoke-mic'):
         (app / name).write_bytes(b'overwritten old file')
         assert 'Installed complete' in run(), name
         assert (app / name).read_bytes() == (stage / name).read_bytes(), name

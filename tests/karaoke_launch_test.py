@@ -89,6 +89,18 @@ exec "$KARAOKE_TEST_AWK" "$@"
     launch(7)
     assert config.read_text() == sound_options + other_device + receiver.replace("hw:2", "hw:3") + assigned_channels
 
+    # The FlXtR microphone setting decides whether UltraStar plays the voices.
+    settings = app / "settings.cfg"
+    for level, expected in ((0, "Off"), (100, "On")):
+        settings.write_text(f"karaoke_features=0\nkaraoke_mic={level}\n")
+        launch(0)
+        assert config.read_text().count("VoicePassthrough=") == 1
+        assert f"VoicePassthrough={expected}\n[Game]" in config.read_text()
+    config.write_text(other_device + receiver + assigned_channels)
+    launch(0)
+    assert "[Sound]\nVoicePassthrough=On\n" in config.read_text()
+    assert config.read_text().count("[Record]") == 1
+
     # A launch without a receiver also preserves the UltraStar settings.
     fixture_cards.write_text("")
     previous = config.read_bytes()

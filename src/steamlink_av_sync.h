@@ -7,9 +7,18 @@
 #include <pthread.h>
 #include <stdio.h>
 #include "audio_master_clock.h"
-#define SYNC_VIDEO_PACKETS 128
+#include "karaoke_audio.h"
+#define SYNC_VIDEO_PACKETS 256
 #define SYNC_VIDEO_BYTES (8*1024*1024)
+/* The decoder shows nothing until it holds about 45 frames. Feed those ahead of
+ * the sound, and start the sound when the picture moves. */
+#define SYNC_LEAD_US 250000
+#define SYNC_PREFEED_US 2500000
+#define SYNC_START_WAIT_US 3500000
 typedef struct {AVPacket *packet;int64_t dts,pts;int reset;} SyncVideoPacket;
+/* Renderer position from the SDK's statistics; -1 when unknown. Written and
+ * read by the video worker only. */
+static int64_t sync_screen_us=-1;
 static struct {
     pthread_mutex_t mutex;pthread_t thread;int initialized,threaded,quit,paused,started,eof,error;
     SDL_AudioDeviceID device;AudioMasterClock clock;
@@ -18,11 +27,13 @@ static struct {
     SyncVideoPacket queue[SYNC_VIDEO_PACKETS];int head,count,bytes,recover;
     unsigned epoch,underflows,frames,slow,dropped,resets,hardware_ms;int empty,busy,video_hold;
     int64_t last_video,video_frontier,submission_at,maximum_late,pause_at,pause_position;
+    int gate,screen_known;                  /* sound waits for the picture */
+    int64_t fed_at,fed_dts,screen_first,screen_base,screen_gap;
 } av_sync;
 static unsigned sync_epoch;
 static int64_t sync_position_locked(void){
     if(av_sync.paused)return av_sync.pause_position;
-    Uint32 queued_bytes=SDL_GetQueuedAudioSize(av_sync.device);
+    Uint32 queued_bytes=karaoke_audio_queued(av_sync.device);
     int64_t queued=queued_bytes/4;
     int64_t position=audio_master_read_frames_at(&av_sync.clock,queued,48000,av_gettime_relative());
     if(av_sync.started&&!av_sync.eof&&!queued&&position>=av_sync.clock.tail){
@@ -45,6 +56,10 @@ static void sync_pause(int pause){
     }else if(!pause&&av_sync.paused&&av_sync.clock.observing){
         av_sync.clock.observed_at+=now-av_sync.pause_at;
     }
+    /* The decoder cannot pause: it has shown its queue meanwhile. With a short
+     * lead the picture waits there until the sound has caught up. */
+    if(!pause&&av_sync.paused&&av_sync.started&&av_sync.decode_lead>SYNC_LEAD_US)
+        av_sync.decode_lead=SYNC_LEAD_US;
     av_sync.paused=pause;
     SDL_PauseAudioDevice(av_sync.device,pause||av_sync.video_hold||!av_sync.started);
     pthread_mutex_unlock(&av_sync.mutex);
@@ -71,12 +86,46 @@ static void sync_video_hold_poll(void){
     }
     pthread_mutex_unlock(&av_sync.mutex);
 }
+static void sync_gate_open_locked(int64_t lead,const char *reason){
+    av_sync.gate=0;
+    if(lead<SYNC_LEAD_US)lead=SYNC_LEAD_US;
+    if(lead>SYNC_PREFEED_US)lead=SYNC_PREFEED_US;
+    av_sync.decode_lead=lead;
+    fprintf(stderr,"Video decode lead: %dms; %s\n",(int)(lead/1000),reason);
+}
 static void sync_audio_start_locked(int force){
-    if(!av_sync.started&&audio_master_can_start(SDL_GetQueuedAudioSize(av_sync.device),
+    if(av_sync.gate&&!av_sync.started){
+        if(force)sync_gate_open_locked(av_sync.frames?av_sync.fed_dts-sync_position_locked():0,"sound started without waiting");
+        else if(av_sync.frames)return;      /* the worker is watching the picture */
+    }
+    if(!av_sync.started&&audio_master_can_start(karaoke_audio_queued(av_sync.device),
                                                av_sync.pcm_limit,av_sync.frames,force)){
         av_sync.started=1;
         if(!av_sync.paused&&!av_sync.video_hold)SDL_PauseAudioDevice(av_sync.device,0);
     }
+}
+/* Worker only: read the picture's position, and release the sound with it. */
+static void sync_screen_poll(void){
+    unsigned hardware_ms=av_sync.stream?SLVideo_GetQueuedVideoMS(av_sync.stream):0;
+    pthread_mutex_lock(&av_sync.mutex);
+    av_sync.hardware_ms=hardware_ms;
+    int moving=0;
+    if(sync_screen_us>0&&av_sync.frames){
+        if(!av_sync.screen_known){av_sync.screen_known=1;av_sync.screen_base=sync_screen_us;}
+        moving=sync_screen_us>av_sync.screen_base;
+        av_sync.screen_gap=av_sync.screen_first+sync_screen_us-av_sync.screen_base-sync_position_locked();
+    }
+    if(av_sync.gate&&!av_sync.started&&!av_sync.paused&&av_sync.frames){
+        int64_t lead=av_sync.fed_dts-sync_position_locked();
+        int sound=karaoke_audio_queued(av_sync.device)>=48000u*4u/5u;
+        if(moving&&sound)sync_gate_open_locked(lead,"sound started with the picture");
+        else if(!av_sync.screen_known&&av_sync.frames>=8&&sound)
+            sync_gate_open_locked(SYNC_LEAD_US,"picture position unavailable");
+        else if(av_gettime_relative()-av_sync.fed_at>SYNC_START_WAIT_US)
+            sync_gate_open_locked(lead,"picture did not move in time");
+        if(!av_sync.gate)sync_audio_start_locked(1);
+    }
+    pthread_mutex_unlock(&av_sync.mutex);
 }
 static void *sync_video_worker(void *unused){
     (void)unused;
@@ -88,7 +137,7 @@ static void *sync_video_worker(void *unused){
             av_sync.count--;av_sync.bytes-=item.packet->size;av_sync.busy=1;}
         pthread_mutex_unlock(&av_sync.mutex);
         if(quit)break;
-        if(!ready){SDL_Delay(2);continue;}
+        if(!ready){if(av_sync.gate)sync_screen_poll();SDL_Delay(2);continue;}
         int discard=0;
         for(;;){
             pthread_mutex_lock(&av_sync.mutex);
@@ -123,6 +172,7 @@ static void *sync_video_worker(void *unused){
             }
             if(ending&&!pause&&item.dts>audio_end+500000){discard=1;break;}
             if(!pause&&item.dts<=master+av_sync.decode_lead)break;
+            if(av_sync.gate)sync_screen_poll();
             SDL_Delay(2);
         }
         if(quit||discard){av_packet_free(&item.packet);pthread_mutex_lock(&av_sync.mutex);av_sync.busy=0;pthread_mutex_unlock(&av_sync.mutex);if(quit)break;continue;}
@@ -146,9 +196,8 @@ static void *sync_video_worker(void *unused){
             int64_t triple=3000000LL*av_sync.fps.den/av_sync.fps.num;
             if(triple>threshold)threshold=triple;
         }
-        unsigned hardware_ms=av_sync.stream?SLVideo_GetQueuedVideoMS(av_sync.stream):0;
         pthread_mutex_lock(&av_sync.mutex);
-        av_sync.hardware_ms=hardware_ms;av_sync.busy=0;av_sync.submission_at=0;
+        av_sync.busy=0;av_sync.submission_at=0;
         if(av_sync.video_hold){
             av_sync.video_hold=0;
             if(!error&&!av_sync.paused)SDL_PauseAudioDevice(av_sync.device,0);
@@ -157,15 +206,20 @@ static void *sync_video_worker(void *unused){
         else{
             if(!av_sync.frames||item.reset||item.pts>av_sync.video_frontier)
                 av_sync.video_frontier=item.pts;
+            if(!av_sync.frames||item.reset){
+                av_sync.fed_at=began;av_sync.screen_first=item.pts;av_sync.screen_known=0;
+            }
+            av_sync.fed_dts=item.dts;
             av_sync.frames++;av_sync.last_video=item.pts;
             sync_audio_start_locked(0);
             int64_t late=sync_position_locked()-item.pts;
             if(late>av_sync.maximum_late)av_sync.maximum_late=late;
-            if(elapsed>=threshold)av_sync.slow++;
+            if(elapsed>=threshold&&av_sync.started)av_sync.slow++;
         }
         pthread_mutex_unlock(&av_sync.mutex);
         av_packet_free(&item.packet);
         if(error)break;
+        sync_screen_poll();
     }
     return NULL;
 }
@@ -173,18 +227,18 @@ static int sync_open(SDL_AudioDeviceID device,int samples,CSLVideoContext *conte
                      AVRational fps,int64_t position){
     memset(&av_sync,0,sizeof(av_sync));pthread_mutex_init(&av_sync.mutex,NULL);
     av_sync.initialized=1;av_sync.epoch=++sync_epoch;av_sync.device=device;av_sync.context=context;av_sync.stream=stream;av_sync.fps=fps;
-    /* Give the normal-mode hardware decoder time to reorder and present
-     * frames ahead of the PCM clock. Keep the device-specific override. */
-    int lead_ms=250,requested=0;char extra;
+    /* A fixed lead in this file turns the wait for the picture off. */
+    int lead_ms=SYNC_PREFEED_US/1000,requested=0;char extra;
+    av_sync.gate=1;sync_screen_us=-1;
     FILE *timing=fopen("video-decode-lead-ms","r");
     if(timing){
-        if(fscanf(timing,"%d %c",&requested,&extra)==1&&requested>=100&&requested<=2000)lead_ms=requested;
+        if(fscanf(timing,"%d %c",&requested,&extra)==1&&requested>=100&&requested<=2000){lead_ms=requested;av_sync.gate=0;}
         fclose(timing);
     }
     av_sync.decode_lead=(int64_t)lead_ms*1000;
     int reserve_ms=lead_ms+250;if(reserve_ms<500)reserve_ms=500;
     av_sync.pcm_limit=(Uint32)reserve_ms*48000*4/1000;
-    fprintf(stderr,"Video decode lead: %dms; PCM reserve limit: %dms; audio starts with 200ms PCM and primed video\n",lead_ms,reserve_ms);
+    if(!av_sync.gate)fprintf(stderr,"Video decode lead: %dms; PCM reserve limit: %dms; audio starts with 200ms PCM and primed video\n",lead_ms,reserve_ms);
     audio_master_reset(&av_sync.clock,position,(int64_t)samples*1000000/48000);
     if(pthread_create(&av_sync.thread,NULL,sync_video_worker,NULL))return -1;
     av_sync.threaded=1;return 0;
@@ -225,7 +279,7 @@ static void sync_audio_start(int force){
 }
 static int sync_audio_queue(const uint8_t *pcm,int samples,int64_t timestamp){
     pthread_mutex_lock(&av_sync.mutex);
-    int error=SDL_QueueAudio(av_sync.device,pcm,(Uint32)samples*4);
+    int error=karaoke_audio_queue(av_sync.device,pcm,(Uint32)samples*4);
     if(!error){
         int first=!av_sync.clock.ready;
         audio_master_append(&av_sync.clock,timestamp,samples,48000);

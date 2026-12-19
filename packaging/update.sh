@@ -26,7 +26,7 @@ if fetch "$base/latest/download/package-manifest.txt" .update-package-manifest; 
     music_complete=1
     proxy_complete=1
     karaoke_complete=1
-    karaoke_files='karaoke-run.sh karaoke-guide-fetch.sh'
+    karaoke_files='karaoke-run.sh karaoke-guide-fetch.sh karaoke-mic'
     if [ -f assets/karaoke-required-v1 ]; then
         for part in $karaoke_files; do
             [ -s "$part" ] || karaoke_complete=0

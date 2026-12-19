@@ -12,6 +12,8 @@ $CC -Os -std=c99 -Wall -Wextra -Werror -DFLXTR_VERSION=\"$version\" $(pkg-config
 $STRIP build/greenlink-arm
 $CC -Os -std=c99 -Wall -Wextra -Werror -DFLXTR_VERSION=\"$version\" $(pkg-config --cflags sdl2) src/catalog.c -o build/greenlink-catalog-arm -lcurl -ljson-c -lcrypto -lSDL2_image $(pkg-config --libs sdl2)
 $STRIP build/greenlink-catalog-arm
+$CC -Os -std=c99 -Wall -Wextra -Werror src/karaoke_mic.c -o build/karaoke-mic-arm -lasound
+$STRIP build/karaoke-mic-arm
 # Build the Secret of Mana Libretro proxy as part of every Steam Link package.
 # ROM-derived animation/mask packs remain local and are not shipped.
 bash scripts/build-som-ai-proxy.sh
@@ -41,6 +43,7 @@ cp build/cacert.pem "$app/certs/cacert.pem"
 cp packaging/CERTIFICATES.txt "$app/certs/NOTICE.txt"
 cp build/greenlink-arm "$app/greenlink"
 cp build/greenlink-catalog-arm "$app/greenlink-catalog"
+cp build/karaoke-mic-arm "$app/karaoke-mic"
 cp packaging/deceptive-dice.sh packaging/deceptive-dice-release.conf packaging/greenlink.sh packaging/power-activity.sh packaging/karaoke-guide-fetch.sh packaging/update.sh packaging/controller-idle.sh packaging/samba-run.sh packaging/samba-server.sh packaging/reset-scummvm-config.sh packaging/toc.txt "$app/"
 cp catalog.tsv "$app/catalog.tsv"
 # RetroArch 1.7.x predates the firmware's SDL2-to-SDL3 compatibility layer.
@@ -130,7 +133,7 @@ printf '1\n' > "$app/assets/karaoke-required-v1"
 printf '%s\n' "$version" > "$app/build-version.txt"
 git diff --quiet && git diff --cached --quiet && source_dirty=0 || source_dirty=1
 printf '%s\n' "$source_dirty" > "$app/build-source-dirty.txt"
-(cd "$app"; for part in moonlight-run.sh moonlight/moonlight moonlight/flxtr-audio-test moonlight/LICENSE moonlight/BUILD.txt moonlight/SHA256SUMS sources/moonlight-flxtr-source.tar.gz greenlink greenlink-catalog greenlink-player greenlink.sh power-activity.sh karaoke-run.sh karaoke-guide-fetch.sh assets/karaoke-required-v1 tools/usb_setup.py tools/usb_mount_template.sh assets/som-ai-proxy-required-v1 greenlink-handoff-game tools/handoff.py tools/rom_transfer.py tools/tailscale_link.py tailscale-arm.json cores/experimental/som_ai_proxy_libretro.so cores/gambatte_handoff_libretro.so cores/gambatte-handoff.json cores/GAMBATTE-COPYING.txt sources/gambatte-handoff-source.tar.gz cores/fceumm_handoff_libretro.so cores/fceumm-handoff.json cores/FCEUMM-COPYING.txt sources/fceumm-handoff-source.tar.gz; do
+(cd "$app"; for part in moonlight-run.sh moonlight/moonlight moonlight/flxtr-audio-test moonlight/LICENSE moonlight/BUILD.txt moonlight/SHA256SUMS sources/moonlight-flxtr-source.tar.gz greenlink greenlink-catalog greenlink-player greenlink.sh power-activity.sh karaoke-run.sh karaoke-guide-fetch.sh karaoke-mic assets/karaoke-required-v1 tools/usb_setup.py tools/usb_mount_template.sh assets/som-ai-proxy-required-v1 greenlink-handoff-game tools/handoff.py tools/rom_transfer.py tools/tailscale_link.py tailscale-arm.json cores/experimental/som_ai_proxy_libretro.so cores/gambatte_handoff_libretro.so cores/gambatte-handoff.json cores/GAMBATTE-COPYING.txt sources/gambatte-handoff-source.tar.gz cores/fceumm_handoff_libretro.so cores/fceumm-handoff.json cores/FCEUMM-COPYING.txt sources/fceumm-handoff-source.tar.gz; do
     if [ -f "$part" ]; then sha256sum "$part"; fi
 done) > "$app/build-sha256.txt"
 tar -C dist/steamlink/apps -czf dist/greenlink.tgz greenlink

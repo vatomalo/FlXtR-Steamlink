@@ -14,12 +14,15 @@ receiver=$(awk '/USB-Audio - Wireless Mic #[0-9]+/ {
     exit
 }' /proc/asound/cards 2>/dev/null || true)
 config="$app/config.ini"
+# Settings > Karaoke > Microphone on TV also decides for UltraStar.
+mic=$(sed -n 's/^karaoke_mic=\([0-9]*\)$/\1/p' settings.cfg 2>/dev/null || true)
+case "$mic" in '') passthrough=;; 0) passthrough=Off;; *) passthrough=On;; esac
 if [ -n "$receiver" ]; then
     touch "$config"
     temp=$(mktemp "$app/.config.ini.XXXXXX")
     trap 'rm -f "$temp"' 0
     trap 'exit 1' 1 2 15
-    awk -v receiver="$receiver" '
+    awk -v receiver="$receiver" -v passthrough="$passthrough" '
         BEGIN {
             next_slot=1
             receiver_name=device_name(receiver)
@@ -28,6 +31,8 @@ if [ -n "$receiver" ]; then
             sub(/\r$/, "")
             if (/^\[/) {
                 if (record) add_receiver()
+                if (sound) add_passthrough()
+                sound=(tolower($0)=="[sound]")
                 record=(tolower($0)=="[record]")
                 if (record) seen_record=1
             }
@@ -47,14 +52,25 @@ if [ -n "$receiver" ]; then
                     }
                 }
             }
+            if (sound && passthrough && tolower($0) ~ /^voicepassthrough[ \t]*=/) next
             print
         }
         END {
+            if (sound) add_passthrough()
+            if (!passed && passthrough) {
+                if (record) { add_receiver(); record=0 }
+                print "[Sound]"
+                add_passthrough()
+            }
             if (!seen_record) {
                 print "[Record]"
                 record=1
             }
             if (record) add_receiver()
+        }
+        function add_passthrough() {
+            if (passthrough) print "VoicePassthrough=" passthrough
+            passed=1
         }
         function device_name(value) {
             sub(/ \(hw:[0-9]+,0\)$/, "", value)

@@ -18,7 +18,7 @@ def download(args, work):
         args.yt_dlp, "--ignore-config", "--no-playlist", "--write-info-json",
         "--max-filesize", "256M", "--socket-timeout", "20",
         "--match-filter", "!is_live & duration <=? 1200",
-        "-f", "bv*[height<=720]+ba/b[height<=720]",
+        "-f", "bv*[height<=720]+ba/b[height<=?720]",
         "--merge-output-format", "mkv", "-o", "source.%(ext)s",
         "--", args.url,
     ]

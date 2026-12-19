@@ -1,5 +1,6 @@
 /* Offline files share the player's existing, validated local-media directory. */
 #include "phone_media.h"
+#include "karaoke_names.h"
 #define OFFLINE_MODE 37
 static pid_t video_download_pid;
 static Title video_download_title;
@@ -31,7 +32,7 @@ static void video_download_list(void){
                    (strncmp(entry->d_name,"karaoke-",8)||!extension||strcasecmp(extension,".mp4")||
                     !phone_local_media(video)))continue;
                 Title *song=&titles[count++];
-                snprintf(song->title,sizeof(song->title),"%.79s",entry->d_name);
+                karaoke_name(entry->d_name,song->title,sizeof(song->title));
                 snprintf(song->url,sizeof(song->url),"%s",video);
                 strcpy(song->kind,"karaoke");strcpy(song->meta,"KARAOKE / LOCAL VIDEO");
             }

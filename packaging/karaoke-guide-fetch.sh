@@ -25,6 +25,8 @@ else
     if [ -s "$out" ] && { [ -z "$language" ] || grep -q '^R[[:space:]]' "$out"; }; then exit 0; fi
 fi
 lock=karaoke-guides/$id.$mode.lock
+# A power cut leaves the lock behind; it would block this song for good.
+find "$lock" -maxdepth 0 -mmin +90 -exec rm -rf {} \; 2>/dev/null
 mkdir "$lock" 2>/dev/null || exit 0
 part=$lock/download
 song=

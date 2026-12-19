@@ -83,3 +83,13 @@ ssh root@192.168.10.2 'cd /home/apps/greenlink; for f in player.log timing.log t
 ~~~
 
 Review before sharing: older logs can contain signed provider URLs.
+
+## Sound starts with the picture (2026-12-19)
+
+The decoder holds the first frame until about 45 have arrived, then plays at the
+frame rate. Fed at real-time speed behind a 250 ms lead, the picture stayed 1 to
+2.4 s late for the whole video. The player now feeds up to 2.5 s ahead, watches
+the renderer's position (`field4`, 90 kHz) and starts the sound when it moves.
+`screen=` in `timing.log` is that position minus the sound's; near 0 is in sync.
+It cannot see delay added by the TV. The decoder cannot pause, so after a pause
+the picture waits for the sound. A `video-decode-lead-ms` file turns this off.

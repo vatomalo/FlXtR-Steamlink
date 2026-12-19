@@ -33,6 +33,33 @@ int main(void){
     action(SDLK_RETURN);
     assert(!running&&karaoke_exit);
 
+    /* The microphone level steps through OFF and is remembered. */
+    assert(karaoke_mic==100&&karaoke_features==KARAOKE_LYRICS);
+    settings_row=3;
+    assert(settings_id()==49);
+    action(SDLK_RIGHT);action(SDLK_RIGHT);
+    assert(karaoke_mic==200);
+    action(SDLK_RIGHT);
+    assert(karaoke_mic==0);
+    action(SDLK_LEFT);
+    assert(karaoke_mic==200);
+    save_settings();karaoke_mic=100;load_settings();
+    assert(karaoke_mic==200);
+    /* An older version saved every guide as on: keep only the lyrics. */
+    FILE *old=fopen("settings.cfg","w");assert(old);
+    fputs("karaoke_features=7\n",old);fclose(old);
+    karaoke_features=0;load_settings();
+    assert(karaoke_features==KARAOKE_LYRICS);
+    karaoke_features=KARAOKE_PITCH;save_settings();karaoke_features=0;load_settings();
+    assert(karaoke_features==KARAOKE_PITCH);
+    Title song={0};
+    strcpy(song.kind,"youtube");strcpy(song.title,"Song (Karaoke Version)");
+    assert(karaoke_song(&song));
+    strcpy(song.title,"Song (Official Video)");
+    assert(!karaoke_song(&song));
+    strcpy(song.kind,"karaoke");
+    assert(karaoke_song(&song));
+
     unlink("settings.cfg");
     unlink("streaming.cfg");
     unlink("streaming-audio.txt");

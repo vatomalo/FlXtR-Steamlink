@@ -40,3 +40,37 @@ jobs:
         with:
           name: som-ai-proxy-linux-diagnostic
           path: build/som-ai/som_ai_proxy_libretro-linux.so
+
+  steamlink-proxy:
+    needs: proxy-check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Steam Link SDK host dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libc6-i386 lib32stdc++6 lib32z1
+      - name: Fetch the pinned Steam Link SDK used by SkyLoft
+        run: |
+          sdk="$RUNNER_TEMP/steamlink-sdk"
+          git init "$sdk"
+          git -C "$sdk" remote add origin https://github.com/ValveSoftware/steamlink-sdk.git
+          git -C "$sdk" fetch --depth 1 origin 62b4d098d1472c3534dd098ca2a0e0e10712f1c6
+          git -C "$sdk" checkout --detach FETCH_HEAD
+          echo "STEAMLINK_SDK_PATH=$sdk" >> "$GITHUB_ENV"
+      - name: Build and verify the actual Steam Link ARM proxy (no ROM)
+        run: |
+          bash scripts/build-som-ai-proxy.sh
+          cd build/som-ai
+          file som_ai_proxy_libretro.so | grep -q 'ARM, EABI5'
+          sha256sum som_ai_proxy_libretro.so > SHA256SUMS
+          git rev-parse HEAD > GIT_COMMIT
+      - uses: actions/upload-artifact@v4
+        with:
+          name: som-ai-proxy-steamlink-arm
+          path: |
+            build/som-ai/som_ai_proxy_libretro.so
+            build/som-ai/SHA256SUMS
+            build/som-ai/GIT_COMMIT
+          if-no-files-found: error

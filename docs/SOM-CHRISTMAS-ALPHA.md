@@ -58,3 +58,18 @@ not a claim of production 1.0. Keep the current known-good build available.
   creator anatomy sockets and exhaustive motion checks, remaining live campaign
   checkpoints, Link performance and raids (disabled by default pending live
   validation). See SOM-ULTIMATE-ROADMAP and release checklist.
+
+### Steam Link native Shadows verification
+
+The `Secret of Mana combo build checks` workflow now also builds the ROM-free
+ARM EABI5 Steam Link proxy from the same pinned Valve SDK as SkyLoft, with a
+`som-ai-proxy-steamlink-arm` artifact containing the core, checksum and commit.
+This is the proxy alone, not a full FlXtR release or ROM. The Linux diagnostic
+artifact is not a Steam Link binary. Updating `main` does not replace the
+already-installed core. Close the game, build using `scripts/build-som-ai-proxy.sh`
+with the local ROM path if regenerating asset packs, and use the existing
+`scripts/deploy-som-arm-performance.sh proxy` backed-up installation procedure
+(see `SOM-ARM-DEPLOYMENT.md`). Verify the running core reports `NATIVE ONLY v2`,
+and presents `Shadows Town` rather than the old board invitation. Enter through
+the town torches or Select+L. Confirm the native town, villagers, and exit to
+the source map on-device before declaring the alpha feature tested.

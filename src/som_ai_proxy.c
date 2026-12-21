@@ -97,6 +97,8 @@ static void som_nimbus_party_frame(uint8_t *ram);
 #include "som_render_policy.h"
 static SomRenderBudget render_budget;
 static int render_budget_enabled=-1;
+static unsigned render_policy_previous_map;
+static int render_policy_seen;
 #include "som_mentalist.h"
 #include "som_intercept.h"
 #include "som_monk_rock.h"
@@ -14902,6 +14904,7 @@ static void som_check_message(void){
     if(gambits.debug_messages)som_overlay_set(&overlay,content,SOM_MESSAGE_FRAMES);
 }
 static void shadow_venue_reset(void){
+    render_policy_seen=0;
     if((shadow_agents.active||shadow_town.active)&&som_mode_is(&mode_state,SOM_MODE_MANAPLAY)){
         som_mode_end(&mode_state,SOM_MODE_END_ABANDON,(uint32_t)frame_number);som_mode_log("over");
     }
@@ -19506,13 +19509,17 @@ static void som_video_refresh_inner(const void *data,unsigned width,unsigned hei
         backend_retro_get_memory_size(RETRO_MEMORY_SYSTEM_RAM)==SOM_WRAM_SIZE?
         (const uint8_t*)backend_retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM):NULL;
     SomRenderPolicy video_policy;
+    const unsigned video_map=hud_ram?som_word(hud_ram+0xDCu)&0x1FFu:0u;
     som_render_policy_update(&video_policy,hud_ram,game_loaded,on_turbo,menu,som_creator_slot(hud_ram)>=0,
-                             town.active,hud_ram?som_word(hud_ram+0xDCu)&0x1FFu:0u);
+                             town.active,render_policy_seen?render_policy_previous_map:video_map);
+    if(game_loaded&&on_turbo&&hud_ram){render_policy_previous_map=video_map;render_policy_seen=1;}
+    else render_policy_seen=0;
     /* These screens must never inherit stale gameplay sprites or relocated
      * panels. Preserve native pixels; custom ACT/creator preview paths remain
      * separate. Ring/dialogue paths still compose their native UI below. */
-    if(game_loaded&&on_turbo&&!menu&&(video_policy.context==SOM_RENDER_CREATOR||
-       video_policy.context==SOM_RENDER_GAME_OVER||video_policy.context==SOM_RENDER_TRANSITION)){
+    if(!game_loaded||!on_turbo||!hud_ram||(!menu&&(video_policy.context==SOM_RENDER_TITLE||
+       video_policy.context==SOM_RENDER_CREATOR||video_policy.context==SOM_RENDER_GAME_OVER||
+       video_policy.context==SOM_RENDER_TRANSITION))){
         SOM_PROF_END();som_frontend_video(data,width,height,pitch);return;
     }
     const int party_hud_layer=game_loaded&&on_turbo&&hud_ram&&data&&

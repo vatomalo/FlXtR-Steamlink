@@ -418,6 +418,8 @@ static struct {
     char host[32];
 } native_town;
 static int native_town_installed;
+static uint8_t *(*backend_rom)(size_t *);
+static uint8_t *patched_rom;            /* (defined with retro_load_game) */
 static void som_native_town_frame(void);
 
 static struct {uint8_t on,settled;uint16_t at,map;unsigned long since,still_since;uint16_t buttons,last_x,last_y;} mapgen_pilot;
@@ -15506,8 +15508,6 @@ static uint32_t ecology_seed;
 static const char *mapgen_dir=SOM_MAPGEN_DIR;
 static SomgModel *mapgen_model;
 static const uint8_t *mapgen_src;       /* the patched image (read by the worker: the arrival transition) */
-static uint8_t *(*backend_rom)(size_t *);
-static uint8_t *patched_rom;            /* (defined with retro_load_game) */
 static void som_mapgen_gate_frame(const uint8_t *ram);
 static void som_mapgen_luka_frame(const uint8_t *ram);
 static int som_mapgen_field_free(const uint8_t *ram);

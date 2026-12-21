@@ -4,7 +4,7 @@
  * scripts written to free WRAM and run
  * by the game's event VM (som-decomp docs/cutscene-engine.md 6, 14).
  *
- *   Neko / a merchant: their talk starts with "Shop / Shadows / Leave";
+ *   Neko / a merchant: their talk starts with "Shop / Shadows / Rivalry / Leave";
  *     Shop continues with their own event (GOTO), so buying, selling and
  *     Neko's save are untouched.
  *   A villager, now and then, after their own talk: "Join us? Yes / No".
@@ -20,12 +20,12 @@
 #define MP_INVITE_SCRIPT 0xFF30u        /* free WRAM (arena trips use 0xFFA0 at other times) */
 #define MP_INVITE_CAP 0x70u
 
-typedef struct {uint8_t bytes[MP_INVITE_CAP];unsigned len;uint16_t yes_at;} MpInvite;
+typedef struct {uint8_t bytes[MP_INVITE_CAP];unsigned len;uint16_t yes_at,rivalry_at;} MpInvite;
 
 /* host: MP_HOST_*; event: the NPC's own talk event (hosts) or 0xFFFF (after a talk). */
 static inline int mp_invite_build(MpInvite *v,unsigned host,const char *name,unsigned event){
     uint8_t *b=v->bytes;unsigned n=0;int ok=1;
-    const unsigned cap=MP_INVITE_CAP;
+    const unsigned cap=MP_INVITE_CAP;v->yes_at=v->rivalry_at=0;
 #define MPB(...) do{const uint8_t x[]={__VA_ARGS__};ok&=som_arena_bytes(b,&n,cap,x,sizeof(x));}while(0)
 #define MPT(s) (ok&=som_arena_text(b,&n,cap,s))
     char line[64];
@@ -36,11 +36,14 @@ static inline int mp_invite_build(MpInvite *v,unsigned host,const char *name,uns
         MPT(line);
         MPB(0x58,0x5A,0x01);MPT("Shop");
         MPB(0x5A,0x07);MPT("Shadows");
-        MPB(0x5A,0x10);MPT("Leave");
+        MPB(0x5A,0x10);MPT("Rivalry");
+        MPB(0x5A,0x19);MPT("Leave");
         MPB(0x5B,0x51,0x00,                          /* cancel: close, end */
             (uint8_t)(0x10u|event>>8),(uint8_t)event,/* Shop: their own event */
-            0x28,0x01);                              /* Shadows: one step, then Leave */
+            0x28,0x01);                              /* Shadows: first choice marker */
         v->yes_at=(uint16_t)(MP_INVITE_SCRIPT+n);
+        MPB(0x28,0x01);                              /* Rivalry: second choice marker */
+        v->rivalry_at=(uint16_t)(MP_INVITE_SCRIPT+n);
         MPB(0x51,0x00);                              /* Leave */
     }else{
         snprintf(line,sizeof(line),"%.7s:We play Shadows tonight. Join us?|",name&&name[0]?name:"Villager");
@@ -91,7 +94,7 @@ static inline int mp_menu_build(MpMenuScript *m,const char *prompt,const char *c
         m->stop[i]=(uint16_t)(MP_INVITE_SCRIPT+len);
     }
     {const uint8_t x[]={0x51,0x00};ok&=som_arena_bytes(b,&len,cap,x,2u);}
-    m->v.len=len;m->n=n;m->v.yes_at=0;
+    m->v.len=len;m->n=n;m->v.yes_at=m->v.rivalry_at=0;
     return ok;
 }
 /* Which answer the pointer shows (-1: none yet). */
@@ -110,7 +113,7 @@ static inline int mp_note_build(MpInvite *v,const char *text,unsigned steps){
     {const uint8_t x[]={0x06,0x50};ok&=som_arena_bytes(b,&len,cap,x,2u);}
     ok&=som_arena_text(b,&len,cap,t);
     {const uint8_t x[]={0x28,(uint8_t)(steps>255u?255u:steps),0x51,0x00};ok&=som_arena_bytes(b,&len,cap,x,4u);}
-    v->len=len;v->yes_at=0;
+    v->len=len;v->yes_at=v->rivalry_at=0;
     return ok;
 }
 /* Turbo's pointer of an event (3 bytes at E0:6000 + 3*id) as a 24-bit SNES address, or 0. */
@@ -132,7 +135,12 @@ static inline int mp_invite_run(uint8_t *ram,const MpInvite *v,uint32_t expect_a
     return 1;
 }
 /* The player answered Shadows / Yes. */
-static inline int mp_invite_accepted(const uint8_t *ram,const MpInvite *v){
-    return ram[0xD0]&&ram[0xD3]==0x7Eu&&(ram[0xD1]|(unsigned)ram[0xD2]<<8)==v->yes_at;
+static inline unsigned mp_invite_choice(const uint8_t *ram,const MpInvite *v){
+    if(!ram[0xD0]||ram[0xD3]!=0x7Eu)return 0;
+    const unsigned at=ram[0xD1]|(unsigned)ram[0xD2]<<8;
+    if(v->yes_at&&at==v->yes_at)return 1;
+    if(v->rivalry_at&&at==v->rivalry_at)return 2;
+    return 0;
 }
+static inline int mp_invite_accepted(const uint8_t *ram,const MpInvite *v){return mp_invite_choice(ram,v)==1;}
 #endif

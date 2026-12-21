@@ -11,12 +11,12 @@ deception. This file tracks what exists.
 |---|---|
 | MP-A shared foundations | **built, tested** (`src/som_manaplay.h`) |
 | MP-B Town of Shadows rules + AI | **built, tested headless** (`src/som_manaplay_shadows.h`) |
-| MP-B controller interface in the game | not started |
+| MP-B controller interface in the game | built; alpha venue + native in-town diagnostic; live verification pending |
 | MP-C social intelligence | partly in MP-A/B (claims, alibis, framing, contradictions, challenges); more planned |
 | MP-D Impostor's Guild | not started |
-| MP-E world integration (venues, Neko, rewards, history) | not started |
+| MP-E world integration (venues, Neko, rewards, history) | partial: real residents, invitations, isolated WFC venue, journal; no venue rewards |
 | MP-F Royal Court, extra rulesets | not started |
-| MP-G local multiplayer, presentation, replay viewer | engine supports human seats; no UI |
+| MP-G local multiplayer, presentation, replay viewer | single-human venue/journal built; local private multiplayer not connected |
 | MP-H balance and production acceptance | AI tournaments run; no Steam Link measurement yet |
 
 ## Architecture (MP-A)
@@ -109,11 +109,11 @@ state, rewards and a defeat rule for hero seats are left to MP-E.
 
 ## Not done (honest list)
 
-- **No way to play it in the game yet:** no venue, no controller menus, no journal screen,
-  no post-game screen. Everything so far runs headless.
+- **Christmas alpha venue:** controller, journal and post-game reveal are built and unit tested.
+  Native map generation and live ROM/device acceptance are pending; see SOM-TOWN-OF-SHADOWS.md.
 - Personalities are rolled per session; recurring NPCs, companions' authored personalities
   and persistent history (spec 18) are not connected.
-- Spec items not started: Impostor's Guild, Royal Court, Neko, rewards, local multiplayer
+- Spec items not started: Impostor's Guild, Royal Court, rewards, local multiplayer
   privacy screens, Android touch, LLM rewording, the debug command set and the diagnostic
   overlay.
 - No Steam Link timing yet (x86 only; the engine allocates nothing and does no per-frame work).

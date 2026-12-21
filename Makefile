@@ -699,6 +699,18 @@ test-som-fencing:
 
 .PHONY: test-som-fencing
 
+.PHONY: test-som-render-policy
+test-som-render-policy:
+	@mkdir -p build
+	$(CC) $(CFLAGS) tests/som_render_policy_test.c -o build/som-render-policy-test
+	./build/som-render-policy-test
+
+.PHONY: test-som-shadow-town
+test-som-shadow-town:
+	@mkdir -p build
+	$(CC) $(CFLAGS) tests/som_shadow_town_test.c -o build/som-shadow-town-test -lm
+	./build/som-shadow-town-test
+
 .PHONY: test-som-shadow-agents
 test-som-shadow-agents:
 	mkdir -p build

@@ -1,0 +1,35 @@
+# Generated Shadows venue exercises the hidden-role mode, not the rivalry game.
+#! start potos_house.state
+#! expect-log \[shadow-town\] ENTER WFC town map=101 people=8 seed=00000007
+#! expect-log MODE manaplay active: phase active, ended none, entry 1
+#! expect-log \[shadow-town\] EXIT result=0
+#! expect-log MODE manaplay active: phase active, ended none, entry 2
+#! expect-no-log \[shadow-agents\] ENTER
+cmd camera_off
+frames 20
+expect u16 00DC == 257
+snapshot before.state
+cmd shadow_town 7
+frames 1
+shot role_intro
+hold A 2
+frames 2
+hold A 2
+frames 2
+hold Y 2
+frames 1
+shot journal
+hold B 2
+frames 2
+hold START 2
+frames 2
+hold B 2
+frames 1
+expect u16 00DC == 257
+cmd shadow_town 8
+frames 1
+shot repeat
+load before.state
+frames 30
+expect u16 00DC == 257
+cmd mode_info

@@ -45,6 +45,11 @@ int main(void){
     assert(!a.agent[0].extract);
     for(unsigned i=0;i<90;i++)sa_tick(&a,1);
     assert(a.result==1);
+    sa_begin(&a,101,8,0);a.city_ready=1;
+    memset(a.city_tiles,SA_CITY_STREET,sizeof(a.city_tiles));
+    assert(sa_city_visible(&a,(SaPoint){8,5},(SaPoint){10,5}));
+    a.city_tiles[5][9]=SA_CITY_BUILDING;
+    assert(!sa_city_visible(&a,(SaPoint){8,5},(SaPoint){10,5}));
     puts("Shadow Agents: seeded matches, extraction, inventory, traps and theft passed");
     return 0;
 }

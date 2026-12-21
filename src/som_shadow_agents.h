@@ -7,7 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-enum { SA_W=20, SA_H=13, SA_BOXES=12, SA_ITEMS=3, SA_AGENTS=2, SA_TOWN_PEOPLE=9,
+enum { SA_W=20, SA_H=13, SA_BOXES=12, SA_ITEMS=3, SA_AGENTS=2, SA_TOWN_PEOPLE=13,
        SA_CARRIED=SA_BOXES, SA_GROUND=SA_BOXES+1, SA_EVENTS=256 };
 enum { SA_SEARCH, SA_INSPECT, SA_HIDE, SA_TRAP, SA_DISARM, SA_DECOY, SA_STEAL, SA_TALK };
 enum { SA_GLOVE, SA_SLIME, SA_CONFETTI, SA_TRAPS };
@@ -17,6 +17,7 @@ typedef struct {uint8_t x,y;} SaPoint;
 typedef struct {uint8_t place,owner;SaPoint ground;} SaItem;
 typedef struct {uint8_t kind,owner,armed,decoy;} SaFixture;
 typedef struct {SaPoint pos;uint8_t slot,kind,direction,talked;} SaTownPerson;
+typedef struct {uint16_t map;uint8_t count,peaceful;SaTownPerson person[SA_TOWN_PEOPLE];} SaTownRoster;
 typedef struct {
     SaPoint pos;
     uint16_t stun,cooldown,extract;
@@ -121,14 +122,15 @@ static inline int sa_city_wfc(SaSession *s,uint32_t seed){
     }
     return 1;
 }
-static inline int sa_city_clone(SaSession *s,const uint8_t *ram){
+static inline void sa_city_capture(SaTownRoster *r,const uint8_t *ram){
+    memset(r,0,sizeof(*r));
     const unsigned map=ram?(((unsigned)ram[0xDC]|(unsigned)ram[0xDD]<<8)&0x1FFu):0u;
     const unsigned hero_x=ram?((unsigned)ram[0xE002]|(unsigned)ram[0xE003]<<8):0u;
     const unsigned hero_y=ram?((unsigned)ram[0xE004]|(unsigned)ram[0xE005]<<8):0u;
-    s->city_map=(uint16_t)map;s->city_seed=s->seed^(map*0x9E3779B9u);
-    if(ram&&!(ram[0xED]&0x80u))for(unsigned slot=3;slot<12&&s->town_count<SA_TOWN_PEOPLE;slot++){
+    r->map=(uint16_t)map;r->peaceful=ram&&!(ram[0xED]&0x80u);
+    if(r->peaceful)for(unsigned slot=3;slot<16&&r->count<SA_TOWN_PEOPLE;slot++){
         const unsigned o=0xE000u+slot*0x200u;
-        if(ram[o]!=1u)continue;
+        if(ram[o]!=1u||ram[o+0x3Du]<0x80u)continue;
         const unsigned px=(unsigned)ram[o+2u]|(unsigned)ram[o+3u]<<8;
         const unsigned py=(unsigned)ram[o+4u]|(unsigned)ram[o+5u]<<8;
         int x=SA_W/2+((int)px-(int)hero_x)/32,y=SA_H/2+((int)py-(int)hero_y)/32;
@@ -136,11 +138,11 @@ static inline int sa_city_clone(SaSession *s,const uint8_t *ram){
         if(x>=SA_W-1)x=SA_W-2;
         if(y<1)y=1;
         if(y>=SA_H-1)y=SA_H-2;
-        s->townspeople[s->town_count++]=(SaTownPerson){{(uint8_t)x,(uint8_t)y},(uint8_t)slot,ram[o+0x3Du],ram[o+0x10u],0};
+        r->person[r->count++]=(SaTownPerson){{(uint8_t)x,(uint8_t)y},(uint8_t)slot,ram[o+0x3Du],ram[o+0x10u],0};
     }
     /* The captured residents are reachable and visible meeting points. */
-    for(unsigned i=0;i<s->town_count;i++){
-        SaPoint *p=&s->townspeople[i].pos;
+    for(unsigned i=0;i<r->count;i++){
+        SaPoint *p=&r->person[i].pos;
         if(!sa_floor(p->x,p->y)){
             for(unsigned radius=1;radius<SA_W+SA_H;radius++){
                 int found=0;
@@ -152,8 +154,16 @@ static inline int sa_city_clone(SaSession *s,const uint8_t *ram){
             }
         }
     }
+}
+static inline int sa_city_from_roster(SaSession *s,const SaTownRoster *r){
+    s->town_count=r->count>SA_TOWN_PEOPLE?SA_TOWN_PEOPLE:r->count;
+    s->city_ready=0;s->city_map=r->map;s->city_seed=s->seed^(r->map*0x9E3779B9u);
+    memcpy(s->townspeople,r->person,s->town_count*sizeof(s->townspeople[0]));
     if(!sa_city_wfc(s,s->city_seed))return 0;
     s->city_ready=1;return 1;
+}
+static inline int sa_city_clone(SaSession *s,const uint8_t *ram){
+    SaTownRoster roster;sa_city_capture(&roster,ram);return sa_city_from_roster(s,&roster);
 }
 static inline int sa_visible(SaPoint from,SaPoint to){
     unsigned distance=sa_dist(from,to);
@@ -200,6 +210,23 @@ static inline int sa_box_at(SaPoint p){
 static inline int sa_city_walkable(const SaSession *s,int x,int y){
     if(x<1||x>=SA_W-1||y<1||y>=SA_H-1)return 0;
     return s->city_ready?s->city_tiles[y][x]!=SA_CITY_BUILDING:sa_floor(x,y);
+}
+/* Visibility uses the same generated terrain as movement, not the old four
+ * room walls. A diagonal cannot see through a closed building corner. */
+static inline int sa_city_visible(const SaSession *s,SaPoint from,SaPoint to){
+    if(!s->city_ready)return sa_visible(from,to);
+    if(sa_dist(from,to)>4u)return 0;
+    int x=from.x,y=from.y,tx=to.x,ty=to.y;
+    int dx=abs(tx-x),dy=-abs(ty-y),sx=x<tx?1:-1,sy=y<ty?1:-1,err=dx+dy;
+    while(x!=tx||y!=ty){
+        int nx=x,ny=y,e=2*err;
+        if(e>=dy){err+=dy;nx+=sx;}
+        if(e<=dx){err+=dx;ny+=sy;}
+        if(nx!=x&&ny!=y&&!sa_city_walkable(s,nx,y)&&!sa_city_walkable(s,x,ny))return 0;
+        if(!sa_city_walkable(s,nx,ny))return 0;
+        x=nx;y=ny;
+    }
+    return 1;
 }
 static inline int sa_move(SaSession *s,SaAgent *a,int dx,int dy){
     int x=a->pos.x+dx,y=a->pos.y+dy;

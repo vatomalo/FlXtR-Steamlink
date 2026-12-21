@@ -289,3 +289,12 @@ Each item gets the A-style detail when it starts:
 | 2026-12-17 | B6 progression audit, anti-farming ledger, class commitment (P1), `feature/som-b6-progression` | D:SOM-PROGRESSION; new `U:test-som-progression`; 11 new scenarios (`S:commit_*`, `S:xp_*`); full run 202/202 real-ROM, 55/55 unit; not seen live |
 | 2026-12-17 | A3 campaign checkpoints (headless) | 3 real + 11 synthetic checkpoints with recipes; 15 `S:campaign_*` passed (every segment, opening to the ending); full run 206/206 real-ROM, 54/54 unit; found: party panels over the naming screen and the ending text (REGRESSIONS §2) |
 | 2026-12-17 | Integration `integration/som-convergence`: A2 + A3 + A4.3 + A6 + B6 + HUD off on the ending (MODE as the last state section) | full run 230/230 real-ROM, 57/57 unit; naming-screen panel overlap still open |
+
+## Christmas alpha candidate (2026-12-21)
+
+See `SOM-CHRISTMAS-ALPHA.md` and `SOM-TOWN-OF-SHADOWS.md`. The candidate adds the
+correct isolated WFC deduction venue, separate Rivalry entry and shared mode
+lifecycles. New ROM-free venue and existing Shadow Agents, ManaPlay and render
+policy tests passed on the Windows C compiler. New real-ROM scenarios and native
+Linux proxy verification remain pending; previous baseline results do not establish
+this candidate as verified.

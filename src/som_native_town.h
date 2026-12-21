@@ -1,0 +1,191 @@
+#ifndef FLXTR_SOM_NATIVE_TOWN_H
+#define FLXTR_SOM_NATIVE_TOWN_H
+/* A generated native town, adjacent to (but not part of) Luka's region.
+ * Learn native tile adjacency from the actual residents' town. Never carry
+ * over campaign events. The live native object loader creates the residents. */
+#include "som_mapgen.h"
+#include "som_map_clone.h"
+
+enum {
+    SNT_SLOT=SOMG_SLOTS, SNT_MAP=SOMG_MAP+SNT_SLOT,
+    SNT_HEADER=SOMG_HEADER_AT+SOMG_HEADER_SLOT*SNT_SLOT,
+    SNT_PLIST=SOMG_PLIST_AT+SOMG_PLIST_SLOT*SNT_SLOT,
+    SNT_EVENTS=SOMG_EVENTS_AT+SOMG_EVENTS_SLOT*SNT_SLOT,
+    SNT_MAX=(SOMG_HEADER_LEN-SOMG_HEADER_SLOT*SNT_SLOT-8)/8,
+    SNT_EVENT_LEN=16
+};
+typedef struct {
+    uint8_t kind;
+} SntResident;
+typedef struct {
+    uint8_t hdr[8],records[SNT_MAX][8],layer[2][SOMG_CELLS];
+    uint8_t body[SOMG_PIECES_LEN];
+    unsigned count;
+    size_t len1,len2;
+} SntTown;
+
+/* Only one reserved native slot. Accept either the packed boundary of an
+ * installed Luka region or the original verified empty map-table tail. */
+static inline int snt_space(const uint8_t *rom,size_t size,int owned){
+    if(!rom||size<0x400000u||!somg_turbo_banks(rom,size))return 0;
+    const unsigned tab[3]={0x7000u,0x5000u,0x4000u};
+    const unsigned start[3]={SNT_HEADER,SNT_PLIST,SNT_EVENTS};
+    const unsigned lim[3]={SOMG_HEADER_AT+SOMG_HEADER_LEN,SOMG_PLIST_AT+SOMG_PLIST_LEN,SOMG_EVENTS_AT+SOMG_EVENTS_LEN};
+    for(unsigned i=0;i<3;i++){
+        const unsigned here=somg_w(rom,somg_at(0xC8,tab[i]+2u*SNT_MAP));
+        const unsigned next=somg_w(rom,somg_at(0xC8,tab[i]+2u*(SNT_MAP+1u)));
+        if(!owned){
+            if((here!=start[i]&&(here!=next||here!=somg_w(rom,somg_at(0xC8,tab[i]+2u*(SNT_MAP-1u)))))||
+               next!=somg_w(rom,somg_at(0xC8,tab[i]+2u*(SNT_MAP+2u)))||
+               !somg_blank(rom+somg_at(0xC8,start[i]),lim[i]-start[i]))return 0;
+        }else if(here!=start[i]||next<=start[i]||next>lim[i]||
+                 (i==0u&&((next-start[i]-8u)%8u||next-start[i]<16u))||
+                 (i==1u&&next-start[i]!=12u)||(i==2u&&next-start[i]!=SNT_EVENT_LEN))return 0;
+    }
+    const size_t at=somg_slot_pieces(SNT_SLOT);
+    const unsigned p0=somg_slot_pid(SNT_SLOT,0),p1=somg_slot_pid(SNT_SLOT,1);
+    if(!owned){
+        if(!somg_zero(rom+at,SOMG_PIECES_LEN)||
+           somg_w(rom,0x0D0004u+2u*p0)!=0xFFFFu||somg_w(rom,0x0D0004u+2u*p1)!=0xFFFFu)return 0;
+        for(unsigned pid=0x388u;pid<1024u;pid++){
+            unsigned ptr=somg_w(rom,0x0D0004u+2u*pid);
+            if(ptr!=0xFFFFu&&ptr>=(at&0xffffu)&&ptr<((at&0xffffu)+SOMG_PIECES_LEN))return 0;
+        }
+        for(unsigned map=0;map<511u;map++){
+            unsigned p=somg_w(rom,somg_at(0xC8,0x5000u+2u*map));
+            const unsigned end=somg_w(rom,somg_at(0xC8,0x5000u+2u*(map+1u)));
+            if(map==SNT_MAP)continue;
+            while(p+5u<=end){
+                if(rom[somg_at(0xC8,p)]>=0xfeu)p++;
+                if(p+5u>end)break;
+                const uint8_t *r=rom+somg_at(0xC8,p);
+                const unsigned pid=r[2]|(r[3]&1u)<<8|(r[4]&1u)<<9;
+                if(pid==p0||pid==p1)return 0;
+                p+=5;
+            }
+        }
+    }else if(somg_w(rom,0x0D0004u+2u*p0)!=(at&0xffffu)||
+             somg_w(rom,0x0D0004u+2u*p1)<=(at&0xffffu)||
+             somg_w(rom,0x0D0004u+2u*p1)>=(at&0xffffu)+SOMG_PIECES_LEN)return 0;
+    for(unsigned n=0;n<0x400u;n++)
+        if((somg_w(rom,somg_at(0xC8,0x3000u+4u*n))&0x1ffu)>=SNT_MAP-1u&&
+           (somg_w(rom,somg_at(0xC8,0x3000u+4u*n))&0x1ffu)<=SNT_MAP+1u)return 0;
+    const unsigned noop=somg_w(rom,SOM_CLONE_NOOP_PTR)|((unsigned)rom[SOM_CLONE_NOOP_PTR+2u]<<16);
+    const size_t tr=somg_at(0xC8,0x3000u+4u*SOMG_ARRIVAL);
+    return noop==0xe37640u&&!rom[noop-0xc00000u]&&
+           somg_w(rom,tr)==(SOMG_TEMPLATE|(21u<<9))&&rom[tr+2u]==74u&&(rom[tr+3u]&31u)==3u;
+}
+
+/* A native connected plaza with space beside each NPC; approach the actors
+ * using ordinary field movement. No doors or story triggers in this venue. */
+static inline unsigned snt_component(const SomgModel *m,const uint16_t *tok,unsigned start,uint8_t *seen){
+    uint16_t q[SOMG_CELLS];unsigned head=0,n=0;
+    memset(seen,0,SOMG_CELLS);
+    if(start>=SOMG_CELLS||m->cls[tok[start]]!=SOMG_CLS_WALK)return 0;
+    seen[start]=1;q[n++]=(uint16_t)start;
+    while(head<n){
+        unsigned c=q[head++];
+        for(unsigned d=0;d<4u;d++){
+            int x=(int)(c%SOMG_W)+somg_dx[d],y=(int)(c/SOMG_W)+somg_dy[d];
+            if(!somg_inside(x,y,1))continue;
+            unsigned k=(unsigned)(y*SOMG_W+x);
+            if(!seen[k]&&m->cls[tok[k]]==SOMG_CLS_WALK){seen[k]=1;q[n++]=(uint16_t)k;}
+        }
+    }
+    return n;
+}
+static inline int snt_solve(const SomgModel *m,const SntResident *res,unsigned count,uint32_t seed,SntTown *out){
+    if(!m||!count||count>SNT_MAX)return 0;
+    memset(out,0,sizeof(*out));memcpy(out->hdr,m->hdr,8);out->hdr[3]&=(uint8_t)~4u;
+    SomgSet *dom=malloc(4u*sizeof(SomgSet)*SOMG_CELLS);
+    uint16_t *queue=malloc(SOMG_CELLS*4u*sizeof(uint16_t)+2u);
+    uint8_t *queued=malloc(SOMG_CELLS),*mem=malloc(0x10000);
+    int ok=0;SomgStats st={0};SomgPlan plan={0};
+    if(!dom||!queue||!queued||!mem)goto done;
+    SomgWfc w={m,dom,dom+SOMG_CELLS,dom+2u*SOMG_CELLS,dom+3u*SOMG_CELLS,queue,queued,0,&st};
+    for(unsigned a=0;a<SOMG_ROOM_TRIES&&!ok&&!somg_cancel;a++){
+        uint64_t rng=((uint64_t)seed<<20)^((uint64_t)a<<8)^0x534841444f57ull;
+        memset(&plan,0,sizeof(plan));
+        for(unsigned y=0;y<SOMG_H;y++)for(unsigned x=0;x<SOMG_W;x++)
+            if(!x||!y||x==SOMG_W-1u||y==SOMG_H-1u)plan.mask[y*SOMG_W+x]=SOMG_MASK_BLOCK;
+        /* Arrival 71 is (21,37) and walks LEFT by 56 px in the native
+         * engine. Preserve that walk-in and the NPC loader's spawn window.
+         * Leave the rest of the native town to the sample-trained WFC. */
+        for(unsigned y=33;y<=37;y++)for(unsigned x=16;x<=24;x++)plan.mask[y*SOMG_W+x]=SOMG_MASK_WALK;
+        for(unsigned y=28;y<=34;y++)for(unsigned x=14;x<=26;x++)plan.mask[y*SOMG_W+x]=SOMG_MASK_WALK;
+        w.rng=somg_rand(&rng);
+        if(!somg_init_domains(&w,&plan)||!somg_wfc(&w))continue;
+        uint16_t tok[SOMG_CELLS];uint8_t seen[SOMG_CELLS];int valid=1;
+        for(unsigned i=0;i<SOMG_CELLS;i++){
+            unsigned t=0;while(t<m->ntok&&!somg_has(&dom[i],t))t++;
+            if(t==m->ntok||m->cls[t]==SOMG_CLS_TRIGGER){valid=0;break;}
+            tok[i]=(uint16_t)t;out->layer[0][i]=m->l1[t];out->layer[1][i]=m->l2[t];
+        }
+        if(!valid||snt_component(m,tok,37u*SOMG_W+21u,seen)<60u)continue;
+        /* Real residents distributed throughout the reachable streets.
+         * Keep the approach clear and leave two tiles between actors. */
+        for(unsigned j=0;j<count;j++){
+            unsigned best=SOMG_CELLS,choices=0;
+            for(unsigned i=0;i<SOMG_CELLS;i++){
+                unsigned x=i%SOMG_W,y=i/SOMG_W;
+                if(!seen[i]||y<28u||y>=35u||x<12u||x>27u)continue;
+                if(!seen[i-1]||!seen[i+1]||!seen[i-SOMG_W]||!seen[i+SOMG_W])continue;
+                int clear=1;
+                for(unsigned k=0;k<j;k++){
+                    unsigned dist=(unsigned)(abs((int)x-out->records[k][2])+abs((int)y-out->records[k][3]));
+                    if(dist<3u){clear=0;break;}
+                }
+                if(clear&&somg_below(&rng,++choices)==0u)best=i;
+            }
+            if(best==SOMG_CELLS){valid=0;break;}
+            uint8_t *r=out->records[j];r[0]=0;r[1]=0x0f;r[2]=(uint8_t)(best%SOMG_W);r[3]=(uint8_t)(best/SOMG_W);
+            r[4]=0;r[5]=res[j].kind;r[6]=(uint8_t)SOM_CLONE_NOOP;r[7]=(uint8_t)(SOM_CLONE_NOOP>>8);
+        }
+        if(!valid)continue;
+        out->len1=somg_encode(out->layer[0],SOMG_W,SOMG_H,out->body,sizeof(out->body));
+        out->len2=out->len1?somg_encode(out->layer[1],SOMG_W,SOMG_H,out->body+out->len1,sizeof(out->body)-out->len1):0;
+        if(!out->len1||!out->len2)continue;
+        memset(mem,0,0x10000);unsigned pw,ph;
+        if(!somg_draw(out->body,out->len1,mem,0,&pw,&ph)||pw!=SOMG_W||ph!=SOMG_H||
+           !somg_draw(out->body+out->len1,out->len2,mem,0x4000u,&pw,&ph)||pw!=SOMG_W||ph!=SOMG_H)continue;
+        for(unsigned i=0;i<SOMG_CELLS&&valid;i++)
+            valid=mem[(i/SOMG_W)*128u+i%SOMG_W]==out->layer[0][i]&&mem[0x4000u+(i/SOMG_W)*128u+i%SOMG_W]==out->layer[1][i];
+        if(valid){out->count=count;ok=1;}
+    }
+done:
+    free(dom);free(queue);free(queued);free(mem);return ok;
+}
+static inline int snt_generate(const uint8_t *rom,size_t size,unsigned source,const SntResident *res,unsigned count,uint32_t seed,SntTown *out){
+    if(size<0x400000u||source>=SOMG_MAP)return 0;
+    SomgModel *m=malloc(sizeof(*m));uint8_t *mem=malloc(0x10000);
+    const uint16_t sample=(uint16_t)source;
+    unsigned w1,h1,w2,h2;int ok=0;
+    if(m&&mem&&somg_decode_map(rom,size,source,mem,&w1,&h1,&w2,&h2)&&w1>=24u&&h1>=24u&&
+       somg_model_build_samples(m,rom,size,mem,source,&sample,1,0))
+        ok=snt_solve(m,res,count,seed,out);
+    free(m);free(mem);return ok;
+}
+/* The caller validates both ROM images first. No campaign records modified. */
+static inline void snt_install(uint8_t *rom,const SntTown *r){
+    const size_t at=somg_slot_pieces(SNT_SLOT);
+    memset(rom+at,0,SOMG_PIECES_LEN);memcpy(rom+at,r->body,r->len1+r->len2);
+    somg_put(rom,0x0D0004u+2u*somg_slot_pid(SNT_SLOT,0),at&0xffffu);
+    somg_put(rom,0x0D0004u+2u*somg_slot_pid(SNT_SLOT,1),(at+r->len1)&0xffffu);
+    uint8_t *pl=rom+somg_at(0xC8,SNT_PLIST);
+    for(unsigned l=0;l<2u;l++){
+        unsigned pid=somg_slot_pid(SNT_SLOT,l);uint8_t *e=pl+6u*l;
+        e[0]=l?0xffu:0xfeu;e[1]=0;e[2]=0x0f;e[3]=(uint8_t)pid;e[4]=(uint8_t)((pid>>8)&1u);e[5]=(uint8_t)((pid>>9)&1u);
+    }
+    uint8_t *h=rom+somg_at(0xC8,SNT_HEADER);
+    memset(h,0xff,SOMG_HEADER_LEN-SOMG_HEADER_SLOT*SNT_SLOT);
+    memcpy(h,r->hdr,8);memcpy(h+8,r->records,r->count*8u);
+    for(unsigned j=0;j<SNT_EVENT_LEN/2u;j++)somg_put(rom,somg_at(0xC8,SNT_EVENTS+2u*j),SOM_CLONE_NOOP);
+    const unsigned tab[3]={0x7000u,0x5000u,0x4000u};
+    const unsigned start[3]={SNT_HEADER,SNT_PLIST,SNT_EVENTS};
+    const unsigned end[3]={SNT_HEADER+8u+8u*r->count,SNT_PLIST+12u,SNT_EVENTS+SNT_EVENT_LEN};
+    for(unsigned j=0;j<3u;j++){
+        somg_put(rom,somg_at(0xC8,tab[j]+2u*SNT_MAP),start[j]);
+        somg_put(rom,somg_at(0xC8,tab[j]+2u*(SNT_MAP+1u)),end[j]);
+    }
+}
+#endif

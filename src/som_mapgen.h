@@ -256,21 +256,24 @@ static inline int somg_token(SomgModel *m,unsigned l1,unsigned l2){
 }
 /* Learns the model from the sample maps and finds the template's exit:
  * two stacked layer-1 markers whose events run the exit transition. */
-static int somg_model_build(SomgModel *m,const uint8_t *rom,size_t size,uint8_t *mem){
+static int somg_model_build_samples(SomgModel *m,const uint8_t *rom,size_t size,uint8_t *mem,
+                                    unsigned template_map,const uint16_t *samples,unsigned nsamples,int need_exit){
     memset(m,0,sizeof(*m));
-    const uint8_t *th=somg_header(rom,SOMG_TEMPLATE);
+    const uint8_t *th=somg_header(rom,template_map);
     if(!th)return 0;
     memcpy(m->hdr,th,8);
     somg_attributes(rom,m->hdr,m->a1,m->a2);
     m->exit_tok[0]=m->exit_tok[1]=-1;
-    static int16_t grid[128*128];
-    for(unsigned s=0;s<SOMG_SAMPLES;s++){
-        const unsigned map=somg_samples[s];
+    int16_t grid[128*128];
+    for(unsigned s=0;s<nsamples;s++){
+        const unsigned map=samples[s];
         const uint8_t *h=somg_header(rom,map);
         if(!h||(h[2]&0x3Fu)!=(m->hdr[2]&0x3Fu)||(h[2]&0xC0u)!=(m->hdr[2]&0xC0u))return 0;
         unsigned w1,h1,w2,h2;
-        if(!somg_decode_map(rom,size,map,mem,&w1,&h1,&w2,&h2)||w2!=w1||h2!=h1)return 0;
+        if(!somg_decode_map(rom,size,map,mem,&w1,&h1,&w2,&h2)||w1>128u||h1>128u||
+           (need_exit&&(w2!=w1||h2!=h1)))return 0;
         for(unsigned y=0;y<h1;y++)for(unsigned x=0;x<w1;x++){
+            if(mem[y*128u+x]>=192u||mem[0x4000u+y*128u+x]>=192u)return 0;
             const int t=somg_token(m,mem[y*128u+x],mem[0x4000u+y*128u+x]);
             if(t<0)return 0;
             grid[y*128u+x]=(int16_t)t;m->weight[t]++;
@@ -283,7 +286,7 @@ static int somg_model_build(SomgModel *m,const uint8_t *rom,size_t size,uint8_t 
                 if(!somg_has(&m->compat[d][a],b))m->pairs++;
                 somg_set(&m->compat[d][a],b);somg_set(&m->compat[d+2u][b],a);
             }
-        if(map==SOMG_TEMPLATE){
+        if(need_exit&&map==template_map){
             /* marker n -> event list word n (+1 with an entry event) */
             const unsigned ev=somg_w(rom,somg_at(0xC8,0x4000u+2u*map)),first=(m->hdr[3]&4u)?1u:0u;
             unsigned n=0;
@@ -322,7 +325,10 @@ static int somg_model_build(SomgModel *m,const uint8_t *rom,size_t size,uint8_t 
         for(unsigned d=0;d<4u;d++)for(unsigned t=0;t<m->ntok;t++)if(somg_has(from,t))
             for(unsigned j=0;j<SOMG_WORDS;j++)m->reach[k][d].w[j]|=m->compat[d][t].w[j];
     }
-    return m->exit_tok[0]>=0&&m->exit_tok[1]>=0;
+    return need_exit?(m->exit_tok[0]>=0&&m->exit_tok[1]>=0):somg_count(&m->walk)>0u;
+}
+static int somg_model_build(SomgModel *m,const uint8_t *rom,size_t size,uint8_t *mem){
+    return somg_model_build_samples(m,rom,size,mem,SOMG_TEMPLATE,somg_samples,SOMG_SAMPLES,1);
 }
 
 /* ---- seeded randomness ---------------------------------------------- */

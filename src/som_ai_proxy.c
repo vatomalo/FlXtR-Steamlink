@@ -58,6 +58,7 @@ static void shadow_venue_reset(void);
 #include "som_environment.h"
 #include "som_map_clone.h"
 #include "som_mapgen.h"
+#include "som_native_town.h"
 #include "som_saga.h"
 #include "som_state_sections.h"
 #include <pthread.h>
@@ -408,6 +409,17 @@ static uint32_t mapgen_seed;            /* base: trip t, slot k is seed + (t-1)*
 static uint32_t mapgen_trip;            /* the installed trip (1, 2, ...) */
 static int mapgen_camp_template[SOMG_SLOTS];    /* som_eco_templates index of each camp */
 static SomCloneMap mapgen_clone[SOMG_SLOTS];    /* native entry: a clone of map 129's arrival */
+static const SomCloneMap native_town_clone={"Town of Shadows",SNT_MAP,SOMG_TEMPLATE,SOMG_ARRIVAL,0,0,NULL,NULL,0,0,-1,-1};
+static struct {
+    unsigned stage,origin,count,host_index;
+    unsigned long deadline;
+    uint8_t kind[SNT_MAX],x[SNT_MAX],y[SNT_MAX];
+    uint16_t previous;
+    char host[32];
+} native_town;
+static int native_town_installed;
+static void som_native_town_frame(void);
+
 static struct {uint8_t on,settled;uint16_t at,map;unsigned long since,still_since;uint16_t buttons,last_x,last_y;} mapgen_pilot;
 static int som_mapgen_slot(unsigned map){
     return mapgen_on&&map>=SOMG_MAP&&map<SOMG_MAP+SOMG_SLOTS?(int)(map-SOMG_MAP):-1;
@@ -415,6 +427,7 @@ static int som_mapgen_slot(unsigned map){
 static const SomCloneMap *som_clone_find(unsigned map){
     const int k=som_mapgen_slot(map);
     if(k>=0)return &mapgen_clone[k];
+    if(native_town_installed&&map==SNT_MAP)return &native_town_clone;
     return som_clone_by_id(map);
 }
 static int som_mapgen_command(const char *command);
@@ -4141,7 +4154,7 @@ static void som_shadows_start(uint8_t *ram,unsigned host,const char *host_name,u
     static const char *const hero_names[3]={"Boy","Girl","Sprite"};
     const unsigned map=som_bun_u16(ram+0xDCu)&0x1FFu;
     {   /* the mode policy: one mode at a time (people are counted by mpw_begin) */
-        const SomModeEntry entry={1,1,0,0,(uint8_t)(n+3u),0};
+        const SomModeEntry entry={1,1,0,0,(uint8_t)(n+!!(heroes&1u)+!!(heroes&2u)+!!(heroes&4u)),0};
         if(!som_mode_open(SOM_MODE_MANAPLAY,&entry))return;
     }
     if(!mpw_begin(&town,map,player,heroes|1u<<player,slot,n,hero_names,host_name,host_npc>>9,
@@ -4160,6 +4173,16 @@ static void som_shadows_start(uint8_t *ram,unsigned host,const char *host_name,u
             map,town.s.n,mp_sh_roles[town.s.truth.role[0]].name);
     som_mode_begun(SOM_MODE_MANAPLAY,ram,SOM_MODE_NO_TRANSITION);
 }
+static int som_shadows_menu_open(uint8_t *ram,unsigned seat,uint32_t event_at){
+    if(seat>=town.s.n||town_menu_live||town_note_live)return 0;
+    char prompt[96];const char *label[MPW_OPTS];uint8_t act[MPW_OPTS];
+    const unsigned n=mpw_menu(&town,seat,prompt,sizeof(prompt),label,act);
+    if(!n||!mp_menu_build(&town_menu,prompt,label,n)||!mp_invite_run(ram,&town_menu.v,event_at))return 0;
+    town_menu_live=1;town_menu_done=0;town_menu_seat=(uint8_t)seat;
+    memcpy(town_menu_act,act,MPW_OPTS);
+    fprintf(stderr,"[som-ai] TOWN talk to %s: %s\n",town.s.seat[seat].name,prompt);
+    return 1;
+}
 /* One frame of the town game (field play, menus closed). */
 static void som_shadows_frame(uint8_t *ram){
     const uint8_t d0=ram[0xD0u];
@@ -4175,14 +4198,8 @@ static void som_shadows_frame(uint8_t *ram){
             const uint8_t *o=ram+npc+0xE000u;
             const unsigned event=(o[0x3Eu]|(unsigned)o[0x3Fu]<<8)&0x7FFu;
             size_t size=0;const uint8_t *rom=som_art_rom(&size);
-            char prompt[96];const char *label[MPW_OPTS];uint8_t act[MPW_OPTS];
-            const unsigned n=mpw_menu(&town,seat,prompt,sizeof(prompt),label,act);
-            if(n&&mp_menu_build(&town_menu,prompt,label,n)&&
-               mp_invite_run(ram,&town_menu.v,mp_event_pointer(rom,size,event))){
-                town_menu_live=1;town_menu_done=0;town_menu_seat=(uint8_t)seat;
-                memcpy(town_menu_act,act,MPW_OPTS);
-                fprintf(stderr,"[som-ai] TOWN talk to %s: %s\n",town.s.seat[seat].name,prompt);
-            }
+            const uint32_t at=mp_event_pointer(rom,size,event);
+            if(at)som_shadows_menu_open(ram,seat,at);
         }
     }
     if(town_menu_live&&!town_menu_done){
@@ -4202,7 +4219,7 @@ static void som_shadows_frame(uint8_t *ram){
             memmove(town.note,town.note+1,sizeof(town.note[0])*(MPW_NOTES-1u));town.nnote--;
         }
     }
-    if(!d0||town_menu_live)mpw_tick(&town);
+    if(!d0&&!som_manual_disciplines)mpw_tick(&town);
     /* the dead leave the map (the game brings them back on the next visit) */
     for(unsigned i=0;i<town.s.n;i++){
         if(!town.gone[i]||(town.seat_obj[i]&MPW_HERO))continue;
@@ -4230,6 +4247,7 @@ static void som_town_stop(const char *why){
  * VM ($D0) leaves idle with $3A on an NPC (slot 3+, obj+0x3D >= 0x80). */
 static void som_mp_offers(uint8_t *ram){
     const uint8_t d0=ram[0xD0u];
+    if(native_town.stage)return; /* its post-frame tick owns the game, including dialogue */
     if(!d0&&(frame_number%30u==0u||!shadow_roster.seen||shadow_roster.current.map!=(som_word(ram+0xDCu)&0x1FFu)))swt_observe(&shadow_roster,ram);
     /* FLXTR_SOM_MANAPLAY_ASK: 0 = no invitations, after = Neko and merchants
      * also ask after their talk (tests), always = every villager asks. */
@@ -4299,12 +4317,10 @@ static void som_mp_offers(uint8_t *ram){
                         snprintf(shadow_intro_host,sizeof(shadow_intro_host),"%s",mp_offer.name);
                     }else som_overlay_set(&overlay,"Rivalry unavailable now",SOM_MESSAGE_FRAMES);
                 }else if(!shadow_town_begin(seed,ram,mp_offer.name,mp_offer.npc>>9))
-                    som_overlay_set(&overlay,"Shadows needs five people|Try a busier town",SOM_MESSAGE_FRAMES);
+                    som_overlay_set(&overlay,"Shadows town unavailable|Try a busier town",SOM_MESSAGE_FRAMES);
             }else{
-                const char *legacy=getenv("FLXTR_SOM_MANAPLAY_NATIVE");
-                if(legacy&&!strcmp(legacy,"1"))som_shadows_start(ram,mp_offer.host,mp_offer.name,mp_offer.npc);
-                else if(!shadow_town_begin((uint32_t)frame_number^mp_offer.rng,ram,mp_offer.name,mp_offer.npc>>9))
-                    som_overlay_set(&overlay,"Shadows needs five people|Try a busier town",SOM_MESSAGE_FRAMES);
+                if(!shadow_town_begin((uint32_t)frame_number^mp_offer.rng,ram,mp_offer.name,mp_offer.npc>>9))
+                    som_overlay_set(&overlay,"Shadows town unavailable|Try a busier town",SOM_MESSAGE_FRAMES);
             }
         }
     }
@@ -12781,7 +12797,7 @@ static void som_world_semantics(uint8_t *ram,unsigned map){
     struct timespec t0,t1;clock_gettime(CLOCK_MONOTONIC,&t0);
     som_sem_build(&sem_index,&m);
     SomPopActors actors;som_sem_actors(ram,&actors);
-    const unsigned profile=som_mapgen_slot(m.map)>=0?(unsigned)SOM_POP_NONE:   /* the generated rooms keep their routes clear */
+    const unsigned profile=(som_mapgen_slot(m.map)>=0||m.map==SNT_MAP)?(unsigned)SOM_POP_NONE:   /* the generated rooms keep their routes clear */
                            som_pop_profile_auto(m.map,m.tileset,som_rom&&som_eco_combat_map(som_rom,som_rom_size,m.map));
     SomPopReport rep;
     som_population_run(&world,&m,&sem_index,profile,world.seed,&actors,&rep);
@@ -13332,7 +13348,7 @@ static int som_sem_command(const char *command){
             gen+=o->origin!=0;
             if(o->map==m.map){here++;lit+=(o->flags&SOM_OBJF_LIT)!=0;}
         }
-        const unsigned profile=som_mapgen_slot(m.map)>=0?(unsigned)SOM_POP_NONE:   /* the generated rooms keep their routes clear */
+        const unsigned profile=(som_mapgen_slot(m.map)>=0||m.map==SNT_MAP)?(unsigned)SOM_POP_NONE:   /* the generated rooms keep their routes clear */
                            som_pop_profile_auto(m.map,m.tileset,som_rom&&som_eco_combat_map(som_rom,som_rom_size,m.map));
         fprintf(stderr,"[som-ai] POPULATE stats: map %u profile %s, %u objects here (%u lit), %u generated in all,"
                 " %u placements remembered, last pass %lu us\n",m.map,som_pop_names[profile],here,lit,gen,
@@ -14198,7 +14214,7 @@ static int som_clone_command(const char *command){
     return 1;
 }
 static void som_clone_after(void){
-    if(!som_clones_enabled&&!mapgen_on)return;
+    if(!som_clones_enabled&&!mapgen_on&&!native_town.stage)return;
     if(!som_clone_pending){
         const uint8_t *field=som_field_ram();
         if(!field||field[0xFF]||field[0xF1])return;
@@ -14437,7 +14453,7 @@ static int som_handle_command(const char *command){
     if(!strncmp(command,"manaplay_town",13)){
         /* manaplay_town [seed]: Town of Shadows with everyone on this map (tests) */
         uint8_t *ram=som_live_wram();
-        if(!ram||town.active)return 0;
+        if(!ram||town.active||native_town.stage)return 0;
         som_shadows_start(ram,MP_HOST_VILLAGER,"Hale",0);
         if(town.active&&command[13]==' '){   /* a fixed game for tests */
             town.active=0;
@@ -14905,25 +14921,159 @@ static void som_check_message(void){
 }
 static void shadow_venue_reset(void){
     render_policy_seen=0;
-    if((shadow_agents.active||shadow_town.active)&&som_mode_is(&mode_state,SOM_MODE_MANAPLAY)){
+    if(native_town.stage){town.active=0;town.night=0;town_menu_live=town_note_live=0;}
+    memset(&native_town,0,sizeof(native_town));
+    if(som_mode_is(&mode_state,SOM_MODE_MANAPLAY)){
         som_mode_end(&mode_state,SOM_MODE_END_ABANDON,(uint32_t)frame_number);som_mode_log("over");
     }
     shadow_agents.active=0;shadow_town.active=0;shadow_chord=0;memset(&shadow_roster,0,sizeof(shadow_roster));
 }
+/* Native entry uses the same staged transition and return-door snapshot as
+ * Luka. The board is available only as an explicit diagnostic fallback. */
 static int shadow_town_begin(uint32_t seed,const uint8_t *ram,const char *host,unsigned host_slot){
-    if(!ram||!som_overlay_field()||som_mode_busy(&mode_state)||shadow_agents.active||shadow_town.active)return 0;
+    if(!ram||!som_overlay_field()||som_mode_busy(&mode_state)||shadow_agents.active||shadow_town.active||native_town.stage||
+       som_clone_pending||ram[0xFF]||ram[0xF1]||ram[0x52])return 0;
     swt_observe(&shadow_roster,ram);
-    if(!swt_begin_nearby(&shadow_town,ram,&shadow_roster,som_pad1_member_in(ram)%3u,host,host_slot,seed)){
-        fprintf(stderr,"[shadow-town] REFUSED: too few eligible people for Shadows\n");return 0;
+    const char *debug=getenv("FLXTR_SOM_SHADOW_BOARD_DEBUG");
+    if(debug&&!strcmp(debug,"1")){
+        if(!swt_begin_nearby(&shadow_town,ram,&shadow_roster,som_pad1_member_in(ram)%3u,host,host_slot,seed))return 0;
+        const SomModeEntry entry={1,1,0,0,shadow_town.game.s.n,5};
+        if(!som_mode_open(SOM_MODE_MANAPLAY,&entry)){shadow_town.active=0;return 0;}
+        som_mode_begun(SOM_MODE_MANAPLAY,ram,SOM_MODE_NO_TRANSITION);return 1;
     }
-    const SomModeEntry entry={1,1,0,0,shadow_town.game.s.n,5};
-    if(!som_mode_open(SOM_MODE_MANAPLAY,&entry)){shadow_town.active=0;return 0;}
-    som_mode_begun(SOM_MODE_MANAPLAY,ram,SOM_MODE_NO_TRANSITION);
-    fprintf(stderr,"[shadow-town] ENTER WFC town map=%03X people=%u seed=%08X\n",shadow_town.city.city_map,shadow_town.game.s.n,seed);
+    unsigned heroes=0;
+    for(unsigned h=0;h<3u;h++)heroes+=ram[0xE000u+0x200u*h]==1u;
+    const unsigned origin=som_word(ram+0xDC)&0x1ffu;
+    SaTownRoster current;sa_city_capture(&current,ram);
+    if(!current.peaceful||origin>=SOMG_MAP){
+        fprintf(stderr,"[shadow-town] native venue needs a peaceful campaign map\n");return 0;
+    }
+    const SaTownRoster *previous=&shadow_roster.previous;
+    if(current.count+heroes<5u&&(!previous->peaceful||previous->map==current.map||previous->count+heroes+1u<5u)){
+        fprintf(stderr,"[shadow-town] REFUSED: too few eligible people\n");return 0;
+    }
+    size_t live_size=0;
+    uint8_t *live=backend_rom?backend_rom(&live_size):NULL;
+    if(!snt_space(live,live_size,native_town_installed)||!snt_space(patched_rom,som_rom_size,native_town_installed)){
+        fprintf(stderr,"[shadow-town] native ROM slot or live ROM hook unavailable\n");return 0;
+    }
+    SntTown *venue=malloc(sizeof(*venue));if(!venue)return 0;
+    unsigned selected_host=MP_NONE,count=0,source=0;
+    SntResident res[SNT_MAX];int generated=0;
+    /* First use this map. If it is a small shop, use the immediately
+     * preceding peaceful town, adding the current host if present. */
+    for(unsigned attempt=0;attempt<2u&&!generated;attempt++){
+        const SaTownRoster *r=attempt?&shadow_roster.previous:&current;
+        if(!r->peaceful||!r->count||r->count>SNT_MAX||(attempt&&r->map==current.map))continue;
+        count=r->count;selected_host=MP_NONE;source=r->map;
+        for(unsigned i=0;i<count;i++){
+            res[i].kind=r->person[i].kind;
+            if(!attempt&&r->person[i].slot==host_slot)selected_host=i;
+        }
+        if(attempt)for(unsigned i=0;i<current.count;i++)if(current.person[i].slot==host_slot){
+            if(count>=SNT_MAX){count=0;break;}
+            selected_host=count;res[count++].kind=current.person[i].kind;break;
+        }
+        if(!count||count+heroes<5u||count+heroes>MP_MAX)continue;
+        generated=snt_generate(patched_rom,som_rom_size,source,res,count,seed,venue);
+    }
+    if(!generated){free(venue);fprintf(stderr,"[shadow-town] no connected native town for captured residents\n");return 0;}
+    if(!som_arena_go((uint8_t*)ram,SOMG_ARRIVAL,0)){free(venue);return 0;}
+    snt_install(live,venue);snt_install(patched_rom,venue);
+    for(unsigned i=0;i<count;i++){native_town.x[i]=venue->records[i][2];native_town.y[i]=venue->records[i][3];}
+    free(venue);
+    native_town_installed=1;
+    native_town.stage=1;native_town.origin=origin;native_town.count=count;
+    native_town.host_index=selected_host;native_town.deadline=frame_number+300u;
+    for(unsigned i=0;i<count;i++)native_town.kind[i]=res[i].kind;
+    snprintf(native_town.host,sizeof(native_town.host),"%s",host?host:"");
+    som_clone_pending=&native_town_clone;som_clone_origin=origin;som_clone_deadline=frame_number+180u;
+    fprintf(stderr,"[shadow-town] native WFC %u from town %u, origin %u, %u residents, seed %08X\n",SNT_MAP,source,origin,count,seed);
     return 1;
 }
+/* After the native fade, bind hidden roles to the actual spawned slots.
+ * On completion or L+R+Start, request the engine's snapshotted return door.
+ * No campaign villagers are ever despawned by a Shadows round. */
+static void som_native_town_frame(void){
+    if(!native_town.stage)return;
+    uint8_t *ram=som_live_wram();if(!ram)return;
+    if(ram[0xFF]||ram[0xF1]||ram[0x52]||ram[0xE4]!=1u)return;
+    unsigned map=som_word(ram+0xDC)&0x1ffu;
+    if(native_town.stage==1u){
+        if(ram[0xE6]!=0x0Fu)return;
+        if(map!=SNT_MAP){
+            if(!som_clone_pending&&frame_number>native_town.deadline){
+                fprintf(stderr,"[shadow-town] native arrival timed out on map %u\n",map);
+                memset(&native_town,0,sizeof(native_town));
+            }
+            return;
+        }
+        if(ram[0xD0]||ram[0x7D]==1u)return;
+        unsigned n=0,host_slot=0,used=0;int match=1;
+        for(unsigned k=3;k<16u;k++){
+            const uint8_t *o=ram+0xE000u+k*0x200u;
+            if(o[0]!=1u||o[0x3Du]<0x80u)continue;
+            unsigned best=MP_NONE,dist=~0u;
+            for(unsigned i=0;i<native_town.count;i++){
+                if((used&(1u<<i))||native_town.kind[i]!=o[0x3Du])continue;
+                const unsigned d=(unsigned)(abs((int)som_word(o+2)-16*(int)native_town.x[i])+abs((int)som_word(o+4)-16*(int)native_town.y[i]));
+                if(d<dist){best=i;dist=d;}
+            }
+            if(best==MP_NONE){match=0;break;}
+            used|=1u<<best;n++;
+            if(best==native_town.host_index)host_slot=k;
+        }
+        if((!match||n!=native_town.count)&&frame_number<native_town.deadline)return;
+        native_town.stage=2;
+        if(match&&n==native_town.count){
+            mp_offer.d0_was=0;
+            som_shadows_start(ram,MP_HOST_VILLAGER,native_town.host,host_slot<<9);
+            if(town.active)som_overlay_say(&overlay,"Town of Shadows|L+R+Start to leave",180u);
+        }else fprintf(stderr,"[shadow-town] native roster mismatch; returning safely\n");
+    }
+    if(native_town.stage==2u){
+        if(map!=SNT_MAP){som_town_stop(NULL);memset(&native_town,0,sizeof(native_town));return;}
+        const uint16_t pad=som_intro_physical_buttons(),pressed=pad&~native_town.previous;
+        native_town.previous=pad;
+        if(ram[0x7D]==1u||som_manual_disciplines)return;
+        if(town.active){
+            /* The cloned NPC's harmless event can finish within one native
+             * frame. B facing an adjacent resident is also ordinary native
+             * interaction: open the same menu from idle if D0 never rose. */
+            if((pressed&(1u<<RETRO_DEVICE_ID_JOYPAD_B))&&!ram[0xD0]&&!mp_offer.d0_was&&!town.nnote){
+                const uint8_t *hero=ram+0xE000u+0x200u*(som_pad1_member_in(ram)%3u);
+                const unsigned facing=hero[0x10u];int fx=0,fy=0;
+                if(facing==2u)fx=1;else if(facing==0x82u)fx=-1;else if(facing==1u)fy=1;else fy=-1;
+                unsigned best=MP_NONE,distance=~0u;
+                for(unsigned i=1u;i<town.s.n;i++){
+                    if((town.seat_obj[i]&MPW_HERO)||town.gone[i])continue;
+                    const uint8_t *o=ram+0xE000u+0x200u*town.seat_obj[i];
+                    if(o[0]!=1u||o[0x3Du]!=town_obj_kind[i]||((o[0x0Bu]^hero[0x0Bu])&0x80u))continue;
+                    int dx=(int)som_word(o+2)-(int)som_word(hero+2),dy=(int)som_word(o+4)-(int)som_word(hero+4);
+                    int along=dx*fx+dy*fy,across=fx?dy:dx;
+                    unsigned d=(unsigned)(abs(dx)+abs(dy));
+                    if(along>=0&&along<=32&&abs(across)<=20&&d<distance){best=i;distance=d;}
+                }
+                if(best!=MP_NONE)som_shadows_menu_open(ram,best,0);
+            }
+            som_shadows_frame(ram);mp_offer.d0_was=ram[0xD0u];
+            const unsigned leave=(1u<<RETRO_DEVICE_ID_JOYPAD_L)|(1u<<RETRO_DEVICE_ID_JOYPAD_R)|(1u<<RETRO_DEVICE_ID_JOYPAD_START);
+            if((pad&leave)==leave)som_town_stop("left Shadows");
+        }
+        if(town.active||ram[0xD0]||ram[0xE6]!=0x0Fu)return;
+        const unsigned who=som_pad1_member_in(ram)%3u;
+        uint8_t *h=ram+0xE000u+who*0x200u;
+        if(h[0]!=1u||(som_word(ram+0xCE08)&0x1ffu)!=native_town.origin)return;
+        som_put_word(ram+0xD4,(uint16_t)(who*0x200u));h[0x4A]=0x80;
+        native_town.stage=3u;native_town.deadline=frame_number+300u;
+        fprintf(stderr,"[shadow-town] native return door requested to %u\n",native_town.origin);
+    }else if(native_town.stage==3u){
+        if(map==native_town.origin){memset(&native_town,0,sizeof(native_town));mp_offer.d0_was=0;}
+        else if(map==SNT_MAP&&frame_number>native_town.deadline)native_town.stage=2u;
+    }
+}
 static int shadow_begin(uint32_t seed,const uint8_t *live_ram){
-    if(!live_ram||!som_overlay_field()||som_mode_busy(&mode_state)||shadow_town.active||shadow_agents.active)return 0;
+    if(!live_ram||!som_overlay_field()||som_mode_busy(&mode_state)||shadow_town.active||shadow_agents.active||native_town.stage)return 0;
     const SomModeEntry entry={1,1,0,0,2,2};
     if(!som_mode_open(SOM_MODE_MANAPLAY,&entry))return 0;
     sa_begin(&shadow_agents,seed,8,seed%3u);
@@ -14949,6 +15099,9 @@ RETRO_API bool flxtr_som_ai_command(const char *command){
         unsigned seed;char tail;
         if(sscanf(command+12,"%u %c",&seed,&tail)!=1)return false;
         return shadow_town_begin(seed,som_live_wram(),"",0)!=0;
+    }
+    if(command&&native_town.stage==2u&&!strcmp(command,"shadow_town_exit")){
+        som_town_stop("left Shadows");return true;
     }
     if(command&&((shadow_agents.active&&!strcmp(command,"shadow_agents_exit"))||
                  (shadow_town.active&&!strcmp(command,"shadow_town_exit")))){
@@ -18323,6 +18476,7 @@ static void som_mode_ai_bytes(uint8_t out[SOM_MODE_AI_BYTES]){
 /* Begin `mode` after its entry check; a town game running ends first (one
  * mode at a time). 0 with a log line when refused. */
 static int som_mode_open(unsigned mode,const SomModeEntry *entry){
+    if(mode!=SOM_MODE_MANAPLAY&&native_town.stage)return 0;
     if(mode!=SOM_MODE_MANAPLAY&&som_mode_is(&mode_state,SOM_MODE_MANAPLAY))som_town_stop("the party leaves for another mode");
     const int refusal=som_mode_can_enter(&mode_state,mode,entry);
     if(refusal){
@@ -20370,6 +20524,7 @@ RETRO_API bool retro_load_game(const struct retro_game_info *game){
     adventurer_sword_tip=0;
     memset(&intro_skip,0,sizeof(intro_skip));
     shadow_venue_reset();
+    native_town_installed=0;
     som_banter_reset();
     som_clones_enabled=0;som_clone_pending=NULL;som_clone_shown=0xffffu;
     native_move_handoff.frames=0;
@@ -20978,7 +21133,7 @@ static void som_state_write_sections(uint8_t *out,size_t cap){
     som_ss_finish(&w);
 }
 RETRO_API bool retro_serialize(void *data,size_t size){
-    if(som_clone_pending)return false;
+    if(som_clone_pending||native_town.stage)return false;
     load_backend();
     if(som_flight.active)som_flight_end(som_live_wram());
     if(som_nimbus_any())som_nimbus_land_all(som_live_wram());
@@ -21207,6 +21362,7 @@ static int som_save_auto_state(void){
 RETRO_API void retro_unload_game(void){
     memset(&intro_skip,0,sizeof(intro_skip));
     shadow_venue_reset();
+    native_town_installed=0;
     som_mapgen_stop();
     if(audio_out.state>0)fprintf(stderr,"[som-ai] AUDIO own output closed: %lu frames, %lu waits (%lu ms), %lu drops\n",
         audio_out.frames_out,audio_out.waits,audio_out.wait_us/1000u,audio_out.drops);
@@ -22789,6 +22945,7 @@ static void som_run_frame(void){
     if(test_enabled&&on_turbo)som_world_frame_after();
     if(environment_draw)backend_environment_tiles(NULL,NULL,0,0);
     som_clone_after();
+    som_native_town_frame();
     som_mapgen_frame();
     if(environment_enabled)som_environment_frame();
     som_native_move_after();

@@ -729,3 +729,9 @@ test-som-banter:
 	mkdir -p build
 	$(CC) $(CFLAGS) tests/som_banter_test.c -o build/som-banter-test
 	./build/som-banter-test
+
+.PHONY: test-som-native-town
+test-som-native-town:
+	@mkdir -p build
+	$(CC) $(CFLAGS) tests/som_native_town_test.c -o build/som-native-town-test
+	./build/som-native-town-test

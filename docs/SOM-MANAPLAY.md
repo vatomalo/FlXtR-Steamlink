@@ -11,10 +11,10 @@ deception. This file tracks what exists.
 |---|---|
 | MP-A shared foundations | **built, tested** (`src/som_manaplay.h`) |
 | MP-B Town of Shadows rules + AI | **built, tested headless** (`src/som_manaplay_shadows.h`) |
-| MP-B controller interface in the game | built; alpha venue + native in-town diagnostic; live verification pending |
+| MP-B controller interface in the game | built; native generated town + in-place diagnostic; live verification pending |
 | MP-C social intelligence | partly in MP-A/B (claims, alibis, framing, contradictions, challenges); more planned |
 | MP-D Impostor's Guild | not started |
-| MP-E world integration (venues, Neko, rewards, history) | partial: real residents, invitations, isolated WFC venue, journal; no venue rewards |
+| MP-E world integration (venues, Neko, rewards, history) | partial: real residents, invitations, native WFC venue, journal; no venue rewards |
 | MP-F Royal Court, extra rulesets | not started |
 | MP-G local multiplayer, presentation, replay viewer | single-human venue/journal built; local private multiplayer not connected |
 | MP-H balance and production acceptance | AI tournaments run; no Steam Link measurement yet |
@@ -100,17 +100,19 @@ AI-only tournaments, seeds fixed:
 
 ## Mode policy (2026-12-17)
 
-Town of Shadows in the town is a mode of `src/som_mode_policy.h` (roadmap A6/C1): in place on
-the town map, entered from field control with enough people, ended by its game over, a map
-change, `manaplay_stop` or another mode starting. Items kept, no rewards, all classes. The
-session (48,920 bytes) is not in save states, so loading a state ends a running game with
+Town of Shadows uses the native generated town map 503 by default, with the same
+native map-loader and arrival redirection as Luka's region. Its live object slots
+are the participants of the ManaPlay mode (`src/som_mode_policy.h`, A6/C1). The
+in-place native diagnostic is still available. Items kept, no rewards, all classes.
+The session is not in save states, so loading a state ends a running game with
 "TOWN game ended: a save state was loaded" (S:mode_manaplay_load). Saving the session in the
 state, rewards and a defeat rule for hero seats are left to MP-E.
 
 ## Not done (honest list)
 
 - **Christmas alpha venue:** controller, journal and post-game reveal are built and unit tested.
-  Native map generation and live ROM/device acceptance are pending; see SOM-TOWN-OF-SHADOWS.md.
+  Native map generation is wired; real-ROM town generation, talk/return and device acceptance
+  are pending; see SOM-TOWN-OF-SHADOWS.md.
 - Personalities are rolled per session; recurring NPCs, companions' authored personalities
   and persistent history (spec 18) are not connected.
 - Spec items not started: Impostor's Guild, Royal Court, rewards, local multiplayer

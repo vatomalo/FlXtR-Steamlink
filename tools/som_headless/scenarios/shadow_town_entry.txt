@@ -1,35 +1,34 @@
-# Generated Shadows venue exercises the hidden-role mode, not the rivalry game.
-#! start potos_house.state
-#! expect-log \[shadow-town\] ENTER WFC town map=101 people=8 seed=00000007
-#! expect-log MODE manaplay active: phase active, ended none, entry 1
-#! expect-log \[shadow-town\] EXIT result=0
-#! expect-log MODE manaplay active: phase active, ended none, entry 2
+# Native Shadows: populated outdoor Potos, not the standalone board.
+# Uses original player checkpoint (see campaign_potos_village.txt).
+#! start campaign/real_potos_village_20261113.state
+#! expect-log \[shadow-town\] native WFC 503 from town 131, origin 131
+#! expect-log TOWN Shadows begins on map 503
+#! expect-log \[shadow-town\] native return door requested to 131
 #! expect-no-log \[shadow-agents\] ENTER
+#! expect-no-log native roster mismatch
 cmd camera_off
-frames 20
-expect u16 00DC == 257
+frames 30
+expect u16 00DC == 131
+walkto 328 632 62
+walkto 328 504 158
+walkto 344 504 46
+walkto 344 424 110
+walkto 472 424 160
+frames 30
 snapshot before.state
 cmd shadow_town 7
-frames 1
-shot role_intro
-hold A 2
-frames 2
-hold A 2
-frames 2
-hold Y 2
-frames 1
-shot journal
+until u16 00DC == 503 400
+frames 200
+shot native_town_role
 hold B 2
-frames 2
-hold START 2
-frames 2
+frames 80
 hold B 2
-frames 1
-expect u16 00DC == 257
-cmd shadow_town 8
-frames 1
-shot repeat
-load before.state
+frames 80
+shot native_town
+cmd shadow_town_exit
+until u16 00DC == 131 900 B
+until_field 900 B
 frames 30
-expect u16 00DC == 257
+expect u16 00DC == 131
+shot returned
 cmd mode_info

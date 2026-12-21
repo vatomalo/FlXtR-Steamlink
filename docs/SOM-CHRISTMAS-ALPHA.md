@@ -6,12 +6,16 @@ not a claim of production 1.0. Keep the current known-good build available.
 ## Changes in this candidate
 
 - Separate Shadows (hidden-role deduction) and Shadow Rivalry (two agents).
-- Generated Shadows venue with actual resident/companion seats, real role AI,
-  local movement, town discussion, voting, journal, and safe return.
+- Native generated Shadows town (map 503) using Luka's map-generation
+  machinery: native tiles, collision, object records and transition fade.
+  Real resident/companion seats, hidden roles, discussion, voting and journal.
+  Native return-door handling is wired; real-ROM acceptance is still required.
 - Shop fallback uses the immediately preceding captured peaceful roster, not
   generated people, when there are insufficient residents inside the shop.
-- Retain the legacy in-town game behind its explicit opt-in and diagnostic.
-- Entry/exit use existing mode policy. No campaign rewards or native map writes.
+- Retain the isolated board as an explicitly selected diagnostic only.
+- Entry/exit use the existing mode policy and native loader; the generated
+  map writes are restricted to verified free ROM space. No campaign rewards
+  or original resident/event writes. Do not create save states during the visit.
 - Pass native naming/transition/game-over pictures without stale scene layers;
   relocated party HUD requires gameplay context. Verify actual name/ending
   screenshots on the target core before calling this regression fixed.
@@ -19,12 +23,13 @@ not a claim of production 1.0. Keep the current known-good build available.
 ## Release gate - do not label as verified until run
 
 1. Run CI, including the native Linux proxy build with warnings as errors, and
-   all ROM-free tests (`test-som-shadow-town`, `test-som-shadow-agents`,
+   all ROM-free tests (`test-som-native-town`, `test-som-mapgen`,
+   `test-som-shadow-town`, `test-som-shadow-agents`,
    `test-som-manaplay`, `test-som-render-policy`, `test-som-mode-policy`).
 2. On the user's own supported Turbo ROM, run `shadow_town_entry`,
    `manaplay_invite`, `manaplay_invite_after`, `manaplay_invite_rivalry`,
    `shadow_agents`, `mode_manaplay_load`, `character_creator_naming`, and
-   campaign transitions. Run full suite before merging. Previous 230/230 +
+   campaign transitions. Run full suite before distributing. Previous 230/230 +
    57/57 from Dec 17 belong to the previous baseline, not this patch.
 3. Live: talk to a crowded-town villager, walk into a shop from that town,
    choose Shadows, finish one match (including journal and a vote), exit to
@@ -39,9 +44,12 @@ not a claim of production 1.0. Keep the current known-good build available.
 
 ## Known work after the alpha candidate
 
-- Native generated-town implementation: layout learned from source terrain,
-  native objects/house interiors, scenery, public spatial evidence of visits.
-  The current original grid venue is not that native town clone.
+- Native generated town: source tile adjacency, collision, initial residents and
+  native transition are implemented; validate real town samples on target
+  hardware. Nine captured native villagers is the current per-visit limit.
+  Add linked house interiors, richer authored town layouts and public spatial
+  evidence of visits after alpha. Unsupported ROM layouts or unsolved layouts
+  must refuse entry rather than switch to a different interface.
 - New social game rulesets (Impostor's Guild and Royal Court): not connected or
   presented as playable yet. Maintain separate lifecycle and original game
   mechanics; reuse participant/roster and private knowledge infrastructure.

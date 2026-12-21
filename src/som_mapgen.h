@@ -994,7 +994,7 @@ static inline int somg_install(uint8_t *rom,size_t size,const SomgRoom *r){
     return somg_install_slot(rom,size,r,0,SOMG_EXIT_TRANSITION);
 }
 /* 1 when map SOMG_MAP+k of `rom` decodes to room r exactly. */
-static int somg_slot_holds(const uint8_t *rom,size_t size,unsigned k,const SomgRoom *r,uint8_t *mem){
+static inline int somg_slot_holds(const uint8_t *rom,size_t size,unsigned k,const SomgRoom *r,uint8_t *mem){
     unsigned w1,h1,w2,h2;
     int same=somg_decode_map(rom,size,SOMG_MAP+k,mem,&w1,&h1,&w2,&h2)&&w1==SOMG_W&&h1==SOMG_H&&w2==SOMG_W&&h2==SOMG_H;
     for(unsigned i=0;i<SOMG_CELLS&&same;i++)
@@ -1003,7 +1003,7 @@ static int somg_slot_holds(const uint8_t *rom,size_t size,unsigned k,const SomgR
 }
 /* An ASCII picture of the room ('#' blocking, '.' walkable, 'X' exit,
  * 'E' entrance, 'C' camp, 'I' item, 'w' wildlife, '*' route). */
-static void somg_ascii(const SomgRoom *r,char *out,size_t cap){
+static inline void somg_ascii(const SomgRoom *r,char *out,size_t cap){
     const uint8_t *cls=r->cls;
     size_t o=0;
     for(unsigned y=0;y<SOMG_H&&o+SOMG_W+2u<=cap;y++){

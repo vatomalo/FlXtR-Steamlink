@@ -42,6 +42,25 @@ static void fixture(void){
 }
 int main(void){
     fixture();
+    /* A real map census: same-sprite residents on separate tiles count,
+     * inactive flag variants, no-event scenery and duplicate records do not. */
+    {
+        const uint8_t records[][8]={
+            {0x10,0x05,0x81,0x82,0,0x80,0x11,0x41},
+            {0x10,0x05,0x83,0x84,0,0x80,0x12,0x41},
+            {0x10,0x05,0x83,0x84,0,0x80,0x12,0x41},
+            {0x10,0x46,5,6,0,0x91,0x12,0x41},
+            {0x10,0x05,7,8,0,0xec,0,0},
+            {0x10,0x05,9,10,0,0x99,0x14,0x41}
+        };
+        uint8_t flags[256]={0};flags[0x10]=3;
+        SntResident roster[SNT_MAX]={{0x80}};
+        memcpy(rom+somg_at(0xc8,0x9008u),records,sizeof(records));
+        somg_put(rom,somg_at(0xc8,0x7000u+22u),0x9008u+sizeof(records));
+        CHECK(snt_complete_roster(rom,sizeof(rom),10u,flags,roster,1u)==3u);
+        CHECK(roster[0].kind==0x80&&roster[1].kind==0x80&&roster[2].kind==0x99);
+        flags[0x10]=5;CHECK(snt_complete_roster(rom,sizeof(rom),10u,flags,roster,0u)==4u);
+    }
     const SntResident r[SNT_MAX]={{0x80},{0x86},{0x90},{0x99},{0xa0},{0xb0},{0xb1},{0xc1},{0xd1}};
     CHECK(SNT_MAX==9u);
     CHECK(snt_space(rom,sizeof(rom),0));
@@ -88,6 +107,28 @@ int main(void){
     CHECK(somg_decode_map(rom,sizeof(rom),SNT_MAP,mem,&w1,&h1,&w2,&h2));
     memcpy(rom,before,sizeof(rom));rom[somg_slot_pieces(SNT_SLOT)]=1;
     CHECK(!snt_space(rom,sizeof(rom),0));
-    printf("native town synthetic checks: %s\n",fails?"FAILED":"passed");
+    const char *path=getenv("SOM_ROM");
+    if(path){
+        FILE *f=fopen(path,"rb");size_t len=f?fread(rom,1,sizeof(rom),f):0;if(f)fclose(f);
+        CHECK(len==sizeof(rom)&&snt_space(rom,len,0));
+        if(len==sizeof(rom)){
+            uint8_t flags[256]={0};flags[0x10]=3u;
+            SntResident roster[SNT_MAX];
+            unsigned n=snt_complete_roster(rom,len,131u,flags,roster,0u);
+            CHECK(n>=4u&&n<=SNT_MAX);
+            if(n>=4u&&n<=SNT_MAX){
+                for(unsigned seed=1u;seed<=8u;seed++)
+                    CHECK(snt_generate(rom,len,131u,roster,n,seed,&a));
+                if(a.count==n){
+                    snt_install(rom,&a);
+                    CHECK(snt_space(rom,len,1));
+                    CHECK(somg_decode_map(rom,len,SNT_MAP,mem,&w1,&h1,&w2,&h2));
+                    CHECK(w1==SOMG_W&&h1==SOMG_H&&w2==SOMG_W&&h2==SOMG_H);
+                }
+            }
+            printf("real-ROM Potos resident census: %u; checked 8 native WFC seeds\n",n);
+        }
+    }
+    printf("native town checks: %s\n",fails?"FAILED":"passed");
     return fails!=0;
 }

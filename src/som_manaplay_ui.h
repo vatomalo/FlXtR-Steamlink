@@ -83,11 +83,11 @@ static inline unsigned mp_journal_lines(MpJournal *j,const MpWorld *w,char out[M
         MP_LINE(MP_INK_DIM," ");
         MP_LINE(MP_INK_TEXT,"No Town of Shadows game yet.");
         MP_LINE(MP_INK_DIM," ");
-        MP_LINE(MP_INK_NOTE,"Neko and the merchants deal");
-        MP_LINE(MP_INK_NOTE,"games, and now and then a");
-        MP_LINE(MP_INK_NOTE,"villager asks you to join one.");
-        MP_LINE(MP_INK_NOTE,"Play where people gather: the");
-        MP_LINE(MP_INK_NOTE,"folk on the map are the players.");
+        MP_LINE(MP_INK_NOTE,"X: Enter Town of Shadows");
+        MP_LINE(MP_INK_NOTE,"Select+L in a populated town");
+        MP_LINE(MP_INK_NOTE,"also enters the native venue.");
+        MP_LINE(MP_INK_NOTE,"Talk to a merchant or villager");
+        MP_LINE(MP_INK_NOTE,"to accept an invitation.");
         MP_LINE(MP_INK_DIM," ");
         MP_LINE(MP_INK_DIM,"Here you will find your role,");
         MP_LINE(MP_INK_DIM,"what you learned, who claims");
@@ -189,7 +189,7 @@ static inline unsigned mp_journal_lines(MpJournal *j,const MpWorld *w,char out[M
     if(j->top+rows>n)j->top=(uint16_t)(n>rows?n-rows:0u);
     for(unsigned i=j->top;i<n&&k<MP_UI_LINES-1u;i++)MP_LINE(allink[i],"%s",all[i]);
     while(k<MP_UI_LINES-1u)MP_LINE(MP_INK_DIM," ");
-    MP_LINE(MP_INK_DIM,"%s",ended?(j->truth?"Up/Down scroll  Y journal":"Up/Down scroll  Y the truth"):"Up/Down scroll");
+    MP_LINE(MP_INK_DIM,"%s",ended?(j->truth?"Y journal  X new Shadows":"Y truth  X new Shadows"):"Up/Down scroll");
 #undef MP_ROW
 #undef MP_LINE
     return k;

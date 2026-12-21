@@ -76,6 +76,36 @@ static inline int snt_space(const uint8_t *rom,size_t size,int owned){
            somg_w(rom,tr)==(SOMG_TEMPLATE|(21u<<9))&&rom[tr+2u]==74u&&(rom[tr+3u]&31u)==3u;
 }
 
+/* Complete the roster from real map object records, not just the native
+ * loader's camera-local active actors. A record must be active under the
+ * current event flags and have an actual NPC event. Count repeated kinds
+ * (different actors legitimately share sprites), but not alternate records
+ * on the same tile. Existing live seats and the invited host come first.
+ * Returns at most the reserved native object capacity, never a fake actor. */
+static inline unsigned snt_complete_roster(const uint8_t *rom,size_t size,unsigned map,
+                                           const uint8_t flags[256],SntResident res[SNT_MAX],unsigned count){
+    if(!rom||!flags||size<0x400000u||map>=SOMG_MAP||count>SNT_MAX)return count;
+    unsigned p=somg_w(rom,somg_at(0xc8,0x7000u+2u*map));
+    unsigned end=somg_w(rom,somg_at(0xc8,0x7000u+2u*(map+1u)));
+    if(end<p+8u||(end-p-8u)%8u)return count;
+    const unsigned start=p+8u;
+    unsigned loaded[256]={0},eligible[256]={0};
+    for(unsigned i=0;i<count;i++)loaded[res[i].kind]++;
+    for(p=start;p+8u<=end&&count<SNT_MAX;p+=8u){
+        const uint8_t *r=rom+somg_at(0xc8,p);unsigned kind=r[5],value=flags[r[0]]&15u;
+        unsigned event=somg_w(r,6u)&0x7ffu;
+        if(kind<0x80u||!event||event==SOM_CLONE_NOOP||value<(r[1]>>4)||value>(r[1]&15u))continue;
+        int duplicate=0;
+        for(unsigned j=start;j<p;j+=8u){
+            const uint8_t *q=rom+somg_at(0xc8,j);unsigned v=flags[q[0]]&15u,e=somg_w(q,6u)&0x7ffu;
+            if(q[5]==kind&&(q[2]&0x7fu)==(r[2]&0x7fu)&&(q[3]&0x7fu)==(r[3]&0x7fu)&&
+               e&&e!=SOM_CLONE_NOOP&&v>=(q[1]>>4)&&v<=(q[1]&15u)){duplicate=1;break;}
+        }
+        if(!duplicate&&++eligible[kind]>loaded[kind])res[count++].kind=(uint8_t)kind;
+    }
+    return count;
+}
+
 /* A native connected plaza with space beside each NPC; approach the actors
  * using ordinary field movement. No doors or story triggers in this venue. */
 static inline unsigned snt_component(const SomgModel *m,const uint16_t *tok,unsigned start,uint8_t *seen){

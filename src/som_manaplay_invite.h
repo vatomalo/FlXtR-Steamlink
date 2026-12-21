@@ -4,13 +4,13 @@
  * scripts written to free WRAM and run
  * by the game's event VM (som-decomp docs/cutscene-engine.md 6, 14).
  *
- *   Neko / a merchant: their talk starts with "Shop / Shadows / Rivalry / Leave";
+ *   Neko / a merchant: their talk starts with "Shop / Shadows Town / Leave";
  *     Shop continues with their own event (GOTO), so buying, selling and
  *     Neko's save are untouched.
  *   A villager, now and then, after their own talk: "Join us? Yes / No".
  *
  * A menu is followed by one 2-byte command per answer (cancel first). The
- * Shadows answer is WAIT 1 step: the proxy sees the script pointer stop right
+ * Shadows answer is a single durable WAIT marker: the proxy sees the script pointer stop right
  * after it and opens the table once the talk is over. No event flag, no ROM
  * byte and no save byte changes. */
 #include <stdint.h>
@@ -35,22 +35,21 @@ static inline int mp_invite_build(MpInvite *v,unsigned host,const char *name,uns
                  "Welcome! Shop, or a game of Shadows?|");
         MPT(line);
         MPB(0x58,0x5A,0x01);MPT("Shop");
-        MPB(0x5A,0x07);MPT("Shadows");
-        MPB(0x5A,0x10);MPT("Rivalry");
-        MPB(0x5A,0x19);MPT("Leave");
+        MPB(0x5A,0x07);MPT("Shadows Town");
+        MPB(0x5A,0x16);MPT("Leave");
         MPB(0x5B,0x51,0x00,                          /* cancel: close, end */
             (uint8_t)(0x10u|event>>8),(uint8_t)event,/* Shop: their own event */
-            0x28,0x01);                              /* Shadows: first choice marker */
+            0x28,0x08);                              /* native Shadows only, durable marker */
         v->yes_at=(uint16_t)(MP_INVITE_SCRIPT+n);
-        MPB(0x28,0x01);                              /* Rivalry: second choice marker */
-        v->rivalry_at=(uint16_t)(MP_INVITE_SCRIPT+n);
         MPB(0x51,0x00);                              /* Leave */
+        /* Rivalry is deliberately not a fall-through choice in this script.
+         * A missed VM sample must never route Shadows to an overlay game. */
     }else{
         snprintf(line,sizeof(line),"%.7s:We play Shadows tonight. Join us?|",name&&name[0]?name:"Villager");
         MPT(line);
         MPB(0x58,0x5A,0x01);MPT("Yes");
         MPB(0x5A,0x06);MPT("No");
-        MPB(0x5B,0x51,0x00,0x28,0x01);               /* cancel; Yes: one step, then No */
+        MPB(0x5B,0x51,0x00,0x28,0x08);               /* cancel; Yes: durable marker, then No */
         v->yes_at=(uint16_t)(MP_INVITE_SCRIPT+n);
         MPB(0x51,0x00);
     }

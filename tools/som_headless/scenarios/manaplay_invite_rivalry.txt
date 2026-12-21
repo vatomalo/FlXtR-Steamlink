@@ -1,37 +1,11 @@
-# Select Rivalry through Neko's four-option menu, not via the debug chord.
+# Rivalry is a distinct, explicit action, never a fall-through invitation.
 #! start map52.state
-#! expect-log Shop / Shadows / Rivalry / Leave
 #! expect-log \[shadow-agents\] ENTER WFC town
-#! expect-no-log \[shadow-town\] ENTER
+#! expect-no-log \[shadow-town\] native WFC
 cmd camera_off
 frames 30
-poke E602 56
-poke E603 1
-poke E604 148
-poke E605 1
-poke E002 28
-poke E003 1
-poke E004 148
-poke E005 1
-hold RIGHT 1
-poke E002 28
-poke E003 1
-poke E004 148
-poke E005 1
-poke E602 56
-poke E603 1
-poke E604 148
-poke E605 1
+cmd shadow_agents 7
 frames 1
-hold B 2
-frames 200
-hold RIGHT 4
-frames 20
-hold RIGHT 4
-frames 20
-shot rivalry_selected
-hold B 2
-frames 90
 shot rivalry_intro
 cmd shadow_agents_exit
 frames 1

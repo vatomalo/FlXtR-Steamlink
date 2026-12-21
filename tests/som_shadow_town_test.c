@@ -46,10 +46,13 @@ static void check_connected(const SwTown *w){
 }
 static void check_invites(void){
     MpInvite i;assert(mp_invite_build(&i,MP_HOST_NEKO,"Neko",0x175));
-    assert(i.len<=MP_INVITE_CAP&&i.yes_at&&i.rivalry_at==i.yes_at+2u);
+    assert(i.len<=MP_INVITE_CAP&&i.yes_at&&!i.rivalry_at);
+    assert(i.bytes[i.yes_at-MP_INVITE_SCRIPT-2u]==0x28u&&i.bytes[i.yes_at-MP_INVITE_SCRIPT-1u]==8u);
     ram[0xD0]=1;ram[0xD3]=0x7E;
     ram[0xD1]=(uint8_t)i.yes_at;ram[0xD2]=(uint8_t)(i.yes_at>>8);assert(mp_invite_choice(ram,&i)==1);
-    ram[0xD1]=(uint8_t)i.rivalry_at;ram[0xD2]=(uint8_t)(i.rivalry_at>>8);assert(mp_invite_choice(ram,&i)==2);
+    /* Missing the Shadows wait marker must not select Rivalry. */
+    const uint16_t after=(uint16_t)(i.yes_at+2u);
+    ram[0xD1]=(uint8_t)after;ram[0xD2]=(uint8_t)(after>>8);assert(mp_invite_choice(ram,&i)==0);
     ram[0xD0]=0;assert(!mp_invite_choice(ram,&i));
     assert(mp_invite_build(&i,MP_HOST_VILLAGER,"Mira",0xFFFFu)&&i.yes_at&&!i.rivalry_at);
 }

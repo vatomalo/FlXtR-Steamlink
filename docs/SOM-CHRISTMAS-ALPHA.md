@@ -12,7 +12,8 @@ not a claim of production 1.0. Keep the current known-good build available.
   Native return-door handling is wired; real-ROM acceptance is still required.
 - Shop fallback uses the immediately preceding captured peaceful roster, not
   generated people, when there are insufficient residents inside the shop.
-- Retain the isolated board as an explicitly selected diagnostic only.
+- Remove the isolated Shadows board from every production entry path;
+  it remains a standalone regression fixture. Rivalry stays separate.
 - Entry/exit use the existing mode policy and native loader; the generated
   map writes are restricted to verified free ROM space. No campaign rewards
   or original resident/event writes. Do not create save states during the visit.
@@ -33,7 +34,7 @@ not a claim of production 1.0. Keep the current known-good build available.
    57/57 from Dec 17 belong to the previous baseline, not this patch.
 3. Live: talk to a crowded-town villager, walk into a shop from that town,
    choose Shadows, finish one match (including journal and a vote), exit to
-   the same location. Test Rivalry, Shop, Leave, and loading/abandoning each
+   the same location. Test separate Rivalry shortcut, Shop, Leave, and loading/abandoning each
    venue. Test naming screen and game over without overlay sprites. Confirm
    no controller-chord conflict, no extra reward, no vanished native villagers.
 4. Back up `.srm` and save states before installation. Run a bridge-less play

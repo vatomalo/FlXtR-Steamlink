@@ -61,6 +61,6 @@ frames 300
 expect u8 00D3 == 126
 shot villager_ask
 hold B 4
-frames 120
+frames 180
 expect u8 00D0 == 0
 shot villager_town

@@ -1,9 +1,9 @@
 # Town of Shadows invitations in the game's own dialogue (player
 # 2026-12-12: "start from Neko and the merchant, some are random villager
 # games"; "check watts code"). Map 52 (Moogle Village), Neko in slot 3:
-# the talk opens with Shop / Shadows / Rivalry / Leave. Shadows starts Town of Shadows lobby (here: only Neko in the clearing, so "too few folk")
+# the talk opens with Shop / Shadows Town / Leave. Shadows starts Town of Shadows lobby (here: only Neko in the clearing, so "too few folk")
 # hosted by Neko; Shop goes on with Neko's own talk.
-#! expect-log Shop / Shadows / Rivalry / Leave
+#! expect-log Shop / Shadows Town / Leave
 #! expect-log MANAPLAY invitation from Neko accepted
 #! expect-log \[shadow-town\] REFUSED: too few eligible people
 #! start map52.state
@@ -37,7 +37,7 @@ hold RIGHT 4
 frames 30
 shot neko_menu_shadows
 hold B 2
-frames 90
+frames 180
 expect u8 00D0 == 0
 shot neko_town
 frames 240

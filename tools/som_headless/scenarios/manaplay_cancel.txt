@@ -1,0 +1,82 @@
+# Cancel (Y, then A) in the merchant's "Shop / Shadows Town / Leave" with the cursor on every
+# option: the box closes and the hero walks. Same fault as manaplay_leave.
+#! expect-no-log accepted
+#! start potos_house.state
+cmd camera_off
+frames 30
+cmd goto_map 257 89
+frames 30
+until_field 900
+frames 60
+hold UP 40
+frames 10
+hold B 2
+frames 200
+expect u8 00D3 == 126
+expect u8 00D0 == 129
+hold Y 2
+frames 60
+hold A 2
+frames 90
+shot cancel_after0
+expect u8 00D0 == 0
+expect u8 00F1 == 0
+expect u8 00D9 == 1
+mark
+hold LEFT 30
+frames 4
+expect-moved 20 90
+mark
+hold RIGHT 30
+frames 4
+expect-moved 20 90
+hold UP 40
+frames 10
+hold B 2
+frames 200
+expect u8 00D3 == 126
+expect u8 00D0 == 129
+hold RIGHT 4
+frames 30
+hold Y 2
+frames 60
+hold A 2
+frames 90
+shot cancel_after1
+expect u8 00D0 == 0
+expect u8 00F1 == 0
+expect u8 00D9 == 1
+mark
+hold LEFT 30
+frames 4
+expect-moved 20 90
+mark
+hold RIGHT 30
+frames 4
+expect-moved 20 90
+hold UP 40
+frames 10
+hold B 2
+frames 200
+expect u8 00D3 == 126
+expect u8 00D0 == 129
+hold RIGHT 4
+frames 30
+hold RIGHT 4
+frames 30
+hold Y 2
+frames 60
+hold A 2
+frames 90
+shot cancel_after2
+expect u8 00D0 == 0
+expect u8 00F1 == 0
+expect u8 00D9 == 1
+mark
+hold LEFT 30
+frames 4
+expect-moved 20 90
+mark
+hold RIGHT 30
+frames 4
+expect-moved 20 90

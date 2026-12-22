@@ -4273,6 +4273,8 @@ static int som_shadows_menu_open(uint8_t *ram,unsigned seat,uint32_t event_at){
     if(seat>=town.s.n||town_menu_live||town_note_live)return 0;
     char prompt[96];const char *label[MPW_OPTS];uint8_t act[MPW_OPTS];
     const unsigned n=mpw_menu(&town,seat,prompt,sizeof(prompt),label,act);
+    size_t size=0;const uint8_t *rom=som_art_rom(&size);
+    if(!mp_close_known(rom,size))return 0;
     if(!n||!mp_menu_build(&town_menu,prompt,label,n)||!mp_invite_run(ram,&town_menu.v,event_at))return 0;
     town_menu_live=1;town_menu_done=0;town_menu_seat=(uint8_t)seat;
     memcpy(town_menu_act,act,MPW_OPTS);
@@ -4360,6 +4362,7 @@ static void som_mp_offers(uint8_t *ram){
             const unsigned kind=o[0x3Du],event=(o[0x3Eu]|(unsigned)o[0x3Fu]<<8)&0x7FFu;
             if(kind>=0x80u){
                 size_t size=0;const uint8_t *rom=som_art_rom(&size);
+                if(!mp_close_known(rom,size)){mp_offer.d0_was=d0;return;}   /* no safe way out of a menu: ask nothing */
                 const unsigned host=mp_host_kind(rom,size,kind,event);
                 mp_offer.rng=mp_offer.rng*1664525u+1013904223u+(uint32_t)frame_number;
                 if(host){

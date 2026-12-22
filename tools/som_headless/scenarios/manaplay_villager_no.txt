@@ -1,0 +1,75 @@
+# A villager's "Join us? No / Yes" after their talk: the cursor starts on No.
+# No, cancel, and No again after moving to Yes: each closes the box and the
+# hero walks. The invitation comes back every time (ASK=always).
+#! env FLXTR_SOM_MANAPLAY_ASK=always
+#! expect-log asks: Join us
+#! expect-no-log accepted
+#! start potos_house.state
+cmd camera_off
+frames 30
+cmd goto_map 257 91
+frames 30
+until_field 900
+frames 20
+walkto 200 552 62
+walkto 248 552 78
+walkto 248 536 60
+hold UP 8
+frames 6
+hold B 2
+frames 30
+until u8 00D3 == 126 1500 B
+frames 170
+expect u8 00D0 == 129
+shot villager_ask
+hold B 2
+frames 90
+shot villager_no
+expect u8 00D0 == 0
+expect u8 00F1 == 0
+expect u8 00D9 == 1
+mark
+hold DOWN 20
+frames 4
+expect-moved 14 90
+hold UP 26
+hold UP 8
+frames 6
+hold B 2
+frames 30
+until u8 00D3 == 126 1500 B
+frames 170
+expect u8 00D0 == 129
+hold Y 2
+frames 60
+hold A 2
+frames 90
+expect u8 00D0 == 0
+expect u8 00F1 == 0
+expect u8 00D9 == 1
+mark
+hold DOWN 20
+frames 4
+expect-moved 14 90
+hold UP 26
+hold UP 8
+frames 6
+hold B 2
+frames 30
+until u8 00D3 == 126 1500 B
+frames 170
+expect u8 00D0 == 129
+hold RIGHT 4
+frames 30
+hold LEFT 4
+frames 30
+hold B 2
+frames 90
+expect u8 00D0 == 0
+expect u8 00F1 == 0
+expect u8 00D9 == 1
+mark
+hold DOWN 20
+frames 4
+expect-moved 14 90
+hold UP 26

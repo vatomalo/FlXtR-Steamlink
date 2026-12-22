@@ -1,0 +1,44 @@
+# Shop goes on with the merchant's own event: Buy opens the list, backing out
+# ends the talk, and the hero walks.
+#! expect-no-log accepted
+#! start potos_house.state
+cmd camera_off
+frames 30
+cmd goto_map 257 89
+frames 30
+until_field 900
+frames 60
+hold UP 40
+frames 10
+hold B 2
+frames 200
+expect u8 00D3 == 126
+expect u8 00D0 == 129
+hold B 2
+frames 150
+expect u8 00D3 != 126
+shot shop_buy_sell
+hold B 2
+frames 240
+shot shop_list
+hold Y 2
+frames 120
+shot shop_y1
+hold Y 2
+frames 120
+shot shop_y2
+hold Y 2
+frames 120
+shot shop_y3
+peek
+expect u8 00D0 == 0
+expect u8 00F1 == 0
+expect u8 00D9 == 1
+mark
+hold LEFT 30
+frames 4
+expect-moved 20 90
+mark
+hold RIGHT 30
+frames 4
+expect-moved 20 90

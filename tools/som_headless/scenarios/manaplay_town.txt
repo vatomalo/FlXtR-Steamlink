@@ -52,6 +52,9 @@ expect u8 00D3 == 126
 hold B 2
 frames 120
 shot after_menu
+# cancel closes the talk menu (it froze the pads until 2026-12-22)
+until u8 00D0 == 0 900 B
+expect u8 00F1 == 0
 frames 300
 shot morning
 frames 300

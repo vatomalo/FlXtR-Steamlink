@@ -22,6 +22,8 @@ the originals are only read. Exit status: the harness's (0 pass, 1 an
 expectation failed, 2 setup error), 3 timeout, 4 an expect-log failed.
 """
 import argparse
+import fcntl
+import hashlib
 import os
 from pathlib import Path
 import re
@@ -144,7 +146,7 @@ def build(work, run_dir, remote):
         extra = " -DSOM_STATIC_BACKEND %s -Wl,--version-script=exports.map" % backend
         (work / "exports.map").write_text("{ global: retro_*; flxtr_som_ai_*; local: *; };\n")
     commands = [
-        cc_proxy + " -Os -std=c99 -Wall -Wextra -fPIC -shared src/som_ai_proxy.c"
+        cc_proxy + " " + OPT + " -std=c99 -Wall -Wextra -fPIC -shared src/som_ai_proxy.c"
                    " -o som_ai_proxy_test.so" + extra + " -ldl -lm -lpthread",
         cc_harness + " -O1 -std=gnu99 -Wall -o som-harness tools/som_headless/som_harness.c -ldl",
     ]
@@ -153,6 +155,61 @@ def build(work, run_dir, remote):
         if done.returncode:
             sys.stderr.write(done.stderr)
             raise SystemExit("build failed: " + command.split(";")[-1].strip())
+
+
+# SOM_HEADLESS_OPT=-O0: a quick compile while writing a scenario. Checks that
+# count use the default, which is what the core is shipped with.
+OPT = os.environ.get("SOM_HEADLESS_OPT", "-Os")
+if not re.fullmatch(r"-O[0-3s]", OPT):
+    raise SystemExit("SOM_HEADLESS_OPT: use -O0 .. -O3 or -Os")
+RUN_ROOT = "/tmp/som-headless-"
+PLACEHOLDER = "QZXJ" * 8                          # same length as a uuid4 hex
+
+
+def build_cached(work, run_dir):
+    """Local builds: compile once per source state with a placeholder run
+    folder, then write this run's folder (same length) into a copy. The
+    suite's scenarios then share one compile. False when the compiler split
+    the placeholder (the caller builds normally)."""
+    static = os.environ.get("SOM_HEADLESS_STATIC_BACKEND")
+    digest = hashlib.sha256(Path(__file__).read_bytes() + OPT.encode())
+    files = sorted(p for p in (REPO / "src").rglob("*") if p.is_file())
+    files.append(Path(__file__).with_name("som_harness.c"))
+    if static:
+        files.append(Path(static))
+    for path in files:
+        body = path.read_bytes()
+        digest.update(b"%s %d\n" % (str(path).encode(), len(body)))
+        digest.update(body)
+    root = REPO / "build" / "som-headless" / ".build"
+    root.mkdir(parents=True, exist_ok=True)
+    store = root / digest.hexdigest()[:24]
+    names = ("som_ai_proxy_test.so", "som-harness")
+    with open(root / "lock", "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        if not store.is_dir():
+            with tempfile.TemporaryDirectory(dir=root) as tmp:
+                build(Path(tmp), RUN_ROOT + PLACEHOLDER, False)
+                ready = Path(tmp) / "ready"
+                ready.mkdir()
+                for name in names:
+                    shutil.copy(Path(tmp) / name, ready / name)
+                ready.rename(store)
+            old = sorted((d for d in root.iterdir() if re.fullmatch(r"[0-9a-f]{24}", d.name)),
+                         key=lambda d: d.stat().st_mtime)
+            for stale in old[:-6]:                # sources move on: keep the last few
+                shutil.rmtree(stale, ignore_errors=True)
+    want = run_dir[len(RUN_ROOT):].encode()
+    for name in names:
+        body = (store / name).read_bytes()
+        if len(want) != len(PLACEHOLDER):
+            return False
+        body = body.replace(PLACEHOLDER.encode(), want)
+        if b"QZXJ" in body or b"JXZQ" in body:
+            return False
+        (work / name).write_bytes(body)
+        (work / name).chmod(0o755)
+    return True
 
 
 def main(argv=None):
@@ -180,10 +237,11 @@ def main(argv=None):
     name = "boss-training" if args.train_boss else args.scenario.stem
     out = args.out or REPO / "build" / "som-headless" / (name + time.strftime("-%Y%m%d-%H%M%S"))
     out.mkdir(parents=True, exist_ok=True)
-    run_dir = "/tmp/som-headless-" + uuid.uuid4().hex
+    run_dir = RUN_ROOT + uuid.uuid4().hex
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)
-        build(work, run_dir, bool(args.host))
+        if args.host or not build_cached(work, run_dir):
+            build(work, run_dir, bool(args.host))
         (work / "scenario.txt").write_text(script)
         start = "-" if args.start == "-" else run_dir + "/start" + (".srm" if args.start.endswith(".srm") else ".state")
         rom = run_dir + "/" + TURBO_NAME

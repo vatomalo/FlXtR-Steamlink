@@ -44,17 +44,44 @@ static void check_connected(const SwTown *w){
     }}
     for(unsigned i=0;i<w->game.s.n;i++)assert(seen[w->pos[i].y][w->pos[i].x]);
 }
+/* The answer table after a menu (5B): `n` two-byte commands, cancel first.
+ * A text opcode (50 and up) there leaves the event VM waiting for ever with
+ * the pads frozen (Leave, 2026-12-22). WAIT markers and GOTOs only. */
+static void check_answers(const uint8_t *b,unsigned len,unsigned n){
+    unsigned at=0;while(at<len&&b[at]!=0x5Bu)at++;
+    assert(at+1u+2u*n<=len);
+    for(unsigned i=0;i<n;i++){
+        const uint8_t op=b[at+1u+2u*i];
+        assert(op==0x28u||(op>=0x10u&&op<=0x17u));
+    }
+    assert(b[at+1u]==0x10u&&b[at+2u]==MP_CLOSE_EVENT);           /* cancel closes */
+}
 static void check_invites(void){
     MpInvite i;assert(mp_invite_build(&i,MP_HOST_NEKO,"Neko",0x175));
     assert(i.len<=MP_INVITE_CAP&&i.yes_at&&!i.rivalry_at);
     assert(i.bytes[i.yes_at-MP_INVITE_SCRIPT-2u]==0x28u&&i.bytes[i.yes_at-MP_INVITE_SCRIPT-1u]==8u);
+    check_answers(i.bytes,i.len,4u);
+    /* Leave is the entry right after the Shadows marker, so the address alone
+     * does not mean Shadows: only the timed wait (state 82) does. */
     ram[0xD0]=1;ram[0xD3]=0x7E;
+    ram[0xD1]=(uint8_t)i.yes_at;ram[0xD2]=(uint8_t)(i.yes_at>>8);assert(mp_invite_choice(ram,&i)==0);
+    ram[0xD0]=0x82;
     ram[0xD1]=(uint8_t)i.yes_at;ram[0xD2]=(uint8_t)(i.yes_at>>8);assert(mp_invite_choice(ram,&i)==1);
     /* Missing the Shadows wait marker must not select Rivalry. */
     const uint16_t after=(uint16_t)(i.yes_at+2u);
     ram[0xD1]=(uint8_t)after;ram[0xD2]=(uint8_t)(after>>8);assert(mp_invite_choice(ram,&i)==0);
     ram[0xD0]=0;assert(!mp_invite_choice(ram,&i));
     assert(mp_invite_build(&i,MP_HOST_VILLAGER,"Mira",0xFFFFu)&&i.yes_at&&!i.rivalry_at);
+    check_answers(i.bytes,i.len,3u);
+    const char *const labels[4]={"One","Two","Three","Four"};
+    for(unsigned n=1;n<=4u;n++){
+        MpMenuScript m;assert(mp_menu_build(&m,"What now?",labels,n));
+        check_answers(m.v.bytes,m.v.len,n+1u);
+        ram[0xD1]=(uint8_t)m.stop[0];ram[0xD2]=(uint8_t)(m.stop[0]>>8);
+        ram[0xD0]=1;assert(mp_menu_answer(ram,&m)==-1);
+        ram[0xD0]=0x82;assert(mp_menu_answer(ram,&m)==0);
+    }
+    ram[0xD0]=0;
 }
 int main(void){
     fixture();check_invites();fixture();

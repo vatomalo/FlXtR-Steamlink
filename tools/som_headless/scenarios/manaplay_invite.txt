@@ -40,6 +40,13 @@ hold B 2
 frames 180
 expect u8 00D0 == 0
 shot neko_town
+# the refused entry gives the pads back
+expect u8 00F1 == 0
+expect u8 00D9 == 1
+mark
+hold DOWN 30
+frames 4
+expect-moved 14 120
 frames 240
 shot neko_play
 cmd manaplay_stop

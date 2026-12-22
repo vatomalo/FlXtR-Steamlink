@@ -1,0 +1,97 @@
+# P0 2026-12-22 (Steam Link): Leave in "Shop / Shadows Town / Leave" froze the
+# pads for good (event VM stuck in state 81). The Potos merchant, map 257:
+# Leave three times in a row; after each one the hero walks. Then Shop still works.
+#! expect-log Shop / Shadows Town / Leave
+#! expect-no-log accepted
+#! start potos_house.state
+cmd camera_off
+frames 30
+cmd goto_map 257 89
+frames 30
+until_field 900
+frames 60
+hold UP 40
+frames 10
+hold B 2
+frames 200
+expect u8 00D3 == 126
+expect u8 00D0 == 129
+hold RIGHT 4
+frames 30
+hold RIGHT 4
+frames 30
+shot leave_menu1
+hold B 2
+frames 90
+shot leave_after1
+expect u8 00D0 == 0
+expect u8 00F1 == 0
+expect u8 00D9 == 1
+mark
+hold LEFT 30
+frames 4
+expect-moved 20 90
+mark
+hold RIGHT 30
+frames 4
+expect-moved 20 90
+hold UP 40
+frames 10
+hold B 2
+frames 200
+expect u8 00D3 == 126
+expect u8 00D0 == 129
+hold RIGHT 4
+frames 30
+hold RIGHT 4
+frames 30
+shot leave_menu2
+hold B 2
+frames 90
+shot leave_after2
+expect u8 00D0 == 0
+expect u8 00F1 == 0
+expect u8 00D9 == 1
+mark
+hold LEFT 30
+frames 4
+expect-moved 20 90
+mark
+hold RIGHT 30
+frames 4
+expect-moved 20 90
+hold UP 40
+frames 10
+hold B 2
+frames 200
+expect u8 00D3 == 126
+expect u8 00D0 == 129
+hold RIGHT 4
+frames 30
+hold RIGHT 4
+frames 30
+shot leave_menu3
+hold B 2
+frames 90
+shot leave_after3
+expect u8 00D0 == 0
+expect u8 00F1 == 0
+expect u8 00D9 == 1
+mark
+hold LEFT 30
+frames 4
+expect-moved 20 90
+mark
+hold RIGHT 30
+frames 4
+expect-moved 20 90
+hold UP 40
+frames 10
+hold B 2
+frames 200
+expect u8 00D3 == 126
+expect u8 00D0 == 129
+hold B 2
+frames 150
+expect u8 00D3 != 126
+shot leave_then_shop

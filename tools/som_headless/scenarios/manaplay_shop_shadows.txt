@@ -1,0 +1,49 @@
+# From the merchant into the generated native town and back to the shop: the
+# town outside (map 131) is the sample when the shop itself is too small.
+#! expect-log MANAPLAY invitation from Trader accepted
+#! expect-log TOWN Shadows begins on map 503
+#! start campaign/real_potos_village_20261113.state
+cmd camera_off
+frames 60
+cmd goto_map 257 89
+frames 30
+until_field 900
+frames 60
+hold UP 40
+frames 10
+hold B 2
+frames 200
+expect u8 00D3 == 126
+expect u8 00D0 == 129
+hold RIGHT 4
+frames 30
+shot shadows_menu
+hold B 2
+until u16 00DC == 503 900
+until_field 1200 B
+shot shadows_in_town
+frames 60
+peek
+cmd shadow_town_exit
+until u16 00DC == 257 900 B
+until_field 900 B
+frames 60
+shot shadows_back
+expect u8 00D0 == 0
+expect u8 00F1 == 0
+expect u8 00D9 == 1
+mark
+hold LEFT 30
+frames 4
+expect-moved 20 90
+mark
+hold RIGHT 30
+frames 4
+expect-moved 20 90
+hold UP 30
+hold UP 40
+frames 10
+hold B 2
+frames 200
+expect u8 00D3 == 126
+expect u8 00D0 == 129

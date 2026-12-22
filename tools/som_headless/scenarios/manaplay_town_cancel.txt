@@ -1,0 +1,38 @@
+# In a Shadows game, cancel in a resident's talk menu closes it (it froze the
+# pads until 2026-12-22, as the merchant's Leave did) and the hero walks.
+#! expect-log TOWN talk to
+#! expect-no-log TOWN .*: answer
+#! start potos_house.state
+cmd camera_off
+frames 30
+cmd goto_map 257 91
+frames 30
+until_field 900
+frames 20
+walkto 200 552 62
+walkto 248 552 78
+walkto 248 536 60
+cmd manaplay_town 7
+frames 60
+until_field 900 B
+frames 200
+until_field 900 B
+hold UP 8
+frames 6
+hold B 2
+frames 200
+expect u8 00D3 == 126
+expect u8 00D0 == 129
+shot cancel_menu
+hold Y 2
+frames 60
+hold A 2
+frames 60
+shot cancel_done
+expect u8 00D0 == 0
+expect u8 00F1 == 0
+expect u8 00D9 == 1
+mark
+hold DOWN 20
+frames 4
+expect-moved 14 90

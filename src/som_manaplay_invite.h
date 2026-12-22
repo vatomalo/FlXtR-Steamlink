@@ -10,14 +10,23 @@
  *   A villager, now and then, after their own talk: "Join us? No / Yes"
  *     (No first: the cursor starts on it).
  *
- * A menu is followed by one 2-byte command per answer (cancel first). The
+ * A menu is followed by one 2-byte command per answer (cancel first);
+ * Leave, No and cancel are the game's own closing event (MP_CLOSE_EVENT). The
  * Shadows answer is a single durable WAIT marker: the proxy sees the script pointer stop right
  * after it and opens the table once the talk is over. No event flag, no ROM
  * byte and no save byte changes. */
 #include <stdint.h>
 #include "som_arena.h"
 #include "som_manaplay_ui.h"
-#include "som_map_clone.h"   /* SOM_CLONE_NOOP: the game's empty event */
+
+/* The answer table right after a menu (5B) holds one 2-byte command per
+ * answer. A text opcode there (51 = close the box) hangs the event VM: it
+ * waits in state 81 for a text block that never ends, with the pads frozen
+ * (Leave and Cancel on the Steam Link, 2026-12-22; reproduced headless by
+ * manaplay_leave and manaplay_cancel). None of the game's own menus has one
+ * there: their way out is GOTO event 0FF (5E, END), 14 of 56 menus. */
+#define MP_CLOSE_EVENT 0x0FFu
+#define MP_GOTO_CLOSE (uint8_t)(0x10u|MP_CLOSE_EVENT>>8),(uint8_t)MP_CLOSE_EVENT
 
 #define MP_INVITE_SCRIPT 0xFF30u        /* free WRAM (arena trips use 0xFFA0 at other times) */
 #define MP_INVITE_CAP 0x70u
@@ -39,11 +48,11 @@ static inline int mp_invite_build(MpInvite *v,unsigned host,const char *name,uns
         MPB(0x58,0x5A,0x01);MPT("Shop");
         MPB(0x5A,0x07);MPT("Shadows Town");
         MPB(0x5A,0x16);MPT("Leave");
-        MPB(0x5B,0x51,0x00,                          /* cancel: close, end */
+        MPB(0x5B,MP_GOTO_CLOSE,                      /* cancel */
             (uint8_t)(0x10u|event>>8),(uint8_t)event,/* Shop: their own event */
             0x28,0x08);                              /* native Shadows only, durable marker */
         v->yes_at=(uint16_t)(MP_INVITE_SCRIPT+n);
-        MPB(0x51,0x00);                              /* Leave */
+        MPB(MP_GOTO_CLOSE);                          /* Leave; Shadows ends here too */
         /* Rivalry is deliberately not a fall-through choice in this script.
          * A missed VM sample must never route Shadows to an overlay game. */
     }else{
@@ -52,17 +61,13 @@ static inline int mp_invite_build(MpInvite *v,unsigned host,const char *name,uns
         /* "No" comes first so the cursor starts on it: pressing B through
          * a villager's talk must never leave the campaign by accident
          * (two A3 campaign checkpoints did, 2026-12-21). */
-        /* Each answer runs its 2-byte command and then the bytes after it,
-         * so No must not fall into Yes's marker: it jumps to the game's
-         * empty event (SOM_CLONE_NOOP, a lone end opcode), as Shop jumps to
-         * the trader's own event. Cancel (close) then falls into No. */
         MPB(0x58,0x5A,0x01);MPT("No");
         MPB(0x5A,0x06);MPT("Yes");
-        MPB(0x5B,0x51,0x00,                          /* cancel: close, then No */
-            (uint8_t)(0x10u|SOM_CLONE_NOOP>>8),(uint8_t)SOM_CLONE_NOOP,   /* No: end */
+        MPB(0x5B,MP_GOTO_CLOSE,                      /* cancel */
+            MP_GOTO_CLOSE,                           /* No */
             0x28,0x08);                              /* Yes: durable marker */
         v->yes_at=(uint16_t)(MP_INVITE_SCRIPT+n);
-        MPB(0x51,0x00);                              /* ... then close */
+        MPB(MP_GOTO_CLOSE);
     }
 #undef MPB
 #undef MPT
@@ -80,7 +85,7 @@ static inline void mp_invite_clean(char *t){
 }
 /* A talk menu: `prompt`, then up to 4 options on one line. The answer k
  * (0-based) stops the script pointer at stop[k] (each answer is a one-step
- * WAIT that falls through to the next, the last closes the box). */
+ * WAIT that falls through to the next, the last goes to the closing event). */
 typedef struct {MpInvite v;uint16_t stop[4];unsigned n;} MpMenuScript;
 static inline int mp_menu_build(MpMenuScript *m,const char *prompt,const char *const *label,unsigned n){
     uint8_t *b=m->v.bytes;unsigned len=0;int ok=1;const unsigned cap=MP_INVITE_CAP;
@@ -98,18 +103,22 @@ static inline int mp_menu_build(MpMenuScript *m,const char *prompt,const char *c
         ok&=som_arena_text(b,&len,cap,text);
         col+=(unsigned)strlen(text)+2u;
     }
-    {const uint8_t x[]={0x5B,0x51,0x00};ok&=som_arena_bytes(b,&len,cap,x,3u);}
+    {const uint8_t x[]={0x5B,MP_GOTO_CLOSE};ok&=som_arena_bytes(b,&len,cap,x,3u);}   /* cancel */
     for(unsigned i=0;i<n;i++){
         const uint8_t x[]={0x28,0x01};ok&=som_arena_bytes(b,&len,cap,x,2u);
         m->stop[i]=(uint16_t)(MP_INVITE_SCRIPT+len);
     }
-    {const uint8_t x[]={0x51,0x00};ok&=som_arena_bytes(b,&len,cap,x,2u);}
+    {const uint8_t x[]={MP_GOTO_CLOSE};ok&=som_arena_bytes(b,&len,cap,x,2u);}
     m->v.len=len;m->n=n;m->v.yes_at=m->v.rivalry_at=0;
     return ok;
 }
+/* The VM waits in a marker: 82 = timed wait. The address alone is not
+ * enough: the entry after a marker (Leave, the next answer) is the same
+ * address, and the VM is there for a moment when that one is chosen. */
+static inline int mp_marker_wait(const uint8_t *ram){return ram[0xD0]==0x82u&&ram[0xD3]==0x7Eu;}
 /* Which answer the pointer shows (-1: none yet). */
 static inline int mp_menu_answer(const uint8_t *ram,const MpMenuScript *m){
-    if(!ram[0xD0]||ram[0xD3]!=0x7Eu)return -1;
+    if(!mp_marker_wait(ram))return -1;
     const unsigned at=ram[0xD1]|(unsigned)ram[0xD2]<<8;
     for(unsigned i=0;i<m->n;i++)if(at==m->stop[i])return (int)i;
     return -1;
@@ -132,6 +141,11 @@ static inline uint32_t mp_event_pointer(const uint8_t *rom,size_t size,unsigned 
     if(!rom||p+3u>size||rom[p+2u]<0xC0u)return 0;
     return rom[p]|(uint32_t)rom[p+1u]<<8|(uint32_t)rom[p+2u]<<16;
 }
+/* The closing event is what this build of the game says it is (5E, END). */
+static inline int mp_close_known(const uint8_t *rom,size_t size){
+    const uint32_t at=mp_event_pointer(rom,size,MP_CLOSE_EVENT);
+    return at>=0xC00000u&&at-0xC00000u+2u<=size&&rom[at-0xC00000u]==0x5Eu&&!rom[at-0xC00000u+1u];
+}
 /* Put the script in WRAM and point the VM at it. `fresh`: the talk was just
  * requested (VM still at the NPC's first byte); otherwise start from idle. */
 static inline int mp_invite_run(uint8_t *ram,const MpInvite *v,uint32_t expect_at){
@@ -146,7 +160,7 @@ static inline int mp_invite_run(uint8_t *ram,const MpInvite *v,uint32_t expect_a
 }
 /* The player answered Shadows / Yes. */
 static inline unsigned mp_invite_choice(const uint8_t *ram,const MpInvite *v){
-    if(!ram[0xD0]||ram[0xD3]!=0x7Eu)return 0;
+    if(!mp_marker_wait(ram))return 0;
     const unsigned at=ram[0xD1]|(unsigned)ram[0xD2]<<8;
     if(v->yes_at&&at==v->yes_at)return 1;
     if(v->rivalry_at&&at==v->rivalry_at)return 2;

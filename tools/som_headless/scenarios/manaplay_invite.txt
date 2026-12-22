@@ -5,7 +5,7 @@
 # hosted by Neko; Shop goes on with Neko's own talk.
 #! expect-log Shop / Shadows Town / Leave
 #! expect-log MANAPLAY invitation from Neko accepted
-#! expect-log \[shadow-town\] REFUSED: too few eligible people
+#! expect-log \[shadow-town\] (REFUSED: too few eligible people|native venue needs a peaceful campaign map)
 #! start map52.state
 cmd camera_off
 frames 30

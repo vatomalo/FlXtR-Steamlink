@@ -13,6 +13,9 @@ typedef enum {
     SOM_RENDER_GAME_OVER, SOM_RENDER_EXPLORATION, SOM_RENDER_COMBAT,
     SOM_RENDER_CUSTOM_MENU, SOM_RENDER_CREATOR, SOM_RENDER_ALTERNATE
 } SomRenderContext;
+static const char *const som_render_context_names[]={
+    "title","transition","ring","native menu","dialogue","cutscene",
+    "game over","exploration","combat","custom menu","creator","alternate"};
 enum {
     SOM_RV_CHARACTER=1u<<0, SOM_RV_HAIR_ARMOUR=1u<<1,
     SOM_RV_WEAPONS=1u<<2, SOM_RV_SUMMONS=1u<<3,

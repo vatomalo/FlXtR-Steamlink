@@ -7,7 +7,8 @@
  *   Neko / a merchant: their talk starts with "Shop / Shadows Town / Leave";
  *     Shop continues with their own event (GOTO), so buying, selling and
  *     Neko's save are untouched.
- *   A villager, now and then, after their own talk: "Join us? Yes / No".
+ *   A villager, now and then, after their own talk: "Join us? No / Yes"
+ *     (No first: the cursor starts on it).
  *
  * A menu is followed by one 2-byte command per answer (cancel first). The
  * Shadows answer is a single durable WAIT marker: the proxy sees the script pointer stop right
@@ -16,6 +17,7 @@
 #include <stdint.h>
 #include "som_arena.h"
 #include "som_manaplay_ui.h"
+#include "som_map_clone.h"   /* SOM_CLONE_NOOP: the game's empty event */
 
 #define MP_INVITE_SCRIPT 0xFF30u        /* free WRAM (arena trips use 0xFFA0 at other times) */
 #define MP_INVITE_CAP 0x70u
@@ -47,11 +49,20 @@ static inline int mp_invite_build(MpInvite *v,unsigned host,const char *name,uns
     }else{
         snprintf(line,sizeof(line),"%.7s:We play Shadows tonight. Join us?|",name&&name[0]?name:"Villager");
         MPT(line);
-        MPB(0x58,0x5A,0x01);MPT("Yes");
-        MPB(0x5A,0x06);MPT("No");
-        MPB(0x5B,0x51,0x00,0x28,0x08);               /* cancel; Yes: durable marker, then No */
+        /* "No" comes first so the cursor starts on it: pressing B through
+         * a villager's talk must never leave the campaign by accident
+         * (two A3 campaign checkpoints did, 2026-12-21). */
+        /* Each answer runs its 2-byte command and then the bytes after it,
+         * so No must not fall into Yes's marker: it jumps to the game's
+         * empty event (SOM_CLONE_NOOP, a lone end opcode), as Shop jumps to
+         * the trader's own event. Cancel (close) then falls into No. */
+        MPB(0x58,0x5A,0x01);MPT("No");
+        MPB(0x5A,0x06);MPT("Yes");
+        MPB(0x5B,0x51,0x00,                          /* cancel: close, then No */
+            (uint8_t)(0x10u|SOM_CLONE_NOOP>>8),(uint8_t)SOM_CLONE_NOOP,   /* No: end */
+            0x28,0x08);                              /* Yes: durable marker */
         v->yes_at=(uint16_t)(MP_INVITE_SCRIPT+n);
-        MPB(0x51,0x00);
+        MPB(0x51,0x00);                              /* ... then close */
     }
 #undef MPB
 #undef MPT

@@ -4338,7 +4338,7 @@ static void som_mp_offers(uint8_t *ram){
         if(mp_invite_build(&mp_offer.script,mp_offer.host,mp_offer.name,0xFFFFu)&&
            mp_invite_run(ram,&mp_offer.script,0)){
             mp_offer.live=1;
-            fprintf(stderr,"[som-ai] MANAPLAY %s asks: Join us? Yes / No\n",mp_offer.name);
+            fprintf(stderr,"[som-ai] MANAPLAY %s asks: Join us? No / Yes\n",mp_offer.name);
             mp_offer.d0_was=1;return;
         }
     }
@@ -19824,6 +19824,20 @@ static void som_video_refresh_inner(const void *data,unsigned width,unsigned hei
                              town.active,render_policy_seen?render_policy_previous_map:video_map);
     if(game_loaded&&on_turbo&&hud_ram){render_policy_previous_map=video_map;render_policy_seen=1;}
     else render_policy_seen=0;
+    {   /* One line per context change that holds 4 frames (the ring and its
+         * menu alternate frame to frame): the render-policy regressions read it. */
+        static int logged_context=-1,pending_context=-1;
+        static unsigned pending_frames;
+        if(!(game_loaded&&on_turbo&&hud_ram))pending_context=-1;
+        else if((int)video_policy.context!=pending_context){pending_context=(int)video_policy.context;pending_frames=1;}
+        else if(pending_frames<4u)pending_frames++;
+        if(pending_context>=0&&pending_frames==4u&&pending_context!=logged_context){
+            logged_context=pending_context;
+            fprintf(stderr,"[som-ai] RENDER context=%d (%s) map %u visible %04X\n",logged_context,
+                    (unsigned)logged_context<sizeof(som_render_context_names)/sizeof(som_render_context_names[0])?
+                    som_render_context_names[logged_context]:"?",video_map,video_policy.visible);
+        }
+    }
     /* These screens must never inherit stale gameplay sprites or relocated
      * panels. Preserve native pixels; custom ACT/creator preview paths remain
      * separate. Ring/dialogue paths still compose their native UI below. */
@@ -19832,8 +19846,12 @@ static void som_video_refresh_inner(const void *data,unsigned width,unsigned hei
        video_policy.context==SOM_RENDER_TRANSITION))){
         SOM_PROF_END();som_frontend_video(data,width,height,pitch);return;
     }
+    /* Track the game's own HUD every frame (its log is the evidence the
+     * ending checkpoint reads), even when the render policy already hides
+     * the panels. */
+    const int hud_native_off=som_hud_native_off(hud_ram);
     const int party_hud_layer=game_loaded&&on_turbo&&hud_ram&&data&&
-        som_render_policy_allows(&video_policy,SOM_RV_COMBAT_UI)&&!som_hud_native_off(hud_ram)&&
+        som_render_policy_allows(&video_policy,SOM_RV_COMBAT_UI)&&!hud_native_off&&
         (width==SOM_CAM_W||width==2u*SOM_CAM_W)&&
         (height==SOM_CAM_H||height==2u*SOM_CAM_H);
     /* Class title next to the HUD portrait, under the HP numbers. Around the

@@ -1,6 +1,7 @@
 # Start at rabites.state with a live combat encounter. The clone remains live
 # while the native ring opens; the policy hides it for the menu then restores
 # it when gameplay resumes. Compare the three captures in build/som-headless.
+#! start rabites.state
 #! expect-log RENDER context=8
 #! expect-log RENDER context=2
 expect u16 00DC == 130
@@ -9,8 +10,12 @@ cmd class_2
 hold Y 2
 frames 20
 shot policy_combat_before_ring
+monster 0 -150 150
+monster 1 -150 -150
+monster 2 150 150
+frames 60
 hold R3 2
-frames 30
+frames 60
 shot policy_ring_suppressed
 hold B 2
 frames 20

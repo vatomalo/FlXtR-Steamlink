@@ -6,6 +6,8 @@ usage(){
 Usage: flxtr-build --android|--steamlink|--linux|--windows|--desktop|--all
                    [--branch NAME] [--arch ARCH]
                    [--release-title TEXT] [--notes-file PATH] [--no-publish]
+       flxtr-build --som-core [--arch armv7|arm64|x86_64] [--som-target LIST]
+                   [--channel testing|stable] [--branch NAME] [--no-publish]
        flxtr-build --last-log        # replay COMPLETE previous build output
        flxtr-build --last-log-path   # print its absolute saved path
 
@@ -20,7 +22,16 @@ auto-update channel compatible with both Android architectures.
 Every failed build keeps its complete stdout AND stderr in a timestamped file.
 Use --last-log to replay and copy the full output even after a command fails.
 
+--som-core builds ONLY the standalone SOM Ultimate Libretro core (no FlXtR
+app): --arch armv7 = Steam Link (default), arm64 = Android ARM64, x86_64 =
+Linux/Steam Deck. --som-target takes exact targets, comma separated, or all:
+steamlink-armv7 android-armv7 android-arm64 linux-x86_64 windows-x86_64.
+Core releases go to their own channel (testing by default; stable only when
+asked) and never touch the FlXtR app update channels.
+
 Examples:
+  flxtr-build --som-core --branch main --arch armv7
+  flxtr-build --som-core --som-target all --no-publish
   flxtr-build --android
   flxtr-build --steamlink --branch codex/send-to-tv-settings
   flxtr-build --all --branch main
@@ -40,7 +51,7 @@ if [[ ${1:-} == --last-log || ${1:-} == --last-log-path ]]; then
     if [[ $mode == --last-log ]]; then cat -- "$latest"; else printf '%s\n' "$latest"; fi
     exit 0
 fi
-android=0 steamlink=0 linux=0 windows=0 branch= publish=1 arch=auto notes= title= output=
+android=0 steamlink=0 linux=0 windows=0 somcore=0 somtargets= channel=testing branch= publish=1 arch=auto notes= title= output=
 while (($#)); do
     case "$1" in
         --android) android=1; shift;;
@@ -49,10 +60,12 @@ while (($#)); do
         --windows|--win) windows=1; shift;;
         --desktop) linux=1; windows=1; shift;;
         --all) android=1; steamlink=1; linux=1; windows=1; shift;;
+        --som-core) somcore=1; shift;;
         --no-publish) publish=0; shift;;
-        --arch|--notes-file|--release-title|--output-dir)
+        --arch|--notes-file|--release-title|--output-dir|--som-target|--channel)
             [[ $# -ge 2 && -n "$2" ]] || { echo "$1 requires a value." >&2; exit 2; }
-            case "$1" in --arch) arch=$2;; --notes-file) notes=$2;; --release-title) title=$2;; --output-dir) output=$2;; esac
+            case "$1" in --arch) arch=$2;; --notes-file) notes=$2;; --release-title) title=$2;; --output-dir) output=$2;;
+                --som-target) somtargets=$2;; --channel) channel=$2;; esac
             shift 2;;
         --branch) [[ $# -ge 2 && -n "$2" ]] || { echo '--branch requires a name.' >&2; exit 2; }; branch=$2; shift 2;;
         --branch=*) branch=${1#*=}; [[ -n "$branch" ]] || { echo '--branch requires a name.' >&2; exit 2; }; shift;;
@@ -60,14 +73,25 @@ while (($#)); do
         *) printf 'Unknown argument: %s\n' "$1" >&2; usage >&2; exit 2;;
     esac
 done
-((android||steamlink||linux||windows)) || { usage >&2; exit 2; }
+((android||steamlink||linux||windows||somcore)) || { usage >&2; exit 2; }
+if ((somcore)); then
+    ((!android && !steamlink && !linux && !windows)) || { echo '--som-core builds only the core; run app targets separately.' >&2; exit 2; }
+    case "$channel" in testing|stable) ;; *) echo 'Channel is testing or stable.' >&2; exit 2;; esac
+    if [[ -z "$somtargets" ]]; then
+        case "$arch" in auto|armv7) somtargets=steamlink-armv7;; arm64) somtargets=android-arm64;;
+            x86_64) somtargets=linux-x86_64;; *) echo 'SOM core --arch is armv7, arm64 or x86_64 (or use --som-target).' >&2; exit 2;; esac
+    fi
+    [[ "$somtargets" =~ ^(all|(steamlink-armv7|android-armv7|android-arm64|linux-x86_64|windows-x86_64)(,(steamlink-armv7|android-armv7|android-arm64|linux-x86_64|windows-x86_64))*)$ ]] ||
+        { echo 'Unknown --som-target.' >&2; exit 2; }
+    arch=armv7   # only for the app checks below; the core targets are explicit
+fi
 if [[ "$arch" == auto ]]; then
     if ((android)); then arch=universal; elif ((linux||windows)); then arch=x86_64; else arch=armv7; fi
 fi
 case "$arch" in universal|arm64|armv7|x86_64) ;; *) echo 'Unsupported architecture.' >&2; exit 2;; esac
 if ((android)) && [[ "$arch" == x86_64 ]]; then echo 'Android uses universal, arm64 or armv7.' >&2; exit 2; fi
 if ((!android && (linux||windows))) && [[ "$arch" != x86_64 ]]; then echo 'Desktop builds use x86_64.' >&2; exit 2; fi
-if ((!android && !linux && !windows)) && [[ "$arch" != armv7 ]]; then echo 'Steam Link uses armv7.' >&2; exit 2; fi
+if ((steamlink && !android && !linux && !windows)) && [[ "$arch" != armv7 ]]; then echo 'Steam Link uses armv7.' >&2; exit 2; fi
 if [[ -n "$notes" ]]; then
     [[ -f "$notes" && -r "$notes" && $(wc -c < "$notes") -le 16384 ]] || { echo 'Release notes must be a readable file of at most 16 KiB.' >&2; exit 2; }
     notes=$(realpath "$notes")
@@ -136,6 +160,13 @@ if ((publish)); then
     echo 'Checking GitHub publishing access…'
     bash "$helpers/publish-skyloft.sh" --check
 fi
+if ((somcore)); then
+    # Only the core: the runner comes from this branch, which must have it.
+    [[ -f scripts/build-skyloft-som-core.sh && -f scripts/build-som-core.sh ]] ||
+        { echo "Branch $branch has no standalone SOM core build (scripts/build-som-core.sh)." >&2; exit 1; }
+    echo "=== SOM Ultimate core: $somtargets ==="
+    bash scripts/build-skyloft-som-core.sh "$somtargets"
+fi
 if ((android)); then
     echo '=== Android ==='
     bash "$helpers/build-skyloft-android.sh"
@@ -159,6 +190,14 @@ if [[ -n "$output" ]]; then
     if ((steamlink)); then cp -- "$repo/dist/greenlink.tgz" "$output/"; fi
     if ((linux)); then cp -- "$repo/dist/FlXtR-Linux-x86_64.tgz" "$output/"; fi
     if ((windows)); then cp -- "$repo/dist/FlXtR-Windows-x86_64.zip" "$output/"; fi
+    if ((somcore)); then
+        version=$(tr -d ' \n' < packaging/som-core/VERSION)
+        shopt -s nullglob
+        for package in "$repo"/dist/som-core/som-ultimate-"$version"-"$(git rev-parse --short=12 HEAD)"-*.tar.gz*; do
+            cp -- "$package" "$output/"
+        done
+        shopt -u nullglob
+    fi
 fi
 if ((publish)); then
     # With --all, finish both builds before advancing either update channel.
@@ -166,6 +205,7 @@ if ((publish)); then
     if ((steamlink)); then bash "$helpers/publish-skyloft.sh" --steamlink; fi
     if ((linux)); then bash "$helpers/publish-skyloft.sh" --linux; fi
     if ((windows)); then bash "$helpers/publish-skyloft.sh" --windows; fi
+    if ((somcore)); then python3 scripts/publish-som-core.py --channel "$channel" --targets "$somtargets"; fi
     echo 'Publishing complete.'
 else
     echo 'Publishing skipped (--no-publish).'

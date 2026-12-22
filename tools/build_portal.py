@@ -16,9 +16,17 @@ import time
 from urllib.parse import urlsplit
 import uuid
 
-PLATFORMS = {'android', 'steamlink', 'linux', 'windows', 'desktop', 'all'}
+PLATFORMS = {'android', 'steamlink', 'linux', 'windows', 'desktop', 'all', 'som-core'}
 ARCHES = {'universal', 'arm64', 'armv7', 'x86_64'}
+# The standalone SOM Ultimate core: its own targets and release channels.
+SOM_TARGETS = {'steamlink-armv7', 'android-armv7', 'android-arm64', 'linux-x86_64', 'windows-x86_64', 'all'}
+SOM_CHANNELS = {'testing', 'stable'}
 ARTIFACTS = ('FlXtR-Android-preview.apk', 'greenlink.tgz', 'FlXtR-Linux-x86_64.tgz', 'FlXtR-Windows-x86_64.zip')
+SOM_ARTIFACT = re.compile(r'^som-ultimate-[0-9A-Za-z.-]{1,120}\.tar\.gz(?:\.sha256)?$')
+
+
+def artifact_allowed(name):
+    return name in ARTIFACTS or bool(SOM_ARTIFACT.fullmatch(name))
 JOB_ID = re.compile(r'^[0-9a-f]{32}$')
 GENERATED_PATHS = (
     'android/.gradle', 'android/app/.cxx', 'android/app/libs',
@@ -52,7 +60,13 @@ def validate(payload):
     title = payload.get('title', '')
     notes = payload.get('notes', '')
     publish = payload.get('publish', True)
-    if platform not in PLATFORMS or arch not in ARCHES:
+    channel = payload.get('channel', 'testing')
+    if platform == 'som-core':
+        if arch not in SOM_TARGETS:
+            raise ValueError('Choose a SOM core target.')
+        if channel not in SOM_CHANNELS:
+            raise ValueError('Choose the testing or stable core channel.')
+    elif platform not in PLATFORMS or arch not in ARCHES:
         raise ValueError('Choose a supported platform and architecture.')
     if platform == 'steamlink' and arch != 'armv7':
         raise ValueError('Steam Link uses ARMv7.')
@@ -70,7 +84,10 @@ def validate(payload):
         raise ValueError('Release notes must be at most 16 KiB.')
     if type(publish) is not bool:
         raise ValueError('Publish must be on or off.')
-    return dict(platform=platform, arch=arch, branch=branch, title=title.strip(), notes=notes, publish=publish)
+    build = dict(platform=platform, arch=arch, branch=branch, title=title.strip(), notes=notes, publish=publish)
+    if platform == 'som-core':
+        build['channel'] = channel
+    return build
 
 
 def atomic_json(path, value):
@@ -205,8 +222,12 @@ def run_job(store, identity):
     job = json.loads((folder / 'job.json').read_text())
     job.update(status='running', started=time.time(), pid=os.getpid(), processKey=process_key(os.getpid()))
     atomic_json(folder / 'job.json', job)
-    command = [store.config.command, '--' + job['platform'], '--branch', job['branch'], '--arch', job['arch'],
-               '--output-dir', str(folder / 'artifacts')]
+    if job['platform'] == 'som-core':
+        command = [store.config.command, '--som-core', '--som-target', job['arch'], '--channel', job.get('channel', 'testing'),
+                   '--branch', job['branch'], '--output-dir', str(folder / 'artifacts')]
+    else:
+        command = [store.config.command, '--' + job['platform'], '--branch', job['branch'], '--arch', job['arch'],
+                   '--output-dir', str(folder / 'artifacts')]
     if not job['publish']:
         command.append('--no-publish')
     if job['title']:
@@ -219,9 +240,10 @@ def run_job(store, identity):
         job.update(exitCode=result.returncode, status='succeeded' if result.returncode == 0 else 'failed')
         if result.returncode:
             job['error'] = 'Build or publishing failed. See the log below.'
-        for name in ARTIFACTS:
+        produced = sorted(p.name for p in (folder / 'artifacts').glob('*')) if (folder / 'artifacts').is_dir() else []
+        for name in produced:
             path = folder / 'artifacts' / name
-            if path.is_file():
+            if artifact_allowed(name) and path.is_file():
                 with path.open('rb') as artifact:
                     digest = hashlib.file_digest(artifact, 'sha256').hexdigest()
                 job['artifacts'].append(dict(name=name, size=path.stat().st_size, sha256=digest,
@@ -294,7 +316,7 @@ def handler_for(store):
                         return
                     return self.reply(200, {'text': text, 'complete': full})
                 if match[3]:
-                    if match[3] not in ARTIFACTS:
+                    if not artifact_allowed(match[3]):
                         return self.reply(404, {'error': 'Artifact not found.'})
                     artifact = folder / 'artifacts' / match[3]
                     if not artifact.is_file():

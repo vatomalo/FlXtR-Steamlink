@@ -45,6 +45,10 @@ if '--notes-file' in args:
 time.sleep(0.3)
 out=pathlib.Path(args[args.index('--output-dir')+1]);out.mkdir()
 name='FlXtR-Windows-x86_64.zip' if '--windows' in args else 'FlXtR-Android-preview.apk'
+if '--som-core' in args:
+    name='som-ultimate-0.9.0-alpha.1-0123456789ab-steamlink-armv7.tar.gz'
+    (out/(name+'.sha256')).write_text('0'*64+'  '+name)
+    (out/'unexpected.bin').write_bytes(b'not listed')
 (out/name).write_bytes(b'test APK fixture')
 print('Build complete.',flush=True)
 ''')
@@ -164,6 +168,35 @@ print('Build complete.',flush=True)
         self.assertEqual(job['status'], 'succeeded', job)
         self.assertEqual(job['artifacts'][0]['name'], 'FlXtR-Windows-x86_64.zip')
         self.assertIn('--no-publish', json.loads((self.source / 'arguments.json').read_text()))
+
+    def test_som_core_builds_only_the_core_on_its_channel(self):
+        status, job = self.create(platform='som-core', arch='steamlink-armv7', channel='testing', publish=False)
+        self.assertEqual(status, 202)
+        for _ in range(100):
+            job = self.store.read(self.store.folder(job['id']))
+            if job['status'] not in ('queued', 'running'):
+                break
+            time.sleep(0.05)
+        self.assertEqual(job['status'], 'succeeded', job)
+        args = json.loads((self.source / 'arguments.json').read_text())
+        self.assertEqual(args[:5], ['--som-core', '--som-target', 'steamlink-armv7', '--channel', 'testing'])
+        for app in ('--android', '--steamlink', '--linux', '--windows', '--all', '--arch'):
+            self.assertNotIn(app, args)
+        names = [a['name'] for a in job['artifacts']]
+        self.assertEqual(names, ['som-ultimate-0.9.0-alpha.1-0123456789ab-steamlink-armv7.tar.gz',
+                                 'som-ultimate-0.9.0-alpha.1-0123456789ab-steamlink-armv7.tar.gz.sha256'])
+        code, data = self.request('GET', job['artifacts'][0]['url'])
+        self.assertEqual((code, data), (200, b'test APK fixture'))
+        code, _ = self.request('GET', '/api/jobs/' + job['id'] + '/artifacts/unexpected.bin')
+        self.assertEqual(code, 404)
+
+    def test_som_core_rejects_unknown_targets_and_channels(self):
+        for values in [dict(platform='som-core', arch='armv7'), dict(platform='som-core', arch='universal'),
+                       dict(platform='som-core', arch='steamlink-armv7', channel='nightly'),
+                       dict(platform='som-core', arch='steamlink-armv7;rm')]:
+            status, _ = self.create(**values)
+            self.assertEqual(status, 400, values)
+        self.assertEqual(self.store.list(), [])
 
     def test_second_job_is_rejected(self):
         folder = self.store.jobs / ('a' * 32)

@@ -99,7 +99,8 @@ with tempfile.TemporaryDirectory(prefix='FlXtR Windows data ø ') as temp:
     retro=home/'retroarch';retro.mkdir()
     env['FLXTR_RETROARCH_HOME']=retro.as_posix()
     run(package/'greenlink-catalog.exe','games-zip-extract','1','','1','0','1')
-    assert (retro/'roms/NES/test.nes').read_bytes()==b'NES test fixture'
+    # desktop builds unpack into FlXtR's own ROM folder, not RetroArch's
+    assert (home/'roms/NES/test.nes').read_bytes()==b'NES test fixture'
     assert not (home/'escape.nes').exists()
     print('PASS: catalog resources, Unicode JSON/ZIP paths and traversal rejection')
     text=run(package/'music-runtime/bin/python.exe','-I','-c',

@@ -46,7 +46,7 @@ with tempfile.TemporaryDirectory(prefix='FlXtR Windows data ø ') as temp:
     # It must be beside the package executables for child executable resolution.
     run(helper,fixture)
     print('PASS: native libmpv decoding, UI launcher and control/preload IPC')
-    server=subprocess.Popen([str(helper),'--phone-server'],cwd=home,env=env,stdout=subprocess.PIPE,text=True)
+    server=subprocess.Popen([str(helper),'--phone-server'],cwd=home,env=env,stdout=subprocess.PIPE,text=True,encoding='utf-8')
     try:
         url=urlsplit(server.stdout.readline().strip())
         def phone(method,route,body=None,form=False):
@@ -57,7 +57,7 @@ with tempfile.TemporaryDirectory(prefix='FlXtR Windows data ø ') as temp:
             connection.close()
             return result
         assert phone('POST','upload/fixture.mp4',fixture.read_bytes())[0]==200
-        (home/'games.json').write_text('[]')
+        (home/'games.json').write_text('[]',encoding='utf-8')
         assert phone('POST','upload/phone-test.nes',b'NES fixture')[0]==200
         assert not (home/'games.json').exists()
         cores=home/'cores';cores.mkdir(exist_ok=True)
@@ -67,7 +67,7 @@ with tempfile.TemporaryDirectory(prefix='FlXtR Windows data ø ') as temp:
         custom_rom=custom_snes/'秘宝.sfc';custom_rom.write_bytes(b'SNES fixture')
         env['FLXTR_ROM_DIR']=str(custom_root)
         run(package/'greenlink-catalog.exe','games','1','','0','0','0')
-        games=json.loads((home/'games.json').read_text())
+        games=json.loads((home/'games.json').read_text(encoding='utf-8'))
         assert any(g['rom'].endswith('/roms/phone/phone-test.nes') for g in games)
         assert (home/'roms/SNES').is_dir() and (home/'roms/NES').is_dir()
         assert any(g['rom']==custom_rom.as_posix() and g['core'].endswith('snes9x2005_libretro.dll')
@@ -77,7 +77,7 @@ with tempfile.TemporaryDirectory(prefix='FlXtR Windows data ø ') as temp:
         assert phone('POST','',urlencode({'control':'s'}),True)[0]==200
         deadline=time.monotonic()+15
         while not (home/'phone-player-exit').exists() and time.monotonic()<deadline:time.sleep(.05)
-        assert (home/'phone-player-exit').read_text()=='40'
+        assert (home/'phone-player-exit').read_text(encoding='utf-8')=='40'
         assert phone('POST','',urlencode({'control':'p'}),True)[0]==409
         print('PASS: HTTP upload -> actual phone video launch/control; ROM upload -> catalog import')
     finally:

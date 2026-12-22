@@ -35,7 +35,9 @@ int main(void){
         memset(frame,0,sizeof(frame));
         assert(som_disc_draw_label((uint8_t*)frame,256,224,512,0,"Weaponmaster",2,0));
     }
-    for(unsigned i=0;i<SOM_DISCIPLINE_COUNT;i++)assert(d.level[i]==1&&d.experience[i]==0);
+    for(unsigned who=0;who<3u;who++)
+        for(unsigned i=0;i<SOM_DISCIPLINE_COUNT;i++)
+            assert(d.level[who][i]==1&&d.experience[who][i]==0);
     assert(som_disc_press(&d,1u<<RETRO_DEVICE_ID_JOYPAD_B)==SOM_DISC_OPENED);
     assert(d.open&&d.selected==SOM_DISCIPLINE_NONE);
     assert(som_disc_press(&d,1u<<RETRO_DEVICE_ID_JOYPAD_DOWN)==SOM_DISC_NONE);
@@ -47,14 +49,22 @@ int main(void){
     assert(som_disc_press(&d,1u<<RETRO_DEVICE_ID_JOYPAD_B)==SOM_DISC_SELECTED);
     assert(d.selected==SOM_DISCIPLINE_NONE);
     assert(som_disc_visual_profile(&d)==SOM_PAL_ORIGINAL);
-    assert(!som_disc_award(&d,2,40,1,0)); /* not verified */
-    assert(!som_disc_award(&d,2,40,0,1)); /* no event ID */
-    assert(som_disc_award(&d,2,40,100,1));
-    assert(!som_disc_award(&d,2,40,100,1)); /* duplicate */
-    assert(d.experience[2]==40&&d.level[2]==1);
-    assert(som_disc_award(&d,2,90,101,1));
-    assert(d.level[2]==2&&d.experience[2]==30);
-    assert(d.level[1]==1&&d.experience[1]==0);
+    /* Verified awards, deduplication and level-up are per hero. */
+    assert(!som_disc_award(&d,0,2,40,1,0)); /* not verified */
+    assert(!som_disc_award(&d,0,2,40,0,1)); /* no event ID */
+    assert(!som_disc_award(&d,3,2,40,1,1)); /* invalid hero */
+    assert(som_disc_award(&d,0,2,40,100,1));
+    assert(!som_disc_award(&d,0,2,40,100,1)); /* duplicate */
+    assert(d.experience[0][2]==40&&d.level[0][2]==1);
+    assert(som_disc_award(&d,0,2,90,101,1));
+    assert(d.level[0][2]==2&&d.experience[0][2]==30);
+    assert(d.level[0][1]==1&&d.experience[0][1]==0);
+    for(unsigned who=1;who<3u;who++)
+        assert(d.level[who][2]==1&&d.experience[who][2]==0);
+    assert(som_disc_award(&d,1,2,25,102,1));
+    assert(d.level[1][2]==1&&d.experience[1][2]==25);
+    assert(d.level[0][2]==2&&d.experience[0][2]==30);
+    assert(d.level[2][2]==1&&d.experience[2][2]==0);
     assert(som_disc_press(&d,1u<<RETRO_DEVICE_ID_JOYPAD_A)==SOM_DISC_CLOSED);
     assert(!d.open);
     char line[33];assert(som_disc_line(&d,3,line));

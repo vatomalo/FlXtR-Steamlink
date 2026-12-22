@@ -63,11 +63,11 @@ int main(void){
     MpJournal j={0};char out[MP_UI_LINES][MP_UI_COLS+1u];uint8_t ink[MP_UI_LINES];const uint16_t Y=2,L=1u<<6,R=1u<<7,S=4,A=1u<<8;
     ssr_journal_press(&r,&j,&w,Y);assert(j.truth&&!j.record);
     ssr_journal_press(&r,&j,&w,Y);assert(j.record);
-    assert(ssr_journal_lines(&r,&j,&w,out,ink)==MP_UI_LINES&&strstr(out[0],"RECORD")&&strstr(out[1],"brisk"));
+    assert(ssr_journal_lines(&r,&j,&w,"0.9.0-alpha.1+0123456789ab",out,ink)==MP_UI_LINES&&strstr(out[0],"RECORD")&&strstr(out[1],"brisk"));
     assert(ssr_journal_press(&r,&j,&w,R)==0&&ssr_journal_press(&r,&j,&w,L)==2&&r.pace==SSR_NORMAL);
     assert(ssr_journal_press(&r,&j,&w,S)==2&&r.level==SSR_LEVEL_ADVANCED&&ssr_difficulty(&r)==MP_DIFF_ADVANCED);
     for(unsigned i=0;i<60u;i++)ssr_journal_press(&r,&j,&w,1u<<5);
-    ssr_journal_lines(&r,&j,&w,out,ink);for(unsigned i=0;i<MP_UI_LINES;i++)assert(strlen(out[i])<=32u);
+    ssr_journal_lines(&r,&j,&w,"0.9.0-alpha.1+0123456789ab",out,ink);for(unsigned i=0;i<MP_UI_LINES;i++)assert(strlen(out[i])<=32u);
     assert(ssr_journal_press(&r,&j,&w,Y)==0&&!j.record&&!j.truth&&ssr_journal_press(&r,&j,&w,A)==1);
     printf("PASS shadow record: 60 rounds, %lu won, best pay %u GP, calm/normal/brisk %u/%u/%u s, file %u bytes\n",
            (unsigned long)r.wins,most,len[0]/60u,len[1]/60u,len[2]/60u,(unsigned)n);

@@ -4238,6 +4238,11 @@ static void som_record_presses(uint16_t pressed){
 }
 /* The record of Shadows rounds (som_shadow_record.h): a file of its own, so
  * the campaign save never changes shape because of this game. */
+#ifdef SOM_STATIC_BACKEND
+#define SOM_CORE_NAME SOM_CORE_VERSION          /* shown on the journal's record page */
+#else
+#define SOM_CORE_NAME "proxy build"
+#endif
 #define SOM_SHADOW_RECORD_FILE "/home/apps/retroarch/cores/experimental/som_shadows.txt"
 static SomShadowRecord shadow_record;
 static uint64_t shadow_test_seed;               /* tests (the shadow_town N command): the same round every run */
@@ -18930,7 +18935,7 @@ static void som_act_pages_draw(uint8_t *pixels,unsigned width,unsigned height,si
     }else if(games_open){
         tab=4u;
         char g[MP_UI_LINES][MP_UI_COLS+1u];uint8_t gi[MP_UI_LINES];
-        const unsigned gn=ssr_journal_lines(&shadow_record,&journal,&town,g,gi);
+        const unsigned gn=ssr_journal_lines(&shadow_record,&journal,&town,SOM_CORE_NAME,g,gi);
         const uint32_t ink[9]={white,gold,gold,dim,note,som_overlay_color(pixel_format,255,120,110),
             som_overlay_color(pixel_format,150,225,255),som_overlay_color(pixel_format,140,255,150),
             som_overlay_color(pixel_format,255,150,120)};

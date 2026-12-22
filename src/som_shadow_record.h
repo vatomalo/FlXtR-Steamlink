@@ -195,12 +195,12 @@ static inline int ssr_journal_press(SomShadowRecord *r,MpJournal *j,const MpWorl
     return mp_journal_press(j,w,(uint16_t)(pressed&~Y))?1:changed;
 }
 static inline unsigned ssr_journal_lines(const SomShadowRecord *r,MpJournal *j,const MpWorld *w,
-                                         char out[MP_UI_LINES][MP_UI_COLS+1u],uint8_t *ink){
+                                         const char *version,char out[MP_UI_LINES][MP_UI_COLS+1u],uint8_t *ink){
     if(!j->record)return mp_journal_lines(j,w,out,ink);
     static const uint8_t inks[4]={MP_INK_TEXT,MP_INK_TITLE,MP_INK_NOTE,MP_INK_GOOD};
     char all[SSR_ROWS][33];uint8_t head[SSR_ROWS];
     const unsigned n=ssr_lines(r,all,head),rows=MP_UI_LINES-2u;unsigned k=0;
-    snprintf(out[k],MP_UI_COLS+1u,"RECORD - Town of Shadows");ink[k++]=MP_INK_TITLE;
+    snprintf(out[k],MP_UI_COLS+1u,"RECORD  %.24s",version);ink[k++]=MP_INK_TITLE;
     if(j->top+rows>n)j->top=(uint16_t)(n>rows?n-rows:0u);
     for(unsigned i=j->top;i<n&&k<MP_UI_LINES-1u;i++){memcpy(out[k],all[i],33);ink[k++]=inks[head[i]&3u];}
     while(k<MP_UI_LINES-1u){snprintf(out[k],MP_UI_COLS+1u," ");ink[k++]=MP_INK_DIM;}

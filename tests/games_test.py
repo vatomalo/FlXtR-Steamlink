@@ -72,6 +72,24 @@ with tempfile.TemporaryDirectory() as tmp:
     (root/'settings.cfg').write_text('som_map_clones=0\n')
     launch()
     assert 'FLXTR_SOM_MAP_CLONES' not in json.loads((home/'runtime-env.json').read_text())
+    # Turbo set to the SoM core: the standalone SOM Ultimate when installed,
+    # else the older proxy, and then the log says so.
+    turbo=root/'Secret of Mana, Turbo.smc';turbo.write_bytes(b'ROM fixture')
+    (root/'games.json').write_text(json.dumps([{'title':'SoM','rom':str(turbo),'core':str(proxy)}]))
+    identity=14695981039346656037
+    for byte in str(turbo).encode():identity=((identity^byte)*1099511628211)&0xffffffffffffffff
+    (root/'rom-cores.tsv').write_text(f'{identity:016x}\tsom_ai_proxy\n')
+    experimental=home/'cores/experimental';experimental.mkdir()
+    (experimental/'som_ai_proxy_libretro.so').write_bytes(b'proxy fixture')
+    def launch_log():
+        (root/'game-request').write_text('1 4 6\n')
+        done=subprocess.run([str(worker),'--run-game'],cwd=root,env=env,check=True,capture_output=True,text=True)
+        return json.loads((home/'argv.json').read_text())[-2],done.stderr
+    core,log=launch_log();assert core.endswith('experimental/som_ai_proxy_libretro.so') and 'OLD PROXY' in log,(core,log)
+    (experimental/'som_ultimate_libretro.so').write_bytes(b'core fixture')
+    core,log=launch_log();assert core.endswith('experimental/som_ultimate_libretro.so') and 'OLD PROXY' not in log,(core,log)
+    assert 'FLXTR_SOM_AI_TEST' in json.loads((home/'runtime-env.json').read_text())
+    (root/'rom-cores.tsv').unlink();turbo.unlink()
     (root/'games.json').write_text(saved_games)
     (root/'settings.cfg').unlink()
     assert launch()[-2]==str(fast)

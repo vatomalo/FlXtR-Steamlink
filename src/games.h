@@ -624,14 +624,21 @@ static int game_pixel_geometry(const char *core,const char *rom,int output,int *
     if(!found||*width<1||*height<1||*dw<1||*dh<1||*width>*dw||*height>*dh)return -1;
     return 0;
 }
+/* Secret of Mana Turbo's core: the standalone SOM Ultimate, or the older
+ * proxy that needs a second core beside it. Both read the same settings. */
+#define SOM_CORE_ULTIMATE "som_ultimate_libretro" FLXTR_CORE_EXT
+#define SOM_CORE_PROXY "som_ai_proxy_libretro" FLXTR_CORE_EXT
+static int game_is_som_core(const char *core){
+    const char *base=strrchr(core,'/');
+    base=base?base+1:core;
+    return !strcmp(base,SOM_CORE_ULTIMATE)||!strcmp(base,SOM_CORE_PROXY);
+}
 /* Secret of Mana Turbo's 2.5D terrain, from GreenLink's ROM settings
  * (settings.cfg som_graphics_25d, read from GreenLink's working directory):
  * 1 on, 0 off. Unset, PC draws 2.5D and the Steam Link leaves the choice to
  * its som_ai_graphics file. The SoM core reads FLXTR_SOM_GRAPHICS first. */
 static void game_som_graphics(const char *core){
-    const char *base=strrchr(core,'/');
-    base=base?base+1:core;
-    if(strcmp(base,"som_ai_proxy_libretro" FLXTR_CORE_EXT))return;
+    if(!game_is_som_core(core))return;
     int value=-1;
     FILE *f=fopen("settings.cfg","r");
     if(f){
@@ -653,9 +660,7 @@ static int game_som_own_audio(const char *core){
 #if defined(FLXTR_DESKTOP)||defined(_WIN32)
     (void)core;return 0;
 #else
-    const char *base=strrchr(core,'/');
-    base=base?base+1:core;
-    if(strcmp(base,"som_ai_proxy_libretro" FLXTR_CORE_EXT))return 0;
+    if(!game_is_som_core(core))return 0;
     int value=-1;
     FILE *f=fopen("settings.cfg","r");
     if(f){
@@ -752,7 +757,15 @@ static int games_run(void){
                 return 2;
             }
             snprintf(selected_core,sizeof(selected_core),
-                     "%s/cores/experimental/som_ai_proxy_libretro" FLXTR_CORE_EXT,games_home());
+                     "%s/cores/experimental/" SOM_CORE_ULTIMATE,games_home());
+            if(game_file(selected_core))fprintf(stderr,"SOM core: SOM Ultimate (standalone)\n");
+            else{
+                snprintf(selected_core,sizeof(selected_core),
+                         "%s/cores/experimental/" SOM_CORE_PROXY,games_home());
+                /* never quietly: the log says which core runs and why */
+                if(game_file(selected_core))
+                    fprintf(stderr,"SOM core: OLD PROXY, because " SOM_CORE_ULTIMATE " is not installed\n");
+            }
             if(!game_file(selected_core)){
                 fprintf(stderr,"Experimental AI core not installed: %s\\n",selected_core);
                 json_object_put(games);
@@ -985,9 +998,7 @@ static int games_run(void){
     setenv("HOME",home,1);
     /* Explicitly selecting the experimental core is the opt-in.
      * Do not enable injection for a normal Snes9x launch. */
-    const char *chosen_base=strrchr(core,'/');
-    chosen_base=chosen_base?chosen_base+1:core;
-    if(!strcmp(chosen_base,"som_ai_proxy_libretro" FLXTR_CORE_EXT)){
+    if(game_is_som_core(core)){
         setenv("FLXTR_SOM_AI_TEST","1",1);
         /* An explicit inherited environment value remains usable when the
          * persistent preference has not been set. */

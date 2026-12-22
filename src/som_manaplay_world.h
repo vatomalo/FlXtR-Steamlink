@@ -42,7 +42,12 @@ typedef struct {
     uint32_t now,wait_since,reveal_until;
     uint8_t asked;                    /* the wait_kind the clock runs for */
     MpStmt pending;uint8_t has_pending;
+    uint8_t by_house;                 /* the seat whose house the player stands by (the proxy says) */
+    uint8_t acted,seen_night;         /* used their role tonight; last night looked at */
+    uint8_t lesson;                   /* explain the first night */
+    uint16_t pace;                    /* percent of the waits and bubbles; 0 = 100 */
 } MpWorld;
+static inline uint32_t mpw_wait(const MpWorld *w,uint32_t frames){return w->pace?frames*w->pace/100u:frames;}
 
 /* Numbers as words (the game's text box has no digits). */
 static inline const char *mpw_num(unsigned n){
@@ -84,9 +89,11 @@ static inline int mpw_begin(MpWorld *w,unsigned map,unsigned player_hero,unsigne
     if(n<5u)return 0;
     for(unsigned i=0;i<n;i++)mp_traits_roll(&seats[i].traits,&r,50,35);
     memset(w,0,sizeof(*w));
-    mp_sh_setup(&w->s,seats,n,difficulty?MP_POOL_STANDARD:MP_POOL_BEGINNER,difficulty,seed,NULL);
+    mp_sh_setup(&w->s,seats,n,difficulty>=MP_DIFF_ADVANCED?MP_POOL_ADVANCED:difficulty?MP_POOL_STANDARD:MP_POOL_BEGINNER,difficulty,seed,NULL);
+    /* In the town a round is played on foot: no standstill of a quarter hour. */
+    w->s.max_days=(uint8_t)(4u+n/2u);
     memcpy(w->seat_obj,obj,n);
-    w->active=1;w->map=(uint16_t)map;w->say_seat=MP_NONE;
+    w->active=1;w->pace=100;w->by_house=MP_NONE;w->map=(uint16_t)map;w->say_seat=MP_NONE;
     const MpRoleInfo *me=&mp_sh_roles[w->s.truth.role[0]];
     char line[96];
     mpw_note(w,"The lanterns are lit. Someone here is not who they say.");
@@ -116,7 +123,11 @@ static inline void mpw_feed(MpWorld *w){
         const MpEvent *e=&p->ev[w->shown_ev++];
         const char *who=e->a<p->n?w->s.seat[e->a].name:"";
         switch(e->kind){
-        case MP_E_NIGHT:w->night=1;return;
+        case MP_E_NIGHT:
+            w->night=1;
+            mpw_note(w,"Evening falls and the doors close. Night begins.");
+            if(w->lesson){w->lesson=0;mpw_note(w,"By night, walk to someone and talk to use your role. What you learn is yours alone.");}
+            return;
         case MP_E_DAY:w->night=0;snprintf(text,sizeof(text),"Morning comes. Day %s.",mpw_num(e->a));mpw_note(w,text);return;
         case MP_E_DEATH:
             snprintf(text,sizeof(text),"%s %s. %s was the %s.",who,
@@ -125,7 +136,7 @@ static inline void mpw_feed(MpWorld *w){
             mpw_note(w,text);
             if(e->a<p->n)w->gone[e->a]=1;
             return;
-        case MP_E_TRIAL:snprintf(text,sizeof(text),"%s is put on trial!",who);mpw_note(w,text);return;
+        case MP_E_TRIAL:snprintf(text,sizeof(text),"%s is put on trial! Hear the defence, then vote.",who);mpw_note(w,text);return;
         case MP_E_VERDICT:snprintf(text,sizeof(text),"Verdict on %s: %s guilty, %s innocent.",who,mpw_num(e->b),mpw_num(e->c));mpw_note(w,text);return;
         case MP_E_MAYOR:snprintf(text,sizeof(text),"%s shows the Mayor's seal!",who);mpw_note(w,text);return;
         case MP_E_NEUTRAL_WIN:snprintf(text,sizeof(text),"%s laughs all the way: the Trickster wins!",who);mpw_note(w,text);return;
@@ -138,7 +149,25 @@ static inline void mpw_feed(MpWorld *w){
         mp_text_stmt(text,sizeof(text),p,w->s.seat,&mp_sh_ruleset,st);
         w->say_seat=st->speaker;memcpy(w->say,text,sizeof(w->say));w->say[sizeof(w->say)-1]=0;
         const unsigned len=(unsigned)strlen(w->say);
-        w->say_until=w->now+90u+len*3u;
+        w->say_until=w->now+mpw_wait(w,90u+len*3u);
+    }
+}
+/* Whoever waits by a house at night may see who comes to it. Someone busy
+ * with their own errand sees less. The ninja is never seen. */
+static inline void mpw_witness(MpWorld *w){
+    MpShSession *s=&w->s;const unsigned night=s->truth.went_night,house=w->by_house;
+    if(night==w->seen_night)return;
+    w->seen_night=(uint8_t)night;
+    const unsigned acted=w->acted;w->acted=0;
+    if(house>=s->n||!s->pub.alive[0]||s->mind[0].role==SH_WATCHMAN)return;
+    MpRng r={s->seed^(0x5EE0u+night*131u)};
+    for(unsigned i=1;i<s->n;i++){
+        if(s->truth.went[i]!=house||mp_rng_unit(&r)>=(acted?0.35f:0.75f))continue;
+        char text[96];
+        mp_mind_fact(&s->mind[0],MP_F_WITNESS,(uint8_t)night,(uint8_t)house,(uint8_t)i,0);
+        snprintf(text,sizeof(text),"By %s's house you saw %s in the dark.",s->seat[house].name,s->seat[i].name);
+        mpw_note(w,text);
+        return;                                       /* one face is all the dark gives */
     }
 }
 /* A default for a prompt the player let pass. */
@@ -181,20 +210,21 @@ static inline int mpw_tick(MpWorld *w){
             const unsigned k=w->s.wait_kind;
             const uint32_t limit=k==MP_ASK_SPEAK||k==MP_ASK_DEFENCE?MPW_SPEAK_WAIT:
                                  k==MP_ASK_NIGHT||k==MP_ASK_TEAM_TARGET||k==MP_ASK_JAIL?MPW_NIGHT_WAIT:MPW_VOTE_WAIT;
-            if(w->now-w->wait_since>=limit)mpw_timeout(w);
+            if(w->now-w->wait_since>=mpw_wait(w,limit))mpw_timeout(w);
             else return 1;
         }
     }
     w->asked=MP_ASK_NONE;
     mp_sh_step(&w->s);
+    mpw_witness(w);
     return 1;
 }
 /* Seconds left for the player's current choice (0: none). */
 static inline unsigned mpw_seconds_left(const MpWorld *w){
     if(!mpw_player_turn(w)||!mpw_caught_up(w)||w->nnote)return 0;
     const unsigned k=w->s.wait_kind;
-    const uint32_t limit=k==MP_ASK_SPEAK||k==MP_ASK_DEFENCE?MPW_SPEAK_WAIT:
-                         k==MP_ASK_NIGHT||k==MP_ASK_TEAM_TARGET||k==MP_ASK_JAIL?MPW_NIGHT_WAIT:MPW_VOTE_WAIT;
+    const uint32_t limit=mpw_wait(w,k==MP_ASK_SPEAK||k==MP_ASK_DEFENCE?MPW_SPEAK_WAIT:
+                         k==MP_ASK_NIGHT||k==MP_ASK_TEAM_TARGET||k==MP_ASK_JAIL?MPW_NIGHT_WAIT:MPW_VOTE_WAIT);
     const uint32_t used=w->asked==k?w->now-w->wait_since:0u;
     return used>=limit?0u:(limit-used+MPW_FPS-1u)/MPW_FPS;
 }
@@ -272,6 +302,9 @@ static inline void mpw_choose(MpWorld *w,unsigned who,unsigned action){
         const MpMind *m=&s->mind[0];int told=0;
         for(unsigned f=m->nfact;f-->0&&!told;){
             const MpFact *x=&m->fact[f];
+            /* seen at someone's door: tell it to their face */
+            if((x->kind==MP_F_WITNESS&&x->value==who)||(x->kind==MP_F_WATCH&&(x->mask>>who&1u))){
+                st.type=MP_S_WATCH;st.subject=x->subject;st.subject2=(uint8_t)who;st.night=x->night;told=1;continue;}
             if(x->subject!=who)continue;
             if(x->kind==MP_F_INVEST){st.type=MP_S_INVEST;st.value=x->value;st.night=x->night;told=1;}
             else if(x->kind==MP_F_MENTAL){st.type=MP_S_MENTAL;st.value=x->value;st.night=x->night;told=1;}
@@ -280,6 +313,7 @@ static inline void mpw_choose(MpWorld *w,unsigned who,unsigned action){
         if(!told){st.type=MP_S_CLAIM_ROLE;st.subject=0;st.role=s->truth.role[0];}
         break;}
     case MPW_A_NIGHT:case MPW_A_TEAM:case MPW_A_JAIL:case MPW_A_NOMINATE:
+        if(action==MPW_A_NIGHT||action==MPW_A_TEAM)w->acted=1;
         if(mpw_player_turn(w))mp_sh_input(s,0,(uint8_t)who);
         return;
     case MPW_A_GUILTY:case MPW_A_INNOCENT:

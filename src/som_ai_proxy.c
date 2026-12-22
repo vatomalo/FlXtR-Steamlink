@@ -33,6 +33,8 @@ static int shadow_begin(uint32_t seed,const uint8_t *live_ram);
 #include "som_manaplay_ui.h"
 #include "som_manaplay_invite.h"
 #include "som_manaplay_world.h"
+#include "som_shadow_record.h"
+#include "som_shadow_walk.h"
 #include "som_shadow_town.h" /* roster cache only; no standalone board renderer */
 static SwRosterCache shadow_roster;
 static int shadow_town_begin(uint32_t seed,const uint8_t *ram,const char *host,unsigned host_slot);
@@ -4234,6 +4236,36 @@ static void som_record_presses(uint16_t pressed){
         if(pressed&(1u<<key))fprintf(log,"%s\n",names[key]);
     fclose(log);
 }
+/* The record of Shadows rounds (som_shadow_record.h): a file of its own, so
+ * the campaign save never changes shape because of this game. */
+#define SOM_SHADOW_RECORD_FILE "/home/apps/retroarch/cores/experimental/som_shadows.txt"
+static SomShadowRecord shadow_record;
+static uint64_t shadow_test_seed;               /* tests (the shadow_town N command): the same round every run */
+static unsigned shadow_land=255u;               /* biome of the venue, 255 none */
+static struct {
+    uint8_t step,rematch;unsigned gp;uint32_t fresh;unsigned long until;MpMenuScript menu;uint8_t live,chosen;
+} shadow_after;
+enum {SHA_NONE,SHA_PAY,SHA_MARKS,SHA_ASK,SHA_ANSWER};
+static void som_shadow_record_load(void){
+    char text[SSR_TEXT];size_t n=0;
+    FILE *f=fopen(SOM_SHADOW_RECORD_FILE,"r");
+    if(f){n=fread(text,1,sizeof(text)-1u,f);fclose(f);}
+    text[n]=0;
+    const int ok=ssr_read(&shadow_record,text);
+    memset(&shadow_after,0,sizeof(shadow_after));
+    if(n&&!ok){                                  /* never overwrite what could not be read */
+        rename(SOM_SHADOW_RECORD_FILE,SOM_SHADOW_RECORD_FILE ".bad");
+        fprintf(stderr,"[som-ai] SHADOWS record unreadable, kept as .bad\n");
+    }
+}
+static void som_shadow_record_save(void){
+    char text[SSR_TEXT];const size_t n=ssr_write(&shadow_record,text,sizeof(text));
+    FILE *f=n?fopen(SOM_SHADOW_RECORD_FILE ".tmp","w"):NULL;
+    int ok=f!=NULL;
+    if(f){ok=fwrite(text,1,n,f)==n;if(fclose(f))ok=0;}
+    if(!ok||rename(SOM_SHADOW_RECORD_FILE ".tmp",SOM_SHADOW_RECORD_FILE))
+        fprintf(stderr,"[som-ai] SHADOWS record could not be saved\n");
+}
 /* A text box of the game with `text` (the next note), from idle play. */
 static int som_shadows_say(uint8_t *ram,const char *text){
     /* the opening (your secret role) waits for a button, the rest reads itself */
@@ -4258,14 +4290,15 @@ static void som_shadows_start(uint8_t *ram,unsigned host,const char *host_name,u
         if(!som_mode_open(SOM_MODE_MANAPLAY,&entry))return;
     }
     if(!mpw_begin(&town,map,player,heroes|1u<<player,slot,n,hero_names,host_name,host_npc>>9,
-                  host==MP_HOST_VILLAGER?0u:1u,((uint64_t)time(NULL)<<20)^frame_number)){
+                  ssr_difficulty(&shadow_record),shadow_test_seed?shadow_test_seed:((uint64_t)time(NULL)<<20)^frame_number)){
         char line[96];
         snprintf(line,sizeof(line),"%s: Too few folk here for a game. Find me where people gather!",host_name);
         som_shadows_say(ram,line);
         fprintf(stderr,"[som-ai] TOWN not enough people on map %u (%u villagers)\n",map,n);
         return;
     }
-    memset(&journal,0,sizeof(journal));
+    memset(&journal,0,sizeof(journal));memset(&shadow_after,0,sizeof(shadow_after));
+    ssr_opening(&shadow_record,&town);
     for(unsigned i=0;i<town.s.n;i++)
         town_obj_kind[i]=town.seat_obj[i]&MPW_HERO?0u:ram[0xE000u+0x200u*town.seat_obj[i]+0x3Du];
     town.host=(uint8_t)host;town_menu_live=0;
@@ -4286,6 +4319,20 @@ static int som_shadows_menu_open(uint8_t *ram,unsigned seat,uint32_t event_at){
     return 1;
 }
 /* One frame of the town game (field play, menus closed). */
+/* The player's answer shows in the event pointer for a moment, while the
+ * game's event still holds the pads: read it on every frame, also when the
+ * rest of the round waits for the field. */
+static void som_town_answer(const uint8_t *ram){
+    if(town_menu_live&&!town_menu_done){
+        const int k=mp_menu_answer(ram,&town_menu);
+        if(k>=0){
+            town_menu_done=1;
+            const unsigned action=town_menu_act[(unsigned)k];
+            mpw_choose(&town,town_menu_seat,action);
+            fprintf(stderr,"[som-ai] TOWN %s: answer %d (action %u)\n",town.s.seat[town_menu_seat].name,k+1,action);
+        }
+    }
+}
 static void som_shadows_frame(uint8_t *ram){
     const uint8_t d0=ram[0xD0u];
     if((som_bun_u16(ram+0xDCu)&0x1FFu)!=town.map&&ram[0xE4]==1u){
@@ -4304,15 +4351,7 @@ static void som_shadows_frame(uint8_t *ram){
             if(at)som_shadows_menu_open(ram,seat,at);
         }
     }
-    if(town_menu_live&&!town_menu_done){
-        const int k=mp_menu_answer(ram,&town_menu);
-        if(k>=0){
-            town_menu_done=1;
-            const unsigned action=town_menu_act[(unsigned)k];
-            mpw_choose(&town,town_menu_seat,action);
-            fprintf(stderr,"[som-ai] TOWN %s: answer %d (action %u)\n",town.s.seat[town_menu_seat].name,k+1,action);
-        }
-    }
+    som_town_answer(ram);
     if(!d0){town_menu_live=0;town_note_live=0;}
     /* the next note in the game's text box */
     if(town.nnote&&!d0&&ram[0xE4]==1u&&ram[0xE6]==0x0Fu&&ram[0x7D]!=1u){
@@ -4331,14 +4370,66 @@ static void som_shadows_frame(uint8_t *ram){
     if(!town.active){
         town.night=0;
         fprintf(stderr,"[som-ai] TOWN game over: winner %u, you %s\n",town.s.winner,town.s.winners&1u?"won":"lost");
+        shadow_after.gp=ssr_finish(&shadow_record,&town,shadow_land,&shadow_after.fresh);
+        shadow_after.step=SHA_PAY;shadow_after.until=frame_number+900ul;
+        som_shadow_record_save();
+        fprintf(stderr,"[som-ai] SHADOWS round %lu recorded: %u GP, challenges %lx\n",
+                (unsigned long)shadow_record.rounds,shadow_after.gp,(unsigned long)shadow_after.fresh);
         if(som_mode_is(&mode_state,SOM_MODE_MANAPLAY)){
             som_mode_end(&mode_state,SOM_MODE_END_NORMAL,(uint32_t)frame_number);som_mode_log("over");
         }
     }
 }
 /* The town game ends without a winner (map change, another mode, a test). */
+/* After a round: the reward, the challenges done, another round? Runs in the
+ * venue before the door home. 1 while it has something to do. */
+static int som_shadow_after(uint8_t *ram){
+    if(shadow_after.step==SHA_NONE)return 0;
+    const int idle=!ram[0xD0u]&&ram[0xE4u]==1u&&ram[0xE6u]==0x0Fu&&ram[0x7Du]!=1u;
+    if(shadow_after.step!=SHA_ANSWER&&frame_number>shadow_after.until){
+        fprintf(stderr,"[som-ai] SHADOWS ending cut short at step %u\n",shadow_after.step);
+        shadow_after.step=SHA_NONE;return 0;
+    }
+    if(shadow_after.step==SHA_PAY){
+        const uint8_t pay[4]={0x36,(uint8_t)shadow_after.gp,(uint8_t)(shadow_after.gp>>8),0x00};
+        if(!idle||!som_arena_script(ram,pay,4u))return 1;
+        char text[64];
+        snprintf(text,sizeof(text),"%s|%u GP",town.s.winners&1u?"Round won!":"Round over",shadow_after.gp);
+        som_overlay_say(&overlay,text,240u);
+        shadow_after.step=SHA_MARKS;shadow_after.until=frame_number+1800ul;
+    }else if(shadow_after.step==SHA_MARKS){
+        if(!idle)return 1;
+        for(unsigned i=0;i<SSR_CHALLENGES;i++)if(shadow_after.fresh>>i&1u){
+            char text[96];snprintf(text,sizeof(text),"Challenge done: %s.",ssr_challenge[i]);
+            if(som_shadows_say(ram,text)){shadow_after.fresh&=~(1u<<i);shadow_after.until=frame_number+1800ul;}
+            return 1;
+        }
+        shadow_after.step=SHA_ASK;
+    }else if(shadow_after.step==SHA_ASK){
+        static const char *const label[2]={"Again","Home"};
+        size_t size=0;const uint8_t *rom=som_art_rom(&size);
+        if(!mp_close_known(rom,size)){shadow_after.step=SHA_NONE;return 0;}
+        if(!idle||!mp_menu_build(&shadow_after.menu,"Another round?",label,2u)||
+           !mp_invite_run(ram,&shadow_after.menu.v,0))return 1;
+        town_note_live=0;shadow_after.live=shadow_after.chosen=0;shadow_after.step=SHA_ANSWER;
+        fprintf(stderr,"[som-ai] SHADOWS asks for another round\n");
+    }else{
+        const int k=mp_menu_answer(ram,&shadow_after.menu);
+        if(k>=0&&!shadow_after.chosen){          /* the first reading counts: the pointer runs on */
+            shadow_after.chosen=1;shadow_after.rematch=k==0;
+        }
+        if(ram[0xD0u])shadow_after.live=1;
+        else if(shadow_after.live||k>=0){
+            shadow_after.step=SHA_NONE;
+            fprintf(stderr,"[som-ai] SHADOWS %s\n",shadow_after.rematch?"another round":"the party goes home");
+        }
+    }
+    return 1;
+}
 static void som_town_stop(const char *why){
     if(why&&town.active)fprintf(stderr,"[som-ai] TOWN game ended: %s\n",why);
+    if(town.active&&!town.over){shadow_record.left++;som_shadow_record_save();}
+    memset(&shadow_after,0,sizeof(shadow_after));
     town.active=0;town.night=0;town_menu_live=town_note_live=0;
     shadow_agents.active=0;
     if(som_mode_is(&mode_state,SOM_MODE_MANAPLAY)){
@@ -5173,13 +5264,15 @@ static void som_input_poll(void){
                         d?d->name:"?",perk_menu.note);
             }
         }else if(som_manual_disciplines && menu_pressed && games_open){
-            const uint8_t was=journal.truth;
+            const uint8_t was=journal.truth;int ssr_key=0;
             if((menu_pressed&(1u<<RETRO_DEVICE_ID_JOYPAD_X))&&!town.active&&!native_town.stage){
                 games_open=0;disciplines.open=0;som_manual_disciplines=0;
                 som_shadow_request(1u,ring_ram,"",MP_NONE,(uint32_t)frame_number^mp_offer.rng);
-            }else if(mp_journal_press(&journal,&town,menu_pressed)){
+            }else if((ssr_key=ssr_journal_press(&shadow_record,&journal,&town,menu_pressed))==1){
                 games_open=0;disciplines.open=0;som_manual_disciplines=0;
                 fprintf(stderr,"[som-ai] MANUAL DISCIPLINES closed\n");
+            }else if(ssr_key==2){
+                town.pace=(uint16_t)ssr_pace_percent(&shadow_record);som_shadow_record_save();
             }else if(journal.truth!=was)
                 fprintf(stderr,"[som-ai] MANAPLAY journal shows %s\n",journal.truth?"the truth":"the journal");
         }else if(som_manual_disciplines && menu_pressed && jukebox.open){
@@ -15109,11 +15202,42 @@ static void snt_cache_write(const SntJob *j,const SntTown *t){
     const int ok=fwrite(head,sizeof(head),1,f)==1&&fwrite(t,sizeof(*t),1,f)==1;
     if(fclose(f)!=0||!ok||rename(tmp,path)!=0)remove(tmp);
 }
+/* Making a town ahead of time must not cost the game a frame (nice 19). Once
+ * the party stands at the gate and waits, that same setting starves the
+ * worker on a one-core device, so it then runs as an equal of the game. */
+#ifdef __linux__
+#include <sys/syscall.h>
+extern long syscall(long number,...);   /* hidden by -std=c99 */
+#endif
+static int snt_worker_tid,snt_worker_quiet=19,snt_worker_hurried;
+static void snt_worker_hurry(int on){
+#ifdef __linux__
+    const int tid=__atomic_load_n(&snt_worker_tid,__ATOMIC_ACQUIRE);
+    if(!tid||on==snt_worker_hurried)return;
+    snt_worker_hurried=on;
+    if(setpriority(PRIO_PROCESS,(id_t)tid,on?0:__atomic_load_n(&snt_worker_quiet,__ATOMIC_RELAXED))!=0&&on)
+        fprintf(stderr,"[shadow-town] worker stays quiet (no right to raise it)\n");
+#else
+    (void)on;(void)snt_worker_hurried;(void)snt_worker_tid;(void)snt_worker_quiet;
+#endif
+}
+static double snt_cpu_ms(void){
+#ifdef CLOCK_THREAD_CPUTIME_ID
+    struct timespec t;
+    if(!clock_gettime(CLOCK_THREAD_CPUTIME_ID,&t))return (double)t.tv_sec*1e3+(double)t.tv_nsec/1e6;
+#endif
+    return 0;
+}
 static void *snt_worker_main(void *arg){
     (void)arg;
     const char *nice_text=getenv("FLXTR_SOM_MAPGEN_NICE");
-    if(setpriority(PRIO_PROCESS,0,nice_text?atoi(nice_text):19)!=0)
+    const int quiet=nice_text?atoi(nice_text):19;
+    if(setpriority(PRIO_PROCESS,0,quiet)!=0)
         fprintf(stderr,"[shadow-town] worker priority refused\n");
+#ifdef __linux__
+    __atomic_store_n(&snt_worker_quiet,quiet,__ATOMIC_RELAXED);
+    __atomic_store_n(&snt_worker_tid,(int)syscall(SYS_gettid),__ATOMIC_RELEASE);
+#endif
     somg_thread_cancel=&snt_worker.cancel;
     static SntTown town;
     pthread_mutex_lock(&snt_worker.mu);
@@ -15123,6 +15247,7 @@ static void *snt_worker_main(void *arg){
         const SntJob job=snt_worker.want;snt_worker.cancel=0;
         pthread_mutex_unlock(&snt_worker.mu);
         struct timespec t0,t1;clock_gettime(CLOCK_MONOTONIC,&t0);
+        const double cpu0=snt_cpu_ms();
         SntReport rep;memset(&rep,0,sizeof(rep));
         int cached=snt_cache_read(&job,&town),ok=cached;
         if(!ok){
@@ -15138,9 +15263,9 @@ static void *snt_worker_main(void *arg){
         snt_worker.done=job;snt_worker.ok=ok&&!snt_worker.cancel;snt_worker.cached=cached;
         snt_worker.rep=rep;snt_worker.ms=ms;
         if(snt_worker.ok)snt_worker.town=town;
-        fprintf(stderr,"[shadow-town] worker: town %u, %u residents, seed %08lX %s in %.0f ms "
+        fprintf(stderr,"[shadow-town] worker: town %u, %u residents, seed %08lX %s in %.0f ms (%.0f ms CPU) "
                 "(stage %u; attempts %u, wfc %u, plaza %u, seat %u, model %u)\n",job.source,job.count,(unsigned long)job.seed,
-                snt_worker.ok?(cached?"from the cache":"generated"):"failed",ms,rep.stage,rep.attempts,rep.wfc_failed,
+                snt_worker.ok?(cached?"from the cache":"generated"):"failed",ms,snt_cpu_ms()-cpu0,rep.stage,rep.attempts,rep.wfc_failed,
                 rep.small_plaza,rep.no_seat,rep.model_failed);
     }
     pthread_mutex_unlock(&snt_worker.mu);
@@ -15267,6 +15392,7 @@ static void snt_palette_back(void){
  * party is still idle on the same map, install it and run the native
  * transition. Refuses (with the reason) on failure, timeout or a map change. */
 static void snt_pending_frame(void){
+    snt_worker_hurry(snt_pending.active!=0);
     if(!snt_pending.active)return;
     uint8_t *ram=som_live_wram();
     const unsigned map=ram?som_word(ram+0xDC)&0x1ffu:0x1ffu;
@@ -15313,13 +15439,18 @@ static void snt_pending_frame(void){
     const char *host=snt_pending.host;
     const SntResident *res=snt_pending.res;
     const uint32_t seed=snt_pending.seed;
+    /* Bit 7 of the row: a resident without the game's own wandering. Their
+     * walks are ours then (som_shadow_walk_frame), with the same actor walk. */
+    for(unsigned i=0;i<count;i++){
+        native_town.x[i]=venue->records[i][2];native_town.y[i]=venue->records[i][3]&0x7Fu;
+        if(npc_rom_verified)venue->records[i][3]|=0x80u;
+    }
     snt_install(live,venue);snt_install(patched_rom,venue);
     if(light){
         const size_t at=sbio_palette_at(SBIO_PALETTE);
         memcpy(snt_palette_own,live+at,sizeof(snt_palette_own));snt_palette_lent=1;
         memcpy(live+at,lit,sizeof(lit));memcpy(patched_rom+at,lit,sizeof(lit));
     }
-    for(unsigned i=0;i<count;i++){native_town.x[i]=venue->records[i][2];native_town.y[i]=venue->records[i][3];}
     native_town_installed=1;
     native_town.stage=1;native_town.origin=origin;native_town.count=count;
     native_town.host_index=selected_host;native_town.deadline=frame_number+300u;
@@ -15355,9 +15486,63 @@ static void som_shadow_request_frame(void){
 /* After the native fade, bind hidden roles to the actual spawned slots.
  * On completion or L+R+Start, request the engine's snapshotted return door.
  * No campaign villagers are ever despawned by a Shadows round. */
+/* The residents' day: see som_shadow_walk.h. One person takes a step (16 px)
+ * every few frames, so a search never adds up within one frame. */
+#define SOM_SHADOW_STEP 8u
+static SomShadowWalk shadow_walk;static unsigned shadow_walk_turn;
+static void som_shadow_walk_frame(uint8_t *ram){
+    if(!npc_rom_verified||town_menu_live||frame_number%6ul)return;
+    SomShadowWalk *s=&shadow_walk;
+    const unsigned who=som_pad1_member_in(ram)%3u;
+    uint16_t hero[3];unsigned heroes=0;
+    if(!s->ready){
+        SomSemMap m;
+        if(!som_sem_view(ram,&m))return;
+        swk_begin(s,town.s.n,(uint32_t)town.s.seed);
+        for(unsigned y=1;y+1u<m.h&&y<SWK_H;y++)for(unsigned x=1;x+1u<m.w&&x<SWK_W;x++)
+            if(som_sem_open(&m,x,y)&&!som_sem_trigger(&m,x,y))swk_set(s,x,y);
+        s->ready=1;
+    }
+    for(unsigned i=0;i<town.s.n;i++){
+        const unsigned obj=town.seat_obj[i];
+        const uint8_t *o=ram+0xE000u+0x200u*(obj&15u);
+        const int x=(int)som_word(o+2),y=(int)som_word(o+4);
+        const uint16_t cell=o[0]==1u&&x>=0&&y>=0&&x<1024&&y<1024?SWK_CELL((unsigned)x/16u,(unsigned)y/16u):SWK_NONE;
+        s->at[i]=cell;
+        if(obj&MPW_HERO){if(cell!=SWK_NONE&&heroes<3u)hero[heroes++]=cell;if((obj&15u)==who)town.by_house=(uint8_t)swk_house(s,&town,cell);}
+        else if(s->home[i]==SWK_NONE&&cell!=SWK_NONE){s->home[i]=cell;}
+    }
+    static int walk_log=-1;
+    if(walk_log<0){const char *e=getenv("FLXTR_SOM_TEST_COMMANDS");walk_log=e&&!strcmp(e,"1");}
+    if(walk_log&&frame_number%300ul==0){              /* tests: where everyone stands */
+        unsigned home=0,people=0;char line[200];size_t l=0;line[0]=0;
+        for(unsigned i=0;i<town.s.n;i++){
+            if((town.seat_obj[i]&MPW_HERO)||town.gone[i])continue;
+            people++;home+=s->at[i]==s->home[i];
+            if(l<sizeof(line)-24u)l+=(size_t)snprintf(line+l,sizeof(line)-l," %u,%u>%u,%u",s->at[i]%SWK_W,s->at[i]/SWK_W,s->goal[i]%SWK_W,s->goal[i]/SWK_W);
+        }
+        fprintf(stderr,"[shadow-town] WALK %s: %u of %u home%s\n",town.night?"night":"day",home,people,line);
+    }
+    swk_plan(s,&town,SWK_CELL(20u,31u));
+    for(unsigned k=0;k<town.s.n;k++){
+        const unsigned i=shadow_walk_turn++%town.s.n,obj=town.seat_obj[i];
+        if((obj&MPW_HERO)||town.gone[i]||town.say_seat==i||s->goal[i]==SWK_NONE||s->goal[i]==s->at[i])continue;
+        const uint8_t *o=ram+0xE000u+0x200u*obj;
+        SomNpcWalk walk={SNT_MAP,obj,town_obj_kind[i],som_word(o+2),som_word(o+4),0,SOM_SHADOW_STEP};
+        if(som_npc_walk_refusal(ram,0x20000u,&walk))continue;
+        const int d=swk_step(s,i,hero,heroes);
+        if(d<0)continue;
+        walk.dir=(unsigned)d;som_npc_apply_walk(ram,&walk);
+        break;
+    }
+}
 static void som_native_town_frame(void){
     if(!native_town.stage)return;
     uint8_t *ram=som_live_wram();if(!ram)return;
+    if(native_town.stage==2u&&(som_word(ram+0xDC)&0x1ffu)==SNT_MAP){
+        if(town.active)som_town_answer(ram);
+        else if(shadow_after.step==SHA_ANSWER){som_shadow_after(ram);return;}
+    }
     if(ram[0xFF]||ram[0xF1]||ram[0x52]||ram[0xE4]!=1u)return;
     unsigned map=som_word(ram+0xDC)&0x1ffu;
     if(native_town.stage==1u){
@@ -15385,7 +15570,7 @@ static void som_native_town_frame(void){
             if(best==native_town.host_index)host_slot=k;
         }
         if((!match||n!=native_town.count)&&frame_number<native_town.deadline)return;
-        native_town.stage=2;
+        native_town.stage=2;shadow_walk.ready=0;shadow_land=snt_pending.venue.biome;
         if(match&&n==native_town.count){
             mp_offer.d0_was=0;
             som_shadows_start(ram,MP_HOST_VILLAGER,native_town.host,host_slot<<9);
@@ -15423,9 +15608,11 @@ static void som_native_town_frame(void){
                 if(best!=MP_NONE)som_shadows_menu_open(ram,best,0);
             }
             som_shadows_frame(ram);mp_offer.d0_was=ram[0xD0u];
+            if(town.active&&!ram[0xD0u])som_shadow_walk_frame(ram);
             const unsigned leave=(1u<<RETRO_DEVICE_ID_JOYPAD_L)|(1u<<RETRO_DEVICE_ID_JOYPAD_R)|(1u<<RETRO_DEVICE_ID_JOYPAD_START);
             if((pad&leave)==leave)som_town_stop("left Shadows");
         }
+        if(!town.active&&som_shadow_after(ram))return;
         if(town.active||ram[0xD0]||ram[0xE6]!=0x0Fu)return;
         const unsigned who=som_pad1_member_in(ram)%3u;
         uint8_t *h=ram+0xE000u+who*0x200u;
@@ -15434,7 +15621,13 @@ static void som_native_town_frame(void){
         native_town.stage=3u;native_town.deadline=frame_number+300u;
         fprintf(stderr,"[shadow-town] native return door requested to %u\n",native_town.origin);
     }else if(native_town.stage==3u){
-        if(map==native_town.origin){memset(&native_town,0,sizeof(native_town));mp_offer.d0_was=0;}
+        if(map==native_town.origin){
+            memset(&native_town,0,sizeof(native_town));mp_offer.d0_was=0;
+            if(shadow_after.rematch){
+                shadow_after.rematch=0;
+                som_shadow_request(1u,ram,"",MP_NONE,(uint32_t)frame_number^mp_offer.rng);
+            }
+        }
         else if(map==SNT_MAP&&frame_number>native_town.deadline)native_town.stage=2u;
     }
 }
@@ -15464,6 +15657,7 @@ RETRO_API bool flxtr_som_ai_command(const char *command){
     if(command&&game_loaded&&on_turbo&&!strncmp(command,"shadow_town ",12)){
         unsigned seed;char tail;
         if(sscanf(command+12,"%u %c",&seed,&tail)!=1)return false;
+        shadow_test_seed=(uint64_t)seed*7919u+1u;
         return shadow_town_begin(seed,som_live_wram(),"",0)!=0;
     }
     if(command&&!strncmp(command,"shadow_biome ",13)){          /* any other word: back to the usual choice */
@@ -18725,7 +18919,7 @@ static void som_act_pages_draw(uint8_t *pixels,unsigned width,unsigned height,si
     }else if(games_open){
         tab=4u;
         char g[MP_UI_LINES][MP_UI_COLS+1u];uint8_t gi[MP_UI_LINES];
-        const unsigned gn=mp_journal_lines(&journal,&town,g,gi);
+        const unsigned gn=ssr_journal_lines(&shadow_record,&journal,&town,g,gi);
         const uint32_t ink[9]={white,gold,gold,dim,note,som_overlay_color(pixel_format,255,120,110),
             som_overlay_color(pixel_format,150,225,255),som_overlay_color(pixel_format,140,255,150),
             som_overlay_color(pixel_format,255,150,120)};
@@ -21452,6 +21646,7 @@ RETRO_API bool retro_load_game(const struct retro_game_info *game){
     memset(member_pal_have,0,sizeof(member_pal_have));
     som_gambit_load();som_music_genre_load();
     som_generals_load();
+    som_shadow_record_load();
     last_input_frame=frame_number;idle_started=0;
     const char *direct=getenv("FLXTR_SOM_AI_DIRECT");
     direct_transport=direct&&direct[0]=='1'&&direct[1]=='\0';

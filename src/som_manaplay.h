@@ -200,6 +200,7 @@ enum {
     MP_F_TEAM_TARGET,    /* subject: my faction's kill target tonight */
     MP_F_CONTROLLED,     /* someone moved my action */
     MP_F_LEARNED_ROLE,   /* subject, value = its true role (the witch's touch) */
+    MP_F_WITNESS,        /* standing by subject's house I saw value come (the player only) */
     MP_F_GUARD_FOUGHT    /* I guarded subject and fought its attacker */
 };
 typedef struct {uint8_t kind,night,subject,value;uint32_t mask;} MpFact;

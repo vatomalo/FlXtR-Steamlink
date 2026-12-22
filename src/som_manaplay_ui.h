@@ -54,7 +54,7 @@ static inline unsigned mp_host_kind(const uint8_t *rom,size_t size,unsigned kind
     return MP_HOST_NONE;
 }
 enum {MP_INK_TEXT,MP_INK_TITLE,MP_INK_CURSOR,MP_INK_DIM,MP_INK_NOTE,MP_INK_DEATH,MP_INK_YOU,MP_INK_GOOD,MP_INK_BAD};
-typedef struct {uint8_t truth;uint16_t top;} MpJournal;
+typedef struct {uint8_t truth,record;uint16_t top;} MpJournal;
 
 /* One frame of the page. Returns 1 to close the menu. */
 static inline int mp_journal_press(MpJournal *j,const MpWorld *w,uint16_t pressed){
@@ -93,7 +93,7 @@ static inline unsigned mp_journal_lines(MpJournal *j,const MpWorld *w,char out[M
         MP_LINE(MP_INK_DIM,"what you learned, who claims");
         MP_LINE(MP_INK_DIM,"what and what was said.");
         while(k<MP_UI_LINES-1u)MP_LINE(MP_INK_DIM," ");
-        MP_LINE(MP_INK_DIM," ");
+        MP_LINE(MP_INK_DIM,"Y record");
         return k;
     }
     const int ended=w->over||!w->active;
@@ -156,6 +156,7 @@ static inline unsigned mp_journal_lines(MpJournal *j,const MpWorld *w,char out[M
                 case MP_F_JAIL_TALK:MP_ROW(MP_INK_GOOD,"N%u %s said: %s",x->night,a,mp_sh_roles[x->value%SH_ROLES].name);break;
                 case MP_F_TEAM_TARGET:if(x->subject<s->n)MP_ROW(MP_INK_BAD,"N%u shadows chose %s",x->night,a);break;
                 case MP_F_LEARNED_ROLE:MP_ROW(MP_INK_GOOD,"N%u %s is the %s",x->night,a,mp_sh_roles[x->value%SH_ROLES].name);break;
+                case MP_F_WITNESS:MP_ROW(MP_INK_GOOD,"N%u you saw %s at %s's",x->night,x->value<s->n?s->seat[x->value].name:"-",a);break;
                 case MP_F_GUARD_FOUGHT:MP_ROW(MP_INK_GOOD,"N%u you fought for %s",x->night,a);break;
                 default:break;
                 }
@@ -189,7 +190,7 @@ static inline unsigned mp_journal_lines(MpJournal *j,const MpWorld *w,char out[M
     if(j->top+rows>n)j->top=(uint16_t)(n>rows?n-rows:0u);
     for(unsigned i=j->top;i<n&&k<MP_UI_LINES-1u;i++)MP_LINE(allink[i],"%s",all[i]);
     while(k<MP_UI_LINES-1u)MP_LINE(MP_INK_DIM," ");
-    MP_LINE(MP_INK_DIM,"%s",ended?(j->truth?"Y journal  X new Shadows":"Y truth  X new Shadows"):"Up/Down scroll");
+    MP_LINE(MP_INK_DIM,"%s",ended?(j->truth?"Y record  X new Shadows":"Y truth  X new Shadows"):"Up/Down scroll  Y record");
 #undef MP_ROW
 #undef MP_LINE
     return k;

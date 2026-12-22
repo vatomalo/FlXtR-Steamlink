@@ -1,0 +1,23 @@
+# CPU benchmark of the Christmas alpha: play in a town shop (map 257), then the Town of
+# Shadows (WFC time in the log) and play in it. Compare two cores with the same
+# file. Starts from a save, not a state: states differ between x86 and ARM.
+#! start field.srm
+frames 900
+hold B 4
+frames 200
+hold B 4
+frames 200
+hold B 4
+frames 200
+hold B 4
+frames 300
+cmd goto_map 257 89
+until u16 00DC == 257 600
+until_field 600 B
+frames 200
+bench 400
+cmd shadow_town 7
+until u16 00DC == 503 3000
+until_field 1200 B
+frames 60
+bench 300

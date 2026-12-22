@@ -1,0 +1,29 @@
+# A complete round in the native town, day and night to the end: the pay, the
+# question for another round (Home), and the way back to the campaign map.
+#! start potos_house.state
+#! expect-log TOWN game over: winner
+#! expect-log SHADOWS round 1 recorded: [0-9]+ GP
+#! expect-log TOWN says: By day, walk up to someone
+#! expect-log TOWN says: Evening falls
+#! expect-log SHADOWS asks for another round
+#! expect-log SHADOWS the party goes home
+#! expect-no-log ending cut short
+cmd camera_off
+frames 20
+cmd shadow_town 7
+until u16 00DC == 503 1500
+page-text 1500 By day
+shot lesson
+page-text 60000 Another
+shot again
+expect u16 00DC == 503
+until u8 A170 == 0x5A 300
+frames 20
+hold RIGHT 4
+frames 10
+hold B 2
+until u16 00DC == 257 1500
+until_field 600
+frames 600
+expect u16 00DC == 257
+shot home

@@ -1,0 +1,25 @@
+# The residents keep their day in the native town: they walk (the game's own
+# actor walk) to someone they spoke of, gather at a trial, go home at night.
+#! start potos_house.state
+#! expect-log TOWN Shadows begins on map 503
+#! expect-log WALK night: [0-9]+ of [0-9]+ home
+#! expect-no-log native roster mismatch
+cmd camera_off
+frames 20
+cmd shadow_town 7
+until u16 00DC == 503 1500
+page-text 1500 By day
+until_field 1500 B
+shot w0
+frames 400
+shot w1
+frames 600
+shot w2
+frames 600
+shot w3
+frames 600
+shot w4
+frames 6000
+shot w5
+frames 3000
+shot w6

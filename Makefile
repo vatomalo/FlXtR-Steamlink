@@ -717,6 +717,12 @@ test-som-render-policy:
 	$(CC) $(CFLAGS) tests/som_render_policy_test.c -o build/som-render-policy-test
 	./build/som-render-policy-test
 
+.PHONY: test-som-shadow-record
+test-som-shadow-record:
+	@mkdir -p build
+	$(CC) $(CFLAGS) tests/som_shadow_record_test.c -o build/som-shadow-record-test -lm
+	./build/som-shadow-record-test
+
 .PHONY: test-som-parley
 test-som-parley:
 	@mkdir -p build

@@ -77,6 +77,7 @@ typedef struct {
     uint8_t stmt_lie[MP_STMTS];          /* 1: that public statement was false */
     uint8_t pending_dead[MP_MAX],pending_cause[MP_MAX],pending_forged[MP_MAX],npending;
     uint8_t silence_next;
+    uint8_t went[MP_MAX],went_night;     /* last night's visits as eyes could see them (never the ninja) */
     MpTruthLog tlog[MP_TLOG];uint16_t ntlog;
 } MpShTruth;
 
@@ -86,7 +87,7 @@ typedef struct {
 } MpShStats;
 
 #define MP_SH_MAGIC 0x4D505348u        /* "MPSH" */
-#define MP_SH_VERSION 1u
+#define MP_SH_VERSION 2u
 typedef struct {
     uint32_t magic,version,size;
     uint64_t seed;
@@ -556,6 +557,8 @@ static inline int mp_sh_stmt_false(const MpShSession *s,const MpStmt *st){
             st->type==MP_S_TRACK?MP_F_TRACK:st->type==MP_S_MENTAL?MP_F_MENTAL:st->type==MP_S_MEDIUM?MP_F_MEDIUM:MP_F_SAVED;
         for(unsigned i=0;i<m->nfact;i++){
             const MpFact *f=&m->fact[i];
+            if(st->type==MP_S_WATCH&&f->kind==MP_F_WITNESS&&f->night==st->night&&f->subject==st->subject&&
+               f->value==st->subject2)return 0;                     /* seen by the way, not on watch */
             if(f->kind!=kind||f->night!=st->night)continue;
             if(st->type==MP_S_WATCH)return !(f->subject==st->subject&&(st->subject2==MP_NONE?f->mask==0:(f->mask>>st->subject2&1u)));
             if(st->type==MP_S_TRACK||st->type==MP_S_MEDIUM)return !(f->subject==st->subject&&f->value==st->subject2);
@@ -722,6 +725,8 @@ static inline int mp_sh_night(MpShSession *s){
     for(unsigned i=0;i<s->n;i++)if(p->alive[i]&&t->role[i]==SH_SILENCER&&!blocked[i]&&target[i]<s->n){
         t->silence_next=target[i];harmful[i]=1;mp_sh_tlog(s,MP_TL_SILENCE,(uint8_t)i,target[i]);}
     /* what everyone saw */
+    for(unsigned i=0;i<s->n;i++)t->went[i]=p->alive[i]&&target[i]<s->n&&target[i]!=i&&t->role[i]!=SH_NINJA?target[i]:MP_NONE;
+    t->went_night=night;
     for(unsigned i=0;i<s->n;i++){
         if(!p->alive[i])continue;
         const uint8_t to=target[i];

@@ -15,7 +15,7 @@ walkto 248 536 60
 cmd manaplay_town 7
 frames 60
 until_field 900 B
-frames 200
+page-text 1500 Evening
 until_field 900 B
 hold UP 8
 frames 6

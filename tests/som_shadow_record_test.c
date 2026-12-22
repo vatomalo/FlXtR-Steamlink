@@ -24,7 +24,7 @@ static unsigned play(MpWorld *w,const SomShadowRecord *r,uint64_t seed,unsigned 
 }
 int main(void){
     static MpWorld w;SomShadowRecord r,back;ssr_init(&r);
-    for(unsigned i=0;i<2u;i++){assert(ssr_lesson(i)&&strlen(ssr_lesson(i))<96u);}
+    for(unsigned i=0;i<3u;i++){assert(ssr_lesson(i)&&strlen(ssr_lesson(i))<96u);}
     for(unsigned i=0;i<SH_ROLES;i++)assert(strlen(ssr_role_advice(i))<96u);
     for(unsigned i=0;i<SSR_CHALLENGES;i++)assert(strlen(ssr_challenge[i])<30u);
     /* pace: the same round is longer when calm, shorter when brisk, same end */

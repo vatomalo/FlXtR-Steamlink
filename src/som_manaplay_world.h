@@ -44,7 +44,7 @@ typedef struct {
     MpStmt pending;uint8_t has_pending;
     uint8_t by_house;                 /* the seat whose house the player stands by (the proxy says) */
     uint8_t acted,seen_night;         /* used their role tonight; last night looked at */
-    uint8_t lesson;                   /* explain the first night */
+    const char *lesson[3];            /* said at: the first evening (two), the first morning */
     uint16_t pace;                    /* percent of the waits and bubbles; 0 = 100 */
 } MpWorld;
 static inline uint32_t mpw_wait(const MpWorld *w,uint32_t frames){return w->pace?frames*w->pace/100u:frames;}
@@ -126,9 +126,11 @@ static inline void mpw_feed(MpWorld *w){
         case MP_E_NIGHT:
             w->night=1;
             mpw_note(w,"Evening falls and the doors close. Night begins.");
-            if(w->lesson){w->lesson=0;mpw_note(w,"By night, walk to someone and talk to use your role. What you learn is yours alone.");}
+            for(unsigned i=0;i<2u;i++)if(w->lesson[i]){mpw_note(w,w->lesson[i]);w->lesson[i]=NULL;}
             return;
-        case MP_E_DAY:w->night=0;snprintf(text,sizeof(text),"Morning comes. Day %s.",mpw_num(e->a));mpw_note(w,text);return;
+        case MP_E_DAY:w->night=0;snprintf(text,sizeof(text),"Morning comes. Day %s.",mpw_num(e->a));mpw_note(w,text);
+            if(w->lesson[2]){mpw_note(w,w->lesson[2]);w->lesson[2]=NULL;}
+            return;
         case MP_E_DEATH:
             snprintf(text,sizeof(text),"%s %s. %s was the %s.",who,
                      e->c==MP_CAUSE_LYNCH?"is led away by the town":e->c==MP_CAUSE_EXECUTED?"was executed in the night":

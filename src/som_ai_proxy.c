@@ -18539,13 +18539,22 @@ static void som_parley_frame(uint8_t *ram){
     }
 }
 /* The cry over its head: the town's small bubble. */
-static void som_parley_view(const uint8_t *ram,unsigned width,unsigned height,size_t pitch){
+/* A point of the plain 256x224 picture, where the camera's picture shows it.
+ * 0: outside the view. `look` = this frame went through the camera. */
+static int som_look_point(int look,int *x,int *y){
+    if(look){
+        *x=(int)(((float)*x-camera.cx)*camera.zoom+128.0f);
+        *y=(int)(((float)*y-camera.cy)*camera.zoom*SOM_CAM_54_Y_SCALE+112.0f);
+    }
+    return *x>-24&&*x<280&&*y>-8&&*y<256;
+}
+static void som_parley_view(const uint8_t *ram,int look,unsigned width,unsigned height,size_t pitch){
     if(!ram||!general_count)return;
     const unsigned sx=width>=512u?2u:1u,sy=height>=400u?2u:1u;
     if(width<256u*sx||height<224u*sy)return;
     for(unsigned i=0;i<general_count;i++){
         const SomParVisit *v=&parley_visit[i];int x,y;
-        if(!v->cry||frame_number>=v->cry_until||!som_general_label_at(ram,i,&x,&y))continue;
+        if(!v->cry||frame_number>=v->cry_until||!som_general_label_at(ram,i,&x,&y)||!som_look_point(look,&x,&y))continue;
         const int w=(int)strlen(v->cry)*6+6;
         int bx=x-w/2,by=y-18;
         if(bx<2)bx=2;
@@ -20324,7 +20333,7 @@ static int som_light_gather(const uint8_t *ram,int menu){
 /* Town of Shadows on the map: a name over each player's head (their true
  * role after the game), the speaker's words in a bubble over them, and one
  * line at the top: the time of day and what you can do. */
-static void som_shadows_view(const uint8_t *ram,unsigned width,unsigned height,size_t pitch){
+static void som_shadows_view(const uint8_t *ram,int look,unsigned width,unsigned height,size_t pitch){
     if(!town.active||!ram||ram[0xE4]!=1u||(som_bun_u16(ram+0xDCu)&0x1FFu)!=town.map)return;
     const unsigned sx=width>=512u?2u:1u,sy=height>=400u?2u:1u;
     if(width<256u*sx||height<224u*sy)return;
@@ -20342,12 +20351,12 @@ static void som_shadows_view(const uint8_t *ram,unsigned width,unsigned height,s
         const unsigned obj=town.seat_obj[i]&0x0Fu;
         const uint8_t *o=ram+0xE000u+0x200u*obj;
         if(!(town.seat_obj[i]&MPW_HERO)&&(o[0]!=1u||o[0x3Du]!=town_obj_kind[i]))continue;
-        const int x=ox+(int)som_bun_u16(o+2),y=oy+(int)som_bun_u16(o+4);
-        if(x<-20||x>276||y<0||y>250)continue;
+        int x=ox+(int)som_bun_u16(o+2),y=oy+(int)som_bun_u16(o+4)-34;       /* over the head */
+        if(!som_look_point(look,&x,&y))continue;
         char tag[40];mpw_tag(&town,i,tag,sizeof(tag));
         const uint32_t ink=town.over?role_ink:!town.s.pub.alive[i]?dead_ink:strstr(tag,"TRIAL")?trial_ink:name_ink;
         const int len=(int)strlen(tag);
-        int tx=x-len*2,ty=y-34;
+        int tx=x-len*2,ty=y;
         for(int moved=1,tries=0;moved&&tries<6;tries++){         /* stack tags that would overlap */
             moved=0;
             for(unsigned t=0;t<tags;t++)
@@ -20368,10 +20377,10 @@ static void som_shadows_view(const uint8_t *ram,unsigned width,unsigned height,s
         }
         unsigned widest=0;for(unsigned l=0;l<lines;l++)if(strlen(line[l])>widest)widest=(unsigned)strlen(line[l]);
         const int bw=(int)widest*6+6,bh=(int)lines*9+4;
-        int bx=say_x-bw/2,by=say_y-44-bh;
+        int bx=say_x-bw/2,by=say_y-10-bh;
         if(bx<2)bx=2;
         if(bx+bw>254)bx=254-bw;
-        if(by<14)by=say_y+6;
+        if(by<14)by=say_y+40;
         som_overlay_fill(overlay_frame,pitch,pixel_format,(unsigned)bx*sx,(unsigned)by*sy,(unsigned)bw*sx,(unsigned)bh*sy,
                          som_overlay_color(pixel_format,250,246,230));
         som_overlay_fill(overlay_frame,pitch,pixel_format,(unsigned)(bx+1)*sx,(unsigned)(by+1)*sy,(unsigned)(bw-2)*sx,
@@ -21303,8 +21312,8 @@ static void som_video_refresh_inner(const void *data,unsigned width,unsigned hei
     }
     /* Speech and names sit above the panels and below every native text. */
     som_banter_view(hud_ram,width,height,pitch,menu||overlay.frames_left||camera.window||town.active);
-    if(!menu&&som_render_policy_allows(&video_policy,SOM_RV_BANTER))som_shadows_view(hud_ram,width,height,pitch);
-    if(!menu&&som_render_policy_allows(&video_policy,SOM_RV_BANTER))som_parley_view(hud_ram,width,height,pitch);
+    if(!menu&&som_render_policy_allows(&video_policy,SOM_RV_BANTER))som_shadows_view(hud_ram,cam_look,width,height,pitch);
+    if(!menu&&som_render_policy_allows(&video_policy,SOM_RV_BANTER))som_parley_view(hud_ram,cam_look,width,height,pitch);
     if(cam_look&&cam_texts)
         som_cam_composite_ui(overlay_frame,cam_bytes,cam_text,cam_texts,
                              width==2u*SOM_CAM_W&&height==2u*SOM_CAM_H);

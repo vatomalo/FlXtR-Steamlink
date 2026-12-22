@@ -124,8 +124,9 @@ static inline int ssr_read(SomShadowRecord *r,const char *text){
 static inline const char *ssr_lesson(unsigned step){
     static const char *const say[]={
         "By day, walk up to someone and talk: accuse, defend, ask or claim.",
-        "Two people who cannot both be right? One lies. The journal keeps every word."};
-    return step<2u?say[step]:NULL;
+        "Two people who cannot both be right? One lies. The journal keeps every word.",
+        "By night, walk to someone and talk to use your role. What you learn is yours alone."};
+    return step<3u?say[step]:NULL;
 }
 /* One plain sentence of advice for the player's first time in a role. */
 static inline const char *ssr_role_advice(unsigned role){
@@ -207,12 +208,13 @@ static inline unsigned ssr_journal_lines(const SomShadowRecord *r,MpJournal *j,c
     return k;
 }
 /* What the opening of a round adds for someone new: the day lessons in the
- * very first round, and advice the first time they get a role. */
+ * very first round, and advice the first time they get a role (at dusk). */
 static inline void ssr_opening(const SomShadowRecord *r,MpWorld *w){
     const unsigned role=w->s.truth.role[0]%SH_ROLES;
     w->pace=(uint16_t)ssr_pace_percent(r);
-    if(!r->role_rounds[role])mpw_note(w,ssr_role_advice(role));
-    if(!r->rounds){mpw_note(w,ssr_lesson(0));mpw_note(w,ssr_lesson(1));}
-    w->lesson=!r->rounds;
+    if(!r->rounds){                                  /* one idea at a time */
+        mpw_note(w,ssr_lesson(0));w->lesson[0]=ssr_lesson(2);w->lesson[2]=ssr_lesson(1);
+    }
+    if(!r->role_rounds[role])w->lesson[1]=ssr_role_advice(role);
 }
 #endif

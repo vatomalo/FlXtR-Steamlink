@@ -79,8 +79,10 @@ static inline int som_combo_tick(SomCombo *c,unsigned long frame,int held){
 static inline void som_combo_text_at(const SomCombo *c,unsigned level,char out[24]){
     out[0]=0;
     if(!c->hits)return;
-    if(level)snprintf(out,24,"%u HIT%s LV%u",c->hits,c->mixes?" MIX":"",level);
-    else snprintf(out,24,"%u HIT",c->hits);
+    /* bounded so the text always fits (GCC 11 checks the worst case) */
+    const unsigned hits=c->hits>9999u?9999u:c->hits,lv=level>99u?99u:level;
+    if(lv)snprintf(out,24,"%u HIT%s LV%u",hits,c->mixes?" MIX":"",lv);
+    else snprintf(out,24,"%u HIT",hits);
 }
 static inline void som_combo_text(const SomCombo *c,char out[24]){
     som_combo_text_at(c,som_combo_level(c),out);

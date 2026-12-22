@@ -20,7 +20,8 @@ jobs:
       - uses: actions/checkout@v4
       - name: Build and run C proxy regression tests
         run: |
-          make test-som-native-town test-som-mapgen test-som-shadow-town test-som-shadow-agents test-som-manaplay test-som-render-policy test-som-mode-policy test-som-sprite-atlas test-som-creator test-som-ai-proxy test-som-depth-mask test-som-throw-skin test-som-enemy-tactics test-som-armour test-som-lock-reach test-som-general test-som-ai-player2 test-som-combo test-som-mentalist test-som-intercept test-som-overlay test-som-director test-som-songs test-som-net-pad test-som-telekinesis test-som-familiar-art test-som-raid test-som-jukebox test-som-weapon-mask test-som-perks
+          # Every test-som-* target in the Makefile (test-som-core runs in its own job).
+          make -k test-som-ai-player2 test-som-ai-proxy test-som-anatomy test-som-arena test-som-armour test-som-banter test-som-bunshin-deceive test-som-camera test-som-combat-events test-som-combo test-som-creator test-som-depth-mask test-som-director test-som-ecology test-som-enemy-intent test-som-enemy-tactics test-som-enemy-tells test-som-environment test-som-familiar-art test-som-fencing test-som-gather test-som-general test-som-general-discipline test-som-graphics test-som-intercept test-som-jukebox test-som-light test-som-lineage test-som-lock-reach test-som-manaplay test-som-map-clone test-som-mapgen test-som-mentalist test-som-mode-policy test-som-monk-rock test-som-native-town test-som-net-pad test-som-npc-work test-som-object-actions test-som-overlay test-som-perks test-som-population test-som-progression test-som-raid test-som-render-policy test-som-saga test-som-shadow-agents test-som-shadow-town test-som-songs test-som-sprite-atlas test-som-state-sections test-som-stealth test-som-substitution test-som-telekinesis test-som-throw-skin test-som-twin-arsenal test-som-weapon-mask test-som-weapon-styles test-som-world-e0 test-som-world-objects
           cc -std=c11 -Wall -Wextra -Werror -Isrc tests/som_disciplines_test.c -o /tmp/som-disciplines-test
           /tmp/som-disciplines-test
       - name: Python tests (AI bridge, planner, soundtrack, headless harness; no ROM)
@@ -73,4 +74,44 @@ jobs:
             build/som-ai/som_ai_proxy_libretro.so
             build/som-ai/SHA256SUMS
             build/som-ai/GIT_COMMIT
+          if-no-files-found: error
+
+  standalone-core:
+    # The SOM Ultimate core with the emulator built in, per target. No ROM.
+    needs: proxy-check
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [linux-x86_64, steamlink-armv7, android-armv7, android-arm64]
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Steam Link SDK (pinned, as on SkyLoft)
+        if: matrix.target == 'steamlink-armv7'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libc6-i386 lib32stdc++6 lib32z1
+          sdk="$RUNNER_TEMP/steamlink-sdk"
+          git init "$sdk"
+          git -C "$sdk" remote add origin https://github.com/ValveSoftware/steamlink-sdk.git
+          git -C "$sdk" fetch --depth 1 origin 62b4d098d1472c3534dd098ca2a0e0e10712f1c6
+          git -C "$sdk" checkout --detach FETCH_HEAD
+          echo "STEAMLINK_SDK_PATH=$sdk" >> "$GITHUB_ENV"
+      - name: Android NDK
+        if: startsWith(matrix.target, 'android-')
+        run: echo "ANDROID_NDK_HOME=$ANDROID_NDK_LATEST_HOME" >> "$GITHUB_ENV"
+      - name: Build the standalone core
+        run: bash scripts/build-som-core.sh ${{ matrix.target }}
+      - name: Load it in a minimal Libretro frontend (no FlXtR, no backend core)
+        if: matrix.target == 'linux-x86_64'
+        run: |
+          cc -std=gnu99 -Wall -Wextra -Werror tests/som_core_smoke.c -o som-core-smoke -ldl
+          ./som-core-smoke build/som-core/linux-x86_64/som_ultimate_libretro.so
+      - uses: actions/upload-artifact@v4
+        with:
+          name: som-ultimate-core-${{ matrix.target }}
+          path: |
+            dist/som-core/*.tar.gz
+            dist/som-core/*.tar.gz.sha256
           if-no-files-found: error

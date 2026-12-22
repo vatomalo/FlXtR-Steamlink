@@ -717,6 +717,12 @@ test-som-render-policy:
 	$(CC) $(CFLAGS) tests/som_render_policy_test.c -o build/som-render-policy-test
 	./build/som-render-policy-test
 
+.PHONY: test-som-parley
+test-som-parley:
+	@mkdir -p build
+	$(CC) $(CFLAGS) tests/som_parley_test.c -o build/som-parley-test
+	./build/som-parley-test
+
 .PHONY: test-som-biome
 test-som-biome:
 	@mkdir -p build

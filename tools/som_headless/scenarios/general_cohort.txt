@@ -7,6 +7,7 @@
 # game promotes the camp's Chobin Hood into a Ma Goblin in place; it stays
 # in the cohort by verified lineage (Wave F, src/som_lineage.h), not by species. Press and flank: general_pack.txt (melee wolves).
 # Start: the same .srm as wild_war_band.txt.
+#! env FLXTR_SOM_PARLEY=0
 #! expect-log GENERAL RAKKA TOTEM WARDEN \(goblin Monk, generation 0\) ELECTED in slot 0 on map 286
 #! expect-log COHORT RAKKA: slot \d \(species 0E, \d+% HP\) hold the line
 #! expect-log GENERAL RAKKA \(goblin, Monk\) orders the advance

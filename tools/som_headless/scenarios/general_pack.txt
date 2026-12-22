@@ -6,6 +6,7 @@
 # the boy: the general and the presser to his right, the flanker too; it
 # must cross to his left.
 # Start: the same .srm as wild_wolf_den.txt.
+#! env FLXTR_SOM_PARLEY=0
 #! expect-log GENERAL FENRA THE GREY HUNTER \(wolf Hunter, generation 0\) ELECTED in slot 0 on map 31
 #! expect-log GENERAL FENRA \(wolf, Hunter\) orders the advance
 #! expect-log COHORT FENRA: slot \d \(species 1F, \d+% HP\) press

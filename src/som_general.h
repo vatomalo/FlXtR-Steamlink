@@ -38,7 +38,8 @@
 #define SOM_GEN_PALETTE 0xDFA0u
 #define SOM_GEN_KEEP_AWAY 40          /* px (Manhattan) it keeps from a nemesis weapon */
 #define SOM_GEN_RETINT_FRAMES 60ul
-#define SOM_GEN_FILE_TAG "SOMGENERALS 4"
+#define SOM_GEN_FILE_TAG "SOMGENERALS 5"
+#define SOM_GEN_FILE_TAG_V4 "SOMGENERALS 4"
 #define SOM_GEN_FILE_TAG_V3 "SOMGENERALS 3"
 #define SOM_GEN_FILE_TAG_V2 "SOMGENERALS 2"
 #define SOM_GEN_FILE_TAG_V1 "SOMGENERALS 1"
@@ -67,6 +68,12 @@ typedef struct {
      * (recruit_at and successor_at are then final). */
     uint32_t died_at,recover_at,recruit_at,successor_at;
     unsigned recovered,lost;
+    /* v5: what it remembers of the party in words (src/som_parley.h). */
+    uint8_t met,truces,spared,broken;  /* talked; peace made; its life given; truces the party broke */
+    int8_t relation;                   /* -4 .. 4 */
+    uint8_t last;                      /* the last outcome (SOM_PAR_*) */
+    uint8_t by,slain_with;             /* hero who hurt it most (3 none); weapon that felled its predecessor (8 none) */
+    uint32_t talked_at;                /* world time */
 } SomGeneral;
 enum {SOM_GEN_ALIVE=0,SOM_GEN_DEAD=1};
 /* An arena stand-in for a camp's general (the arena_camp test command):
@@ -139,7 +146,7 @@ static inline unsigned som_gen_tint_profile(unsigned rank){
 static inline unsigned som_gen_defaults(SomGeneral *g){
     memset(g,0,sizeof(*g));
     snprintf(g->name,sizeof(g->name),"RABBITE ELITE");
-    g->species=0x00;g->home_map=130;g->rank=1;g->nemesis=-1;   /* Rabites west of Potos */
+    g->species=0x00;g->home_map=130;g->rank=1;g->nemesis=-1;g->by=3;g->slain_with=8;   /* Rabites west of Potos */
     return 1;
 }
 
@@ -157,7 +164,7 @@ static inline int som_gen_for_encounter(SomGeneral *g,unsigned *count,unsigned m
     if(*count>=max)return -1;
     SomGeneral *n=&g[*count];memset(n,0,sizeof(*n));
     n->id=e->id;n->species=som_eco_general_species(e);n->home_map=e->map;n->rank=1;n->nemesis=-1;
-    n->faction=e->faction;n->gclass=e->gclass;n->status=SOM_GEN_ALIVE;
+    n->faction=e->faction;n->gclass=e->gclass;n->status=SOM_GEN_ALIVE;n->by=3;n->slain_with=8;
     som_gen_name_generation(n,e,seed);
     return (int)(*count)++;
 }
@@ -196,9 +203,10 @@ static inline unsigned som_gen_advance(SomGeneral *g,const SomEcoEncounter *e,ui
     if(!g->recovered||now<g->successor_at)return what;
     const uint32_t id=g->id;const unsigned gen=g->gen+1u;
     const unsigned species=g->species,map=g->home_map,faction=g->faction,gclass=g->gclass;
+    const unsigned with=g->nemesis>=0?(unsigned)g->nemesis:8u;
     memset(g,0,sizeof(*g));
     g->id=id;g->gen=gen;g->species=species;g->home_map=map;g->faction=faction;g->gclass=gclass;
-    g->rank=1;g->nemesis=-1;g->status=SOM_GEN_ALIVE;
+    g->rank=1;g->nemesis=-1;g->status=SOM_GEN_ALIVE;g->by=3;g->slain_with=(uint8_t)with;
     som_gen_name_generation(g,e,seed);
     return what|SOM_GEN_TIME_SUCCESSOR;
 }
@@ -208,9 +216,10 @@ static inline unsigned som_gen_advance(SomGeneral *g,const SomEcoEncounter *e,ui
  *   h<24 hex bytes: 3 heroes x 8 habits>                          (v2)
  *   e<id hex>.<faction>.<class>.<status>.<gen>.<visits>              (v3)
  *   t<died>.<recover>.<recruit>.<successor>.<recovered>.<lost> (hex) (v4)
+ *   p<met>.<truces>.<spared>.<broken>.<relation>.<last>.<by>.<with>.<talked hex> (v5)
  *   name|title
- * Version 4 has a second line "C <world clock>" (som_gen_parse_clock).
- * Version 1-3 files still load (no habits / no identity: legacy; no world
+ * Version 4 on has a second line "C <world clock>" (som_gen_parse_clock).
+ * Version 1-4 files still load (no habits / no identity: legacy; no world
  * time: a dead general's deadlines start when it is read, som_gen_migrate). */
 static inline size_t som_gen_format_clock(const SomGeneral *g,unsigned count,uint32_t clock,char *out,size_t size){
     size_t n=(size_t)snprintf(out,size,"%s\nC %lu\n",SOM_GEN_FILE_TAG,(unsigned long)clock);
@@ -220,12 +229,13 @@ static inline size_t som_gen_format_clock(const SomGeneral *g,unsigned count,uin
         for(unsigned k=0;k<SOM_GEN_HEROES*SOM_GEN_HABITS;k++)
             snprintf(habits+2u*k,3,"%02X",e->habit[k/SOM_GEN_HABITS][k%SOM_GEN_HABITS]);
         n+=(size_t)snprintf(out+n,size-n,"%u %u %u %u %u %u %u %u %u %u %u %u %u %u %u %d h%s e%08X.%u.%u.%u.%u.%u"
-            " t%lX.%lX.%lX.%lX.%u.%u %s|%s\n",
+            " t%lX.%lX.%lX.%lX.%u.%u p%u.%u.%u.%u.%d.%u.%u.%u.%lX %s|%s\n",
             e->species,e->home_map,e->rank,e->encounters,e->defeats,e->wins,e->escapes,
             e->damage[0],e->damage[1],e->damage[2],e->damage[3],e->damage[4],e->damage[5],
             e->damage[6],e->damage[7],e->nemesis,habits,(unsigned)e->id,e->faction,e->gclass,e->status,
             e->gen,e->visits_dead,(unsigned long)e->died_at,(unsigned long)e->recover_at,
-            (unsigned long)e->recruit_at,(unsigned long)e->successor_at,e->recovered,e->lost,e->name,e->title);
+            (unsigned long)e->recruit_at,(unsigned long)e->successor_at,e->recovered,e->lost,
+            e->met,e->truces,e->spared,e->broken,e->relation,e->last,e->by,e->slain_with,(unsigned long)e->talked_at,e->name,e->title);
     }
     return n<size?n:size;
 }
@@ -235,21 +245,23 @@ static inline size_t som_gen_format(const SomGeneral *g,unsigned count,char *out
 /* The world clock of a v4 text; 0 (and *found 0) when it has none. */
 static inline uint32_t som_gen_parse_clock(const char *text,int *found){
     unsigned long c=0;const char *l=text?strchr(text,'\n'):NULL;
-    const int ok=l&&!strncmp(text,SOM_GEN_FILE_TAG "\n",sizeof(SOM_GEN_FILE_TAG))&&sscanf(l+1,"C %lu",&c)==1;
+    const int ok=l&&(!strncmp(text,SOM_GEN_FILE_TAG "\n",sizeof(SOM_GEN_FILE_TAG))||
+                     !strncmp(text,SOM_GEN_FILE_TAG_V4 "\n",sizeof(SOM_GEN_FILE_TAG_V4)))&&sscanf(l+1,"C %lu",&c)==1;
     if(found)*found=ok;
     return ok?(uint32_t)c:0u;
 }
 /* Number of generals read (0 on a bad tag or no valid line). */
 static inline unsigned som_gen_parse(const char *text,SomGeneral *g,unsigned max){
     if(!text)return 0;
-    const int v4=strncmp(text,SOM_GEN_FILE_TAG "\n",sizeof(SOM_GEN_FILE_TAG))==0;
+    const int v5=strncmp(text,SOM_GEN_FILE_TAG "\n",sizeof(SOM_GEN_FILE_TAG))==0;
+    const int v4=v5||strncmp(text,SOM_GEN_FILE_TAG_V4 "\n",sizeof(SOM_GEN_FILE_TAG_V4))==0;
     const int v3=v4||strncmp(text,SOM_GEN_FILE_TAG_V3 "\n",sizeof(SOM_GEN_FILE_TAG_V3))==0;
     const int v2=v3||strncmp(text,SOM_GEN_FILE_TAG_V2 "\n",sizeof(SOM_GEN_FILE_TAG_V2))==0;
     if(!v2&&strncmp(text,SOM_GEN_FILE_TAG_V1 "\n",sizeof(SOM_GEN_FILE_TAG_V1))!=0)return 0;
     const char *line=strchr(text,'\n');
     unsigned count=0;
     while(line&&*++line&&count<max){
-        SomGeneral e;memset(&e,0,sizeof(e));
+        SomGeneral e;memset(&e,0,sizeof(e));e.by=3;e.slain_with=8;
         int used=0;
         if(sscanf(line,"%u %u %u %u %u %u %u %u %u %u %u %u %u %u %u %d %n",&e.species,&e.home_map,
                   &e.rank,&e.encounters,&e.defeats,&e.wins,&e.escapes,&e.damage[0],&e.damage[1],
@@ -285,6 +297,14 @@ static inline unsigned som_gen_parse(const char *text,SomGeneral *g,unsigned max
                 if(sscanf(p,"t%lX.%lX.%lX.%lX.%u.%u %n",&d,&r,&q,&sc,&rc,&lo,&got)==6&&got>0&&rc<=1u){
                     e.died_at=(uint32_t)d;e.recover_at=(uint32_t)r;e.recruit_at=(uint32_t)q;e.successor_at=(uint32_t)sc;
                     e.recovered=rc;e.lost=lo;p+=got;
+                }
+            }
+            if(v5&&*p=='p'){
+                unsigned m=0,tr=0,sp=0,br=0,la=0,by=0,wi=0;int re=0,got=0;unsigned long ta=0;
+                if(sscanf(p,"p%u.%u.%u.%u.%d.%u.%u.%u.%lX %n",&m,&tr,&sp,&br,&re,&la,&by,&wi,&ta,&got)==9&&got>0&&
+                   m<=1u&&tr<256u&&sp<256u&&br<256u&&re>=-4&&re<=4&&la<8u&&by<=3u&&wi<=8u){
+                    e.met=(uint8_t)m;e.truces=(uint8_t)tr;e.spared=(uint8_t)sp;e.broken=(uint8_t)br;e.relation=(int8_t)re;
+                    e.last=(uint8_t)la;e.by=(uint8_t)by;e.slain_with=(uint8_t)wi;e.talked_at=(uint32_t)ta;p+=got;
                 }
             }
             size_t k=0;

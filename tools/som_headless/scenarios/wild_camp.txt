@@ -16,6 +16,7 @@
 # broke a chest and a barrel and the girl gathered two items, so 4, the
 # cap: a successor at 40 min); at 23 min it is still leaderless; at 41 min
 # a successor with another name takes the camp, stocked anew (made 8).
+#! env FLXTR_SOM_PARLEY=0
 #! expect-log ECOLOGY on: \d+ encounter\(s\) placed, 0 skipped
 #! expect-log ECOLOGY map 23: goblin woodland camp, goblin camp supplies: made 8, kept 0, refused 0 \(moved \d+\); general \S+ .*\(alive, generation 0\)
 #! expect-log GENERAL \S+ .*\(goblin Shaman, generation 0\) ELECTED in slot \d on map 23: species 0E

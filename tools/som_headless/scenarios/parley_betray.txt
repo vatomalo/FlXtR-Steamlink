@@ -1,0 +1,47 @@
+# "Go": the camp stands still and lets the party walk on. A blow from the
+# player now is a broken truce, remembered.
+#! expect-log PARLEY answer Go: passage
+#! expect-log PARLEY MOGG cries: (Traitors|So much|Liars)
+#! expect-no-log (wards its band|orders the advance).*(.*\n)*.*PARLEY answer
+#! expect-no-log PARLEY question refused
+#! start field.srm
+frames 900
+hold B 4
+frames 200
+hold B 4
+frames 200
+hold B 4
+frames 200
+hold B 4
+frames 300
+cmd goto_map 23
+cmd class_0
+frames 300
+hold LEFT 230
+until u8 A170 == 0x5A 1200 B
+frames 12
+hold RIGHT 3
+frames 12
+hold RIGHT 3
+frames 12
+hold RIGHT 3
+frames 12
+shot question
+hold B 3
+frames 30
+until u8 A170 == 0 300
+frames 90
+shot reply
+until_field 900 B
+frames 30
+shot still
+monster 1 -22 0
+hold B 2
+frames 28
+monster 1 -22 0
+hold B 2
+frames 28
+monster 1 -22 0
+hold B 2
+frames 60
+shot liar

@@ -1,0 +1,38 @@
+# A camp general greets the party in the text box and asks; "Fight" starts the
+# battle with a cry over its head, the pads free and the camp alive.
+#! expect-log PARLEY Mogg:Our hoard!
+#! expect-log PARLEY MOGG asks: .*\(weary, relation 0
+#! expect-log PARLEY answer Fight: battle
+#! expect-log PARLEY MOGG cries:
+#! expect-no-log PARLEY question refused
+#! start field.srm
+frames 900
+hold B 4
+frames 200
+hold B 4
+frames 200
+hold B 4
+frames 200
+hold B 4
+frames 300
+cmd goto_map 23
+cmd class_0
+frames 300
+hold LEFT 230
+until u8 A170 == 0x5A 1200 B
+frames 12
+shot question
+hold B 3
+frames 30
+until u8 A170 == 0 300
+frames 90
+shot reply
+until_field 900 B
+frames 20
+shot cry
+expect u8 00D0 == 0
+mark
+hold RIGHT 40
+frames 4
+expect-moved 20 90
+expect u8 E800 == 1

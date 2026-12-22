@@ -5,6 +5,7 @@
 # back (0 min) and the dead general with it: the next visit finds the camp
 # leaderless, so loading a state never makes time pass or names a
 # successor by itself.
+#! env FLXTR_SOM_PARLEY=0
 #! expect-log GENERAL \S+ fell at world time \d+ \(0 min\)
 #! expect-log harness\] snapshot camp_dead.state \d+ bytes serialize 1
 #! expect-log SUCCESSION goblin woodland camp: the camp took stock at 10 min, \d supplies lost

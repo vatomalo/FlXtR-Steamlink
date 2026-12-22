@@ -7,6 +7,7 @@
 # camp's items meanwhile; the loss counts only up to 4. Then both soldiers
 # are hurt (HP pokes): the Shaman heals one, and the heal uses up one of
 # the camp's whole supplies (heals allowed: the whole supplies, 3 at most).
+#! env FLXTR_SOM_PARLEY=0
 #! expect-log PROVISIONS \S+: 8 of 8 supplies whole: well supplied; max HP (\d+)(.*\n)*?.*CAMP 4 supplies destroyed(.*\n)*?.*PROVISIONS \S+: [0-4] of 8 supplies whole: the camp went short; max HP (\d+)
 #! expect-log PROVISIONS \S+: 8 of 8 supplies whole: well supplied; max HP 450
 #! expect-log PROVISIONS \S+: [0-4] of 8 supplies whole: the camp went short; max HP 270

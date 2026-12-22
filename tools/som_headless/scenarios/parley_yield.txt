@@ -1,0 +1,55 @@
+# Nearly beaten, the general yields in the text box; "Spare" lets it go: it
+# leaves its loot, lives, and is in the party's debt.
+#! expect-log PARLEY answer Fight: battle
+#! expect-log PARLEY MOGG asks: Let it end. I yield.
+#! expect-log PARLEY answer Spare: mercy \(relation 3\)
+#! expect-log LOOT MOGG dropped
+#! expect-log PARLEY MOGG and its camp withdraw alive
+#! expect-no-log GENERAL MOGG DEFEATED
+#! expect-no-log PARLEY question refused
+#! start field.srm
+frames 900
+hold B 4
+frames 200
+hold B 4
+frames 200
+hold B 4
+frames 200
+hold B 4
+frames 300
+cmd goto_map 23
+cmd class_0
+frames 300
+hold LEFT 230
+until u8 A170 == 0x5A 1200 B
+frames 12
+shot question
+hold B 3
+frames 30
+until u8 A170 == 0 300
+frames 90
+shot reply
+until_field 900 B
+poke E982 100
+poke E983 0
+monster 1 -22 0
+hold B 2
+frames 28
+monster 1 -22 0
+hold B 2
+frames 28
+monster 1 -22 0
+hold B 2
+frames 28
+monster 1 -22 0
+hold B 2
+until u8 A170 == 0x5A 900
+frames 12
+shot yield
+hold B 3
+frames 120
+shot reply2
+until_field 900 B
+frames 80
+shot spared
+expect u8 E800 != 1

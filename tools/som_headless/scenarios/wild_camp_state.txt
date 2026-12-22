@@ -11,6 +11,7 @@
 # The fight runs before any state is loaded: right after a reload the
 # scripted fight plays out differently (also without this change) and the
 # HP pokes no longer win it.
+#! env FLXTR_SOM_PARLEY=0
 #! expect-log ECOLOGY map 23: goblin woodland camp, goblin camp supplies: made 8, kept 0, refused 0 \(moved \d+\); general \S+ .*\(alive, generation 0\)
 #! expect-log harness\] snapshot camp_live.state \d+ bytes serialize 1
 #! expect-log GENERAL \S+ DEFEATED: .*nemesis sword.*DEAD

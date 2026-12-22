@@ -31,11 +31,11 @@ int main(void){
     assert(som_gen_parse(text,back,SOM_GEN_MAX)==1);
     assert(!strcmp(back[0].name,"RABBITE ELITE")&&back[0].damage[2]==17&&back[0].nemesis==2&&
            back[0].wins==1&&back[0].rank==1&&back[0].home_map==130&&back[0].species==0);
-    assert(som_gen_parse("SOMGENERALS 5\n0 130 1 0 0 0 0 0 0 0 0 0 0 0 0 -1 X\n",back,8)==0); /* future */
+    assert(som_gen_parse("SOMGENERALS 6\n0 130 1 0 0 0 0 0 0 0 0 0 0 0 0 -1 X\n",back,8)==0); /* future */
     /* v2 keeps the habits per hero; v1 files still load, with none. */
     g[0].habit[1][3]=0xC8;g[0].habit[2][7]=0x05;
     som_gen_format(g,1,text,sizeof(text));
-    assert(!strncmp(text,"SOMGENERALS 4\nC 0\n",18)&&strstr(text," h00"));
+    assert(!strncmp(text,"SOMGENERALS 5\nC 0\n",18)&&strstr(text," h00"));
     memset(back,0xEE,sizeof(back));
     assert(som_gen_parse(text,back,SOM_GEN_MAX)==1&&back[0].habit[1][3]==0xC8&&back[0].habit[2][7]==5&&
            back[0].habit[0][0]==0&&!strcmp(back[0].name,"RABBITE ELITE"));

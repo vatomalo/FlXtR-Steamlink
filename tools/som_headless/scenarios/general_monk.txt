@@ -4,6 +4,7 @@
 # blow whole with a riposte, and winds up a heavy palm strike (!!! PALM)
 # that a guard does not soften.
 # Start: the same .srm as wild_war_band.txt.
+#! env FLXTR_SOM_PARLEY=0
 #! expect-log GENERAL \S+ .*\(goblin Monk, generation 0\) ELECTED in slot \d on map 286: species 0B
 #! expect-log GENERAL \S+ \(Monk\) presses in
 #! expect-log GENERAL \S+ \(Monk\) reads the swing

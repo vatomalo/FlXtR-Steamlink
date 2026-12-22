@@ -1,0 +1,67 @@
+# "Talk" wins the goblin camp over: it withdraws alive, nothing locks. Ten
+# minutes later it remembers the peace and can be asked to fight along.
+#! expect-log PARLEY answer Talk: truce \(relation 2\)
+#! expect-log PARLEY MOGG and its camp withdraw alive \([23] gone\)
+#! expect-log PARLEY Mogg:You kept the peace
+#! expect-log PARLEY answer Join me: ally
+#! expect-no-log GENERAL MOGG (DEFEATED|WON)
+#! expect-no-log PARLEY question refused
+#! start field.srm
+frames 900
+hold B 4
+frames 200
+hold B 4
+frames 200
+hold B 4
+frames 200
+hold B 4
+frames 300
+cmd goto_map 23
+cmd class_0
+cmd parley_roll 3
+frames 300
+hold LEFT 230
+until u8 A170 == 0x5A 1200 B
+frames 12
+hold RIGHT 3
+frames 12
+shot question
+hold B 3
+frames 30
+until u8 A170 == 0 300
+frames 90
+shot reply
+until_field 900 B
+frames 80
+shot gone
+expect u8 E800 != 1
+mark
+hold RIGHT 40
+frames 4
+expect-moved 20 90
+cmd time_add 10
+cmd goto_map 16
+until u16 00DC == 16 600
+until_field 600
+frames 60
+cmd goto_map 23
+cmd class_0
+cmd parley_roll 3
+frames 300
+hold LEFT 230
+until u8 A170 == 0x5A 1200 B
+frames 12
+hold RIGHT 3
+frames 12
+shot question
+hold B 3
+frames 30
+until u8 A170 == 0 300
+frames 90
+shot reply
+until_field 900 B
+frames 60
+shot ally
+expect u8 E800 == 1
+frames 300
+shot ally2

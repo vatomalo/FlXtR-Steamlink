@@ -1,0 +1,37 @@
+# "Threaten": the tired chief takes the camp away; it thinks less of them.
+#! expect-log PARLEY answer Threaten: cowed \(relation -1\)
+#! expect-no-log PARLEY question refused
+#! start field.srm
+frames 900
+hold B 4
+frames 200
+hold B 4
+frames 200
+hold B 4
+frames 200
+hold B 4
+frames 300
+cmd goto_map 23
+cmd class_0
+cmd parley_roll 3
+frames 300
+hold LEFT 230
+until u8 A170 == 0x5A 1200 B
+frames 12
+hold RIGHT 3
+frames 12
+hold RIGHT 3
+frames 12
+shot question
+hold B 3
+frames 30
+until u8 A170 == 0 300
+frames 90
+shot reply
+until_field 900 B
+frames 80
+expect u8 00D0 == 0
+mark
+hold RIGHT 40
+frames 4
+expect-moved 20 90

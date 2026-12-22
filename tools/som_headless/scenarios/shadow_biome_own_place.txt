@@ -1,0 +1,22 @@
+# Shadows on map 160, whose own tiles are too narrow for a town: the venue is
+# the proven village of the same land instead, and the way back leads to 160.
+#! start campaign/real_potos_village_20261113.state
+#! expect-log biome volcanic, sample 160
+#! expect-log trying sample 64 of the same land
+#! expect-log native WFC 503 from town .*biome volcanic
+#! expect-no-log native roster mismatch
+#! expect-no-log no connected native town
+cmd camera_off
+frames 30
+cmd goto_map 160
+until u16 00DC == 160 600
+until_field 500 B
+frames 30
+cmd shadow_town 7
+until u16 00DC == 503 1500
+until_field 1200 B
+frames 30
+shot town
+cmd shadow_town_exit
+until u16 00DC == 160 900 B
+expect u16 00DC == 160

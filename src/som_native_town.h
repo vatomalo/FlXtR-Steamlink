@@ -129,8 +129,10 @@ typedef struct {
     unsigned attempts,model_failed,wfc_failed,trigger_cells,small_plaza,no_seat,encode_failed,readback_failed;
     unsigned stage;              /* 1 own tiles, 2 + compatible peers, 3 relaxed plaza */
 } SntReport;
-/* relaxed: only the arrival walk-in is forced open (not the whole meeting
- * square); the residents still stand in the NPC loader's spawn window. */
+/* relaxed 1: only the arrival walk-in is forced open (not the whole meeting
+ * square); 2: any walkable tile will do there, even under a tree; 3: the
+ * whole square, of any walkable tile, and people stand in the open where they
+ * can. The residents always stand in the NPC loader's spawn window. */
 static inline int snt_solve_mode(const SomgModel *m,const SntResident *res,unsigned count,uint32_t seed,SntTown *out,
                                  SntReport *rep,int relaxed){
     SntReport ignore;if(!rep)rep=&ignore;
@@ -148,11 +150,12 @@ static inline int snt_solve_mode(const SomgModel *m,const SntResident *res,unsig
         memset(&plan,0,sizeof(plan));
         for(unsigned y=0;y<SOMG_H;y++)for(unsigned x=0;x<SOMG_W;x++)
             if(!x||!y||x==SOMG_W-1u||y==SOMG_H-1u)plan.mask[y*SOMG_W+x]=SOMG_MASK_BLOCK;
+        const uint8_t ground=relaxed<2?SOMG_MASK_OPEN:SOMG_MASK_WALK;
         /* Arrival 71 is (21,37) and walks LEFT by 56 px in the native
          * engine. Preserve that walk-in and the NPC loader's spawn window.
          * Leave the rest of the native town to the sample-trained WFC. */
-        for(unsigned y=33;y<=37;y++)for(unsigned x=16;x<=24;x++)plan.mask[y*SOMG_W+x]=SOMG_MASK_WALK;
-        if(!relaxed)for(unsigned y=28;y<=34;y++)for(unsigned x=14;x<=26;x++)plan.mask[y*SOMG_W+x]=SOMG_MASK_WALK;
+        for(unsigned y=33;y<=37;y++)for(unsigned x=16;x<=24;x++)plan.mask[y*SOMG_W+x]=ground;
+        if(!relaxed||relaxed==3)for(unsigned y=28;y<=34;y++)for(unsigned x=14;x<=26;x++)plan.mask[y*SOMG_W+x]=ground;
         w.rng=somg_rand(&rng);
         if(!somg_init_domains(&w,&plan)||!somg_wfc(&w)){rep->wfc_failed++;continue;}
         uint16_t tok[SOMG_CELLS];uint8_t seen[SOMG_CELLS];int valid=1;
@@ -167,9 +170,10 @@ static inline int snt_solve_mode(const SomgModel *m,const SntResident *res,unsig
          * Keep the approach clear and leave two tiles between actors. */
         for(unsigned j=0;j<count;j++){
             unsigned best=SOMG_CELLS,choices=0;
-            for(unsigned i=0;i<SOMG_CELLS;i++){
+            for(int hidden=0;hidden<=(relaxed>=2)&&best==SOMG_CELLS;hidden++)for(unsigned i=0;i<SOMG_CELLS;i++){
                 unsigned x=i%SOMG_W,y=i/SOMG_W;
                 if(!seen[i]||y<28u||y>=35u||x<12u||x>27u)continue;
+                if(!hidden&&(!somg_has(&m->open,tok[i])||!somg_has(&m->open,tok[i-SOMG_W])))continue;   /* in plain sight */
                 if(!seen[i-1]||!seen[i+1]||!seen[i-SOMG_W]||!seen[i+SOMG_W])continue;
                 int clear=1;
                 for(unsigned k=0;k<j;k++){
@@ -254,20 +258,46 @@ static inline int snt_generate_report(const uint8_t *rom,size_t size,unsigned so
                 if(somg_model_build_samples(m,rom,size,mem,samples[first],samples+first,n-first,0)){
                     built=1;
                     ok=snt_solve_mode(m,res,count,seed^0x9E3779B9u,out,rep,0);if(ok)rep->stage=2;
-                    if(!ok&&!SOMG_CANCELLED()){ok=snt_solve_mode(m,res,count,seed^0x7F4A7C15u,out,rep,1);if(ok)rep->stage=3;}
+                    if(!ok&&!SOMG_CANCELLED()){ok=snt_solve_mode(m,res,count,seed^0x7F4A7C15u,out,rep,1)||
+                       snt_solve_mode(m,res,count,seed^0x3C6EF372u,out,rep,3)||
+                       snt_solve_mode(m,res,count,seed^0xDAA66D2Bu,out,rep,2);if(ok)rep->stage=3;}
                     break;
                 }
                 rep->model_failed++;                 /* too many tiles together: drop the smallest peer */
             }
             if(!ok&&!built&&own&&!SOMG_CANCELLED()&&somg_model_build_samples(m,rom,size,mem,source,samples,1,0)){
-                ok=snt_solve_mode(m,res,count,seed^0x7F4A7C15u,out,rep,1);if(ok)rep->stage=3;
+                ok=snt_solve_mode(m,res,count,seed^0x7F4A7C15u,out,rep,1)||
+                   snt_solve_mode(m,res,count,seed^0x3C6EF372u,out,rep,3)||
+                       snt_solve_mode(m,res,count,seed^0xDAA66D2Bu,out,rep,2);if(ok)rep->stage=3;
             }
         }
     }
     free(m);free(scratch);free(mem);return ok;
 }
+/* One round of tries on the map's own tiles, no peers and no fallbacks: for a
+ * place nobody has proven, where a known village is the better second try. */
+static inline int snt_generate_quick(const uint8_t *rom,size_t size,unsigned source,const SntResident *res,unsigned count,
+                                     uint32_t seed,SntTown *out,SntReport *rep){
+    const uint16_t one=(uint16_t)source;
+    if(size<0x400000u||source>=SOMG_MAP)return 0;
+    SomgModel *m=malloc(sizeof(*m));uint8_t *mem=malloc(0x10000);const uint8_t *h=somg_header(rom,source);
+    int ok=0;
+    if(m&&mem&&h&&snt_sample_ok(rom,size,source,h[2],mem)&&somg_model_build_samples(m,rom,size,mem,source,&one,1,0))
+        ok=snt_solve_mode(m,res,count,seed,out,rep,0);
+    else rep->model_failed++;
+    if(ok)rep->stage=1;
+    free(m);free(mem);return ok;
+}
 static inline int snt_generate(const uint8_t *rom,size_t size,unsigned source,const SntResident *res,unsigned count,uint32_t seed,SntTown *out){
     return snt_generate_report(rom,size,source,res,count,seed,out,NULL);
+}
+/* Header byte 7 is the set of character palettes, FF on fighting maps: with FF
+ * the engine loads only three actors and the villagers' colours are missing.
+ * The venue takes the byte of the town its people come from. */
+#define SNT_PEOPLE_POTOS 0x10u
+static inline void snt_people(SntTown *t,const uint8_t *rom,unsigned town,unsigned origin){
+    const uint8_t *a=somg_header(rom,town),*b=somg_header(rom,origin);
+    t->hdr[7]=a&&a[7]!=0xFFu?a[7]:b&&b[7]!=0xFFu?b[7]:SNT_PEOPLE_POTOS;
 }
 /* The caller validates both ROM images first. No campaign records modified. */
 static inline void snt_install(uint8_t *rom,const SntTown *r){

@@ -36,8 +36,10 @@ func adbPeer(address net.Addr, allowed netip.Addr) bool {
 
 func (b *adbBridge) close(){
     b.once.Do(func(){
-        b.cancel()
+        /* Listeners first: cancelling ends the open connections, and nobody
+         * who sees that may still find the port open. */
         for _,listener:=range b.listeners{_ = listener.Close()}
+        b.cancel()
         b.mu.Lock();defer b.mu.Unlock()
         for conn:=range b.connections{_ = conn.Close()}
     })

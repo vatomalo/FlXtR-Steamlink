@@ -56,7 +56,7 @@ enum {
     SOMG_ROUTE_MAX=SOMG_CELLS
 };
 enum {SOMG_CLS_BLOCK,SOMG_CLS_WALK,SOMG_CLS_TRIGGER};
-enum {SOMG_ANY,SOMG_MASK_WALK,SOMG_MASK_BLOCK,SOMG_MASK_FIXED};
+enum {SOMG_ANY,SOMG_MASK_WALK,SOMG_MASK_BLOCK,SOMG_MASK_FIXED,SOMG_MASK_OPEN};
 static const uint16_t somg_samples[]={128,129,130};
 #define SOMG_SAMPLES (sizeof(somg_samples)/sizeof(somg_samples[0]))
 
@@ -209,6 +209,79 @@ static inline const uint8_t *somg_header(const uint8_t *rom,unsigned map){
     const unsigned p=somg_w(rom,somg_at(0xC8,0x7000u+2u*map)),q=somg_w(rom,somg_at(0xC8,0x7000u+2u*map+2u));
     return q<p+8u?NULL:rom+somg_at(0xC8,p);
 }
+/* The four SNES tilemap words of each 16x16 tile of both layers, from the
+ * packed stream of the tile set ($CB:4000, decoder $C2:A069; som-decomp
+ * docs/maps.md 4, tools/map_tile_words.py). Checked against the running game
+ * on two maps, 768 of 768 words per layer (2026-12-22). 0: malformed. */
+static inline int somg_tile_words(const uint8_t *rom,size_t size,unsigned hdr2,uint16_t l1[768],uint16_t l2[768]){
+    const size_t table=0xB4000u+3u*(hdr2&0x3Fu);
+    if(size<table+3u)return 0;
+    size_t bit=8u*((size_t)(rom[table]|rom[table+1]<<8|(rom[table+2]&0x3F)<<16));
+    const unsigned both=(hdr2&0xC0u)!=0;
+    unsigned v=0;
+#define SOMG_BITS(n) ({unsigned r_=0;for(unsigned b_=0;b_<(n);b_++,bit++){if((bit>>3)>=size)return 0;r_=r_<<1|(rom[bit>>3]>>(7u-(bit&7u))&1u);}r_;})
+    for(unsigned i=0;i<768u<<both;i++){
+        const unsigned op=SOMG_BITS(2u);
+        if(op==1u)v=(v&0xFF00u)|((v+1u)&0xFFu);
+        else if(op==2u)v=(v&0xFF00u)|((v-1u)&0xFFu);
+        else if(op==3u){
+            const unsigned kind=SOMG_BITS(2u);
+            if(kind==0u)v+=SOMG_BITS(6u);
+            else if(kind==1u)v-=64u-SOMG_BITS(6u);
+            else if(kind==2u){
+                const unsigned f=SOMG_BITS(4u);unsigned hi=v>>8&0xFFu;
+                hi=f<8u?(hi&0xE3u)|f<<2:(hi&31u)|(f*32u&0xFFu);
+                v=(v&0xFFu)|hi<<8;
+                const unsigned step=SOMG_BITS(6u);
+                v=step>=32u?v-(64u-step):v+step;
+            }else v=SOMG_BITS(16u);
+        }
+        v&=0xFFFFu;
+        const unsigned alt=i>=768u,k=i%768u;          /* the second half is the alternative set */
+        if(!both||((hdr2&0x40u)!=0)==alt)l1[k]=(uint16_t)v;
+        if(!both||((hdr2&0x80u)!=0)==alt)l2[k]=(uint16_t)v;
+    }
+#undef SOMG_BITS
+    return 1;
+}
+/* Opaque pixels (0..64) of each background character of a graphics set, from
+ * its record list ($CC:E27E, loader $C1:F413; docs/maps.md 4). Many priority
+ * tiles are blank: the priority bit alone does not say that a tile hides
+ * anyone. Returns the characters read, 0 when malformed. */
+#define SOMG_CHARS 1024u
+#define SOMG_OVER_MAX 40u               /* of 256 pixels: grass tips are fine, a crown is not */
+static inline unsigned somg_char_ink(const uint8_t *rom,size_t size,unsigned hdr0,uint8_t ink[SOMG_CHARS]){
+    const unsigned set=hdr0&0x3Fu,from=somg_w(rom,0xCE27Eu+2u*set),to=somg_w(rom,0xCE280u+2u*set);
+    unsigned n=0;
+    memset(ink,0,SOMG_CHARS);
+    if(to<from||(to-from)%3u||0xC0000u+to>size)return 0;
+    for(unsigned at=from;at<to;at+=3u){
+        const uint8_t *r=rom+0xC0000u+at;
+        const unsigned word=(unsigned)(r[0]|r[1]<<8),mode=word>>13,tile=word&0x1FFFu;
+        const unsigned pool=mode<4u?0u:mode<6u?1u:mode==6u?2u:3u,unit=pool==0u?16u:pool==1u?24u:pool==2u?32u:64u;
+        const uint8_t *q=rom+0xCE270u+3u*pool;
+        const size_t base=((size_t)(q[0]|q[1]<<8|(q[2]&0x3F)<<16)+(size_t)tile*unit);
+        const unsigned chars=(r[2]+1u)*(pool==3u?2u:1u),step=pool==3u?32u:unit;
+        if(base+(size_t)chars*step>size)return 0;
+        /* missing planes are filled by the mode's bits */
+        const uint8_t fill=(pool==0u&&(mode&3u))||(pool==1u&&(mode&1u))?0xFFu:0u;
+        for(unsigned c=0;c<chars&&n<SOMG_CHARS;c++,n++){
+            const uint8_t *g=rom+base+(size_t)c*step;
+            for(unsigned y=0;y<8u;y++){
+                uint8_t on=(uint8_t)(g[2u*y]|g[2u*y+1u]|fill);
+                if(pool==1u)on|=g[16u+y];
+                else if(pool>1u)on|=(uint8_t)(g[16u+2u*y]|g[17u+2u*y]);
+                ink[n]=(uint8_t)(ink[n]+__builtin_popcount(on));
+            }
+        }
+    }
+    return n;
+}
+/* Pixels of a 16x16 tile that are drawn over a sprite of priority 2. */
+static inline unsigned somg_over(const uint16_t w[4],const uint8_t ink[SOMG_CHARS]){
+    unsigned n=0;for(unsigned q=0;q<4u;q++)if(w[q]&0x2000u)n+=ink[w[q]&0x3FFu];
+    return n;
+}
 /* Native collision of a layer-1 tile for the generator: walkable = floor
  * height type 0 or 2 (they connect), not solid, no layer switch, no slope,
  * no cut tile (closed until cut), no current, no trigger or return door. */
@@ -240,6 +313,7 @@ typedef struct {
      * direction, so propagation walks these instead of 512-bit sets */
     uint16_t adj_at[4][SOMG_TOKMAX+1],adj[SOMG_ADJMAX];
     SomgSet walk,block,any;
+    SomgSet open;                       /* walkable, and nothing of the tile is drawn over a walker */
     SomgSet reach[3][4];                /* what walk, block and any allow next door, per direction */
     int exit_tok[2];                    /* upper and lower exit marker pair */
     int16_t exit_patch[4][3];           /* the template's cells around them: rows y-1..y+2, columns x-1..x+1 */
@@ -319,6 +393,19 @@ static int somg_model_build_samples(SomgModel *m,const uint8_t *rom,size_t size,
         if(m->cls[t]==SOMG_CLS_WALK)somg_set(&m->walk,t);
         if(m->cls[t]==SOMG_CLS_BLOCK)somg_set(&m->block,t);
         if(m->cls[t]!=SOMG_CLS_TRIGGER)somg_set(&m->any,t);
+    }
+    /* Tree crowns, arches and deep water can be walked under or in; people
+     * must not be left standing there. A sprite's lower half is drawn at
+     * priority 2 on ground codes 0, 2, 6 and 7 (docs/maps.md 14.4). */
+    {
+        uint16_t w1[768],w2[768];
+        uint8_t ink[SOMG_CHARS];
+        if(somg_tile_words(rom,size,m->hdr[2],w1,w2)&&somg_char_ink(rom,size,m->hdr[0],ink))for(unsigned t=0;t<m->ntok;t++){
+            const unsigned code=m->a1[4u*m->l1[t]+1u]&7u;
+            const unsigned over=somg_over(w1+4u*m->l1[t],ink)+somg_over(w2+4u*m->l2[t],ink);
+            if(somg_has(&m->walk,t)&&over<=SOMG_OVER_MAX&&(code==0u||code==2u||code>=6u))somg_set(&m->open,t);
+        }
+        if(!somg_count(&m->open))m->open=m->walk;
     }
     for(unsigned k=0;k<3u;k++){
         const SomgSet *from=k==0u?&m->walk:k==1u?&m->block:&m->any;
@@ -634,6 +721,7 @@ static int somg_init_domains(SomgWfc *w,const SomgPlan *p){
         switch(p->mask[i]){
         case SOMG_MASK_WALK:*d=m->walk;break;
         case SOMG_MASK_BLOCK:*d=m->block;break;
+        case SOMG_MASK_OPEN:*d=m->open;break;
         case SOMG_MASK_FIXED:memset(d,0,sizeof(*d));somg_set(d,(unsigned)p->fixed[i]);break;
         default:*d=m->any;
         }

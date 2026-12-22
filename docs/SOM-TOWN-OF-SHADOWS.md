@@ -31,6 +31,35 @@ slots. NPC interaction uses the existing native Shadows menu and one
 MpWorld simulation (day/night, suspicion, private facts, voting and results).
 The campaign NPCs and event scripts are not removed or overwritten.
 
+## The lands (biomes)
+
+`src/som_biome.h` chooses where an evening is held. The first at an outdoor
+place is that place itself; indoors (a shop, an inn) it is a village of the
+land outside, never the shop's floor. Each further evening moves to another
+land; ten evenings visit all ten: forest, jungle, snow, desert, swamp,
+mountain, volcanic, coastal, ruins, imperial.
+
+- A land is a set of the game's own maps to learn from, so tiles, neighbour
+  rules, proportions, palette and water animation come from there. The
+  volcanic town has map 64's layout rules with map 160's palette, warmed by
+  the biome's `light`; it borrows palette set 5A while the party is there and
+  puts it back after.
+- People keep their own town's character palettes (header byte 7). With the
+  sample's `FF` (fighting map) the engine loads only three actors: that broke
+  jungle, coastal and ruins until 2026-12-23.
+- Nobody stands under a tree crown or an arch: the generator decodes the tile
+  words and counts the opaque pixels drawn over a sprite. Both decoders were
+  compared with the running game: 768 of 768 words per layer and 864 of 864
+  characters, on two maps.
+- A place not in the table gets one quick try, then the land's proven village.
+- The biome, its version and the sample are part of the seed and cache name.
+- Tests: `make test-som-biome` (with the ROM as argument it generates six
+  towns from every sample); scenarios `shadow_biome_*`; test command
+  `shadow_biome NAME`.
+
+Not done: encounters and landmarks per land, and biomes for Luka's regions.
+Generation time on the Steam Link has not been measured.
+
 ## Entry and exit
 
 Speak to a host and choose Shadows. The same staged native fade redirection

@@ -214,7 +214,17 @@ static json_object *games_import(void){
 #ifdef FLXTR_DESKTOP
     games_ensure_local_roms();
     const char *custom=getenv("FLXTR_ROM_DIR");
-    if(custom&&game_absolute(custom))game_scan(games,custom,0,0);
+    if(custom&&game_absolute(custom)&&strlen(custom)<sizeof(path)){
+        /* An own copy: the Windows getenv reuses its buffers during the scan.
+         * Its value also has backslashes; library paths use slashes. */
+        strcpy(path,custom);
+#ifdef _WIN32
+        for(char *p=path;*p;p++)if(*p=='\\')*p='/';
+#endif
+        for(size_t n=strlen(path);n>3&&path[n-1]=='/';)path[--n]=0;
+        char root[PATH_MAX];strcpy(root,path);
+        game_scan(games,root,0,0);
+    }
 #endif
     snprintf(path,sizeof(path),"%s/.home/.config/retroarch",games_home());game_scan(games,path,0,1);
     snprintf(path,sizeof(path),"%s/roms",games_home());game_scan(games,path,0,0);

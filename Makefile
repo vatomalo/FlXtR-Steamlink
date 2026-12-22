@@ -717,6 +717,12 @@ test-som-render-policy:
 	$(CC) $(CFLAGS) tests/som_render_policy_test.c -o build/som-render-policy-test
 	./build/som-render-policy-test
 
+.PHONY: test-som-biome
+test-som-biome:
+	@mkdir -p build
+	$(CC) $(CFLAGS) tests/som_biome_test.c -o build/som-biome-test
+	./build/som-biome-test
+
 .PHONY: test-som-text-box
 test-som-text-box:
 	@mkdir -p build

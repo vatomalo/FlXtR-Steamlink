@@ -71,7 +71,7 @@ with tempfile.TemporaryDirectory(prefix='FlXtR Windows data ø ') as temp:
         assert any(g['rom'].endswith('/roms/phone/phone-test.nes') for g in games)
         assert (home/'roms/SNES').is_dir() and (home/'roms/NES').is_dir()
         assert any(g['rom']==custom_rom.as_posix() and g['core'].endswith('snes9x2005_libretro.dll')
-                   for g in games)
+                   for g in games),(custom_rom.as_posix(),games)
         assert phone('POST','',urlencode({'play':'fixture.mp4'}),True)[0]==200
         assert phone('POST','',urlencode({'play':'fixture.mp4'}),True)[0]==409
         assert phone('POST','',urlencode({'control':'s'}),True)[0]==200

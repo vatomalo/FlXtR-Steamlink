@@ -1,5 +1,7 @@
 # From the merchant into the generated native town and back to the shop: the
-# town outside (map 131) is the sample when the shop itself is too small.
+# venue is a village of the land outside, never the shop's own floor.
+#! expect-log native WFC 503 from town 257.*biome forest
+#! expect-no-log native roster mismatch
 #! expect-log MANAPLAY invitation from Trader accepted
 #! expect-log TOWN Shadows begins on map 503
 #! start campaign/real_potos_village_20261113.state

@@ -23,7 +23,7 @@ COMMANDS = re.compile(r"^(frames \d+|bench \d+|hold2? [A-Z0-9,]+ \d+|holdboth (-
                       r"(==|!=|<|<=|>|>=) (0x[0-9A-Fa-f]+|\d+)|poke [0-9A-Fa-f]+ (0x[0-9A-Fa-f]+|\d+)|monster [0-2] -?\d+ -?\d+|hero [12] -?\d+ -?\d+|"
                       r"rock 0x[0-9A-Fa-f]+( [0-2])?|expect-rock (cut|intact)|"
                       r"until u(8|16) [0-9A-Fa-f]+ (==|!=|<|<=|>|>=) (0x[0-9A-Fa-f]+|\d+) \d+( [A-Z0-9,]+)?|"
-                      r"until_field \d+( [A-Z0-9,]+)?|walkto \d+ \d+ \d+|trace \d+)$")
+                      r"until_field \d+( [A-Z0-9,]+)?|expect-box \d+ \d+( [A-Z0-9,]+)?|(expect|page)-text \d+ \S.*|walkto \d+ \d+ \d+|trace \d+)$")
 
 
 class RewriteTests(unittest.TestCase):

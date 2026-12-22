@@ -102,6 +102,7 @@ static inline uint64_t som_xp_event(unsigned long frame,unsigned kind){
 #define SOM_XPL_WINDOW 90ul             /* frames for a queued blow to land */
 typedef struct {
     uint8_t used,discipline,kind,slot,species,style;
+    uint8_t who;                 /* the hero it pays (2026-12-22: levels are per hero) */
     uint16_t base,hp_before;
     uint32_t gen;
     unsigned long frame;
@@ -114,24 +115,29 @@ typedef struct {
 enum {SOM_XPL_WAIT,SOM_XPL_CONFIRMED,SOM_XPL_WITHHELD};
 enum {SOM_XPL_ADDED=1,SOM_XPL_DUPLICATE=0,SOM_XPL_OWN_SIDE=-1,SOM_XPL_NO_ROOM=-2,SOM_XPL_BAD=-3};
 static inline void som_xpl_clear(SomXpLedger *l){memset(l,0,sizeof(*l));}
-static inline int som_xpl_add(SomXpLedger *l,unsigned discipline,unsigned base,unsigned kind,unsigned slot,
-                              unsigned species,uint32_t gen,unsigned hp_before,int own_side,int style,
-                              unsigned long frame,const char *why){
-    if(!l||discipline>=SOM_DISCIPLINE_COUNT||slot>2u||!base)return SOM_XPL_BAD;
+static inline int som_xpl_add_by(SomXpLedger *l,unsigned who,unsigned discipline,unsigned base,unsigned kind,
+                                 unsigned slot,unsigned species,uint32_t gen,unsigned hp_before,int own_side,
+                                 int style,unsigned long frame,const char *why){
+    if(!l||who>2u||discipline>=SOM_DISCIPLINE_COUNT||slot>2u||!base)return SOM_XPL_BAD;
     if(own_side){l->refused++;return SOM_XPL_OWN_SIDE;}
     int free_at=-1;
     for(unsigned i=0;i<SOM_XPL_CAP;i++){
         const SomXpPending *e=&l->p[i];
         if(!e->used){if(free_at<0)free_at=(int)i;continue;}
-        if(e->discipline==discipline&&e->kind==kind&&e->slot==slot&&e->gen==gen&&e->frame==frame)
+        if(e->who==who&&e->discipline==discipline&&e->kind==kind&&e->slot==slot&&e->gen==gen&&e->frame==frame)
             return SOM_XPL_DUPLICATE;
     }
     if(free_at<0){l->full++;return SOM_XPL_NO_ROOM;}
     SomXpPending *e=&l->p[free_at];
-    e->used=1;e->discipline=(uint8_t)discipline;e->kind=(uint8_t)kind;e->slot=(uint8_t)slot;
+    e->used=1;e->who=(uint8_t)who;e->discipline=(uint8_t)discipline;e->kind=(uint8_t)kind;e->slot=(uint8_t)slot;
     e->species=(uint8_t)species;e->style=(uint8_t)(style!=0);e->base=(uint16_t)(base>0xFFFFu?0xFFFFu:base);
     e->hp_before=(uint16_t)(hp_before>0xFFFFu?0xFFFFu:hp_before);e->gen=gen;e->frame=frame;e->why=why;
     return SOM_XPL_ADDED;
+}
+static inline int som_xpl_add(SomXpLedger *l,unsigned discipline,unsigned base,unsigned kind,unsigned slot,
+                              unsigned species,uint32_t gen,unsigned hp_before,int own_side,int style,
+                              unsigned long frame,const char *why){
+    return som_xpl_add_by(l,0u,discipline,base,kind,slot,species,gen,hp_before,own_side,style,frame,why);
 }
 /* gen_now: the slot's occupant now; hp_now its HP; defeated: that very
  * occupant (e->gen) was defeated since the blow. */

@@ -13,7 +13,7 @@ static unsigned id_of(const char *key){
 /* The view the proxy builds (som_perk_rt_view) from the class menu state. */
 static SomPerkUnlockView view_of(const SomDisciplines *d,unsigned who,unsigned hero_level){
     SomPerkUnlockView v;memset(&v,0,sizeof(v));
-    v.level=d->level;v.classless=d->classless;v.held=d->held[who];v.hero_level=(uint8_t)hero_level;
+    v.level=d->level[who%3u];v.classless=d->classless;v.held=d->held[who];v.hero_level=(uint8_t)hero_level;
     return v;
 }
 /* a perk the engine runs and one it does not (yet) */
@@ -32,25 +32,25 @@ static void test_capacity(void){
 }
 static void test_unlocks(void){
     SomDisciplines d;memset(&d,0,sizeof(d));
-    for(unsigned i=0;i<SOM_DISCIPLINE_COUNT;i++)d.level[i]=1;
+    for(unsigned i=0;i<SOM_DISCIPLINE_COUNT;i++){for(unsigned h_=0;h_<3u;h_++)d.level[h_][i]=1;}
     const SomPerkDef *deaths=som_perk_def_by_id(id_of("bushido.deaths_edge"));      /* novice */
     const SomPerkDef *bushido=som_perk_def_by_id(id_of("bushido.bushido"));         /* adept, 10 */
     const SomPerkDef *okuri=som_perk_def_by_id(id_of("bushido.okuri_kaze"));        /* needs Bushido */
     SomPerkUnlockView v=view_of(&d,0,10);
     assert(som_prt_unlocked(deaths,&v)&&!som_prt_unlocked(bushido,&v));
-    d.level[SOM_DISC_BUSHIDO]=10;v=view_of(&d,0,10);
+    {for(unsigned h_=0;h_<3u;h_++)d.level[h_][SOM_DISC_BUSHIDO]=10;}v=view_of(&d,0,10);
     assert(som_prt_unlocked(bushido,&v)&&!som_prt_unlocked(okuri,&v));
-    d.level[SOM_DISC_BUSHIDO]=28;v=view_of(&d,0,10);
+    {for(unsigned h_=0;h_<3u;h_++)d.level[h_][SOM_DISC_BUSHIDO]=28;}v=view_of(&d,0,10);
     assert(som_prt_unlocked(okuri,&v));
     /* classless games: the hero must have had the class (old saves: open) */
     d.classless=1;v=view_of(&d,0,10);
     assert(!som_prt_unlocked(deaths,&v));
     d.held[1]=(uint16_t)(1u<<SOM_DISC_BUSHIDO);
-    assert(!som_prt_unlocked(deaths,&v)&&som_prt_unlocked(deaths,&(SomPerkUnlockView){d.level,d.held[1],1,10}));
+    assert(!som_prt_unlocked(deaths,&v)&&som_prt_unlocked(deaths,&(SomPerkUnlockView){d.level[0],d.held[1],1,10}));
     /* universal perks follow the hero's own level */
     const SomPerkDef *wind=som_perk_def_by_id(id_of("universal.second_wind"));      /* level 5 */
-    assert(!som_prt_unlocked(wind,&(SomPerkUnlockView){d.level,0,1,4})&&
-           som_prt_unlocked(wind,&(SomPerkUnlockView){d.level,0,1,5}));
+    assert(!som_prt_unlocked(wind,&(SomPerkUnlockView){d.level[0],0,1,4})&&
+           som_prt_unlocked(wind,&(SomPerkUnlockView){d.level[0],0,1,5}));
     /* switching the active class changes nothing: the view never reads it */
     d.classless=0;d.selected=SOM_DISC_BUSHIDO;
     SomPerkUnlockView a=view_of(&d,0,10);d.selected=SOM_DISC_MARTIAL_ARTS;
@@ -60,7 +60,7 @@ static void test_unlocks(void){
 }
 static void test_equip_rules(void){
     SomDisciplines d;memset(&d,0,sizeof(d));
-    for(unsigned i=0;i<SOM_DISCIPLINE_COUNT;i++)d.level[i]=100;
+    for(unsigned i=0;i<SOM_DISCIPLINE_COUNT;i++){for(unsigned h_=0;h_<3u;h_++)d.level[h_][i]=100;}
     SomPerkRuntime rt;som_prt_init(&rt);
     const SomPerkUnlockView v=view_of(&d,0,1);              /* capacity 6 */
     const SomPerkDef *off=pick(0,8),*on=pick(1,2);
@@ -93,7 +93,7 @@ static void test_equip_rules(void){
     }
     if(used==6u)assert(som_prt_equip(&rt,0,one->id,&v)==SOM_PEQ_CAPACITY);
     /* a bigger hero has room */
-    assert(som_prt_equip(&rt,0,one->id,&(SomPerkUnlockView){d.level,0,0,99})==SOM_PEQ_OK);
+    assert(som_prt_equip(&rt,0,one->id,&(SomPerkUnlockView){d.level[0],0,0,99})==SOM_PEQ_OK);
     /* exclusive groups: two finisher pulls never together */
     SomPerkRuntime g;som_prt_init(&g);g.pending_ok=1;
     const uint16_t well=(uint16_t)id_of("psionics.gravity_well");
@@ -105,13 +105,13 @@ static void test_equip_rules(void){
 }
 static void test_heroes_independent(void){
     SomDisciplines d;memset(&d,0,sizeof(d));
-    for(unsigned i=0;i<SOM_DISCIPLINE_COUNT;i++)d.level[i]=100;
+    for(unsigned i=0;i<SOM_DISCIPLINE_COUNT;i++){for(unsigned h_=0;h_<3u;h_++)d.level[h_][i]=100;}
     SomPerkRuntime rt;som_prt_init(&rt);rt.pending_ok=1;
     const unsigned a=id_of("bushido.deaths_edge"),b=id_of("martial_arts.empty_hand"),c=id_of("archery.deadeye");
-    assert(som_prt_equip(&rt,0,a,&(SomPerkUnlockView){d.level,0,0,1})==SOM_PEQ_OK);
-    assert(som_prt_equip(&rt,1,b,&(SomPerkUnlockView){d.level,0,0,1})==SOM_PEQ_OK);
-    assert(som_prt_equip(&rt,2,c,&(SomPerkUnlockView){d.level,0,0,1})==SOM_PEQ_OK);
-    assert(som_prt_equip(&rt,2,a,&(SomPerkUnlockView){d.level,0,0,1})==SOM_PEQ_OK);   /* own copy */
+    assert(som_prt_equip(&rt,0,a,&(SomPerkUnlockView){d.level[0],0,0,1})==SOM_PEQ_OK);
+    assert(som_prt_equip(&rt,1,b,&(SomPerkUnlockView){d.level[0],0,0,1})==SOM_PEQ_OK);
+    assert(som_prt_equip(&rt,2,c,&(SomPerkUnlockView){d.level[0],0,0,1})==SOM_PEQ_OK);
+    assert(som_prt_equip(&rt,2,a,&(SomPerkUnlockView){d.level[0],0,0,1})==SOM_PEQ_OK);   /* own copy */
     assert(som_prt_has(&rt,0,a)&&!som_prt_has(&rt,0,b)&&som_prt_has(&rt,1,b)&&som_prt_has(&rt,2,a));
     som_prt_clear_hero(&rt,1);
     assert(!rt.hero[1].n&&rt.hero[0].n==1&&rt.hero[2].n==2);
@@ -123,20 +123,20 @@ static void test_heroes_independent(void){
 }
 static void test_revalidate(void){
     SomDisciplines d;memset(&d,0,sizeof(d));
-    for(unsigned i=0;i<SOM_DISCIPLINE_COUNT;i++)d.level[i]=50;
+    for(unsigned i=0;i<SOM_DISCIPLINE_COUNT;i++){for(unsigned h_=0;h_<3u;h_++)d.level[h_][i]=50;}
     SomPerkRuntime rt;som_prt_init(&rt);rt.pending_ok=1;
     const uint16_t ids[4]={(uint16_t)id_of("bushido.bushido"),(uint16_t)id_of("bushido.deaths_edge"),
                            (uint16_t)id_of("bushido.okuri_kaze"),1};          /* 1: no such perk */
     assert(som_prt_set_raw(&rt,0,ids,4)==3);
-    d.level[SOM_DISC_BUSHIDO]=12;                            /* another save: lower level */
-    const unsigned dropped=som_prt_revalidate(&rt,0,&(SomPerkUnlockView){d.level,0,0,30});
+    {for(unsigned h_=0;h_<3u;h_++)d.level[h_][SOM_DISC_BUSHIDO]=12;}                            /* another save: lower level */
+    const unsigned dropped=som_prt_revalidate(&rt,0,&(SomPerkUnlockView){d.level[0],0,0,30});
     assert(dropped==1&&som_prt_has(&rt,0,ids[0])&&som_prt_has(&rt,0,ids[1])&&!som_prt_has(&rt,0,ids[2]));
     /* over capacity after a load: the last ones go */
-    assert(som_prt_revalidate(&rt,0,&(SomPerkUnlockView){d.level,0,0,1})==0);
+    assert(som_prt_revalidate(&rt,0,&(SomPerkUnlockView){d.level[0],0,0,1})==0);
     assert(som_prt_used(&rt,0)<=som_prt_capacity(1));
     rt.pending_ok=0;
     const unsigned left=rt.hero[0].n;
-    const unsigned gone=som_prt_revalidate(&rt,0,&(SomPerkUnlockView){d.level,0,0,30});
+    const unsigned gone=som_prt_revalidate(&rt,0,&(SomPerkUnlockView){d.level[0],0,0,30});
     for(unsigned e=0;e<rt.hero[0].n;e++)assert(som_prt_def(&rt.hero[0],e)->status==SOM_PSTAT_IMPLEMENTED);
     assert(gone+rt.hero[0].n==left);
 }

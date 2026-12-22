@@ -18,7 +18,7 @@ and the glue in `src/som_ai_proxy.c`.
 | Game level, stats, HP/MP | the game's own (Turbo) | WRAM hero records `7E:E000 + 0x200 * hero` (+0x181 level, +0x188.. stats) | SRAM save slots (the game) | game Status screen |
 | Weapon proficiency | the game's weapon orb levels (+0x19C learned level, per weapon) | WRAM / SRAM (the game) | SRAM (the game) | game ring; the proxy reads it for charge levels |
 | Magic levels | the game's spell levels | WRAM / SRAM (the game) | SRAM (the game) | game ring |
-| Discipline levels and XP | 16 disciplines, level 1-100, XP from verified events (`som_disc_award`) | `SomDisciplines.level/experience`, **party-wide** (shared by the three heroes) | progression record (`som_progress/<save fingerprint>.prog`, `d` lines); the save-state section `SOMPROG2`; older saves also the device file `som_ai_disciplines` | class menu (Lv column), level-up note |
+| Discipline levels and XP | 16 disciplines, level 1-100, XP from verified events (`som_disc_award`) | `SomDisciplines.level/experience[hero][class]`, **per hero** since 2026-12-22 (before: shared by the three heroes) | progression record (`som_progress/<save fingerprint>.prog`, `dh1` lines per hero plus `d` lines for older cores); the save-state section `SOMPROG2`; older saves also the device file `som_ai_disciplines` | class menu (Lv column), level-up note |
 | Class worn (active class) | one per hero: `selected` (boy), `party[0..1]` (girl, sprite) | `SomDisciplines` | record `selected` + `classless` line; device file (older saves) | class menu `*`, field title, palette |
 | Classes held / unlockable | `held` = classes the hero has had; `can` = what level and stats allow now | `SomDisciplines.held/can` per hero | `held` in the record's `classless` line; `can` recomputed every 30 frames | class menu (grey rows with the unlock reason) |
 | **Class commitments (new)** | at most 3 classes per hero; only these can be worn | `SomDisciplines.committed/sealed/respecs` per hero | record line `commit1` (also in the save-state section) | class menu `+`, "Committed n/3" |
@@ -48,10 +48,27 @@ and the glue in `src/som_ai_proxy.c`.
    classless games (`classless 0`). A classless game never writes it
    (`som_disc_save`). The record is the source of truth for every save that
    has one.
-5. **Levels are the party's.** Commitments are per hero, but discipline levels
-   are shared. Since 2026-12-17 a weapon hit trains the striker's class and
-   weapon. Before, the girl's or the sprite's blow trained the boy's class
-   with the boy's weapon.
+5. **Levels are each hero's own (2026-12-22, directive 5).** Until then
+   commitments were per hero but levels were shared. Now every award names
+   the hero it pays (`som_disc_award(d, who, ...)`, the XP ledger entry's
+   `who`): the striker for weapon hits and weapon switches, the caster for
+   class skills (touch, ribbon, hex chain), the actor for dodges, throws and
+   class moves, the clone's or the fuma's owner, and the hero wearing
+   Summoning for the familiar. One event pays each hero at most once.
+   Effects read the performing hero's level (`som_lv(who, class)`); where
+   the code does not know the hero, the hero wearing that class
+   (`som_lv_class`). Weapon styles are still the boy's (his held weapon), so
+   another hero's hit trains her class but not his style.
+
+   **Migration (no level is lost).** A progression record has `dh1 <hero>
+   <16 x 5 hex: level 2, experience 3>` lines; it still writes the shared
+   `d <class> <level> <xp>` lines, each class's best hero, so an older core
+   (a rollback) reads the record. A record without `dh1` lines (every record
+   before 2026-12-22, and save-state `SOMPROG2` sections from then) gives
+   every hero the party's levels. The device file `som_ai_disciplines` (old,
+   non-classless saves) gains a trailing ` h` block the same way, and the
+   legacy v1 claim raises every hero. The worst-case record is 999 of the
+   1024 bytes the save-state section holds (`tests/som_progression_test.c`).
 
 ## 2. Persistence and save states
 
@@ -184,7 +201,12 @@ progression load either reads `commit1` or migrates.
 
 ## 5. Remaining gaps
 
-- Weapon styles keep their device-wide file (section 1, item 2).
+- Weapon styles keep their device-wide file (section 1, item 2) and are the
+  boy's; per-hero weapon proficiency is the next step of directive 5.
+- Skill mastery from meaningful use (blocking real attacks, spell
+  combinations, effective healing, successful evasion) is partly there
+  (verified hits, near misses, healing touch); blocking and spell
+  combinations do not pay yet.
 - The Qwen bridge (`tools/som_qwen_bridge.py`) still proposes any class:
   - the proxy enforces the rules;
   - a refused pick shows in the bridge as "switch failed";

@@ -188,13 +188,13 @@ int main(void){
            som_xp_event(5,1)!=som_xp_event(6,1));
     /* Level-ups through the existing model: 100 XP for level 2. */
     SomDisciplines disc;som_disc_init(&disc);
-    for(unsigned long ev=1;ev<=10;ev++)assert(som_disc_award(&disc,0,10,som_xp_event(ev,1),1));
-    assert(disc.level[0]==2&&disc.experience[0]==0);
+    for(unsigned long ev=1;ev<=10;ev++)assert(som_disc_award(&disc,0,0,10,som_xp_event(ev,1),1));
+    assert(disc.level[0][0]==2&&disc.experience[0][0]==0);
     /* Perks: ranks from verified levels only, capped, prerequisites. */
     SomDisciplines pd;som_disc_init(&pd);pd.selected=0;
     assert(!som_perk_find(0)&&!som_perk_find(200)&&som_perk_find(1));
     assert(som_perk_value(SOM_EFFECT_DODGE_FRAMES,&pd,1)==0);          /* level 1: locked */
-    pd.level[0]=5;assert(som_perk_rank(som_perk_find(1),&pd)==1&&som_perk_value(SOM_EFFECT_DODGE_FRAMES,&pd,1)==2);
+    {for(unsigned h_=0;h_<3u;h_++)pd.level[h_][0]=5;}assert(som_perk_rank(som_perk_find(1),&pd)==1&&som_perk_value(SOM_EFFECT_DODGE_FRAMES,&pd,1)==2);
     pd.classless=1;assert(som_perk_rank(som_perk_find(1),&pd)==0);    /* never had the class */
     pd.held[0]=1u<<(pd.selected&15u);assert(som_perk_rank(som_perk_find(1),&pd)==1);
     pd.party[0]=pd.selected;                                  /* the girl: her own class, her own past */
@@ -203,16 +203,16 @@ int main(void){
     assert(som_perk_rank_for(som_perk_find(1),&pd,2)==0&&som_perk_rank_for(som_perk_find(1),&pd,3)==0);
     pd.held[1]=0;
     pd.classless=0;pd.held[0]=0;
-    pd.level[0]=14;assert(som_perk_value(SOM_EFFECT_DODGE_FRAMES,&pd,1)==4);
-    pd.level[0]=100;assert(som_perk_value(SOM_EFFECT_DODGE_FRAMES,&pd,1)==6);   /* max rank / cap */
+    {for(unsigned h_=0;h_<3u;h_++)pd.level[h_][0]=14;}assert(som_perk_value(SOM_EFFECT_DODGE_FRAMES,&pd,1)==4);
+    {for(unsigned h_=0;h_<3u;h_++)pd.level[h_][0]=100;}assert(som_perk_value(SOM_EFFECT_DODGE_FRAMES,&pd,1)==6);   /* max rank / cap */
     assert(som_perk_value(SOM_EFFECT_DODGE_FRAMES,&pd,0)==0);          /* perks off */
     pd.selected=SOM_DISCIPLINE_NONE;assert(som_perk_value(SOM_EFFECT_DODGE_FRAMES,&pd,1)==0);
-    pd.level[2]=10;assert(som_perk_value(SOM_EFFECT_CLONE_DAMAGE,&pd,1)==8);
-    pd.level[8]=5;assert(som_perk_value(SOM_EFFECT_FLOW_MIX,&pd,1)==1);
+    {for(unsigned h_=0;h_<3u;h_++)pd.level[h_][2]=10;}assert(som_perk_value(SOM_EFFECT_CLONE_DAMAGE,&pd,1)==8);
+    {for(unsigned h_=0;h_<3u;h_++)pd.level[h_][8]=5;}assert(som_perk_value(SOM_EFFECT_FLOW_MIX,&pd,1)==1);
     assert(som_perk_bits(&pd)==((1u<<2)|(1u<<4)|(1u<<6)));  /* Coup de Grace at Ninjutsu 10 */
     {   SomPerk synergy={9,"Shadow Strike",2,10,5,1,SOM_EFFECT_FINISHER_LEVEL,1,1,0,10};
-        pd.level[2]=10;pd.level[0]=9;assert(som_perk_rank(&synergy,&pd)==0);   /* needs Sword 10 */
-        pd.level[0]=10;assert(som_perk_rank(&synergy,&pd)==1);
+        {for(unsigned h_=0;h_<3u;h_++)pd.level[h_][2]=10;}{for(unsigned h_=0;h_<3u;h_++)pd.level[h_][0]=9;}assert(som_perk_rank(&synergy,&pd)==0);   /* needs Sword 10 */
+        {for(unsigned h_=0;h_<3u;h_++)pd.level[h_][0]=10;}assert(som_perk_rank(&synergy,&pd)==1);
     }
     /* Combo with perks: bonus levels only on top of a real chain. */
     SomCombo pc;som_combo_reset(&pc);pc.hits=2;

@@ -607,30 +607,30 @@ int main(void){
         frame_number=10000;som_prog_frame();                 /* title: baseline */
         /* New game: no save matches, fresh progression; nothing written yet. */
         prog_enter(0x10);
-        assert(!prog.owner&&disciplines.level[2]==1);
-        disciplines.level[0]=3;disciplines.experience[0]=20;
+        assert(!prog.owner&&disciplines.level[0][2]==1);
+        {for(unsigned h_=0;h_<3u;h_++)disciplines.level[h_][0]=3;}{for(unsigned h_=0;h_<3u;h_++)disciplines.experience[h_][0]=20;}
         assert(!som_prog_write());
         /* The game saves to slot 1: a record for that exact block. */
         prog_game_saves(0,0x10,1);
         assert(prog.owner==som_prog_slot_fingerprint(mocked_sram,0)&&prog.slot==0);
         const uint64_t slot1=prog.owner;
-        SomProgress check;assert(som_prog_read(slot1,&check)==SOM_PROG_OK&&check.level[0]==3);
+        SomProgress check;assert(som_prog_read(slot1,&check)==SOM_PROG_OK&&check.level[0][0]==3);
         /* Another playthrough in slot 2: no inherited XP. */
         for(unsigned i=4;i<0x400;i++)mocked_sram[0x400+i]=(uint8_t)(0x80+i);
         frame_number+=30;som_prog_frame();                   /* a slot changed, not ours */
         assert(prog.owner==slot1);
         prog_enter(0x80+4);
-        assert(prog.slot==1&&prog.owner!=slot1&&disciplines.level[0]==1);
-        disciplines.level[1]=4;
+        assert(prog.slot==1&&prog.owner!=slot1&&disciplines.level[0][0]==1);
+        {for(unsigned h_=0;h_<3u;h_++)disciplines.level[h_][1]=4;}
         prog_game_saves(1,0x80+4,2);
         /* Back to slot 1: its own progression, not slot 2's. */
         prog_enter(0x10);
-        assert(prog.owner==slot1&&disciplines.level[0]==3&&disciplines.level[1]==1);
+        assert(prog.owner==slot1&&disciplines.level[0][0]==3&&disciplines.level[0][1]==1);
         /* A damaged record falls back to the previous generation. */
-        disciplines.level[0]=5;assert(som_prog_write());       /* now .prev holds level 3 */
+        {for(unsigned h_=0;h_<3u;h_++)disciplines.level[h_][0]=5;}assert(som_prog_write());       /* now .prev holds level 3 */
         char path[300];som_prog_path(slot1,"",path,sizeof(path));
         FILE *bad=fopen(path,"w");assert(bad&&fputs("som-progress 2\ngarbage\n",bad)>=0&&!fclose(bad));
-        assert(som_prog_read(slot1,&check)==SOM_PROG_OK&&check.level[0]==3);
+        assert(som_prog_read(slot1,&check)==SOM_PROG_OK&&check.level[0][0]==3);
         /* An unknown version is never overwritten. */
         FILE *future=fopen(path,"w");assert(future&&fputs("som-progress 9\n",future)>=0&&!fclose(future));
         assert(!som_prog_write());
@@ -652,13 +652,13 @@ int main(void){
         assert(retro_serialize_size()==16+SOM_PROG_TRAILER_SIZE+world_part);
         static uint8_t state[16+SOM_PROG_TRAILER_SIZE+65536];
         const size_t state_size=retro_serialize_size();
-        disciplines.level[3]=7;fake_core_state[0]=42;
+        {for(unsigned h_=0;h_<3u;h_++)disciplines.level[h_][3]=7;}fake_core_state[0]=42;
         assert(retro_serialize(state,state_size));
         assert(!memcmp(state+16+SOM_PROG_TRAILER_SIZE,"SOMWRLD4",8));
-        disciplines.level[3]=1;fake_core_state[0]=0;
+        {for(unsigned h_=0;h_<3u;h_++)disciplines.level[h_][3]=1;}fake_core_state[0]=0;
         som_world_remove(&world,kept_id);                                     /* broken after the state */
         som_world_spawn(&world,SOM_OBJ_KIND_STONE,52,0,140,100,SOM_OBJ_NONE);
-        assert(retro_unserialize(state,state_size)&&fake_core_state[0]==42&&disciplines.level[3]==7);
+        assert(retro_unserialize(state,state_size)&&fake_core_state[0]==42&&disciplines.level[0][3]==7);
         assert(som_world_find(&world,kept_id)&&som_world_active_count(&world)==1u);   /* the state's world */
         som_world_spawn(&world,SOM_OBJ_KIND_STONE,52,0,140,100,SOM_OBJ_NONE);
         assert(retro_unserialize(state,16+SOM_PROG_TRAILER_SIZE));          /* no world section: kept */
@@ -666,9 +666,9 @@ int main(void){
         state[16+SOM_PROG_TRAILER_SIZE+40]^=1;                                 /* damaged world: kept */
         assert(retro_unserialize(state,state_size)&&som_world_active_count(&world)==2u);
         state[16+SOM_PROG_TRAILER_SIZE+40]^=1;
-        assert(retro_unserialize(state,16)&&disciplines.level[3]==7);        /* old state */
+        assert(retro_unserialize(state,16)&&disciplines.level[0][3]==7);        /* old state */
         state[16+20]^=1;assert(retro_unserialize(state,state_size));         /* bad trailer */
-        assert(disciplines.level[3]==7);
+        assert(disciplines.level[0][3]==7);
         unsetenv("FLXTR_SOM_STATE_LAYOUT");
         {   /* layout 2 (A4.3): the same sections in checked frames */
             static uint8_t box[16+SOM_SS_HEADER+3*SOM_SS_FRAME+SOM_PROG_TRAILER_SIZE+65536];
@@ -676,29 +676,29 @@ int main(void){
             assert(box_size==16+SOM_SS_HEADER+3*SOM_SS_FRAME+SOM_PROG_TRAILER_SIZE+som_world_text_bound(&world)+
                    SOM_MODE_STATE_SIZE&&box_size<=sizeof(box));
             const unsigned objects=som_world_active_count(&world);
-            disciplines.level[3]=6;fake_core_state[0]=43;
+            {for(unsigned h_=0;h_<3u;h_++)disciplines.level[h_][3]=6;}fake_core_state[0]=43;
             assert(retro_serialize(box,box_size));
             assert(som_ss_is_container(box+16,box_size-16)&&!memcmp(box+16+SOM_SS_HEADER,"PROG",4));
             assert(!memcmp(box+16+SOM_SS_HEADER+SOM_SS_FRAME+SOM_PROG_TRAILER_SIZE,"WRLD",4));
-            disciplines.level[3]=1;fake_core_state[0]=0;
+            {for(unsigned h_=0;h_<3u;h_++)disciplines.level[h_][3]=1;}fake_core_state[0]=0;
             som_world_spawn(&world,SOM_OBJ_KIND_STONE,52,0,160,100,SOM_OBJ_NONE);
-            assert(retro_unserialize(box,box_size)&&fake_core_state[0]==43&&disciplines.level[3]==6);
+            assert(retro_unserialize(box,box_size)&&fake_core_state[0]==43&&disciplines.level[0][3]==6);
             assert(som_world_active_count(&world)==objects);                         /* the state's world */
             assert(retro_unserialize(box,box_size)&&som_world_active_count(&world)==objects);   /* again: the same */
             som_world_spawn(&world,SOM_OBJ_KIND_STONE,52,0,160,100,SOM_OBJ_NONE);
             const size_t world_payload=16+SOM_SS_HEADER+2*SOM_SS_FRAME+SOM_PROG_TRAILER_SIZE;
             box[world_payload+3]^=1;                                                  /* damaged world: CRC, kept */
-            disciplines.level[3]=1;fake_core_state[0]=0;
-            assert(retro_unserialize(box,box_size)&&fake_core_state[0]==43&&disciplines.level[3]==6);
+            {for(unsigned h_=0;h_<3u;h_++)disciplines.level[h_][3]=1;}fake_core_state[0]=0;
+            assert(retro_unserialize(box,box_size)&&fake_core_state[0]==43&&disciplines.level[0][3]==6);
             assert(som_world_active_count(&world)==objects+1u);
             box[world_payload+3]^=1;
             box[16+SOM_SS_HEADER+SOM_SS_FRAME+20]^=1;                                 /* damaged progression: kept */
-            disciplines.level[3]=2;
-            assert(retro_unserialize(box,box_size)&&disciplines.level[3]==2&&som_world_active_count(&world)==objects);
+            {for(unsigned h_=0;h_<3u;h_++)disciplines.level[h_][3]=2;}
+            assert(retro_unserialize(box,box_size)&&disciplines.level[0][3]==2&&som_world_active_count(&world)==objects);
             box[16+SOM_SS_HEADER+SOM_SS_FRAME+20]^=1;
             /* interrupted write: the world's frame cut short; the progression before it stands */
-            disciplines.level[3]=2;som_world_spawn(&world,SOM_OBJ_KIND_STONE,52,0,160,100,SOM_OBJ_NONE);
-            assert(retro_unserialize(box,world_payload+10)&&disciplines.level[3]==6&&som_world_active_count(&world)==objects+1u);
+            {for(unsigned h_=0;h_<3u;h_++)disciplines.level[h_][3]=2;}som_world_spawn(&world,SOM_OBJ_KIND_STONE,52,0,160,100,SOM_OBJ_NONE);
+            assert(retro_unserialize(box,world_payload+10)&&disciplines.level[0][3]==6&&som_world_active_count(&world)==objects+1u);
             assert(retro_unserialize(box,16)&&fake_core_state[0]==43);              /* core bytes only */
             /* the mode lifecycle's record (A6), the last frame: back after a load; none -> outside */
             som_mode_reset(&mode_state);som_mode_begin(&mode_state,SOM_MODE_REGION,mocked_wram,SOM_MODE_NO_TRANSITION,NULL,0);
@@ -716,8 +716,8 @@ int main(void){
         backend_retro_serialize_size=NULL;backend_retro_serialize=NULL;backend_retro_unserialize=NULL;
         backend=NULL;
         /* Old device-wide levels: kept, applied only on request. */
-        assert(disciplines.level[2]==1);
-        assert(som_handle_command("progress_claim_legacy")&&disciplines.level[2]==5);
+        assert(disciplines.level[0][2]==1);
+        assert(som_handle_command("progress_claim_legacy")&&disciplines.level[0][2]==5);
         assert(!som_handle_command("progress_claim_legacy"));           /* once */
         char cmd[128];snprintf(cmd,sizeof(cmd),"rm -rf %s",dir);assert(system(cmd)==0);
         prog_dir=SOM_PROG_DIR;disc_file=SOM_DISC_FILE;
@@ -897,8 +897,8 @@ int main(void){
     {   const unsigned sel=disciplines.selected;
         const unsigned trained=som_xp_weapon_discipline(1,sel,
             sel<SOM_DISCIPLINE_COUNT?som_disc_weapons[sel]:NULL);
-        assert(disciplines.experience[trained]>=10u+8u);
-        assert(disciplines.experience[8]>0u&&disciplines.experience[8]<SOM_XP_FLOW);
+        assert(disciplines.experience[0][trained]>=10u+8u);
+        assert(disciplines.experience[0][8]>0u&&disciplines.experience[0][8]<SOM_XP_FLOW);
     }
     {   char text[24];som_combo_text(&combo,text);assert(!strcmp(text,"5 HIT MIX LV3"));}
     /* an HP loss nobody's record explains is not his hit */
@@ -1375,20 +1375,20 @@ int main(void){
     {
         SomDisciplines d;memset(&d,0,sizeof(d));d.selected=2u;
         assert(!som_perk_value(SOM_EFFECT_REELING_BONUS,&d,1));
-        d.level[2]=4;assert(som_perk_value(SOM_EFFECT_REELING_BONUS,&d,1)==25);   /* Coup */
-        d.level[2]=9;assert(som_perk_value(SOM_EFFECT_REELING_BONUS,&d,1)==50);
-        d.level[2]=30;assert(som_perk_value(SOM_EFFECT_REELING_BONUS,&d,1)==50);  /* cap */
+        {for(unsigned h_=0;h_<3u;h_++)d.level[h_][2]=4;}assert(som_perk_value(SOM_EFFECT_REELING_BONUS,&d,1)==25);   /* Coup */
+        {for(unsigned h_=0;h_<3u;h_++)d.level[h_][2]=9;}assert(som_perk_value(SOM_EFFECT_REELING_BONUS,&d,1)==50);
+        {for(unsigned h_=0;h_<3u;h_++)d.level[h_][2]=30;}assert(som_perk_value(SOM_EFFECT_REELING_BONUS,&d,1)==50);  /* cap */
         assert(!som_perk_value(SOM_EFFECT_REELING_BONUS,&d,0));                  /* off */
         assert(!som_perk_value(SOM_EFFECT_BLINK_COOLDOWN_CUT,&d,1));   /* needs Rogue 5 */
-        d.level[9]=5;assert(som_perk_value(SOM_EFFECT_BLINK_COOLDOWN_CUT,&d,1)==50);
+        {for(unsigned h_=0;h_<3u;h_++)d.level[h_][9]=5;}assert(som_perk_value(SOM_EFFECT_BLINK_COOLDOWN_CUT,&d,1)==50);
         assert(som_perk_value(SOM_EFFECT_FIRST_HIT_CUT,&d,1)==25);    /* Rogue 5: rank 1 */
         assert(!som_perk_value(SOM_EFFECT_FUMA_LEVEL,&d,1));          /* needs Bushido 5 */
-        d.level[10]=5;assert(som_perk_value(SOM_EFFECT_FUMA_LEVEL,&d,1)==2);
+        {for(unsigned h_=0;h_<3u;h_++)d.level[h_][10]=5;}assert(som_perk_value(SOM_EFFECT_FUMA_LEVEL,&d,1)==2);
         assert(som_perk_value(SOM_EFFECT_IAI_COOLDOWN_CUT,&d,1)==15);
-        d.level[1]=3;assert(som_perk_value(SOM_EFFECT_GUARD_COUNTER,&d,1)==1);
+        {for(unsigned h_=0;h_<3u;h_++)d.level[h_][1]=3;}assert(som_perk_value(SOM_EFFECT_GUARD_COUNTER,&d,1)==1);
         /* Class perks follow the chosen class's level. */
         assert(som_perk_value(SOM_EFFECT_KILL_HEAL,&d,1)==9);        /* Ninjutsu 30: top rank */
-        d.level[2]=4;assert(som_perk_value(SOM_EFFECT_KILL_HEAL,&d,1)==3);
+        {for(unsigned h_=0;h_<3u;h_++)d.level[h_][2]=4;}assert(som_perk_value(SOM_EFFECT_KILL_HEAL,&d,1)==3);
         assert(!som_perk_value(SOM_EFFECT_LOW_HP_BONUS,&d,1));         /* class 4 < 6 */
         d.selected=1u;assert(!som_perk_value(SOM_EFFECT_KILL_HEAL,&d,1));  /* Martial 3 */
     }
@@ -2469,7 +2469,7 @@ int main(void){
             assert(som_input_state(0,RETRO_DEVICE_JOYPAD,0,RETRO_DEVICE_ID_JOYPAD_X)==0);
             mocked_buttons=0;som_input_poll();
             for(unsigned f=0;f<30;f++){som_hop_step();som_evade_tick();frame_number++;}
-            assert(foe[0x1F1]==16u+2u*disciplines.level[SOM_DISC_BUSHIDO]);   /* once */
+            assert(foe[0x1F1]==16u+2u*disciplines.level[0][SOM_DISC_BUSHIDO]);   /* once */
             assert(som_bun_u16(hero+2)>=200+70&&!evade_active&&!issen_active);
             mocked_buttons=l2x;som_input_poll();assert(!evade_active);        /* cooldown */
             mocked_buttons=0;som_input_poll();
@@ -2500,7 +2500,7 @@ int main(void){
             }
             assert(presses>10&&released>10);
             assert(foe[0x1F1]>=(SOM_HUNDRED_FRAMES/SOM_HUNDRED_TICK-1u)*
-                   (3u+disciplines.level[SOM_DISC_MARTIAL]/2u));
+                   (3u+disciplines.level[0][SOM_DISC_MARTIAL]/2u));
             assert(!hundred_until);
             foe[0]=0;foe[0x1F1]=0;hundred_ready=0;
             disciplines.selected=keep;
@@ -2509,7 +2509,7 @@ int main(void){
          * level 1 (progress "d" lines, styles "s1" lines). */
         {
             SomProgress p;memset(&p,0,sizeof(p));
-            for(unsigned i=0;i<SOM_DISCIPLINE_COUNT;i++)p.level[i]=(uint16_t)(i+2u);
+            for(unsigned i=0;i<SOM_DISCIPLINE_COUNT;i++){for(unsigned h_=0;h_<3u;h_++)p.level[h_][i]=(uint16_t)(i+2u);}
             p.selected=SOM_DISCIPLINE_NONE;
             char text[SOM_PROG_TEXT_MAX];size_t n=som_prog_format(&p,text,sizeof(text));
             assert(n);
@@ -2517,7 +2517,7 @@ int main(void){
             for(const char *line=text;*line;){
                 const char *end=strchr(line,'\n');const size_t len=(size_t)(end-line)+1u;
                 unsigned i=0;
-                const int newer=sscanf(line,"d %u",&i)==1&&i>=12u;
+                const int newer=(sscanf(line,"d %u",&i)==1&&i>=12u)||!strncmp(line,"dh1 ",4);
                 if(!newer&&strncmp(line,"sum ",4)){memcpy(old+m,line,len);m+=len;}
                 line=end+1;
             }
@@ -2525,7 +2525,7 @@ int main(void){
                                 (unsigned long long)som_prog_hash((const uint8_t*)old,m));
             SomProgress q;
             assert(som_prog_parse(old,m,&q)==SOM_PROG_OK);
-            assert(q.level[11]==13u&&q.level[12]==1u&&q.level[15]==1u);
+            assert(q.level[0][11]==13u&&q.level[0][12]==1u&&q.level[0][15]==1u&&q.level[2][11]==13u);
             SomStyles st;
             char line[1400];
             strcpy(line,"s1");
@@ -2551,21 +2551,21 @@ int main(void){
             mocked_buttons=x;som_input_poll();mocked_buttons=0;som_input_poll();
             assert(holy_until);
             for(unsigned f=0;f<SOM_HOLY_FRAMES+2u;f++){som_hop_step();frame_number++;}
-            assert(foe[0x1F1]>=(SOM_HOLY_FRAMES/SOM_HOLY_TICK-1u)*(5u+disciplines.level[SOM_DISC_HUNTER]));
+            assert(foe[0x1F1]>=(SOM_HOLY_FRAMES/SOM_HOLY_TICK-1u)*(5u+disciplines.level[0][SOM_DISC_HUNTER]));
             foe[0x1F1]=0;x_move_ready=0;
             disciplines.selected=SOM_DISC_ARTIFICER;
             foe[2]=224;                                                 /* 24 px ahead */
             mocked_buttons=x;som_input_poll();mocked_buttons=0;som_input_poll();
             assert(bomb_at&&foe[0x1F1]==0);
             for(unsigned f=0;f<SOM_BOMB_FUSE+2u;f++){som_hop_step();frame_number++;}
-            assert(!bomb_at&&foe[0x1F1]==18u+2u*disciplines.level[SOM_DISC_ARTIFICER]);
+            assert(!bomb_at&&foe[0x1F1]==18u+2u*disciplines.level[0][SOM_DISC_ARTIFICER]);
             foe[0x1F1]=0;
             mocked_buttons=(uint16_t)(x|(1u<<RETRO_DEVICE_ID_JOYPAD_L2));som_input_poll();
             mocked_buttons=0;som_input_poll();
             assert(mine_live[0]);
             foe[2]=200;                                                 /* steps on it */
             som_hop_step();frame_number++;
-            assert(!mine_live[0]&&foe[0x1F1]==24u+2u*disciplines.level[SOM_DISC_ARTIFICER]);
+            assert(!mine_live[0]&&foe[0x1F1]==24u+2u*disciplines.level[0][SOM_DISC_ARTIFICER]);
             foe[0x1F1]=0;class_move_ready=0;x_move_ready=0;
             disciplines.selected=SOM_DISC_PSIONICS;
             foe[2]=240;
@@ -2726,12 +2726,12 @@ int main(void){
             foe2[2]=100;foe2[3]=0;foe2[4]=200;foe2[5]=0;              /* 100 px behind */
             disciplines.selected=SOM_DISC_SWORD;
             mocked_buttons=l2x;som_input_poll();mocked_buttons=0;som_input_poll();
-            assert(foe[0x1F1]==14u+2u*disciplines.level[SOM_DISC_SWORD]&&foe2[0x1F1]==0);
+            assert(foe[0x1F1]==14u+2u*disciplines.level[0][SOM_DISC_SWORD]&&foe2[0x1F1]==0);
             foe[0x1F1]=0;class_move_ready=0;
             disciplines.selected=SOM_DISC_ARCHER;
             foe[2]=(uint8_t)300;foe[3]=1;foe[4]=220;                   /* 100 ahead, 20 off */
             mocked_buttons=l2x;som_input_poll();mocked_buttons=0;som_input_poll();
-            assert(foe[0x1F1]==10u+disciplines.level[SOM_DISC_ARCHER]&&foe2[0x1F1]==0);
+            assert(foe[0x1F1]==10u+disciplines.level[0][SOM_DISC_ARCHER]&&foe2[0x1F1]==0);
             foe[0]=0;foe2[0]=0;foe[0x1F1]=foe2[0x1F1]=0;class_move_ready=0;
             disciplines.selected=keep;
         }
@@ -2780,7 +2780,7 @@ int main(void){
         assert(!evade_active&&!hero[0x1F1]&&som_bun_u16(hero+2)==200-28);
         for(unsigned f=0;f<40;f++){som_hop_step();som_evade_tick();frame_number++;}
         /* Dodge Mastery (Ninjutsu 10: rank 2, +4 frames): 36 px; off: 28. */
-        disciplines.level[2]=10;hero[2]=200;
+        {for(unsigned h_=0;h_<3u;h_++)disciplines.level[h_][2]=10;}hero[2]=200;
         assert(som_handle_command("kawarimi"));
         hero[0x1F1]=9;som_hop_step();
         assert(som_bun_u16(hero+2)==200-36);
@@ -2790,7 +2790,7 @@ int main(void){
         hero[0x1F1]=9;som_hop_step();
         assert(som_bun_u16(hero+2)==200-28);
         for(unsigned f=0;f<50;f++){som_hop_step();som_evade_tick();frame_number++;}
-        perks_enabled=1;disciplines.level[2]=1;hero[0x1F1]=0;
+        perks_enabled=1;{for(unsigned h_=0;h_<3u;h_++)disciplines.level[h_][2]=1;}hero[0x1F1]=0;
         /* Kawarimi is a ninja skill: monk, archer, rogue and the classes
          * without a dodge are refused. */
         for(unsigned c=0;c<4u;c++){
@@ -4220,11 +4220,11 @@ int main(void){
         int dfd=mkstemp(disc_path);assert(dfd>=0);close(dfd);
         disc_file=disc_path;
         som_disc_init(&disciplines);
-        disciplines.selected=6;disciplines.level[6]=7;disciplines.experience[6]=42;
+        disciplines.selected=6;{for(unsigned h_=0;h_<3u;h_++)disciplines.level[h_][6]=7;}{for(unsigned h_=0;h_<3u;h_++)disciplines.experience[h_][6]=42;}
         som_disc_save();
         som_disc_init(&disciplines);som_disc_load();
-        assert(disciplines.selected==6&&disciplines.level[6]==7&&disciplines.experience[6]==42);
-        assert(disciplines.level[0]==1);
+        assert(disciplines.selected==6&&disciplines.level[0][6]==7&&disciplines.experience[0][6]==42);
+        assert(disciplines.level[0][0]==1);
         assert(disciplines.party[0]==SOM_GIRL_DEFAULT_CLASS);
         disciplines.party[0]=SOM_DISC_BUSHIDO;disciplines.party[1]=SOM_DISCIPLINE_NONE;
         som_disc_save();som_disc_init(&disciplines);som_disc_load();
@@ -4234,8 +4234,8 @@ int main(void){
         FILE *old=fopen(disc_path,"w");
         assert(old&&fputs("v1 2 3 10 1 0 4 20 1 0 1 0 1 0 1 0 1 0 1 0\n",old)>=0&&fclose(old)==0);
         som_disc_init(&disciplines);som_disc_load();
-        assert(disciplines.selected==2&&disciplines.level[0]==3&&disciplines.level[2]==4&&
-               disciplines.level[9]==1&&disciplines.level[11]==1);
+        assert(disciplines.selected==2&&disciplines.level[0][0]==3&&disciplines.level[0][2]==4&&
+               disciplines.level[0][9]==1&&disciplines.level[0][11]==1);
         assert(disciplines.party[1]==SOM_SPRITE_DEFAULT_CLASS);      /* no companions: defaults */
         FILE *bad=fopen(disc_path,"w");assert(bad&&fputs("v1 200 junk\n",bad)>=0&&fclose(bad)==0);
         som_disc_init(&disciplines);som_disc_load();
@@ -4531,26 +4531,26 @@ int main(void){
         boy[0]=1;som_put_word(boy+2,100);som_put_word(boy+4,100);som_put_word(boy+0x182,80);som_put_word(boy+0x184,80);
         girl[0]=1;som_put_word(girl+2,110);som_put_word(girl+4,100);som_put_word(girl+0x182,50);som_put_word(girl+0x184,50);
         const int keep_fam=familiar.slot;familiar.slot=-1;
-        const uint32_t xp0=disciplines.experience[SOM_DISC_CLERIC];const uint16_t lv0=disciplines.level[SOM_DISC_CLERIC];
+        const uint32_t xp0=disciplines.experience[0][SOM_DISC_CLERIC];const uint16_t lv0=disciplines.level[0][SOM_DISC_CLERIC];
         frame_number+=10;som_cleric_touch(hram,0u,1u);
-        assert(disciplines.experience[SOM_DISC_CLERIC]==xp0&&disciplines.level[SOM_DISC_CLERIC]==lv0);
+        assert(disciplines.experience[0][SOM_DISC_CLERIC]==xp0&&disciplines.level[0][SOM_DISC_CLERIC]==lv0);
         som_put_word(girl+0x182,20);
         frame_number+=10;som_cleric_touch(hram,0u,1u);
-        assert(disciplines.experience[SOM_DISC_CLERIC]>xp0||disciplines.level[SOM_DISC_CLERIC]>lv0);
+        assert(disciplines.experience[0][SOM_DISC_CLERIC]>xp0||disciplines.level[0][SOM_DISC_CLERIC]>lv0);
         familiar.slot=keep_fam;
         /* The ledger: a blow on a monster that loses no HP pays nothing. */
         som_xpl_clear(&xp_ledger);
         mocked_wram[0xE600]=1;mocked_wram[0xE780]=7;som_put_word(mocked_wram+0xE782,40);
         som_cev_clear(&combat);som_combat_observe(mocked_wram);xp_ledger_cursor=0;
-        const uint32_t sw0=disciplines.experience[0];const uint16_t sl0=disciplines.level[0];
-        som_xp_on_monster(0u,0u,SOM_XP_HIT,1u,40u,0,"test blow");
+        const uint32_t sw0=disciplines.experience[0][0];const uint16_t sl0=disciplines.level[0][0];
+        som_xp_on_monster(0u,0u,0u,SOM_XP_HIT,1u,40u,0,"test blow");
         for(unsigned f=0;f<=SOM_XPL_WINDOW;f++){frame_number++;som_combat_observe(mocked_wram);som_xp_ledger_frame();}
-        assert(disciplines.experience[0]==sw0&&disciplines.level[0]==sl0&&xp_ledger.withheld==1);
-        som_xp_on_monster(0u,0u,SOM_XP_HIT,1u,40u,0,"test blow");
+        assert(disciplines.experience[0][0]==sw0&&disciplines.level[0][0]==sl0&&xp_ledger.withheld==1);
+        som_xp_on_monster(0u,0u,0u,SOM_XP_HIT,1u,40u,0,"test blow");
         frame_number++;som_put_word(mocked_wram+0xE782,30);som_combat_observe(mocked_wram);som_xp_ledger_frame();
-        assert(xp_ledger.confirmed==1&&(disciplines.experience[0]>sw0||disciplines.level[0]>sl0));
+        assert(xp_ledger.confirmed==1&&(disciplines.experience[0][0]>sw0||disciplines.level[0][0]>sl0));
         familiar.slot=0;                                                    /* the heroes' own monster */
-        som_xp_on_monster(0u,0u,SOM_XP_HIT,1u,40u,0,"test blow");
+        som_xp_on_monster(0u,0u,0u,SOM_XP_HIT,1u,40u,0,"test blow");
         assert(xp_ledger.refused==1);
         familiar.slot=keep_fam;
         memset(mocked_wram,0,sizeof(mocked_wram));

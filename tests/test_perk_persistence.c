@@ -9,7 +9,7 @@
 static void filled(SomProgress *p){
     memset(p,0,sizeof(*p));
     p->owner=0x1234567890ABCDEFull;p->slot=1;p->rom=0xFEDCBA0987654321ull;p->selected=10;
-    for(unsigned i=0;i<SOM_DISCIPLINE_COUNT;i++){p->level[i]=100;p->experience[i]=4294967295u;}
+    for(unsigned i=0;i<SOM_DISCIPLINE_COUNT;i++){{for(unsigned h_=0;h_<3u;h_++)p->level[h_][i]=100;}{for(unsigned h_=0;h_<3u;h_++)p->experience[h_][i]=4294967295u;}}
     p->perks[0]=0xFFFFFFFFu;p->classless=1;p->party[0]=3;p->party[1]=4;
     p->held[0]=p->held[1]=p->held[2]=0xFFFF;
 }

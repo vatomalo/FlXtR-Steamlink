@@ -40,12 +40,12 @@ static void test_commit_rules(void){
 static void test_respec(void){
     SomDisciplines d;classless_with_all_open(&d);
     som_commit_add(&d,0,0);som_commit_add(&d,0,1);som_commit_add(&d,0,2);d.selected=1;
-    d.level[1]=12;
+    d.level[0][1]=12;
     assert(som_commit_release(&d,0,1,1)==SOM_COMMIT_COMBAT);       /* not on a combat map */
     assert(som_commit_release(&d,0,5,0)==SOM_COMMIT_NOT);
     assert(som_commit_release(&d,0,1,0)==SOM_COMMIT_OK);
     assert(d.selected==SOM_DISCIPLINE_NONE&&d.respecs[0]==1&&d.sealed[0]==1);
-    assert(d.level[1]==12);                                          /* levels are kept */
+    assert(d.level[0][1]==12);                                          /* levels are kept */
     assert(som_commit_count(&d,0)==2&&som_commit_free(&d,0)==0);
     assert(som_commit_add(&d,0,9)==SOM_COMMIT_SEALED);               /* no free cycling */
     som_commit_saved(&d);                                            /* the inn */
@@ -60,14 +60,14 @@ static void test_migration(void){
     SomDisciplines d;som_disc_init(&d);
     d.classless=1;d.selected=3;
     d.held[0]=(1u<<3)|(1u<<0)|(1u<<1)|(1u<<9)|(1u<<11);
-    d.level[0]=4;d.level[1]=9;d.level[9]=9;d.experience[9]=50;d.experience[1]=10;d.level[11]=2;
+    d.level[0][0]=4;d.level[0][1]=9;d.level[0][9]=9;d.experience[0][9]=50;d.experience[0][1]=10;d.level[0][11]=2;
     d.party[0]=4;d.held[1]=1u<<4;d.party[1]=SOM_DISCIPLINE_NONE;
     assert(!d.commit_set);
     assert(som_commit_migrate(&d)==3u+1u);
     assert(d.commit_set&&d.migrated);
     assert(d.committed[0]==((1u<<3)|(1u<<9)|(1u<<1)));             /* Magic worn; Rogue, Martial most used */
     assert(d.unkept[0]==((1u<<0)|(1u<<11)));                         /* logged, levels stay */
-    assert(d.level[0]==4&&d.level[11]==2);
+    assert(d.level[0][0]==4&&d.level[0][11]==2);
     assert(d.committed[1]==(1u<<4)&&d.committed[2]==0);
     assert(som_commit_migrate(&d)==0);                               /* once */
     /* an old save (before classless games): the classes worn now */
@@ -158,7 +158,7 @@ static void test_record(void){
     assert(som_prog_trailer_write(&p,trailer)==SOM_PROG_TRAILER_SIZE);
     SomProgress t;assert(som_prog_trailer_read(trailer,&t)==SOM_PROG_OK&&t.committed[2]==0x40);
     /* an older record (no commit1 line) loads and migrates */
-    SomProgress old;som_prog_fresh(&old,1);old.owner=7;old.selected=11;old.level[11]=6;
+    SomProgress old;som_prog_fresh(&old,1);old.owner=7;old.selected=11;old.level[0][11]=6;
     old.commit_set=0;
     const size_t m=som_prog_format(&old,text,sizeof(text));
     assert(m&&!strstr(text,"commit1"));
@@ -200,7 +200,7 @@ static void test_ledger(void){
     for(unsigned i=0;i<SOM_XPL_CAP;i++)som_xpl_add(&l,1,4,2,i%3u,7,i,40,0,0,200+i,"fill");
     assert(l.full>0);
     /* event ids are distinct per blow and never collide with frame ids */
-    SomXpPending a={1,0,1,0,7,0,10,40,5,100,"a"},b=a;b.slot=1;
+    SomXpPending a={1,0,1,0,7,0,0,10,40,5,100,"a"},b=a;b.slot=1;
     assert(som_xpl_event(&a)!=som_xpl_event(&b)&&som_xpl_event(&a)!=som_xp_event(100,1));
     /* evasions: once per monster occupant per SOM_XP_REPEAT_FRAMES */
     SomXpRepeat r;memset(&r,0,sizeof(r));
@@ -223,19 +223,70 @@ static void test_state_replay(void){
     som_prog_from_disc(&p,&d);
     uint8_t state[SOM_PROG_TRAILER_SIZE];
     assert(som_prog_trailer_write(&p,state));
-    for(unsigned long f=1;f<=4;f++)assert(som_disc_award(&d,0,10,som_xp_event(f,1),1));
-    const uint32_t one_play=d.experience[0];
+    for(unsigned long f=1;f<=4;f++)assert(som_disc_award(&d,0,0,10,som_xp_event(f,1),1));
+    const uint32_t one_play=d.experience[0][0];
     SomProgress back;assert(som_prog_trailer_read(state,&back)==SOM_PROG_OK);
     som_prog_to_disc(&back,&d);
-    assert(d.experience[0]==0);
-    for(unsigned long f=1;f<=4;f++)assert(som_disc_award(&d,0,10,som_xp_event(f,1),1));
-    assert(d.experience[0]==one_play);
+    assert(d.experience[0][0]==0);
+    for(unsigned long f=1;f<=4;f++)assert(som_disc_award(&d,0,0,10,som_xp_event(f,1),1));
+    assert(d.experience[0][0]==one_play);
     /* the per-species fading is not in the state: a replay fades further */
     SomXpDecay decay;memset(&decay,0,sizeof(decay));
     unsigned first=0,replay=0;
     for(unsigned long f=1;f<=4;f++)first+=som_xp_scaled(&decay,7,10,f);
     for(unsigned long f=5;f<=8;f++)replay+=som_xp_scaled(&decay,7,10,f);
     assert(replay<first);
+}
+
+/* Directive 5 (2026-12-22): every hero keeps their own class levels. */
+static void test_per_hero(void){
+    SomDisciplines d;som_disc_init(&d);
+    /* the girl's blows pay the girl, not the boy or the sprite */
+    for(unsigned long f=1;f<=10;f++)assert(som_disc_award(&d,1,3,10,som_xp_event(f,1),1));
+    assert(d.level[1][3]==2&&d.level[0][3]==1&&d.level[2][3]==1);
+    /* one event pays each hero at most once, but two heroes may share it */
+    assert(som_disc_award(&d,0,3,10,som_xp_event(99,1),1)&&!som_disc_award(&d,0,3,10,som_xp_event(99,1),1));
+    assert(som_disc_award(&d,2,3,10,som_xp_event(99,1),1));
+    assert(!som_disc_award(&d,3,3,10,som_xp_event(100,1),1));             /* no fourth hero */
+    assert(som_disc_level(&d,1,3)==2&&som_disc_level(&d,7,3)==1);
+    /* record round trip keeps the three apart */
+    SomProgress p;som_prog_fresh(&p,1);p.owner=5;som_prog_from_disc(&p,&d);
+    p.level[2][9]=40;p.experience[2][9]=1234;p.level[0][0]=100;p.experience[0][0]=0;
+    char text[SOM_PROG_TEXT_MAX];size_t n=som_prog_format(&p,text,sizeof(text));
+    assert(n&&strstr(text,"dh1 0 ")&&strstr(text,"dh1 2 "));
+    SomProgress q;assert(som_prog_parse(text,n,&q)==SOM_PROG_OK&&q.per_hero);
+    assert(!memcmp(q.level,p.level,sizeof(p.level))&&!memcmp(q.experience,p.experience,sizeof(p.experience)));
+    /* an older core reads only the d lines: each class's best hero */
+    assert(strstr(text,"d 9 40 1234\n")&&strstr(text,"d 3 2 0\n")&&strstr(text,"d 0 100 0\n"));
+    /* a record from before (d lines only) gives every hero the party's levels */
+    char old[SOM_PROG_TEXT_MAX];size_t m=0;
+    for(const char *line=text;*line;){
+        const char *end=strchr(line,'\n');const size_t len=(size_t)(end-line)+1u;
+        if(strncmp(line,"dh1 ",4)&&strncmp(line,"sum ",4)){memcpy(old+m,line,len);m+=len;}
+        line=end+1;
+    }
+    m+=(size_t)snprintf(old+m,sizeof(old)-m,"sum %016llx\n",(unsigned long long)som_prog_hash((const uint8_t*)old,m));
+    SomProgress mig;assert(som_prog_parse(old,m,&mig)==SOM_PROG_OK&&!mig.per_hero);
+    for(unsigned h=0;h<3u;h++)assert(mig.level[h][9]==40&&mig.experience[h][9]==1234&&mig.level[h][3]==2&&mig.level[h][0]==100);
+    /* a damaged per-hero line is refused, never half-applied */
+    char bad[SOM_PROG_TEXT_MAX];memcpy(bad,text,n);
+    char *dh=strstr(bad,"dh1 1 ");dh[6]='z';
+    assert(som_prog_parse(bad,n,&q)==SOM_PROG_CORRUPT);
+    /* the worst record still fits the save-state trailer */
+    SomProgress w;som_prog_fresh(&w,~0ull);w.owner=~0ull;w.slot=3;w.selected=15;
+    for(unsigned h=0;h<3u;h++)for(unsigned i=0;i<SOM_DISCIPLINE_COUNT;i++){w.level[h][i]=99;w.experience[h][i]=2574;}
+    w.classless=1;w.party[0]=w.party[1]=15;w.held[0]=w.held[1]=w.held[2]=0xFFFF;
+    w.perks[0]=w.perks[1]=w.perks[2]=w.perks[3]=0xFFFFFFFFu;
+    w.loadout_set=1;
+    for(unsigned h=0;h<3u;h++){w.loadout_n[h]=SOM_PROG_LOADOUT_MAX;for(unsigned i=0;i<SOM_PROG_LOADOUT_MAX;i++)w.loadout[h][i]=(uint16_t)(60000u+i);}
+    w.look_set=1;for(unsigned h=0;h<3u;h++){w.look[h][0]=7;w.look[h][1]=255;w.look[h][2]=15;}
+    w.commit_set=1;for(unsigned h=0;h<3u;h++){w.committed[h]=0x7;w.sealed[h]=3;w.respecs[h]=65535;}
+    w.banter_set=1;w.banter_profile[0]=3;w.banter_profile[1]=1;for(unsigned i=2;i<14;i++)w.banter_profile[i]=100;
+    n=som_prog_format(&w,text,sizeof(text));
+    printf("worst-case record: %zu of %u bytes\n",n,SOM_PROG_TEXT_MAX);
+    assert(n&&som_prog_parse(text,n,&q)==SOM_PROG_OK&&!memcmp(q.level,w.level,sizeof(w.level)));
+    uint8_t trailer[SOM_PROG_TRAILER_SIZE];
+    assert(som_prog_trailer_write(&w,trailer)==SOM_PROG_TRAILER_SIZE&&som_prog_trailer_read(trailer,&q)==SOM_PROG_OK);
 }
 
 int main(void){
@@ -247,6 +298,7 @@ int main(void){
     test_record();
     test_ledger();
     test_state_replay();
-    puts("PASS: progression (commitments, migration, respec, menu, AI order, record, XP ledger, state replay)");
+    test_per_hero();
+    puts("PASS: progression (commitments, migration, respec, menu, AI order, record, XP ledger, state replay, per hero)");
     return 0;
 }

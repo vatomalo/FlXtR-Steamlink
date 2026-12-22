@@ -1,0 +1,35 @@
+# Directive 5 (2026-12-22): class levels are each hero's own. Player 1 plays
+# the girl (Select), a Swordsman; her blade hits a monster and the experience
+# is hers: the XP line names the GIRL, and the boy (no class, never
+# swinging) earns nothing. Start: map52.state (slot 0 is Neko, slot 2 a
+# monster).
+#! expect-log ACTOR BOY -> GIRL
+#! expect-log \] XP Swordsmanship \+\d+ \(weapon hit\) -> Lv\d+ \d+/\d+ \(GIRL\)
+#! expect-no-log \] XP .*\(BOY\)
+#! start map52.state
+cmd camera_off
+cmd ally_class_1_00
+cmd class_none
+frames 90
+hold SELECT 2
+frames 90
+hero 1 0 40
+monster 0 -200 -200
+monster 1 200 -200
+monster 2 30 40
+frames 4
+hold RIGHT 2
+frames 6
+hold B 2
+frames 50
+hold B 2
+frames 50
+hold B 2
+frames 50
+hold B 2
+frames 50
+hold B 2
+frames 50
+hold B 2
+frames 150
+shot girl_xp

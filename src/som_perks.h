@@ -72,10 +72,10 @@ static inline const SomPerk *som_perk_find(unsigned id){
     return NULL;
 }
 /* Perks are per hero: who 0 the boy, 1 the girl, 2 the sprite. The levels
- * are the party's; "the class" and the classes held are the hero's own. */
+ * (since 2026-12-22), "the class" and the classes held are the hero's own. */
 static inline unsigned som_perk_level(const SomDisciplines *d,unsigned who,unsigned discipline){
     if(discipline==SOM_PERK_CLASS)discipline=som_disc_member_class(d,who);
-    return discipline<SOM_DISCIPLINE_COUNT?d->level[discipline]:0u;
+    return discipline<SOM_DISCIPLINE_COUNT&&who<3u?d->level[who][discipline]:0u;
 }
 static inline unsigned som_perk_rank_for(const SomPerk *p,const SomDisciplines *d,unsigned who){
     if(!p||!d||!p->levels_per_rank||who>=SOM_PARTY_MEMBERS)return 0;

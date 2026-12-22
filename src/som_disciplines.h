@@ -122,11 +122,15 @@ typedef struct {
     int open;
     unsigned cursor;
     uint8_t selected; /* SOM_DISCIPLINE_NONE means no specialization */
-    uint16_t level[SOM_DISCIPLINE_COUNT];
-    uint32_t experience[SOM_DISCIPLINE_COUNT];
-    uint64_t last_event[SOM_DISCIPLINE_COUNT];
+    /* Each hero's own class levels and experience (directive 5, 2026-12-22:
+     * they used to be the party's, shared by all three). [hero][class],
+     * hero 0 boy, 1 girl, 2 sprite. last_event: the last verified event
+     * that paid this hero in this class (one event never pays twice). */
+    uint16_t level[3][SOM_DISCIPLINE_COUNT];
+    uint32_t experience[3][SOM_DISCIPLINE_COUNT];
+    uint64_t last_event[3][SOM_DISCIPLINE_COUNT];
     /* The companions' classes (player, 2026-11-20): party[0] the girl,
-     * party[1] the sprite. Levels are the party's, shared with the boy.
+     * party[1] the sprite.
      * who: whose class the menu shows (0 boy, 1 girl, 2 sprite). */
     uint8_t party[2];
     uint8_t who;
@@ -316,8 +320,8 @@ static inline unsigned som_commit_migrate(SomDisciplines *d){
             int best=-1;
             for(unsigned c=0;c<SOM_DISCIPLINE_COUNT;c++){
                 if(!(wanted>>c&1u)||(d->committed[who]>>c&1u))continue;
-                if(best<0||d->level[c]>d->level[best]||
-                   (d->level[c]==d->level[best]&&d->experience[c]>d->experience[best]))best=(int)c;
+                if(best<0||d->level[who][c]>d->level[who][best]||
+                   (d->level[who][c]==d->level[who][best]&&d->experience[who][c]>d->experience[who][best]))best=(int)c;
             }
             if(best<0)break;
             d->committed[who]|=(uint16_t)(1u<<best);
@@ -422,7 +426,10 @@ static inline void som_disc_init(SomDisciplines *d){
     memset(d,0,sizeof(*d));
     d->selected=SOM_DISCIPLINE_NONE;
     d->party[0]=SOM_GIRL_DEFAULT_CLASS;d->party[1]=SOM_SPRITE_DEFAULT_CLASS;
-    for(unsigned i=0;i<SOM_DISCIPLINE_COUNT;i++){d->level[i]=1u;d->order[i]=(uint8_t)i;}
+    for(unsigned i=0;i<SOM_DISCIPLINE_COUNT;i++){
+        d->order[i]=(uint8_t)i;
+        for(unsigned h=0;h<3u;h++)d->level[h][i]=1u;
+    }
 }
 /* order[] holds every class exactly once. */
 static inline int som_disc_order_valid(const uint8_t *order){
@@ -464,20 +471,24 @@ static inline uint32_t som_disc_next_xp(unsigned level){
 }
 /* Verified event IDs must be stable and distinct across events.
  * A single event cannot award experience twice within a discipline. */
-static inline int som_disc_award(SomDisciplines *d,unsigned skill,unsigned amount,
+static inline int som_disc_award(SomDisciplines *d,unsigned who,unsigned skill,unsigned amount,
                                   uint64_t event_id,int verified){
-    if(!d||skill>=SOM_DISCIPLINE_COUNT||!verified||!event_id||!amount||
-       d->last_event[skill]==event_id)return 0;
-    d->last_event[skill]=event_id;
-    if(d->level[skill]>=100u)return 0;
+    if(!d||who>=3u||skill>=SOM_DISCIPLINE_COUNT||!verified||!event_id||!amount||
+       d->last_event[who][skill]==event_id)return 0;
+    d->last_event[who][skill]=event_id;
+    if(d->level[who][skill]>=100u)return 0;
     if(amount>100u)amount=100u;
-    d->experience[skill]+=amount;
-    while(d->level[skill]<100u&&
-          d->experience[skill]>=som_disc_next_xp(d->level[skill])){
-        d->experience[skill]-=som_disc_next_xp(d->level[skill]);
-        d->level[skill]++;
+    d->experience[who][skill]+=amount;
+    while(d->level[who][skill]<100u&&
+          d->experience[who][skill]>=som_disc_next_xp(d->level[who][skill])){
+        d->experience[who][skill]-=som_disc_next_xp(d->level[who][skill]);
+        d->level[who][skill]++;
     }
     return 1;
+}
+/* hero who's level in class cls (1 when either is out of range). */
+static inline unsigned som_disc_level(const SomDisciplines *d,unsigned who,unsigned cls){
+    return d&&who<3u&&cls<SOM_DISCIPLINE_COUNT?d->level[who][cls]:1u;
 }
 /* User-facing menu only. L/R changes page outside this function.
  * Y picks the cursor's class up; Up/Down then carry it through the list,
@@ -561,7 +572,7 @@ static inline int som_disc_line(const SomDisciplines *d,unsigned line,char out[3
     snprintf(out,33,"%c%c %-17s Lv%3u",
         d->cursor==row?(d->grab?'=':'>'):' ',som_disc_member_class(d,who)==i?'*':
         d->commit_set&&(d->committed[who]>>i&1u)?'+':' ',
-        som_discipline_names[i],(unsigned)d->level[i]);
+        som_discipline_names[i],(unsigned)d->level[who][i]);
     return 1;
 }
 /* Beveled silver frames and an open green interior, like the Status screen. */
@@ -664,7 +675,7 @@ static inline void som_disc_draw(uint8_t *pixels,unsigned width,unsigned height,
                  som_discipline_titles[(d->confirm-1u)%SOM_DISCIPLINE_COUNT]);
         som_overlay_label(pixels,width,height,pitch,format,text,53,73,1,gold);
     }else if(equipped<SOM_DISCIPLINE_COUNT){
-        snprintf(text,sizeof(text),"Level %u",(unsigned)d->level[equipped]);
+        snprintf(text,sizeof(text),"Level %u",(unsigned)d->level[who][equipped]);
         som_overlay_label(pixels,width,height,pitch,format,text,53,73,1,white);
     }
     if(d->commit_set){
@@ -687,7 +698,7 @@ static inline void som_disc_draw(uint8_t *pixels,unsigned width,unsigned height,
         if(open)snprintf(text,sizeof(text),"%c%c %-16s %3u",
                  row==d->cursor?(d->grab?'=':'>'):' ',cls==equipped?'*':
                  d->commit_set&&(d->committed[who]>>cls&1u)?'+':' ',
-                 som_discipline_names[cls],(unsigned)d->level[cls]);
+                 som_discipline_names[cls],(unsigned)d->level[who][cls]);
         else snprintf(text,sizeof(text),"%c  %-14.14s %s",
                  row==d->cursor?(d->grab?'=':'>'):' ',som_discipline_names[cls],
                  som_unlock_reason(cls));

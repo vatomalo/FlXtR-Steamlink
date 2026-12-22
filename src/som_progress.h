@@ -34,8 +34,14 @@ typedef struct {
     unsigned slot;           /* 0..3, SOM_PROG_SLOTS = unknown */
     uint64_t rom;            /* fingerprint of the ROM it was made with */
     uint8_t selected;
-    uint16_t level[SOM_DISCIPLINE_COUNT];
-    uint32_t experience[SOM_DISCIPLINE_COUNT];
+    /* Each hero's class levels and experience (directive 5, 2026-12-22),
+     * lines "dh1 <hero> <16 x 5 hex digits: level 2, experience 3>". The
+     * shared "d <class> <level> <xp>" lines are still written (each class's
+     * best hero) so an older core reads the record; a record without dh1
+     * lines (all before 2026-12-22) gives every hero the shared levels:
+     * nobody loses a level. */
+    uint16_t level[3][SOM_DISCIPLINE_COUNT];
+    uint32_t experience[3][SOM_DISCIPLINE_COUNT];
     uint32_t perks[4];       /* reserved for unlocks (bit sets) */
     uint8_t classless,party[2];   /* 0 in records from before classless games */
     uint16_t held[3];
@@ -63,6 +69,7 @@ typedef struct {
     uint16_t committed[3];
     uint8_t sealed[3];
     uint16_t respecs[3];
+    uint8_t per_hero;        /* parsed: the record had all three dh1 lines (0 = migrated from shared) */
 } SomProgress;
 
 static inline uint64_t som_prog_hash(const uint8_t *data,size_t size){
@@ -89,7 +96,7 @@ static inline int som_prog_slot_in_play(const uint8_t *wram,const uint8_t *sram,
 static inline void som_prog_fresh(SomProgress *p,uint64_t rom){
     memset(p,0,sizeof(*p));
     p->slot=SOM_PROG_SLOTS;p->rom=rom;p->selected=SOM_DISCIPLINE_NONE;
-    for(unsigned i=0;i<SOM_DISCIPLINE_COUNT;i++)p->level[i]=1u;
+    for(unsigned h=0;h<3u;h++)for(unsigned i=0;i<SOM_DISCIPLINE_COUNT;i++)p->level[h][i]=1u;
 }
 static inline void som_prog_from_disc(SomProgress *p,const SomDisciplines *d){
     p->selected=d->selected;
@@ -139,9 +146,28 @@ static inline size_t som_prog_format(const SomProgress *p,char *out,size_t cap){
     if(w<0||(size_t)w>=cap)return 0;
     n=(size_t)w;
     for(unsigned i=0;i<SOM_DISCIPLINE_COUNT;i++){
-        w=snprintf(out+n,cap-n,"d %u %u %lu\n",i,(unsigned)p->level[i],(unsigned long)p->experience[i]);
+        /* for older cores: the best hero's level in this class */
+        unsigned best=0;
+        for(unsigned h=1;h<3u;h++)
+            if(p->level[h][i]>p->level[best][i]||
+               (p->level[h][i]==p->level[best][i]&&p->experience[h][i]>p->experience[best][i]))best=h;
+        w=snprintf(out+n,cap-n,"d %u %u %lu\n",i,(unsigned)p->level[best][i],(unsigned long)p->experience[best][i]);
         if(w<0||(size_t)w>=cap-n)return 0;
         n+=(size_t)w;
+    }
+    for(unsigned h=0;h<3u;h++){
+        w=snprintf(out+n,cap-n,"dh1 %u ",h);
+        if(w<0||(size_t)w>=cap-n)return 0;
+        n+=(size_t)w;
+        for(unsigned i=0;i<SOM_DISCIPLINE_COUNT;i++){
+            const unsigned lv=p->level[h][i]>100u?100u:p->level[h][i];
+            const unsigned long xp=p->experience[h][i]>0xFFFu?0xFFFul:(unsigned long)p->experience[h][i];
+            w=snprintf(out+n,cap-n,"%02x%03lx",lv,xp);
+            if(w<0||(size_t)w>=cap-n)return 0;
+            n+=(size_t)w;
+        }
+        if(n+1u>=cap)return 0;
+        out[n++]='\n';out[n]=0;
     }
     w=snprintf(out+n,cap-n,"perks %08lx %08lx %08lx %08lx\n",(unsigned long)p->perks[0],
                (unsigned long)p->perks[1],(unsigned long)p->perks[2],(unsigned long)p->perks[3]);
@@ -206,7 +232,7 @@ static inline int som_prog_parse(const char *text,size_t len,SomProgress *p){
        som_prog_hash((const uint8_t*)text,(size_t)(sum_line-text))!=want)return SOM_PROG_CORRUPT;
     SomProgress q;memset(&q,0,sizeof(q));
     unsigned long long owner=0,rom=0;unsigned slot=0,selected=0;
-    const char *line=text;int seen=0;
+    const char *line=text;int seen=0;unsigned per_hero=0;
     while(line&&line<sum_line){
         unsigned i=0,level=0,h[3],g=0,q2=0;unsigned long xp=0,k[4];
         if(sscanf(line,"save %llx",&owner)==1)seen|=1;
@@ -230,9 +256,31 @@ static inline int som_prog_parse(const char *text,size_t len,SomProgress *p){
             q.commit_set=1;
         }
         else if(sscanf(line,"selected %u",&selected)==1)seen|=8;
+        else if(!strncmp(line,"dh1 ",4)){
+            if(line[4]<'0'||line[4]>'2'||line[5]!=' ')return SOM_PROG_CORRUPT;
+            const unsigned h=(unsigned)(line[4]-'0');
+            const char *c=line+6;
+            for(unsigned j=0;j<SOM_DISCIPLINE_COUNT;j++,c+=5){
+                unsigned lv=0,x=0;
+                for(unsigned k=0;k<5u;k++){
+                    const char ch=c[k];
+                    const int v=ch>='0'&&ch<='9'?ch-'0':ch>='a'&&ch<='f'?ch-'a'+10:-1;
+                    if(v<0)return SOM_PROG_CORRUPT;
+                    if(k<2u)lv=lv*16u+(unsigned)v;else x=x*16u+(unsigned)v;
+                }
+                if(lv<1u||lv>100u)return SOM_PROG_CORRUPT;
+                q.level[h][j]=(uint16_t)lv;q.experience[h][j]=x;
+            }
+            if(*c!='\n'&&*c!=0)return SOM_PROG_CORRUPT;
+            per_hero|=1u<<h;
+        }
         else if(sscanf(line,"d %u %u %lu",&i,&level,&xp)==3){
             if(i>=SOM_DISCIPLINE_COUNT||level<1u||level>100u)return SOM_PROG_CORRUPT;
-            q.level[i]=(uint16_t)level;q.experience[i]=(uint32_t)xp;seen|=16<<0;
+            for(unsigned h=0;h<3u;h++){            /* shared: each hero, unless its dh1 line came first */
+                if(per_hero>>h&1u)continue;
+                q.level[h][i]=(uint16_t)level;q.experience[h][i]=(uint32_t)xp;
+            }
+            seen|=16<<0;
         }else if(sscanf(line,"perks %lx %lx %lx %lx",&k[0],&k[1],&k[2],&k[3])==4){
             for(unsigned j=0;j<4u;j++)q.perks[j]=(uint32_t)k[j];
         }else if(sscanf(line,"look1 %u %u %u %u",&i,&h[0],&h[1],&h[2])==4){
@@ -269,11 +317,12 @@ static inline int som_prog_parse(const char *text,size_t len,SomProgress *p){
     if((seen&31)!=31||slot>SOM_PROG_SLOTS||
        (selected>=SOM_DISCIPLINE_COUNT&&selected!=SOM_DISCIPLINE_NONE))return SOM_PROG_CORRUPT;
     /* Records from before a class was added lack it: it starts at level 1. */
-    for(unsigned i=0;i<SOM_DISCIPLINE_COUNT;i++)
-        if(!q.level[i]){
-            if(i<SOM_PROG_V1_CLASSES)return SOM_PROG_CORRUPT;
-            q.level[i]=1u;
+    for(unsigned h=0;h<3u;h++)for(unsigned i=0;i<SOM_DISCIPLINE_COUNT;i++)
+        if(!q.level[h][i]){
+            if(i<SOM_PROG_V1_CLASSES&&!(per_hero>>h&1u))return SOM_PROG_CORRUPT;
+            q.level[h][i]=1u;
         }
+    q.per_hero=(uint8_t)(per_hero==7u);
     q.owner=owner;q.slot=slot;q.rom=rom;q.selected=(uint8_t)selected;
     *p=q;
     return SOM_PROG_OK;

@@ -15491,7 +15491,9 @@ static void som_shadow_request_frame(void){
 #define SOM_SHADOW_STEP 8u
 static SomShadowWalk shadow_walk;static unsigned shadow_walk_turn;
 static void som_shadow_walk_frame(uint8_t *ram){
-    if(!npc_rom_verified||town_menu_live||frame_number%6ul)return;
+    static int off=-1;                                     /* FLXTR_SOM_SHADOW_ROUTINES=0: they stay where they are */
+    if(off<0){const char *e=getenv("FLXTR_SOM_SHADOW_ROUTINES");off=e&&!strcmp(e,"0");}
+    if(off||!npc_rom_verified||town_menu_live||frame_number%6ul)return;
     SomShadowWalk *s=&shadow_walk;
     const unsigned who=som_pad1_member_in(ram)%3u;
     uint16_t hero[3];unsigned heroes=0;

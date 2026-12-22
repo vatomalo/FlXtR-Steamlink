@@ -52,7 +52,11 @@ static inline const char *mpw_num(unsigned n){
 }
 static inline void mpw_note(MpWorld *w,const char *text){
     if(w->nnote>=MPW_NOTES)return;
-    snprintf(w->note[w->nnote++],sizeof(w->note[0]),"%s",text);
+    /* Long lines are cut to the note width on purpose. */
+    char *dst=w->note[w->nnote++];
+    size_t n=strlen(text);
+    if(n>=sizeof(w->note[0]))n=sizeof(w->note[0])-1u;
+    memcpy(dst,text,n);dst[n]='\0';
 }
 /* Seats: the controlled hero first (the player), the other heroes, then the
  * villagers (their object slots). Needs 5 people (the game's minimum). */

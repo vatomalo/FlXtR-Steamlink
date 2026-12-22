@@ -1,0 +1,28 @@
+# SOM Ultimate controls (alpha.1)
+
+Field play, player 1 (RetroArch RetroPad names). Outside field play (menus,
+dialogue, cutscenes) the game's own buttons are unchanged. Peaceful maps (the
+opening falls, towns) turn the combat controls off.
+
+| Input | Action |
+| --- | --- |
+| B | Attack; hold B/Y to unleash a charged combo level. B with empty hands on a small item underfoot or a chest ahead picks it up / opens it. |
+| B while carrying | Throw the carried object |
+| Hold A | Run |
+| R2 (hold) | Block / guard (class parries and counters use the same guard) |
+| R1 (hold) | Lock on to an enemy; release to let go. Without a lock, attacks go where you press |
+| L1 (tap) | Next class weapon style (fast / balanced / heavy; casters: spell set). Without a class: next weapon the party owns |
+| L2 + D-pad signs, then B / Y | Seals and charged specials |
+| L2 + X | Discipline technique of the current class |
+| L2 + A | Interact with a world object (pick up, put down, open, take) |
+| Down, Down + A | Kawarimi (substitution) where the class has it |
+| Left stick: Up / Left-Right / Down | Use quick item / switch quick item / throw it |
+| L3 held 1 s, release | Toggle AI play |
+| R3 or Start | Open the ring menu; *Classes* in the settings ring opens the party class editor |
+
+Classes: new games start classless. Levels and stats unlock classes; each
+hero commits to at most three. Town of Shadows: enter through the two lit
+torches in an eligible town, or accept a resident's or merchant's invitation.
+
+Full and historical notes: `docs/SOM-DISCIPLINES-CONTROLS.md` and
+`docs/SOM-MANAPLAY.md` in the source repository.

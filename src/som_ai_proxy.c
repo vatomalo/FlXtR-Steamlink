@@ -165,6 +165,15 @@ static void som_fight_overlay(uint8_t *pixels,unsigned width,unsigned height,siz
 #endif
 
 static void *backend;
+#ifdef SOM_STATIC_BACKEND
+/* Standalone SOM Ultimate core (scripts/build-som-core.sh): the patched
+ * snes9x2005_plus is linked into this library with its retro_* entry points
+ * renamed s9x_retro_*; only this file's retro_* API is exported. */
+#include "som_static_backend.h"
+#define som_backend_sym(name) som_static_backend_sym(name)
+#else
+#define som_backend_sym(name) dlsym(backend,name)
+#endif
 static retro_input_state_t physical_state;
 static retro_input_poll_t physical_poll;
 static unsigned long frame_number;
@@ -1639,7 +1648,20 @@ static void som_prog_preserve_legacy(void){
         fprintf(stderr,"[som-ai] PROGRESS kept the old device-wide levels as %s\n",path);}
 }
 FORWARD(unsigned,retro_api_version,(void),())
+#ifdef SOM_STATIC_BACKEND
+static void (*backend_retro_get_system_info)(struct retro_system_info *info);
+RETRO_API void retro_get_system_info(struct retro_system_info *info){
+    load_backend();
+    backend_retro_get_system_info(info);
+    /* Its own core: own name and version; the emulator's need_fullpath
+     * (ROM data in memory) and block_extract are kept. */
+    info->library_name="SOM Ultimate";
+    info->library_version=SOM_CORE_VERSION;
+    info->valid_extensions="smc|sfc|swc|fig";
+}
+#else
 FORWARD_VOID(retro_get_system_info,(struct retro_system_info *info),(info))
+#endif
 FORWARD_VOID(retro_get_system_av_info,(struct retro_system_av_info *info),(info))
 
 static void (*backend_set_environment)(retro_environment_t);
@@ -20482,7 +20504,7 @@ static void som_configure_debug_layers(void){
     const char *sub_mask=getenv("FLXTR_SOM_DEBUG_SUB_LAYERS");
     if((!main_mask||!*main_mask)&&(!sub_mask||!*sub_mask))return;
     void (*set_layers)(unsigned,unsigned);
-    *(void**)(&set_layers)=dlsym(backend,"retro_flxtr_debug_layers");
+    *(void**)(&set_layers)=som_backend_sym("retro_flxtr_debug_layers");
     if(!set_layers){
         fputs("[som-ai] backend lacks native layer diagnostics\n",stderr);
         return;
@@ -20495,6 +20517,10 @@ static void som_configure_debug_layers(void){
 
 static void load_backend(void){
     if(backend)return;
+#ifdef SOM_STATIC_BACKEND
+    backend=(void*)&som_static_backend_table;
+    fputs("[som-ai] SNES core built in (SOM Ultimate standalone " SOM_CORE_VERSION ")\n",stderr);
+#else
     const char *path=getenv("FLXTR_AI_BASE_CORE");
     if(!path||!*path)path=access(SOM_PROXY_FLXTR_CORE,R_OK)==0?SOM_PROXY_FLXTR_CORE:SOM_PROXY_BASE_CORE;
     fprintf(stderr,"[som-ai] SNES core %s\n",path);
@@ -20502,26 +20528,27 @@ static void load_backend(void){
     if(strstr(path,"som_ai_proxy")){fputs("[som-ai] recursive core path refused\n",stderr);abort();}
     backend=dlopen(path,RTLD_NOW|RTLD_LOCAL);
     if(!backend){fprintf(stderr,"[som-ai] dlopen failed: %s\n",dlerror());abort();}
+#endif
     som_configure_debug_layers();
-    *(void**)(&backend_skip_music)=dlsym(backend,"retro_flxtr_skip_music_voices");
-    *(void**)(&backend_main_depth)=dlsym(backend,"retro_flxtr_main_depth");
-    *(void**)(&backend_rom)=dlsym(backend,"retro_flxtr_rom");
-    *(void**)(&backend_graphics_compose)=dlsym(backend,"retro_flxtr_graphics_compose");
-    *(void**)(&backend_environment_tiles)=dlsym(backend,"retro_flxtr_environment_tiles");
-    *(void**)(&backend_set_obj_lookup)=dlsym(backend,"retro_flxtr_set_obj_lookup");
-    *(void**)(&backend_set_name_skin)=dlsym(backend,"retro_flxtr_set_name_skin");
-    *(void**)(&backend_set_name_hair)=dlsym(backend,"retro_flxtr_set_name_hair");
-    *(void**)(&backend_name_matte)=dlsym(backend,"retro_flxtr_name_matte");
+    *(void**)(&backend_skip_music)=som_backend_sym("retro_flxtr_skip_music_voices");
+    *(void**)(&backend_main_depth)=som_backend_sym("retro_flxtr_main_depth");
+    *(void**)(&backend_rom)=som_backend_sym("retro_flxtr_rom");
+    *(void**)(&backend_graphics_compose)=som_backend_sym("retro_flxtr_graphics_compose");
+    *(void**)(&backend_environment_tiles)=som_backend_sym("retro_flxtr_environment_tiles");
+    *(void**)(&backend_set_obj_lookup)=som_backend_sym("retro_flxtr_set_obj_lookup");
+    *(void**)(&backend_set_name_skin)=som_backend_sym("retro_flxtr_set_name_skin");
+    *(void**)(&backend_set_name_hair)=som_backend_sym("retro_flxtr_set_name_hair");
+    *(void**)(&backend_name_matte)=som_backend_sym("retro_flxtr_name_matte");
     {   /* FLXTR_SOM_NO_DEPTH=1: draw without the core's depth (measuring its cost) */
         const char *off=getenv("FLXTR_SOM_NO_DEPTH");
         if(off&&!strcmp(off,"1"))backend_main_depth=NULL;
     }
 #define LOAD_VIDEO() do { \
-    *(void**)(&backend_set_video_refresh)=dlsym(backend,"retro_set_video_refresh"); \
+    *(void**)(&backend_set_video_refresh)=som_backend_sym("retro_set_video_refresh"); \
     if(!backend_set_video_refresh){fputs("[som-ai] backend lacks retro_set_video_refresh\n",stderr);abort();} \
 } while(0)
 #define LOAD(name) do { \
-    *(void**)(&backend_##name)=dlsym(backend,#name); \
+    *(void**)(&backend_##name)=som_backend_sym(#name); \
     if(!backend_##name){fprintf(stderr,"[som-ai] backend lacks %s\n",#name);abort();} \
 } while(0)
     LOAD_VIDEO();LOAD(retro_set_audio_sample);
@@ -20534,7 +20561,7 @@ static void load_backend(void){
 #undef LOAD
 #undef LOAD_VIDEO
 #define LOAD_DIRECT(name) do { \
-    *(void**)(&backend_##name)=dlsym(backend,"retro_"#name); \
+    *(void**)(&backend_##name)=som_backend_sym("retro_"#name); \
     if(!backend_##name){fprintf(stderr,"[som-ai] missing retro_%s\n",#name);abort();} \
 } while(0)
     LOAD_DIRECT(set_environment);LOAD_DIRECT(set_input_poll);LOAD_DIRECT(set_input_state);
@@ -20655,6 +20682,12 @@ static int som_enable_classes_ring(uint8_t *rom,size_t size){
     return 1;
 }
 RETRO_API bool retro_load_game(const struct retro_game_info *game){
+    {   /* Outside the Steam Link install: keep our files in the frontend's saves. */
+        const char *save_dir=NULL;
+        if(environment_callback)environment_callback(RETRO_ENVIRONMENT_GET_SAVE_DIRECTORY,&save_dir);
+        const char *data=som_data_dir_choose(save_dir);
+        if(data)fprintf(stderr,"[som-ai] data folder %s\n",data);
+    }
     adventurer_sword_tip=0;
     memset(&intro_skip,0,sizeof(intro_skip));
     shadow_venue_reset();
@@ -20763,7 +20796,9 @@ RETRO_API bool retro_load_game(const struct retro_game_info *game){
     direct_transport=direct&&direct[0]=='1'&&direct[1]=='\0';
     const char *path=game?game->path:NULL;
     som_auto_state_path_set(path);
-    on_turbo=som_rom_is_turbo(path);
+    /* By the FlXtR file name, or by the supported ROM's own fingerprint so
+     * any frontend and any file name works (prog_rom is computed above). */
+    on_turbo=som_rom_is_turbo(path)||(prog_rom==SOM_TURBO_PROFILE_ROM);
     const char *env_option=getenv("FLXTR_SOM_ENVIRONMENT");
     environment_enabled=env_option&&!strcmp(env_option,"1")&&on_turbo&&prog_rom==SOM_TURBO_PROFILE_ROM;
     if(env_option&&!strcmp(env_option,"1")&&!environment_enabled)
@@ -21455,6 +21490,10 @@ static void som_auto_state_path_set(const char *rom){
     som_auto_state_path[0]=0;
     const char *off=getenv("FLXTR_SOM_AUTO_STATE");
     if(!rom||!*rom||(off&&!strcmp(off,"0")))return;
+    /* FlXtR's full-section auto state beside the ROM (written by a forked
+     * helper after the frontend exits). In another frontend (the data folder
+     * fell back to its saves) leave states to that frontend unless asked. */
+    if(som_data_dir_fallback[0]&&!(off&&!strcmp(off,"1")))return;
     const char *slash=strrchr(rom,'/'),*dot=strrchr(rom,'.');
     size_t stem=dot&&(!slash||dot>slash)?(size_t)(dot-rom):strlen(rom);
     if(stem+12u>=sizeof(som_auto_state_path))return;

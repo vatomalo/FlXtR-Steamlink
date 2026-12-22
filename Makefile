@@ -39,6 +39,18 @@ test-som-ai-proxy:
 
 .PHONY: test-som-ai-proxy
 
+# The standalone SOM Ultimate core (scripts/build-som-core.sh), loaded by a
+# minimal Libretro frontend with no FlXtR paths and no backend core.
+# SOM_CORE_ROM=/path/turbo.smc also runs the supported ROM (never committed).
+test-som-core:
+	bash scripts/build-som-core.sh linux-x86_64
+	@mkdir -p build
+	$(CC) -std=gnu99 -Wall -Wextra -Werror tests/som_core_smoke.c -o build/som-core-smoke -ldl
+	./build/som-core-smoke build/som-core/linux-x86_64/som_ultimate_libretro.so
+	if [ -n "$(SOM_CORE_ROM)" ]; then ./build/som-core-smoke build/som-core/linux-x86_64/som_ultimate_libretro.so "$(SOM_CORE_ROM)"; fi
+
+.PHONY: test-som-core
+
 test-som-depth-mask:
 	@mkdir -p build
 	$(CC) $(CFLAGS) tests/som_depth_mask_test.c -o build/som-depth-mask-test

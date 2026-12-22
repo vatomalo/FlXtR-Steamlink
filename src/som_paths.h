@@ -10,8 +10,13 @@
 #include <unistd.h>
 #include <sys/stat.h>
 #define SOM_DATA_PREFIX "/home/apps/retroarch/cores/experimental/"
+/* The standalone core in any other frontend: when FLXTR_SOM_DATA_DIR is unset
+ * and the Steam Link folder is missing, retro_load_game sets this to
+ * <frontend save directory>/som-ultimate (som_data_dir_choose). */
+static char som_data_dir_fallback[768];
 static inline const char *som_data_path(const char *path,char *out,size_t size){
     const char *dir=getenv("FLXTR_SOM_DATA_DIR");
+    if(!dir||!*dir)dir=som_data_dir_fallback;
     const size_t n=sizeof(SOM_DATA_PREFIX)-1u;
     if(!path||!dir||!*dir||strncmp(path,SOM_DATA_PREFIX,n))return path;
     const int len=snprintf(out,size,"%s/%s",dir,path+n);
@@ -32,6 +37,25 @@ static inline int som_data_rename(const char *from,const char *to){
 }
 static inline int som_data_mkdir(const char *path,mode_t mode){
     char b[1024];return mkdir(som_data_path(path,b,sizeof(b)),mode);
+}
+/* Pick the fallback data folder once, before any file is read. save_dir is
+ * the frontend's save directory (may be NULL). Returns the folder in use or
+ * NULL when the fixed Steam Link folder (or FLXTR_SOM_DATA_DIR) applies. */
+static inline const char *som_data_dir_choose(const char *save_dir){
+    const char *env=getenv("FLXTR_SOM_DATA_DIR");
+    som_data_dir_fallback[0]='\0';
+    if(env&&*env)return NULL;
+    struct stat st;
+    if(stat(SOM_DATA_PREFIX,&st)==0&&S_ISDIR(st.st_mode))return NULL;
+    if(!save_dir||!*save_dir)return NULL;
+    const int len=snprintf(som_data_dir_fallback,sizeof(som_data_dir_fallback),"%s/som-ultimate",save_dir);
+    if(len<=0||(size_t)len>=sizeof(som_data_dir_fallback)){som_data_dir_fallback[0]='\0';return NULL;}
+#ifdef _WIN32
+    mkdir(som_data_dir_fallback);
+#else
+    mkdir(som_data_dir_fallback,0755);
+#endif
+    return som_data_dir_fallback;
 }
 #define fopen som_data_fopen
 #define access som_data_access

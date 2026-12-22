@@ -133,9 +133,19 @@ def build(work, run_dir, remote):
     (work / "tools" / "som_headless").mkdir(parents=True)
     shutil.copy(Path(__file__).with_name("som_harness.c"), work / "tools/som_headless/som_harness.c")
     cc_proxy, cc_harness = compiler(remote)
+    # SOM_HEADLESS_STATIC_BACKEND: the emulator object scripts/build-som-core.sh
+    # made (build/som-core/.work-linux-x86_64/libs9x-backend.a): the scenario then
+    # runs the standalone SOM Ultimate core, not the proxy + an external core.
+    static = os.environ.get("SOM_HEADLESS_STATIC_BACKEND")
+    extra = ""
+    if static:
+        backend = Path(static).name                      # libs9x-backend.a
+        shutil.copy(static, work / backend)
+        extra = " -DSOM_STATIC_BACKEND %s -Wl,--version-script=exports.map" % backend
+        (work / "exports.map").write_text("{ global: retro_*; flxtr_som_ai_*; local: *; };\n")
     commands = [
         cc_proxy + " -Os -std=c99 -Wall -Wextra -fPIC -shared src/som_ai_proxy.c"
-                   " -o som_ai_proxy_test.so -ldl -lm -lpthread",
+                   " -o som_ai_proxy_test.so" + extra + " -ldl -lm -lpthread",
         cc_harness + " -O1 -std=gnu99 -Wall -o som-harness tools/som_headless/som_harness.c -ldl",
     ]
     for command in commands:

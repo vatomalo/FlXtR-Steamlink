@@ -22,13 +22,16 @@
 
 #define MPW_HERO 0x80u                /* seat_obj flag: a hero slot (0-2), not an NPC */
 #define MPW_FPS 60u
-#define MPW_SPEAK_WAIT (8u*MPW_FPS)   /* the player's turn in the talk: 8 s, then silence */
-#define MPW_VOTE_WAIT (10u*MPW_FPS)
-#define MPW_NIGHT_WAIT (14u*MPW_FPS)
+#define MPW_LOOK_TIME (120u*MPW_FPS)  /* each morning: ask around, before the town talks */
+#define MPW_SPEAK_WAIT (20u*MPW_FPS)  /* the player's turn in the talk, then silence */
+#define MPW_VOTE_WAIT (40u*MPW_FPS)
+#define MPW_NIGHT_WAIT (75u*MPW_FPS)
+#define MPW_REST_TIME (45u*MPW_FPS)   /* a night without a night power: watch, or sleep */
 #define MPW_NOTES 6u
 #define MPW_OPTS 4u
 enum {MPW_A_NONE,MPW_A_ACCUSE,MPW_A_DEFEND,MPW_A_ASK,MPW_A_CLAIM,MPW_A_NIGHT,MPW_A_TEAM,MPW_A_JAIL,
-      MPW_A_NOMINATE,MPW_A_GUILTY,MPW_A_INNOCENT,MPW_A_EXECUTE,MPW_A_SPARE};
+      MPW_A_NOMINATE,MPW_A_GUILTY,MPW_A_INNOCENT,MPW_A_EXECUTE,MPW_A_SPARE,
+      MPW_A_WHERE,MPW_A_DOUBT,MPW_A_WORK,MPW_A_READY};
 
 typedef struct {
     MpShSession s;
@@ -43,6 +46,9 @@ typedef struct {
     uint8_t asked;                    /* the wait_kind the clock runs for */
     MpStmt pending;uint8_t has_pending;
     uint8_t by_house;                 /* the seat whose house the player stands by (the proxy says) */
+    uint32_t look_left,rest_left;     /* frames left to ask around / of a night at rest */
+    uint8_t look_day,rest_night;      /* the day and night these were given for */
+    uint8_t asked_of[MP_MAX];         /* questions answered today: bit 0 where, 1 doubt, 2 work */
     uint8_t acted,seen_night;         /* used their role tonight; last night looked at */
     const char *lesson[3];            /* said at: the first evening (two), the first morning */
     uint16_t pace;                    /* percent of the waits and bubbles; 0 = 100 */
@@ -92,6 +98,7 @@ static inline int mpw_begin(MpWorld *w,unsigned map,unsigned player_hero,unsigne
     mp_sh_setup(&w->s,seats,n,difficulty>=MP_DIFF_ADVANCED?MP_POOL_ADVANCED:difficulty?MP_POOL_STANDARD:MP_POOL_BEGINNER,difficulty,seed,NULL);
     /* In the town a round is played on foot: no standstill of a quarter hour. */
     w->s.max_days=(uint8_t)(4u+n/2u);
+    w->s.guests=1u;                   /* the player is never found dead: only a vote ends their part */
     memcpy(w->seat_obj,obj,n);
     w->active=1;w->pace=100;w->by_house=MP_NONE;w->map=(uint16_t)map;w->say_seat=MP_NONE;
     const MpRoleInfo *me=&mp_sh_roles[w->s.truth.role[0]];
@@ -151,7 +158,7 @@ static inline void mpw_feed(MpWorld *w){
         mp_text_stmt(text,sizeof(text),p,w->s.seat,&mp_sh_ruleset,st);
         w->say_seat=st->speaker;memcpy(w->say,text,sizeof(w->say));w->say[sizeof(w->say)-1]=0;
         const unsigned len=(unsigned)strlen(w->say);
-        w->say_until=w->now+mpw_wait(w,90u+len*3u);
+        w->say_until=w->now+mpw_wait(w,110u+len*5u);
     }
 }
 /* Whoever waits by a house at night may see who comes to it. Someone busy
@@ -161,6 +168,8 @@ static inline void mpw_witness(MpWorld *w){
     if(night==w->seen_night)return;
     w->seen_night=(uint8_t)night;
     const unsigned acted=w->acted;w->acted=0;
+    if(mp_mind_find(&s->mind[0],MP_F_ATTACKED,(uint8_t)night))
+        mpw_note(w,"Someone came for you in the dark. You got away. Who knew where you were?");
     if(house>=s->n||!s->pub.alive[0]||s->mind[0].role==SH_WATCHMAN)return;
     MpRng r={s->seed^(0x5EE0u+night*131u)};
     for(unsigned i=1;i<s->n;i++){
@@ -204,6 +213,18 @@ static inline int mpw_tick(MpWorld *w){
         w->over=1;w->night=0;w->reveal_until=w->now+12u*MPW_FPS;
         return 1;
     }
+    /* Time of the player's own: the morning to ask around, and a night to
+     * watch when the role has no errand. The town waits; so do the clocks
+     * while a text box is open (the proxy does not tick then). */
+    if(w->s.pub.alive[0]&&w->s.pub.phase==MP_PH_DISCUSS&&w->look_day!=w->s.pub.day){
+        w->look_day=w->s.pub.day;w->look_left=mpw_wait(w,MPW_LOOK_TIME);memset(w->asked_of,0,sizeof(w->asked_of));
+    }
+    if(w->look_left){if(!w->s.pub.alive[0])w->look_left=0;else{w->look_left--;return 1;}}
+    if(w->s.pub.alive[0]&&w->night&&w->s.pub.phase==MP_PH_NIGHT&&w->s.wait_kind==MP_ASK_NONE&&
+       w->rest_night!=w->s.pub.day+1u&&!mp_sh_night_errand(&w->s,0)){
+        w->rest_night=(uint8_t)(w->s.pub.day+1u);w->rest_left=mpw_wait(w,MPW_REST_TIME);
+    }
+    if(w->rest_left){w->rest_left--;return 1;}
     if(mpw_player_turn(w)){
         if(w->asked!=w->s.wait_kind){w->asked=w->s.wait_kind;w->wait_since=w->now;}
         if((w->s.wait_kind==MP_ASK_SPEAK||w->s.wait_kind==MP_ASK_DEFENCE)&&w->has_pending){
@@ -223,6 +244,8 @@ static inline int mpw_tick(MpWorld *w){
 }
 /* Seconds left for the player's current choice (0: none). */
 static inline unsigned mpw_seconds_left(const MpWorld *w){
+    if(w->over||!w->active)return 0;
+    if(w->look_left||w->rest_left)return ((w->look_left?w->look_left:w->rest_left)+MPW_FPS-1u)/MPW_FPS;
     if(!mpw_player_turn(w)||!mpw_caught_up(w)||w->nnote)return 0;
     const unsigned k=w->s.wait_kind;
     const uint32_t limit=mpw_wait(w,k==MP_ASK_SPEAK||k==MP_ASK_DEFENCE?MPW_SPEAK_WAIT:
@@ -235,18 +258,20 @@ static inline void mpw_status(const MpWorld *w,char *out,size_t cap){
     const MpShSession *s=&w->s;const unsigned left=mpw_seconds_left(w);
     if(w->over){snprintf(out,cap,"Shadows: the truth");return;}
     if(!s->pub.alive[0]){snprintf(out,cap,"Shadows day %u: you watch from beyond",s->pub.day);return;}
+    if(w->look_left){snprintf(out,cap,"Day %u: look around, ask people",s->pub.day);return;}
+    if(w->rest_left){snprintf(out,cap,"Night %u: watch the houses",s->pub.day+1u);return;}
     if(left){
         const unsigned r=s->truth.role[0];
         switch(s->wait_kind){
-        case MP_ASK_NIGHT:snprintf(out,cap,"Night: visit someone (%s) %us",mp_sh_roles[r].name,left);return;
-        case MP_ASK_TEAM_TARGET:snprintf(out,cap,"Night: visit the shadows' target %us",left);return;
-        case MP_ASK_JAIL:snprintf(out,cap,"Dusk: talk to whom you jail %us",left);return;
-        case MP_ASK_EXECUTE:snprintf(out,cap,"Night: talk to your prisoner %us",left);return;
-        case MP_ASK_NOMINATE:snprintf(out,cap,"Talk to someone to accuse them %us",left);return;
-        case MP_ASK_VERDICT:snprintf(out,cap,"Trial of %s: talk to vote %us",
-                                     s->defendant<s->n?s->seat[s->defendant].name:"?",left);return;
-        case MP_ASK_DEFENCE:snprintf(out,cap,"You are on trial! Talk to someone %us",left);return;
-        default:snprintf(out,cap,"Day %u: talk to someone %us",s->pub.day,left);return;
+        case MP_ASK_NIGHT:snprintf(out,cap,"Night: visit someone (%s)",mp_sh_roles[r].name);return;
+        case MP_ASK_TEAM_TARGET:snprintf(out,cap,"Night: visit the shadows' target");return;
+        case MP_ASK_JAIL:snprintf(out,cap,"Dusk: talk to whom you jail");return;
+        case MP_ASK_EXECUTE:snprintf(out,cap,"Night: talk to your prisoner");return;
+        case MP_ASK_NOMINATE:snprintf(out,cap,"Talk to someone to accuse them");return;
+        case MP_ASK_VERDICT:snprintf(out,cap,"Trial of %s: talk to vote",
+                                     s->defendant<s->n?s->seat[s->defendant].name:"?");return;
+        case MP_ASK_DEFENCE:snprintf(out,cap,"You are on trial! Talk to someone");return;
+        default:snprintf(out,cap,"Day %u: talk to someone",s->pub.day);return;
         }
     }
     snprintf(out,cap,w->night?"Night %u":"Day %u",s->pub.day?s->pub.day:1u);
@@ -261,7 +286,13 @@ static inline unsigned mpw_menu(const MpWorld *w,unsigned who,char *prompt,size_
     const int turn=mpw_player_turn(w);const unsigned k=turn?s->wait_kind:MP_ASK_NONE;
     unsigned n=0;
 #define OPT(L,A) do{label[n]=(L);action[n++]=(uint8_t)(A);}while(0)
-    if(k==MP_ASK_NIGHT){
+    if(w->look_left){
+        snprintf(prompt,cap,"%s: You want to ask me something?",name);
+        OPT("Where",MPW_A_WHERE);OPT("Doubts",MPW_A_DOUBT);OPT("Work",MPW_A_WORK);OPT("Done",MPW_A_READY);
+    }else if(w->rest_left){
+        snprintf(prompt,cap,"%s's door is shut. Sleep until morning?",name);
+        OPT("Watch",MPW_A_NONE);OPT("Sleep",MPW_A_READY);
+    }else if(k==MP_ASK_NIGHT){
         static const char *const verb[SH_ROLES]={0};(void)verb;
         const char *v=r==SH_INVESTIGATOR?"Investigate":r==SH_WATCHMAN?"Watch":r==SH_SHAMAN?"Protect":r==SH_KNIGHT?"Guard":
                       r==SH_TRACKER?"Follow":r==SH_MENTALIST?"Read":r==SH_MEDIUM?"Ask":r==SH_NINJA?"Frame":
@@ -291,10 +322,37 @@ static inline unsigned mpw_menu(const MpWorld *w,unsigned who,char *prompt,size_
 #undef OPT
     return n;
 }
+/* A question in the morning. The answer is what this person would say aloud:
+ * it stands over their head, in the journal, and the others hear it too, so
+ * it can be held against them later. */
+static inline void mpw_interview(MpWorld *w,unsigned who,unsigned action){
+    MpShSession *s=&w->s;char text[96];
+    const unsigned bit=1u<<(action-MPW_A_WHERE);
+    if(!w->look_left||who>=s->n||!who||!s->pub.alive[who]||(s->guests>>who&1u))return;
+    if(w->asked_of[who]&bit){snprintf(text,sizeof(text),"%s: I told you already.",s->seat[who].name);mpw_note(w,text);return;}
+    w->asked_of[who]|=(uint8_t)bit;
+    MpView v=mp_sh_view(s,who);mp_mind_catch_up(&s->mind[who],&v);
+    MpStmt st=mp_stmt((uint8_t)who,MP_S_SILENT);
+    st.phase=s->pub.phase;st.day=s->pub.day;st.confidence=(uint8_t)(30+60*mp_tr(v.traits,MP_T_CONFIDENCE));
+    if(action==MPW_A_WHERE)mp_sh_ai_alibi(&v,&st);
+    else if(action==MPW_A_DOUBT){
+        float sure;const unsigned top=mp_mind_top(&s->mind[who],&s->pub,&sure);
+        if(top!=MP_NONE&&mp_prob(sure)>0.35f){st.type=MP_S_ACCUSE;st.subject=(uint8_t)top;}
+        else{snprintf(text,sizeof(text),"%s: I cannot say yet. Ask me tomorrow.",s->seat[who].name);mpw_note(w,text);return;}
+    }else{                                    /* the careful keep their work to themselves */
+        const MpMind *m=&s->mind[who];
+        if(!m->claim_role&&mp_tr(v.traits,MP_T_CAUTION)>0.4f+0.1f*(float)s->pub.day){
+            snprintf(text,sizeof(text),"%s: My work? I would rather not say.",s->seat[who].name);mpw_note(w,text);return;}
+        st.type=MP_S_CLAIM_ROLE;st.role=(uint8_t)((m->claim_role?m->claim_role:m->cover_role?m->cover_role:mp_sh_ai_cover(&v)+1u)-1u);
+    }
+    mp_sh_say(s,&st);
+}
 /* The player chose `action` while talking to seat `who`. */
 static inline void mpw_choose(MpWorld *w,unsigned who,unsigned action){
     MpShSession *s=&w->s;
     if(who>=s->n||w->over)return;
+    if(action==MPW_A_READY){w->look_left=w->rest_left=0;return;}
+    if(action==MPW_A_WHERE||action==MPW_A_DOUBT||action==MPW_A_WORK){mpw_interview(w,who,action);return;}
     MpStmt st=mp_stmt(0,MP_S_SILENT);st.confidence=70;st.night=s->pub.day;st.subject=(uint8_t)who;
     switch(action){
     case MPW_A_ACCUSE:st.type=MP_S_ACCUSE;break;

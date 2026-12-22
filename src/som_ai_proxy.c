@@ -4246,6 +4246,7 @@ static void som_record_presses(uint16_t pressed){
 #define SOM_SHADOW_RECORD_FILE "/home/apps/retroarch/cores/experimental/som_shadows.txt"
 static SomShadowRecord shadow_record;
 static uint64_t shadow_test_seed;               /* tests (the shadow_town N command): the same round every run */
+static unsigned shadow_test_pace;               /* tests (shadow_pace N): percent of every wait */
 static unsigned shadow_land=255u;               /* biome of the venue, 255 none */
 static struct {
     uint8_t step,rematch;unsigned gp;uint32_t fresh;unsigned long until;MpMenuScript menu;uint8_t live,chosen;
@@ -4304,6 +4305,7 @@ static void som_shadows_start(uint8_t *ram,unsigned host,const char *host_name,u
     }
     memset(&journal,0,sizeof(journal));memset(&shadow_after,0,sizeof(shadow_after));
     ssr_opening(&shadow_record,&town);
+    if(shadow_test_pace)town.pace=(uint16_t)shadow_test_pace;
     for(unsigned i=0;i<town.s.n;i++)
         town_obj_kind[i]=town.seat_obj[i]&MPW_HERO?0u:ram[0xE000u+0x200u*town.seat_obj[i]+0x3Du];
     town.host=(uint8_t)host;town_menu_live=0;
@@ -15667,6 +15669,7 @@ RETRO_API bool flxtr_som_ai_command(const char *command){
         shadow_test_seed=(uint64_t)seed*7919u+1u;
         return shadow_town_begin(seed,som_live_wram(),"",0)!=0;
     }
+    if(command&&!strncmp(command,"shadow_pace ",12)){shadow_test_pace=(unsigned)atoi(command+12)%1000u;return true;}
     if(command&&!strncmp(command,"shadow_biome ",13)){          /* any other word: back to the usual choice */
         snt_forced_biome=sbio_find(command+13);
         fprintf(stderr,"[shadow-town] biome %s\n",snt_forced_biome<SBIO_COUNT?som_biomes[snt_forced_biome].name:"by the land");
@@ -20257,7 +20260,12 @@ static int som_light_gather(const uint8_t *ram,int menu){
         light_scene.target=som_light_ambient_for(percent);
     }
     int hx,hy;
-    if(!som_hero_screen(&hx,&hy)){som_light_step(&light_scene);return 0;}
+    if(!som_hero_screen(&hx,&hy)){
+        /* A text box or an event holds the hero: the scene stands still, so
+         * the last known scroll still places the lights. */
+        if(!som_cam_valid||som_cam_map!=som_bun_u16(ram+0xDCu)){som_light_step(&light_scene);return 0;}
+        hx=(int)(som_bun_u16(ram+0xE002u)-som_cam_x);hy=(int)(som_bun_u16(ram+0xE004u)-som_cam_y);
+    }
     const int ox=hx-(int)som_bun_u16(ram+0xE002u),oy=hy-(int)som_bun_u16(ram+0xE004u);
     const unsigned map=som_bun_u16(ram+0xDCu);
     const int dark=light_scene.target<SOM_LIGHT_ONE;
@@ -20399,6 +20407,14 @@ static void som_shadows_view(const uint8_t *ram,int look,unsigned width,unsigned
     char status[64];mpw_status(&town,status,sizeof(status));
     som_overlay_label(overlay_frame,width,height,pitch,pixel_format,status,128,3,1,
                       town.night?som_overlay_color(pixel_format,170,190,255):role_ink);
+    const unsigned left=mpw_seconds_left(&town);
+    if(left){                                   /* the clock: red for the last ten seconds */
+        char clock[12];snprintf(clock,sizeof(clock),"%u:%02u",left/60u%100u,left%60u);
+        som_overlay_fill(overlay_frame,pitch,pixel_format,111u*sx,12u*sy,34u*sx,12u*sy,som_overlay_color(pixel_format,250,246,230));
+        som_overlay_fill(overlay_frame,pitch,pixel_format,112u*sx,13u*sy,32u*sx,10u*sy,som_overlay_color(pixel_format,36,30,58));
+        som_overlay_label(overlay_frame,width,height,pitch,pixel_format,clock,128,14,1,
+                          left<=10u?som_overlay_color(pixel_format,255,110,100):som_overlay_color(pixel_format,255,255,255));
+    }
 }
 static void som_banter_view(const uint8_t *ram,unsigned width,unsigned height,size_t pitch,int blocked){
     if(!on_turbo||!game_loaded||!ram||!banter.frequency)return;

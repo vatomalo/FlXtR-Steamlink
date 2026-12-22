@@ -6,9 +6,10 @@
 #! expect-no-log native roster mismatch
 cmd camera_off
 frames 20
+cmd shadow_pace 20
 cmd shadow_town 7
 until u16 00DC == 503 1500
-page-text 1500 By day
+page-text 1500 Each morning
 until_field 1500 B
 shot w0
 frames 400

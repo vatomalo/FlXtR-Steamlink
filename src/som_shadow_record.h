@@ -123,7 +123,7 @@ static inline int ssr_read(SomShadowRecord *r,const char *text){
 /* ---- the tutorial: said once per idea, in the first rounds ---- */
 static inline const char *ssr_lesson(unsigned step){
     static const char *const say[]={
-        "By day, walk up to someone and talk: accuse, defend, ask or claim.",
+        "Each morning is yours: walk around and question people. The clock shows how long.",
         "Two people who cannot both be right? One lies. The journal keeps every word.",
         "By night, walk to someone and talk to use your role. What you learn is yours alone."};
     return step<3u?say[step]:NULL;

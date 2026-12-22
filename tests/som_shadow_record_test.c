@@ -22,7 +22,41 @@ static unsigned play(MpWorld *w,const SomShadowRecord *r,uint64_t seed,unsigned 
     assert(!w->active&&w->s.done);
     return frames;
 }
+/* The player: never dead by night, always time to look and to watch, and
+ * answers on being asked. */
+static void test_player_time(void){
+    static MpWorld w;const char *const h[3]={"Boy","Girl","Sprite"};const uint8_t npc[5]={3,4,5,6,7};
+    unsigned attacked=0,lynched=0,looks=0,rests=0,answers=0,refused=0,days=0;
+    for(unsigned g=0;g<200u;g++){
+        assert(mpw_begin(&w,503,0,7u,npc,5,h,"",0,g%3u,5000u+g));
+        unsigned frames=0,look_day=0,rest_night=0;w.by_house=3;
+        while(mpw_tick(&w)&&frames++<900000u){
+            w.nnote=0;
+            if(w.look_left&&look_day!=w.look_day){
+                look_day=w.look_day;looks++;
+                assert(mpw_seconds_left(&w)>=119u&&w.s.pub.phase==MP_PH_DISCUSS&&w.s.pub.alive[0]);
+                for(unsigned i=3;i<w.s.n;i++)if(w.s.pub.alive[i])for(unsigned q=MPW_A_WHERE;q<=MPW_A_WORK;q++){
+                    char prompt[96];const char *label[MPW_OPTS];uint8_t act[MPW_OPTS];
+                    assert(mpw_menu(&w,i,prompt,sizeof(prompt),label,act)==4u);
+                    const unsigned before=w.s.pub.nst;w.nnote=0;mpw_choose(&w,i,q);
+                    if(w.s.pub.nst>before){answers++;assert(w.s.pub.st[before].speaker==i);}else{refused++;assert(w.nnote==1u);}
+                    const unsigned again=w.s.pub.nst;w.nnote=0;mpw_choose(&w,i,q);assert(w.s.pub.nst==again&&w.nnote==1u);
+                }
+                w.nnote=0;if(g&1u)mpw_choose(&w,4,MPW_A_READY);
+            }
+            if(w.rest_left&&rest_night!=w.rest_night){rest_night=w.rest_night;rests++;assert(w.night&&w.s.pub.alive[0]);}
+        }
+        assert(w.s.done);days+=w.s.pub.day;
+        for(unsigned i=0;i<w.s.pub.nev;i++){const MpEvent *e=&w.s.pub.ev[i];
+            if(e->kind==MP_E_DEATH&&e->a==0u){assert(e->c==MP_CAUSE_LYNCH);lynched++;}}
+        for(unsigned f=0;f<w.s.mind[0].nfact;f++)attacked+=w.s.mind[0].fact[f].kind==MP_F_ATTACKED;
+    }
+    assert(attacked&&looks>200u&&rests&&answers>refused);
+    printf("PASS player time: 200 rounds, %u days, never dead by night (%u attacks missed), %u voted out, %u mornings, %u nights to watch, %u answers, %u refusals\n",
+           days,attacked,lynched,looks,rests,answers,refused);
+}
 int main(void){
+    test_player_time();
     static MpWorld w;SomShadowRecord r,back;ssr_init(&r);
     for(unsigned i=0;i<3u;i++){assert(ssr_lesson(i)&&strlen(ssr_lesson(i))<96u);}
     for(unsigned i=0;i<SH_ROLES;i++)assert(strlen(ssr_role_advice(i))<96u);

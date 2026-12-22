@@ -87,7 +87,7 @@ typedef struct {
 } MpShStats;
 
 #define MP_SH_MAGIC 0x4D505348u        /* "MPSH" */
-#define MP_SH_VERSION 2u
+#define MP_SH_VERSION 3u
 typedef struct {
     uint32_t magic,version,size;
     uint64_t seed;
@@ -96,6 +96,7 @@ typedef struct {
     uint8_t trials,defendant,cursor,speak_left;
     uint8_t tried[MP_MAX];
     uint32_t winners;                    /* seats that won */
+    uint32_t guests,scared;              /* never killed at night; attacked once already */
     uint8_t input[MP_MAX],input2[MP_MAX];uint32_t input_set;
     MpStmt human_stmt[MP_MAX];uint32_t human_stmt_set;
     MpRng rng;
@@ -218,6 +219,23 @@ static inline unsigned mp_sh_pick(const MpView *v,MpMind *scratch,float (*score)
         if(sc>bs){bs=sc;best=i;}
     }
     return best;
+}
+/* Asked to their face where they were last night (also under pressure). */
+static inline unsigned mp_sh_ai_cover(const MpView *v);
+static inline void mp_sh_ai_alibi(const MpView *v,MpStmt *out){
+    const MpMind *m=v->me;const MpPublic *p=v->pub;MpMind scratch=*m;
+    const unsigned night=p->day,me=m->self,cover=m->cover_role?m->cover_role-1u:mp_sh_ai_cover(v);
+    const int honest_side=m->faction==MP_FAC_TOWN||m->role==SH_SURVIVOR;
+    out->type=MP_S_ALIBI;out->night=(uint8_t)night;
+    const MpFact *f=mp_mind_find(m,MP_F_VISITED,(uint8_t)night);
+    const uint8_t real=f?f->subject:MP_NONE;
+    if(honest_side||!f||!f->value)out->subject2=real==MP_NONE?MP_NONE:(uint8_t)(real+2u);
+    else if(mp_sh_roles[cover].info&&mp_tr(v->traits,MP_T_DECEPTION)>0.4f){   /* "I was at X's" */
+        unsigned alt=MP_NONE;
+        for(unsigned i=0;i<p->n;i++)if(p->alive[i]&&i!=me&&i!=real&&!(m->team>>i&1u)&&
+                                       (alt==MP_NONE||mp_rng_unit(&scratch.rng)<0.4f))alt=i;
+        out->subject2=alt==MP_NONE?MP_NONE:(uint8_t)(alt+2u);
+    }else out->subject2=MP_NONE;                /* "I stayed home" */
 }
 static inline float mp_sc_unknown_suspect(const MpView *v,unsigned i){
     const MpMind *m=v->me;
@@ -363,16 +381,7 @@ static inline int mp_sh_ai_speak(const MpView *v,MpStmt *out,unsigned phase){
         return 1;
     }
     if(defend_now&&night&&night<MP_NIGHTS&&!m->said_visit[night]){
-        out->type=MP_S_ALIBI;out->night=(uint8_t)night;
-        const MpFact *f=mp_mind_find(m,MP_F_VISITED,(uint8_t)night);
-        const uint8_t real=f?f->subject:MP_NONE;
-        if(honest_side||!f||!f->value)out->subject2=real==MP_NONE?MP_NONE:(uint8_t)(real+2u);
-        else if(mp_sh_roles[cover].info&&mp_tr(t,MP_T_DECEPTION)>0.4f){   /* "I was at X's" */
-            unsigned alt=MP_NONE;
-            for(unsigned i=0;i<p->n;i++)if(p->alive[i]&&i!=me&&i!=real&&!(m->team>>i&1u)&&
-                                           (alt==MP_NONE||mp_rng_unit(&scratch.rng)<0.4f))alt=i;
-            out->subject2=alt==MP_NONE?MP_NONE:(uint8_t)(alt+2u);
-        }else out->subject2=MP_NONE;                /* "I stayed home" */
+        mp_sh_ai_alibi(v,out);
         return 1;
     }
     if(phase==MP_PH_DEFENCE)return 0;
@@ -606,11 +615,33 @@ static inline unsigned mp_sh_kill_order(const MpShSession *s){
     return MP_NONE;
 }
 static inline void mp_sh_die(MpShSession *s,unsigned who,unsigned cause,int forged){
+    if(who<s->n&&s->guests>>who&1u)return;     /* a guest leaves the game by a vote only */
     MpShTruth *t=&s->truth;
     for(unsigned i=0;i<t->npending;i++)if(t->pending_dead[i]==who)return;
     if(t->npending>=MP_MAX)return;
     t->pending_dead[t->npending]=(uint8_t)who;t->pending_cause[t->npending]=(uint8_t)cause;
     t->pending_forged[t->npending]=(uint8_t)forged;t->npending++;
+}
+/* Roles asked for a target of their own at night. */
+static inline int mp_sh_acts(unsigned role){
+    static const uint8_t acting[SH_ROLES]={0,1,1,1,1,1,0,0,0,1, 0,1,0,1,1,1, 0,1,1,1};
+    return role<SH_ROLES&&acting[role];
+}
+/* Will this seat be asked anything tonight? */
+static inline int mp_sh_night_errand(const MpShSession *s,unsigned who){
+    if(mp_sh_acts(s->truth.role[who]))return 1;
+    if(s->truth.team_target!=MP_NONE)return 0;
+    unsigned chooser=MP_NONE;
+    for(unsigned i=0;i<s->n;i++)if(s->pub.alive[i]&&s->truth.role[i]==SH_MASTERMIND)chooser=i;
+    return (chooser==MP_NONE?mp_sh_kill_order(s):chooser)==who;
+}
+/* An AI killer came for a guest once and failed: it does not try again. */
+static inline uint8_t mp_sh_other_target(MpShSession *s,unsigned who,uint8_t pick){
+    if(pick>=s->n||!((s->guests&s->scared)>>pick&1u))return pick;
+    unsigned best=MP_NONE,c=0;
+    for(unsigned i=0;i<s->n;i++)
+        if(s->pub.alive[i]&&i!=who&&!(s->guests>>i&1u)&&!(s->mind[who].team>>i&1u)&&mp_rng_below(&s->rng,++c)==0u)best=i;
+    return (uint8_t)best;
 }
 static inline int mp_sh_night(MpShSession *s){
     MpPublic *p=&s->pub;MpShTruth *t=&s->truth;
@@ -624,7 +655,7 @@ static inline int mp_sh_night(MpShSession *s){
             uint8_t pick=MP_NONE;
             MpView v=mp_sh_view(s,chooser);mp_mind_catch_up(&s->mind[chooser],&v);
             if(mp_sh_need(s,chooser,MP_ASK_TEAM_TARGET,&pick))return MP_STEP_WAIT;
-            if(!s->seat[chooser].human)pick=(uint8_t)mp_sh_ai_team_target(&v);
+            if(!s->seat[chooser].human)pick=mp_sh_other_target(s,chooser,(uint8_t)mp_sh_ai_team_target(&v));
             t->team_target=pick<s->n&&p->alive[pick]&&mp_sh_fac(s,pick)!=MP_FAC_HOSTILE?pick:0xFEu;
             for(unsigned i=0;i<s->n;i++)if(p->alive[i]&&mp_sh_fac(s,i)==MP_FAC_HOSTILE)
                 mp_mind_fact(&s->mind[i],MP_F_TEAM_TARGET,night,t->team_target,0,0);
@@ -636,13 +667,15 @@ static inline int mp_sh_night(MpShSession *s){
         MpView v=mp_sh_view(s,i);mp_mind_catch_up(&s->mind[i],&v);
         uint8_t a=MP_NONE,b=MP_NONE;
         if(s->seat[i].human){
-            static const uint8_t acting[SH_ROLES]={0,1,1,1,1,1,0,0,0,1, 0,1,0,1,1,1, 0,1,1,1};
-            if(acting[t->role[i]]){
+            if(mp_sh_acts(t->role[i])){
                 if(mp_sh_need(s,i,MP_ASK_NIGHT,&a))return MP_STEP_WAIT;
                 if(t->role[i]==SH_WITCH)b=s->input2[i];
                 if(t->role[i]==SH_FORGER)a=t->team_target;
             }
-        }else mp_sh_ai_night(&v,&a,&b);
+        }else{
+            mp_sh_ai_night(&v,&a,&b);
+            if(t->role[i]==SH_HUNTER)a=mp_sh_other_target(s,i,a);
+        }
         t->act[i]=a<s->n?a:MP_NONE;t->act2[i]=b<s->n?b:0xFEu;   /* 0xFE: decided, no second target */
         if(t->act[i]==MP_NONE)t->act2[i]=0xFEu;
     }
@@ -690,11 +723,14 @@ static inline int mp_sh_night(MpShSession *s){
         const unsigned from=att_from[a],to=att_to[a];
         if(!p->alive[to]||to==from)continue;
         mp_sh_tlog(s,att_cause[a]==MP_CAUSE_HUNTER?MP_TL_HUNT:MP_TL_KILL,(uint8_t)from,(uint8_t)to);
+        if(s->guests>>to&1u){
+            s->scared|=1u<<to;mp_mind_fact(&s->mind[to],MP_F_ATTACKED,night,MP_NONE,0,0);continue;
+        }
         if(to==jailed){mp_mind_fact(&s->mind[to],MP_F_ATTACKED,night,MP_NONE,0,0);continue;}
         if(guard[to]!=MP_NONE&&p->alive[guard[to]]){
             const unsigned k=guard[to];
-            died[from]=1;mp_sh_die(s,from,MP_CAUSE_GUARD,0);
-            died[k]=1;mp_sh_die(s,k,MP_CAUSE_NIGHT,0);
+            died[from]=!(s->guests>>from&1u);mp_sh_die(s,from,MP_CAUSE_GUARD,0);
+            died[k]=!(s->guests>>k&1u);mp_sh_die(s,k,MP_CAUSE_NIGHT,0);
             mp_mind_fact(&s->mind[k],MP_F_GUARD_FOUGHT,night,(uint8_t)to,0,0);
             mp_mind_fact(&s->mind[to],MP_F_ATTACKED,night,MP_NONE,0,0);
             mp_sh_tlog(s,MP_TL_GUARD,(uint8_t)k,(uint8_t)from);
@@ -709,7 +745,7 @@ static inline int mp_sh_night(MpShSession *s){
         }
         died[to]=1;
     }
-    if(jailed<s->n&&t->execute&&p->alive[jailed]){
+    if(jailed<s->n&&t->execute&&p->alive[jailed]&&!(s->guests>>jailed&1u)){
         died[jailed]=1;mp_sh_tlog(s,MP_TL_EXECUTE,0,(uint8_t)jailed);
         if(mp_sh_fac(s,jailed)==MP_FAC_TOWN)t->exec_left=0;
     }
@@ -856,7 +892,8 @@ static inline int mp_sh_step(MpShSession *s){
     switch(p->phase){
     case MP_PH_NIGHT:{
         if(s->cursor==0){mp_pub_event(p,MP_E_NIGHT,(uint8_t)(p->day+1u),0,0,0);s->cursor=1;
-            for(unsigned i=0;i<s->n;i++){t->act[i]=MP_NONE;t->act2[i]=0;}t->team_target=MP_NONE;}
+            for(unsigned i=0;i<s->n;i++){t->act[i]=MP_NONE;t->act2[i]=0;}t->team_target=MP_NONE;
+            return MP_STEP_OK;}                       /* night has fallen; what happens in it comes next */
         if(mp_sh_night(s)==MP_STEP_WAIT)return MP_STEP_WAIT;
         s->cursor=0;p->phase=MP_PH_MORNING;return MP_STEP_OK;}
     case MP_PH_MORNING:

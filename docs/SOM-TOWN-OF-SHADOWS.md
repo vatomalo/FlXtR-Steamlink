@@ -45,6 +45,17 @@ own actor walk: by day near someone they spoke up for, or in sight of someone
 they accused; round the accused at a trial; home at night. Goals use only what
 was said aloud. `FLXTR_SOM_SHADOW_ROUTINES=0` keeps everyone in place.
 
+**The player's own time** (after the first live round, 2026-12-23). Each day
+opens with two minutes to walk around and ask people *Where*, *Doubts* or
+*Work*; answers are said aloud, stand in the journal and can be held against
+them. *Done* starts the town's talk at once. A turn to speak lasts 20 s, a vote
+40 s, a night errand 75 s; without an errand there are 45 s to watch the houses,
+or *Sleep*. A clock under the status line shows the time left and stops while a
+text box is open; the pace setting scales it all.
+
+**The player is never found dead.** An attack at night is a scare and a journal
+entry, and the killers do not try twice. Only a vote ends the player's part.
+
 **Place matters at night.** Whoever stands within four cells of a house may see
 who comes to it (75 %, or 35 % after using a role that night). The ninja is never
 seen. The journal keeps it, and *Claim* to that person's face says it aloud.

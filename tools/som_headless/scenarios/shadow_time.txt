@@ -1,0 +1,22 @@
+# The player's own time, as a person plays it (normal pace): the night waits,
+# the light stays when a message opens, the clock shows, and the morning
+# gives two minutes to ask people.
+#! expect-log TOWN Shadows begins on map 503
+#! expect-no-log Boy was found dead
+#! start potos_house.state
+cmd camera_off
+frames 20
+cmd shadow_town 7
+until u16 00DC == 503 1500
+page-text 1500 Evening
+frames 40
+shot night_box
+until_field 1500 B
+frames 60
+shot night
+page-text 9000 Morning
+until_field 1500 B
+frames 60
+shot morning
+frames 3000
+shot later

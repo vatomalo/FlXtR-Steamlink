@@ -3,16 +3,17 @@
 #! start potos_house.state
 #! expect-log TOWN game over: winner
 #! expect-log SHADOWS round 1 recorded: [0-9]+ GP
-#! expect-log TOWN says: By day, walk up to someone
+#! expect-log TOWN says: Each morning is yours
 #! expect-log TOWN says: Evening falls
 #! expect-log SHADOWS asks for another round
 #! expect-log SHADOWS the party goes home
 #! expect-no-log ending cut short
 cmd camera_off
 frames 20
+cmd shadow_pace 5
 cmd shadow_town 7
 until u16 00DC == 503 1500
-page-text 1500 By day
+page-text 1500 Each morning
 shot lesson
 page-text 60000 Another
 shot again

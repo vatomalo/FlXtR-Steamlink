@@ -61,7 +61,9 @@ static void shadow_venue_reset(void);
 #include "som_saga.h"
 #include "som_state_sections.h"
 #include <pthread.h>
+#ifndef _WIN32
 #include <sys/resource.h>
+#endif
 #include <sys/stat.h>
 #include "som_combat_perception.h"
 static SomCombatPerception combat_perception;
@@ -124,7 +126,9 @@ static void som_fight_general_elected(unsigned i);
 static void som_fight_general_concluded(unsigned i);
 static void som_fight_overlay(uint8_t *pixels,unsigned width,unsigned height,size_t pitch);
 #include <time.h>
+#ifndef SOM_STATIC_BACKEND
 #include <dlfcn.h>
+#endif
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -134,10 +138,12 @@ static void som_fight_overlay(uint8_t *pixels,unsigned width,unsigned height,siz
 #include <fcntl.h>
 #include <signal.h>
 #include <sys/types.h>
+#ifndef _WIN32
 #include <sys/wait.h>
+#include <sys/resource.h>
+#endif
 #include <sys/stat.h>
 #include <sys/time.h>
-#include <sys/resource.h>
 #include <dirent.h>
 #include <errno.h>
 
@@ -192,7 +198,6 @@ static unsigned auto_step;
 static unsigned long auto_deadline;
 static uint16_t last_physical_buttons;
 static SomMonkRockAlias monk_rock_frame_alias;
-static unsigned long last_attack_frame;
 /* Combo ladder (src/som_combo.h): confirmed hits climb the level, holding
  * B or Y unleashes it. combo_hp/ids/live watch the monsters' HP. */
 static SomCombo combo;
@@ -313,7 +318,7 @@ static void som_direction_apply(const uint8_t *ram,unsigned who,uint8_t *o);
 static void som_combo_clear(void){som_combo_reset(&combo);}
 /* which: 0 = B (primary weapon), 1 = Y (secondary). */
 static void som_combo_swing(unsigned which){
-    som_combo_on_swing(&combo,which,frame_number);last_attack_frame=frame_number;
+    som_combo_on_swing(&combo,which,frame_number);
 }
 
 static const char *trigger_file;
@@ -2314,7 +2319,7 @@ static unsigned long class_move_ready,backstab_until;
 #define SOM_REAPER_FRAMES 480ul
 #define SOM_REAPER_STRIKE 36ul
 static SomReaperArt reaper_art;
-static int reaper_on,reaper_struck;
+static int reaper_on;
 static unsigned reaper_who;
 static unsigned long reaper_start,reaper_end,reaper_next,reaper_flash;
 static unsigned reaper_souls,reaper_map;
@@ -2558,7 +2563,7 @@ static int som_flykick_start_raw(uint8_t *ram);
 #define SOM_FUMA_OFFSET 20              /* px from the monster */
 static SomNpcWorkState fuma;
 static int fuma_target=-1,fuma_struck;
-static unsigned fuma_target_id,fuma_damage,fuma_level;
+static unsigned fuma_target_id,fuma_damage;
 static unsigned long fuma_strike_at,fuma_end_at,fuma_ready;
 static void som_fuma_start(const uint8_t *ram,unsigned slot,unsigned base,unsigned who);
 static void som_fuma_frame(uint8_t *ram);
@@ -2984,7 +2989,6 @@ static void som_combo_frame(void){
         /* HP before this frame's blows (the ledger pays once it is lower) */
         const unsigned hp_before=combo_live[i]&&combo_ids[i]==e[0x180]?combo_hp[i]:0xFFFFu;
         if(dealt[i]&&(int)i!=familiar.slot){
-            last_attack_frame=frame_number;
             /* the striker's own weapon and class (2026-12-17: it used to be the boy's) */
             const unsigned weapon=ram[0xE1E4u+0x200u*striker],sel=som_disc_member_class(&disciplines,striker);
             som_xp_on_monster(i,sel==SOM_DISC_NINJUTSU&&weapon==0u?SOM_DISC_NINJUTSU:   /* Taijutsu */
@@ -3387,10 +3391,11 @@ static void som_net_pad_frame(void){
     const int active=som_net_pad_active(&net_pad,now);
     if(net_pad.joined){
         net_pad.joined=0;
-        struct in_addr a;a.s_addr=htonl(net_pad.owner_ip);
-        char text[64];snprintf(text,sizeof(text),"Player 2 joined|%s",inet_ntoa(a));
+        char ip[20];const uint32_t o=net_pad.owner_ip;
+        snprintf(ip,sizeof(ip),"%u.%u.%u.%u",(unsigned)(o>>24),(unsigned)(o>>16&255u),(unsigned)(o>>8&255u),(unsigned)(o&255u));
+        char text[64];snprintf(text,sizeof(text),"Player 2 joined|%s",ip);
         som_overlay_say(&overlay,text,SOM_MESSAGE_FRAMES);
-        fprintf(stderr,"[som-ai] NETPAD player 2 joined from %s\n",inet_ntoa(a));
+        fprintf(stderr,"[som-ai] NETPAD player 2 joined from %s\n",ip);
     }else if(net_pad_was_active&&!active){
         som_overlay_say(&overlay,"Player 2 left",SOM_MESSAGE_FRAMES);
         fprintf(stderr,"[som-ai] NETPAD player 2 left\n");
@@ -7378,7 +7383,7 @@ static void som_fuma_start(const uint8_t *ram,unsigned slot,unsigned base,unsign
     fuma.length=swing+SOM_FUMA_LINGER;
     fuma_strike_at=fuma.start+swing*2ul/3ul;
     fuma_end_at=fuma.start+fuma.length;
-    fuma_target=(int)slot;fuma_target_id=m[0x180];fuma_damage=damage;fuma_level=level;
+    fuma_target=(int)slot;fuma_target_id=m[0x180];fuma_damage=damage;(void)level;
     fuma_struck=0;
     som_bun_boom(bunshin_booms,cx,cy,1,frame_number);
     char text[48];
@@ -9041,7 +9046,7 @@ static int som_class_move_raw(uint8_t *ram){
                 som_overlay_say(&overlay,"^Grim Reaper|not in this ROM",SOM_MESSAGE_FRAMES/3u);return 0;
             }
         }
-        reaper_on=1;reaper_struck=0;reaper_start=frame_number;reaper_who=som_actor%SOM_PARTY_MEMBERS;
+        reaper_on=1;reaper_start=frame_number;reaper_who=som_actor%SOM_PARTY_MEMBERS;
         reaper_end=frame_number+SOM_REAPER_FRAMES;reaper_next=frame_number+SOM_REAPER_STRIKE;
         reaper_flash=0;reaper_souls=0;reaper_final=0;reaper_x=hx;reaper_y=hy;reaper_map=som_word(ram+0xDC);
         memset(reaper_pending,0,sizeof(reaper_pending));
@@ -20931,7 +20936,7 @@ RETRO_API bool retro_load_game(const struct retro_game_info *game){
     pad2_guard_hp=0;pad2_x_tapped=0;pad2_spell_class=SOM_DISCIPLINE_NONE;
     lock_slot=-1;lock_who=SOM_PARTY_MEMBERS;lock_dpad_out=0;auto_target_ready=0;memset(&lock_sf,0,sizeof(lock_sf));
     som_lock_swap(1);som_string_swap(1);pad2_string_waits=0;pad2_seals=0;
-    last_physical_buttons=0;x_tap_armed=x_l2_chord=0;x_cast_at=0;last_attack_frame=0;som_combo_clear();
+    last_physical_buttons=0;x_tap_armed=x_l2_chord=0;x_cast_at=0;som_combo_clear();
     special_stage=0;special_weapon=0;special_started=0;
     special_release_with_button=0;
     kusarigama_attack_active=kusarigama_attack_released=kusarigama_swing_seen=0;
@@ -21732,6 +21737,9 @@ static int som_save_auto_state(void){
         fprintf(stderr,"[som-ai] AUTO-STATE not written: %s\n",temp);
         return 0;
     }
+#ifdef _WIN32
+    rename(temp,som_auto_state_path);       /* no fork: install now */
+#else
     const pid_t parent=getpid();
     const pid_t child=fork();
     if(child==0){
@@ -21744,6 +21752,7 @@ static int som_save_auto_state(void){
     }
     if(child>0)waitpid(child,NULL,0);
     else rename(temp,som_auto_state_path);  /* no fork: install now */
+#endif
     fprintf(stderr,"[som-ai] AUTO-STATE %lu bytes -> %s (after RetroArch exits)\n",
             (unsigned long)size,som_auto_state_path);
     return 1;

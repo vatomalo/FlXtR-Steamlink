@@ -4,6 +4,7 @@
  * device without that folder (Android) FLXTR_SOM_DATA_DIR names a writable one
  * and the same file names are used there; unset, nothing changes. Include
  * after the system headers and before any file access. */
+#include "som_win32_compat.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -50,16 +51,13 @@ static inline const char *som_data_dir_choose(const char *save_dir){
     if(!save_dir||!*save_dir)return NULL;
     const int len=snprintf(som_data_dir_fallback,sizeof(som_data_dir_fallback),"%s/som-ultimate",save_dir);
     if(len<=0||(size_t)len>=sizeof(som_data_dir_fallback)){som_data_dir_fallback[0]='\0';return NULL;}
-#ifdef _WIN32
-    mkdir(som_data_dir_fallback);
-#else
     mkdir(som_data_dir_fallback,0755);
-#endif
     return som_data_dir_fallback;
 }
 #define fopen som_data_fopen
 #define access som_data_access
 #define unlink som_data_unlink
 #define rename som_data_rename
+#undef mkdir
 #define mkdir som_data_mkdir
 #endif

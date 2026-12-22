@@ -19,7 +19,9 @@
  * tests swap in fakes. No SDL headers: SomSdlSpec is SDL2's SDL_AudioSpec. */
 #ifndef FLXTR_SOM_AUDIO_OUT_H
 #define FLXTR_SOM_AUDIO_OUT_H
+#ifndef _WIN32
 #include <dlfcn.h>
+#endif
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
@@ -71,6 +73,9 @@ static inline int som_audio_out_env(int frontend_flags){
 }
 
 static inline int som_audio_out_resolve(SomSdlAudioApi *a){
+#ifdef _WIN32
+    (void)a;return -1;                          /* the frontend plays the sound */
+#else
     void *h=dlopen(NULL,RTLD_NOW);              /* the process: RetroArch's SDL2 */
     if(!h||!dlsym(h,"SDL_OpenAudioDevice")){
         h=dlopen("libSDL2-2.0.so.0",RTLD_NOW|RTLD_GLOBAL);
@@ -87,6 +92,7 @@ static inline int som_audio_out_resolve(SomSdlAudioApi *a){
     SOM_SDL_SYM(error,"SDL_GetError");
 #undef SOM_SDL_SYM
     return 0;
+#endif
 }
 
 /* Open a stereo s16 output at the core's rate. api must be filled (resolve or

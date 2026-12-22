@@ -11,7 +11,21 @@
  * and replaying from a save state reaches the same game memory. With the supported Turbo ROM it also checks
  * that the SOM layer switches on (log line on stderr).
  */
+#ifdef _WIN32
+/* The Windows core under a Windows frontend (or Wine): LoadLibrary. */
+#include <stdio.h>
+#include <windows.h>
+#include <direct.h>
+#include <process.h>
+#define dlopen(path,flags) ((void*)LoadLibraryA(path))
+#define dlsym(lib,name) ((void*)GetProcAddress((HMODULE)(lib),name))
+static const char *dlerror(void){static char b[32];snprintf(b,sizeof(b),"error %lu",(unsigned long)GetLastError());return b;}
+#define mkdir(path,mode) _mkdir(path)
+#define getpid _getpid
+#define unsetenv(name) _putenv(name "=")
+#else
 #include <dlfcn.h>
+#endif
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -45,7 +59,11 @@ static int16_t state_(unsigned p,unsigned d,unsigned i,unsigned id){(void)p;(voi
 
 int main(int argc,char **argv){
     if(argc<2){fprintf(stderr,"usage: %s CORE [ROM]\n",argv[0]);return 2;}
+#ifdef _WIN32
+    {const char *t=getenv("TEMP");snprintf(save_dir,sizeof(save_dir),"%s\\som-core-smoke-%d",t?t:".",(int)getpid());}
+#else
     snprintf(save_dir,sizeof(save_dir),"/tmp/som-core-smoke-%d",(int)getpid());
+#endif
     mkdir(save_dir,0755);
     unsetenv("FLXTR_AI_BASE_CORE");unsetenv("FLXTR_SOM_DATA_DIR");
     void *core=dlopen(argv[1],RTLD_NOW|RTLD_LOCAL);

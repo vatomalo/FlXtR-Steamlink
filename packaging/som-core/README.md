@@ -12,7 +12,7 @@ This is an **experimental alpha**. Keep your saves backed up (see below).
 
 | File | What it is |
 | --- | --- |
-| `som_ultimate_libretro.so` | the core |
+| `som_ultimate_libretro.so` (`.dll` on Windows) | the core |
 | `som_ultimate_libretro.info` | core information for RetroArch's core list |
 | `BUILD.txt` | version, source commit, target, compiler, SHA-256 |
 | `SHA256SUMS` | checksums of every file here |
@@ -54,11 +54,12 @@ experimental cores. Add `--as-proxy` to make FlXtR launch it for the Turbo ROM
 in place of the current proxy (same file name FlXtR already uses, so its core
 selection, the AI bridges and your saves keep working).
 
-### RetroArch (Linux, Steam Deck desktop mode, Android)
+### RetroArch (Linux, Steam Deck desktop mode, Android, Windows)
 
-1. Copy `som_ultimate_libretro.so` into RetroArch's `cores` folder and
-   `som_ultimate_libretro.info` into its `info` folder. On Android, use
-   *Load Core → Install or Restore a Core* and pick the `.so`.
+1. Copy `som_ultimate_libretro.so` (Windows: `som_ultimate_libretro.dll`)
+   into RetroArch's `cores` folder and `som_ultimate_libretro.info` into its
+   `info` folder. On Android, use *Load Core → Install or Restore a Core*
+   and pick the `.so`.
 2. *Load Core → SOM Ultimate*, then *Load Content →* your Turbo ROM.
 
 The core keeps its own files (progress, world, settings) in
@@ -92,8 +93,9 @@ safe.
 
 - Steam Link is the primary target. The Android and Linux builds compile and
   pass the export checks; the Steam Deck uses the Linux build and still needs
-  a hands-on controller test. **Windows is not available yet** (the core
-  uses Linux-only input and process interfaces; port pending).
+  a hands-on controller test. The Windows build passes the frontend smoke
+  test under Wine but has not been played on Windows; it has no network
+  player 2 and leaves sound and pads to the frontend.
 - Raids, experimental rendering (2.5D, GPU, ManaBlit) and unfinished town
   games stay off by default.
 - Town of Shadows is the only ManaPlay town game in this alpha; Shadow

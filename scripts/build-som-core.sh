@@ -122,8 +122,12 @@ for pid in "${pids[@]}"; do wait "$pid"; done
     grep -E '^retro_' | sort -u | awk '{print $1" s9x_"$1}' > "$work/rename.txt"
 [[ $(wc -l < "$work/rename.txt") -ge 25 ]] || { echo 'Too few retro_* symbols in the emulator objects' >&2; exit 1; }
 mkdir -p "$work/renamed"
+# PE objects list their dllexport names in a .drectve section, by the old
+# names: drop it, so the backend exports nothing and needs no retro_flxtr_*.
+rename_extra=()
+[[ $target == windows-x86_64 ]] && rename_extra=(--remove-section=.drectve)
 for object in "$work"/obj/*.o; do
-    "$OBJCOPY" --redefine-syms="$work/rename.txt" "$object" "$work/renamed/$(basename "$object")"
+    "$OBJCOPY" --redefine-syms="$work/rename.txt" "${rename_extra[@]}" "$object" "$work/renamed/$(basename "$object")"
 done
 AR=${AR:-${cc0%gcc}ar}
 [[ "$AR" == */* || -n "$(command -v "$AR" 2>/dev/null)" ]] || AR=ar
@@ -137,7 +141,8 @@ cat > "$work/exports.map" <<'MAP'
 { global: retro_*; flxtr_som_ai_*; local: *; };
 MAP
 link_flags="-Wl,--version-script=$work/exports.map"
-[[ $target == windows-x86_64 ]] && link_flags="-Wl,--exclude-all-symbols -Wl,--version-script=$work/exports.map"
+# PE: RETRO_API marks the exports (__declspec(dllexport)), so nothing else is exported.
+[[ $target == windows-x86_64 ]] && link_flags=""
 $CC $proxy_opt -std=c99 -Wall -Wextra -Werror -fPIC -shared \
     -DSOM_STATIC_BACKEND "-DSOM_CORE_VERSION=\"$full_version\"" \
     src/som_ai_proxy.c "$work/libs9x-backend.a" -o "$out/$core" $link_flags $libs

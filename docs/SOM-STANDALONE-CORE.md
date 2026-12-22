@@ -56,7 +56,7 @@ name matches and the folder exists.
 | `steamlink-armv7` | pinned Valve Steam Link SDK | builds; not yet run on the device |
 | `linux-x86_64` | host / Ubuntu 22.04 builder (glibc 2.35) | builds; frontend smoke test passes; real-ROM suite (see below) |
 | `android-armv7`, `android-arm64` | NDK r28 clang (API 21) | build; not yet run on a device |
-| `windows-x86_64` | llvm-mingw | **does not build**: the proxy uses POSIX sockets, `fork`, evdev pads, `flock`, `prctl`, `statvfs`; needs a Win32 compatibility layer |
+| `windows-x86_64` | llvm-mingw (SkyLoft), MinGW-w64 gcc (CI) | builds (UCRT + KERNEL32 only, winpthreads static); the smoke frontend passes under Wine 6.0.3 with the synthetic ROM and the Turbo ROM; not yet run on Windows itself. No network player 2, no own audio output (the frontend plays the sound), no evdev pads (the frontend's pads are used) — `src/som_win32_compat.h` |
 | Steam Deck | the Linux build | no controller test yet |
 
 ## Commands

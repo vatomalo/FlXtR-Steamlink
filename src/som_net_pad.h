@@ -12,11 +12,13 @@
 #define FLXTR_SOM_NET_PAD_H
 #include <stdint.h>
 #include <string.h>
+#ifndef _WIN32
 #include <unistd.h>
 #include <fcntl.h>
 #include <sys/socket.h>
 #include <netinet/in.h>
 #include <arpa/inet.h>
+#endif
 
 #define SOM_NET_PAD_PORT 43931u
 #define SOM_NET_PAD_RELEASE_MS 500u
@@ -39,6 +41,9 @@ static inline int som_net_pad_allowed(uint32_t ip) {
 
 static inline int som_net_pad_open(SomNetPad *p, uint16_t port) {
     memset(p, 0, sizeof(*p));
+#ifdef _WIN32
+    (void)port;p->fd = -1;return 0;   /* network player 2 is a Steam Link feature */
+#else
     p->fd = socket(AF_INET, SOCK_DGRAM, 0);
     if (p->fd < 0) return 0;
     struct sockaddr_in a;
@@ -54,10 +59,13 @@ static inline int som_net_pad_open(SomNetPad *p, uint16_t port) {
         return 0;
     }
     return 1;
+#endif
 }
 
 static inline void som_net_pad_close(SomNetPad *p) {
+#ifndef _WIN32
     if (p->fd >= 0) close(p->fd);
+#endif
     memset(p, 0, sizeof(*p));
     p->fd = -1;
 }
@@ -84,6 +92,9 @@ static inline int som_net_pad_feed(SomNetPad *p, const uint8_t *data, size_t len
 /* Drain the socket. */
 static inline void som_net_pad_poll(SomNetPad *p, uint64_t now_ms) {
     if (p->fd < 0) return;
+#ifdef _WIN32
+    (void)now_ms;
+#else
     for (int i = 0; i < 64; i++) {
         uint8_t data[16];
         struct sockaddr_in from;
@@ -93,6 +104,7 @@ static inline void som_net_pad_poll(SomNetPad *p, uint64_t now_ms) {
         som_net_pad_feed(p, data, (size_t)n, ntohl(from.sin_addr.s_addr),
                          ntohs(from.sin_port), now_ms);
     }
+#endif
 }
 
 /* Buttons pad 2 should see now (0 when the owner went quiet). */

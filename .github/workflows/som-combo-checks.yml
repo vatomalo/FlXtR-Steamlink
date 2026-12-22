@@ -82,7 +82,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target: [linux-x86_64, steamlink-armv7, android-armv7, android-arm64]
+        target: [linux-x86_64, steamlink-armv7, android-armv7, android-arm64, windows-x86_64]
     runs-on: ubuntu-22.04
     timeout-minutes: 30
     steps:
@@ -101,6 +101,12 @@ jobs:
       - name: Android NDK
         if: startsWith(matrix.target, 'android-')
         run: echo "ANDROID_NDK_HOME=$ANDROID_NDK_LATEST_HOME" >> "$GITHUB_ENV"
+      - name: MinGW-w64 and Wine (Windows core)
+        if: matrix.target == 'windows-x86_64'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gcc-mingw-w64-x86-64 binutils-mingw-w64-x86-64 wine64
+          { echo "CC=x86_64-w64-mingw32-gcc"; echo "AR_OVERRIDE=x86_64-w64-mingw32-ar"; } >> "$GITHUB_ENV"
       - name: Build the standalone core
         run: bash scripts/build-som-core.sh ${{ matrix.target }}
       - name: Load it in a minimal Libretro frontend (no FlXtR, no backend core)
@@ -108,6 +114,12 @@ jobs:
         run: |
           cc -std=gnu99 -Wall -Wextra -Werror tests/som_core_smoke.c -o som-core-smoke -ldl
           ./som-core-smoke build/som-core/linux-x86_64/som_ultimate_libretro.so
+      - name: Load the Windows core in the same frontend under Wine
+        if: matrix.target == 'windows-x86_64'
+        run: |
+          x86_64-w64-mingw32-gcc -std=gnu99 -Wall -Wextra -Werror tests/som_core_smoke.c -o som-core-smoke.exe
+          W=$(command -v wine64 || echo /usr/lib/wine/wine64)
+          WINEDEBUG=-all WINEPREFIX="$RUNNER_TEMP/wine" "$W" som-core-smoke.exe build/som-core/windows-x86_64/som_ultimate_libretro.dll
       - uses: actions/upload-artifact@v4
         with:
           name: som-ultimate-core-${{ matrix.target }}

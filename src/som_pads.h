@@ -6,15 +6,28 @@
  * Bluetooth address). The first pad to press a button is player 1, the next
  * player 2. A pad that drops keeps its seat and gets it back; another pad
  * may take the seat of a pad that is gone by pressing a button. */
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+#ifdef _WIN32
+/* No evdev: the frontend's own pads are used (the Linux codes below keep
+ * som_pads_event and its tests the same). */
+#define EV_KEY 0x01
+#define EV_ABS 0x03
+#define ABS_X 0x00
+#define ABS_Y 0x01
+#define ABS_RX 0x03
+#define ABS_RY 0x04
+#define ABS_HAT0X 0x10
+#define ABS_HAT0Y 0x11
+#else
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <linux/input.h>
-#include <stdint.h>
-#include <stdio.h>
-#include <string.h>
 #include <sys/ioctl.h>
 #include <unistd.h>
+#endif
 #define SOM_PADS_MAX 4u
 #define SOM_PADS_SCAN_FRAMES 60ul
 #define SOM_PADS_QUIT_FRAMES 45u
@@ -114,9 +127,14 @@ static inline uint8_t som_pads_stick(const SomPads *p,unsigned seat){
     return 0;
 }
 static inline void som_pads_close(SomPad *pad){
+#ifndef _WIN32
     if(pad->fd>=0)close(pad->fd);
+#endif
     memset(pad,0,sizeof(*pad));pad->fd=-1;
 }
+#ifdef _WIN32
+static inline int som_pads_poll(SomPads *p,unsigned long frame){(void)frame;return som_pads_seats(p);}
+#else
 /* The whole state, after opening and after dropped events. */
 static inline void som_pads_sync(SomPad *pad){
     unsigned long keys[(KEY_MAX+8u*sizeof(long))/(8u*sizeof(long))];
@@ -190,4 +208,5 @@ static inline int som_pads_poll(SomPads *p,unsigned long frame){
     }
     return som_pads_seats(p);
 }
+#endif /* !_WIN32 */
 #endif

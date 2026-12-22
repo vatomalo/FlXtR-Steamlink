@@ -1949,7 +1949,7 @@ static const char *som_class_weapon_display_name(const SomStyles *s,unsigned cls
 static SomXpDecay xp_decay;
 static int xp_dirty;
 static unsigned long xp_saved_frame;
-enum {SOM_XPK_HIT=1,SOM_XPK_FLOW,SOM_XPK_DODGE,SOM_XPK_SPELL,SOM_XPK_CLONE,SOM_XPK_FAMILIAR};
+enum {SOM_XPK_HIT=1,SOM_XPK_FLOW,SOM_XPK_DODGE,SOM_XPK_SPELL,SOM_XPK_CLONE,SOM_XPK_FAMILIAR,SOM_XPK_BLOCK};
 /* who: the hero whose own class levels grow (directive 5, 2026-12-22). */
 static int som_xp_give_id(unsigned who,unsigned discipline,unsigned base,unsigned species,const char *why,uint64_t event){
     if(discipline>=SOM_DISCIPLINE_COUNT||who>=SOM_PARTY_MEMBERS)return 0;
@@ -3245,6 +3245,15 @@ static void som_perks_hero(uint8_t *ram,unsigned who){
         const int foe=striker>=0?striker:som_bun_toucher(ram,hx,hy,SOM_BUN_HERO_TOUCH_X*2,SOM_BUN_HERO_TOUCH_Y*2,familiar.slot);
         if(guarding){
             som_perk_rt_emit(ram,who,foe,SOM_PEV_BLOCK,prev-now_hp,0u);
+            /* Directive 5: a real monster's blow on the raised guard trains
+             * the guard's class, once per monster occupant per
+             * SOM_XP_REPEAT_FRAMES (standing in front of one Rabite pays
+             * once, as near misses do). Spells, allies and the familiar pay
+             * nothing. */
+            if(striker>=0&&striker<3&&striker!=familiar.slot&&combat.a[3u+(unsigned)striker].alive&&
+               som_xp_repeat_ok(&xp_repeat,SOM_XPK_BLOCK,(unsigned)striker,som_cev_gen(&combat,3u+(unsigned)striker),frame_number))
+                som_xp_give(who,som_disc_member_class(&disciplines,who),SOM_XP_DODGE,
+                            ram[SOM_BUN_MONSTER_BASE+SOM_BUN_OBJECT*(unsigned)striker+0x180u],SOM_XPK_BLOCK,"block");
             /* a just guard: raised at most 12 frames before the blow */
             if(frame_number-perk_rt_guard_rise[who]<=12ul)
                 som_perk_rt_emit(ram,who,foe,SOM_PEV_PERFECT_BLOCK,prev-now_hp,0u);

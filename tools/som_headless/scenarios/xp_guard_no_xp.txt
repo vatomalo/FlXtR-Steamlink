@@ -1,7 +1,9 @@
-# Anti-farming (B6): guarding (R2) against a Rabite's attacks teaches
-# nothing (no block award exists; guarded hits are not XP). Start:
-# rabites.state (map 130).
-#! expect-no-log \] XP \w
+# Anti-farming (B6) and directive 5 (2026-12-22): guarding (R2) against a
+# Rabite's real blows trains the class ("block"), but standing behind the
+# guard in front of one Rabite pays once per SOM_XP_REPEAT_FRAMES (300),
+# not per blow; nothing else pays. Start: rabites.state (map 130).
+#! expect-log \] XP Swordsmanship \+\d+ \(block\) -> Lv\d+ \d+/\d+ \(BOY\)
+#! expect-no-log \] XP (?!Swordsmanship \+\d+ \(block\))
 #! start rabites.state
 expect u16 00DC == 130
 cmd class_0

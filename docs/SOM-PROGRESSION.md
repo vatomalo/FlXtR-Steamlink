@@ -117,7 +117,7 @@ checked against the directive's list.
 | Hitting harmless objects repeatedly | World objects (barrels, rocks) are proxy objects, not monster slots. Hits are OBJECT_HIT events and never reached XP. | Unchanged; now covered by a scenario. | S:xp_barrel_no_xp (barrel destroyed, no XP) |
 | Unnecessary healing | Healing Touch chose only hurt allies. No other heal paid. Native heal spells never paid. | Healing Touch pays only for HP really restored (`som_xp_heal_gain`; 0 at full HP or down). The Cleric's B currently never reaches Healing Touch (the Cleric has no basic attack since the caster rework), so no live heal pays at all. | U:test-som-progression, U:test-som-ai-proxy (touch on a full ally: no XP; on a hurt ally: XP), S:xp_heal_full_no_xp (the game's Healing Prayer on a full party: no XP) |
 | Deliberately taking avoidable damage | No award for taking damage. Kawarimi paid on every substitution against a monster's touch. | Kawarimi and the near-miss dodge pay once per monster occupant per 300 frames (`som_xp_repeat_ok`), never on the heroes' own monster, and the near miss needs a live monster. | U:test-som-progression (repeat guard), S:xp_dodge_repeat (four dodges beside one Rabite: one near miss) |
-| Repeated harmless blocking | No block or guard award exists. A parry refund or a guarded hit is not XP. | Unchanged. Any future block award must use the ledger (a real hostile hit). | S:xp_guard_no_xp (two guarded Rabite attack windows: no XP) |
+| Repeated harmless blocking | No block or guard award existed. A parry refund or a guarded hit was not XP. | Since 2026-12-22 (directive 5) a real blow on the raised guard pays the guard's class ("block"): only a live hostile monster occupant (the combat event names it), never a spell, the familiar or an ally, and once per monster occupant per 300 frames, like the near miss. | S:xp_guard_no_xp (two guarded Rabite attack windows, 240 frames: one block award, nothing else) |
 | Empty spellcasting | Native spells paid only when the targeted monster's HP fell (`xp_spell_slot`). Mage bolts paid on contact. | Mage bolts go through the ledger. Native spells are unchanged (already confirmed). Heals pay nothing. | S:xp_heal_full_no_xp, ledger tests |
 | Own summons, clones, familiars as targets | Weapon hits on the familiar slot were skipped. Clones are proxy drawings, not monsters. Mind control and raised undead use the familiar slot. | Also refused in the ledger (`SOM_XPL_OWN_SIDE`, logged `XP-GUARD refused`). Clone blasts and familiar strikes pay only on a hostile monster's lost HP. | S:xp_familiar_no_xp (the boy's sword takes HP off his own Beast Zombie: no weapon XP); U:test-som-ai-proxy |
 | Repeated mode entry and exit | No award on entering or leaving a mode (Super, Shunshin, stealth, lock, Arsenal Mastery). The Super meter fills from confirmed hits only. | Unchanged. | grep of all `som_xp_give` callers |
@@ -203,10 +203,9 @@ progression load either reads `commit1` or migrates.
 
 - Weapon styles keep their device-wide file (section 1, item 2) and are the
   boy's; per-hero weapon proficiency is the next step of directive 5.
-- Skill mastery from meaningful use (blocking real attacks, spell
-  combinations, effective healing, successful evasion) is partly there
-  (verified hits, near misses, healing touch); blocking and spell
-  combinations do not pay yet.
+- Skill mastery from meaningful use: verified hits, near misses, real
+  blocks (2026-12-22) and the healing touch pay; spell combinations do
+  not pay yet.
 - The Qwen bridge (`tools/som_qwen_bridge.py`) still proposes any class:
   - the proxy enforces the rules;
   - a refused pick shows in the bridge as "switch failed";

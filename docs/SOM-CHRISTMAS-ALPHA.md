@@ -1,5 +1,42 @@
 # SOM Ultimate - Christmas alpha candidate
 
+## Status 2026-12-23
+
+Candidate `0.9.0-alpha.1+c983cccadb94`, all five packages built locally with
+matching checksums; not published and **not installed on the Steam Link**.
+
+| Item | State | Evidence |
+| --- | --- | --- |
+| Invitation / shop Leave, topmost text box | done | real-ROM |
+| Shadows town in ten lands | done | real-ROM |
+| Complete Shadows round, pay, another round, way home, safe exit | done | real-ROM (`shadow_round_*`) |
+| Player's choices count in the generated town | fixed 2026-12-23, never worked there before | real-ROM |
+| Residents' routines, night witnesses, record, levels, pace, lessons | done | real-ROM, unit |
+| Generals speak, truces, yielding | done | real-ROM |
+| Full suite | 266/266 as proxy and as standalone core | real-ROM |
+| FlXtR launches the standalone core, names the old proxy if it must use it | done | launcher test |
+| Luka's regions in the ten lands, encounters and landmarks per land | **not done** | |
+| Linked house interiors, relationships kept between rounds | **not done** | |
+| Live play, sound underruns, memory over an hour | **not measured** | needs the install |
+
+### Measured on the Steam Link, 2026-12-23
+
+Headless runs of the ARM build on the device, game closed, FlXtR's own menu
+running and using about half the CPU, no pacing to 60 Hz: these numbers compare
+builds, they are not the frame rate in play. `tools/som_headless/scenarios/
+bench_field.txt`, `bench_alpha.txt`; old = `70e1754`, new = `88d0110` or later.
+
+| Scene | Old, ms/frame | New, ms/frame | P95 / P99 old | P95 / P99 new |
+| --- | --- | --- | --- | --- |
+| Field, 1200 frames | 25.0, 24.7 | 24.0, 24.3, 24.2 | 38.8 / 52.0 | 36.1 / 47.1 |
+| House, 400 frames | 15.3, 15.1 | 15.1, 16.1, 15.2, 15.6 | 23.9 / 32.2 | 23.1 / 29.9 |
+
+No measurable difference between old and new. In the generated town a frame takes
+19.5 to 20.9 ms; routines on or off makes no difference (19.6 against 20.1).
+Generating a town takes 538 ms of CPU. At the worker's lowest priority that was
+too slow for the ten seconds the gate waits, so entry could fail; the worker now
+runs at normal priority while the party waits.
+
 ## Status 2026-12-22 (Operation Christmas Alpha)
 
 Evidence labels: **unit** (ROM-free tests), **synthetic** (a homebrew ROM),

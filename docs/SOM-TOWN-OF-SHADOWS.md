@@ -31,6 +31,40 @@ slots. NPC interaction uses the existing native Shadows menu and one
 MpWorld simulation (day/night, suspicion, private facts, voting and results).
 The campaign NPCs and event scripts are not removed or overwritten.
 
+## A round, and what stays after it
+
+Arrival, evening and night, morning, talk, trial and verdict repeat until one
+side wins or day `4 + people/2` ends in a draw. Every change of the hour is
+announced in the text box. Then the round pays, new challenges are named, and
+the game asks **Another round?** Again leads home and straight into a new town;
+Home leads to the exact campaign map the party came from. L+R+Start leaves at
+any moment and counts as a round walked out of, without pay.
+
+**Residents keep a day** (`src/som_shadow_walk.h`). They walk with the game's
+own actor walk: by day near someone they spoke up for, or in sight of someone
+they accused; round the accused at a trial; home at night. Goals use only what
+was said aloud. `FLXTR_SOM_SHADOW_ROUTINES=0` keeps everyone in place.
+
+**Place matters at night.** Whoever stands within four cells of a house may see
+who comes to it (75 %, or 35 % after using a role that night). The ninja is never
+seen. The journal keeps it, and *Claim* to that person's face says it aloud.
+
+**The record** (`src/som_shadow_record.h`, file `som_shadows.txt`): rounds, wins
+by side and role, the last eight rounds, eight challenges. It never touches the
+campaign save; a file that cannot be read is kept as `.bad`. Journal: Y turns to
+the record page; there Left/Right sets the pace (calm, normal, brisk) and Select
+the level. *By rounds* gives beginner for two rounds, standard until six, then
+advanced. Pay: 50 GP for finishing, 100 for winning, 25 for each real culprit
+accused (up to four, not as a shadow), 200 once per challenge.
+
+**Learning it.** The first round explains the day, the first night the night,
+the first morning the journal; each new role comes with one line of advice.
+
+Fixed 2026-12-23: in the generated town the player's answers (accuse, vote,
+night action) were never read, because the venue code paused while the game's
+event ran. Scenarios `shadow_round_home`, `shadow_round_again` and
+`shadow_routines` play whole rounds.
+
 ## The lands (biomes)
 
 `src/som_biome.h` chooses where an evening is held. The first at an outdoor

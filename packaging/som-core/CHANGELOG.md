@@ -6,6 +6,11 @@ device-verified without a play session.
 
 ## 0.9.0-alpha.1 (Christmas alpha candidate)
 
+- Town of Shadows: your answers count in the generated town (they never did),
+  complete rounds with pay, challenges, record, another round, pace and level.
+- Residents walk by day and go home at night; wait by a house to see who comes.
+- Ten lands for the Shadows town. Generals speak, bargain and yield.
+- Our own blue text box, always on top.
 - First standalone core: the patched Snes9x 2005 Plus is linked inside the
   SOM Ultimate core (its libretro symbols renamed), so no backend core,
   FlXtR install or network is needed. Exports only the libretro API and the

@@ -38,11 +38,11 @@ Nothing is met on the strength of compiling or of a menu entry existing.
 
 | platform | build | runs | performance measured |
 | --- | --- | --- | --- |
-| Steam Link | yes | yes (daily) | 2026-11-15, partial 12-11 |
-| Android | scripts present | unverified in this audit | no |
-| Linux | scripts present | unverified in this audit | no |
-| Windows | scripts present | unverified in this audit | no |
-| Steam Deck | no specific build | unverified | no |
+| Steam Link | yes; standalone core 2026-12-22 (SkyLoft buildbot) | proxy daily; standalone core not yet installed | 2026-11-15, partial 12-11 |
+| Android | standalone core armv7 + arm64 (NDK r28, buildbot) | unverified | no |
+| Linux | standalone core (Ubuntu 22.04 builder) | smoke frontend + real-ROM suite (headless) | no |
+| Windows | standalone core (llvm-mingw, MinGW gcc) | smoke frontend under Wine 6.0.3 only | no |
+| Steam Deck | the Linux build | unverified | no |
 
 ## 4. Before every deploy to the Link
 

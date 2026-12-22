@@ -17,5 +17,12 @@ device-verified without a play session.
 - Own core name and version (`SOM Ultimate`), `.info` file, BUILD.txt,
   SHA-256 sums; packages for Steam Link ARMv7, Android ARMv7/ARM64 and
   Linux x86-64 (Steam Deck).
+- Windows x86-64 build (smoke-tested under Wine, not on Windows).
+- Town of Shadows generates in the background, pre-generates on arrival,
+  caches layouts and refuses fewer towns (39 of 46 candidates).
+- Villager invitations offer No first.
+- Each hero keeps their own class levels; older records and save states
+  give every hero the party's levels (nothing lost), and older cores can
+  still read the new records.
 - Everything already on main at the build commit: see the repository's
   docs/SOM-CHRISTMAS-ALPHA.md and docs/SOM-ULTIMATE-ROADMAP.md.

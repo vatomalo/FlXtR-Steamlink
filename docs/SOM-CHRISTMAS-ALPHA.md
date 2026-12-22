@@ -1,5 +1,31 @@
 # SOM Ultimate - Christmas alpha candidate
 
+## Status 2026-12-22 (Operation Christmas Alpha)
+
+Evidence labels: **unit** (ROM-free tests), **synthetic** (a homebrew ROM),
+**real-ROM** (headless runs on the user's local Turbo ROM, never uploaded),
+**device** (played on the hardware). Nothing below is device-verified.
+
+| Gate (directive section 13) | State | Evidence |
+| --- | --- | --- |
+| 1. Standalone core | done | One binary per target with the patched Snes9x 2005 Plus linked in (`scripts/build-som-core.sh`, `docs/SOM-STANDALONE-CORE.md`). Real-ROM suite on the built-in backend: 233/233 at `db18df6`. Smoke frontend (no FlXtR, no backend core, no network): Linux and, under Wine 6.0.3, Windows, with the synthetic ROM and the Turbo ROM. |
+| 2. Buildbot | done, one fix pending a rerun | `flxtr-build --som-core --branch main --som-target all --no-publish` ran end to end on SkyLoft at `db18df6`: steamlink-armv7, android-armv7, android-arm64, windows-x86_64 built; linux-x86_64 failed on a GCC 11 warning, fixed in `790222c` (built in `flxtr-desktop-builder` afterwards). The installed `/usr/local/bin/flxtr-build` is older and needs `scripts/install-skyloft-build-portal.sh` (root). Nothing published yet. |
+| 3. Install / update / rollback | written, not run on the Link | `scripts/som-core-steamlink.sh install|update|status|rollback` (backs up saves first, refuses while RetroArch runs a SOM core, SHA-256 check, `.pre-somcore-*` copies). |
+| 4. Town of Shadows | improved | Generation on a worker thread with its own cancel flag, pre-generated when the torch gate is placed, deterministic seeds, disk cache; alternative samples and a relaxed plan: 39 of 46 candidate maps on every seed (was 31). Real-ROM: entry, invitations, rivalry, agents, exchange 11/11. |
+| 5. Campaign / save stability | met headless | Villager invitations default to No (B-mashing no longer leaves the campaign). Per-hero progression migrates older records and save states without losing a level. |
+| 6. Offline | met headless | The core needs no FlXtR, bridge, LLM or network (smoke frontend). An hour of bridge-less play on the Link is still open. |
+| 7. Performance | not measured | Needs the Link with the game closed for install and a play session for FPS. |
+| 8. Existing features | met headless | Full suite, all 60 `test-som-*` targets. |
+| 9-10. Arena, roguelite, mini-games | unchanged | Not in this alpha. Impostor's Guild and Royal Court are not built. |
+
+Per-hero progression (directive 5): levels and experience are each hero's
+own since `7a03d27` (`docs/SOM-PROGRESSION.md` section 1, item 5). Weapon
+styles are still the boy's.
+
+Windows (directive 12): the core builds and passes the smoke frontend under
+Wine; no network player 2, sound and pads by the frontend. Not run on
+Windows itself. Steam Deck: the Linux build; no hands-on test.
+
 Baseline: main `0829143` (2026-12-19). Scope: limited, experimental alpha,
 not a claim of production 1.0. Keep the current known-good build available.
 

@@ -19,6 +19,11 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      # Cache Gradle's dependency and wrapper downloads between runs, so a
+      # build seldom asks Maven Central at all (its HTTP 429 limit failed runs).
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: ${{ github.event_name == 'pull_request' }}
       - uses: actions/setup-go@v5
         with:
           go-version-file: android/tailnet/go.mod
@@ -51,7 +56,8 @@ jobs:
           # channel build after Actions run numbers were reset/migrated.
           export FLXTR_ANDROID_VERSION_CODE="$((2000 + GITHUB_RUN_NUMBER))"
           export FLXTR_ANDROID_VERSION_NAME="0.10.28-som-ai.${GITHUB_RUN_NUMBER}"
-          bash scripts/build-android.sh
+          # Bounded retries, only for dependency-download rate limits/network.
+          bash scripts/retry-on-network-error.sh bash scripts/build-android.sh
       - uses: actions/upload-artifact@v4
         with:
           name: FlXtR-Android-preview

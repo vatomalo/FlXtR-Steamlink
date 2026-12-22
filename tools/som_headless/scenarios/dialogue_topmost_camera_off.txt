@@ -1,0 +1,37 @@
+# dialogue_topmost with the camera director off: the boxes do not depend on it.
+#! start potos_house.state
+#! expect-log TEXTBOX open at map 257
+#! expect-log TEXTBOX closed at map 257
+cmd camera_off
+frames 30
+cmd goto_map 257 89
+frames 30
+until_field 900
+frames 60
+hold UP 40
+frames 10
+hold B 2
+expect-text 200 Shadows?
+expect-box 60 60
+shot choice
+hold RIGHT 4
+expect-box 30 30
+shot choice_right
+hold LEFT 4
+expect-box 20 20
+hold B 2
+expect-text 300 34821GP
+expect-box 60 100
+shot buy_sell
+hold B 2
+expect-box 60 100
+shot shop
+hold B 2
+expect-box 40 90
+shot okay
+hold Y 2
+expect-box 0 120
+hold Y 2
+expect-box 0 120
+until_field 600 Y
+shot after

@@ -1,0 +1,27 @@
+# Two pages of talk, both lines, in our own box; it closes and play goes on.
+#! start potos_house.state
+#! env FLXTR_SOM_MANAPLAY_ASK=0
+#! expect-log TEXTBOX open at map 257
+#! expect-log TEXTBOX closed at map 257
+cmd camera_off
+frames 30
+cmd goto_map 257 91
+frames 30
+until_field 900
+frames 60
+walkto 200 552 62
+walkto 248 552 78
+walkto 248 536 60
+hold UP 8
+frames 6
+hold B 2
+expect-text 400 Mana Sword...
+expect-box 40 60
+shot page1
+hold B 2
+expect-text 400 happens!
+expect-box 40 60
+shot page2
+hold B 2
+until_field 600 B
+shot after

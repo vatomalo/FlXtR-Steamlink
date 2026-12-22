@@ -44,3 +44,29 @@ animation timers, or persistent progression.
 ring suppression, and gameplay restoration with a live clone. The unit test
 covers the state classifier and P1/P2/P3 shared visibility. The real-ROM
 scenario requires the project's supplied Turbo ROM and `rabites.state`.
+
+## The text box is ours, and on top
+
+The game's blue box is not shown and not captured: it does not load. Its text
+engine runs untouched (typing, pages, the choice cursor), but while a text is
+up the routine that copies the box to BG3 (`$C0:1C32`) branches to the game's
+own clearing routine (`$C0:1C82`) in the ROM image in memory. The bytes are
+checked first; on another build of the game nothing is changed and its own box
+stays. `src/som_text_box.h` follows the engine's fields (state `7E:A170`,
+edges `A165`, letters `A1A4`, pen `A17C`, options `A1D4`) and draws our box
+with the letter shapes from the player's ROM. It covers talk, choices, shops,
+money, spell names, ailments and the ring's label.
+
+`som_present()` is the only way out for a picture the proxy drew on, and the
+box is the last thing it draws, whatever the camera, zoom or HD mode. Below it,
+bottom to top: the world and its characters, effects, combat labels, the party
+panels, notifications, speech. Combat labels, marks, tells and portals are
+drawn only when the policy allows them. A state loaded in the middle of a talk
+falls back to the game's own box until the next one opens.
+`FLXTR_SOM_TEXT_BOX=0` keeps the game's box throughout.
+
+Regressions: `dialogue_topmost`, `dialogue_topmost_camera_off`,
+`dialogue_pages`, `dialogue_story` and `dialogue_battle`. Their `expect-box`
+compares every pixel of the box in every picture (256x224 and 512x448) with
+what `som_text_box.h` draws alone, and fails if the game's own box is in VRAM.
+Three by three stray pixels drawn after the box made it fail (2026-12-22).

@@ -29,6 +29,12 @@
  *   trace N                  hash visible pixels after each of N frames
  *   audio NAME               from now on record the audio output (raw stereo
  *                            s16) to OUTDIR/NAME.raw
+ *   expect-box MIN FRAMES [BTN]  run FRAMES frames (tapping BTN 2 of 30); a text box is open in
+ *                            at least MIN pictures. In each the game's own box must be absent
+ *                            from VRAM (BG3) and ours complete and on top: every pixel as
+ *                            som_text_box.h draws it, whatever was drawn before
+ *   expect-text MAX WORDS    run up to MAX frames until a line of the box reads WORDS
+ *   page-text MAX WORDS      the same, tapping B (2 of 30 frames) to turn the pages
  *   until u8|u16 ADDR OP V MAX [BTN]  run frames until WRAM matches (tap BTN 2 of 30
  *                            frames to page text); fails after MAX frames
  *   until_field MAX [BTN]    the same until the player is in control (E4 1, E6 0F, D0 0, FF 0)
@@ -57,6 +63,7 @@
 #include <string.h>
 #include <time.h>
 #include "../../src/vendor/libretro.h"
+#include "../../src/som_text_box.h"
 #ifndef RETRO_DEVICE_ID_JOYPAD_MASK
 #define RETRO_DEVICE_ID_JOYPAD_MASK 256
 #endif
@@ -69,7 +76,17 @@ static int16_t stick_axis[2][2];   /* [port][x,y], left analogue */
 static int training;
 static const char *outdir=".";
 
+/* The text box as the RAM at this picture says it, followed apart from the core's own copy. */
+static SomTextBox box;
+static const uint8_t *box_rom;
+static size_t box_rom_size;
+static void *(*box_mem)(unsigned);
+static int box_checked;
+static unsigned long box_open,box_wrong,box_native;
+static unsigned box_worst,box_worst_x,box_worst_y;
+static void box_frame(const void *data,unsigned w,unsigned h,size_t pitch);
 static void video(const void *data,unsigned w,unsigned h,size_t pitch){
+    if(!training)box_frame(data,w,h,pitch);
     if(training||!data||data==RETRO_HW_FRAME_BUFFER_VALID)return;
     void *copy=realloc(frame_copy,h*pitch);
     if(!copy)return;
@@ -137,6 +154,57 @@ static int shot(const char *name){
     fclose(o);
     fprintf(stderr,"[harness] shot %s %ux%u\n",path,frame_w,frame_h);
     return 1;
+}
+/* The game's own box in VRAM: BG3 rows with 40 opaque pixels side by side. */
+static int box_in_vram(const uint8_t *ram,const uint8_t *vram){
+    const unsigned map=(ram[0xE8]&1u)?0xB800u:0xB000u,scroll=ram[0x40]|(unsigned)ram[0x41]<<8;
+    for(unsigned y=0;y<150u;y++)
+        for(unsigned x=0,run=0;x<256u;x++){
+            const unsigned by=(y+1u+scroll)&255u,cell=map+2u*(by/8u*32u+x/8u);
+            const unsigned w=vram[cell]|(unsigned)vram[cell+1u]<<8;
+            const unsigned ty=w&0x8000u?7u-by%8u:by%8u,tx=w&0x4000u?x%8u:7u-x%8u;
+            const unsigned at=(0x8000u+(w&1023u)*16u+ty*2u)&0xFFFFu;
+            if(!w||!((vram[at]|vram[at+1u])>>tx&1u))run=0;
+            else if(++run>=40u)return 1;
+        }
+    return 0;
+}
+/* Draws the box over a black and over a white field: where both agree it is
+ * the box, and there the picture must have that colour. */
+static void box_frame(const void *data,unsigned w,unsigned h,size_t pitch){
+    const uint8_t *ram=box_mem?box_mem(RETRO_MEMORY_SYSTEM_RAM):NULL,*vram=box_mem?box_mem(RETRO_MEMORY_VIDEO_RAM):NULL;
+    if(!ram)return;
+    som_tb_update(&box,ram);
+    if(!box_checked||!data||!som_tb_open(&box))return;
+    static uint8_t field[2][512*448*4];
+    const unsigned bytes=pixel_format==RETRO_PIXEL_FORMAT_XRGB8888?4u:2u;
+    if(!w||!h||(size_t)w*h*bytes>sizeof(field[0]))return;
+    box_open++;
+    if(vram&&box_in_vram(ram,vram))box_native++;
+    memset(field[0],0,sizeof(field[0]));memset(field[1],0xFF,sizeof(field[1]));
+    for(int i=0;i<2;i++)som_tb_draw(&box,box_rom,box_rom_size,field[i],w,h,(size_t)w*bytes,(int)pixel_format);
+    unsigned wrong=0,first=0,size=0;
+    for(unsigned i=0;i<w*h;i++){
+        if(memcmp(field[0]+i*bytes,field[1]+i*bytes,bytes))continue;
+        size++;
+        if(memcmp(field[0]+i*bytes,(const uint8_t*)data+i/w*pitch+i%w*bytes,bytes)&&!wrong++)first=i;
+    }
+    if(!size)wrong=1;                        /* open, but nothing to see */
+    if(wrong){box_wrong++;if(wrong>box_worst){box_worst=wrong;box_worst_x=first%w;box_worst_y=first/w;}}
+}
+static int box_reads(const char *words){
+    for(unsigned w=0;w<2u;w++)for(unsigned n=0;w<2u&&n<SOM_TB_LINES&&box.win[w].open;n++){
+        char line[SOM_TB_WIDE+1u];
+        for(unsigned i=0;i<SOM_TB_WIDE;i++){
+            const uint8_t c=box.win[w].line[n].text[i];
+            line[i]=c>=0x81u&&c<=0x9Au?(char)('a'+c-0x81):c>=0x9Bu&&c<=0xB4u?(char)('A'+c-0x9B):
+                    c>=0xB5u&&c<=0xBEu?(char)('0'+c-0xB5):c==0x80u?' ':c==0xBFu?'.':c==0xC0u?',':
+                    c==0xC2u?'\'':c==0xC8u?'!':c==0xCAu?'?':'_';
+        }
+        line[SOM_TB_WIDE]=0;
+        if(box.win[w].line[n].shown==255u&&strstr(line,words))return 1;
+    }
+    return 0;
 }
 static unsigned button_mask(char *list){
     static const char *const names[16]={"B","Y","SELECT","START","UP","DOWN","LEFT","RIGHT",
@@ -426,6 +494,8 @@ int main(int argc,char **argv){
     size_t rom_size=0;
     void *rom=read_file(argv[2],&rom_size);
     if(!rom){fprintf(stderr,"[harness] FAIL cannot read ROM %s\n",argv[2]);return 2;}
+    box_rom=(const uint8_t*)rom+(rom_size%0x8000u==512u?512u:0u);box_rom_size=rom_size-(rom_size%0x8000u==512u?512u:0u);
+    box_mem=mem;
     struct retro_game_info info={argv[2],rom,rom_size,NULL};
     if(!load_game(&info)){fputs("[harness] FAIL retro_load_game refused the ROM\n",stderr);return 2;}
     if(strcmp(argv[3],"-")){
@@ -648,6 +718,26 @@ int main(int argc,char **argv){
             const int ok=moved>=k&&moved<=v;
             fprintf(stderr,"[harness] %s line %lu: hero moved %lu px (want %lu..%lu)\n",
                     ok?"ok":"FAIL",line_no,moved,k,v);
+            failures+=!ok;
+        }else if(sscanf(line,"expect-box %lu %lu",&v,&k)==2){
+            char tap[64]="";
+            const uint16_t press=sscanf(line,"expect-box %lu %lu %63s",&v,&k,tap)==3?(uint16_t)button_mask(tap):0;
+            box_open=box_wrong=box_native=0;box_worst=0;box_checked=1;
+            for(unsigned long i=0;i<k;i++){buttons=i%30u<2u?press:0;run();frame++;}
+            buttons=0;box_checked=0;
+            const int ok=box_open>=v&&!box_wrong&&!box_native;
+            fprintf(stderr,"[harness] %s line %lu: text box open in %lu of %lu pictures (want %lu), wrong in %lu, the game's own in %lu",
+                    ok?"ok":"FAIL",line_no,box_open,k,v,box_wrong,box_native);
+            if(box_wrong)fprintf(stderr," (worst: %u pixels, first at %u,%u)",box_worst,box_worst_x,box_worst_y);
+            fprintf(stderr," %ux%u\n",frame_w,frame_h);
+            failures+=!ok;
+        }else if(sscanf(line,"expect-text %lu %63[^\n]",&k,a)==2||sscanf(line,"page-text %lu %63[^\n]",&k,a)==2){
+            unsigned long i=0;char tap[]="B";
+            const uint16_t press=line[0]=='p'?(uint16_t)button_mask(tap):0;
+            while(!box_reads(a)&&i<k){buttons=i%30u<2u?press:0;run();frame++;i++;}
+            buttons=0;
+            const int ok=box_reads(a);
+            fprintf(stderr,"[harness] %s line %lu: text box reads \"%s\" after %lu frames\n",ok?"ok":"FAIL",line_no,a,i);
             failures+=!ok;
         }else if(!strncmp(line,"until",5)){
             /* until <u8|u16> <addr> <op> <value> <max frames> [BUTTON]

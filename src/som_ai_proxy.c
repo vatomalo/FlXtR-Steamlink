@@ -97,6 +97,7 @@ static void som_nimbus_party_frame(uint8_t *ram);
 #include "som_perf.h"
 #include "som_render_budget.h"
 #include "som_render_policy.h"
+#include "som_text_box.h"
 static SomRenderBudget render_budget;
 static int render_budget_enabled=-1;
 static unsigned render_policy_previous_map;
@@ -19237,16 +19238,28 @@ static unsigned som_status_tag_list(uint16_t status,int hidden,const char **text
 static void som_party_panels(unsigned width,unsigned height,size_t pitch,const uint8_t *ram){
     if(!ram||(width!=256u&&width!=512u)||(height!=224u&&height!=448u))return;
     const unsigned sx=width/256u,sy=height/224u;
+    /* Each panel stands where the game puts the portrait. While the game
+     * slides them in, two can share a place: then all take their own column. */
+    int columns[SOM_PARTY_MEMBERS],crowded=0;
     for(unsigned who=0;who<SOM_PARTY_MEMBERS;who++){
         const uint8_t *o=ram+0xE000u+0x200u*who;
-        const unsigned maxhp=som_word(o+0x184u);
-        if(o[0]!=1u||!maxhp)continue;
+        columns[who]=-1;
+        if(o[0]!=1u||!som_word(o+0x184u))continue;
         int x=som_hud_portrait_x[who],detected_x,py;
         if(som_hud_member_portrait(ram,who,&detected_x,&py)){
             x=detected_x;som_hud_portrait_x[who]=detected_x;
         }
         if(x<0)x=0;
         if(x+(int)SOM_PANEL_COLUMN>SOM_CAM_W)x=(int)SOM_CAM_W-(int)SOM_PANEL_COLUMN;
+        for(unsigned k=0;k<who;k++)
+            if(columns[k]>=0&&abs(columns[k]-x)<(int)SOM_PANEL_COLUMN)crowded=1;
+        columns[who]=x;
+    }
+    for(unsigned who=0;who<SOM_PARTY_MEMBERS;who++){
+        const uint8_t *o=ram+0xE000u+0x200u*who;
+        const unsigned maxhp=som_word(o+0x184u);
+        if(columns[who]<0)continue;
+        const int x=crowded?46+80*(int)who-(int)SOM_PANEL_COLUMN/2:columns[who];
         const unsigned cls=som_disc_member_class(&disciplines,who);
         const uint32_t white=som_overlay_color(pixel_format,235,240,250);
         som_panel_portrait(width,height,pitch,x+(int)(SOM_PANEL_COLUMN-16u)/2,161,who);
@@ -19919,13 +19932,63 @@ static void som_banter_view(const uint8_t *ram,unsigned width,unsigned height,si
     if(width<256u*sx||height<224u*sy)return;
     const uint32_t colour=who==0?som_overlay_color(pixel_format,240,208,164):
         who==1?som_overlay_color(pixel_format,247,177,207):som_overlay_color(pixel_format,178,236,198);
-    som_overlay_label(overlay_frame,width,height,pitch,pixel_format,som_party_names[who],128,153,1,colour);
-    som_overlay_label(overlay_frame,width,height,pitch,pixel_format,line,128,163,1,colour);
+    som_overlay_label(overlay_frame,width,height,pitch,pixel_format,som_party_names[who],128,140,1,colour);
+    som_overlay_label(overlay_frame,width,height,pitch,pixel_format,line,128,150,1,colour);
+}
+/* Our own blue text box (som_text_box.h). The game's never reaches the
+ * screen: its upload is blanked in the ROM image in memory as long as the
+ * box on show is one we follow. FLXTR_SOM_TEXT_BOX=0 keeps the game's. */
+static SomTextBox text_box;
+static const uint8_t *text_rom;
+static size_t text_rom_size;
+/* Before the vblank that would upload the box: from the picture callback. */
+static void som_text_box_frame(void){
+    static int wanted=-1;
+    if(wanted<0){const char *e=getenv("FLXTR_SOM_TEXT_BOX");wanted=!(e&&*e=='0');}
+    uint8_t *ram=game_loaded&&on_turbo?som_live_wram():NULL;
+    size_t size=0;uint8_t *rom=ram&&backend_rom?backend_rom(&size):NULL;
+    if(!rom||!wanted||!som_tb_upload_state(rom,size)){text_rom=NULL;som_tb_reset(&text_box);return;}
+    text_rom=rom;text_rom_size=size;
+    const int was_lost=text_box.lost,was_open=som_tb_open(&text_box);
+    som_tb_update(&text_box,ram);
+    if(som_tb_native(&text_box)&&!was_lost){
+        ram[0x1D04]|=0x40u;                  /* the game shows its whole box again */
+        fprintf(stderr,"[som-ai] TEXTBOX not seen opening (state %02X mode %02X at %02X,%02X): the game's own\n",
+                ram[0xA170],ram[0x1D05],ram[0xA17C],ram[0xA17D]);
+    }
+    if(som_tb_open(&text_box)!=was_open)
+        fprintf(stderr,"[som-ai] TEXTBOX %s at map %u (state %02X event %02X mode %02X)\n",was_open?"closed":"open",
+                (unsigned)(som_word(ram+0xDCu)&0x1FFu),ram[0xA170],ram[0xD0],ram[0x1D05]);
+    som_tb_upload_set(rom,size,!som_tb_ours(ram)||som_tb_native(&text_box)||(!som_tb_busy(ram)&&!som_tb_open(&text_box)));
+}
+/* Every picture this proxy drew on leaves through here, and nothing may be
+ * drawn after it: the text box goes on last, over all else. */
+static void som_present(unsigned width,unsigned height,size_t pitch){
+    if(text_rom)som_tb_draw(&text_box,text_rom,text_rom_size,overlay_frame,width,height,pitch,pixel_format);
+    som_frontend_video(overlay_frame,width,height,pitch);
+}
+/* A picture nothing else is drawn on: handed on as it is, unless a text box is open. */
+static void som_present_native(const void *data,unsigned width,unsigned height,size_t pitch){
+    const size_t row=(size_t)width*(pixel_format==1?4u:2u),size=row*height;
+    if(text_rom&&som_tb_open(&text_box)&&data&&data!=RETRO_HW_FRAME_BUFFER_VALID&&pitch>=row&&
+       pixel_format>=0&&pixel_format<=2){
+        if(size>overlay_frame_size){
+            uint8_t *grown=realloc(overlay_frame,size);
+            if(grown){overlay_frame=grown;overlay_frame_size=size;}
+        }
+        if(size<=overlay_frame_size){
+            for(unsigned y=0;y<height;y++)memcpy(overlay_frame+y*row,(const uint8_t*)data+y*pitch,row);
+            som_present(width,height,row);
+            return;
+        }
+    }
+    som_frontend_video(data,width,height,pitch);
 }
 static void som_video_refresh_inner(const void *data,unsigned width,unsigned height,size_t pitch){
     if(overlay.speech_bubble&&!gambits.debug_messages)overlay.frames_left=0;
     if(!frontend_video)return;
     if(reset_sleep){frontend_video(data,width,height,pitch);return;}
+    som_text_box_frame();
     const uint8_t *projected_depth=NULL;
     const size_t projection_pitch=SOM_GRAPHICS_PROJECT_WIDTH*sizeof(uint16_t);
     if(graphics_projection&&data&&data!=RETRO_HW_FRAME_BUFFER_VALID&&
@@ -19969,7 +20032,7 @@ static void som_video_refresh_inner(const void *data,unsigned width,unsigned hei
                     for(int y=0;y<SOM_RIG_BOX;y++)for(int x=0;x<SOM_RIG_BOX;x++)if(pv.picture[y][x]){if(x<pl)pl=x;if(y<pt)pt=y;}
                     if(ml<18)som_creator_draw_preview(overlay_frame,width,height,row,pixel_format,&pv,143+ml-pl,16+mt-pt,1,1);
                 }
-                som_frontend_video(overlay_frame,width,height,row);
+                som_present(width,height,row);
                 return;
             }
         }
@@ -20061,7 +20124,7 @@ static void som_video_refresh_inner(const void *data,unsigned width,unsigned hei
                                  data!=RETRO_HW_FRAME_BUFFER_VALID&&pitch>=row?data:NULL,pitch,
                                  backend_name_matte?backend_name_matte():NULL,have?&pv:NULL);
             }
-            som_frontend_video(overlay_frame,width,height,row);
+            som_present(width,height,row);
             return;
         }
     }
@@ -20093,13 +20156,16 @@ static void som_video_refresh_inner(const void *data,unsigned width,unsigned hei
                     som_render_context_names[logged_context]:"?",video_map,video_policy.visible);
         }
     }
+    /* Aiming marks, names, tells and other field labels belong to play only:
+     * not over a dialogue, a choice, the ring, a shop or a cutscene. */
+    const int field_labels=som_render_policy_allows(&video_policy,SOM_RV_TARGETING|SOM_RV_ENEMY_LABELS|SOM_RV_COMBAT_UI);
     /* These screens must never inherit stale gameplay sprites or relocated
      * panels. Preserve native pixels; custom ACT/creator preview paths remain
      * separate. Ring/dialogue paths still compose their native UI below. */
     if(!game_loaded||!on_turbo||!hud_ram||(!menu&&(video_policy.context==SOM_RENDER_TITLE||
        video_policy.context==SOM_RENDER_CREATOR||video_policy.context==SOM_RENDER_GAME_OVER||
        video_policy.context==SOM_RENDER_TRANSITION))){
-        SOM_PROF_END();som_frontend_video(data,width,height,pitch);return;
+        SOM_PROF_END();som_present_native(data,width,height,pitch);return;
     }
     /* Track the game's own HUD every frame (its log is the evidence the
      * ending checkpoint reads), even when the render policy already hides
@@ -20118,7 +20184,7 @@ static void som_video_refresh_inner(const void *data,unsigned width,unsigned hei
     /* Keep the output callback active for the relocated party HUD layer. */
     const char *class_title=party_hud_layer?"":NULL;
     char combo_text[24];som_combo_text_at(&combo,som_combo_effective_level(),combo_text);
-    if(menu)combo_text[0]=0;
+    if(menu||!field_labels)combo_text[0]=0;
     const int clones=!menu&&(som_bun_any()||som_bunshin_booming()||som_bolts_active(mage_bolts)||som_orbs_shown()||
                              som_kawarimi_visible()||frame_number<=trail_until);
     int hero_x=-1,hero_y=-1;
@@ -20133,7 +20199,7 @@ static void som_video_refresh_inner(const void *data,unsigned width,unsigned hei
                       (fuma.active&&frame_number>=fuma.start))&&!menu;
     int general_x=-1,general_y=-1;unsigned general_shown=0;
     char general_text[40]={0};
-    if(!menu&&general_count&&backend_retro_get_memory_data&&
+    if(!menu&&field_labels&&general_count&&backend_retro_get_memory_data&&
        backend_retro_get_memory_size(RETRO_MEMORY_SYSTEM_RAM)==SOM_WRAM_SIZE)
         for(unsigned i=0;i<general_count;i++)
             if(som_general_label_at((const uint8_t*)backend_retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM),
@@ -20147,7 +20213,7 @@ static void som_video_refresh_inner(const void *data,unsigned width,unsigned hei
     int mark_x[3]={-1,-1,-1},mark_y[3]={-1,-1,-1},marks_shown=0;
     int warn_x[3]={-1,-1,-1},warn_y[3]={-1,-1,-1};
     uint8_t tell_kind[3]={0,0,0};
-    if(!menu){
+    if(!menu&&field_labels){
         marks_shown=som_psi_marks(mark_x,mark_y);
         marks_shown+=som_icpt_marks(warn_x,warn_y);
         marks_shown+=som_tell_marks(warn_x,warn_y,tell_kind);
@@ -20240,7 +20306,7 @@ static void som_video_refresh_inner(const void *data,unsigned width,unsigned hei
     if((!overlay.frames_left&&!menu&&!hero_drawn&&!class_title&&!worker&&!general_text[0]&&lock_x<0&&lock2_x<0&&!marks_shown&&
         !classes_icon&&!cam_look&&!hud_mask_reuse&&!skins_shown&&!lit)||(!data&&!draw_classes)||data==RETRO_HW_FRAME_BUFFER_VALID||
        (pixel_format!=0&&pixel_format!=1&&pixel_format!=2)){
-        som_frontend_video(data,width,height,pitch);
+        som_present_native(data,width,height,pitch);
         return;
     }
     /* Status uses 512 horizontal pixels even when the underlying ring is
@@ -20248,11 +20314,11 @@ static void som_video_refresh_inner(const void *data,unsigned width,unsigned hei
     const unsigned source_width=width;
     if(draw_classes)width=512u;
     const size_t row=(size_t)width*(pixel_format==1?4u:2u);
-    if(!draw_classes&&row>pitch){som_frontend_video(data,width,height,pitch);return;}
+    if(!draw_classes&&row>pitch){som_present_native(data,width,height,pitch);return;}
     const size_t size=(size_t)height*row;
     if(size>overlay_frame_size){
         uint8_t *grown=realloc(overlay_frame,size);
-        if(!grown){som_frontend_video(data,source_width,height,pitch);return;}
+        if(!grown){som_present_native(data,source_width,height,pitch);return;}
         overlay_frame=grown;overlay_frame_size=size;
     }
     if(draw_classes){
@@ -20263,7 +20329,7 @@ static void som_video_refresh_inner(const void *data,unsigned width,unsigned hei
             som_disc_draw(overlay_frame,width,height,row,pixel_format,&disciplines,&classes_background);
             som_class_icons(overlay_frame,width,height,row);
         }
-        som_frontend_video(overlay_frame,width,height,row);
+        som_present(width,height,row);
         return;
     }
     /* Copy only the visible pixels from the core's padded scanlines. */
@@ -20283,6 +20349,7 @@ static void som_video_refresh_inner(const void *data,unsigned width,unsigned hei
         if(projected_depth){main_depth=projected_depth;depth_pitch=SOM_GRAPHICS_PROJECT_WIDTH;}
         else main_depth=backend_main_depth(&depth_pitch);
     }
+    camera.own_box=(uint8_t)(text_rom&&!som_tb_native(&text_box));
     if(cam_look){
         cam_texts=som_cam_save(&camera,cam_ram,cam_vram,oam_shown_valid?oam_shown:cam_ram+0x0800u,overlay_frame,
                                pitch,cam_bytes,native_scale,cam_mask,cam_text,SOM_CAM_W*SOM_CAM_H,
@@ -20626,7 +20693,7 @@ static void som_video_refresh_inner(const void *data,unsigned width,unsigned hei
                               late?som_overlay_color(pixel_format,255,60,40):
                                    som_overlay_color(pixel_format,255,200,40));
         }
-    som_fight_overlay(overlay_frame,width,height,pitch);
+    if(field_labels)som_fight_overlay(overlay_frame,width,height,pitch);
     if(general_text[0])
         som_overlay_label(overlay_frame,width,height,pitch,pixel_format,general_text,
                           general_x,general_y,1,
@@ -20665,7 +20732,7 @@ static void som_video_refresh_inner(const void *data,unsigned width,unsigned hei
     if(classes_icon)
         som_ring_classes_title(overlay_frame,width,height,pitch,pixel_format);
     /* Artificer portals: a ring at each (A blue, B orange). */
-    if(!menu&&portals.count&&backend_retro_get_memory_data&&
+    if(!menu&&field_labels&&portals.count&&backend_retro_get_memory_data&&
        backend_retro_get_memory_size(RETRO_MEMORY_SYSTEM_RAM)==SOM_WRAM_SIZE){
         const uint8_t *ram=(const uint8_t*)backend_retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM);
         const unsigned sx=width>=512?2u:1u,sy=height>=400?2u:1u;
@@ -20685,10 +20752,6 @@ static void som_video_refresh_inner(const void *data,unsigned width,unsigned hei
                                  2u*sx,sy,ink);
             }
         }
-    }
-    if(overlay.frames_left&&!overlay.speech_bubble){
-        som_overlay_draw(overlay_frame,width,height,pitch,pixel_format,&overlay,hero_x,hero_y);
-        overlay.frames_left--;
     }
     if(menu){
         /* Any frame size (the TV's, not only 256/512 x 224/448): the ACT
@@ -20714,6 +20777,12 @@ static void som_video_refresh_inner(const void *data,unsigned width,unsigned hei
      * This is a sparse pixel composite, not a copied screen band, so the
      * camera keeps the entire transformed world visible beneath the UI. */
     if(party_hud_layer)som_party_panels(width,height,pitch,hud_ram);
+    /* Notifications: over the panels in order, and clear of them in place. */
+    if(overlay.frames_left&&!overlay.speech_bubble){
+        overlay.lift=party_hud_layer?56u:0u;
+        som_overlay_draw(overlay_frame,width,height,pitch,pixel_format,&overlay,hero_x,hero_y);
+        overlay.frames_left--;
+    }
     /* Thought bubbles belong to the upper character/UI layer: draw them after
      * relocated party panels, then restore native text boxes last. */
     if(overlay.frames_left&&overlay.speech_bubble&&gambits.debug_messages){
@@ -20721,14 +20790,15 @@ static void som_video_refresh_inner(const void *data,unsigned width,unsigned hei
         som_overlay_draw(overlay_frame,width,height,pitch,pixel_format,&overlay,hero_x,hero_y);
         overlay.frames_left--;
     }
+    /* Speech and names sit above the panels and below every native text. */
+    som_banter_view(hud_ram,width,height,pitch,menu||overlay.frames_left||camera.window||town.active);
+    if(!menu&&som_render_policy_allows(&video_policy,SOM_RV_BANTER))som_shadows_view(hud_ram,width,height,pitch);
     if(cam_look&&cam_texts)
         som_cam_composite_ui(overlay_frame,cam_bytes,cam_text,cam_texts,
                              width==2u*SOM_CAM_W&&height==2u*SOM_CAM_H);
-    som_banter_view(hud_ram,width,height,pitch,menu||overlay.frames_left||camera.window||town.active);
-    if(!menu)som_shadows_view(hud_ram,width,height,pitch);
     SOM_PROF_MARK(8);
     SOM_PROF_END();
-    som_frontend_video(overlay_frame,width,height,pitch);
+    som_present(width,height,pitch);
 }
 /* Music-free mixing (our core only): Secret of Mana's music is never
  * synthesised, effects keep playing (patches/snes9x2005-flxtr-music-voices). */

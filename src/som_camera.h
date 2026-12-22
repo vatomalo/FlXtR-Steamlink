@@ -110,6 +110,7 @@ typedef struct {
     int duel;                        /* framing the hero and the target together */
     float duel_x,duel_y,duel_zoom;   /* the duel's smoothed centre and its zoom */
     unsigned fast;                   /* frames of quick pull-out left */
+    uint8_t own_box;                    /* the text box is ours (som_text_box.h), not on BG3 */
 } SomCamera;
 typedef struct {uint32_t at,ink;} SomCamPixel;
 
@@ -657,6 +658,8 @@ static inline unsigned som_cam_save(SomCamera *c,const uint8_t *ram,const uint8_
     const unsigned tm=0xB000u+((ram[0xE8]&1u)?0x800u:0u),scroll=som_cam_u16(ram+0x40);
     unsigned n=0;
     c->window=0;
+    /* Our own text box is drawn later: BG3 then only holds the HUD, to be hidden as in play. */
+    const int talk=(ram[0xD0]&0x80u)!=0&&!c->own_box;
     /* clear only the rows marked last time (a full 57 KB memset every frame
      * otherwise; perf 2026-11-27). The caller keeps one mask buffer. */
     static uint8_t marked[SOM_CAM_H];
@@ -666,7 +669,7 @@ static inline unsigned som_cam_save(SomCamera *c,const uint8_t *ram,const uint8_
     for(unsigned y=0;y<SOM_CAM_H;y++){
         /* BG3 also holds leftovers the game does not show (rows 13-15, below the HUD): only
          * the window's place, or the HUD band and the spell banner, count. */
-        if((ram[0xD0]&0x80u)?y>=80u:(y<150u&&(y>=40u||scroll))||y+scroll>=230u)continue;
+        if(talk?y>=80u:(y<150u&&(y>=40u||scroll))||y+scroll>=230u)continue;
         const unsigned v=(y+1u+scroll)&0xFFu;
         for(unsigned col=0;col<32u;col++){
             const unsigned w=som_cam_u16(vram+tm+2u*((v>>3)*32u+col));
@@ -689,7 +692,7 @@ static inline unsigned som_cam_save(SomCamera *c,const uint8_t *ram,const uint8_
         }
         /* a window's rows are kept whole, with its 8 px margins */
         unsigned filled=0;
-        if(ram[0xD0]&0x80u)
+        if(talk)
             for(unsigned x=0;x<SOM_CAM_W;x++)filled+=mask[y*SOM_CAM_W+x];
         if(filled>=160u){memset(mask+y*SOM_CAM_W,1,SOM_CAM_W);c->window=y+1u;marked[y]=1;}
     }
@@ -718,7 +721,7 @@ static inline unsigned som_cam_save(SomCamera *c,const uint8_t *ram,const uint8_
          * removed by som_cam_rub(), then represented by the relocated party
          * HUD. While a native message is active, preserve only its verified
          * upper-screen window pixels in the game's original font. */
-        if((ram[0xD0]&0x80u)?y>=80u:y>=SOM_CAM_HUD_UI_TOP)continue;
+        if(talk?y>=80u:y>=SOM_CAM_HUD_UI_TOP)continue;
         for(unsigned x=0;x<SOM_CAM_W;x++)if(m[x]&&n<cap){
             const size_t source_at=(size_t)(y*scale)*pitch+(size_t)(x*scale)*bytes;
             out[n].at=(uint32_t)((y*SOM_CAM_W+x)*bytes);

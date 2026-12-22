@@ -114,7 +114,8 @@ static void game_add(json_object *games,const char *rom,const char *core,const c
         if(!strcmp(existing,rom))return;
         struct stat seen;
         if(stat(existing,&seen))continue;
-        if(candidate.st_dev==seen.st_dev&&candidate.st_ino==seen.st_ino)return;
+        /* Windows gives every file the number 0: that says nothing about identity. */
+        if(candidate.st_ino&&candidate.st_dev==seen.st_dev&&candidate.st_ino==seen.st_ino)return;
         /* Separate installations or mounts can contain byte-identical ROMs.
          * Match basename and size first, then verify every byte. Preserve
          * differing regions, hacks and revisions rather than title-matching.

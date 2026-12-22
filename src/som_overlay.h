@@ -16,6 +16,7 @@ typedef struct {
     unsigned frames_left;
     int speech_bubble; /* '^' prefix: separate non-modal dialogue style */
     int top;           /* '~' prefix: the status box at the top of the screen, clear of the HUD */
+    unsigned lift;                      /* px kept free under a notification (the party panels) */
 } SomOverlay;
 
 /* Libretro pixel formats: 0 = 0RGB1555, 1 = XRGB8888, 2 = RGB565. */
@@ -95,7 +96,7 @@ static inline void som_overlay_draw(uint8_t *pixels,unsigned width,unsigned heig
     unsigned y0=overlay->speech_bubble?
         (height/2u>box_h+(6u+SOM_BUBBLE_HEAD_PX)*sy?
          height/2u-box_h-(6u+SOM_BUBBLE_HEAD_PX)*sy:2u*sy):
-        overlay->top?8u*sy:height-box_h-8u*sy;
+        overlay->top?8u*sy:height-box_h-8u*sy>overlay->lift*sy?height-box_h-(8u+overlay->lift)*sy:8u*sy;
     if(overlay->speech_bubble&&anchor_x>=0&&anchor_y>=0){
         const long cx=(long)anchor_x*(long)sx;
         const long tip=((long)anchor_y-SOM_BUBBLE_HEAD_PX)*(long)sy;

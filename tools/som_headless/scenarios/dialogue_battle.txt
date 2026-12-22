@@ -1,0 +1,19 @@
+# Battle messages (spell and ailment names, no event) come in our own box too.
+#! expect-no-log TEXTBOX not seen
+#! start campaign/synthetic_pandora_ruins.state
+walkto 456 680 46
+walkto 312 680 174
+walkto 312 262 462
+hold UP 10
+until u8 00D0 != 0 300 UP
+until u16 00DC == 166 6000 B
+until_field 3000 B
+until u8 A162 == 1 1500
+until u8 A170 != 0 600
+until u8 A170 == 0x56 600
+expect-box 100 120
+shot b0
+expect-box 100 130
+shot b1
+expect-box 0 200
+shot b2

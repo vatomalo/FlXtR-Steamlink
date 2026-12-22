@@ -21,7 +21,7 @@ static struct {
 } karaoke_audio;
 
 /* Take what the helper has written; keep the newest when it runs ahead. */
-static void karaoke_audio_read_mic(int wanted){
+static inline void karaoke_audio_read_mic(int wanted){
     for(;;){
         int held=karaoke_audio.frames*4+karaoke_audio.partial;
         int room=(int)sizeof(karaoke_audio.voice)-held;
@@ -43,7 +43,7 @@ static void karaoke_audio_read_mic(int wanted){
         karaoke_audio.frames-=drop;
     }
 }
-static void SDLCALL karaoke_audio_callback(void *unused,Uint8 *out,int size){
+static inline void SDLCALL karaoke_audio_callback(void *unused,Uint8 *out,int size){
     (void)unused;
     Uint32 count=karaoke_audio.used<(Uint32)size?karaoke_audio.used:(Uint32)size;
     Uint32 first=KARAOKE_PCM_BYTES-karaoke_audio.head;if(first>count)first=count;
@@ -63,15 +63,15 @@ static void SDLCALL karaoke_audio_callback(void *unused,Uint8 *out,int size){
     if(n<frames)karaoke_audio.ready=0;          /* ran dry: gather a little first */
 }
 /* Before opening the device. */
-static void karaoke_audio_prepare(SDL_AudioSpec *wanted,int volume){
+static inline void karaoke_audio_prepare(SDL_AudioSpec *wanted,int volume){
     karaoke_audio.on=volume>0;karaoke_audio.volume=volume;karaoke_audio.fd=-1;
     if(karaoke_audio.on){wanted->callback=karaoke_audio_callback;wanted->samples=512;}
 }
-static void karaoke_audio_microphone(SDL_AudioDeviceID device,int fd){
+static inline void karaoke_audio_microphone(SDL_AudioDeviceID device,int fd){
     fcntl(fd,F_SETFL,fcntl(fd,F_GETFL)|O_NONBLOCK);
     SDL_LockAudioDevice(device);karaoke_audio.fd=fd;SDL_UnlockAudioDevice(device);
 }
-static int karaoke_audio_queue(SDL_AudioDeviceID device,const void *data,Uint32 size){
+static inline int karaoke_audio_queue(SDL_AudioDeviceID device,const void *data,Uint32 size){
     if(!karaoke_audio.on)return SDL_QueueAudio(device,data,size);
     SDL_LockAudioDevice(device);
     int full=size>KARAOKE_PCM_BYTES-karaoke_audio.used;
@@ -85,12 +85,12 @@ static int karaoke_audio_queue(SDL_AudioDeviceID device,const void *data,Uint32 
     SDL_UnlockAudioDevice(device);
     return full?SDL_SetError("audio queue is full"):0;
 }
-static Uint32 karaoke_audio_queued(SDL_AudioDeviceID device){
+static inline Uint32 karaoke_audio_queued(SDL_AudioDeviceID device){
     if(!karaoke_audio.on)return SDL_GetQueuedAudioSize(device);
     SDL_LockAudioDevice(device);Uint32 used=karaoke_audio.used;SDL_UnlockAudioDevice(device);
     return used;
 }
-static void karaoke_audio_clear(SDL_AudioDeviceID device){
+static inline void karaoke_audio_clear(SDL_AudioDeviceID device){
     if(!karaoke_audio.on){SDL_ClearQueuedAudio(device);return;}
     SDL_LockAudioDevice(device);karaoke_audio.used=0;SDL_UnlockAudioDevice(device);
 }

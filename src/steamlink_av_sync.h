@@ -31,7 +31,7 @@ static struct {
     int64_t fed_at,fed_dts,screen_first,screen_base,screen_gap;
 } av_sync;
 static unsigned sync_epoch;
-static int64_t sync_position_locked(void){
+static inline int64_t sync_position_locked(void){
     if(av_sync.paused)return av_sync.pause_position;
     Uint32 queued_bytes=karaoke_audio_queued(av_sync.device);
     int64_t queued=queued_bytes/4;
@@ -42,12 +42,12 @@ static int64_t sync_position_locked(void){
     }else if(queued)av_sync.empty=0;
     return position;
 }
-static int64_t sync_position(void){
+static inline int64_t sync_position(void){
     if(!av_sync.initialized)return 0;
     pthread_mutex_lock(&av_sync.mutex);int64_t p=sync_position_locked();pthread_mutex_unlock(&av_sync.mutex);
     return p;
 }
-static void sync_pause(int pause){
+static inline void sync_pause(int pause){
     if(!av_sync.initialized)return;
     pthread_mutex_lock(&av_sync.mutex);
     int64_t now=av_gettime_relative();
@@ -64,7 +64,7 @@ static void sync_pause(int pause){
     SDL_PauseAudioDevice(av_sync.device,pause||av_sync.video_hold||!av_sync.started);
     pthread_mutex_unlock(&av_sync.mutex);
 }
-static void sync_clear_video_locked(void){
+static inline void sync_clear_video_locked(void){
     while(av_sync.count){
         SyncVideoPacket *p=&av_sync.queue[av_sync.head];
         av_sync.bytes-=p->packet->size;av_packet_free(&p->packet);
@@ -74,7 +74,7 @@ static void sync_clear_video_locked(void){
 /* Momentum in SDL's PCM queue can carry sound far ahead of a blocked
  * hardware submission. Hold only after the submitted video timeline falls
  * behind, then resume from the same PCM sample when the decoder responds. */
-static void sync_video_hold_poll(void){
+static inline void sync_video_hold_poll(void){
     if(!av_sync.initialized)return;
     pthread_mutex_lock(&av_sync.mutex);
     if(av_sync.started&&!av_sync.paused&&!av_sync.video_hold&&av_sync.frames&&
@@ -86,14 +86,14 @@ static void sync_video_hold_poll(void){
     }
     pthread_mutex_unlock(&av_sync.mutex);
 }
-static void sync_gate_open_locked(int64_t lead,const char *reason){
+static inline void sync_gate_open_locked(int64_t lead,const char *reason){
     av_sync.gate=0;
     if(lead<SYNC_LEAD_US)lead=SYNC_LEAD_US;
     if(lead>SYNC_PREFEED_US)lead=SYNC_PREFEED_US;
     av_sync.decode_lead=lead;
     fprintf(stderr,"Video decode lead: %dms; %s\n",(int)(lead/1000),reason);
 }
-static void sync_audio_start_locked(int force){
+static inline void sync_audio_start_locked(int force){
     if(av_sync.gate&&!av_sync.started){
         if(force)sync_gate_open_locked(av_sync.frames?av_sync.fed_dts-sync_position_locked():0,"sound started without waiting");
         else if(av_sync.frames)return;      /* the worker is watching the picture */
@@ -105,7 +105,7 @@ static void sync_audio_start_locked(int force){
     }
 }
 /* Worker only: read the picture's position, and release the sound with it. */
-static void sync_screen_poll(void){
+static inline void sync_screen_poll(void){
     unsigned hardware_ms=av_sync.stream?SLVideo_GetQueuedVideoMS(av_sync.stream):0;
     pthread_mutex_lock(&av_sync.mutex);
     av_sync.hardware_ms=hardware_ms;
@@ -127,7 +127,7 @@ static void sync_screen_poll(void){
     }
     pthread_mutex_unlock(&av_sync.mutex);
 }
-static void *sync_video_worker(void *unused){
+static inline void *sync_video_worker(void *unused){
     (void)unused;
     for(;;){
         pthread_mutex_lock(&av_sync.mutex);
@@ -223,7 +223,7 @@ static void *sync_video_worker(void *unused){
     }
     return NULL;
 }
-static int sync_open(SDL_AudioDeviceID device,int samples,CSLVideoContext *context,CSLVideoStream *stream,
+static inline int sync_open(SDL_AudioDeviceID device,int samples,CSLVideoContext *context,CSLVideoStream *stream,
                      AVRational fps,int64_t position){
     memset(&av_sync,0,sizeof(av_sync));pthread_mutex_init(&av_sync.mutex,NULL);
     av_sync.initialized=1;av_sync.epoch=++sync_epoch;av_sync.device=device;av_sync.context=context;av_sync.stream=stream;av_sync.fps=fps;
@@ -243,7 +243,7 @@ static int sync_open(SDL_AudioDeviceID device,int samples,CSLVideoContext *conte
     if(pthread_create(&av_sync.thread,NULL,sync_video_worker,NULL))return -1;
     av_sync.threaded=1;return 0;
 }
-static int sync_video_queue(AVPacket *packet,AVRational time_base,int64_t offset){
+static inline int sync_video_queue(AVPacket *packet,AVRational time_base,int64_t offset){
     if(packet->size<1||packet->size>SYNC_VIDEO_BYTES)return -1;
     AVPacket *copy=av_packet_clone(packet);if(!copy)return -1;
     /* Hardware consumes Annex B bytes only; do not retain arbitrary demux side
@@ -272,12 +272,12 @@ static int sync_video_queue(AVPacket *packet,AVRational time_base,int64_t offset
     *p=(SyncVideoPacket){copy,dts,pts,reset};av_sync.count++;av_sync.bytes+=packet->size;
     pthread_mutex_unlock(&av_sync.mutex);return 0;
 }
-static void sync_audio_start(int force){
+static inline void sync_audio_start(int force){
     pthread_mutex_lock(&av_sync.mutex);
     sync_audio_start_locked(force);
     pthread_mutex_unlock(&av_sync.mutex);
 }
-static int sync_audio_queue(const uint8_t *pcm,int samples,int64_t timestamp){
+static inline int sync_audio_queue(const uint8_t *pcm,int samples,int64_t timestamp){
     pthread_mutex_lock(&av_sync.mutex);
     int error=karaoke_audio_queue(av_sync.device,pcm,(Uint32)samples*4);
     if(!error){
@@ -289,7 +289,7 @@ static int sync_audio_queue(const uint8_t *pcm,int samples,int64_t timestamp){
     if(!error)sync_audio_start(0);
     return error;
 }
-static CSLVideoStream *sync_close(void){
+static inline CSLVideoStream *sync_close(void){
     if(!av_sync.initialized)return NULL;
     pthread_mutex_lock(&av_sync.mutex);av_sync.quit=1;pthread_mutex_unlock(&av_sync.mutex);
     if(av_sync.threaded)pthread_join(av_sync.thread,NULL);

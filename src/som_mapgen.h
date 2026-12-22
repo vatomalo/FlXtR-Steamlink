@@ -441,8 +441,12 @@ static int somg_clearing(SomgPlan *p,uint64_t *rng,unsigned at,int w,int h,int r
     return 0;
 }
 static __thread const char *somg_why;     /* why the last plan was refused (per thread) */
-/* Set from another thread to stop a generation early (it then fails). */
+/* Set from another thread to stop a generation early (it then fails).
+ * somg_cancel stops every generator; a worker that must be stoppable on
+ * its own (the Shadows town worker) points somg_thread_cancel at its flag. */
 static volatile int somg_cancel;
+static __thread volatile int *somg_thread_cancel;
+#define SOMG_CANCELLED() (somg_cancel||(somg_thread_cancel&&*somg_thread_cancel))
 static int somg_plan(SomgPlan *p,const SomgModel *m,const uint8_t *rom,uint64_t *rng){
     memset(p,0,sizeof(*p));
     for(unsigned i=0;i<SOMG_CELLS;i++)p->fixed[i]=-1;
@@ -691,7 +695,7 @@ static int somg_wfc(SomgWfc *w){
     const unsigned rw=(SOMG_W+SOMG_REGION-1)/SOMG_REGION,rh=(SOMG_H+SOMG_REGION-1)/SOMG_REGION;
     const size_t bytes=sizeof(SomgSet)*SOMG_CELLS;
     for(unsigned r=0;r<rw*rh;r++){
-        if(somg_cancel)return 0;
+        if(SOMG_CANCELLED())return 0;
         memcpy(w->snap,w->dom,bytes);
         int ok=0;
         for(unsigned a=0;a<SOMG_REGION_TRIES&&!ok;a++){
@@ -834,7 +838,7 @@ static int somg_generate_with(const SomgModel *m,const uint8_t *rom,uint32_t see
     if(!m||!mem||!dom||!queue||!queued)goto done;
     out->ntok=m->ntok;out->pairs=m->pairs;
     SomgWfc w={m,dom,dom+SOMG_CELLS,dom+2u*SOMG_CELLS,dom+3u*SOMG_CELLS,queue,queued,0,&out->st};
-    for(unsigned attempt=0;attempt<SOMG_ROOM_TRIES&&!ok&&!somg_cancel;attempt++){
+    for(unsigned attempt=0;attempt<SOMG_ROOM_TRIES&&!ok&&!SOMG_CANCELLED();attempt++){
         out->st.room_tries++;
         uint64_t rng=((uint64_t)seed<<20)^(attempt*0x51ED2701u)^0x4D41504745ull;
         somg_rand(&rng);

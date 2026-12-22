@@ -124,7 +124,16 @@ static inline unsigned snt_component(const SomgModel *m,const uint16_t *tok,unsi
     }
     return n;
 }
-static inline int snt_solve(const SomgModel *m,const SntResident *res,unsigned count,uint32_t seed,SntTown *out){
+/* Why attempts were refused (the census tool and the in-game log). */
+typedef struct {
+    unsigned attempts,model_failed,wfc_failed,trigger_cells,small_plaza,no_seat,encode_failed,readback_failed;
+    unsigned stage;              /* 1 own tiles, 2 + compatible peers, 3 relaxed plaza */
+} SntReport;
+/* relaxed: only the arrival walk-in is forced open (not the whole meeting
+ * square); the residents still stand in the NPC loader's spawn window. */
+static inline int snt_solve_mode(const SomgModel *m,const SntResident *res,unsigned count,uint32_t seed,SntTown *out,
+                                 SntReport *rep,int relaxed){
+    SntReport ignore;if(!rep)rep=&ignore;
     if(!m||!count||count>SNT_MAX)return 0;
     memset(out,0,sizeof(*out));memcpy(out->hdr,m->hdr,8);out->hdr[3]&=(uint8_t)~4u;
     SomgSet *dom=malloc(4u*sizeof(SomgSet)*SOMG_CELLS);
@@ -133,7 +142,8 @@ static inline int snt_solve(const SomgModel *m,const SntResident *res,unsigned c
     int ok=0;SomgStats st={0};SomgPlan plan={0};
     if(!dom||!queue||!queued||!mem)goto done;
     SomgWfc w={m,dom,dom+SOMG_CELLS,dom+2u*SOMG_CELLS,dom+3u*SOMG_CELLS,queue,queued,0,&st};
-    for(unsigned a=0;a<SOMG_ROOM_TRIES&&!ok&&!somg_cancel;a++){
+    for(unsigned a=0;a<SOMG_ROOM_TRIES&&!ok&&!SOMG_CANCELLED();a++){
+        rep->attempts++;
         uint64_t rng=((uint64_t)seed<<20)^((uint64_t)a<<8)^0x534841444f57ull;
         memset(&plan,0,sizeof(plan));
         for(unsigned y=0;y<SOMG_H;y++)for(unsigned x=0;x<SOMG_W;x++)
@@ -142,16 +152,17 @@ static inline int snt_solve(const SomgModel *m,const SntResident *res,unsigned c
          * engine. Preserve that walk-in and the NPC loader's spawn window.
          * Leave the rest of the native town to the sample-trained WFC. */
         for(unsigned y=33;y<=37;y++)for(unsigned x=16;x<=24;x++)plan.mask[y*SOMG_W+x]=SOMG_MASK_WALK;
-        for(unsigned y=28;y<=34;y++)for(unsigned x=14;x<=26;x++)plan.mask[y*SOMG_W+x]=SOMG_MASK_WALK;
+        if(!relaxed)for(unsigned y=28;y<=34;y++)for(unsigned x=14;x<=26;x++)plan.mask[y*SOMG_W+x]=SOMG_MASK_WALK;
         w.rng=somg_rand(&rng);
-        if(!somg_init_domains(&w,&plan)||!somg_wfc(&w))continue;
+        if(!somg_init_domains(&w,&plan)||!somg_wfc(&w)){rep->wfc_failed++;continue;}
         uint16_t tok[SOMG_CELLS];uint8_t seen[SOMG_CELLS];int valid=1;
         for(unsigned i=0;i<SOMG_CELLS;i++){
             unsigned t=0;while(t<m->ntok&&!somg_has(&dom[i],t))t++;
             if(t==m->ntok||m->cls[t]==SOMG_CLS_TRIGGER){valid=0;break;}
             tok[i]=(uint16_t)t;out->layer[0][i]=m->l1[t];out->layer[1][i]=m->l2[t];
         }
-        if(!valid||snt_component(m,tok,37u*SOMG_W+21u,seen)<60u)continue;
+        if(!valid){rep->trigger_cells++;continue;}
+        if(snt_component(m,tok,37u*SOMG_W+21u,seen)<60u){rep->small_plaza++;continue;}
         /* Real residents distributed throughout the reachable streets.
          * Keep the approach clear and leave two tiles between actors. */
         for(unsigned j=0;j<count;j++){
@@ -171,29 +182,92 @@ static inline int snt_solve(const SomgModel *m,const SntResident *res,unsigned c
             uint8_t *r=out->records[j];r[0]=0;r[1]=0x0f;r[2]=(uint8_t)(best%SOMG_W);r[3]=(uint8_t)(best/SOMG_W);
             r[4]=0;r[5]=res[j].kind;r[6]=(uint8_t)SOM_CLONE_NOOP;r[7]=(uint8_t)(SOM_CLONE_NOOP>>8);
         }
-        if(!valid)continue;
+        if(!valid){rep->no_seat++;continue;}
         out->len1=somg_encode(out->layer[0],SOMG_W,SOMG_H,out->body,sizeof(out->body));
         out->len2=out->len1?somg_encode(out->layer[1],SOMG_W,SOMG_H,out->body+out->len1,sizeof(out->body)-out->len1):0;
-        if(!out->len1||!out->len2)continue;
+        if(!out->len1||!out->len2){rep->encode_failed++;continue;}
         memset(mem,0,0x10000);unsigned pw,ph;
         if(!somg_draw(out->body,out->len1,mem,0,&pw,&ph)||pw!=SOMG_W||ph!=SOMG_H||
            !somg_draw(out->body+out->len1,out->len2,mem,0x4000u,&pw,&ph)||pw!=SOMG_W||ph!=SOMG_H)continue;
         for(unsigned i=0;i<SOMG_CELLS&&valid;i++)
             valid=mem[(i/SOMG_W)*128u+i%SOMG_W]==out->layer[0][i]&&mem[0x4000u+(i/SOMG_W)*128u+i%SOMG_W]==out->layer[1][i];
-        if(valid){out->count=count;ok=1;}
+        if(valid){out->count=count;ok=1;}else rep->readback_failed++;
     }
 done:
     free(dom);free(queue);free(queued);free(mem);return ok;
 }
-static inline int snt_generate(const uint8_t *rom,size_t size,unsigned source,const SntResident *res,unsigned count,uint32_t seed,SntTown *out){
+static inline int snt_solve_report(const SomgModel *m,const SntResident *res,unsigned count,uint32_t seed,SntTown *out,SntReport *rep){
+    return snt_solve_mode(m,res,count,seed,out,rep,0);
+}
+static inline int snt_solve(const SomgModel *m,const SntResident *res,unsigned count,uint32_t seed,SntTown *out){
+    return snt_solve_report(m,res,count,seed,out,NULL);
+}
+/* A usable WFC sample: both layers decoded at the same size, at least
+ * 24x24, and the same tile set and graphics as the source town. */
+static inline int snt_sample_ok(const uint8_t *rom,size_t size,unsigned map,unsigned hdr2,uint8_t *mem){
+    const uint8_t *h=map<SOMG_MAP?somg_header(rom,map):NULL;
+    unsigned w1,h1,w2,h2;
+    return h&&h[2]==hdr2&&somg_decode_map(rom,size,map,mem,&w1,&h1,&w2,&h2)&&
+           w1>=24u&&h1>=24u&&w1==w2&&h1==h2&&w1<=128u&&h1<=128u;
+}
+/* Compatible peers of `source` (same tile set), largest first, that build
+ * a model on their own: alternative vocabulary when the town alone fails. */
+static inline unsigned snt_peers(const uint8_t *rom,size_t size,unsigned source,uint16_t *out,unsigned cap,
+                                 SomgModel *scratch,uint8_t *mem){
+    const uint8_t *h=somg_header(rom,source);
+    if(!h)return 0;
+    const unsigned hdr2=h[2];
+    unsigned n=0,area[8]={0};
+    for(unsigned map=0;map<SOMG_MAP&&!SOMG_CANCELLED();map++){
+        if(map==source||!snt_sample_ok(rom,size,map,hdr2,mem))continue;
+        unsigned w1,h1,w2,h2;somg_decode_map(rom,size,map,mem,&w1,&h1,&w2,&h2);
+        const uint16_t one=(uint16_t)map;
+        if(!somg_model_build_samples(scratch,rom,size,mem,map,&one,1,0))continue;
+        const unsigned a=w1*h1;unsigned at=n<cap?n++:cap;
+        if(at==cap){if(a<=area[cap-1u])continue;at=cap-1u;}
+        while(at>0u&&area[at-1u]<a){out[at]=out[at-1u];area[at]=area[at-1u];at--;}
+        out[at]=(uint16_t)map;area[at]=a;
+    }
+    return n;
+}
+/* The town from its own tiles; else from its tiles plus compatible peers;
+ * else with only the arrival walk-in forced open. Deterministic for a seed.
+ * rep->stage tells which step succeeded (1..3). */
+static inline int snt_generate_report(const uint8_t *rom,size_t size,unsigned source,const SntResident *res,unsigned count,
+                                      uint32_t seed,SntTown *out,SntReport *rep){
+    SntReport ignore;if(!rep)rep=&ignore;
     if(size<0x400000u||source>=SOMG_MAP)return 0;
-    SomgModel *m=malloc(sizeof(*m));uint8_t *mem=malloc(0x10000);
-    const uint16_t sample=(uint16_t)source;
-    unsigned w1,h1,w2,h2;int ok=0;
-    if(m&&mem&&somg_decode_map(rom,size,source,mem,&w1,&h1,&w2,&h2)&&w1>=24u&&h1>=24u&&
-       somg_model_build_samples(m,rom,size,mem,source,&sample,1,0))
-        ok=snt_solve(m,res,count,seed,out);
-    free(m);free(mem);return ok;
+    SomgModel *m=malloc(sizeof(*m)),*scratch=malloc(sizeof(*scratch));uint8_t *mem=malloc(0x10000);
+    const uint8_t *h=somg_header(rom,source);
+    int ok=0;
+    if(m&&scratch&&mem&&h){
+        uint16_t samples[5]={(uint16_t)source};unsigned n=1;
+        const int own=snt_sample_ok(rom,size,source,h[2],mem)&&
+                      somg_model_build_samples(m,rom,size,mem,source,samples,1,0);
+        if(own){ok=snt_solve_mode(m,res,count,seed,out,rep,0);if(ok)rep->stage=1;}
+        else rep->model_failed++;
+        if(!ok&&!SOMG_CANCELLED()){
+            const unsigned peers=snt_peers(rom,size,source,samples+1,4u,scratch,mem);
+            const unsigned first=own?0u:1u;          /* an unusable town is not a sample */
+            int built=0;
+            for(n=1u+peers;!ok&&n>first+1u;n--){
+                if(somg_model_build_samples(m,rom,size,mem,samples[first],samples+first,n-first,0)){
+                    built=1;
+                    ok=snt_solve_mode(m,res,count,seed^0x9E3779B9u,out,rep,0);if(ok)rep->stage=2;
+                    if(!ok&&!SOMG_CANCELLED()){ok=snt_solve_mode(m,res,count,seed^0x7F4A7C15u,out,rep,1);if(ok)rep->stage=3;}
+                    break;
+                }
+                rep->model_failed++;                 /* too many tiles together: drop the smallest peer */
+            }
+            if(!ok&&!built&&own&&!SOMG_CANCELLED()&&somg_model_build_samples(m,rom,size,mem,source,samples,1,0)){
+                ok=snt_solve_mode(m,res,count,seed^0x7F4A7C15u,out,rep,1);if(ok)rep->stage=3;
+            }
+        }
+    }
+    free(m);free(scratch);free(mem);return ok;
+}
+static inline int snt_generate(const uint8_t *rom,size_t size,unsigned source,const SntResident *res,unsigned count,uint32_t seed,SntTown *out){
+    return snt_generate_report(rom,size,source,res,count,seed,out,NULL);
 }
 /* The caller validates both ROM images first. No campaign records modified. */
 static inline void snt_install(uint8_t *rom,const SntTown *r){

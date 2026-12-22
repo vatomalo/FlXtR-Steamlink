@@ -426,6 +426,11 @@ static struct {
     char host[32];
 } native_town;
 static int native_town_installed;
+/* An accepted invitation waits here for its town (never on the gameplay thread). */
+static struct {
+    int active;unsigned source,count,origin,map,host_index;uint32_t seed;double deadline;
+    SntResident res[SNT_MAX];char host[32];
+} snt_pending;
 static struct {
     uint32_t seed;
     unsigned map,host_slot,choice;
@@ -4285,7 +4290,7 @@ static void som_town_stop(const char *why){
  * VM ($D0) leaves idle with $3A on an NPC (slot 3+, obj+0x3D >= 0x80). */
 static void som_mp_offers(uint8_t *ram){
     const uint8_t d0=ram[0xD0u];
-    if(native_town.stage||shadow_request.choice)return; /* native venue/request owns the handoff */
+    if(native_town.stage||shadow_request.choice||snt_pending.active)return; /* native venue/request owns the handoff */
     if(!d0&&(frame_number%30u==0u||!shadow_roster.seen||shadow_roster.current.map!=(som_word(ram+0xDCu)&0x1FFu)))swt_observe(&shadow_roster,ram);
     /* FLXTR_SOM_MANAPLAY_ASK: 0 = no invitations, after = Neko and merchants
      * also ask after their talk (tests), always = every villager asks. */
@@ -14960,11 +14965,155 @@ static void shadow_venue_reset(void){
     }
     shadow_agents.active=0;shadow_chord=0;memset(&shadow_roster,0,sizeof(shadow_roster));
 }
+/* ---- Shadows town generation, off the gameplay thread ----
+ * Same pattern as Luka's rooms: one worker thread at nice 19, its own
+ * cancel flag, results cached on disk. A layout depends only on (source
+ * map, resident count, seed); the residents' kinds are written in at
+ * install. The seed is deterministic: ROM, source, count and how many
+ * rounds this town has hosted this session, so a town pre-generated on
+ * arrival is the one the invitation opens. */
+#define SNT_CACHE_DIR SOM_DATA_PREFIX "som_shadow_town"
+#define SNT_CACHE_MAGIC 0x534E5432u            /* "SNT2" */
+#define SNT_WAIT_MS 10000.0                    /* wall clock (a headless run is faster than real time) */
+static double snt_now_ms(void){
+    struct timespec t;clock_gettime(CLOCK_MONOTONIC,&t);
+    return (double)t.tv_sec*1e3+(double)t.tv_nsec/1e6;
+}
+typedef struct { uint32_t gen,seed;unsigned source,count; } SntJob;
+static struct {
+    pthread_t th;int live;
+    pthread_mutex_t mu;pthread_cond_t cv;
+    SntJob want,done;                           /* done.gen==want.gen: result below is current */
+    int quit,ok,cached;volatile int cancel;
+    SntTown town;SntReport rep;double ms;
+} snt_worker={.mu=PTHREAD_MUTEX_INITIALIZER,.cv=PTHREAD_COND_INITIALIZER};
+static uint8_t snt_rounds[SOMG_MAP];           /* rounds hosted per town this session */
+static uint32_t snt_seed_for(unsigned source,unsigned count){
+    uint8_t key[16];
+    const uint64_t rom=prog_rom;memcpy(key,&rom,8);
+    key[8]=(uint8_t)source;key[9]=(uint8_t)(source>>8);key[10]=(uint8_t)count;
+    key[11]=source<SOMG_MAP?snt_rounds[source]:0;key[12]=key[13]=key[14]=key[15]=0x5A;
+    return somg_fnv(2166136261u,key,sizeof(key));
+}
+static void snt_cache_path(const SntJob *j,char *out,size_t size){
+    char rel[256];
+    snprintf(rel,sizeof(rel),SNT_CACHE_DIR "/%016llx-%03u-%u-%08lx.town",(unsigned long long)prog_rom,
+             j->source,j->count,(unsigned long)j->seed);
+    const char *p=som_data_path(rel,out,size);
+    if(p!=out)snprintf(out,size,"%s",p);
+}
+/* A cached town: magic, struct size, the job, an FNV of the bytes; the
+ * layers must also draw back from the encoded body. Anything else is ignored. */
+static int snt_cache_read(const SntJob *j,SntTown *t){
+    char path[1024];snt_cache_path(j,path,sizeof(path));
+    FILE *f=fopen(path,"rb");if(!f)return 0;
+    uint32_t head[6];int ok=fread(head,sizeof(head),1,f)==1&&fread(t,sizeof(*t),1,f)==1;
+    fclose(f);
+    ok=ok&&head[0]==SNT_CACHE_MAGIC&&head[1]==(uint32_t)sizeof(*t)&&head[2]==j->source&&head[3]==j->count&&
+       head[4]==j->seed&&head[5]==somg_fnv(2166136261u,(const uint8_t*)t,sizeof(*t))&&t->count==j->count&&
+       t->len1&&t->len2&&t->len1+t->len2<=sizeof(t->body);
+    if(ok){
+        static uint8_t mem[0x8000];unsigned pw,ph;memset(mem,0,sizeof(mem));
+        ok=somg_draw(t->body,t->len1,mem,0,&pw,&ph)&&pw==SOMG_W&&ph==SOMG_H&&
+           somg_draw(t->body+t->len1,t->len2,mem,0x4000u,&pw,&ph)&&pw==SOMG_W&&ph==SOMG_H;
+        for(unsigned i=0;i<SOMG_CELLS&&ok;i++)
+            ok=mem[(i/SOMG_W)*128u+i%SOMG_W]==t->layer[0][i]&&mem[0x4000u+(i/SOMG_W)*128u+i%SOMG_W]==t->layer[1][i];
+    }
+    if(!ok)fprintf(stderr,"[shadow-town] cache %s rejected\n",path);
+    return ok;
+}
+static void snt_cache_write(const SntJob *j,const SntTown *t){
+    char path[1024];snt_cache_path(j,path,sizeof(path));
+    char dir[1024];snprintf(dir,sizeof(dir),"%s",path);
+    char *slash=strrchr(dir,'/');if(slash){*slash=0;mkdir(dir,0755);}
+    char tmp[1100];snprintf(tmp,sizeof(tmp),"%s.tmp",path);
+    FILE *f=fopen(tmp,"wb");if(!f)return;
+    const uint32_t head[6]={SNT_CACHE_MAGIC,(uint32_t)sizeof(*t),j->source,j->count,j->seed,
+                            somg_fnv(2166136261u,(const uint8_t*)t,sizeof(*t))};
+    const int ok=fwrite(head,sizeof(head),1,f)==1&&fwrite(t,sizeof(*t),1,f)==1;
+    if(fclose(f)!=0||!ok||rename(tmp,path)!=0)remove(tmp);
+}
+static void *snt_worker_main(void *arg){
+    (void)arg;
+    const char *nice_text=getenv("FLXTR_SOM_MAPGEN_NICE");
+    if(setpriority(PRIO_PROCESS,0,nice_text?atoi(nice_text):19)!=0)
+        fprintf(stderr,"[shadow-town] worker priority refused\n");
+    somg_thread_cancel=&snt_worker.cancel;
+    static SntTown town;
+    pthread_mutex_lock(&snt_worker.mu);
+    for(;;){
+        while(!snt_worker.quit&&snt_worker.done.gen==snt_worker.want.gen)pthread_cond_wait(&snt_worker.cv,&snt_worker.mu);
+        if(snt_worker.quit)break;
+        const SntJob job=snt_worker.want;snt_worker.cancel=0;
+        pthread_mutex_unlock(&snt_worker.mu);
+        struct timespec t0,t1;clock_gettime(CLOCK_MONOTONIC,&t0);
+        SntReport rep;memset(&rep,0,sizeof(rep));
+        int cached=snt_cache_read(&job,&town),ok=cached;
+        if(!ok){
+            SntResident res[SNT_MAX];memset(res,0,sizeof(res));
+            ok=snt_generate_report(patched_rom,som_rom_size,job.source,res,job.count,job.seed,&town,&rep);
+            if(ok&&!snt_worker.cancel)snt_cache_write(&job,&town);
+        }
+        clock_gettime(CLOCK_MONOTONIC,&t1);
+        const double ms=(double)(t1.tv_sec-t0.tv_sec)*1e3+(double)(t1.tv_nsec-t0.tv_nsec)/1e6;
+        pthread_mutex_lock(&snt_worker.mu);
+        if(snt_worker.want.gen!=job.gen)continue;    /* replaced or cancelled meanwhile */
+        snt_worker.done=job;snt_worker.ok=ok&&!snt_worker.cancel;snt_worker.cached=cached;
+        snt_worker.rep=rep;snt_worker.ms=ms;
+        if(snt_worker.ok)snt_worker.town=town;
+        fprintf(stderr,"[shadow-town] worker: town %u, %u residents, seed %08lX %s in %.0f ms "
+                "(stage %u; attempts %u, wfc %u, plaza %u, seat %u, model %u)\n",job.source,job.count,(unsigned long)job.seed,
+                snt_worker.ok?(cached?"from the cache":"generated"):"failed",ms,rep.stage,rep.attempts,rep.wfc_failed,
+                rep.small_plaza,rep.no_seat,rep.model_failed);
+    }
+    pthread_mutex_unlock(&snt_worker.mu);
+    return NULL;
+}
+/* Asks for (source, count). 1 = the finished town is ready in *out (the
+ * kinds still to be written), 0 = working (call again next frame), -1 =
+ * failed. A different request cancels the one in progress. */
+static int snt_worker_request(unsigned source,unsigned count,uint32_t seed,SntTown *out){
+    if(!patched_rom||source>=SOMG_MAP||!count||count>SNT_MAX)return -1;
+    pthread_mutex_lock(&snt_worker.mu);
+    SntJob *w=&snt_worker.want;
+    int r=0;
+    if(w->gen&&w->source==source&&w->count==count&&w->seed==seed){
+        if(snt_worker.done.gen==w->gen){r=snt_worker.ok?1:-1;if(r>0&&out)*out=snt_worker.town;}
+    }else{
+        if(snt_worker.done.gen!=w->gen)snt_worker.cancel=1;
+        w->gen++;w->source=source;w->count=count;w->seed=seed;
+        if(!snt_worker.live){
+            pthread_attr_t attr;pthread_attr_init(&attr);pthread_attr_setstacksize(&attr,1u<<20);
+            snt_worker.live=pthread_create(&snt_worker.th,&attr,snt_worker_main,NULL)==0;
+            pthread_attr_destroy(&attr);
+            if(!snt_worker.live){fprintf(stderr,"[shadow-town] worker not started\n");r=-1;w->gen--;}
+        }
+        if(snt_worker.live)pthread_cond_signal(&snt_worker.cv);
+    }
+    pthread_mutex_unlock(&snt_worker.mu);
+    return r;
+}
+static void snt_worker_cancel(void){
+    pthread_mutex_lock(&snt_worker.mu);
+    if(snt_worker.done.gen!=snt_worker.want.gen){snt_worker.cancel=1;snt_worker.want.gen++;snt_worker.done=snt_worker.want;snt_worker.ok=0;}
+    pthread_mutex_unlock(&snt_worker.mu);
+}
+/* Before the image it reads is freed. */
+static void snt_worker_stop(void){
+    if(!snt_worker.live)return;
+    pthread_mutex_lock(&snt_worker.mu);
+    snt_worker.quit=1;snt_worker.cancel=1;
+    pthread_cond_signal(&snt_worker.cv);
+    pthread_mutex_unlock(&snt_worker.mu);
+    pthread_join(snt_worker.th,NULL);
+    snt_worker.live=0;snt_worker.quit=0;snt_worker.cancel=0;
+    snt_worker.want.gen++;snt_worker.done=snt_worker.want;snt_worker.ok=0;
+}
 /* Native entry uses the same staged transition and return-door snapshot as
  * Luka. No isolated board state or renderer is linked into this path. */
 static int shadow_town_begin(uint32_t seed,const uint8_t *ram,const char *host,unsigned host_slot){
     if(!ram||!som_overlay_field()||som_mode_busy(&mode_state)||shadow_agents.active||native_town.stage||
-       som_clone_pending||ram[0xFF]||ram[0xF1]||ram[0x52])return 0;
+       snt_pending.active||som_clone_pending||ram[0xFF]||ram[0xF1]||ram[0x52])return 0;
     swt_observe(&shadow_roster,ram);
     unsigned heroes=0;
     for(unsigned h=0;h<3u;h++)heroes+=ram[0xE000u+0x200u*h]==1u;
@@ -14981,9 +15130,9 @@ static int shadow_town_begin(uint32_t seed,const uint8_t *ram,const char *host,u
                 (void*)live,live_size,(void*)patched_rom,som_rom_size);
         som_overlay_set(&overlay,"Shadows needs the updated core|Native ROM hook unavailable",SOM_MESSAGE_FRAMES);return 0;
     }
-    SntTown *venue=malloc(sizeof(*venue));if(!venue)return 0;
     unsigned selected_host=MP_NONE,count=0,source=0;
     SntResident res[SNT_MAX];int generated=0;
+    (void)seed;                     /* the layout seed is deterministic: snt_seed_for */
     /* First use this map. If it is a small shop, use the immediately
      * preceding peaceful town, adding the current host if present. */
     unsigned possible=0;
@@ -15005,10 +15154,9 @@ static int shadow_town_begin(uint32_t seed,const uint8_t *ram,const char *host,u
         if(count+heroes>possible)possible=count+heroes;
         fprintf(stderr,"[shadow-town] source map %u: %u native residents, %u heroes (live %u)\n",source,count,heroes,r->count);
         if(!count||count+heroes<5u||count+heroes>MP_MAX)continue;
-        generated=snt_generate(patched_rom,som_rom_size,source,res,count,seed,venue);
+        generated=1;
     }
     if(!generated){
-        free(venue);
         if(possible<5u){
             fprintf(stderr,"[shadow-town] REFUSED: too few eligible people\n");
             som_overlay_set(&overlay,"Shadows requires five people|Try a busier town",SOM_MESSAGE_FRAMES);
@@ -15018,10 +15166,55 @@ static int shadow_town_begin(uint32_t seed,const uint8_t *ram,const char *host,u
         }
         return 0;
     }
-    if(!som_arena_go((uint8_t*)ram,SOMG_ARRIVAL,0)){free(venue);return 0;}
+    memset(&snt_pending,0,sizeof(snt_pending));
+    snt_pending.active=1;snt_pending.source=source;snt_pending.count=count;snt_pending.origin=origin;
+    snt_pending.map=origin;snt_pending.host_index=selected_host;snt_pending.seed=snt_seed_for(source,count);
+    snt_pending.deadline=snt_now_ms()+SNT_WAIT_MS;
+    memcpy(snt_pending.res,res,sizeof(res));
+    snprintf(snt_pending.host,sizeof(snt_pending.host),"%s",host?host:"");
+    fprintf(stderr,"[shadow-town] waiting for town %u (%u residents, seed %08lX)\n",source,count,(unsigned long)snt_pending.seed);
+    return 1;
+}
+/* The second half of an entry: once the worker's town is ready and the
+ * party is still idle on the same map, install it and run the native
+ * transition. Refuses (with the reason) on failure, timeout or a map change. */
+static void snt_pending_frame(void){
+    if(!snt_pending.active)return;
+    uint8_t *ram=som_live_wram();
+    const unsigned map=ram?som_word(ram+0xDC)&0x1ffu:0x1ffu;
+    if(!ram||map!=snt_pending.map||snt_now_ms()>snt_pending.deadline){
+        const int late=ram&&map==snt_pending.map;
+        snt_pending.active=0;snt_worker_cancel();
+        fprintf(stderr,"[shadow-town] entry cancelled: %s\n",late?"town not ready in time":"left the town");
+        som_overlay_set(&overlay,late?"Shadows town was not ready|Try again":"Shadows entry cancelled|Return to the town",
+                        SOM_MESSAGE_FRAMES);
+        return;
+    }
+    static SntTown venue_buf;SntTown *venue=&venue_buf;
+    const int r=snt_worker_request(snt_pending.source,snt_pending.count,snt_pending.seed,venue);
+    if(r==0)return;
+    if(r<0){
+        snt_pending.active=0;
+        fprintf(stderr,"[shadow-town] no connected native town for captured residents\n");
+        som_overlay_set(&overlay,"Shadows could not generate town|Try another town",SOM_MESSAGE_FRAMES);
+        return;
+    }
+    if(!som_overlay_field()||som_mode_busy(&mode_state)||shadow_agents.active||native_town.stage||
+       som_clone_pending||ram[0xFF]||ram[0xF1]||ram[0x52])return;   /* ready: wait for an idle field */
+    snt_pending.active=0;
+    size_t live_size=0;
+    uint8_t *live=backend_rom?backend_rom(&live_size):NULL;
+    if(!snt_space(live,live_size,native_town_installed)||!snt_space(patched_rom,som_rom_size,native_town_installed))return;
+    const unsigned count=snt_pending.count,origin=snt_pending.origin,source=snt_pending.source;
+    for(unsigned i=0;i<count;i++)venue->records[i][5]=snt_pending.res[i].kind;
+    if(!som_arena_go(ram,SOMG_ARRIVAL,0))return;
+    if(source<SOMG_MAP&&snt_rounds[source]<255u)snt_rounds[source]++;
+    const unsigned selected_host=snt_pending.host_index;
+    const char *host=snt_pending.host;
+    const SntResident *res=snt_pending.res;
+    const uint32_t seed=snt_pending.seed;
     snt_install(live,venue);snt_install(patched_rom,venue);
     for(unsigned i=0;i<count;i++){native_town.x[i]=venue->records[i][2];native_town.y[i]=venue->records[i][3];}
-    free(venue);
     native_town_installed=1;
     native_town.stage=1;native_town.origin=origin;native_town.count=count;
     native_town.host_index=selected_host;native_town.deadline=frame_number+300u;
@@ -15029,13 +15222,12 @@ static int shadow_town_begin(uint32_t seed,const uint8_t *ram,const char *host,u
     snprintf(native_town.host,sizeof(native_town.host),"%s",host?host:"");
     som_clone_pending=&native_town_clone;som_clone_origin=origin;som_clone_deadline=frame_number+180u;
     fprintf(stderr,"[shadow-town] native WFC %u from town %u, origin %u, %u residents, seed %08X\n",SNT_MAP,source,origin,count,seed);
-    return 1;
 }
 /* Accepting a dialogue is not the same frame as regaining field control.
  * Keep the acceptance until the native VM/fade/ring is idle. Never retry a
  * real generator error or take a request across a campaign map change. */
 static void som_shadow_request(unsigned choice,const uint8_t *ram,const char *host,unsigned host_slot,uint32_t seed){
-    if(!ram||shadow_request.choice||native_town.stage||town.active||shadow_agents.active)return;
+    if(!ram||shadow_request.choice||snt_pending.active||native_town.stage||town.active||shadow_agents.active)return;
     shadow_request.choice=choice;shadow_request.seed=seed;shadow_request.host_slot=host_slot;
     shadow_request.map=som_word(ram+0xDC)&0x1ffu;shadow_request.until=frame_number+300u;
     snprintf(shadow_request.host,sizeof(shadow_request.host),"%s",host?host:"");
@@ -15756,6 +15948,7 @@ static void som_mapgen_prepare(uint32_t trip){
 /* Stops the worker (a room in progress is cancelled) before the image it
  * reads is freed. */
 static void som_mapgen_stop(void){
+    snt_worker_stop();                  /* the Shadows worker reads the same image */
     if(!mapgen_worker_live)return;
     pthread_mutex_lock(&mapgen_mu);
     mapgen_next.quit=1;somg_cancel=1;
@@ -16237,7 +16430,7 @@ static void som_mapgen_gate_frame(const uint8_t *ram){
 static void som_shadows_gate_frame(void){
     uint8_t *ram=som_field_ram();
     if(!on_turbo||!test_enabled||!ram||ram[0xFF]||ram[0xF1]||ram[0x52]||
-       native_town.stage||shadow_request.choice||town.active||shadow_agents.active||som_manual_disciplines)return;
+       native_town.stage||shadow_request.choice||snt_pending.active||town.active||shadow_agents.active||som_manual_disciplines)return;
     const unsigned map=som_word(ram+0xDC)&0x1ffu;
     if(map!=shadows_gate.map){
         memset(&shadows_gate,0,sizeof(shadows_gate));shadows_gate.map=map;shadows_gate.since=frame_number;
@@ -16258,6 +16451,9 @@ static void som_shadows_gate_frame(void){
         if(!snt_space(live,size,native_town_installed)||!snt_space(patched_rom,som_rom_size,native_town_installed)){
             shadows_gate.since=frame_number+300u;return;
         }
+        /* Pre-generate this town's Shadows layout in the background now, so
+         * an invitation or the torch gate opens it without waiting. */
+        if(n<=SNT_MAX&&n+heroes<=MP_MAX)snt_worker_request(map,n,snt_seed_for(map,n),NULL);
         uint32_t key=0x53470001u+4u*map;
         SomWorldObject *torch[2]={NULL,NULL};
         for(unsigned i=0;i<SOM_OBJ_MAX;i++){
@@ -23138,6 +23334,7 @@ static void som_run_frame(void){
     }
     som_shadows_gate_frame();
     som_shadow_request_frame();
+    snt_pending_frame();
     som_mapgen_frame();
     if(environment_enabled)som_environment_frame();
     som_native_move_after();

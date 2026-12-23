@@ -38,6 +38,8 @@ the Steam Link, and no speed was measured there.
   buys skill (tactics rank 1 to 5), not a pile of HP: at most 999.
   The campaign's enemy scaling stays out of the lists.
 - A round lasts three minutes; then the side with more HP left has it.
+- If nobody is hurt for a minute the opponents come in again beside the hero,
+  with the HP they had (an archer once stayed out of reach for a whole test).
 - The book is `som_arena_book.txt` beside the core, written with temp + rename
   and a checksum. An unreadable one is kept as `.bad`.
 

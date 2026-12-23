@@ -1,0 +1,23 @@
+# Two who cannot reach each other: after a minute without a blow the
+# opponent comes in again beside the hero, no better and no worse, and the
+# round can be won.
+#! expect-log LISTS nobody hurt for a minute
+#! expect-log nobody hurt for a minute(.*\n)*.*LISTS Rill .* steps in
+#! expect-log nobody hurt for a minute(.*\n)*.*LISTS round 1 won
+#! start map52.state
+cmd camera_off
+frames 30
+cmd lists duel 0 forest
+until u16 00DC == 503 12000
+until_field 600
+frames 420
+cmd lists_stray
+frames 1200
+cmd lists_stray
+frames 1200
+cmd lists_stray
+frames 2000
+cmd lists_win
+frames 300
+cmd lists_win
+frames 300

@@ -1,0 +1,41 @@
+# The way in: Watts' own menu (event 1B0, all his gifts given) offers the
+# trek; his text plays out and the party arrives in a land.
+#! expect-log EXPEDITION begins from map 52
+#! expect-log EXPEDITION depth 1
+#! start map52.state
+cmd camera_off
+frames 30
+poke CF14 7
+poke D1 0x37
+poke D2 0x97
+poke D3 0xE1
+poke D0 1
+expect-text 900 fighters
+page-text 900 open
+until u8 A170 == 0x5A 900
+frames 30
+shot menu
+hold RIGHT 4
+frames 10
+hold RIGHT 4
+frames 10
+hold RIGHT 4
+frames 10
+shot trek
+hold RIGHT 4
+frames 10
+shot no
+hold LEFT 4
+frames 10
+hold B 2
+page-text 900 trek
+frames 60
+shot text
+frames 60
+hold B 2
+frames 60
+hold B 2
+until u16 00DC == 503 1800
+until_field 900
+frames 60
+shot place

@@ -1,0 +1,64 @@
+# The Expedition (som_expedition.h): from a field map through two generated
+# lands: monsters of the land met and beaten, gold and a gift, a relic, the
+# risky road, and home by the way the party came. No states inside.
+#! expect-log EXPEDITION begins from map 52
+#! expect-log MODE expedition entering: phase entering
+#! expect-log EXPEDITION depth 1: cavern, level \d+, 4 monsters, [3-5] rooms
+#! expect-log MODE expedition active
+#! expect-log SONG 0x06 .*map 503
+#! expect-log EXPEDITION monster \d \(species \w+, HP \d+ of \d+\) met
+#! expect-log EXPEDITION monster \d beaten
+#! expect-log EXPEDITION place 1 clear: 140 GP, item 1 x1
+#! expect-log EXPEDITION relic: \w+
+#! expect-log EXPEDITION road 2: \w+
+#! expect-log EXPEDITION depth 2: \w+ \(risky\), level \d+, 6 monsters
+#! expect-log EXPEDITION over \(normal\): depth 2
+#! expect-log MODE expedition over: phase idle, ended normal
+#! expect-no-log EXPEDITION place not made
+#! start map52.state
+cmd camera_off
+frames 30
+expect u16 00DC == 52
+cmd expedition 3 cavern
+until u16 00DC == 503 1800
+until_field 600
+frames 60
+shot place1
+frames 400
+shot later1
+cmd expedition_clear
+until u8 A170 == 0x5A 1500
+frames 30
+shot relic
+hold B 2
+frames 60
+until u8 A170 == 0x5A 1500
+frames 30
+shot road
+hold RIGHT 4
+frames 10
+hold B 2
+frames 200
+until u16 00DC == 503 600
+frames 400
+until_field 900
+frames 120
+shot place2
+expect u16 00DC == 503
+cmd expedition_clear
+until u8 A170 == 0x5A 1500
+frames 30
+hold B 2
+frames 60
+until u8 A170 == 0x5A 1500
+frames 30
+hold RIGHT 4
+frames 10
+hold RIGHT 4
+frames 10
+hold B 2
+until u16 00DC == 52 900
+until_field 900
+frames 200
+expect u16 00DC == 52
+shot home

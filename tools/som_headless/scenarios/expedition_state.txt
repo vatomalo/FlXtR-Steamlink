@@ -1,0 +1,21 @@
+# No save states inside a land; one written before it loads there and ends
+# the run cleanly, and a new run starts after it.
+#! expect-log EXPEDITION begins from map 52
+#! start map52.state
+cmd camera_off
+frames 30
+snapshot before.state
+cmd expedition 5 springs
+until u16 00DC == 503 1800
+until_field 600
+frames 120
+no-save
+load before.state
+frames 200
+expect u16 00DC == 52
+snapshot after.state
+cmd expedition 6 temple
+until u16 00DC == 503 1800
+until_field 600
+frames 60
+no-save

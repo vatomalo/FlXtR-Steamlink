@@ -19,9 +19,10 @@
 #define SOM_ARENA_TRANSITION 0x2C2u
 #define SOM_ARENA_BOSS_FLAG 0x56u
 #define SOM_ARENA_BOSS_DONE 5u
+#define SOM_ARENA_STAY 0xFFFFu           /* som_arena_carry_home: stand up here, no map change */
 #define SOM_ARENA_FLAG 0xCDu
 #define SOM_ARENA_KEEP 0xCEu
-enum {SOM_ARENA_WAVES=1,SOM_ARENA_BOSSES=2,SOM_ARENA_DUEL=3,SOM_ARENA_CAMP=4};
+enum {SOM_ARENA_WAVES=1,SOM_ARENA_BOSSES=2,SOM_ARENA_DUEL=3,SOM_ARENA_CAMP=4,SOM_ARENA_TREK=5};
 #define SOM_ARENA_HOME 0x0FCu            /* Watts' forge, map 294: if the way back is lost */
 #define SOM_ARENA_SCRIPT 0xFFA0u         /* free WRAM */
 #define SOM_ARENA_DOOR_Y 21u             /* tile row of the arena's gate */
@@ -79,6 +80,10 @@ static inline int som_arena_patch(uint8_t *rom,size_t size){
     if(!rom||size<0x230000u)return 0;
     for(unsigned i=0;i<count;i++)
         if(memcmp(rom+SOM_ARENA_POINTERS+3u*som_arena_events[i].event,som_arena_events[i].pointer,3u))return 0;
+    {   /* event 744 only returns: 1B3 leaves through it */
+        const uint8_t *p=rom+SOM_ARENA_POINTERS+3u*0x744u;const size_t to=(size_t)(p[0]|p[1]<<8|(p[2]&0x3F)<<16);
+        if(p[2]<0xC0u||to>=size||rom[to]!=0x02u)return 0;
+    }
     if(memcmp(rom+SOM_ARENA_BLOCK,smith,sizeof(smith))||memcmp(rom+0x21A5D6u,gate,sizeof(gate))||
        memcmp(rom+0x2115D7u,met1,3u)||memcmp(rom+0x21162Cu,met2,3u))return 0;
     uint8_t block[SOM_ARENA_BLOCK_END-SOM_ARENA_BLOCK];
@@ -97,18 +102,21 @@ static inline int som_arena_patch(uint8_t *rom,size_t size){
     BYTES(0x28,0x00,0x52);
     TEXT("My arena is open. What will it be?|");
     BYTES(0x58,0x5A,0x01);TEXT("Waves");
-    BYTES(0x5A,0x08);TEXT("Bosses");
-    BYTES(0x5A,0x10);TEXT("Duel");
-    BYTES(0x5A,0x16);TEXT("No");                   /* cancel, waves, bosses, duel, no */
-    BYTES(0x5B,0x11,0xB5,0x11,0xB6,0x11,0xB7,0x14,0x82,0x11,0xB5);
+    BYTES(0x5A,0x07);TEXT("Bosses");
+    BYTES(0x5A,0x0E);TEXT("Duel");
+    BYTES(0x5A,0x13);TEXT("Trek");
+    BYTES(0x5A,0x18);TEXT("No");                   /* cancel, waves, bosses, duel, trek, no */
+    BYTES(0x5B,0x11,0xB5,0x11,0xB6,0x11,0xB7,0x14,0x82,0x11,0xB4,0x11,0xB5);
     at[1]=n;                                       /* 1B1: the sword is already fine */
     BYTES(0x1E,0x8A,0x1F,0x08,0x2F,0x44,0x30,0x14,0x02,0x02);
     at[2]=n;                                       /* 1B2: the axe and the shortcut */
     BYTES(0x30,0x14,0x07,0x0A,0x1E,0x92,0x1F,0x08,0x2F,0x44,0x29,0xC2,0x02);
     at[3]=n;                                       /* 1B3: an axe, if he never gave one */
-    BYTES(0x42,0xC2,0x1F,0x11,0xB4,0x1E,0x92,0x1F,0x08,0x2F,0x44,0x29,0xC2);
-    at[4]=n;                                       /* 1B4 */
+    BYTES(0x42,0xC2,0x1F,0x17,0x44,0x1E,0x92,0x1F,0x08,0x2F,0x44,0x29,0xC2);
     BYTES(0x02);
+    at[4]=n;                                       /* 1B4: the expedition (som_expedition.h) */
+    BYTES(0x50);TEXT("A trek through far lands! Five places, a road to choose after each.|");
+    BYTES(0x28,0x00,0x51,0x30,SOM_ARENA_FLAG,SOM_ARENA_TREK,0x00);
     at[5]=n;                                       /* 1B5: no */
     BYTES(0x50);TEXT("Suit yourself! I'll be here when you feel like a fight.|");
     BYTES(0x28,0x00,0x51,0x00);
@@ -289,14 +297,15 @@ static inline int som_arena_all_down(const uint8_t *ram){
     return members!=0;
 }
 static inline int som_arena_carry_home(uint8_t *ram,unsigned transition){
-    if(ram[0xE4]!=1||ram[0xE6]!=0x0F||transition>=0x400u)return 0;
+    if(ram[0xE4]!=1||ram[0xE6]!=0x0F||(transition>=0x400u&&transition!=SOM_ARENA_STAY))return 0;
     uint8_t *s=ram+SOM_ARENA_SCRIPT;
     unsigned n=0;
     for(unsigned who=0;who<3u;who++)for(unsigned b=0x90u;b<=0x91u;b++){
         s[n++]=0x39;s[n++]=(uint8_t)who;s[n++]=(uint8_t)b;s[n++]=0;
     }
     s[n++]=0x2F;s[n++]=0x04;s[n++]=0x2F;s[n++]=0x84;s[n++]=0x2F;s[n++]=0x44;
-    s[n++]=(uint8_t)(0x18u|transition>>8);s[n++]=(uint8_t)transition;s[n]=0;
+    if(transition!=SOM_ARENA_STAY){s[n++]=(uint8_t)(0x18u|transition>>8);s[n++]=(uint8_t)transition;}
+    s[n]=0;
     for(unsigned who=0;who<3u;who++){
         uint8_t *o=ram+0xE000u+0x200u*who;
         if(o[0x184]|o[0x185]){o[0x182]=1;o[0x183]=0;o[0x191]&=0x7Fu;o[0x1F1]=o[0x1F2]=0;}

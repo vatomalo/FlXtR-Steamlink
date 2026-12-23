@@ -735,6 +735,12 @@ test-som-native-hud:
 	$(CC) $(CFLAGS) tests/som_native_hud_test.c -o build/som-native-hud-test
 	./build/som-native-hud-test
 
+.PHONY: test-som-expedition
+test-som-expedition:
+	mkdir -p build
+	$(CC) $(CFLAGS) tests/som_expedition_test.c -o build/som-expedition-test
+	./build/som-expedition-test
+
 .PHONY: test-som-biome
 test-som-biome:
 	@mkdir -p build

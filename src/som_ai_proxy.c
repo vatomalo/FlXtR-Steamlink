@@ -103,6 +103,7 @@ static void som_nimbus_party_frame(uint8_t *ram);
 #include "som_render_policy.h"
 #include "som_text_box.h"
 #include "som_native_hud.h"
+#include "som_expedition.h"
 static SomRenderBudget render_budget;
 static int render_budget_enabled=-1;
 static unsigned render_policy_previous_map;
@@ -447,6 +448,7 @@ static struct {
     char host[32];
 } native_town;
 static int native_town_installed;
+static uint8_t snt_song_before,snt_song_ours,snt_song_due;
 static unsigned snt_place_biome=SBIO_NONE;       /* what stands in the shared map 503 now */
 /* An accepted invitation waits here for its town (never on the gameplay thread). */
 static struct {
@@ -486,6 +488,11 @@ static int som_mapgen_command(const char *command);
 /* The game's own HUD is kept from loading (som_native_hud.h); its portraits'
  * places are then worked out, not looked up among the sprites. */
 static int native_hud_ours,cam_mask_valid;
+static void som_exp_reset(void);
+static int som_exp_active(void);
+static int som_exp_feather(uint8_t *ram);
+static int som_exp_start(const uint8_t *ram,uint32_t seed,unsigned biome);
+static int som_exp_command(const char *command);
 static int som_hud_portrait_at(const uint8_t *ram,unsigned who,int *x,int *y){
     return native_hud_ours?som_nh_place(ram,who,x,y):som_hud_member_portrait(ram,who,x,y);
 }
@@ -5198,6 +5205,9 @@ static void som_input_poll(void){
         if(ring_ram&&on_turbo&&!ring_ai_enabled&&!som_manual_disciplines)som_mp_offers(ring_ram);
         const uint16_t menu_pressed=pressed;
         ring_hidden=som_ring_open_idle(ring_ram)?1u<<RETRO_DEVICE_ID_JOYPAD_START:0u;
+        /* L+R+Start leaves an expedition: it opens no menu there. */
+        {const uint16_t both=(uint16_t)((1u<<RETRO_DEVICE_ID_JOYPAD_L)|(1u<<RETRO_DEVICE_ID_JOYPAD_R));
+         if((current&both)==both&&som_exp_active())ring_hidden|=1u<<RETRO_DEVICE_ID_JOYPAD_START;}
         /* The settings ring (the ACT icon) keeps the player (2026-11-27:
          * "make it so you cannot press up or down"): Up/Down would turn to
          * the item and weapon rings. Submenus (Equip, Status) still get them. */
@@ -14435,7 +14445,7 @@ static int som_clone_command(const char *command){
     return 1;
 }
 static void som_clone_after(void){
-    if(!som_clones_enabled&&!mapgen_on&&!native_town.stage)return;
+    if(!som_clones_enabled&&!mapgen_on&&!native_town.stage&&!som_exp_active())return;
     if(!som_clone_pending){
         const uint8_t *field=som_field_ram();
         if(!field||field[0xFF]||field[0xF1])return;
@@ -14445,6 +14455,7 @@ static void som_clone_after(void){
         const SomCloneMap *map=som_clone_find(current);
         if(map){
             char label[64];
+            if(map->id==SNT_MAP&&som_exp_active())return;       /* the expedition names its places itself */
             if(map->id==SNT_MAP)snprintf(label,sizeof(label),"%s|%s",map->name,som_biomes[snt_place_biome%SBIO_COUNT].title);
             else snprintf(label,sizeof(label),"%s|map %u from %u",map->name,map->id,map->template_id);
             som_overlay_say(&overlay,label,SOM_MESSAGE_FRAMES);
@@ -15148,6 +15159,7 @@ static void som_check_message(void){
 static void shadow_venue_reset(void){
     render_policy_seen=0;
     if(native_town.stage){town.active=0;town.night=0;town_menu_live=town_note_live=0;}
+    som_exp_reset();snt_song_ours=snt_song_due=0;
     memset(&native_town,0,sizeof(native_town));
     memset(&shadow_request,0,sizeof(shadow_request));shadow_town_chord=0;
     memset(&shadows_gate,0,sizeof(shadows_gate));shadows_gate.map=0xffffu;
@@ -15346,7 +15358,7 @@ static void snt_worker_stop(void){
  * Luka. No isolated board state or renderer is linked into this path. */
 static int shadow_town_begin(uint32_t seed,const uint8_t *ram,const char *host,unsigned host_slot){
     if(!ram||!som_overlay_field()||som_mode_busy(&mode_state)||shadow_agents.active||native_town.stage||
-       snt_pending.active||som_clone_pending||ram[0xFF]||ram[0xF1]||ram[0x52])return 0;
+       snt_pending.active||som_exp_active()||som_clone_pending||ram[0xFF]||ram[0xF1]||ram[0x52])return 0;
     swt_observe(&shadow_roster,ram);
     unsigned heroes=0;
     for(unsigned h=0;h<3u;h++)heroes+=ram[0xE000u+0x200u*h]==1u;
@@ -15412,7 +15424,6 @@ static int shadow_town_begin(uint32_t seed,const uint8_t *ram,const char *host,u
 }
 /* The place into both images; its biome's song starts once the party stands
  * there, and the old one is put on again at home when the map there does not. */
-static uint8_t snt_song_before,snt_song_ours,snt_song_due;
 static void snt_put_place(uint8_t *live,const SntTown *t,unsigned biome,int own_song){
     const uint8_t *ram=som_live_wram();
     snt_place_biome=biome;
@@ -15420,7 +15431,7 @@ static void snt_put_place(uint8_t *live,const SntTown *t,unsigned biome,int own_
         if(ram&&!snt_song_ours)snt_song_before=ram[0x1E05];
         snt_song_ours=snt_song_due=som_biomes[biome].song;
     }
-    snt_install(live,t);snt_install(patched_rom,t);
+    snt_install(live,t);snt_install(patched_rom,t);native_town_installed=1;
 }
 /* Song `id` by the game's own canned event (0x700+id), from idle play. */
 static int snt_song_play(uint8_t *ram,unsigned id){
@@ -15454,11 +15465,24 @@ static void snt_palette_back(void){
     memcpy(patched_rom+sbio_palette_at(SBIO_PALETTE),snt_palette_own,SBIO_PALETTE_LEN);
     snt_palette_lent=0;fprintf(stderr,"[shadow-town] palette set %02X put back\n",SBIO_PALETTE);
 }
+/* A place in its biome's own dress and light. */
+static void snt_put_lit_place(uint8_t *live,SntTown *t,unsigned biome,int own_song){
+    uint8_t lit[SBIO_PALETTE_LEN];
+    snt_palette_back();                        /* never light a lent palette twice */
+    sbio_dress(t->hdr,patched_rom,biome);
+    const int light=sbio_light(t->hdr,patched_rom,biome,lit);
+    snt_put_place(live,t,biome,own_song);
+    if(light){
+        const size_t at=sbio_palette_at(SBIO_PALETTE);
+        memcpy(snt_palette_own,live+at,sizeof(snt_palette_own));snt_palette_lent=1;
+        memcpy(live+at,lit,sizeof(lit));memcpy(patched_rom+at,lit,sizeof(lit));
+    }
+}
 /* The second half of an entry: once the worker's town is ready and the
  * party is still idle on the same map, install it and run the native
  * transition. Refuses (with the reason) on failure, timeout or a map change. */
 static void snt_pending_frame(void){
-    snt_worker_hurry(snt_pending.active!=0);
+    if(!som_exp_active())snt_worker_hurry(snt_pending.active!=0);
     if(!snt_pending.active)return;
     uint8_t *ram=som_live_wram();
     const unsigned map=ram?som_word(ram+0xDC)&0x1ffu:0x1ffu;
@@ -15495,10 +15519,6 @@ static void snt_pending_frame(void){
     const unsigned count=snt_pending.count,origin=snt_pending.origin,source=snt_pending.source;
     for(unsigned i=0;i<count;i++)venue->records[i][5]=snt_pending.res[i].kind;
     snt_people(venue,patched_rom,source,origin);
-    if(snt_pending.venue.sample==som_biomes[snt_pending.venue.biome].sample[0])sbio_dress(venue->hdr,patched_rom,snt_pending.venue.biome);
-    uint8_t lit[SBIO_PALETTE_LEN];
-    snt_palette_back();                        /* never light a lent palette twice */
-    const int light=sbio_light(venue->hdr,patched_rom,snt_pending.venue.biome,lit);
     if(!som_arena_go(ram,SOMG_ARRIVAL,0))return;
     if(source<SOMG_MAP&&snt_rounds[source]<255u)snt_rounds[source]++;
     const unsigned selected_host=snt_pending.host_index;
@@ -15511,13 +15531,9 @@ static void snt_pending_frame(void){
         native_town.x[i]=venue->records[i][2];native_town.y[i]=venue->records[i][3]&0x7Fu;
         if(npc_rom_verified)venue->records[i][3]|=0x80u;
     }
-    snt_put_place(live,venue,snt_pending.venue.biome,snt_pending.venue.sample!=source);   /* a town that hosts itself keeps its music */
-    if(light){
-        const size_t at=sbio_palette_at(SBIO_PALETTE);
-        memcpy(snt_palette_own,live+at,sizeof(snt_palette_own));snt_palette_lent=1;
-        memcpy(live+at,lit,sizeof(lit));memcpy(patched_rom+at,lit,sizeof(lit));
-    }
-    native_town_installed=1;
+    /* a town that hosts itself keeps its music, its own looks too */
+    if(snt_pending.venue.sample==som_biomes[snt_pending.venue.biome].sample[0])snt_put_lit_place(live,venue,snt_pending.venue.biome,snt_pending.venue.sample!=source);
+    else snt_put_place(live,venue,snt_pending.venue.biome,snt_pending.venue.sample!=source);
     native_town.stage=1;native_town.origin=origin;native_town.count=count;
     native_town.host_index=selected_host;native_town.deadline=frame_number+300u;
     for(unsigned i=0;i<count;i++)native_town.kind[i]=res[i].kind;
@@ -15530,7 +15546,7 @@ static void snt_pending_frame(void){
  * Keep the acceptance until the native VM/fade/ring is idle. Never retry a
  * real generator error or take a request across a campaign map change. */
 static void som_shadow_request(unsigned choice,const uint8_t *ram,const char *host,unsigned host_slot,uint32_t seed){
-    if(!ram||shadow_request.choice||snt_pending.active||native_town.stage||town.active||shadow_agents.active)return;
+    if(!ram||shadow_request.choice||snt_pending.active||native_town.stage||town.active||shadow_agents.active||som_exp_active())return;
     shadow_request.choice=choice;shadow_request.seed=seed;shadow_request.host_slot=host_slot;
     shadow_request.map=som_word(ram+0xDC)&0x1ffu;shadow_request.until=frame_number+300u;
     snprintf(shadow_request.host,sizeof(shadow_request.host),"%s",host?host:"");
@@ -15728,6 +15744,7 @@ RETRO_API bool flxtr_som_ai_command(const char *command){
         shadow_test_seed=(uint64_t)seed*7919u+1u;
         return shadow_town_begin(seed,som_live_wram(),"",0)!=0;
     }
+    if(command&&!strncmp(command,"expedition",10))return som_exp_command(command)!=0;
     if(command&&!strncmp(command,"shadow_pace ",12)){shadow_test_pace=(unsigned)atoi(command+12)%1000u;return true;}
     if(command&&!strncmp(command,"shadow_biome ",13)){          /* any other word: back to the usual choice */
         snt_forced_biome=sbio_find(command+13);
@@ -16809,7 +16826,7 @@ static void som_mapgen_gate_frame(const uint8_t *ram){
 static void som_shadows_gate_frame(void){
     uint8_t *ram=som_field_ram();
     if(!on_turbo||!test_enabled||!ram||ram[0xFF]||ram[0xF1]||ram[0x52]||
-       native_town.stage||shadow_request.choice||snt_pending.active||town.active||shadow_agents.active||som_manual_disciplines)return;
+       native_town.stage||shadow_request.choice||snt_pending.active||town.active||shadow_agents.active||som_exp_active()||som_manual_disciplines)return;
     const unsigned map=som_word(ram+0xDC)&0x1ffu;
     if(map!=shadows_gate.map){
         memset(&shadows_gate,0,sizeof(shadows_gate));shadows_gate.map=map;shadows_gate.since=frame_number;
@@ -19555,6 +19572,7 @@ static void som_mode_defeat(uint8_t *ram){
     const unsigned map=som_word(ram+0xDC)&0x1FFu;
     if(!som_mode_in_area(&mode_state,map)||!som_arena_all_down(ram))return;
     if(mode==SOM_MODE_ARENA&&!ram[0xCF00u+SOM_ARENA_KEEP])return;
+    if(mode==SOM_MODE_EXPEDITION&&som_exp_feather(ram))return;
     const unsigned way=p->defeat==SOM_DEFEAT_CARRY_OUT?som_mode_way_out(&mode_state):p->home_transition;
     if(mode==SOM_MODE_ARENA)som_arena_clear_list(ram);
     for(unsigned k=0;k<3u;k++){
@@ -19568,6 +19586,9 @@ static void som_mode_defeat(uint8_t *ram){
         arena_phase=3;
         som_arena_say("Beaten!|Watts carries you out");
         fprintf(stderr,"[som-ai] ARENA beaten: home by transition %03X\n",way);
+    }else if(mode==SOM_MODE_EXPEDITION){
+        som_arena_say("Beaten!|The party is carried home");
+        fprintf(stderr,"[som-ai] EXPEDITION beaten: home by transition %03X\n",way);
     }else{
         char text[64];
         if(lost)snprintf(text,sizeof(text),"Beaten!|%u trip item%s lost",lost,lost==1u?"":"s");
@@ -19642,6 +19663,7 @@ static void som_arena_frame(uint8_t *ram){
     if(visiting&&map!=SOM_ARENA_MAP&&!som_mode_is(&mode_state,SOM_MODE_ARENA))som_arena_restore(ram);
     if(requested_mode){
         const unsigned mode=requested_mode;
+        if(mode==SOM_ARENA_TREK){som_exp_start(ram,(uint32_t)time(NULL)*2654435761u^(uint32_t)frame_number,SBIO_NONE);return;}
         const int back=som_arena_transition_to(table,map,som_word(ram+0x10E));
         const SomModeEntry entry={1,1,0,0,0,0};
         if(map!=SOM_ARENA_MAP&&back>=0&&som_mode_open(SOM_MODE_ARENA,&entry)&&som_arena_go(ram,SOM_ARENA_TRANSITION,1)){
@@ -19674,6 +19696,28 @@ static void som_arena_frame(uint8_t *ram){
         som_mode_log("leaving");
     }
 }
+typedef struct {void *pixels;unsigned w,h,sx,sy,format;size_t pitch;uint32_t violet,pale,dark;} SomPsiDraw;
+static void som_psi_px(const SomPsiDraw *d,int x,int y,uint32_t ink){
+    if(x<0||y<0||x>=(int)d->w||y>=(int)d->h)return;
+    som_overlay_fill(d->pixels,d->pitch,d->format,(unsigned)x*d->sx,(unsigned)y*d->sy,d->sx,d->sy,ink);
+}
+static const int8_t som_psi_circle[16][2]={
+    {16,0},{15,6},{11,11},{6,15},{0,16},{-6,15},{-11,11},{-15,6},
+    {-16,0},{-15,-6},{-11,-11},{-6,-15},{0,-16},{6,-15},{11,-11},{15,-6}};
+static void som_psi_ring(const SomPsiDraw *d,int x,int y,int rx,int ry,unsigned phase,unsigned step){
+    if(x+rx<0||y+ry<0||x-rx>=(int)d->w||y-ry>=(int)d->h)return;
+    for(unsigned i=0;i<16u;i+=step){
+        const unsigned k=(i+phase)&15u;
+        const int xx=x+som_psi_circle[k][0]*rx/16,yy=y+som_psi_circle[k][1]*ry/16;
+        som_psi_px(d,xx,yy,(i&3u)?d->violet:d->pale);
+        if(!render_budget.tier)som_psi_px(d,xx+1,yy,d->dark);
+    }
+}
+static void som_psi_xy(const uint8_t *ram,unsigned place,int wx,int wy,int *x,int *y){
+    const unsigned cam=(place&0x80u)?0xACu:0xA8u;
+    *x=(int16_t)(wx-som_word(ram+cam));*y=(int16_t)(wy-som_word(ram+cam+2u));
+}
+#include "som_expedition_play.h"
 static void som_portal_frame(uint8_t *ram){
     if(!ram||!portals.count)return;
     const uint8_t *hero=SOM_ACT(ram);
@@ -20836,7 +20880,7 @@ static void som_video_refresh_inner(const void *data,unsigned width,unsigned hei
     const int blades=weapon_drawn[0].draw.active||weapon_drawn[1].draw.active||weapon_drawn[2].draw.active;
     if(backend_retro_get_memory_data)
         som_weapon_mask_pick((const uint8_t*)backend_retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM));
-    const int worker=(som_psi_fx_active()||som_nimbus_any()||npc_work.active||flykick.active||blades||ukemi_draw.active||companion.draw.active||reaper_on||
+    const int worker=(som_psi_fx_active()||som_exp_marked()||som_nimbus_any()||npc_work.active||flykick.active||blades||ukemi_draw.active||companion.draw.active||reaper_on||
                       (fuma.active&&frame_number>=fuma.start))&&!menu;
     int general_x=-1,general_y=-1;unsigned general_shown=0;
     char general_text[40]={0};
@@ -21098,6 +21142,7 @@ static void som_video_refresh_inner(const void *data,unsigned width,unsigned hei
         const uint8_t *ram=som_npc_ram(&ram_size);
         if(ram&&ram_size==SOM_WRAM_SIZE){
             if(som_psi_fx_active())som_psi_fx_draw(ram,overlay_frame,width,height,pitch,pixel_format);
+            if(som_exp_marked())som_exp_marks_draw(ram,overlay_frame,width,height,pitch);
             for(unsigned rider=0;rider<3u;rider++)if(som_nimbus_party[rider].active){
                 const uint8_t *o=ram+0xE000u+0x200u*rider;
                 const unsigned cam=(o[0x0B]&0x80u)?0xACu:0xA8u;
@@ -21435,6 +21480,7 @@ static void som_video_refresh_inner(const void *data,unsigned width,unsigned hei
     /* Speech and names sit above the panels and below every native text. */
     som_banter_view(hud_ram,width,height,pitch,menu||overlay.frames_left||camera.window||town.active);
     if(!menu&&som_render_policy_allows(&video_policy,SOM_RV_BANTER))som_shadows_view(hud_ram,cam_look,width,height,pitch);
+    if(!menu&&som_render_policy_allows(&video_policy,SOM_RV_BANTER))som_exp_view(hud_ram,width,height,pitch);
     if(!menu&&som_render_policy_allows(&video_policy,SOM_RV_BANTER))som_parley_view(hud_ram,cam_look,width,height,pitch);
     if(cam_look&&cam_texts)
         som_cam_composite_ui(overlay_frame,cam_bytes,cam_text,cam_texts,
@@ -21777,7 +21823,7 @@ RETRO_API bool retro_load_game(const struct retro_game_info *game){
     memset(member_pal_have,0,sizeof(member_pal_have));
     som_gambit_load();som_music_genre_load();
     som_generals_load();
-    som_shadow_record_load();
+    som_shadow_record_load();som_exp_record_load();
     last_input_frame=frame_number;idle_started=0;
     const char *direct=getenv("FLXTR_SOM_AI_DIRECT");
     direct_transport=direct&&direct[0]=='1'&&direct[1]=='\0';
@@ -22292,7 +22338,7 @@ static void som_state_write_sections(uint8_t *out,size_t cap){
     som_ss_finish(&w);
 }
 RETRO_API bool retro_serialize(void *data,size_t size){
-    if(som_clone_pending||native_town.stage)return false;
+    if(som_clone_pending||native_town.stage||som_exp_active())return false;
     load_backend();
     if(som_flight.active)som_flight_end(som_live_wram());
     if(som_nimbus_any())som_nimbus_land_all(som_live_wram());
@@ -24115,7 +24161,8 @@ static void som_run_frame(void){
     som_shadow_request_frame();
     som_shadow_owed_frame(som_live_wram());
     snt_pending_frame();
-    if(snt_palette_lent&&!native_town.stage&&!som_clone_pending){
+    som_exp_frame();
+    if(snt_palette_lent&&!native_town.stage&&!som_exp_active()&&!som_clone_pending){
         const uint8_t *ram=som_live_wram();
         if(ram&&(som_word(ram+0xDC)&0x1ffu)!=SNT_MAP&&som_overlay_field())snt_palette_back();
     }
@@ -24774,27 +24821,6 @@ static int som_psi_fx_active(void){
     for(unsigned i=0;i<3u;i++)for(unsigned k=0;k<3u;k++)
         if(psi_fracture_fx[i][k].at&&frame_number-psi_fracture_fx[i][k].at<24ul)return 1;
     return 0;
-}
-typedef struct {void *pixels;unsigned w,h,sx,sy,format;size_t pitch;uint32_t violet,pale,dark;} SomPsiDraw;
-static void som_psi_px(const SomPsiDraw *d,int x,int y,uint32_t ink){
-    if(x<0||y<0||x>=(int)d->w||y>=(int)d->h)return;
-    som_overlay_fill(d->pixels,d->pitch,d->format,(unsigned)x*d->sx,(unsigned)y*d->sy,d->sx,d->sy,ink);
-}
-static const int8_t som_psi_circle[16][2]={
-    {16,0},{15,6},{11,11},{6,15},{0,16},{-6,15},{-11,11},{-15,6},
-    {-16,0},{-15,-6},{-11,-11},{-6,-15},{0,-16},{6,-15},{11,-11},{15,-6}};
-static void som_psi_ring(const SomPsiDraw *d,int x,int y,int rx,int ry,unsigned phase,unsigned step){
-    if(x+rx<0||y+ry<0||x-rx>=(int)d->w||y-ry>=(int)d->h)return;
-    for(unsigned i=0;i<16u;i+=step){
-        const unsigned k=(i+phase)&15u;
-        const int xx=x+som_psi_circle[k][0]*rx/16,yy=y+som_psi_circle[k][1]*ry/16;
-        som_psi_px(d,xx,yy,(i&3u)?d->violet:d->pale);
-        if(!render_budget.tier)som_psi_px(d,xx+1,yy,d->dark);
-    }
-}
-static void som_psi_xy(const uint8_t *ram,unsigned place,int wx,int wy,int *x,int *y){
-    const unsigned cam=(place&0x80u)?0xACu:0xA8u;
-    *x=(int16_t)(wx-som_word(ram+cam));*y=(int16_t)(wy-som_word(ram+cam+2u));
 }
 static void som_psi_fx_draw(const uint8_t *ram,void *pixels,unsigned width,unsigned height,size_t pitch,unsigned format){
     const unsigned sx=width>=512u?2u:1u,sy=height>=400u?2u:1u;

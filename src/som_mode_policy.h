@@ -32,7 +32,7 @@
 #include <string.h>
 #include "som_arena.h"
 
-enum {SOM_MODE_NONE=0,SOM_MODE_ARENA,SOM_MODE_REGION,SOM_MODE_MANAPLAY,SOM_MODE_COUNT};
+enum {SOM_MODE_NONE=0,SOM_MODE_ARENA,SOM_MODE_REGION,SOM_MODE_MANAPLAY,SOM_MODE_EXPEDITION,SOM_MODE_COUNT};
 enum {SOM_MODE_IDLE=0,SOM_MODE_ENTERING,SOM_MODE_ACTIVE,SOM_MODE_EXITING,SOM_MODE_PHASES};
 /* Why a mode ended. */
 enum {SOM_MODE_END_NONE=0,SOM_MODE_END_NORMAL,SOM_MODE_END_DEFEAT,SOM_MODE_END_ABANDON,SOM_MODE_END_FAILED};
@@ -135,6 +135,13 @@ static const SomModePolicy som_mode_policies[SOM_MODE_COUNT]={
     {"manaplay",0,0,SOM_MODE_NO_TRANSITION,0,0,SOM_ENTER_FIELD_IDLE|SOM_ENTER_PEOPLE,
      SOM_EXIT_GAME_END|SOM_EXIT_MAP_CHANGE,SOM_INV_KEPT,SOM_CLASSES_ALL,SOM_DEFEAT_OUT_OF_GAME,SOM_VITALS_KEEP,
      SOM_VITALS_KEEP,SOM_REWARD_NONE,SOM_AI_KEEP,SOM_CLEAN_SESSION,1,1,SOM_LOAD_ABANDON,SOM_LOAD_ABANDON,0},
+    /* The Expedition (som_expedition.h): generated lands one after another
+     * in the shared map 503, sent in by Watts, home by the way the party
+     * came. Beaten: stood up at 1 HP and carried back; what was earned
+     * stays. No states inside: the place is not in them. */
+    {"expedition",503u,503u,SOM_ARENA_HOME,294u,0,SOM_ENTER_FIELD_IDLE,SOM_EXIT_GATE,
+     SOM_INV_KEPT,SOM_CLASSES_ALL,SOM_DEFEAT_CARRY_OUT,SOM_VITALS_STAND_UP,SOM_VITALS_KEEP,SOM_REWARD_MODE_GOLD,
+     SOM_AI_KEEP,SOM_CLEAN_MONSTERS,0,0,SOM_LOAD_ABANDON,SOM_LOAD_ABANDON,600u},
 };
 static inline const SomModePolicy *som_mode_policy(unsigned mode){
     return mode<SOM_MODE_COUNT?&som_mode_policies[mode]:&som_mode_policies[0];

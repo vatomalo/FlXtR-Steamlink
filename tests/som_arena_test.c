@@ -64,7 +64,11 @@ int main(int argc,char **argv){
      memcpy(rom+SOM_ARENA_BLOCK,smith,sizeof(smith));
      memcpy(rom+0x21A5D6u,gate,sizeof(gate));
      memcpy(rom+0x2115D7u,met,sizeof(met));memcpy(rom+0x21162Cu,met,sizeof(met));}
+    assert(!som_arena_patch(rom,0x400000u));               /* event 744 is not known: 1B3 would not return */
+    {const uint8_t p744[]={0x40,0x00,0xE0};memcpy(rom+SOM_ARENA_POINTERS+3u*0x744u,p744,3u);rom[0x200040u]=0x02;}
     assert(som_arena_patch(rom,0x400000u)&&!som_arena_patch(rom,0x400000u));
+    for(size_t i=SOM_ARENA_BLOCK;i+1u<SOM_ARENA_BLOCK_END;i++)   /* a choice past column 24 is off the box */
+        if(rom[i]==0x5Au)assert(rom[i+1u]<=0x18u);
     if(argc>1){                                           /* the player's own ROM */
         FILE *f=fopen(argv[1],"rb");
         assert(f&&fread(rom,1,0x400000u,f)==0x400000u);

@@ -1,0 +1,29 @@
+# The feather: all down once, the party stands up where it fell; the second
+# time it is carried home.
+#! expect-log EXPEDITION feather spent
+#! expect-log EXPEDITION beaten: home by transition
+#! start map52.state
+cmd camera_off
+frames 30
+cmd expedition 5 castle
+until u16 00DC == 503 1800
+until_field 600
+cmd expedition_relic 4
+frames 120
+poke E182 0
+poke E183 0
+poke E382 0
+poke E383 0
+poke E582 0
+poke E583 0
+frames 300
+expect u16 00DC == 503
+expect u16 E182 >= 1
+poke E182 0
+poke E183 0
+poke E382 0
+poke E383 0
+poke E582 0
+poke E583 0
+frames 500
+expect u16 00DC == 52

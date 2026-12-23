@@ -34,6 +34,7 @@
  *                            from VRAM (BG3) and ours complete and on top: every pixel as
  *                            som_text_box.h draws it, whatever was drawn before
  *   expect-text MAX WORDS    run up to MAX frames until a line of the box reads WORDS
+ *   no-save                the core must refuse to write a save state here
  *   page-text MAX WORDS      the same, tapping B (2 of 30 frames) to turn the pages
  *   until u8|u16 ADDR OP V MAX [BTN]  run frames until WRAM matches (tap BTN 2 of 30
  *                            frames to page text); fails after MAX frames
@@ -618,6 +619,12 @@ int main(int argc,char **argv){
             const int back=ok&&unserialize(buf,z);
             fprintf(stderr,"[harness] save %s %zu bytes serialize %d reload %d\n",b,z,ok,back);
             if(!ok||!back||!o)failures++;
+            free(buf);
+        }else if(!strcmp(line,"no-save")){
+            const size_t z=serialize_size();void *buf=calloc(1,z?z:1);
+            const int ok=buf&&z&&serialize(buf,z);
+            fprintf(stderr,"[harness] %s save state %s\n",ok?"FAIL":"ok",ok?"written":"refused");
+            if(ok)failures++;
             free(buf);
         }else if(sscanf(line,"load %199s",b)==1){
             FILE *in=fopen(b,"rb");

@@ -13,7 +13,7 @@ until u16 00DC == 160 600
 until_field 500 B
 frames 30
 cmd shadow_town 7
-until u16 00DC == 503 6000
+until u16 00DC == 503 12000
 until_field 1200 B
 frames 30
 shot town

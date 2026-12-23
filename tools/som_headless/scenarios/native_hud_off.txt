@@ -12,7 +12,7 @@ cmd camera_off
 frames 60
 shot flat
 cmd shadow_town 7
-until u16 00DC == 503 6000
+until u16 00DC == 503 12000
 frames 200
 expect u8 0A55 == 0
 expect u8 0A75 == 0

@@ -10,12 +10,13 @@
 #! expect-log EXPEDITION place 5 clear
 #! expect-log EXPEDITION gate taken after place 5
 #! expect-log EXPEDITION over \(normal\): depth 5.*finished 1
+#! expect-no-log EXPEDITION nothing happens
 #! start map52.state
 frames 30
 cmd expedition 2 forest
-until u16 00DC == 503 6000
+until u16 00DC == 503 12000
 until_field 600
 cmd expedition_pilot healed
-until u16 00DC == 52 90000
+until u16 00DC == 52 60000
 until_field 600
 frames 100

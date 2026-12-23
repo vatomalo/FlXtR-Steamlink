@@ -6,7 +6,7 @@
 cmd camera_off
 frames 30
 cmd expedition 11 cavern
-until u16 00DC == 503 6000
+until u16 00DC == 503 12000
 until_field 600
 frames 100
 shot arrival

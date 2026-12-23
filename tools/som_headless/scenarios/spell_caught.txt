@@ -1,0 +1,13 @@
+# A companion mage that casts on and on (Burst costs no MP) must not hold a
+# monster in its spell reaction: the game takes the collected damage only when
+# that reaction ends. Before 2026-12-23 the monster stayed hidden and alive.
+#! expect-log CAST SPRITE Burst
+#! expect-log EXPEDITION gate open
+#! expect-no-log EXPEDITION nothing happens
+#! start map52.state
+frames 30
+cmd expedition 8 temple
+until u16 00DC == 503 12000
+until_field 600
+cmd expedition_pilot healed
+frames 6500

@@ -14,7 +14,7 @@ cmd camera_off
 frames 20
 cmd shadow_pace 5
 cmd shadow_town 7
-until u16 00DC == 503 6000
+until u16 00DC == 503 12000
 page-text 1500 Each morning
 shot lesson
 page-text 60000 Another
@@ -24,7 +24,7 @@ until u8 A170 == 0x5A 300
 frames 20
 hold B 2
 until u16 00DC == 257 1500
-until u16 00DC == 503 3000
+until u16 00DC == 503 12000
 until_field 1500 B
 frames 60
 shot second

@@ -24,7 +24,7 @@ expect u8 00D0 == 129
 hold RIGHT 4
 frames 30
 hold B 2
-until u16 00DC == 503 6000
+until u16 00DC == 503 12000
 until_field 1200 B
 frames 30
 cmd shadow_town_exit

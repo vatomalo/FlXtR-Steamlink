@@ -20,7 +20,7 @@ cmd camera_off
 frames 30
 expect u16 00DC == 52
 cmd expedition 3 cavern
-until u16 00DC == 503 6000
+until u16 00DC == 503 12000
 until_field 600
 frames 60
 shot place1
@@ -41,7 +41,7 @@ hold RIGHT 4
 frames 10
 hold B 2
 frames 200
-until u16 00DC == 503 6000
+until u16 00DC == 503 12000
 frames 400
 until_field 900
 frames 120

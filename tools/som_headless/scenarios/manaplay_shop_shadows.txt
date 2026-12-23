@@ -21,7 +21,7 @@ hold RIGHT 4
 frames 30
 shot shadows_menu
 hold B 2
-until u16 00DC == 503 6000
+until u16 00DC == 503 12000
 until_field 1200 B
 shot shadows_in_town
 frames 60

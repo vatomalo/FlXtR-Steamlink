@@ -6141,6 +6141,11 @@ static unsigned som_spell_element(unsigned spell){
  * nearest, with a monster in front of the caster counted at half its
  * distance and one behind her at double, so the spell goes where she
  * looks when two are about as near (player, 2026-11-23). */
+/* Caught in a spell (+0x60 C0 in the hurt state): the game collects every hit
+ * and takes the HP only when the reaction ends, seconds later, and a new spell
+ * starts the reaction over. A companion that cast on and on kept a monster
+ * hidden and alive for ever (Burst costs no MP, 2026-12-23). */
+static int som_spell_caught(const uint8_t *m){return m[0x1C]==0x40u&&(m[0x60]&0xC0u)==0xC0u;}
 static int som_cast_target(const uint8_t *ram,unsigned who){
     const uint8_t *hero=ram+0xE000u+0x200u*who;
     const int hx=(int)som_word(hero+0x20),hy=(int)som_word(hero+0x22);
@@ -6150,7 +6155,7 @@ static int som_cast_target(const uint8_t *ram,unsigned who){
         if((int)slot-3==familiar.slot)continue;
         const uint8_t *e=ram+0xE000u+0x200u*slot;
         const int x=(int)som_word(e+0x20),y=(int)som_word(e+0x22);
-        if(e[0]!=1||(e[0x191]&0x80u)||x<8||x>=0xF8||y>=0xD8)continue;
+        if(e[0]!=1||(e[0x191]&0x80u)||x<8||x>=0xF8||y>=0xD8||som_spell_caught(e))continue;
         if((int)slot-3==lock_slot)return (int)slot;
         const int dx=x-hx,dy=y-hy;
         const int ahead=face==0x02u?dx:face==0x82u?-dx:face==0x01u?dy:-dy;

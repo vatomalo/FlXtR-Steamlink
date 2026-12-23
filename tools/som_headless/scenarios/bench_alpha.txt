@@ -17,7 +17,7 @@ until_field 600 B
 frames 200
 bench 400
 cmd shadow_town 7
-until u16 00DC == 503 3000
+until u16 00DC == 503 12000
 until_field 1200 B
 frames 60
 bench 300

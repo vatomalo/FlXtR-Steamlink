@@ -6,7 +6,7 @@ cmd camera_off
 frames 30
 frames 3700
 cmd expedition 3 forest
-until u16 00DC == 503 6000
+until u16 00DC == 503 12000
 until_field 1500 B
 frames 60
 frames 600

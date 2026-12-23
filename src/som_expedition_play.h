@@ -155,6 +155,31 @@ static void som_exp_steps(int x,int y,uint16_t far[SOMG_CELLS]){
     }
 }
 static int som_exp_in_play(unsigned r);
+/* Floor with room on all eight sides: no niche, no doorway, no corner. */
+static int som_exp_open(unsigned at){
+    for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++)if(!snt_floor(&exp_place,(int)(at%SOMG_W)+x,(int)(at/SOMG_W)+y))return 0;
+    return 1;
+}
+/* The next open place near..up to steps away, from `at` on; SOMG_CELLS: none. */
+static unsigned som_exp_spot(const uint16_t far[SOMG_CELLS],unsigned at,unsigned near_,unsigned up_to){
+    while(at<SOMG_CELLS&&(far[at]<near_||far[at]>up_to||!som_exp_open(at)))at++;
+    return at;
+}
+/* Whom to go to: the nearest monster that is out, else the nearest place
+ * where one waits. A waiting one near by is not there to be seen yet. */
+static int som_exp_next(const uint8_t *ram,int hx,int hy,int *tx,int *ty){
+    long best=-1;int seen=0;
+    for(unsigned r=0;r<expedition.foes;r++){
+        if(!som_exp_in_play(r))continue;
+        const uint8_t *e=ram+SOM_ARENA_LIST+16u*r;
+        int x=16*(e[10]&0x7F)+8,y=16*(e[11]&0x7F)+8,out=0;
+        for(unsigned k=0;k<3u;k++)if(expedition.record[k]==r){const uint8_t *m=ram+0xE600u+0x200u*k;x=(int)som_word(m+2);y=(int)som_word(m+4);out=1;}
+        if(out<seen)continue;
+        const long dx=x-hx,dy=y-hy,d=dx*dx+dy*dy;
+        if(best<0||out>seen||d<best){best=d;seen=out;*tx=x;*ty=y;}
+    }
+    return best>=0;
+}
 /* The game does not bring a waiting monster in: put them on the floor near the party. */
 static void som_exp_bring(uint8_t *ram){
     static uint16_t far[SOMG_CELLS];
@@ -163,8 +188,7 @@ static void som_exp_bring(uint8_t *ram){
     unsigned at=0;
     for(unsigned r=0;r<expedition.foes;r++){
         if(!som_exp_in_play(r))continue;
-        while(at<SOMG_CELLS&&(far[at]<4u||far[at]>7u||!snt_floor(&exp_place,(int)(at%SOMG_W)-1,(int)(at/SOMG_W))||
-              !snt_floor(&exp_place,(int)(at%SOMG_W)+1,(int)(at/SOMG_W))))at++;
+        at=som_exp_spot(far,at,4u,9u);
         if(at>=SOMG_CELLS)return;
         uint8_t *e=ram+SOM_ARENA_LIST+16u*r;
         e[0]=1;e[9]=0x0F;e[10]=(uint8_t)((e[10]&0x80u)|(at%SOMG_W));e[11]=(uint8_t)((e[11]&0x80u)|(at/SOMG_W));
@@ -234,11 +258,11 @@ static void som_exp_foes(uint8_t *ram){
         static uint16_t far[SOMG_CELLS];unsigned at=0;
         const uint8_t *h=ram+0xE000u+0x200u*(som_pad1_member_in(ram)%3u);
         som_exp_steps((int)som_word(h+2)/16,(int)som_word(h+4)/16,far);
-        expedition.moved=frame_number;
+        expedition.moved=frame_number-1200ul;            /* no help? again in 20 s */
         for(unsigned k=0;k<3u;k++){
             uint8_t *m=ram+0xE600u+0x200u*k;
             if(expedition.record[k]>=SEX_FOES||!som_exp_alive(m))continue;
-            while(at<SOMG_CELLS&&(far[at]<3u||far[at]>6u))at++;
+            at=som_exp_spot(far,at,3u,8u);
             if(at>=SOMG_CELLS)break;
             fprintf(stderr,"[som-ai] EXPEDITION nothing happens: monster %u comes from %u,%u to %u,%u (party at %u,%u)\n",expedition.record[k],
                     som_word(m+2)/16u,som_word(m+4)/16u,at%SOMG_W,at/SOMG_W,som_word(h+2)/16u,som_word(h+4)/16u);
@@ -271,14 +295,7 @@ static const char *som_exp_way(const uint8_t *ram){
     const uint8_t *h=ram+0xE000u+0x200u*(som_pad1_member_in(ram)%3u);
     int bx=0,by=0;long best=-1;
     if(expedition.phase!=EXP_PLAY){bx=expedition.gate_x-(int)som_word(h+2);by=expedition.gate_y-(int)som_word(h+4);best=0;}
-    else for(unsigned r=0;r<expedition.foes;r++){
-        if(!som_exp_in_play(r))continue;
-        const uint8_t *e=ram+SOM_ARENA_LIST+16u*r;
-        int x=16*(e[10]&0x7F)+8,y=16*(e[11]&0x7F)+8;
-        for(unsigned k=0;k<3u;k++)if(expedition.record[k]==r){const uint8_t *m=ram+0xE600u+0x200u*k;x=(int)som_word(m+2);y=(int)som_word(m+4);}
-        const int dx=x-(int)som_word(h+2),dy=y-(int)som_word(h+4);const long d=(long)dx*dx+(long)dy*dy;
-        if(best<0||d<best){best=d;bx=dx;by=dy;}
-    }
+    else{const int hx=(int)som_word(h+2),hy=(int)som_word(h+4);if(som_exp_next(ram,hx,hy,&bx,&by)){bx-=hx;by-=hy;best=0;}}
     if(best<0)return "";
     const int ax=abs(bx),ay=abs(by);
     return name[ay<40||2*ay<ax?1:by<0?0:2][ax<40||2*ax<ay?1:bx<0?0:2];
@@ -520,15 +537,7 @@ static uint16_t som_exp_pilot(void){
     if((expedition.phase!=EXP_PLAY&&expedition.phase!=EXP_GATE)||(som_word(ram+0xDC)&0x1FFu)!=SNT_MAP)return 0;
     const uint8_t *h=ram+0xE000u+0x200u*(som_pad1_member_in(ram)%3u);
     const int hx=(int)som_word(h+2),hy=(int)som_word(h+4);int gx=expedition.gate_x,gy=expedition.gate_y;
-    if(expedition.phase==EXP_PLAY){
-        long best=-1;
-        for(unsigned r=0;r<expedition.foes;r++){
-            if(!som_exp_in_play(r))continue;
-            const uint8_t *e=ram+SOM_ARENA_LIST+16u*r;int x=16*(e[10]&0x7F)+8,y=16*(e[11]&0x7F)+8;
-            for(unsigned k=0;k<3u;k++)if(expedition.record[k]==r){const uint8_t *m=ram+0xE600u+0x200u*k;x=(int)som_word(m+2);y=(int)som_word(m+4);}
-            const long d=(long)abs(x-hx)+abs(y-hy);if(best<0||d<best){best=d;gx=x;gy=y;}
-        }
-    }
+    if(expedition.phase==EXP_PLAY)(void)som_exp_next(ram,hx,hy,&gx,&gy);
     const int dx=gx-hx,dy=gy-hy;uint16_t b=0;
     const uint16_t R=1u<<RETRO_DEVICE_ID_JOYPAD_RIGHT,L=1u<<RETRO_DEVICE_ID_JOYPAD_LEFT,U=1u<<RETRO_DEVICE_ID_JOYPAD_UP,D=1u<<RETRO_DEVICE_ID_JOYPAD_DOWN;
     if(expedition.phase==EXP_PLAY&&abs(dx)<30&&abs(dy)<30){            /* face it and strike when the gauge is full */
@@ -558,6 +567,25 @@ static int som_exp_command(const char *command){
     uint8_t *ram=som_live_wram();unsigned seed;char land[32]="";
     if(!ram||!on_turbo)return 0;
     if(!strncmp(command,"expedition_pilot",16)){expedition.pilot=strstr(command,"off")?0:strstr(command,"walk")?3:strstr(command,"healed")?2:1;return expedition.phase!=EXP_OFF;}
+    if(!strcmp(command,"expedition_look")&&expedition.phase!=EXP_OFF){      /* the plan around the party, and who stands where */
+        const uint8_t *h=ram+0xE000u+0x200u*(som_pad1_member_in(ram)%3u);
+        const int cx=(int)som_word(h+2)/16,cy=(int)som_word(h+4)/16;
+        for(int y=cy-7;y<=cy+7;y++){
+            char row[32];unsigned n=0;
+            for(int x=cx-10;x<=cx+10;x++){
+                char c=snt_floor(&exp_place,x,y)?'.':'#';
+                for(unsigned k=0;k<6u;k++){const uint8_t *o=ram+0xE000u+0x200u*k;if(o[0]==1u&&(int)som_word(o+2)/16==x&&(int)som_word(o+4)/16==y)c=(char)('0'+k);}
+                row[n++]=c;
+            }
+            row[n]=0;fprintf(stderr,"[som-ai] EXPEDITION look %2d %s\n",y,row);
+        }
+        for(unsigned k=0;k<6u;k++){const uint8_t *o=ram+0xE000u+0x200u*k;
+            fprintf(stderr,"[som-ai] EXPEDITION look slot %u: %02X id %02X at %u,%u level %02X HP %u\n",k,o[0],o[0x180],som_word(o+2),som_word(o+4),o[0x10],som_word(o+0x182));}
+        for(unsigned k=3;k<6u;k++){const uint8_t *o=ram+0xE000u+0x200u*k;if(!o[0])continue;
+            for(unsigned b=0;b<0x200u;b+=32u){char hex[100];unsigned n=0;for(unsigned i=0;i<32u;i++)n+=(unsigned)snprintf(hex+n,sizeof(hex)-n,"%02X ",o[b+i]);
+                fprintf(stderr,"[som-ai] EXPEDITION look slot %u +%03X %s\n",k,b,hex);}}
+        return 1;
+    }
     if(!strcmp(command,"expedition_home")&&expedition.phase>=EXP_PLAY){expedition.phase=EXP_HOME;expedition.until=0;return 1;}
     const int clear=!strcmp(command,"expedition_clear");
     if((clear||!strcmp(command,"expedition_strike"))&&expedition.phase==EXP_PLAY){   /* the monsters that are out struck down; clear: the others gone */

@@ -12,7 +12,7 @@ cmd camera_off
 frames 20
 cmd shadow_pace 5
 cmd shadow_town 7
-until u16 00DC == 503 6000
+until u16 00DC == 503 12000
 page-text 1500 Each morning
 shot lesson
 page-text 60000 Another

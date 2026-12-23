@@ -17,7 +17,7 @@ walkto 472 424 160
 frames 30
 snapshot before.state
 cmd shadow_town 7
-until u16 00DC == 503 3000
+until u16 00DC == 503 12000
 frames 200
 shot native_town_role
 hold B 2

@@ -6,6 +6,8 @@ device-verified without a play session.
 
 ## 0.9.0-alpha.1 (Christmas alpha candidate)
 
+- Fixed: the party HUD, target marks and combat effects could stay away for a
+  whole session when the title screen's demo had run before a save was loaded.
 - The Grand Arena: Watts' first answer. Duels, team and tag battles, free
   for all, faction war, survival, a gauntlet, cups, leagues and practice on generated ground in nineteen lands,
   against 24 named fighters who keep a record and remember you; ratings and

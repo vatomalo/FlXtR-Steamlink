@@ -124,17 +124,68 @@ static inline unsigned snt_component(const SomgModel *m,const uint16_t *tok,unsi
     }
     return n;
 }
+/* Indoor places are planned before the tiles are chosen: the arrival hall,
+ * `want` more rooms further in, and corridors that tie each room to one that
+ * is already joined. Without a plan WFC turns an indoor sample into a single
+ * bare rectangle. Cells away from the plan stay solid, from one tile on when
+ * `tight` (rooms stay rooms), else from where a wall face ends. Returns the rooms
+ * placed; their centres go to `mid`. */
+#define SNT_ROOMS_MAX 6u
+static inline unsigned snt_plan_rooms(SomgPlan *p,uint64_t *rng,unsigned want,int tight,uint8_t mid[SNT_ROOMS_MAX][2]){
+    int box[SNT_ROOMS_MAX+1u][4]={{14,28,26,37}};      /* x0 y0 x1 y1, the hall first */
+    unsigned n=1;uint8_t plan[SOMG_CELLS];memset(plan,0,sizeof(plan));
+    if(want>SNT_ROOMS_MAX)want=SNT_ROOMS_MAX;
+    for(unsigned t=0;t<160u&&n<=want;t++){
+        const int w=5+(int)somg_below(rng,6),h=4+(int)somg_below(rng,4);
+        const int x=2+(int)somg_below(rng,(unsigned)(SOMG_W-3-w)),y=5+(int)somg_below(rng,(unsigned)(SOMG_H-8-h));
+        int clear=1;                                /* walls are three or four tiles tall above a room */
+        for(unsigned k=0;k<n&&clear;k++)
+            clear=x>box[k][2]+3||x+w-1<box[k][0]-3||y>box[k][3]+5||y+h-1<box[k][1]-5;
+        if(!clear)continue;
+        box[n][0]=x;box[n][1]=y;box[n][2]=x+w-1;box[n][3]=y+h-1;n++;
+    }
+#define SNT_FLOOR(X,Y,WHAT) do{const int fx_=(X),fy_=(Y);if(somg_inside(fx_,fy_,1)){const unsigned i_=(unsigned)(fy_*SOMG_W+fx_);\
+        plan[i_]=1;if(p->mask[i_]!=SOMG_MASK_OPEN)p->mask[i_]=(WHAT);}}while(0)
+    for(unsigned k=1;k<n;k++){
+        for(int y=box[k][1];y<=box[k][3];y++)for(int x=box[k][0];x<=box[k][2];x++)SNT_FLOOR(x,y,SOMG_MASK_WALK);
+        const int cx=(box[k][0]+box[k][2])/2,cy=(box[k][1]+box[k][3])/2;
+        mid[k-1u][0]=(uint8_t)cx;mid[k-1u][1]=(uint8_t)cy;
+        unsigned to=0;int best=1000;                /* the nearest room already joined */
+        for(unsigned j=0;j<k;j++){
+            const int d=abs(cx-(box[j][0]+box[j][2])/2)+abs(cy-(box[j][1]+box[j][3])/2);
+            if(d<best){best=d;to=j;}
+        }
+        int x=cx,y=cy;const int gx=(box[to][0]+box[to][2])/2,gy=(box[to][1]+box[to][3])/2;
+        const int across=(int)somg_below(rng,2);     /* the elbow on one side or the other */
+        for(int leg=0;leg<2;leg++){
+            if((leg^across)!=0)while(x!=gx){for(int o=0;o<3;o++)SNT_FLOOR(x,y+o-1,SOMG_MASK_WALK);x+=gx>x?1:-1;}
+            else while(y!=gy){for(int o=0;o<3;o++)SNT_FLOOR(x+o-1,y,SOMG_MASK_WALK);y+=gy>y?1:-1;}
+            for(int oy=-1;oy<=1;oy++)for(int ox=-1;ox<=1;ox++)SNT_FLOOR(x+ox,y+oy,SOMG_MASK_WALK);
+        }
+    }
+#undef SNT_FLOOR
+    for(int y=28;y<=37;y++)for(int x=14;x<=26;x++)plan[y*SOMG_W+x]=1;
+    for(int y=0;y<SOMG_H;y++)for(int x=0;x<SOMG_W;x++){
+        const int i=y*SOMG_W+x;int near=0;
+        const int up=tight?1:2,down=tight?1:5,side=tight?1:3;
+        for(int oy=-up;oy<=down&&!near;oy++)for(int ox=-side;ox<=side&&!near;ox++)
+            near=somg_inside(x+ox,y+oy,0)&&plan[(y+oy)*SOMG_W+x+ox];
+        if(!near&&p->mask[i]==SOMG_ANY)p->mask[i]=SOMG_MASK_BLOCK;
+    }
+    return n-1u;
+}
 /* Why attempts were refused (the census tool and the in-game log). */
 typedef struct {
     unsigned attempts,model_failed,wfc_failed,trigger_cells,small_plaza,no_seat,encode_failed,readback_failed;
     unsigned stage;              /* 1 own tiles, 2 + compatible peers, 3 relaxed plaza */
+    unsigned rooms;              /* rooms beyond the arrival hall (indoor plans) */
 } SntReport;
 /* relaxed 1: only the arrival walk-in is forced open (not the whole meeting
  * square); 2: any walkable tile will do there, even under a tree; 3: the
  * whole square, of any walkable tile, and people stand in the open where they
  * can. The residents always stand in the NPC loader's spawn window. */
-static inline int snt_solve_mode(const SomgModel *m,const SntResident *res,unsigned count,uint32_t seed,SntTown *out,
-                                 SntReport *rep,int relaxed){
+static inline int snt_solve_plan(const SomgModel *m,const SntResident *res,unsigned count,uint32_t seed,SntTown *out,
+                                 SntReport *rep,int relaxed,unsigned rooms,int tight){
     SntReport ignore;if(!rep)rep=&ignore;
     if(!m||!count||count>SNT_MAX)return 0;
     memset(out,0,sizeof(*out));memcpy(out->hdr,m->hdr,8);out->hdr[3]&=(uint8_t)~4u;
@@ -156,6 +207,8 @@ static inline int snt_solve_mode(const SomgModel *m,const SntResident *res,unsig
          * Leave the rest of the native town to the sample-trained WFC. */
         for(unsigned y=33;y<=37;y++)for(unsigned x=16;x<=24;x++)plan.mask[y*SOMG_W+x]=ground;
         if(!relaxed||relaxed==3)for(unsigned y=28;y<=34;y++)for(unsigned x=14;x<=26;x++)plan.mask[y*SOMG_W+x]=ground;
+        uint8_t mid[SNT_ROOMS_MAX][2];
+        const unsigned placed=rooms?snt_plan_rooms(&plan,&rng,rooms,tight,mid):0u;
         w.rng=somg_rand(&rng);
         if(!somg_init_domains(&w,&plan)||!somg_wfc(&w)){rep->wfc_failed++;continue;}
         uint16_t tok[SOMG_CELLS];uint8_t seen[SOMG_CELLS];int valid=1;
@@ -166,6 +219,8 @@ static inline int snt_solve_mode(const SomgModel *m,const SntResident *res,unsig
         }
         if(!valid){rep->trigger_cells++;continue;}
         if(snt_component(m,tok,37u*SOMG_W+21u,seen)<60u){rep->small_plaza++;continue;}
+        for(unsigned k=0;k<placed;k++)valid=valid&&seen[mid[k][1]*SOMG_W+mid[k][0]];
+        if(!valid){rep->small_plaza++;continue;}
         /* Real residents distributed throughout the reachable streets.
          * Keep the approach clear and leave two tiles between actors. */
         for(unsigned j=0;j<count;j++){
@@ -195,11 +250,13 @@ static inline int snt_solve_mode(const SomgModel *m,const SntResident *res,unsig
            !somg_draw(out->body+out->len1,out->len2,mem,0x4000u,&pw,&ph)||pw!=SOMG_W||ph!=SOMG_H)continue;
         for(unsigned i=0;i<SOMG_CELLS&&valid;i++)
             valid=mem[(i/SOMG_W)*128u+i%SOMG_W]==out->layer[0][i]&&mem[0x4000u+(i/SOMG_W)*128u+i%SOMG_W]==out->layer[1][i];
-        if(valid){out->count=count;ok=1;}else rep->readback_failed++;
+        if(valid){out->count=count;rep->rooms=placed;ok=1;}else rep->readback_failed++;
     }
 done:
     free(dom);free(queue);free(queued);free(mem);return ok;
 }
+static inline int snt_solve_mode(const SomgModel *m,const SntResident *res,unsigned count,uint32_t seed,SntTown *out,
+                                 SntReport *rep,int relaxed){return snt_solve_plan(m,res,count,seed,out,rep,relaxed,0,0);}
 static inline int snt_solve_report(const SomgModel *m,const SntResident *res,unsigned count,uint32_t seed,SntTown *out,SntReport *rep){
     return snt_solve_mode(m,res,count,seed,out,rep,0);
 }
@@ -273,6 +330,25 @@ static inline int snt_generate_report(const uint8_t *rom,size_t size,unsigned so
         }
     }
     free(m);free(scratch);free(mem);return ok;
+}
+/* An indoor place: hall, rooms and corridors in the tiles of the sample maps
+ * (one tile set; the first gives graphics and palette), with as many of the
+ * wanted rooms as those tiles can hold. */
+static inline int snt_generate_rooms(const uint8_t *rom,size_t size,const uint16_t *sample,unsigned nsample,const SntResident *res,unsigned count,
+                                     uint32_t seed,unsigned rooms,SntTown *out,SntReport *rep){
+    SntReport ignore;if(!rep)rep=&ignore;
+    if(size<0x400000u||!nsample||sample[0]>=SOMG_MAP)return 0;
+    SomgModel *m=malloc(sizeof(*m));uint8_t *mem=malloc(0x10000);const uint8_t *h=somg_header(rom,sample[0]);
+    int ok=0,built=0;
+    for(;m&&mem&&h&&nsample&&!built;nsample--)     /* too many tiles together: drop the last map */
+        built=somg_model_build_samples(m,rom,size,mem,sample[0],sample,nsample,0);
+    if(built){
+        for(int tight=1;tight>=0&&!ok;tight--)for(unsigned r=rooms;r>(tight?1u:0u)&&!ok&&!SOMG_CANCELLED();r--)
+            ok=snt_solve_plan(m,res,count,seed^r*0x9E3779B9u,out,rep,0,r,tight)||
+               snt_solve_plan(m,res,count,seed^r*0x7F4A7C15u,out,rep,3,r,tight);
+    }else rep->model_failed++;
+    if(ok)rep->stage=1;
+    free(m);free(mem);return ok;
 }
 /* One round of tries on the map's own tiles, no peers and no fallbacks: for a
  * place nobody has proven, where a known village is the better second try. */

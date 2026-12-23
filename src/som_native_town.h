@@ -357,6 +357,17 @@ static inline int snt_generate_report(const uint8_t *rom,size_t size,unsigned so
     }
     free(m);free(scratch);free(mem);return ok;
 }
+/* How much of a place's floor keeps a walker in plain sight, in percent. */
+static inline unsigned snt_in_sight(const SomgModel *m,const SntTown *t){
+    unsigned floor=0,open=0;
+    for(unsigned i=0;i<SOMG_CELLS;i++)if(t->floor[i>>3]>>(i&7u)&1u){
+        for(unsigned k=0;k<m->ntok;k++)if(m->l1[k]==t->layer[0][i]&&m->l2[k]==t->layer[1][i]){
+            floor++;open+=(unsigned)somg_has(&m->open,k);break;
+        }
+    }
+    return floor?100u*open/floor:100u;
+}
+#define SNT_IN_SIGHT 60u          /* percent: less, and the place is made again */
 /* An indoor place: hall, rooms and corridors in the tiles of the sample maps
  * (one tile set; the first gives graphics and palette), with as many of the
  * wanted rooms as those tiles can hold. */
@@ -370,8 +381,8 @@ static inline int snt_generate_rooms(const uint8_t *rom,size_t size,const uint16
         built=somg_model_build_samples(m,rom,size,mem,sample[0],sample,nsample,0);
     if(built){
         for(int tight=1;tight>=0&&!ok;tight--)for(unsigned r=rooms;r>(tight?1u:0u)&&!ok&&!SOMG_CANCELLED();r--)
-            ok=snt_solve_plan(m,res,count,seed^r*0x9E3779B9u,out,rep,0,r,tight)||
-               snt_solve_plan(m,res,count,seed^r*0x7F4A7C15u,out,rep,3,r,tight);
+            ok=(snt_solve_plan(m,res,count,seed^r*0x9E3779B9u,out,rep,0,r,tight)&&snt_in_sight(m,out)>=SNT_IN_SIGHT)||
+               (snt_solve_plan(m,res,count,seed^r*0x7F4A7C15u,out,rep,3,r,tight)&&snt_in_sight(m,out)>=SNT_IN_SIGHT);
     }else rep->model_failed++;
     if(ok)rep->stage=1;
     free(m);free(mem);return ok;

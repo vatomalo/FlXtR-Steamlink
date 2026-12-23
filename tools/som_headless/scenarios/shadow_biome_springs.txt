@@ -1,0 +1,28 @@
+# Town of Shadows in the springs biome: native tiles and palette of that land,
+# the villagers of Potos in it, walkable, and the way back.
+#! start campaign/real_potos_village_20261113.state
+#! expect-log \[shadow-town\] native WFC 503 from town 131, origin 131.*biome springs
+#! expect-log TOWN Shadows begins on map 503
+#! expect-no-log native roster mismatch
+#! expect-no-log no connected native town
+cmd camera_off
+frames 30
+cmd shadow_biome springs
+cmd shadow_town 7
+until u16 00DC == 503 900
+frames 40
+shot arrival
+until_field 1200 B
+frames 240
+until_field 900 B
+frames 20
+shot town
+mark
+hold UP 40
+hold LEFT 20
+frames 4
+expect-moved 6 200
+cmd shadow_town_exit
+until u16 00DC == 131 900 B
+until_field 900 B
+expect u16 00DC == 131

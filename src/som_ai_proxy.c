@@ -447,6 +447,7 @@ static struct {
     char host[32];
 } native_town;
 static int native_town_installed;
+static unsigned snt_place_biome=SBIO_NONE;       /* what stands in the shared map 503 now */
 /* An accepted invitation waits here for its town (never on the gameplay thread). */
 static struct {
     int active;unsigned source,count,origin,map,host_index;uint32_t seed;double deadline;SomVenue venue;
@@ -4405,8 +4406,11 @@ static int som_shadow_after(uint8_t *ram){
         shadow_after.step=SHA_NONE;return 0;
     }
     if(shadow_after.step==SHA_PAY){
-        const uint8_t pay[4]={0x36,(uint8_t)shadow_after.gp,(uint8_t)(shadow_after.gp>>8),0x00};
-        if(!idle||!som_arena_script(ram,pay,4u))return 1;
+        if(shadow_record.owed){
+            const uint8_t pay[4]={0x36,(uint8_t)shadow_record.owed,(uint8_t)(shadow_record.owed>>8),0x00};
+            if(!idle||!som_arena_script(ram,pay,4u))return 1;
+            shadow_record.owed=0;som_shadow_record_save();
+        }
         char text[64];
         snprintf(text,sizeof(text),"%s|%u GP",town.s.winners&1u?"Round won!":"Round over",shadow_after.gp);
         som_overlay_say(&overlay,text,240u);
@@ -4439,6 +4443,19 @@ static int som_shadow_after(uint8_t *ram){
         }
     }
     return 1;
+}
+/* A reward the round could not hand over (the ending was cut short, the game
+ * closed): paid once, at the next quiet moment outside every mode. */
+static void som_shadow_owed_frame(uint8_t *ram){
+    if(!ram||!shadow_record.owed||shadow_after.step!=SHA_NONE||town.active||native_town.stage||frame_number%60ul||
+       som_mode_busy(&mode_state)||!som_overlay_field())return;
+    const unsigned gp=shadow_record.owed;
+    const uint8_t pay[4]={0x36,(uint8_t)gp,(uint8_t)(gp>>8),0x00};
+    if(!som_arena_script(ram,pay,4u))return;
+    shadow_record.owed=0;som_shadow_record_save();
+    char text[64];snprintf(text,sizeof(text),"Shadows reward|%u GP",gp);
+    som_overlay_say(&overlay,text,240u);
+    fprintf(stderr,"[som-ai] SHADOWS owed reward paid: %u GP\n",gp);
 }
 static void som_town_stop(const char *why){
     if(why&&town.active)fprintf(stderr,"[som-ai] TOWN game ended: %s\n",why);
@@ -14428,7 +14445,7 @@ static void som_clone_after(void){
         const SomCloneMap *map=som_clone_find(current);
         if(map){
             char label[64];
-            if(map->id==SNT_MAP)snprintf(label,sizeof(label),"%s|%s",map->name,som_biomes[snt_pending.venue.biome].title);
+            if(map->id==SNT_MAP)snprintf(label,sizeof(label),"%s|%s",map->name,som_biomes[snt_place_biome%SBIO_COUNT].title);
             else snprintf(label,sizeof(label),"%s|map %u from %u",map->name,map->id,map->template_id);
             som_overlay_say(&overlay,label,SOM_MESSAGE_FRAMES);
         }
@@ -15148,13 +15165,14 @@ static void shadow_venue_reset(void){
  * rounds this town has hosted this session, so a town pre-generated on
  * arrival is the one the invitation opens. */
 #define SNT_CACHE_DIR SOM_DATA_PREFIX "som_shadow_town"
-#define SNT_CACHE_MAGIC 0x534E5432u            /* "SNT2" */
+#define SNT_CACHE_MAGIC 0x534E5433u            /* "SNT3" */
 #define SNT_WAIT_MS 10000.0                    /* wall clock (a headless run is faster than real time) */
 static double snt_now_ms(void){
     struct timespec t;clock_gettime(CLOCK_MONOTONIC,&t);
     return (double)t.tv_sec*1e3+(double)t.tv_nsec/1e6;
 }
-typedef struct { uint32_t gen,seed;unsigned source,count; } SntJob;   /* source: the map WFC learns from */
+/* source: the map WFC learns from; rooms: 0 a town, else rooms to explore */
+typedef struct { uint32_t gen,seed;unsigned source,count,biome,rooms; } SntJob;
 static struct {
     pthread_t th;int live;
     pthread_mutex_t mu;pthread_cond_t cv;
@@ -15180,8 +15198,8 @@ static uint32_t snt_seed_for(unsigned town,unsigned count,const SomVenue *v){
 }
 static void snt_cache_path(const SntJob *j,char *out,size_t size){
     char rel[256];
-    snprintf(rel,sizeof(rel),SNT_CACHE_DIR "/%016llx-v%u-%03u-%u-%08lx.town",(unsigned long long)prog_rom,
-             SBIO_VERSION,j->source,j->count,(unsigned long)j->seed);
+    snprintf(rel,sizeof(rel),SNT_CACHE_DIR "/%016llx-v%u-%s-%s%u-%03u-%u-%08lx.town",(unsigned long long)prog_rom,
+             SBIO_VERSION,som_biomes[j->biome%SBIO_COUNT].name,j->rooms?"run":"town",j->rooms,j->source,j->count,(unsigned long)j->seed);
     const char *p=som_data_path(rel,out,size);
     if(p!=out)snprintf(out,size,"%s",p);
 }
@@ -15266,8 +15284,7 @@ static void *snt_worker_main(void *arg){
         int cached=snt_cache_read(&job,&town),ok=cached;
         if(!ok){
             SntResident res[SNT_MAX];memset(res,0,sizeof(res));
-            ok=(sbio_proven(job.source)?snt_generate_report:snt_generate_quick)
-                (patched_rom,som_rom_size,job.source,res,job.count,job.seed,&town,&rep);
+            ok=sbio_make(patched_rom,som_rom_size,job.biome,job.source,job.rooms,res,job.count,job.seed,&town,&rep);
             if(ok&&!snt_worker.cancel)snt_cache_write(&job,&town);
         }
         clock_gettime(CLOCK_MONOTONIC,&t1);
@@ -15277,8 +15294,8 @@ static void *snt_worker_main(void *arg){
         snt_worker.done=job;snt_worker.ok=ok&&!snt_worker.cancel;snt_worker.cached=cached;
         snt_worker.rep=rep;snt_worker.ms=ms;
         if(snt_worker.ok)snt_worker.town=town;
-        fprintf(stderr,"[shadow-town] worker: town %u, %u residents, seed %08lX %s in %.0f ms (%.0f ms CPU) "
-                "(stage %u; attempts %u, wfc %u, plaza %u, seat %u, model %u)\n",job.source,job.count,(unsigned long)job.seed,
+        fprintf(stderr,"[shadow-town] worker: town %u (%s, %u rooms), %u residents, seed %08lX %s in %.0f ms (%.0f ms CPU) "
+                "(stage %u; attempts %u, wfc %u, plaza %u, seat %u, model %u)\n",job.source,som_biomes[job.biome].name,town.rooms,job.count,(unsigned long)job.seed,
                 snt_worker.ok?(cached?"from the cache":"generated"):"failed",ms,snt_cpu_ms()-cpu0,rep.stage,rep.attempts,rep.wfc_failed,
                 rep.small_plaza,rep.no_seat,rep.model_failed);
     }
@@ -15288,16 +15305,16 @@ static void *snt_worker_main(void *arg){
 /* Asks for (source, count). 1 = the finished town is ready in *out (the
  * kinds still to be written), 0 = working (call again next frame), -1 =
  * failed. A different request cancels the one in progress. */
-static int snt_worker_request(unsigned source,unsigned count,uint32_t seed,SntTown *out){
-    if(!patched_rom||source>=SOMG_MAP||!count||count>SNT_MAX)return -1;
+static int snt_worker_request(unsigned biome,unsigned source,unsigned rooms,unsigned count,uint32_t seed,SntTown *out){
+    if(!patched_rom||biome>=SBIO_COUNT||source>=SOMG_MAP||!count||count>SNT_MAX)return -1;
     pthread_mutex_lock(&snt_worker.mu);
     SntJob *w=&snt_worker.want;
     int r=0;
-    if(w->gen&&w->source==source&&w->count==count&&w->seed==seed){
+    if(w->gen&&w->source==source&&w->count==count&&w->seed==seed&&w->biome==biome&&w->rooms==rooms){
         if(snt_worker.done.gen==w->gen){r=snt_worker.ok?1:-1;if(r>0&&out)*out=snt_worker.town;}
     }else{
         if(snt_worker.done.gen!=w->gen)snt_worker.cancel=1;
-        w->gen++;w->source=source;w->count=count;w->seed=seed;
+        w->gen++;w->source=source;w->count=count;w->seed=seed;w->biome=biome;w->rooms=rooms;
         if(!snt_worker.live){
             pthread_attr_t attr;pthread_attr_init(&attr);pthread_attr_setstacksize(&attr,1u<<20);
             snt_worker.live=pthread_create(&snt_worker.th,&attr,snt_worker_main,NULL)==0;
@@ -15393,6 +15410,41 @@ static int shadow_town_begin(uint32_t seed,const uint8_t *ram,const char *host,u
             (unsigned long)snt_pending.seed,som_biomes[snt_pending.venue.biome].name,snt_pending.venue.sample);
     return 1;
 }
+/* The place into both images; its biome's song starts once the party stands
+ * there, and the old one is put on again at home when the map there does not. */
+static uint8_t snt_song_before,snt_song_ours,snt_song_due;
+static void snt_put_place(uint8_t *live,const SntTown *t,unsigned biome,int own_song){
+    const uint8_t *ram=som_live_wram();
+    snt_place_biome=biome;
+    if(own_song&&sbio_song_event(patched_rom,som_rom_size,biome)){
+        if(ram&&!snt_song_ours)snt_song_before=ram[0x1E05];
+        snt_song_ours=snt_song_due=som_biomes[biome].song;
+    }
+    snt_install(live,t);snt_install(patched_rom,t);
+}
+/* Song `id` by the game's own canned event (0x700+id), from idle play. */
+static int snt_song_play(uint8_t *ram,unsigned id){
+    const uint8_t *p=patched_rom+0x206000u+3u*(0x700u+(id&0x7Fu));
+    const size_t at=(size_t)(p[0]|p[1]<<8|(p[2]&0x3F)<<16);
+    if(at+6u>som_rom_size||patched_rom[at]!=0x40u||patched_rom[at+1u]!=1u||patched_rom[at+5u])return -1;
+    return som_arena_script(ram,patched_rom+at,6u);
+}
+/* 1 when it used the event engine this frame. */
+static int snt_song_frame(uint8_t *ram){
+    if(!snt_song_ours||!ram||som_clone_pending||!som_overlay_field())return 0;
+    const int there=(som_word(ram+0xDC)&0x1FFu)==SNT_MAP;
+    if(there){
+        if(!snt_song_due)return 0;
+        if(ram[0x1E05]!=snt_song_due&&!snt_song_play(ram,snt_song_due))return 0;
+        snt_song_due=0;return 1;
+    }
+    if(native_town.stage||som_mode_busy(&mode_state))return 0;
+    if(ram[0x1E05]==snt_song_ours&&snt_song_before!=snt_song_ours){
+        if(!snt_song_play(ram,snt_song_before))return 0;
+        fprintf(stderr,"[shadow-town] song %02X back after %02X\n",snt_song_before,snt_song_ours);
+    }
+    snt_song_ours=0;return 1;
+}
 /* The palette set lent to a lit town goes back once the party is elsewhere. */
 static uint8_t snt_palette_own[SBIO_PALETTE_LEN];static int snt_palette_lent;
 static void snt_palette_back(void){
@@ -15419,7 +15471,7 @@ static void snt_pending_frame(void){
         return;
     }
     static SntTown venue_buf;SntTown *venue=&venue_buf;
-    const int r=snt_worker_request(snt_pending.venue.sample,snt_pending.count,snt_pending.seed,venue);
+    const int r=snt_worker_request(snt_pending.venue.biome,snt_pending.venue.sample,0u,snt_pending.count,snt_pending.seed,venue);
     if(r==0)return;
     if(r<0&&snt_pending.venue.biome<SBIO_COUNT&&snt_pending.venue.sample!=som_biomes[snt_pending.venue.biome].sample[0]){
         /* this place's own tiles make no town: the land's proven village */
@@ -15459,7 +15511,7 @@ static void snt_pending_frame(void){
         native_town.x[i]=venue->records[i][2];native_town.y[i]=venue->records[i][3]&0x7Fu;
         if(npc_rom_verified)venue->records[i][3]|=0x80u;
     }
-    snt_install(live,venue);snt_install(patched_rom,venue);
+    snt_put_place(live,venue,snt_pending.venue.biome,snt_pending.venue.sample!=source);   /* a town that hosts itself keeps its music */
     if(light){
         const size_t at=sbio_palette_at(SBIO_PALETTE);
         memcpy(snt_palette_own,live+at,sizeof(snt_palette_own));snt_palette_lent=1;
@@ -16782,7 +16834,7 @@ static void som_shadows_gate_frame(void){
         /* Pre-generate this town's Shadows layout in the background now, so
          * an invitation or the torch gate opens it without waiting. */
         if(n<=SNT_MAX&&n+heroes<=MP_MAX){
-            const SomVenue v=snt_venue(map);snt_worker_request(v.sample,n,snt_seed_for(map,n,&v),NULL);
+            const SomVenue v=snt_venue(map);snt_worker_request(v.biome,v.sample,0u,n,snt_seed_for(map,n,&v),NULL);
         }
         uint32_t key=0x53470001u+4u*map;
         SomWorldObject *torch[2]={NULL,NULL};
@@ -20281,6 +20333,7 @@ static int som_light_gather(const uint8_t *ram,int menu){
      * stealth exposure (gameplay) is the same with and without it */
     {   /* Town of Shadows: night falls on the town's map */
         unsigned percent=som_light_map_percent(&light_maps,som_bun_u16(ram+0xDCu));
+        if((som_bun_u16(ram+0xDCu)&0x1FFu)==SNT_MAP&&snt_place_biome<SBIO_COUNT)percent=som_biomes[snt_place_biome].dark;
         if(town.active&&town.night&&(som_bun_u16(ram+0xDCu)&0x1FFu)==town.map&&percent<70u)percent=70u;
         light_scene.target=som_light_ambient_for(percent);
     }
@@ -24052,6 +24105,7 @@ static void som_run_frame(void){
     if(test_enabled&&on_turbo)som_world_frame_after();
     if(environment_draw)backend_environment_tiles(NULL,NULL,0,0);
     som_clone_after();
+    snt_song_frame(som_live_wram());
     som_native_town_frame();
     if(on_turbo&&!native_town.stage&&!som_manual_disciplines&&!town.active){
         uint8_t *social_ram=som_live_wram();
@@ -24059,6 +24113,7 @@ static void som_run_frame(void){
     }
     som_shadows_gate_frame();
     som_shadow_request_frame();
+    som_shadow_owed_frame(som_live_wram());
     snt_pending_frame();
     if(snt_palette_lent&&!native_town.stage&&!som_clone_pending){
         const uint8_t *ram=som_live_wram();

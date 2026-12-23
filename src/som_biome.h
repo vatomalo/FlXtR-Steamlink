@@ -21,7 +21,7 @@ enum {
     SBIO_MOUNTAIN,SBIO_VOLCANIC,SBIO_COASTAL,SBIO_RUINS,SBIO_IMPERIAL,
     /* registry 2: found by the audit of 2026-12-23 (saved records keep the numbers above) */
     SBIO_BLOSSOM,SBIO_CAVERN,SBIO_SPRINGS,SBIO_ICECAVE,SBIO_TEMPLE,
-    SBIO_CASTLE,SBIO_CRYSTAL,SBIO_SUBWAY,SBIO_FORTRESS,SBIO_SHIP,
+    SBIO_CASTLE,SBIO_SUBWAY,SBIO_FORTRESS,SBIO_SHIP,
     SBIO_COUNT,SBIO_NONE=SBIO_COUNT
 };
 enum {SBIO_OPEN,                 /* a village or clearing: `sample` holds three to choose from */
@@ -59,7 +59,6 @@ static const SomBiome som_biomes[SBIO_COUNT]={
     {"icecave","THE FROZEN CAVE",{370,285,0},0,{0},SBIO_ROOMS,SBIO_UNDERGROUND,SBIO_FROST,40,0x24,1,{0x16,0x1B,0x34,0x3A,0x11,0x30}},
     {"temple","THE FLOODED TEMPLE",{412,416,413},0,{0},SBIO_ROOMS,SBIO_SACRED,SBIO_CALM,30,0x2A,3,{0x0C,0x39,0x4A,0x46,0x51,0x43}},
     {"castle","THE CASTLE HALLS",{304,303,302},0,{0},SBIO_ROOMS,SBIO_SETTLED,SBIO_CALM,35,0x14,2,{0x07,0x0D,0x23,0x3E,0x48,0x4E}},
-    {"crystal","THE GREEN SANCTUARY",{218,0,0},0,{0},SBIO_ROOMS,SBIO_SACRED,SBIO_SPORES,0,0x27,5,{0x02,0x2A,0x11,0x3C,0x3B,0x40}},
     {"subway","THE SUNKEN STATION",{42,43,0},0,{0},SBIO_ROOMS,SBIO_TECH,SBIO_SPARK,45,0x10,2,{0x36,0x4F,0x4D,0x31,0x2F,0x41}},
     {"fortress","THE SKY FORTRESS",{244,249,248},0,{0},SBIO_ROOMS,SBIO_TECH,SBIO_SPARK,40,0x10,3,{0x4F,0x4D,0x4A,0x3D,0x44,0x52}},
     {"ship","THE SAND SHIP",{98,99,98},0,{0},SBIO_OPEN,SBIO_TECH,SBIO_CALM,0,0x1B,1,{0x24,0x25,0x34,0x3E,0x48,0x31}},
@@ -113,7 +112,7 @@ static inline unsigned sbio_of_map(const uint8_t *rom,unsigned map){
     case 0x18:return SBIO_IMPERIAL;
     case 0x19:return h[0]==0xA0u?SBIO_DESERT:SBIO_SNOW;
     case 0x1A:case 0x1B:return SBIO_SUBWAY;
-    case 0x1E:return SBIO_CRYSTAL;
+    case 0x1E:return SBIO_JUNGLE;            /* the green sanctuaries: their leaves cover people, nothing is made of them */
     case 0x1F:return h[0]==0x21u?SBIO_DESERT:SBIO_FOREST;
     default:return SBIO_NONE;
     }
@@ -151,7 +150,7 @@ static inline SomVenue sbio_venue(const uint8_t *rom,unsigned map,unsigned aroun
     if(forced<SBIO_COUNT){v.biome=forced;v.sample=som_biomes[forced].sample[som_biomes[forced].layout==SBIO_OPEN?round%3u:0u];return v;}
     v.biome=here<SBIO_COUNT?here:around<SBIO_COUNT?around:SBIO_FOREST;
     if(!round&&here<SBIO_COUNT&&som_biomes[here].layout==SBIO_OPEN){v.sample=(uint16_t)map;return v;}
-    v.biome=(v.biome+7u*round)%SBIO_COUNT;           /* 7 and 20 share no factor: all lands in turn */
+    v.biome=(v.biome+7u*round)%SBIO_COUNT;           /* 7 and the count share no factor: all lands in turn */
     v.sample=som_biomes[v.biome].sample[som_biomes[v.biome].layout==SBIO_OPEN?(round/SBIO_COUNT+map)%3u:0u];
     return v;
 }
@@ -176,7 +175,7 @@ static inline int sbio_make(const uint8_t *rom,size_t size,unsigned biome,unsign
     if(!n)return 0;
     const int indoor=som_biomes[biome].layout==SBIO_ROOMS;
     if(indoor||rooms){
-        if(!indoor){from[0]=(uint16_t)sample;n=1;}
+        if(!indoor)n=1;                          /* the land's first map: the one whose rooms were looked at */
         if(snt_generate_rooms(rom,size,from,n,res,count,seed,rooms?rooms:4u,out,rep))return 1;
         if(SOMG_CANCELLED())return 0;
     }

@@ -26,9 +26,10 @@ static const char *const ssr_challenge[SSR_CHALLENGES]={
     "Win with the town","Win as a shadow","Win on your own side","Win and stay alive",
     "Accuse two real culprits","Win by day three","Win three in a row","Play in five lands"};
 
-typedef struct {uint8_t map,land,role,winner,won,days,alive,people;} SsrRound;
+typedef struct {uint16_t map;uint8_t land,role,winner,won,days,alive,people;} SsrRound;
 typedef struct {
     uint8_t pace,level,streak,nhist;
+    uint16_t owed;                           /* GP earned and not yet in the purse */
     uint32_t rounds,wins,left;               /* finished, won, walked out of */
     uint32_t side_rounds[3],side_wins[3];
     uint16_t role_rounds[SH_ROLES],role_wins[SH_ROLES];
@@ -66,7 +67,7 @@ static inline unsigned ssr_finish(SomShadowRecord *r,const MpWorld *w,unsigned l
     r->streak=won?(uint8_t)(r->streak<255u?r->streak+1u:255u):0u;
     if(land<32u)r->lands|=1u<<land;
     memmove(r->hist+1,r->hist,sizeof(r->hist[0])*(SSR_HISTORY-1u));
-    r->hist[0]=(SsrRound){(uint8_t)w->map,(uint8_t)land,(uint8_t)role,s->winner,(uint8_t)won,s->pub.day,(uint8_t)alive,s->n};
+    r->hist[0]=(SsrRound){(uint16_t)w->map,(uint8_t)land,(uint8_t)role,s->winner,(uint8_t)won,s->pub.day,(uint8_t)alive,s->n};
     if(r->nhist<SSR_HISTORY)r->nhist++;
     uint32_t now=0;
     if(won&&side==0u)now|=1u<<SSR_C_TOWN;
@@ -79,7 +80,9 @@ static inline unsigned ssr_finish(SomShadowRecord *r,const MpWorld *w,unsigned l
     if(ssr_bits(r->lands)>=5u)now|=1u<<SSR_C_LANDS;
     const uint32_t first=now&~r->done;r->done|=now;
     if(fresh)*fresh=first;
-    return 50u+(won?100u:0u)+(side!=1u?25u*(keen>4u?4u:keen):0u)+200u*ssr_bits(first);
+    const unsigned gp=50u+(won?100u:0u)+(side!=1u?25u*(keen>4u?4u:keen):0u)+200u*ssr_bits(first);
+    r->owed=(uint16_t)(r->owed+gp>9999u?9999u:r->owed+gp);   /* written with the round: paid once, never twice */
+    return gp;
 }
 
 /* ---- text file ---- */
@@ -94,6 +97,7 @@ static inline size_t ssr_write(const SomShadowRecord *r,char *out,size_t cap){
     SSR_OUT("marks %lx %lx\n",(unsigned long)r->lands,(unsigned long)r->done);
     for(unsigned i=0;i<r->nhist;i++){const SsrRound *h=&r->hist[i];
         SSR_OUT("last %u %u %u %u %u %u %u %u\n",h->map,h->land,h->role,h->winner,h->won,h->days,h->alive,h->people);}
+    if(r->owed)SSR_OUT("owed %u\n",r->owed);       /* a core from before this line skips it */
     SSR_OUT("end\n");
 #undef SSR_OUT
     return k;
@@ -112,8 +116,9 @@ static inline int ssr_read(SomShadowRecord *r,const char *text){
         else if(sscanf(p,"role %u %u %u",&a,&b,&c)==3){if(a>=SH_ROLES||c>b||b>65535u)break;n.role_rounds[a]=(uint16_t)b;n.role_wins[a]=(uint16_t)c;}
         else if(sscanf(p,"marks %lx %lx",&x,&y)==2){n.lands=(uint32_t)x;n.done=(uint32_t)y&((1u<<SSR_CHALLENGES)-1u);}
         else if(sscanf(p,"last %u %u %u %u %u %u %u %u",h,h+1,h+2,h+3,h+4,h+5,h+6,h+7)==8){
-            if(n.nhist>=SSR_HISTORY||h[2]>=SH_ROLES||h[3]>MP_FACTIONS)break;
-            n.hist[n.nhist++]=(SsrRound){(uint8_t)h[0],(uint8_t)h[1],(uint8_t)h[2],(uint8_t)h[3],(uint8_t)h[4],(uint8_t)h[5],(uint8_t)h[6],(uint8_t)h[7]};}
+            if(n.nhist>=SSR_HISTORY||h[0]>0x1FFu||h[2]>=SH_ROLES||h[3]>MP_FACTIONS)break;
+            n.hist[n.nhist++]=(SsrRound){(uint16_t)h[0],(uint8_t)h[1],(uint8_t)h[2],(uint8_t)h[3],(uint8_t)h[4],(uint8_t)h[5],(uint8_t)h[6],(uint8_t)h[7]};}
+        else if(sscanf(p,"owed %u",&a)==1){if(a>9999u)break;n.owed=(uint16_t)a;}
         else if(!strncmp(p,"end\n",4))ended=1;
     }
     if(!ended){ssr_init(r);return 0;}

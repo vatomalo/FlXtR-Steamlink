@@ -74,7 +74,7 @@ int main(void){
     for(unsigned i=0;i<60u;i++){
         const unsigned level=ssr_difficulty(&r);
         assert(level==(i<2u?MP_DIFF_BEGINNER:i<6u?MP_DIFF_STANDARD:MP_DIFF_ADVANCED));
-        play(&w,&r,1000u+i,3u+i%7u);
+        play(&w,&r,1000u+i,3u+i%7u);w.map=(uint16_t)(503u-i%2u*250u);
         const uint32_t before=r.done;uint32_t fresh=0;const unsigned gp=ssr_finish(&r,&w,i%10u,&fresh);
         assert(gp>=50u&&gp<=250u+200u*ssr_bits(fresh)&&!(fresh&before)&&!(fresh&paid_once));
         paid_once|=fresh;if(gp>most)most=gp;
@@ -93,6 +93,11 @@ int main(void){
     assert(ssr_write(&full,text,sizeof(text)));
     for(size_t cut=0;cut<n-1u;cut++){ssr_write(&r,text,sizeof(text));text[cut]=0;assert(!ssr_read(&back,text)&&back.rounds==0u&&back.pace==SSR_NORMAL);}
     ssr_write(&r,text,sizeof(text));memcpy(strstr(text,"set "),"set 9",5);assert(!ssr_read(&back,text));
+    /* map numbers go past 255; the pay stays owed until it is in the purse */
+    assert(r.hist[0].map==253u&&r.hist[1].map==503u&&r.owed>5000u);
+    r.owed=550u;ssr_write(&r,text,sizeof(text));assert(ssr_read(&back,text)&&back.owed==550u&&back.hist[1].map==503u);
+    memcpy(strstr(text,"owed"),"else",4);assert(ssr_read(&back,text)&&!back.owed);          /* unknown lines are passed over: a core from before reads the rest */
+    r.owed=0;ssr_write(&r,text,sizeof(text));assert(!strstr(text,"owed"));
     /* the pages */
     MpJournal j={0};char out[MP_UI_LINES][MP_UI_COLS+1u];uint8_t ink[MP_UI_LINES];const uint16_t Y=2,L=1u<<6,R=1u<<7,S=4,A=1u<<8;
     ssr_journal_press(&r,&j,&w,Y);assert(j.truth&&!j.record);

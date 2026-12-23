@@ -301,7 +301,9 @@ static void som_gar_near(const uint8_t *ram,unsigned k){
     som_exp_steps((int)hx,(int)hy,far);
     for(unsigned y=hy>4u?hy-4u:0u;y<=hy+3u&&y<SOMG_H;y++)for(unsigned x=hx>6u?hx-6u:0u;x<=hx+6u&&x<SOMG_W;x++){
         const unsigned f=far[y*SOMG_W+x];
-        if(f<4u||f>8u||sga_mix(gar.m.seed,(uint32_t)frame_number+k,++n)%n)continue;       /* each as likely */
+        if(f<4u||f>8u)continue;
+        n++;
+        if(sga_mix(gar.m.seed,(uint32_t)frame_number+k,n)%n)continue;       /* each as likely */
         gar.spot[k][0]=(uint8_t)x;gar.spot[k][1]=(uint8_t)y;
     }
 }

@@ -1,0 +1,41 @@
+# With the game's own HUD kept from loading, every other screen is whole:
+# ring menu, status screens, camera, a fight, and the game over.
+#! expect-log HUD: the game's own is kept from loading
+#! start rabites.state
+frames 60
+expect u8 0A55 == 0
+shot fight_camera
+hold X 2
+frames 50
+shot ring
+hold UP 2
+frames 40
+shot ring_up
+hold X 2
+frames 60
+hold START 2
+frames 60
+shot start_ring
+hold B 2
+frames 120
+shot start_page
+hold Y 2
+frames 60
+hold Y 2
+frames 90
+hold START 2
+frames 60
+cmd camera_off
+frames 60
+expect u8 0A55 == 0
+shot fight_flat
+poke E182 0
+poke E183 0
+poke E382 0
+poke E383 0
+poke E582 0
+poke E583 0
+frames 200
+shot over1
+frames 300
+shot over2

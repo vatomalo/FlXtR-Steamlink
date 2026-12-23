@@ -1,0 +1,14 @@
+# Faction war with buttons only: whatever comes of it, it ends and is settled.
+#! expect-log LISTS the war is (won|lost)|LISTS round 1 lost
+#! expect-log LISTS match 1 settled
+#! expect-log LISTS over \(normal\): 1 match
+#! start map52.state
+cmd camera_off
+cmd lists_pilot healed 1
+frames 30
+cmd lists faction
+until u16 00DC == 503 12000
+until u16 00DC == 52 60000
+until_field 900
+frames 100
+cmd lists_info

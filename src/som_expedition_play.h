@@ -39,6 +39,8 @@ static void som_exp_reset(void){
     memset(&expedition,0,sizeof(expedition));
 }
 static int som_gar_seen(const uint8_t *ram);
+static int som_gar_banner_on(void);
+static void som_gar_banner_draw(const uint8_t *ram,const SomPsiDraw *d);
 /* The party is on a trek or in the lists: both live in the shared map 503. */
 static int som_exp_active(void){return expedition.phase!=EXP_OFF||som_gar_active();}
 static const uint8_t *som_exp_records(void){return som_rom_at(0xD01C00u,29u*0x57u);}
@@ -496,7 +498,7 @@ static void som_exp_view(const uint8_t *ram,unsigned width,unsigned height,size_
                       exp_run.here.risky?som_overlay_color(pixel_format,255,190,120):som_overlay_color(pixel_format,200,230,255));
 }
 static int som_exp_marked(void){
-    return expedition.phase==EXP_GATE||(som_exp_active()&&(expedition.mark[0].ticks||expedition.mark[1].ticks||expedition.mark[2].ticks));
+    return expedition.phase==EXP_GATE||som_gar_banner_on()||(som_exp_active()&&(expedition.mark[0].ticks||expedition.mark[1].ticks||expedition.mark[2].ticks));
 }
 /* The marks of the land's dangers, on the ground of the picture before the camera frames it. */
 static void som_exp_marks_draw(const uint8_t *ram,void *pixels,unsigned width,unsigned height,size_t pitch){
@@ -507,6 +509,7 @@ static void som_exp_marks_draw(const uint8_t *ram,void *pixels,unsigned width,un
     SomPsiDraw d={pixels,width/sx,height/sy,sx,sy,(unsigned)pixel_format,pitch,som_overlay_color(pixel_format,c[0],c[1],c[2]),
         som_overlay_color(pixel_format,(c[0]+255u)/2u,(c[1]+255u)/2u,(c[2]+255u)/2u),som_overlay_color(pixel_format,c[0]/3u,c[1]/3u,c[2]/3u)};
     const uint8_t *h=ram+0xE000u+0x200u*(som_pad1_member_in(ram)%3u);
+    som_gar_banner_draw(ram,&d);
     if(expedition.phase==EXP_GATE){                  /* a column of light, rings rising through it */
         int x,y;som_psi_xy(ram,h[0x0B],expedition.gate_x,expedition.gate_y,&x,&y);
         SomPsiDraw g=d;g.violet=som_overlay_color(pixel_format,120,220,255);g.pale=som_overlay_color(pixel_format,255,255,255);

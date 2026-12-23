@@ -497,8 +497,11 @@ static int som_gar_open(const uint8_t *ram);
 static int som_gar_down(uint8_t *ram);
 static int som_gar_active(void);
 static int som_gar_practice(void);
+static void som_rush_frame(uint8_t *ram);
+static uint16_t som_gar_select(void);
 static void som_gar_reset(void);
 static int som_gar_piloted(void);
+static int som_gar_tagging(void);
 static uint16_t som_gar_pilot(void);
 static int som_hud_portrait_at(const uint8_t *ram,unsigned who,int *x,int *y){
     return native_hud_ours?som_nh_place(ram,who,x,y):som_hud_member_portrait(ram,who,x,y);
@@ -4097,9 +4100,13 @@ static int16_t som_input_state_moves(unsigned port,unsigned device,unsigned inde
         const uint16_t buttons=mapgen_pilot.buttons;
         return bitmask?(int16_t)buttons:(id<16u&&(buttons&(1u<<id))?1:0);
     }
-    if(port==0&&index==0&&(device&RETRO_DEVICE_MASK)==RETRO_DEVICE_JOYPAD&&(som_exp_piloted()||som_gar_piloted())){
+    if(port==0&&index==0&&(device&RETRO_DEVICE_MASK)==RETRO_DEVICE_JOYPAD&&!som_gar_tagging()&&(som_exp_piloted()||som_gar_piloted())){
         const uint16_t buttons=som_gar_piloted()?som_gar_pilot():som_exp_pilot();
         return bitmask?(int16_t)buttons:(id<16u&&(buttons&(1u<<id))?1:0);
+    }
+    if(port==0&&index==0&&(device&RETRO_DEVICE_MASK)==RETRO_DEVICE_JOYPAD&&som_gar_tagging()&&(bitmask||id<16u)){
+        const uint16_t buttons=som_gar_select();          /* nothing else while one steps in for the other */
+        return bitmask?(int16_t)buttons:(buttons&(1u<<id))?1:0;
     }
     if(native_move_handoff.frames&&port==0&&index==0&&
        (device&RETRO_DEVICE_MASK)==RETRO_DEVICE_JOYPAD){
@@ -19664,6 +19671,7 @@ static void som_arena_frame(uint8_t *ram){
     if(!arena_at&&arena_phase==0)arena_at=frame_number+180ul;
     if(arena_mode==SOM_ARENA_DUEL)som_arena_duel(ram);
     else if(arena_mode==SOM_ARENA_CAMP)som_arena_camp(ram);
+    else if(arena_mode==SOM_ARENA_RUSH)som_rush_frame(ram);
     else if(arena_mode)som_arena_waves(ram,arena_mode==SOM_ARENA_BOSSES);
     if(ram[0xD0])return;                             /* a script just started */
     const uint8_t *hero=ram+0xE000u+0x200u*som_pad1_member_in(ram);

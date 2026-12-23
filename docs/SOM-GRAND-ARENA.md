@@ -1,8 +1,9 @@
 # The Grand Arena ("the lists")
 
-Watts' first answer, **Arena**, opens the lists. The old room keeps Bosses,
+Watts' first answer, **Arena**, opens the lists (More, More, More for the
+rest: Tag, Melee, War, Bosses, Practice). The old room keeps Bosses,
 Duel and Trek. Rules: `src/som_grand_arena.h` (pure, no game memory); live
-part: `src/som_grand_arena_play.h`; mode row `lists` in `som_mode_policy.h`.
+part: `src/som_grand_arena_play.h` and `src/som_grand_arena_formats.h`; mode row `lists` in `som_mode_policy.h`.
 
 **Evidence:** everything marked *done* ran on the real Turbo ROM headless
 (`tools/som_headless/scenarios/lists_*.txt`). Nothing here has been played on
@@ -16,7 +17,10 @@ the Steam Link, and no speed was measured there.
 | Gauntlet, five stages | done |
 | Cup of eight, league of six; other matches are simulated from the fighters' ratings, classes and tempers | done; no double elimination, seasons, class or faction cups |
 | Practice: no rating, pay or class experience; choose the discipline and how good | done; no choice of species, equipment or land |
-| Tag battle, boss rush, free-for-all, faction warfare | **not built**, not offered |
+| Tag battle: one hero against one fighter of three. Select changes yours (every 8 s), theirs change when hurt; who waits gets up to 30 % back; who steps in opens with a blow | done; written for one player, not tried with pad 2 |
+| Free for all ("Melee"): one hero and three fighters, who also go for each other; the sly take the weakest | done; the blows between fighters are dealt by the arena through the game's damage, without a swing of their own |
+| Faction war ("War"): hold the banner or fell the commander, a host of twelve, four minutes | done; one map objective, no allies on your side, only one of the campaign's factions at a time |
+| Boss rush: the bosses this save has beaten, weakest first, against the clock, up to three times their HP | done in Watts' room only: the bosses are not proven on the lands' ground. No rating, a record |
 | Battlefields: 19 lands, 3 layouts, fair starting places checked | done |
 | Ratings (Elo) per hero, team and class; eight divisions | done |
 | 24 named fighters who keep record, habits learned from you, grudges | done |
@@ -33,6 +37,7 @@ the Steam Link, and no speed was measured there.
   and the item ring are those of the entry again. No save state can be made
   inside; loading one ends the visit.
 - Defeat ends a round, never the campaign.
+- Monsters that call their own kind to help lose the helpers at once.
 - The arena's monsters carry no experience or gold of their own; the book pays.
 - A fighter's stats are fitted to the party's level (85 to 118 %). Its rating
   buys skill (tactics rank 1 to 5), not a pile of HP: at most 999.
@@ -48,4 +53,4 @@ the Steam Link, and no speed was measured there.
 `make test-som-grand-arena` (rules), `make bench-som-grand-arena` (simulated
 balance of the general classes; it says nothing about the player's classes),
 and `suite.py lists`. Commands: `lists FORMAT [FIGHTER [LAND]]`, `lists_win`,
-`lists_lose`, `lists_time`, `lists_info`, `lists_pilot on|healed|wins N`.
+`lists_lose`, `lists_tag`, `lists_rush [wins]`, `lists_time`, `lists_info`, `lists_pilot on|healed|wins N`.

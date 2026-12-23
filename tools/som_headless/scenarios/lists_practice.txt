@@ -7,7 +7,7 @@
 #! start map52.state
 cmd camera_off
 cmd lists_pilot wins 1
-cmd lists_path 21333
+cmd lists_path 1321333
 frames 30
 poke CFCD 6
 until u16 00DC == 503 12000

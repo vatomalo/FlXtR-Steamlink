@@ -24,8 +24,8 @@
 #define SGA_HABITS 8u                    /* = SOM_HABITS of som_enemy_tactics.h */
 #define SGA_START 800                    /* rating of a newcomer */
 
-enum {SGA_DUEL,SGA_TEAM,SGA_TAG,SGA_SURVIVAL,SGA_GAUNTLET,SGA_CUP,SGA_LEAGUE,SGA_PRACTICE,SGA_FORMATS};
-static const char *const sga_format_names[SGA_FORMATS]={"Duel","Team battle","Tag battle","Survival","Gauntlet","Cup","League","Practice"};
+enum {SGA_DUEL,SGA_TEAM,SGA_TAG,SGA_SURVIVAL,SGA_GAUNTLET,SGA_CUP,SGA_LEAGUE,SGA_PRACTICE,SGA_RUSH,SGA_FREE,SGA_WAR,SGA_FORMATS};
+static const char *const sga_format_names[SGA_FORMATS]={"Duel","Team battle","Tag battle","Survival","Gauntlet","Cup","League","Practice","Boss rush","Free for all","Faction war"};
 enum {SGA_T_AGGRESSIVE,SGA_T_DEFENSIVE,SGA_T_TECHNICAL,SGA_T_EVASIVE,SGA_T_OPPORTUNIST,SGA_T_SUPPORT,SGA_TEMPERS};
 static const char *const sga_temper_names[SGA_TEMPERS]={"fierce","steady","clever","quick","sly","helpful"};
 
@@ -97,7 +97,8 @@ typedef struct {
     uint32_t medals,dealt,taken,counters;
     SgaCareer hero[SGA_HEROES],team;
     struct {uint16_t wins,losses,kos;} cls[SGA_CLASSES];
-    uint16_t survival,gauntlet,cups,leagues,seconds;
+    uint16_t survival,gauntlet,cups,leagues,seconds,rush,wars;
+    uint32_t rush_frames;                /* the quickest rush through that many bosses */
     uint32_t fastest;                    /* frames of the quickest won duel, 0 none */
     SgaFighter f[SGA_FIGHTERS];
     SgaEvent ev;
@@ -165,7 +166,7 @@ static inline uint32_t sga_all(void){return SGA_FIGHTERS>=32u?~0u:(1u<<SGA_FIGHT
 static inline int sga_rating_of(const SgaBook *b,unsigned who){return who<SGA_FIGHTERS?b->f[who].c.rating:b->team.rating;}
 /* The rating the party enters a format with: the hero's own in a duel. */
 static inline SgaCareer *sga_career(SgaBook *b,unsigned format,unsigned hero){
-    return format==SGA_DUEL||format==SGA_CUP||format==SGA_LEAGUE?&b->hero[hero%SGA_HEROES]:&b->team;
+    return format==SGA_DUEL||format==SGA_CUP||format==SGA_LEAGUE||format==SGA_FREE?&b->hero[hero%SGA_HEROES]:&b->team;
 }
 /* Rounds a duel takes: the higher the stake the longer. */
 static inline unsigned sga_wins_needed(unsigned format,unsigned cup_round,int rating){
@@ -182,8 +183,8 @@ static inline void sga_arrange(const SgaBook *b,SgaMatch *m,unsigned format,int 
     memset(m,0,sizeof(*m));memset(m->foe,SGA_NOBODY,sizeof(m->foe));
     m->format=(uint8_t)format;m->number=b->next;m->seed=sga_mix(0x57A775u,b->next,format);
     m->ranked=format!=SGA_PRACTICE;
-    m->heroes=(uint8_t)(format==SGA_DUEL||format==SGA_CUP||format==SGA_LEAGUE||format==SGA_TAG?1u:party?party:1u);
-    const unsigned n=format==SGA_TEAM||format==SGA_TAG?(party<2u?2u:party>3u?3u:party):format==SGA_SURVIVAL||format==SGA_GAUNTLET?0u:1u;
+    m->heroes=(uint8_t)(format==SGA_DUEL||format==SGA_CUP||format==SGA_LEAGUE||format==SGA_TAG||format==SGA_FREE?1u:party?party:1u);
+    const unsigned n=format==SGA_TEAM||format==SGA_TAG?(party<2u?2u:party>3u?3u:party):format==SGA_SURVIVAL||format==SGA_GAUNTLET||format==SGA_RUSH?0u:format==SGA_FREE?3u:1u;
     uint32_t used=0;
     for(unsigned k=0;k<n;k++){
         const unsigned f=sga_pick(b,rating,sga_mix(m->seed,k,9u),used,only);
@@ -192,7 +193,7 @@ static inline void sga_arrange(const SgaBook *b,SgaMatch *m,unsigned format,int 
     }
     m->wins_needed=(uint8_t)sga_wins_needed(format,0,rating);
     m->land=(uint8_t)sga_land_of(m,m->seed);
-    m->layout=(uint8_t)(m->foes==1u&&format!=SGA_PRACTICE?SGA_COURT:sga_mix(m->seed,7u,1u)%SGA_TEMPLATES);
+    m->layout=(uint8_t)((m->foes==1u&&format!=SGA_PRACTICE)||format==SGA_FREE||format==SGA_WAR?SGA_COURT:sga_mix(m->seed,7u,1u)%SGA_TEMPLATES);
 }
 /* How strong a fighter is made against a party of this level: within a
  * narrow band. What the rating really buys is its skill, above. */
@@ -389,13 +390,15 @@ static inline unsigned sga_gold(const SgaMatch *m,int me,int foe,unsigned stage)
     if(m->format==SGA_PRACTICE)return 0;
     if(m->format==SGA_SURVIVAL)return stage>20u?2000u:5u*stage*stage;
     if(m->format==SGA_GAUNTLET)return stage>=SGA_STAGES?900u:60u*stage;
+    if(m->format==SGA_RUSH)return stage>15u?3000u:200u*stage;
     const unsigned chance=1000u-sga_expect(me,foe);              /* how likely the loss was */
-    return (120u+60u*sga_div(foe))*m->wins_needed*chance/500u*(m->foes?m->foes:1u);
+    return (120u+60u*sga_div(foe))*m->wins_needed*chance/500u*(m->format==SGA_WAR?3u:m->foes?m->foes:1u);
 }
 static inline unsigned sga_medals(const SgaMatch *m,int me,int foe,unsigned stage){
     if(m->format==SGA_PRACTICE)return 0;
     if(m->format==SGA_SURVIVAL)return stage/3u;
     if(m->format==SGA_GAUNTLET)return stage>=SGA_STAGES?6u:stage/2u;
+    if(m->format==SGA_RUSH)return stage>10u?10u:stage;
     const unsigned chance=1000u-sga_expect(me,foe);
     return chance<100u?0u:chance<300u?1u:chance<600u?2u:3u;
 }
@@ -417,11 +420,15 @@ static inline SgaSettled sga_settle(SgaBook *b,const SgaMatch *m,const SgaOutcom
     const int was=me->rating;int foe=0;unsigned named=0;
     for(unsigned k=0;k<m->foes&&k<SGA_MAX_FOES;k++)if(m->foe[k]<SGA_FIGHTERS){foe+=b->f[m->foe[k]].c.rating;named++;}
     if(named)foe/=(int)named;else foe=was;
-    s.gold=o->won||m->format==SGA_SURVIVAL||m->format==SGA_GAUNTLET?sga_gold(m,was,foe,o->stage):0u;
-    s.medals=o->won||m->format==SGA_SURVIVAL||m->format==SGA_GAUNTLET?sga_medals(m,was,foe,o->stage):0u;
+    s.gold=o->won||m->format==SGA_SURVIVAL||m->format==SGA_GAUNTLET||m->format==SGA_RUSH?sga_gold(m,was,foe,o->stage):0u;
+    s.medals=o->won||m->format==SGA_SURVIVAL||m->format==SGA_GAUNTLET||m->format==SGA_RUSH?sga_medals(m,was,foe,o->stage):0u;
     if(m->format==SGA_SURVIVAL){if(o->stage>b->survival)b->survival=(uint16_t)o->stage;}
     else if(m->format==SGA_GAUNTLET){if(o->stage>b->gauntlet)b->gauntlet=(uint16_t)o->stage;}
+    else if(m->format==SGA_RUSH){
+        if(o->stage>b->rush||(o->stage&&o->stage==b->rush&&o->frames<b->rush_frames)){b->rush=(uint16_t)o->stage;b->rush_frames=o->frames;}
+    }
     else if(m->ranked){
+        if(m->format==SGA_WAR&&o->won&&b->wars<65535u)b->wars++;
         s.delta=sga_delta(me,foe,o->won);
         for(unsigned k=0;k<m->foes&&k<SGA_MAX_FOES;k++)if(m->foe[k]<SGA_FIGHTERS){
             SgaFighter *f=&b->f[m->foe[k]];
@@ -447,6 +454,48 @@ static inline SgaSettled sga_settle(SgaBook *b,const SgaMatch *m,const SgaOutcom
     b->medals+=s.medals;b->owed+=s.gold;
     if(b->owed>60000u)b->owed=60000u;
     return s;
+}
+
+/* ---- tag battles: when the other side changes its fighter ---- */
+#define SGA_TAG_WAIT 480ul               /* frames between two changes, for either side */
+#define SGA_TAG_REST 30u                 /* percent a waiting fighter gets back at most */
+/* The one to send in for `on` (HP in percent; state 3: waits), or -1. */
+static inline int sga_tag_next(const uint8_t *state,const unsigned *percent,unsigned n,unsigned on,int down){
+    int best=-1;
+    for(unsigned k=0;k<n;k++)if(k!=on&&state[k]==3u&&(best<0||percent[k]>percent[best]))best=(int)k;
+    if(best<0||down)return best;
+    return on<n&&percent[on]<35u&&percent[best]>=percent[on]+20u?best:-1;
+}
+
+/* ---- faction war: a banner, a host, a commander ---- */
+#define SGA_WAR_FRAMES 14400ul           /* four minutes */
+typedef struct {int hold;unsigned troops,tick;int commander;} SgaWar;     /* hold 0..100: 100 is ours */
+enum {SGA_WAR_ON,SGA_WAR_WON,SGA_WAR_LOST};
+static inline void sga_war_begin(SgaWar *w){w->hold=50;w->troops=12u;w->tick=0;w->commander=0;}
+/* One frame: who stands by the banner. The commander steps in (`commander`
+ * becomes 1) once the banner leans our way or half the host is gone. */
+static inline int sga_war_step(SgaWar *w,int ours,int theirs,unsigned long frames){
+    w->tick++;
+    if(ours&&!theirs&&w->tick%18u==0u)w->hold++;
+    else if(theirs&&!ours&&w->tick%24u==0u)w->hold--;
+    if(!w->commander&&(w->hold>=75||w->troops<=6u))w->commander=1;
+    if(w->commander==2||w->hold>=100)return SGA_WAR_WON;                    /* 2: the commander fell */
+    if(w->hold<=0)return SGA_WAR_LOST;
+    return frames<SGA_WAR_FRAMES?SGA_WAR_ON:w->hold>50?SGA_WAR_WON:SGA_WAR_LOST;
+}
+
+/* ---- free for all: whom a fighter goes for ---- */
+#define SGA_HERO 3u
+/* `d`: distance to each other fighter and to the hero (index 3), 0: not there.
+ * `percent`: HP left. The sly take the weakest, the others whom they reach. */
+static inline unsigned sga_free_target(unsigned me,unsigned temper,const unsigned d[4],const unsigned percent[4],uint32_t roll){
+    unsigned best=SGA_HERO,score=~0u;
+    for(unsigned k=0;k<4u;k++){
+        if(k==me||!d[k])continue;
+        const unsigned s=d[k]*(temper==SGA_T_OPPORTUNIST?20u+percent[k]:100u)/100u+sga_mix(roll,me,k)%90u;
+        if(s<score){score=s;best=k;}
+    }
+    return best;
 }
 
 /* ---- words ---- */
@@ -502,6 +551,7 @@ static inline size_t sga_write(const SgaBook *b,char *out,size_t cap){
         for(unsigned k=0;k<8u;k++)PUT(" %lu",(unsigned long)f->hurt[k]);
         PUT("\n");
     }
+    PUT("more %u %lu %u\n",b->rush,(unsigned long)b->rush_frames,b->wars);
     const SgaEvent *e=&b->ev;
     PUT("event %u %u %u %u %u %08lX %u %u",e->kind,e->round,e->seats,e->land,e->over,(unsigned long)e->seed,e->champion,e->runner_up);
     for(unsigned k=0;k<SGA_SEATS;k++)PUT(" %u.%u",e->seat[k],e->points[k]);
@@ -526,6 +576,8 @@ static inline int sga_read(SgaBook *out,const char *text){
         }else if(sscanf(l,"best %u %u %u %u %u %lu %u %u",u,u+1,u+2,u+3,u+4,a,u+5,u+6)==8){
             b.survival=(uint16_t)u[0];b.gauntlet=(uint16_t)u[1];b.cups=(uint16_t)u[2];b.leagues=(uint16_t)u[3];b.seconds=(uint16_t)u[4];b.fastest=(uint32_t)a[0];
             b.last_champion=(uint8_t)u[5];b.last_runner=(uint8_t)u[6];
+        }else if(sscanf(l,"more %u %lu %u",u,a,u+1)==3){               /* not in the first books: then none */
+            b.rush=(uint16_t)u[0];b.rush_frames=(uint32_t)a[0];b.wars=(uint16_t)u[1];
         }else if(sscanf(l,"career %u %d %u %u %u %d",u,&r,u+1,u+2,u+3,&s)==6&&u[0]<=SGA_HEROES){
             SgaCareer *c=u[0]<SGA_HEROES?&b.hero[u[0]]:&b.team;c->rating=(int16_t)r;c->wins=(uint16_t)u[1];c->losses=(uint16_t)u[2];c->best=(uint16_t)u[3];c->streak=(int16_t)s;
         }else if(sscanf(l,"class %u %u %u %u",u,u+1,u+2,u+3)==4&&u[0]<SGA_CLASSES){

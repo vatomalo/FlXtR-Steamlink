@@ -60,6 +60,22 @@ int main(int argc,char **argv){
             const unsigned lv=sga_level(b.f[m.foe[k]].c.rating,rating,40);assert(lv>=34u&&lv<=48u);}
         if(format==SGA_TEAM)assert(m.foes==(party<2u?2u:party));
     }
+    /* tag, war, free for all, the new records */
+    {const uint8_t st[3]={1,3,3};const unsigned pc[3]={30,60,90},ok[3]={80,60,90},low[3]={30,40,45};
+     assert(sga_tag_next(st,pc,3,0,0)==2&&sga_tag_next(st,ok,3,0,0)==-1&&sga_tag_next(st,low,3,0,0)==-1&&sga_tag_next(st,ok,3,0,1)==2);
+     const uint8_t none[3]={1,2,2};assert(sga_tag_next(none,pc,3,0,1)==-1);}
+    {SgaWar w;unsigned long n=0;int r;sga_war_begin(&w);while((r=sga_war_step(&w,1,0,++n))==SGA_WAR_ON)assert(n<2000);assert(r==SGA_WAR_WON&&w.commander==1&&n>=600);
+     sga_war_begin(&w);n=0;while((r=sga_war_step(&w,0,1,++n))==SGA_WAR_ON)assert(n<2000);assert(r==SGA_WAR_LOST);
+     sga_war_begin(&w);n=0;while((r=sga_war_step(&w,1,1,++n))==SGA_WAR_ON);assert(n==SGA_WAR_FRAMES&&r==SGA_WAR_LOST);     /* nobody has it: not ours */
+     sga_war_begin(&w);w.troops=6;assert(sga_war_step(&w,0,0,1)==SGA_WAR_ON&&w.commander==1);w.commander=2;assert(sga_war_step(&w,0,0,2)==SGA_WAR_WON);}
+    {const unsigned d[4]={0,400,40,300},pc[4]={100,10,100,100};unsigned near_=0,weak=0;
+     for(unsigned k=0;k<300u;k++){near_+=sga_free_target(0,SGA_T_AGGRESSIVE,d,pc,k)==2u;weak+=sga_free_target(0,SGA_T_OPPORTUNIST,d,pc,k)!=3u;}
+     assert(near_>250u&&weak>200u);const unsigned alone[4]={0,0,0,50};assert(sga_free_target(0,0,alone,pc,1)==SGA_HERO);}
+    {SgaBook r;SgaMatch m;sga_book_new(&r);sga_arrange(&r,&m,SGA_RUSH,800,3,sga_all());assert(!m.foes);
+     SgaOutcome o={.stage=4,.frames=9000};SgaSettled s=sga_settle(&r,&m,&o);assert(s.gold==800u&&s.medals==4u&&!s.delta&&r.rush==4u);
+     sga_arrange(&r,&m,SGA_RUSH,800,3,sga_all());o.frames=8000;sga_settle(&r,&m,&o);assert(r.rush_frames==8000u);
+     sga_arrange(&r,&m,SGA_WAR,800,3,sga_all());assert(m.foes==1u);o.won=1;s=sga_settle(&r,&m,&o);assert(s.delta>0&&r.wars==1u);
+     sga_arrange(&r,&m,SGA_FREE,800,3,sga_all());assert(m.foes==3u&&m.heroes==1u);round_trip(&r);}
     /* settled once, whatever is asked again */
     sga_book_new(&b);uint32_t gold=0;
     for(unsigned k=0;k<400u;k++){

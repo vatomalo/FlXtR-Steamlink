@@ -21,6 +21,7 @@ opening falls, towns) turn the combat controls off.
 | R3 or Start | Open the ring menu; *Classes* in the settings ring opens the party class editor |
 
 Arena: talk to Watts and choose *Arena*. The hero you lead fights the duel.
+In a tag battle Select sends in the next hero (every eight seconds).
 L1 + R1 + Start gives a match (or a Trek) up and takes you home; you leave
 with the HP, MP and items you came with.
 

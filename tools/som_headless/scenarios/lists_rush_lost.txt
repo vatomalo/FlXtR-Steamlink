@@ -1,0 +1,22 @@
+# Beaten in the rush: Watts carries the party out, what was reached counts.
+#! expect-log LISTS boss 1 of
+#! expect-log LISTS match 1 settled: lost, 0 of
+#! expect-log LISTS info: .*settled 1, owed 0
+#! start map52.state
+cmd camera_off
+frames 30
+cmd lists_rush
+until u16 00DC == 361 2000
+until_field 600
+frames 900
+poke E182 0
+poke E183 0
+poke E382 0
+poke E383 0
+poke E582 0
+poke E583 0
+until u16 00DC == 52 2000
+until_field 900
+frames 200
+cmd lists_info
+expect u16 E182 >= 1

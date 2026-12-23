@@ -1,0 +1,24 @@
+# Boss rush: the bosses of this save's story, weakest first, against the
+# clock; settled and paid once, then out by the gate.
+#! expect-log LISTS match 1: Boss rush, [1-9]\d* bosses
+#! expect-log LISTS boss 1 beaten
+#! expect-log LISTS match 1 settled: won
+#! expect-log LISTS paid [1-9]
+#! expect-log LISTS info: .*settled 1, owed 0, .*rush [1-9]
+#! start map52.state
+cmd camera_off
+frames 30
+poke CF10 1
+poke CF50 5
+poke CF1B 5
+cmd lists_rush wins
+until u16 00DC == 361 2000
+until_field 600
+frames 9000
+cmd lists_info
+poke E004 88
+poke E005 1
+hold DOWN 90
+until u16 00DC == 52 2000
+until_field 900
+frames 100

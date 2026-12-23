@@ -6,10 +6,17 @@ device-verified without a play session.
 
 ## 0.9.0-alpha.1 (Christmas alpha candidate)
 
+- The Grand Arena: Watts' first answer. Duels, team battles, survival, a
+  gauntlet, cups, leagues and practice on generated ground in nineteen lands,
+  against 24 named fighters who keep a record and remember you; ratings and
+  eight divisions. Not in it yet: tag battles, boss rush, free-for-all, faction
+  warfare, an arena hub. (real-ROM; not played on a device)
+- Trek (Watts): five generated lands with relics, roads and dangers.
+- The game's own HUD is no longer drawn under ours.
 - Town of Shadows: your answers count in the generated town (they never did),
   complete rounds with pay, challenges, record, another round, pace and level.
 - Residents walk by day and go home at night; wait by a house to see who comes.
-- Ten lands for the Shadows town. Generals speak, bargain and yield.
+- Nineteen lands for the Shadows town. Generals speak, bargain and yield.
 - Our own blue text box, always on top.
 - First standalone core: the patched Snes9x 2005 Plus is linked inside the
   SOM Ultimate core (its libretro symbols renamed), so no backend core,

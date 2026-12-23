@@ -696,6 +696,10 @@ static int som_gar_command(const char *command){
         return 1;
     }
     if(!strcmp(command,"lists_time")&&gar.phase==GAR_FIGHT){gar.began=frame_number-SOM_GAR_ROUND_FRAMES;return 1;}
+    if(!strncmp(command,"lists_reload",12)&&!gar.phase){          /* as after a new start: the book from the disk; N: gold a visit cut short still owes */
+        if(sscanf(command,"lists_reload %u",&v)==1){gar_book.owed=v;(void)som_gar_book_save();}
+        memset(&gar_book,0,sizeof(gar_book));gar_book_ready=0;return 1;
+    }
     if(!strcmp(command,"lists_info")){
         unsigned stand=0,foreign=0;for(unsigned i=0;i<general_count;i++){stand+=generals[i].id&&generals[i].home_map==SOM_GEN_LISTS_MAP;foreign+=generals[i].id&&generals[i].home_map!=SOM_GEN_LISTS_MAP;}
         som_gar_book_load();

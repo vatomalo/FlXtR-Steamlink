@@ -20,9 +20,13 @@ opening falls, towns) turn the combat controls off.
 | L3 held 1 s, release | Toggle AI play |
 | R3 or Start | Open the ring menu; *Classes* in the settings ring opens the party class editor |
 
+Arena: talk to Watts and choose *Arena*. The hero you lead fights the duel.
+L1 + R1 + Start gives a match (or a Trek) up and takes you home; you leave
+with the HP, MP and items you came with.
+
 Classes: new games start classless. Levels and stats unlock classes; each
-hero commits to at most three. Town of Shadows: enter through the two lit
-torches in an eligible town, or accept a resident's or merchant's invitation.
+hero commits to at most three. Town of Shadows: accept Neko's or
+a shopkeeper's invitation.
 
 Full and historical notes: `docs/SOM-DISCIPLINES-CONTROLS.md` and
 `docs/SOM-MANAPLAY.md` in the source repository.

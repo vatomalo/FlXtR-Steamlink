@@ -1,8 +1,10 @@
 /* Biomes (src/som_biome.h): the table, the classifier and the choice of land.
  * With a Turbo ROM as argument also generates every sample (not in CI). */
+#define _POSIX_C_SOURCE 200809L
 #include <assert.h>
 #include <stdio.h>
 #include <sys/wait.h>
+#include <time.h>
 #include <unistd.h>
 #include "../src/som_native_town.h"
 #include "../src/som_biome.h"
@@ -15,7 +17,10 @@ static void header(unsigned map,uint8_t gfx,uint8_t pal,uint8_t set){
 int main(int argc,char **argv){
     for(unsigned i=0;i<SBIO_COUNT;i++){
         assert(som_biomes[i].name&&sbio_find(som_biomes[i].name)==i&&strlen(som_biomes[i].title)<=SOMG_W);
-        for(unsigned k=0;k<3u;k++)assert(som_biomes[i].sample[k]&&som_biomes[i].sample[k]<SOMG_MAP);
+        for(unsigned k=0;k<3u;k++)assert((som_biomes[i].sample[k]||(k&&som_biomes[i].layout==SBIO_ROOMS))&&som_biomes[i].sample[k]<SOMG_MAP);
+        assert(som_biomes[i].hazard<SBIO_HAZARDS&&som_biomes[i].dark<70u&&som_biomes[i].loot<6u);
+        for(unsigned k=0;k<SBIO_FOES;k++)assert(som_biomes[i].foe[k]<0x54u);      /* species that draw and fight on any map */
+        uint16_t from[3];assert(sbio_samples(i,from)>=1u&&from[0]==som_biomes[i].sample[0]);
         for(unsigned k=0;k<i;k++)assert(som_biomes[i].sample[0]!=som_biomes[k].sample[0]||som_biomes[i].dress!=som_biomes[k].dress);
     }
     assert(sbio_find("moon")==SBIO_NONE&&sbio_find(NULL)==SBIO_NONE);
@@ -26,7 +31,7 @@ int main(int argc,char **argv){
     v=sbio_venue(rom,257,SBIO_SNOW,0,SBIO_NONE);assert(v.biome==SBIO_SNOW&&v.sample!=257);               /* a shop: the land around */
     v=sbio_venue(rom,257,SBIO_NONE,0,SBIO_NONE);assert(v.biome==SBIO_FOREST);
     unsigned seen=0;for(unsigned r=0;r<SBIO_COUNT;r++)seen|=1u<<sbio_venue(rom,131,SBIO_NONE,r,SBIO_NONE).biome;
-    assert(seen==(1u<<SBIO_COUNT)-1u);                                                                   /* ten rounds, ten lands */
+    assert(seen==(1u<<SBIO_COUNT)-1u);                                                                   /* a round in every land */
     assert(sbio_venue(rom,131,SBIO_NONE,0,SBIO_VOLCANIC).biome==SBIO_VOLCANIC);
     uint8_t lit[SBIO_PALETTE_LEN],h[8]={0x88,0x20,0x88};
     somg_put(rom,sbio_palette_at(0x20),20u|20u<<5|20u<<10);
@@ -38,20 +43,31 @@ int main(int argc,char **argv){
         FILE *f=fopen(argv[1],"rb");assert(f);const size_t n=fread(rom,1,sizeof(rom),f)-0x400000u;fclose(f);
         assert(n==0||n==512u);unsigned bad=0;
         const SntResident res[SNT_MAX]={{0}};
-        for(unsigned i=0;i<SBIO_COUNT;i++)for(unsigned k=0;k<3u;k++){
-            const unsigned map=som_biomes[i].sample[k];unsigned good=0;
-            if(k&&(map==som_biomes[i].sample[0]||(k==2u&&map==som_biomes[i].sample[1])))continue;
-            fflush(stdout);if(fork())continue;                      /* one process per sample */
-            if(sbio_of_map(rom+n,map)!=i)printf("note: map %u counts as %u\n",map,sbio_of_map(rom+n,map));
-            unsigned stage[4]={0};
-            for(uint32_t s=0;s<6u;s++){SntReport rep={0};good+=snt_generate_report(rom+n,0x400000u,map,res,4u+s%5u,s*7919u+k,&t,&rep)!=0;stage[rep.stage&3u]++;
-                if(!rep.stage)printf("map %u: attempts %u wfc %u plaza %u seat %u model %u\n",map,rep.attempts,rep.wfc_failed,rep.small_plaza,rep.no_seat,rep.model_failed);}
-            fflush(stdout);
-            printf("%-9s map %3u: %u of 6 towns (own tiles %u, with peers %u, relaxed %u)\n",som_biomes[i].name,map,good,stage[1],stage[2],stage[3]);
-            fflush(stdout);_exit(good<6u);
+        const uint8_t *r=rom+n;
+        assert(sbio_of_map(r,42)==SBIO_SUBWAY&&sbio_of_map(r,244)==SBIO_FORTRESS&&sbio_of_map(r,278)==SBIO_SPRINGS&&sbio_of_map(r,304)==SBIO_CASTLE);
+        v=sbio_venue(r,304,SBIO_NONE,0,SBIO_NONE);assert(v.biome==SBIO_CASTLE&&v.sample==som_biomes[SBIO_CASTLE].sample[0]);
+        const uint8_t *records=r+0x101C00u;
+        for(unsigned i=0;i<SBIO_COUNT;i++)for(unsigned run=0;run<2u;run++){
+            fflush(stdout);if(fork())continue;                      /* one process per biome and use */
+            unsigned good=0,rooms=0,least=99,spread=0;struct timespec c0,c1;clock_gettime(CLOCK_PROCESS_CPUTIME_ID,&c0);
+            enum {TRIES=8};
+            for(uint32_t s=0;s<TRIES;s++){
+                SntReport rep={0};const unsigned sample=som_biomes[i].sample[som_biomes[i].layout==SBIO_OPEN?s%3u:0u];
+                if(!sbio_make(r,0x400000u,i,sample,run?5u:0u,res,run?1u:4u+s%5u,s*7919u+1u,&t,&rep))continue;
+                good++;rooms+=t.rooms;if(t.rooms<least)least=t.rooms;
+                for(unsigned k=0;k<t.rooms;k++)assert(snt_floor(&t,t.mid[k][0],t.mid[k][1]));
+                static SntTown again;assert(sbio_make(r,0x400000u,i,sample,run?5u:0u,res,run?1u:4u+s%5u,s*7919u+1u,&again,&rep));
+                assert(!memcmp(&again,&t,sizeof(t)));                 /* the same seed, the same place */
+            }
+            clock_gettime(CLOCK_PROCESS_CPUTIME_ID,&c1);
+            const unsigned lo=sbio_foe(i,records,5,0),hi=sbio_foe(i,records,60,0);spread=records[29u*hi]-records[29u*lo];
+            printf("%-9s %s: %u of %u, rooms %.1f (least %u), %3.0f ms each, foes level %u to %u, song event %03X\n",som_biomes[i].name,run?"run ":"town",good,TRIES,
+                   good?(double)rooms/good:0.0,least,((double)(c1.tv_sec-c0.tv_sec)*1e3+(double)(c1.tv_nsec-c0.tv_nsec)/1e6)/(2*TRIES),
+                   records[29u*lo],records[29u*lo]+spread,sbio_song_event(r,0x400000u,i));
+            fflush(stdout);_exit(good<TRIES);
         }
         for(int st;wait(&st)>0;)bad+=st!=0;
-        printf("%u samples below 6 of 6\n",bad);
+        printf("%u of %u biome uses with a failed place\n",bad,2u*SBIO_COUNT);
     }
     puts("PASS biomes: table, classifier, venues, people");
     return 0;

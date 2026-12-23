@@ -12,7 +12,7 @@
 #include <stdio.h>
 #include <sys/wait.h>
 #include <unistd.h>
-#include "../src/som_native_town.h"
+#include "../src/som_biome.h"
 
 static uint8_t file[0x400200],mem[0x10000];
 static const uint8_t *rom;static size_t size;

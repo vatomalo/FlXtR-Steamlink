@@ -14,6 +14,7 @@ enum {
     SNT_MAX=(SOMG_HEADER_LEN-SOMG_HEADER_SLOT*SNT_SLOT-8)/8,
     SNT_EVENT_LEN=16
 };
+#define SNT_ROOMS_MAX 6u
 typedef struct {
     uint8_t kind;
 } SntResident;
@@ -21,6 +22,8 @@ typedef struct {
     uint8_t hdr[8],records[SNT_MAX][8],layer[2][SOMG_CELLS];
     uint8_t body[SOMG_PIECES_LEN];
     unsigned count;
+    unsigned rooms;uint8_t mid[SNT_ROOMS_MAX][2];   /* planned rooms beyond the arrival hall, all reachable; the last is the farthest */
+    uint8_t floor[SOMG_CELLS/8];                    /* ground reachable from the arrival */
     size_t len1,len2;
 } SntTown;
 
@@ -130,7 +133,6 @@ static inline unsigned snt_component(const SomgModel *m,const uint16_t *tok,unsi
  * bare rectangle. Cells away from the plan stay solid, from one tile on when
  * `tight` (rooms stay rooms), else from where a wall face ends. Returns the rooms
  * placed; their centres go to `mid`. */
-#define SNT_ROOMS_MAX 6u
 static inline unsigned snt_plan_rooms(SomgPlan *p,uint64_t *rng,unsigned want,int tight,uint8_t mid[SNT_ROOMS_MAX][2]){
     int box[SNT_ROOMS_MAX+1u][4]={{14,28,26,37}};      /* x0 y0 x1 y1, the hall first */
     unsigned n=1;uint8_t plan[SOMG_CELLS];memset(plan,0,sizeof(plan));
@@ -180,6 +182,27 @@ typedef struct {
     unsigned stage;              /* 1 own tiles, 2 + compatible peers, 3 relaxed plaza */
     unsigned rooms;              /* rooms beyond the arrival hall (indoor plans) */
 } SntReport;
+/* Keeps the plan for the modes that put things in the rooms: the floor, and
+ * the rooms in order of the walk from the arrival, the farthest last. */
+static inline void snt_note_rooms(SntTown *t,uint8_t mid[SNT_ROOMS_MAX][2],unsigned rooms,const uint8_t *seen){
+    uint16_t far[SOMG_CELLS],q[SOMG_CELLS];unsigned head=0,n=0;
+    memset(far,0xFF,sizeof(far));far[37u*SOMG_W+21u]=0;q[n++]=37u*SOMG_W+21u;
+    while(head<n){const unsigned c=q[head++];
+        for(unsigned d=0;d<4u;d++){const int x=(int)(c%SOMG_W)+somg_dx[d],y=(int)(c/SOMG_W)+somg_dy[d];
+            const unsigned k=(unsigned)(y*SOMG_W+x);
+            if(somg_inside(x,y,1)&&seen[k]&&far[k]==0xFFFFu){far[k]=(uint16_t)(far[c]+1u);q[n++]=(uint16_t)k;}}}
+    for(unsigned i=0;i<SOMG_CELLS;i++)if(seen[i])t->floor[i>>3]|=(uint8_t)(1u<<(i&7u));
+    t->rooms=rooms;
+    for(unsigned k=0;k<rooms;k++){                 /* insertion by distance */
+        unsigned at=k;const unsigned d=far[mid[k][1]*SOMG_W+mid[k][0]];
+        while(at>0u&&far[t->mid[at-1u][1]*SOMG_W+t->mid[at-1u][0]]>d){memcpy(t->mid[at],t->mid[at-1u],2u);at--;}
+        memcpy(t->mid[at],mid[k],2u);
+    }
+}
+static inline int snt_floor(const SntTown *t,int x,int y){
+    if(!somg_inside(x,y,1))return 0;
+    const unsigned i=(unsigned)(y*SOMG_W+x);return t->floor[i>>3]>>(i&7u)&1u;
+}
 /* relaxed 1: only the arrival walk-in is forced open (not the whole meeting
  * square); 2: any walkable tile will do there, even under a tree; 3: the
  * whole square, of any walkable tile, and people stand in the open where they
@@ -250,7 +273,10 @@ static inline int snt_solve_plan(const SomgModel *m,const SntResident *res,unsig
            !somg_draw(out->body+out->len1,out->len2,mem,0x4000u,&pw,&ph)||pw!=SOMG_W||ph!=SOMG_H)continue;
         for(unsigned i=0;i<SOMG_CELLS&&valid;i++)
             valid=mem[(i/SOMG_W)*128u+i%SOMG_W]==out->layer[0][i]&&mem[0x4000u+(i/SOMG_W)*128u+i%SOMG_W]==out->layer[1][i];
-        if(valid){out->count=count;rep->rooms=placed;ok=1;}else rep->readback_failed++;
+        if(valid){
+            out->count=count;rep->rooms=placed;ok=1;
+            snt_note_rooms(out,mid,placed,seen);
+        }else rep->readback_failed++;
     }
 done:
     free(dom);free(queue);free(queued);free(mem);return ok;

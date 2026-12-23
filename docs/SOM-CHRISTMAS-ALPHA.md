@@ -2,8 +2,9 @@
 
 ## Status 2026-12-23
 
-Candidate `0.9.0-alpha.1+c983cccadb94`, all five packages built locally with
-matching checksums; not published and **not installed on the Steam Link**.
+Installed on the Steam Link: `0.9.0-alpha.1+0d9add31175e`. Everything below
+that came after it (nineteen lands, Expedition, the game's HUD stopped at its
+source) is **not installed and not played on the device**, and not published.
 
 | Item | State | Evidence |
 | --- | --- | --- |
@@ -15,7 +16,7 @@ matching checksums; not published and **not installed on the Steam Link**.
 | Player's choices count in the generated town | fixed 2026-12-23, never worked there before | real-ROM |
 | Residents' routines, night witnesses, record, levels, pace, lessons | done | real-ROM, unit |
 | Generals speak, truces, yielding | done | real-ROM |
-| Full suite | 266/266 as proxy and as standalone core | real-ROM |
+| Full suite | 303/303 as proxy, 304/304 as standalone core | real-ROM |
 | FlXtR launches the standalone core, names the old proxy if it must use it | done | launcher test |
 | Luka's regions and the arena in the biome lands, Shadow Rivalry in a native place, encounters and landmarks per land | **not done** | |
 | Linked house interiors, relationships kept between rounds | **not done** | |

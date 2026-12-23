@@ -1,0 +1,30 @@
+# CPU benchmark of the Expedition: a dark cavern and the sky fortress with
+# three monsters out, then a fight. Same start on x86 and ARM (a save).
+#! start field.srm
+frames 900
+hold B 4
+frames 200
+hold B 4
+frames 200
+hold B 4
+frames 200
+hold B 4
+frames 300
+cmd goto_map 257 89
+until u16 00DC == 257 600
+until_field 600 B
+frames 120
+cmd expedition 3 cavern
+until u16 00DC == 503 3000
+until_field 1200 B
+frames 120
+bench 300
+hold L,R,START 10
+until u16 00DC == 257 900
+until_field 900 B
+frames 120
+cmd expedition 3 fortress
+until u16 00DC == 503 3000
+until_field 1200 B
+frames 120
+bench 300

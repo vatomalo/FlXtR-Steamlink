@@ -8,14 +8,16 @@ matching checksums; not published and **not installed on the Steam Link**.
 | Item | State | Evidence |
 | --- | --- | --- |
 | Invitation / shop Leave, topmost text box | done | real-ROM |
-| Shadows town in ten lands | done | real-ROM |
+| Shadows town in nineteen lands (`docs/SOM-BIOMES.md`), each with its own song and darkness | done | real-ROM |
+| Expedition: Watts' "Trek", five places, relics, plain and risky roads, dangers, pay, records | done | real-ROM (`expedition_*`) |
+| The game's own HUD is stopped at its source, like its text box | done | real-ROM, unit |
 | Complete Shadows round, pay, another round, way home, safe exit | done | real-ROM (`shadow_round_*`) |
 | Player's choices count in the generated town | fixed 2026-12-23, never worked there before | real-ROM |
 | Residents' routines, night witnesses, record, levels, pace, lessons | done | real-ROM, unit |
 | Generals speak, truces, yielding | done | real-ROM |
 | Full suite | 266/266 as proxy and as standalone core | real-ROM |
 | FlXtR launches the standalone core, names the old proxy if it must use it | done | launcher test |
-| Luka's regions in the ten lands, encounters and landmarks per land | **not done** | |
+| Luka's regions and the arena in the biome lands, Shadow Rivalry in a native place, encounters and landmarks per land | **not done** | |
 | Linked house interiors, relationships kept between rounds | **not done** | |
 | Live play, sound underruns, memory over an hour | **not measured** | needs the install |
 

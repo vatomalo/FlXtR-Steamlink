@@ -5561,9 +5561,19 @@ static void som_ring_ai_tick(void){
     }
 }
 static void som_idle_tick(void){
+    static int playing;                  /* the AI that plays now was started here, not by the player */
+    if(!ring_ai_enabled)playing=0;
+    /* A round of Shadows or a trek, from the question on: standing still is
+     * thinking, not leaving. An idle AI that plays already hands back. */
+    if(game_loaded&&(town.active||native_town.stage||snt_pending.active||shadow_request.choice||som_exp_active())){
+        last_input_frame=frame_number;
+        if(playing){
+            playing=0;idle_started=0;ring_ai_enabled=0;unlink(ring_ai_file);
+            fprintf(stderr,"[som-ai] IDLE AI STOP: Shadows or a trek is the player's own\n");
+        }
+        return;
+    }
     if(!test_enabled||!game_loaded||!on_turbo||idle_started||ring_ai_enabled||armed)return;
-    /* a round of Shadows or a trek: standing still is thinking, not leaving */
-    if(town.active||native_town.stage||som_exp_active()){last_input_frame=frame_number;return;}
     if(frame_number-last_input_frame<SOM_IDLE_AUTOSTART_FRAMES)return;
     if(frame_number%SOM_MESSAGE_POLL_FRAMES)return;
     if(!backend_retro_get_memory_data||!backend_retro_get_memory_size)return;
@@ -5573,7 +5583,7 @@ static void som_idle_tick(void){
     idle_started=1;
     if(access(idle_disable_file,F_OK)==0)return;
     if(som_write_ring_ai_marker()){
-        ring_ai_enabled=1;ring_ai_grace_until=frame_number+30;
+        ring_ai_enabled=1;playing=1;ring_ai_grace_until=frame_number+30;
         fprintf(stderr,"[som-ai] IDLE AI START after %lu frames without input\n",
             frame_number-last_input_frame);
     }else fprintf(stderr,"[som-ai] IDLE AI start signal failed\n");

@@ -1,0 +1,13 @@
+# The idle AI is already playing when a trek begins: it hands the controls back.
+#! expect-log IDLE AI START
+#! expect-log IDLE AI STOP
+#! start map52.state
+cmd camera_off
+frames 30
+frames 3700
+cmd expedition 3 forest
+until u16 00DC == 503 6000
+until_field 1500 B
+frames 60
+frames 600
+until_field 900 B

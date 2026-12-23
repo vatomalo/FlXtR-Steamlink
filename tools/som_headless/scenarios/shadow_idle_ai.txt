@@ -1,0 +1,29 @@
+# The idle AI is already playing when the party enters the Town of Shadows: it
+# hands the controls back, the text goes on and the player walks.
+#! start campaign/real_potos_village_20261113.state
+#! expect-log \[shadow-town\] native WFC 503 from town 131, origin 131.*biome coastal
+#! expect-log TOWN Shadows begins on map 503
+#! expect-log IDLE AI START
+#! expect-log IDLE AI STOP
+#! expect-no-log native roster mismatch
+#! expect-no-log no connected native town
+cmd camera_off
+frames 30
+frames 3700
+cmd shadow_biome coastal
+cmd shadow_town 7
+until u16 00DC == 503 6000
+frames 40
+until_field 1200 B
+frames 240
+until_field 900 B
+frames 20
+mark
+hold UP 40
+hold LEFT 20
+frames 4
+expect-moved 6 200
+cmd shadow_town_exit
+until u16 00DC == 131 900 B
+until_field 900 B
+expect u16 00DC == 131

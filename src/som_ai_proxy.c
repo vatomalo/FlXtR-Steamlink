@@ -462,11 +462,7 @@ static struct {
     char host[32];
 } shadow_request;
 static unsigned shadow_town_chord;
-static struct {
-    unsigned map,valid,armed,hinted;
-    int px,py;
-    unsigned long since;
-} shadows_gate={.map=0xffffu};
+static struct {unsigned map,done;unsigned long since;} shadows_gate={.map=0xffffu};
 
 static void som_shadow_request(unsigned choice,const uint8_t *ram,const char *host,unsigned host_slot,uint32_t seed);
 
@@ -490,6 +486,8 @@ static int som_mapgen_command(const char *command);
 static int native_hud_ours,cam_mask_valid;
 static void som_exp_reset(void);
 static int som_exp_active(void);
+static int som_exp_piloted(void);
+static uint16_t som_exp_pilot(void);
 static int som_exp_feather(uint8_t *ram);
 static int som_exp_start(const uint8_t *ram,uint32_t seed,unsigned biome);
 static int som_exp_command(const char *command);
@@ -4090,6 +4088,10 @@ static int16_t som_input_state_moves(unsigned port,unsigned device,unsigned inde
         const uint16_t buttons=mapgen_pilot.buttons;
         return bitmask?(int16_t)buttons:(id<16u&&(buttons&(1u<<id))?1:0);
     }
+    if(port==0&&index==0&&(device&RETRO_DEVICE_MASK)==RETRO_DEVICE_JOYPAD&&som_exp_piloted()){
+        const uint16_t buttons=som_exp_pilot();
+        return bitmask?(int16_t)buttons:(id<16u&&(buttons&(1u<<id))?1:0);
+    }
     if(native_move_handoff.frames&&port==0&&index==0&&
        (device&RETRO_DEVICE_MASK)==RETRO_DEVICE_JOYPAD){
         const uint16_t buttons=native_move_handoff.buttons;
@@ -4383,6 +4385,10 @@ static void som_shadows_frame(uint8_t *ram){
         }
     }
     if(!d0&&!som_manual_disciplines)mpw_tick(&town);
+    {   /* what the top line tells the player, in the log too: a stalled round shows there */
+        static char was[64];char now[64];mpw_status(&town,now,sizeof(now));
+        if(strcmp(was,now)){snprintf(was,sizeof(was),"%s",now);fprintf(stderr,"[som-ai] TOWN status: %s (f%lu)\n",now,frame_number);}
+    }
     /* the dead leave the map (the game brings them back on the next visit) */
     for(unsigned i=0;i<town.s.n;i++){
         if(!town.gone[i]||(town.seat_obj[i]&MPW_HERO))continue;
@@ -4512,8 +4518,8 @@ static void som_mp_offers(uint8_t *ram){
                         fprintf(stderr,"[som-ai] MANAPLAY %s (kind %02X event %03X): ask after the talk\n",
                                 mp_offer.name,kind,event);
                     }
-                }else if(mode==3||(frame_number>=mp_offer.villager_after&&(!mp_offer.villager_after||(mp_offer.rng>>24)<52u))){
-                    mp_offer.pending=1;mp_offer.host=MP_HOST_VILLAGER;   /* about 1 talk in 5 */
+                }else if(mode==3){               /* tests only: in play Neko and the shopkeepers offer it, nobody else */
+                    mp_offer.pending=1;mp_offer.host=MP_HOST_VILLAGER;
                     snprintf(mp_offer.name,MP_NAME,"%s",vnames[(mp_offer.rng>>8)%8u]);
                     fprintf(stderr,"[som-ai] MANAPLAY villager %s will ask after the talk\n",mp_offer.name);
                 }
@@ -5556,6 +5562,8 @@ static void som_ring_ai_tick(void){
 }
 static void som_idle_tick(void){
     if(!test_enabled||!game_loaded||!on_turbo||idle_started||ring_ai_enabled||armed)return;
+    /* a round of Shadows or a trek: standing still is thinking, not leaving */
+    if(town.active||native_town.stage||som_exp_active()){last_input_frame=frame_number;return;}
     if(frame_number-last_input_frame<SOM_IDLE_AUTOSTART_FRAMES)return;
     if(frame_number%SOM_MESSAGE_POLL_FRAMES)return;
     if(!backend_retro_get_memory_data||!backend_retro_get_memory_size)return;
@@ -16819,10 +16827,10 @@ static void som_mapgen_gate_frame(const uint8_t *ram){
         mapgen_by_gate=1;som_mapgen_command("mapgen_enter");mapgen_by_gate=0;
     }
 }
-/* A visible, native Shadows entrance in a populated town. Same lit
- * world torches as Luka; distinct per-map placement keys. The gate is
- * never armed at the party's return position. Native generation still
- * preflights the live ROM and refuses rather than opening a board. */
+/* Only Neko and the shopkeepers offer the Town of Shadows (2026-12-23: "it
+ * should just be neko and shop keeper"). The torch gates that earlier builds
+ * put in every town are taken away again, also out of the saved world. Where
+ * a host stands, the town is made in the background ahead of the question. */
 static void som_shadows_gate_frame(void){
     uint8_t *ram=som_field_ram();
     if(!on_turbo||!test_enabled||!ram||ram[0xFF]||ram[0xF1]||ram[0x52]||
@@ -16832,94 +16840,28 @@ static void som_shadows_gate_frame(void){
         memset(&shadows_gate,0,sizeof(shadows_gate));shadows_gate.map=map;shadows_gate.since=frame_number;
         const unsigned land=sbio_of_map(patched_rom,map);if(land<SBIO_COUNT)snt_around=land;
     }
-    if(map>=SOMG_MAP||(ram[0xED]&0x80u)||world.active_map!=map||som_mode_busy(&mode_state))return;
-    const uint8_t *hero=ram+0xE000u+0x200u*(som_pad1_member_in(ram)%3u);
-    int hx=(int)som_word(hero+2),hy=(int)som_word(hero+4);
-    if(!shadows_gate.valid){
-        if(frame_number<shadows_gate.since+45u||frame_number%30u)return;
-        SaTownRoster roster;sa_city_capture(&roster,ram);
-        SntResident res[SNT_MAX];unsigned n=0,heroes=0;
-        for(unsigned i=0;i<roster.count&&n<SNT_MAX;i++)res[n++].kind=roster.person[i].kind;
-        n=snt_complete_roster(patched_rom,som_rom_size,map,ram+0xCF00u,res,n);
-        for(unsigned i=0;i<3u;i++)heroes+=ram[0xE000u+0x200u*i]==1u;
-        if(n<2u||n+heroes<5u)return;
-        SomSemMap m;if(!som_sem_view(ram,&m)||m.w<24u||m.h<24u)return;
-        size_t size=0;uint8_t *live=backend_rom?backend_rom(&size):NULL;
-        if(!snt_space(live,size,native_town_installed)||!snt_space(patched_rom,som_rom_size,native_town_installed)){
-            shadows_gate.since=frame_number+300u;return;
-        }
-        /* Pre-generate this town's Shadows layout in the background now, so
-         * an invitation or the torch gate opens it without waiting. */
-        if(n<=SNT_MAX&&n+heroes<=MP_MAX){
-            const SomVenue v=snt_venue(map);snt_worker_request(v.biome,v.sample,0u,n,snt_seed_for(map,n,&v),NULL);
-        }
-        uint32_t key=0x53470001u+4u*map;
-        SomWorldObject *torch[2]={NULL,NULL};
-        for(unsigned i=0;i<SOM_OBJ_MAX;i++){
-            SomWorldObject *o=&world.obj[i];if(!o->id||o->map!=map||o->kind!=SOM_OBJ_KIND_TORCH)continue;
-            for(unsigned j=0;j<2u;j++)if(o->origin==key+j&&o->where==SOM_AT_GROUND&&o->state==SOM_OBJ_INTACT)torch[j]=o;
-        }
-        if(torch[0]&&torch[1]&&torch[1]->x-torch[0]->x==40&&torch[1]->y==torch[0]->y){
-            shadows_gate.px=(int)(torch[0]->x+20);shadows_gate.py=(int)(torch[0]->y+4);
-            shadows_gate.valid=1;return;
-        }
-        /* Walkable BFS from the party, so the torches cannot land across
-         * a house wall or on a native transition. Stay 4..9 tiles away. */
-        uint8_t dist[128u*128u];uint16_t q[128u*128u];memset(dist,0xff,sizeof(dist));
-        int tx=hx/16,ty=hy/16;
-        if(tx<0||ty<0||tx>=(int)m.w||ty>=(int)m.h||!som_sem_open(&m,(unsigned)tx,(unsigned)ty))return;
-        unsigned head=0,tail=0,start=(unsigned)(ty*128+tx),best=0xffffu;
-        dist[start]=0;q[tail++]=(uint16_t)start;
-        while(head<tail){
-            unsigned at=q[head++],x=at%128u,y=at/128u,d=dist[at];
-            if(d>=4u&&d<=9u&&x>=2u&&y>=2u&&x+2u<m.w&&y+2u<m.h&&som_mapgen_gate_spot(&m,x,y)){
-                int cx=(int)(x*16u+8u),cy=(int)(y*16u+8u),clear=1;
-                for(unsigned k=3;k<16u;k++){
-                    const uint8_t *o=ram+0xE000u+0x200u*k;
-                    if(o[0]==1u&&abs((int)som_word(o+2)-cx)+abs((int)som_word(o+4)-cy)<48){clear=0;break;}
-                }
-                for(unsigned k=0;k<SOM_OBJ_MAX&&clear;k++){
-                    const SomWorldObject *o=&world.obj[k];
-                    if(o->id&&o->map==map&&o->where==SOM_AT_GROUND&&
-                       abs((int)o->x-cx)+abs((int)o->y-cy)<40)clear=0;
-                }
-                if(clear){best=at;break;}
-            }
-            if(d>=9u)continue;
-            for(unsigned j=0;j<4u;j++){
-                int nx=(int)x+somg_dx[j],ny=(int)y+somg_dy[j];
-                if(nx<0||ny<0||nx>=(int)m.w||ny>=(int)m.h)continue;
-                unsigned k=(unsigned)(ny*128+nx);
-                if(dist[k]!=0xffu||!som_sem_open(&m,(unsigned)nx,(unsigned)ny)||som_sem_trigger(&m,(unsigned)nx,(unsigned)ny))continue;
-                dist[k]=(uint8_t)(d+1u);q[tail++]=(uint16_t)k;
-            }
-        }
-        if(best==0xffffu){shadows_gate.since=frame_number+180u;return;}
-        shadows_gate.px=(int)((best%128u)*16u+8u);shadows_gate.py=(int)((best/128u)*16u+8u);
-        for(unsigned i=0;i<2u;i++){
-            if(torch[i])som_world_remove(&world,torch[i]->id);
-            som_world_forget_key(&world,key+i);
-            torch[i]=som_world_spawn_keyed(&world,SOM_OBJ_KIND_TORCH,map,m.walk_layer>=2u?1u:0u,
-                shadows_gate.px+(i?20:-20),shadows_gate.py-4,SOM_OBJ_NONE,key+i);
-            if(torch[i]){torch[i]->flags|=SOM_OBJF_LIT;som_world_mark_placed(&world,key+i);}
-        }
-        if(!torch[0]||!torch[1]){
-            for(unsigned i=0;i<2u;i++)if(torch[i])som_world_remove(&world,torch[i]->id);
-            return;
-        }
-        shadows_gate.valid=1;
-        som_overlay_say(&overlay,"Town of Shadows|Walk between the lit torches",180u);
-        fprintf(stderr,"[shadow-town] native gate placed in map %u at %d,%d\n",map,shadows_gate.px,shadows_gate.py);
+    if(shadows_gate.done||map>=SOMG_MAP||world.active_map!=map||som_mode_busy(&mode_state)||frame_number<shadows_gate.since+45u)return;
+    shadows_gate.done=1;
+    const uint32_t key=0x53470001u+4u*map;
+    for(unsigned i=0;i<SOM_OBJ_MAX;i++){
+        const SomWorldObject *o=&world.obj[i];
+        if(!o->id||o->map!=map||o->kind!=SOM_OBJ_KIND_TORCH||(o->origin!=key&&o->origin!=key+1u))continue;
+        som_world_remove(&world,o->id);
+        fprintf(stderr,"[shadow-town] old gate torch taken away in map %u\n",map);
     }
-    int dx=hx-shadows_gate.px,dy=hy-shadows_gate.py;
-    unsigned d=(unsigned)(abs(dx)+abs(dy));
-    if(d>=48u){shadows_gate.armed=1;if(d>=96u)shadows_gate.hinted=0;return;}
-    if(shadows_gate.armed&&!shadows_gate.hinted){
-        shadows_gate.hinted=1;som_overlay_say(&overlay,"Town of Shadows|Walk through the torches",120u);
+    size_t size=0;const uint8_t *rom=som_art_rom(&size);int host=0;unsigned heroes=0;
+    for(unsigned k=3;k<16u&&!host;k++){
+        const uint8_t *o=ram+0xE000u+0x200u*k;
+        if(o[0]==1u&&o[0x3Du]>=0x80u)host=mp_host_kind(rom,size,o[0x3Du],(o[0x3Eu]|(unsigned)o[0x3Fu]<<8)&0x7FFu)!=0;
     }
-    if(shadows_gate.armed&&abs(dx)<=8&&abs(dy)<=8){
-        shadows_gate.armed=0;som_shadow_request(1u,ram,"",MP_NONE,(uint32_t)frame_number^map);
-    }
+    if(!host)return;
+    SaTownRoster roster;sa_city_capture(&roster,ram);
+    SntResident res[SNT_MAX];unsigned n=0;
+    for(unsigned i=0;i<roster.count&&n<SNT_MAX;i++)res[n++].kind=roster.person[i].kind;
+    n=snt_complete_roster(patched_rom,som_rom_size,map,ram+0xCF00u,res,n);
+    for(unsigned i=0;i<3u;i++)heroes+=ram[0xE000u+0x200u*i]==1u;
+    if(n<2u||n+heroes<5u||n>SNT_MAX||n+heroes>MP_MAX)return;
+    const SomVenue v=snt_venue(map);snt_worker_request(v.biome,v.sample,0u,n,snt_seed_for(map,n,&v),NULL);
 }
 /* Luka, keeper of the region: a few words (top box) once per visit to her
  * hall, after a second of the player in control there (her own story
@@ -20525,6 +20467,22 @@ static void som_shadows_view(const uint8_t *ram,int look,unsigned width,unsigned
         for(unsigned l=0;l<lines;l++)
             som_overlay_label(overlay_frame,width,height,pitch,pixel_format,line[l],bx+3,by+3+(int)l*9,0,
                               som_overlay_color(pixel_format,255,255,255));
+    }
+    if(town.say_seat!=MP_NONE&&say_x<=-1000&&town.say_seat<town.s.n){
+        /* spoken out of the picture: the words stand at the top, with the name */
+        char line[3][41],all[200];unsigned lines=0;
+        snprintf(all,sizeof(all),"%s: %s",town.s.seat[town.say_seat].name,town.say);
+        for(const char *t=all;*t&&lines<3u;){
+            size_t len=strlen(t),cut=len>40u?40u:len;
+            if(len>40u){while(cut>0&&t[cut]!=' ')cut--;if(!cut)cut=40u;}
+            memcpy(line[lines],t,cut);line[lines][cut]=0;lines++;
+            t+=cut;while(*t==' ')t++;
+        }
+        const int bh=(int)lines*9+4;
+        som_overlay_fill(overlay_frame,pitch,pixel_format,4u*sx,26u*sy,248u*sx,(unsigned)bh*sy,som_overlay_color(pixel_format,250,246,230));
+        som_overlay_fill(overlay_frame,pitch,pixel_format,5u*sx,27u*sy,246u*sx,(unsigned)(bh-2)*sy,som_overlay_color(pixel_format,36,30,58));
+        for(unsigned l=0;l<lines;l++)
+            som_overlay_label(overlay_frame,width,height,pitch,pixel_format,line[l],8,29+(int)l*9,0,som_overlay_color(pixel_format,255,255,255));
     }
     char status[64];mpw_status(&town,status,sizeof(status));
     som_overlay_label(overlay_frame,width,height,pitch,pixel_format,status,128,3,1,

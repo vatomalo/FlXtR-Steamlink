@@ -31,7 +31,7 @@
 #define MPW_OPTS 4u
 enum {MPW_A_NONE,MPW_A_ACCUSE,MPW_A_DEFEND,MPW_A_ASK,MPW_A_CLAIM,MPW_A_NIGHT,MPW_A_TEAM,MPW_A_JAIL,
       MPW_A_NOMINATE,MPW_A_GUILTY,MPW_A_INNOCENT,MPW_A_EXECUTE,MPW_A_SPARE,
-      MPW_A_WHERE,MPW_A_DOUBT,MPW_A_WORK,MPW_A_READY};
+      MPW_A_WHERE,MPW_A_DOUBT,MPW_A_WORK,MPW_A_READY,MPW_A_VOTE};
 
 typedef struct {
     MpShSession s;
@@ -258,8 +258,8 @@ static inline void mpw_status(const MpWorld *w,char *out,size_t cap){
     const MpShSession *s=&w->s;const unsigned left=mpw_seconds_left(w);
     if(w->over){snprintf(out,cap,"Shadows: the truth");return;}
     if(!s->pub.alive[0]){snprintf(out,cap,"Shadows day %u: you watch from beyond",s->pub.day);return;}
-    if(w->look_left){snprintf(out,cap,"Day %u: look around, ask people",s->pub.day);return;}
-    if(w->rest_left){snprintf(out,cap,"Night %u: watch the houses",s->pub.day+1u);return;}
+    if(w->look_left){snprintf(out,cap,"Day %u: ask people. Done: meeting",s->pub.day);return;}
+    if(w->rest_left){snprintf(out,cap,"Night %u: watch, or a door: sleep",s->pub.day+1u);return;}
     if(left){
         const unsigned r=s->truth.role[0];
         switch(s->wait_kind){
@@ -270,11 +270,25 @@ static inline void mpw_status(const MpWorld *w,char *out,size_t cap){
         case MP_ASK_NOMINATE:snprintf(out,cap,"Talk to someone to accuse them");return;
         case MP_ASK_VERDICT:snprintf(out,cap,"Trial of %s: talk to vote",
                                      s->defendant<s->n?s->seat[s->defendant].name:"?");return;
-        case MP_ASK_DEFENCE:snprintf(out,cap,"You are on trial! Talk to someone");return;
-        default:snprintf(out,cap,"Day %u: talk to someone",s->pub.day);return;
+        case MP_ASK_DEFENCE:                       /* the accused speaks, then everyone may */
+            if(s->defendant)snprintf(out,cap,"Trial of %s: your word? Talk",s->defendant<s->n?s->seat[s->defendant].name:"?");
+            else snprintf(out,cap,"You are on trial! Talk to someone");
+            return;
+        default:snprintf(out,cap,"Your turn: talk to someone");return;
         }
     }
-    snprintf(out,cap,w->night?"Night %u":"Day %u",s->pub.day?s->pub.day:1u);
+    if(w->nnote||!mpw_caught_up(w)){               /* the news of the day or night come first */
+        if(s->pub.phase!=MP_PH_DISCUSS||w->nnote){snprintf(out,cap,w->night?"Night %u":"Day %u",w->night?s->pub.day+1u:s->pub.day?s->pub.day:1u);return;}
+    }
+    /* the others are busy: what they do, and what a talk can do meanwhile */
+    switch(s->pub.phase){
+    case MP_PH_DISCUSS:snprintf(out,cap,"Meeting: listen, or talk to vote");return;
+    case MP_PH_NOMINATE:snprintf(out,cap,"The town picks someone for trial");return;
+    case MP_PH_DEFENCE:snprintf(out,cap,"Trial of %s: hear them",s->defendant<s->n?s->seat[s->defendant].name:"?");return;
+    case MP_PH_JUDGE:snprintf(out,cap,"The town votes on %s",s->defendant<s->n?s->seat[s->defendant].name:"?");return;
+    default:break;
+    }
+    snprintf(out,cap,w->night?"Night %u: something stirs":"Day %u",w->night?s->pub.day+1u:s->pub.day?s->pub.day:1u);
 }
 /* The talk menu for seat `who` (the game's text box): a prompt and up to 4
  * options. Returns the option count (0: let them say nothing). */
@@ -317,7 +331,8 @@ static inline unsigned mpw_menu(const MpWorld *w,unsigned who,char *prompt,size_
         OPT("Accuse",MPW_A_NOMINATE);OPT("Leave",MPW_A_NONE);
     }else if(!w->night){
         snprintf(prompt,cap,"%s: Yes?",name);
-        OPT("Accuse",MPW_A_ACCUSE);OPT("Defend",MPW_A_DEFEND);OPT("Ask",MPW_A_ASK);OPT("Claim",MPW_A_CLAIM);
+        OPT("Accuse",MPW_A_ACCUSE);OPT("Ask",MPW_A_ASK);OPT("Claim",MPW_A_CLAIM);
+        if(s->pub.phase==MP_PH_DISCUSS)OPT("Vote",MPW_A_VOTE);else OPT("Defend",MPW_A_DEFEND);
     }
 #undef OPT
     return n;
@@ -352,6 +367,10 @@ static inline void mpw_choose(MpWorld *w,unsigned who,unsigned action){
     MpShSession *s=&w->s;
     if(who>=s->n||w->over)return;
     if(action==MPW_A_READY){w->look_left=w->rest_left=0;return;}
+    if(action==MPW_A_VOTE){                       /* enough talk: the meeting goes on to the vote */
+        if(mp_sh_end_talk(s)){w->has_pending=0;w->say_until=w->now;}
+        return;
+    }
     if(action==MPW_A_WHERE||action==MPW_A_DOUBT||action==MPW_A_WORK){mpw_interview(w,who,action);return;}
     MpStmt st=mp_stmt(0,MP_S_SILENT);st.confidence=70;st.night=s->pub.day;st.subject=(uint8_t)who;
     switch(action){

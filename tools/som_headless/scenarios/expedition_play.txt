@@ -1,0 +1,21 @@
+# A whole trek played with real buttons and blows (expedition_pilot): fights
+# with their message boxes, the gate, relic and road menus, through all five
+# lands and home. Nothing is struck down by command; only the party's HP is
+# topped up, because the way through is tested here, not the balance.
+#! expect-log EXPEDITION gate taken after place 1
+#! expect-log EXPEDITION relic:
+#! expect-log EXPEDITION gate taken after place 2
+#! expect-log EXPEDITION depth 3
+#! expect-log EXPEDITION gate taken after place 4
+#! expect-log EXPEDITION place 5 clear
+#! expect-log EXPEDITION gate taken after place 5
+#! expect-log EXPEDITION over \(normal\): depth 5.*finished 1
+#! start map52.state
+frames 30
+cmd expedition 2 forest
+until u16 00DC == 503 1800
+until_field 600
+cmd expedition_pilot healed
+until u16 00DC == 52 90000
+until_field 600
+frames 100

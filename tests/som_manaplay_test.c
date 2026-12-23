@@ -270,6 +270,28 @@ static void test_journal(void){
     printf("PASS journal: %u looks during a %u-frame game (%u scrolls), truth after\n",shown,frames,scrolls);
 }
 
+/* The meeting: the talk menu offers the vote, and the vote ends the speeches. */
+static void test_vote(void){
+    static MpWorld w;const uint8_t npc[5]={3,4,5,6,7};const char *const heroes[3]={"Boy","Girl","Sprite"};
+    unsigned voted=0;
+    for(unsigned seed=1;seed<40u;seed++){
+        assert(mpw_begin(&w,257,0,1u,npc,5,heroes,"Neko",5,1,seed));
+        for(unsigned f=0;f<60000u&&mpw_tick(&w);f++){
+            if(w.nnote){memmove(w.note,w.note+1,sizeof(w.note[0])*(MPW_NOTES-1u));w.nnote--;continue;}
+            if(w.look_left)mpw_choose(&w,1u,MPW_A_READY);
+            if(w.s.pub.phase!=MP_PH_DISCUSS||w.look_left||!w.s.pub.alive[0]||w.look_day!=w.s.pub.day)continue;
+            unsigned who=1;while(who<w.s.n&&!w.s.pub.alive[who])who++;
+            char prompt[96];const char *label[MPW_OPTS];uint8_t act[MPW_OPTS];
+            const unsigned n=mpw_menu(&w,who,prompt,sizeof(prompt),label,act);
+            assert(n==4u&&act[3]==MPW_A_VOTE&&!strcmp(label[3],"Vote"));
+            const unsigned said=w.s.pub.nst;
+            mpw_choose(&w,who,MPW_A_VOTE);
+            unsigned k=0;while(w.s.pub.phase==MP_PH_DISCUSS&&k++<3000u)mpw_tick(&w);
+            assert(w.s.pub.phase!=MP_PH_DISCUSS&&w.s.pub.nst==said);voted++;break;
+        }
+    }
+    assert(voted>20u);printf("PASS vote: %u meetings ended by the player\n",voted);
+}
 /* In the town: 5 villagers in object slots 3-7 plus the three heroes; the
  * player walks up to people (random seat, random option) as the game asks. */
 static void test_world(void){
@@ -307,6 +329,7 @@ static void test_world(void){
 }
 
 int main(void){
+    test_vote();
     test_world();
     test_journal();
     test_full_game_and_transcript();

@@ -1,0 +1,15 @@
+# A round at its true speed with a player who only turns the pages: it must go
+# on by itself, and the top line must say what is happening all the time.
+#! expect-log TOWN status: Day 1: ask people
+#! expect-log TOWN status: Meeting: listen
+#! expect-log TOWN status: Your turn: talk to someone
+#! expect-log TOWN status: Talk to someone to accuse them
+#! expect-log (?s)TOWN status: Meeting.*TOWN says: Evening falls
+#! expect-no-log IDLE AI START
+#! start potos_house.state
+cmd camera_off
+frames 20
+cmd shadow_town 7
+until u16 00DC == 503 1500
+page-text 40000 Day two
+shot day2

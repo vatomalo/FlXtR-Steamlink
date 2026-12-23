@@ -2,15 +2,18 @@
  * and helpers it uses. The rules are in som_expedition.h; places come from
  * the same worker, cache and shared map 503 as the Town of Shadows, travel
  * and defeat from the mode policy. */
-enum {EXP_OFF,EXP_MAKE,EXP_GO,EXP_PLAY,EXP_PAY,EXP_RELIC,EXP_RELIC_ANSWER,EXP_ROAD,EXP_ROAD_ANSWER,EXP_HOME,EXP_OUT};
+enum {EXP_OFF,EXP_MAKE,EXP_GO,EXP_PLAY,EXP_PAY,EXP_GATE,EXP_RELIC,EXP_RELIC_ANSWER,EXP_ROAD,EXP_ROAD_ANSWER,EXP_HOME,EXP_OUT};
 #define SOM_EXP_RECORD_FILE "/home/apps/retroarch/cores/experimental/som_expedition.txt"
 #define SOM_EXP_MARKS 3u
+#define SOM_EXP_WAIT_MS 45000.0      /* a slow land on the Steam Link takes 15 s of its processor */
 static struct {
     unsigned phase,origin,foes,spawned,gone;unsigned long until,cleared;double deadline;
     uint8_t state[SEX_FOES],record[3],feather;uint16_t hp[SEX_FOES];      /* 0 not met, 1 met, 2 beaten; its HP when last seen */
     struct {int x,y;unsigned long at;uint8_t ticks;} mark[SOM_EXP_MARKS];unsigned long danger;
-    MpMenuScript menu;uint8_t live;int chosen;uint8_t ended,champion_seen;unsigned long call;
+    MpMenuScript menu;uint8_t live;int chosen;uint8_t ended,champion_seen;unsigned long call;unsigned calls,sum,ahead;unsigned long moved;
+    int gate_x,gate_y;uint8_t gate_armed,relic_done;unsigned long pilot;
 } expedition;
+static SntTown exp_place;                /* the place the party stands in */
 static SexRun exp_run;
 static SexRecord exp_record;static int exp_record_ready;
 static void som_exp_record_load(void){
@@ -57,7 +60,7 @@ static int som_exp_start(const uint8_t *ram,uint32_t seed,unsigned biome){
     }
     memset(&expedition,0,sizeof(expedition));
     sex_begin(&exp_run,seed,ram[0xE181u]+1u,records,biome);
-    expedition.phase=EXP_MAKE;expedition.origin=map;expedition.deadline=snt_now_ms()+SNT_WAIT_MS;
+    expedition.phase=EXP_MAKE;expedition.origin=map;expedition.deadline=snt_now_ms()+SOM_EXP_WAIT_MS;
     som_arena_say("Watts readies the road|wait here a moment");
     fprintf(stderr,"[som-ai] EXPEDITION begins from map %u: seed %08lX, party level %u\n",map,(unsigned long)seed,exp_run.level);
     return 1;
@@ -72,7 +75,7 @@ static void som_exp_finish(const char *how){
 }
 /* The next place is ready: put it in the shared map and go there. */
 static void som_exp_make(uint8_t *ram){
-    static SntTown place;
+    static SntTown place;                /* the worker writes here: never the one in play */
     const unsigned map=som_word(ram+0xDC)&0x1FFu;
     const int first=!som_mode_is(&mode_state,SOM_MODE_EXPEDITION);
     const SomBiome *b=&som_biomes[exp_run.here.biome];
@@ -109,15 +112,77 @@ static void som_exp_make(uint8_t *ram){
     snt_put_lit_place(live,&place,exp_run.here.biome,1);
     memset(expedition.state,0,sizeof(expedition.state));memset(expedition.mark,0,sizeof(expedition.mark));
     memset(expedition.record,0xFF,sizeof(expedition.record));
-    expedition.spawned=expedition.gone=0;expedition.champion_seen=0;expedition.call=frame_number+300ul;expedition.phase=EXP_GO;expedition.until=frame_number+600ul;
+    expedition.spawned=expedition.gone=0;expedition.champion_seen=0;expedition.call=frame_number+300ul;expedition.calls=expedition.ahead=0;expedition.moved=frame_number+600ul;
+    exp_place=place;expedition.gate_armed=expedition.relic_done=0;
+    {   /* the way on opens where the champion stood: the far end, on ground the party can reach */
+        const uint8_t *e=place.records[expedition.foes?expedition.foes-1u:0u];
+        expedition.gate_x=expedition.foes?16*e[2]+8:16*21+8;expedition.gate_y=expedition.foes?16*e[3]+8:16*30+8;
+    }
+    expedition.phase=EXP_GO;expedition.until=frame_number+600ul;
     som_clone_pending=&native_town_clone;som_clone_origin=map;som_clone_deadline=frame_number+180u;
     fprintf(stderr,"[som-ai] EXPEDITION depth %u: %s%s, level %u, %u monsters, %u rooms\n",exp_run.depth,b->name,
             exp_run.here.risky?" (risky)":"",sex_level(&exp_run),expedition.foes,place.rooms);
 }
+/* While the party fights, both lands behind the gate are made in the
+ * background, one after the other: the road then opens without a wait. */
+static void som_exp_look_ahead(void){
+    if(expedition.ahead>1u||exp_run.depth>=SEX_DEPTHS||frame_number%30ul)return;
+    SexRun next=exp_run;sex_roads(&next,som_exp_records());sex_take_road(&next,expedition.ahead);
+    const int r=snt_worker_request(next.here.biome,som_biomes[next.here.biome].sample[0],SEX_ROOMS,1u,sex_place_seed(&next),NULL);
+    if(!r)return;
+    fprintf(stderr,"[som-ai] EXPEDITION road %u ahead: %s %s\n",expedition.ahead+1u,som_biomes[next.here.biome].name,r>0?"ready":"failed");
+    expedition.ahead++;
+}
 static int som_exp_alive(const uint8_t *m){return m[0]==1u&&m[0x180]<0x57u&&som_word(m+0x182)!=0u;}
 /* Follows every monster of the place by the map record it was made from. */
+/* Tiles to walk from (x,y), over the floor of the place in play. */
+static void som_exp_steps(int x,int y,uint16_t far[SOMG_CELLS]){
+    static uint16_t q[SOMG_CELLS];unsigned head=0,n=0;
+    memset(far,0xFF,SOMG_CELLS*sizeof(far[0]));
+    if(!snt_floor(&exp_place,x,y)){              /* beside a wall: the floor next to it */
+        for(unsigned d=0;d<4u;d++)if(snt_floor(&exp_place,x+somg_dx[d],y+somg_dy[d])){x+=somg_dx[d];y+=somg_dy[d];break;}
+        if(!snt_floor(&exp_place,x,y))return;
+    }
+    far[(unsigned)y*SOMG_W+(unsigned)x]=0;q[n++]=(uint16_t)((unsigned)y*SOMG_W+(unsigned)x);
+    while(head<n){
+        const unsigned c=q[head++];
+        for(unsigned d=0;d<4u;d++){
+            const int nx=(int)(c%SOMG_W)+somg_dx[d],ny=(int)(c/SOMG_W)+somg_dy[d];
+            if(!snt_floor(&exp_place,nx,ny))continue;
+            const unsigned k=(unsigned)ny*SOMG_W+(unsigned)nx;
+            if(far[k]==0xFFFFu){far[k]=(uint16_t)(far[c]+1u);q[n++]=(uint16_t)k;}
+        }
+    }
+}
+static int som_exp_in_play(unsigned r);
+/* The game does not bring a waiting monster in: put them on the floor near the party. */
+static void som_exp_bring(uint8_t *ram){
+    static uint16_t far[SOMG_CELLS];
+    const uint8_t *h=ram+0xE000u+0x200u*(som_pad1_member_in(ram)%3u);
+    som_exp_steps((int)som_word(h+2)/16,(int)som_word(h+4)/16,far);
+    unsigned at=0;
+    for(unsigned r=0;r<expedition.foes;r++){
+        if(!som_exp_in_play(r))continue;
+        while(at<SOMG_CELLS&&(far[at]<4u||far[at]>7u||!snt_floor(&exp_place,(int)(at%SOMG_W)-1,(int)(at/SOMG_W))||
+              !snt_floor(&exp_place,(int)(at%SOMG_W)+1,(int)(at/SOMG_W))))at++;
+        if(at>=SOMG_CELLS)return;
+        uint8_t *e=ram+SOM_ARENA_LIST+16u*r;
+        e[0]=1;e[9]=0x0F;e[10]=(uint8_t)((e[10]&0x80u)|(at%SOMG_W));e[11]=(uint8_t)((e[11]&0x80u)|(at/SOMG_W));
+        fprintf(stderr,"[som-ai] EXPEDITION monster %u brought to %u,%u\n",r,at%SOMG_W,at/SOMG_W);
+        at+=2u;
+    }
+}
+/* In play now: the first three not beaten yet. More would make the game trade
+ * them in and out of its three slots as the party walks. The champion is last. */
+static int som_exp_in_play(unsigned r){
+    unsigned before=0;
+    if(r>=expedition.foes||expedition.state[r]==2u)return 0;
+    for(unsigned i=0;i<r;i++)before+=expedition.state[i]!=2u;
+    return before<SEX_OUT;
+}
 static void som_exp_foes(uint8_t *ram){
     const uint8_t *records=som_exp_records();
+    for(unsigned r=0;r<expedition.foes;r++)ram[SOM_ARENA_LIST+16u*r+9u]=som_exp_in_play(r)?0x0F:0xFF;
     for(unsigned k=0;k<3u;k++){
         uint8_t *m=ram+0xE600u+0x200u*k;
         const int r=(int)k==familiar.slot?-1:som_eco_actor_record(ram,k);
@@ -160,24 +225,54 @@ static void som_exp_foes(uint8_t *ram){
     /* The game looks for the next ones only while the party walks. With none
      * out and some still waiting, have it look again (as the arena's waves do);
      * it finds those within about 24 tiles, the pointer leads to the others. */
+    /* Nothing hurt, met or beaten for 40 seconds: a monster is caught behind
+     * something or cannot be found. Whoever is out comes to the party. */
+    unsigned sum=expedition.gone*7919u+expedition.spawned*977u;
+    for(unsigned k=0;k<3u;k++)if(expedition.record[k]<SEX_FOES)sum+=som_word(ram+0xE782u+0x200u*k)*(k+1u)+expedition.record[k]*131u;
+    if(sum!=expedition.sum){expedition.sum=sum;if(expedition.moved<=frame_number)expedition.moved=frame_number;}
+    else if(frame_number>expedition.moved+2400ul&&som_overlay_field()){
+        static uint16_t far[SOMG_CELLS];unsigned at=0;
+        const uint8_t *h=ram+0xE000u+0x200u*(som_pad1_member_in(ram)%3u);
+        som_exp_steps((int)som_word(h+2)/16,(int)som_word(h+4)/16,far);
+        expedition.moved=frame_number;
+        for(unsigned k=0;k<3u;k++){
+            uint8_t *m=ram+0xE600u+0x200u*k;
+            if(expedition.record[k]>=SEX_FOES||!som_exp_alive(m))continue;
+            while(at<SOMG_CELLS&&(far[at]<3u||far[at]>6u))at++;
+            if(at>=SOMG_CELLS)break;
+            fprintf(stderr,"[som-ai] EXPEDITION nothing happens: monster %u comes from %u,%u to %u,%u (party at %u,%u)\n",expedition.record[k],
+                    som_word(m+2)/16u,som_word(m+4)/16u,at%SOMG_W,at/SOMG_W,som_word(h+2)/16u,som_word(h+4)/16u);
+            som_put_word(m+2,(uint16_t)(16u*(at%SOMG_W)+8u));som_put_word(m+4,(uint16_t)(16u*(at/SOMG_W)+8u));
+            at+=3u;
+        }
+    }
     int out=0;
     for(unsigned k=0;k<3u;k++)if((int)k!=familiar.slot&&ram[0xE600u+0x200u*k]==1u&&ram[0xE780u+0x200u*k]<0x57u)out=1;   /* a body is no monster */
-    if(out||expedition.gone>=expedition.foes)expedition.call=frame_number+120ul;
+    if(out||expedition.gone>=expedition.foes){expedition.call=frame_number+120ul;expedition.calls=0;}
     else if(frame_number>=expedition.call){
         static const uint8_t refresh[2]={0x09,0x00};
+        if(expedition.calls>=5u){                    /* they will not come: never leave the party with nothing to do */
+            for(unsigned r=0;r<expedition.foes;r++)if(expedition.state[r]!=2u){
+                expedition.state[r]=2;expedition.gone++;ram[SOM_ARENA_LIST+16u*r+9u]=0xFF;
+                fprintf(stderr,"[som-ai] EXPEDITION monster %u is gone: counted\n",r);
+            }
+            return;
+        }
+        if(expedition.calls>=2u)som_exp_bring(ram);
         if(som_arena_script(ram,refresh,2u)){
-            expedition.call=frame_number+180ul;
-            fprintf(stderr,"[som-ai] EXPEDITION calls the next monsters\n");
+            expedition.call=frame_number+180ul;expedition.calls++;
+            fprintf(stderr,"[som-ai] EXPEDITION calls the next monsters (%u)\n",expedition.calls);
         }
     }
 }
-/* The nearest monster still to be beaten, as a direction. */
+/* The nearest monster still to be beaten, or the open gate, as a direction. */
 static const char *som_exp_way(const uint8_t *ram){
-    static const char *const name[3][3]={{"NW","N","NE"},{"W","HERE","E"},{"SW","S","SE"}};
+    static const char *const name[3][3]={{"NW","N","NE"},{"W","close by","E"},{"SW","S","SE"}};
     const uint8_t *h=ram+0xE000u+0x200u*(som_pad1_member_in(ram)%3u);
     int bx=0,by=0;long best=-1;
-    for(unsigned r=0;r<expedition.foes;r++){
-        if(expedition.state[r]==2u)continue;
+    if(expedition.phase!=EXP_PLAY){bx=expedition.gate_x-(int)som_word(h+2);by=expedition.gate_y-(int)som_word(h+4);best=0;}
+    else for(unsigned r=0;r<expedition.foes;r++){
+        if(!som_exp_in_play(r))continue;
         const uint8_t *e=ram+SOM_ARENA_LIST+16u*r;
         int x=16*(e[10]&0x7F)+8,y=16*(e[11]&0x7F)+8;
         for(unsigned k=0;k<3u;k++)if(expedition.record[k]==r){const uint8_t *m=ram+0xE600u+0x200u*k;x=(int)som_word(m+2);y=(int)som_word(m+4);}
@@ -272,23 +367,26 @@ static void som_exp_frame(void){
         if(!som_exp_answered(ram))return;
         const int k=expedition.chosen;
         if(expedition.phase==EXP_RELIC_ANSWER){
-            if(k<0||k>1){expedition.phase=EXP_RELIC;expedition.until=frame_number+90ul;return;}
+            if(k<0||k>1){expedition.phase=EXP_GATE;expedition.gate_armed=0;return;}     /* closed: step in again */
             exp_run.relics|=(uint8_t)(1u<<exp_run.offer[k]);
             char text[80];snprintf(text,sizeof(text),"%s|%s",sex_relic[exp_run.offer[k]].name,sex_relic[exp_run.offer[k]].what);
             som_arena_say(text);
             fprintf(stderr,"[som-ai] EXPEDITION relic: %s\n",sex_relic[exp_run.offer[k]].name);
-            expedition.phase=EXP_ROAD;expedition.until=frame_number+120ul;
+            expedition.relic_done=1;expedition.phase=EXP_ROAD;expedition.until=frame_number+90ul;
         }else{
-            if(k<0){expedition.phase=EXP_ROAD;expedition.until=frame_number+240ul;return;}   /* closed: look around a little */
+            if(k<0){expedition.phase=EXP_GATE;expedition.gate_armed=0;return;}
             if(k>1){expedition.phase=EXP_HOME;return;}
             sex_take_road(&exp_run,(unsigned)k);
             fprintf(stderr,"[som-ai] EXPEDITION road %d: %s\n",k+1,som_biomes[exp_run.here.biome].name);
-            expedition.phase=EXP_MAKE;expedition.deadline=snt_now_ms()+SNT_WAIT_MS;
+            expedition.phase=EXP_MAKE;expedition.deadline=snt_now_ms()+SOM_EXP_WAIT_MS;
         }
         return;
     }
+    /* The monsters are watched on every frame: they also fall while a message
+     * box of the fight is open. */
+    if(expedition.phase==EXP_PLAY&&map==SNT_MAP&&ram[0xE4]==1u&&ram[0xE000]==1u)som_exp_foes(ram);
     const unsigned leave=(1u<<RETRO_DEVICE_ID_JOYPAD_L)|(1u<<RETRO_DEVICE_ID_JOYPAD_R)|(1u<<RETRO_DEVICE_ID_JOYPAD_START);
-    if(expedition.phase==EXP_PLAY&&map==SNT_MAP&&!ram[0xD0]&&(som_intro_physical_buttons()&leave)==leave){
+    if((expedition.phase==EXP_PLAY||expedition.phase==EXP_GATE)&&map==SNT_MAP&&!ram[0xD0]&&(som_intro_physical_buttons()&leave)==leave){
         expedition.phase=EXP_HOME;expedition.until=0;}
     if(!som_overlay_field()||ram[0xFF]||ram[0xF1]||ram[0x52]||ram[0xD0]||ram[0x7D]==1u||som_manual_disciplines)return;
     if(expedition.phase==EXP_OUT)return;                                 /* the mode's end finishes the run */
@@ -301,10 +399,10 @@ static void som_exp_frame(void){
         expedition.phase=expedition.foes?EXP_PLAY:EXP_PAY;expedition.danger=0;
     }
     if(expedition.phase==EXP_PLAY){
-        som_exp_foes(ram);som_exp_dangers(ram);
+        som_exp_dangers(ram);som_exp_look_ahead();
         if(expedition.gone>=expedition.foes){
             memset(expedition.mark,0,sizeof(expedition.mark));
-            expedition.phase=EXP_PAY;expedition.until=frame_number+150ul;
+            expedition.phase=EXP_PAY;expedition.until=frame_number+90ul;
         }
         return;
     }
@@ -323,8 +421,19 @@ static void som_exp_frame(void){
         else snprintf(text,sizeof(text),"All clear!|%u GP",gp);
         som_overlay_say(&overlay,text,240u);som_exp_record_save();
         fprintf(stderr,"[som-ai] EXPEDITION place %u clear: %u GP, item %u x%u\n",exp_run.depth,gp,item,gifts);
-        if(exp_run.depth>=SEX_DEPTHS){expedition.ended=1;expedition.phase=EXP_HOME;expedition.until=frame_number+300ul;}
-        else{expedition.phase=EXP_RELIC;expedition.until=frame_number+200ul;}
+        expedition.phase=EXP_GATE;expedition.gate_armed=0;expedition.until=frame_number+150ul;
+        expedition.ended=exp_run.depth>=SEX_DEPTHS;
+        fprintf(stderr,"[som-ai] EXPEDITION gate open at %d,%d\n",expedition.gate_x,expedition.gate_y);
+    }else if(expedition.phase==EXP_GATE){            /* the way on: walk into the light */
+        const uint8_t *h=ram+0xE000u+0x200u*(som_pad1_member_in(ram)%3u);
+        const int dx=abs((int)som_word(h+2)-expedition.gate_x),dy=abs((int)som_word(h+4)-expedition.gate_y);
+        if(!expedition.gate_armed){
+            if(expedition.gate_armed==0&&(dx>=26||dy>=26))expedition.gate_armed=1;
+            else if(frame_number>=expedition.until+600ul)expedition.gate_armed=1;     /* they never stepped off it */
+        }else if(dx<=14&&dy<=14){
+            fprintf(stderr,"[som-ai] EXPEDITION gate taken after place %u\n",exp_run.depth);
+            expedition.phase=expedition.ended?EXP_HOME:expedition.relic_done?EXP_ROAD:EXP_RELIC;expedition.until=0;
+        }
     }else if(expedition.phase==EXP_RELIC){
         if(!sex_offers(&exp_run)){expedition.phase=EXP_ROAD;return;}
         const char *const label[2]={sex_relic[exp_run.offer[0]].name,sex_relic[exp_run.offer[1]].name};
@@ -355,12 +464,13 @@ static void som_exp_view(const uint8_t *ram,unsigned width,unsigned height,size_
     if(!som_exp_seen(ram))return;
     char line[64];
     if(expedition.phase==EXP_PLAY)snprintf(line,sizeof(line),"%u of %u: %u left, %s",exp_run.depth,SEX_DEPTHS,expedition.foes-expedition.gone,som_exp_way(ram));
+    else if(expedition.phase==EXP_GATE)snprintf(line,sizeof(line),"Clear! %s: %s",expedition.ended?"The gate home":"Step into the gate",som_exp_way(ram));
     else snprintf(line,sizeof(line),"%u of %u: clear",exp_run.depth,SEX_DEPTHS);
     som_overlay_label(overlay_frame,width,height,pitch,pixel_format,line,128,3,1,
                       exp_run.here.risky?som_overlay_color(pixel_format,255,190,120):som_overlay_color(pixel_format,200,230,255));
 }
 static int som_exp_marked(void){
-    return expedition.phase==EXP_PLAY&&(expedition.mark[0].ticks||expedition.mark[1].ticks||expedition.mark[2].ticks);
+    return expedition.phase==EXP_GATE||(expedition.phase==EXP_PLAY&&(expedition.mark[0].ticks||expedition.mark[1].ticks||expedition.mark[2].ticks));
 }
 /* The marks of the land's dangers, on the ground of the picture before the camera frames it. */
 static void som_exp_marks_draw(const uint8_t *ram,void *pixels,unsigned width,unsigned height,size_t pitch){
@@ -371,6 +481,23 @@ static void som_exp_marks_draw(const uint8_t *ram,void *pixels,unsigned width,un
     SomPsiDraw d={pixels,width/sx,height/sy,sx,sy,(unsigned)pixel_format,pitch,som_overlay_color(pixel_format,c[0],c[1],c[2]),
         som_overlay_color(pixel_format,(c[0]+255u)/2u,(c[1]+255u)/2u,(c[2]+255u)/2u),som_overlay_color(pixel_format,c[0]/3u,c[1]/3u,c[2]/3u)};
     const uint8_t *h=ram+0xE000u+0x200u*(som_pad1_member_in(ram)%3u);
+    if(expedition.phase==EXP_GATE){                  /* a column of light, rings rising through it */
+        int x,y;som_psi_xy(ram,h[0x0B],expedition.gate_x,expedition.gate_y,&x,&y);
+        SomPsiDraw g=d;g.violet=som_overlay_color(pixel_format,120,220,255);g.pale=som_overlay_color(pixel_format,255,255,255);
+        g.dark=som_overlay_color(pixel_format,40,90,150);
+        /* two pillars of light and an arch: read as a doorway from afar */
+        for(int up=0;up<40;up++){
+            const uint32_t ink=((unsigned)up+frame_number/2ul)%8ul<2u?g.pale:g.violet;
+            for(int w=0;w<3;w++){som_psi_px(&g,x-17+w,y-up,w==1?g.pale:ink);som_psi_px(&g,x+15+w,y-up,w==1?g.pale:ink);}
+            if(((unsigned)up*7u+frame_number/3ul)%5ul==0u)for(int w=-13;w<=13;w+=2)som_psi_px(&g,x+w+(up&1),y-up,g.dark);
+        }
+        for(int w=-17;w<=17;w++){
+            const int rise=40+(17*17-w*w)/36;
+            som_psi_px(&g,x+w,y-rise,g.pale);som_psi_px(&g,x+w,y-rise-1,g.violet);som_psi_px(&g,x+w,y-rise-2,g.violet);
+        }
+        som_psi_ring(&g,x,y,22,11,(unsigned)(frame_number/4ul)&15u,1u);
+        return;
+    }
     for(unsigned i=0;i<SOM_EXP_MARKS;i++){
         if(!expedition.mark[i].ticks)continue;
         int x,y;som_psi_xy(ram,h[0x0B],expedition.mark[i].x,expedition.mark[i].y,&x,&y);
@@ -380,10 +507,57 @@ static void som_exp_marks_draw(const uint8_t *ram,void *pixels,unsigned width,un
         som_psi_ring(&d,x,y,r<4?4:r,r<8?3:r-7,(unsigned)(frame_number/2ul)&15u,1u);
     }
 }
+/* A player for the tests: walks to the nearest monster and strikes, walks into
+ * the gate, answers the menus with B. Real buttons, real blows. */
+static int som_exp_piloted(void){return expedition.pilot&&expedition.phase!=EXP_OFF;}
+static uint16_t som_exp_pilot(void){
+    static uint16_t far[SOMG_CELLS];static unsigned long asked;static int tx=-1,ty=-1;
+    uint8_t *ram=som_live_wram();
+    if(!ram||!expedition.pilot||!expedition.phase)return 0;
+    if(expedition.pilot==2ul)for(unsigned k=0;k<3u;k++)          /* "expedition_pilot healed": the way through is tested, not the fight */
+        if(som_word(ram+0xE182u+0x200u*k)&&som_word(ram+0xE182u+0x200u*k)<som_word(ram+0xE184u+0x200u*k))som_put_word(ram+0xE182u+0x200u*k,som_word(ram+0xE184u+0x200u*k));
+    if(ram[0xD0]||expedition.phase==EXP_RELIC_ANSWER||expedition.phase==EXP_ROAD_ANSWER)return expedition.pilot!=3ul&&frame_number%50ul<3ul?1u<<RETRO_DEVICE_ID_JOYPAD_B:0u;
+    if((expedition.phase!=EXP_PLAY&&expedition.phase!=EXP_GATE)||(som_word(ram+0xDC)&0x1FFu)!=SNT_MAP)return 0;
+    const uint8_t *h=ram+0xE000u+0x200u*(som_pad1_member_in(ram)%3u);
+    const int hx=(int)som_word(h+2),hy=(int)som_word(h+4);int gx=expedition.gate_x,gy=expedition.gate_y;
+    if(expedition.phase==EXP_PLAY){
+        long best=-1;
+        for(unsigned r=0;r<expedition.foes;r++){
+            if(!som_exp_in_play(r))continue;
+            const uint8_t *e=ram+SOM_ARENA_LIST+16u*r;int x=16*(e[10]&0x7F)+8,y=16*(e[11]&0x7F)+8;
+            for(unsigned k=0;k<3u;k++)if(expedition.record[k]==r){const uint8_t *m=ram+0xE600u+0x200u*k;x=(int)som_word(m+2);y=(int)som_word(m+4);}
+            const long d=(long)abs(x-hx)+abs(y-hy);if(best<0||d<best){best=d;gx=x;gy=y;}
+        }
+    }
+    const int dx=gx-hx,dy=gy-hy;uint16_t b=0;
+    const uint16_t R=1u<<RETRO_DEVICE_ID_JOYPAD_RIGHT,L=1u<<RETRO_DEVICE_ID_JOYPAD_LEFT,U=1u<<RETRO_DEVICE_ID_JOYPAD_UP,D=1u<<RETRO_DEVICE_ID_JOYPAD_DOWN;
+    if(expedition.phase==EXP_PLAY&&abs(dx)<30&&abs(dy)<30){            /* face it and strike when the gauge is full */
+        const unsigned beat=(unsigned)(frame_number%64ul);
+        if(abs(dx)<8&&abs(dy)<8)return beat<16u?((frame_number/64ul)&1ul?L:R):0;    /* on top of it: step aside */
+        b=beat<5u?(abs(dx)>abs(dy)?dx>0?R:L:dy>0?D:U):beat>=8u&&beat<11u?1u<<RETRO_DEVICE_ID_JOYPAD_B:0u;
+        return b;
+    }
+    if(expedition.phase==EXP_GATE&&!expedition.gate_armed)return (frame_number/60ul)&1ul?L|D:R|U;
+    if(tx!=gx/16||ty!=gy/16||frame_number>=asked){tx=gx/16;ty=gy/16;asked=frame_number+60ul;som_exp_steps(tx,ty,far);}
+    const int cx=hx/16,cy=hy/16;unsigned now=0xFFFFu;int to=-1;
+    if(cx>=0&&cy>=0&&cx<(int)SOMG_W&&cy<(int)SOMG_H)now=far[(unsigned)cy*SOMG_W+(unsigned)cx];
+    for(unsigned d=0;d<4u;d++){
+        const int x=cx+somg_dx[d],y=cy+somg_dy[d];
+        if(x<0||y<0||x>=(int)SOMG_W||y>=(int)SOMG_H)continue;
+        const unsigned f=far[(unsigned)y*SOMG_W+(unsigned)x];if(f<now){now=f;to=(int)d;}
+    }
+    if(to<0||now==0xFFFFu){if(dx>2)b|=R;else if(dx<-2)b|=L;if(dy>2)b|=D;else if(dy<-2)b|=U;return b;}
+    const int wx=16*(cx+somg_dx[to])+8-hx,wy=16*(cy+somg_dy[to])+8-hy;
+    if(wx>2)b|=R;else if(wx<-2)b|=L;
+    if(wy>2)b|=D;else if(wy<-2)b|=U;
+    if(frame_number%240ul>220ul)b=(frame_number/240ul)&1ul?U|L:D|R;    /* free itself from a corner */
+    return b;
+}
 /* expedition SEED [LAND] / expedition_road K / expedition_clear / expedition_home (tests) */
 static int som_exp_command(const char *command){
     uint8_t *ram=som_live_wram();unsigned seed;char land[32]="";
     if(!ram||!on_turbo)return 0;
+    if(!strncmp(command,"expedition_pilot",16)){expedition.pilot=strstr(command,"off")?0:strstr(command,"walk")?3:strstr(command,"healed")?2:1;return expedition.phase!=EXP_OFF;}
     if(!strcmp(command,"expedition_home")&&expedition.phase>=EXP_PLAY){expedition.phase=EXP_HOME;expedition.until=0;return 1;}
     const int clear=!strcmp(command,"expedition_clear");
     if((clear||!strcmp(command,"expedition_strike"))&&expedition.phase==EXP_PLAY){   /* the monsters that are out struck down; clear: the others gone */

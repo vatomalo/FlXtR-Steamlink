@@ -43,7 +43,7 @@ static inline unsigned sex_land_level(unsigned biome,const uint8_t *records){
 }
 /* Monster level wanted in a place: a little under the party at first. */
 static inline unsigned sex_level(const SexRun *r){
-    const unsigned lv=r->level*(70u+9u*r->depth)/100u+(r->here.risky?3u:0u);
+    const unsigned lv=r->level*(55u+10u*r->depth)/100u+(r->here.risky?3u:0u);
     return lv<1u?1u:lv>70u?70u:lv;
 }
 /* A land for a road: not seen yet, its own monsters near the party's level. */
@@ -75,7 +75,7 @@ static inline unsigned sex_offers(SexRun *r){
 }
 static inline void sex_begin(SexRun *r,uint32_t seed,unsigned level,const uint8_t *records,unsigned biome){
     memset(r,0,sizeof(*r));r->seed=seed;r->level=(uint8_t)(level<1u?1u:level>99u?99u:level);r->depth=1;
-    r->here.biome=(uint8_t)(biome<SBIO_COUNT?biome:sex_land(r,records,sex_mix(seed,0,3u),0));
+    r->here.biome=(uint8_t)(biome<SBIO_COUNT?biome:sex_land(r,records,sex_mix(seed,0,3u),1u<<SBIO_SHIP));   /* slow to make: never the land the party waits for */
     r->seen=1u<<r->here.biome;
 }
 static inline void sex_take_road(SexRun *r,unsigned which){
@@ -84,6 +84,7 @@ static inline void sex_take_road(SexRun *r,unsigned which){
 static inline uint32_t sex_place_seed(const SexRun *r){return sex_mix(r->seed,r->depth,100u+r->here.biome+(r->here.risky?50u:0u));}
 
 /* ---- the monsters of a place ---- */
+#define SEX_OUT 3u                       /* monsters in play at once: the game has three slots */
 static inline unsigned sex_foe_count(const SexRun *r){
     const unsigned n=3u+r->depth+(r->here.risky?1u:0u);return n>SEX_FOES?SEX_FOES:n;
 }
@@ -132,7 +133,8 @@ static inline unsigned sex_place_foes(const SexRun *r,SntTown *t,const uint8_t *
         }
         if(best==SOMG_CELLS)continue;
         uint8_t *e=t->records[n++];
-        e[0]=0;e[1]=0x0F;e[2]=(uint8_t)(best%SOMG_W);e[3]=(uint8_t)(best/SOMG_W);e[4]=0x40;
+        e[0]=0;e[1]=n<=SEX_OUT?0x0F:0xFF;   /* the game holds three: the others wait their turn */
+        e[2]=(uint8_t)(best%SOMG_W);e[3]=(uint8_t)(best/SOMG_W);e[4]=0x40;
         e[5]=(uint8_t)sbio_foe(r->here.biome,records,sex_level(r),sex_mix(seed,k,41u));e[6]=0x01;e[7]=0xC0;
     }
     t->count=n;t->hdr[7]=0xFF;                   /* the three monster slots, as on the game's fighting maps */
@@ -145,7 +147,7 @@ static inline unsigned sex_hp_percent(const SexRun *r,unsigned species,int champ
     unsigned p=100u*(want+6u)/(own+6u);
     p=p<25u?25u:p>300u?300u:p;
     if(r->here.risky)p=p*5u/4u;
-    if(champion)p*=3u;
+    if(champion)p*=2u;
     if(sex_has(r,SEX_R_EDGE))p=p*4u/5u;
     return p;
 }

@@ -883,6 +883,12 @@ static inline int mp_sh_turn(MpShSession *s,unsigned who){
     }
     return MP_STEP_OK;
 }
+/* The meeting ends now: no more speeches, the nominations are next. */
+static inline int mp_sh_end_talk(MpShSession *s){
+    if(s->done||s->pub.phase!=MP_PH_DISCUSS)return 0;
+    s->pub.round=3u;s->cursor=0;s->wait_kind=MP_ASK_NONE;s->wait_seat=MP_NONE;s->human_stmt_set=0;
+    return 1;
+}
 /* ---- one phase ---- */
 static inline unsigned mp_sh_majority(const MpPublic *p){return mp_alive_count(p)/2u+1u;}
 static inline int mp_sh_step(MpShSession *s){

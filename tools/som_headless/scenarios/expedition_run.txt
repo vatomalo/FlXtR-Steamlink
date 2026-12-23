@@ -27,7 +27,9 @@ shot place1
 frames 400
 shot later1
 cmd expedition_clear
-until u8 A170 == 0x5A 1500
+cmd expedition_pilot walk
+until u8 A170 == 0x5A 4000
+cmd expedition_pilot off
 frames 30
 shot relic
 hold B 2
@@ -46,7 +48,9 @@ frames 120
 shot place2
 expect u16 00DC == 503
 cmd expedition_clear
-until u8 A170 == 0x5A 1500
+cmd expedition_pilot walk
+until u8 A170 == 0x5A 4000
+cmd expedition_pilot off
 frames 30
 hold B 2
 frames 60

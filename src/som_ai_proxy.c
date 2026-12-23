@@ -102,6 +102,7 @@ static void som_nimbus_party_frame(uint8_t *ram);
 #include "som_render_budget.h"
 #include "som_render_policy.h"
 #include "som_text_box.h"
+#include "som_native_hud.h"
 static SomRenderBudget render_budget;
 static int render_budget_enabled=-1;
 static unsigned render_policy_previous_map;
@@ -481,6 +482,12 @@ static const SomCloneMap *som_clone_find(unsigned map){
     return som_clone_by_id(map);
 }
 static int som_mapgen_command(const char *command);
+/* The game's own HUD is kept from loading (som_native_hud.h); its portraits'
+ * places are then worked out, not looked up among the sprites. */
+static int native_hud_ours,cam_mask_valid;
+static int som_hud_portrait_at(const uint8_t *ram,unsigned who,int *x,int *y){
+    return native_hud_ours?som_nh_place(ram,who,x,y):som_hud_member_portrait(ram,who,x,y);
+}
 static unsigned som_actor;
 static struct {
     unsigned frames,map,actor,place;
@@ -13324,7 +13331,7 @@ static void som_world_draw(uint8_t *frame,unsigned width,unsigned height,size_t 
      * its top row, as the game's own sprites do under the HUD */
     for(unsigned who=0;who<SOM_PARTY_MEMBERS;who++){
         int px,py;
-        if(som_hud_member_portrait(ram,who,&px,&py)&&(t.clip_y==0||py-2<t.clip_y))t.clip_y=py-2;
+        if(som_hud_portrait_at(ram,who,&px,&py)&&(t.clip_y==0||py-2<t.clip_y))t.clip_y=py-2;
     }
     const unsigned vw=width/t.sx,vh=height/t.sy;
     /* choose what to draw: on screen, held/flying first, then nearest the hero */
@@ -19651,7 +19658,7 @@ static int som_hud_native_off(const uint8_t *ram){
     static unsigned gone;
     static int was;
     int x,y,any=0;
-    for(unsigned who=0;who<SOM_PARTY_MEMBERS&&!any;who++)any=som_hud_member_portrait(ram,who,&x,&y);
+    for(unsigned who=0;who<SOM_PARTY_MEMBERS&&!any;who++)any=som_hud_portrait_at(ram,who,&x,&y);
     gone=any?0u:gone<255u?gone+1u:gone;
     const int off=gone>=8u;
     if(off!=was){
@@ -19693,7 +19700,7 @@ static void som_hud_capture_portraits(const uint8_t *ram,const uint8_t *pixels,
     som_hud_portrait_bytes=bytes;
     for(unsigned who=0;who<SOM_PARTY_MEMBERS;who++){
         int x,y;
-        if(!som_hud_member_portrait(ram,who,&x,&y)||x<0||x+16>(int)SOM_CAM_W||y+17>(int)SOM_CAM_H)continue;
+        if(!som_hud_portrait_at(ram,who,&x,&y)||x<0||x+16>(int)SOM_CAM_W||y+17>(int)SOM_CAM_H)continue;
         som_hud_portrait_x[who]=x;
         for(unsigned py=0;py<16u;py++)for(unsigned px=0;px<16u;px++){
             uint32_t color=0;
@@ -19730,6 +19737,24 @@ static void som_panel_bar(unsigned width,unsigned height,size_t pitch,int x,int 
                      (w+2u)*sx,5u*sy,som_overlay_color(pixel_format,28,32,48));
     if(have)som_overlay_fill(overlay_frame,pitch,pixel_format,(unsigned)(x+1)*sx,(unsigned)(y+1)*sy,
                              (w*have/max)*sx,3u*sy,ink);
+}
+/* The portraits from the game's tiles, at the brightness of the picture. */
+static void som_hud_read_portraits(const uint8_t *ram){
+    if(!ram||!backend_retro_get_memory_data||!backend_retro_get_memory_size||
+       backend_retro_get_memory_size(RETRO_MEMORY_VIDEO_RAM)<0x10000u)return;
+    const uint8_t *vram=(const uint8_t*)backend_retro_get_memory_data(RETRO_MEMORY_VIDEO_RAM);
+    if(!vram)return;
+    const unsigned light=ram[0xE6]&0x80u?0u:ram[0xE6]&15u;
+    som_hud_portrait_bytes=pixel_format==1?4u:2u;
+    for(unsigned who=0;who<SOM_PARTY_MEMBERS;who++){
+        uint8_t px[256];uint16_t color[16];uint32_t ink[16];
+        som_nh_portrait(ram,vram,who,px,color);
+        for(unsigned c=0;c<16u;c++)ink[c]=som_overlay_color(pixel_format,(color[c]&31u)*255u/31u*light/15u,
+            (color[c]>>5&31u)*255u/31u*light/15u,(color[c]>>10&31u)*255u/31u*light/15u);
+        const uint32_t key=0xFFFFFFFFu;                  /* no colour of ours: 16-bit ones are smaller, 32-bit ones have no top byte */
+        for(unsigned i=0;i<256u;i++)som_hud_portrait_pixels[who][i]=px[i]?ink[px[i]]:key;
+        som_hud_portrait_key[who]=key;som_hud_portrait_valid[who]=1;
+    }
 }
 static void som_panel_portrait(unsigned width,unsigned height,size_t pitch,int x,int y,unsigned who){
     if(who>=SOM_PARTY_MEMBERS||!som_hud_portrait_valid[who]||
@@ -19776,7 +19801,7 @@ static void som_party_panels(unsigned width,unsigned height,size_t pitch,const u
         columns[who]=-1;
         if(o[0]!=1u||!som_word(o+0x184u))continue;
         int x=som_hud_portrait_x[who],detected_x,py;
-        if(som_hud_member_portrait(ram,who,&detected_x,&py)){
+        if(som_hud_portrait_at(ram,who,&detected_x,&py)){
             x=detected_x;som_hud_portrait_x[who]=detected_x;
         }
         if(x<0)x=0;
@@ -20504,6 +20529,26 @@ static void som_text_box_frame(void){
                 (unsigned)(som_word(ram+0xDCu)&0x1FFu),ram[0xA170],ram[0xD0],ram[0x1D05]);
     som_tb_upload_set(rom,size,!som_tb_ours(ram)||som_tb_native(&text_box)||(!som_tb_busy(ram)&&!som_tb_open(&text_box)));
 }
+/* The game's own HUD, kept from loading in the ROM image in memory
+ * (som_native_hud.h). FLXTR_SOM_NATIVE_HUD=1 keeps the game's. */
+static void som_native_hud_frame(void){
+    static int wanted=-1;
+    if(wanted<0){const char *e=getenv("FLXTR_SOM_NATIVE_HUD");wanted=!(e&&*e=='1');}
+    uint8_t *ram=game_loaded&&on_turbo?som_live_wram():NULL;
+    size_t size=0;uint8_t *rom=ram&&backend_rom?backend_rom(&size):NULL;
+    const int state=rom&&wanted&&test_enabled?som_nh_state(rom,size):0;
+    if(!state){native_hud_ours=0;return;}
+    if(state==1){
+        som_nh_set(rom,size,0);
+        fprintf(stderr,"[som-ai] HUD: the game's own is kept from loading\n");
+    }
+    native_hud_ours=1;
+    if(ram[0xE4]!=1u||backend_retro_get_memory_size(RETRO_MEMORY_VIDEO_RAM)<0x10000u)return;
+    if(som_nh_clear(ram,(uint8_t*)backend_retro_get_memory_data(RETRO_MEMORY_VIDEO_RAM))){
+        cam_mask_valid=0;
+        fprintf(stderr,"[som-ai] HUD: the game's own came with a loaded state: cleared\n");
+    }
+}
 /* Every picture this proxy drew on leaves through here, and nothing may be
  * drawn after it: the text box goes on last, over all else. */
 static void som_present(unsigned width,unsigned height,size_t pitch){
@@ -20531,7 +20576,7 @@ static void som_video_refresh_inner(const void *data,unsigned width,unsigned hei
     if(overlay.speech_bubble&&!gambits.debug_messages)overlay.frames_left=0;
     if(!frontend_video)return;
     if(reset_sleep){frontend_video(data,width,height,pitch);return;}
-    som_text_box_frame();
+    som_text_box_frame();som_native_hud_frame();
     const uint8_t *projected_depth=NULL;
     const size_t projection_pitch=SOM_GRAPHICS_PROJECT_WIDTH*sizeof(uint16_t);
     if(graphics_projection&&data&&data!=RETRO_HW_FRAME_BUFFER_VALID&&
@@ -20774,7 +20819,6 @@ static void som_video_refresh_inner(const void *data,unsigned width,unsigned hei
     static uint32_t cam_copy[SOM_CAM_W*SOM_CAM_H];
     static SomCamPixel cam_text[SOM_CAM_W*SOM_CAM_H];
     static unsigned cam_mask_map;
-    static int cam_mask_valid;
     unsigned cam_texts=0;
     const unsigned cam_bytes=pixel_format==1?4u:2u;
     if(camera_off<0)camera_off=access(camera_off_file,F_OK)==0;
@@ -20817,7 +20861,8 @@ static void som_video_refresh_inner(const void *data,unsigned width,unsigned hei
     /* Dialogue and native menu text are extracted even without a camera shot:
      * yes/no, shop and money prompts use the same native text path. */
     const int cam_look=cam_vram!=NULL;
-    const int hud_mask_reuse=game_loaded&&on_turbo&&hud_ram&&data&&native_scale&&
+    /* nothing of the game's HUD to rub out when it never loads */
+    const int hud_mask_reuse=!native_hud_ours&&game_loaded&&on_turbo&&hud_ram&&data&&native_scale&&
         som_cam_hud_mask_reusable(cam_mask_valid,cam_mask_map,
                                   som_bun_u16(hud_ram+0xDCu),hud_ram[0xD0]!=0u);
     /* Thrown boomerangs with a look: the last frame's spots are what this
@@ -20881,7 +20926,8 @@ static void som_video_refresh_inner(const void *data,unsigned width,unsigned hei
     else for(unsigned y=0;y<height;y++)
         memcpy(overlay_frame+(size_t)y*row,(const uint8_t*)data+(size_t)y*pitch,row);
     pitch=row;
-    if(party_hud_layer)
+    if(party_hud_layer&&native_hud_ours)som_hud_read_portraits(hud_ram);
+    else if(party_hud_layer)
         som_hud_capture_portraits(hud_ram,overlay_frame,width,height,pitch,cam_bytes);
     /* The backend provides an already composited frame. Never invent world
      * pixels behind its native UI. Until a clean world layer is exported,

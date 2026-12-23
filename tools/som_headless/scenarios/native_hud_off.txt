@@ -1,0 +1,19 @@
+# The game's own HUD never loads (som_native_hud.h): its columns stay empty
+# after a state from before, after a door and in a fight; the panels stay.
+#! expect-log HUD: the game's own is kept from loading
+#! expect-no-log HUD party panels off
+#! start potos_house.state
+frames 60
+expect u8 0A55 == 0
+expect u8 0A65 == 0
+expect u8 0A75 == 0
+shot house
+cmd camera_off
+frames 60
+shot flat
+cmd shadow_town 7
+until u16 00DC == 503 1500
+frames 200
+expect u8 0A55 == 0
+expect u8 0A75 == 0
+shot door

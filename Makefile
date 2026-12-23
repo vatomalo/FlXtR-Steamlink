@@ -729,6 +729,12 @@ test-som-parley:
 	$(CC) $(CFLAGS) tests/som_parley_test.c -o build/som-parley-test
 	./build/som-parley-test
 
+.PHONY: test-som-native-hud
+test-som-native-hud:
+	@mkdir -p build
+	$(CC) $(CFLAGS) tests/som_native_hud_test.c -o build/som-native-hud-test
+	./build/som-native-hud-test
+
 .PHONY: test-som-biome
 test-som-biome:
 	@mkdir -p build

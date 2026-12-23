@@ -235,8 +235,20 @@ def main(argv=None):
         parser.error("specify a scenario or --train-boss")
     script = "" if args.train_boss else args.scenario.read_text()
     name = "boss-training" if args.train_boss else args.scenario.stem
-    out = args.out or REPO / "build" / "som-headless" / (name + time.strftime("-%Y%m%d-%H%M%S"))
-    out.mkdir(parents=True, exist_ok=True)
+    if args.out:
+        out = args.out
+        out.mkdir(parents=True, exist_ok=True)
+    else:                        # two runs in the same second must not share a log
+        base = REPO / "build" / "som-headless" / (name + time.strftime("-%Y%m%d-%H%M%S"))
+        for n in range(1000):
+            out = base if not n else base.with_name("%s-%d" % (base.name, n))
+            try:
+                out.mkdir(parents=True)
+                break
+            except FileExistsError:
+                continue
+        else:
+            raise SystemExit("no free run folder for " + base.name)
     run_dir = RUN_ROOT + uuid.uuid4().hex
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)

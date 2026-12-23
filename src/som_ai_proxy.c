@@ -18612,8 +18612,10 @@ static void som_parley_view(const uint8_t *ram,int look,unsigned width,unsigned 
         if(!v->cry||frame_number>=v->cry_until||!som_general_label_at(ram,i,&x,&y)||!som_look_point(look,&x,&y))continue;
         const int w=(int)strlen(v->cry)*6+6;
         int bx=x-w/2,by=y-18;
-        if(bx<2)bx=2;
+        if(w>252)continue;
         if(bx+w>254)bx=254-w;
+        if(bx<2)bx=2;
+        if(by>209)by=209;                        /* a speaker below the picture: the box stays in it (it wrote past the frame) */
         if(by<14)by=14;
         som_overlay_fill(overlay_frame,pitch,pixel_format,(unsigned)bx*sx,(unsigned)by*sy,(unsigned)w*sx,13u*sy,som_overlay_color(pixel_format,250,246,230));
         som_overlay_fill(overlay_frame,pitch,pixel_format,(unsigned)(bx+1)*sx,(unsigned)(by+1)*sy,(unsigned)(w-2)*sx,11u*sy,som_overlay_color(pixel_format,58,26,30));

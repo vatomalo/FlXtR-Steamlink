@@ -146,7 +146,7 @@ def build(work, run_dir, remote):
         extra = " -DSOM_STATIC_BACKEND %s -Wl,--version-script=exports.map" % backend
         (work / "exports.map").write_text("{ global: retro_*; flxtr_som_ai_*; local: *; };\n")
     commands = [
-        cc_proxy + " " + OPT + " -std=c99 -Wall -Wextra -fPIC -shared src/som_ai_proxy.c"
+        cc_proxy + " " + OPT + ASAN_FLAGS + " -std=c99 -Wall -Wextra -fPIC -shared src/som_ai_proxy.c"
                    " -o som_ai_proxy_test.so" + extra + " -ldl -lm -lpthread",
         cc_harness + " -O1 -std=gnu99 -Wall -o som-harness tools/som_headless/som_harness.c -ldl",
     ]
@@ -160,6 +160,19 @@ def build(work, run_dir, remote):
 # SOM_HEADLESS_OPT=-O0: a quick compile while writing a scenario. Checks that
 # count use the default, which is what the core is shipped with.
 OPT = os.environ.get("SOM_HEADLESS_OPT", "-Os")
+# SOM_HEADLESS_ASAN=1: build the proxy with the address checker; a write or read
+# outside its memory stops the run with the source line (local runs only).
+ASAN = os.environ.get("SOM_HEADLESS_ASAN") == "1"
+ASAN_FLAGS = " -g -fno-omit-frame-pointer -fsanitize=address" if ASAN else ""
+
+
+def asan_env():
+    if not ASAN:
+        return ""
+    lib = subprocess.run(["cc", "-print-file-name=libasan.so"], capture_output=True, text=True).stdout.strip()
+    return "ASAN_OPTIONS=detect_leaks=0 LD_PRELOAD=%s " % shlex.quote(lib)
+
+
 if not re.fullmatch(r"-O[0-3s]", OPT):
     raise SystemExit("SOM_HEADLESS_OPT: use -O0 .. -O3 or -Os")
 RUN_ROOT = "/tmp/som-headless-"
@@ -172,7 +185,7 @@ def build_cached(work, run_dir):
     suite's scenarios then share one compile. False when the compiler split
     the placeholder (the caller builds normally)."""
     static = os.environ.get("SOM_HEADLESS_STATIC_BACKEND")
-    digest = hashlib.sha256(Path(__file__).read_bytes() + OPT.encode())
+    digest = hashlib.sha256(Path(__file__).read_bytes() + OPT.encode() + ASAN_FLAGS.encode())
     files = sorted(p for p in (REPO / "src").rglob("*") if p.is_file())
     files.append(Path(__file__).with_name("som_harness.c"))
     if static:
@@ -288,7 +301,7 @@ def main(argv=None):
                       os.environ.get("SOM_HEADLESS_ENV", "").split() + scenario_env(script)
                       if re.match(r"^FLXTR_[A-Z0-9_]+=[A-Za-z0-9_./-]*$", kv)) + \
               ("FLXTR_SOM_GRAPHICS=%s " % graphics_flag if args.graphics else "") + \
-              ("FLXTR_SOM_AI_DIRECT=${SOM_HEADLESS_DIRECT:-1} FLXTR_SOM_AUTO_STATE=0 FLXTR_SOM_TEST_COMMANDS=1 ./som-harness "
+              ("FLXTR_SOM_AI_DIRECT=${SOM_HEADLESS_DIRECT:-1} FLXTR_SOM_AUTO_STATE=0 FLXTR_SOM_TEST_COMMANDS=1 " + asan_env() + "./som-harness "
                "./som_ai_proxy_test.so %s %s %s %s") % (
                    shlex.quote(rom), shlex.quote(start),
                    "--train-boss" if args.train_boss else "scenario.txt", shlex.quote(run_dir))

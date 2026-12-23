@@ -16,6 +16,7 @@ hold RIGHT 8
 frames 10
 frames 20
 cmd object_debug on
+cmd object_remove 2671383937
 cmd object_spawn barrel
 hold B 2
 frames 30

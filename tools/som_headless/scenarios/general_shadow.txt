@@ -27,7 +27,28 @@ frames 200
 hold B 4
 frames 300
 cmd arena_camp 9
-frames 600
+frames 420
+monster 2 30 0
+frames 2
+hold B 2
+frames 28
+monster 2 30 0
+frames 2
+hold B 2
+frames 28
+monster 2 30 0
+frames 2
+hold B 2
+frames 28
+monster 2 30 0
+frames 2
+hold B 2
+frames 28
+monster 2 30 0
+frames 2
+hold B 2
+frames 28
+frames 60
 peek
 hold B 2
 frames 40
@@ -73,5 +94,6 @@ frames 40
 peek
 hold B 2
 frames 40
+peek
 peek
 shot shadow_arena

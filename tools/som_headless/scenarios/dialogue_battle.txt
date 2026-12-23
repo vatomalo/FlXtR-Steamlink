@@ -13,7 +13,8 @@ until u8 A170 != 0 600
 until u8 A170 == 0x56 600
 expect-box 100 120
 shot b0
-expect-box 100 130
+until u8 A170 == 0x56 600
+expect-box 40 45
 shot b1
 expect-box 0 200
 shot b2

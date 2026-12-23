@@ -12,9 +12,11 @@
 # defects this fight found are fixed: a same-species slot replacement in
 # one frame (a new record) is a new generation now, and a general credits
 # a hero's technique damage to that hero's weapon instead of "unknown".
+# (2026-12-23: without the native HUD the fight takes other turns, and the general
+# may walk out of it; either way nothing is of unknown source.)
 #! env FLXTR_SOM_PARLEY=0
 #! expect-log GENERAL \S+ .*\(goblin Shaman, generation 0\) ELECTED in slot \d on map 23
-#! expect-log GENERAL \S+ DEFEATED: .* 0 damage of unknown source; DEAD
+#! expect-log GENERAL \S+ (DEFEATED: .* 0 damage of unknown source; DEAD|VANISHED .* 0 damage of unknown source)
 #! expect-log AUDIT ALL: \d+ occupants \(\d+ ended\), [1-9]\d* defeated; damage BOY [1-9]\d*, GIRL [1-9]\d*, SPRITE [1-9]\d*, monsters \d+, unknown 0
 #! expect-log AUDIT ALL: .*duplicates 0; repeated defeats 0; missed by the audit 0; .*in (\d+) of \1 living frames: CONSISTENT
 #! expect-no-log AUDIT ALL: .*INCONSISTENT

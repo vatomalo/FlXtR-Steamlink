@@ -189,7 +189,7 @@ static void box_frame(const void *data,unsigned w,unsigned h,size_t pitch){
         size++;
         if(memcmp(field[0]+i*bytes,(const uint8_t*)data+i/w*pitch+i%w*bytes,bytes)&&!wrong++)first=i;
     }
-    if(!size)wrong=1;                        /* open, but nothing to see */
+    if(!size&&box.state!=0x50u)wrong=1;      /* open, but nothing to see (its first picture is a dot) */
     if(wrong){box_wrong++;if(wrong>box_worst){box_worst=wrong;box_worst_x=first%w;box_worst_y=first/w;}}
 }
 static int box_reads(const char *words){

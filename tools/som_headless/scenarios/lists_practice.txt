@@ -1,0 +1,17 @@
+# Practice through the menus: More, Practice, Others, Shadow, Hard. The
+# chosen fighter comes; no rating, no gold, no medals, no class experience.
+#! expect-log LISTS match 1: Practice against (Hoot|Sable|Umbra|Kage)
+#! expect-log LISTS match 1 settled: won, rating 800 \(\+0\), 0 GP, 0 medals
+#! expect-log LISTS info: phase 0, .*owed 0, medals 0, rating 800 800 800
+#! expect-no-log LISTS paid
+#! start map52.state
+cmd camera_off
+cmd lists_pilot wins 1
+cmd lists_path 21333
+frames 30
+poke CFCD 6
+until u16 00DC == 503 12000
+until u16 00DC == 52 60000
+until_field 900
+frames 60
+cmd lists_info

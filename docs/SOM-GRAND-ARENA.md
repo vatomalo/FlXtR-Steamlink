@@ -15,7 +15,7 @@ the Steam Link, and no speed was measured there.
 | Survival, up to 99 waves, HP back 8 % a wave, 35 % after each fifth | done; no chosen modifiers |
 | Gauntlet, five stages | done |
 | Cup of eight, league of six; other matches are simulated from the fighters' ratings, classes and tempers | done; no double elimination, seasons, class or faction cups |
-| Practice: no rating, pay or class experience | partial: no choice of opponent or level in the menu |
+| Practice: no rating, pay or class experience; choose the discipline and how good | done; no choice of species, equipment or land |
 | Tag battle, boss rush, free-for-all, faction warfare | **not built**, not offered |
 | Battlefields: 19 lands, 3 layouts, fair starting places checked | done |
 | Ratings (Elo) per hero, team and class; eight divisions | done |

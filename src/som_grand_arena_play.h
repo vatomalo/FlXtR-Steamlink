@@ -21,7 +21,7 @@ static struct {
     uint16_t bench_hp[3],bench_mp[3];uint8_t boy_down;
     unsigned long began;uint32_t cursor;uint8_t greet,cheered,round_result,leaving,first;
     uint8_t purse[SGA_MAX_FOES][5];      /* species + 1, experience and gold as the game has them */
-    unsigned pilot,plays;unsigned long asked,off[SGA_MAX_FOES];
+    unsigned kind;int better;unsigned pilot,plays,path;unsigned long asked,off[SGA_MAX_FOES];
 } gar;
 static SgaBook gar_book;static int gar_book_ready;
 static SntTown gar_place;
@@ -146,8 +146,8 @@ static int som_gar_open(const uint8_t *ram){
         som_arena_say("The lists are closed here");return 0;
     }
     som_gar_book_load();
-    const unsigned pilot=gar.pilot,plays=gar.plays;
-    memset(&gar,0,sizeof(gar));gar.pilot=pilot;gar.plays=plays;gar.phase=GAR_MENU;gar.origin=map;gar.hero=som_pad1_member_in(ram)%3u;gar.first=1;
+    const unsigned pilot=gar.pilot,plays=gar.plays,path=gar.path;
+    memset(&gar,0,sizeof(gar));gar.pilot=pilot;gar.plays=plays;gar.path=path;gar.phase=GAR_MENU;gar.origin=map;gar.hero=som_pad1_member_in(ram)%3u;gar.first=1;
     fprintf(stderr,"[som-ai] LISTS open at map %u: %s, rating %d (%s), team %d, %lu medals, match %lu\n",map,som_party_names[gar.hero],
             gar_book.hero[gar.hero].rating,sga_division[sga_div(gar_book.hero[gar.hero].rating)].name,gar_book.team.rating,
             (unsigned long)gar_book.medals,(unsigned long)gar_book.next);
@@ -164,7 +164,16 @@ static void som_gar_draw(const uint8_t *ram,unsigned format,uint32_t only){
         }
         only=1u<<sga_event_foe(&gar_book.ev);
     }
-    sga_arrange(&gar_book,&gar.m,format,sga_career(&gar_book,format,gar.hero)->rating,party,only);
+    int rating=sga_career(&gar_book,format,gar.hero)->rating;
+    if(format==SGA_PRACTICE&&gar.menu==4u){                  /* as chosen in the menu, also when asked again */
+        rating+=gar.better;only=0;
+        for(unsigned f=0;f<SGA_FIGHTERS;f++)if(sga_fighters[f].gclass==gar.kind)only|=1u<<f;
+        for(unsigned f=0,best=SGA_NOBODY;f<=SGA_FIGHTERS;f++){               /* the nearest of them, not a draw */
+            if(f==SGA_FIGHTERS){if(best<SGA_FIGHTERS)only=1u<<best;break;}
+            if((only>>f&1u)&&(best>=SGA_FIGHTERS||abs(gar_book.f[f].c.rating-rating)<abs(gar_book.f[best].c.rating-rating)))best=f;
+        }
+    }
+    sga_arrange(&gar_book,&gar.m,format,rating,party,only);
     if(format==SGA_CUP){gar.m.wins_needed=(uint8_t)sga_wins_needed(format,gar_book.ev.round,0);if(gar_book.ev.round==2u)gar.m.land=gar_book.ev.land;}
     memset(&gar.out,0,sizeof(gar.out));gar.round=gar.won=gar.lost=gar.stage=0;gar.leaving=0;
     gar.phase=GAR_MAKE;gar.deadline=snt_now_ms()+SOM_EXP_WAIT_MS;
@@ -424,6 +433,10 @@ static int som_gar_pay(uint8_t *ram){
 static int som_gar_menu(uint8_t *ram){
     static const char *const main_[4]={"Duel","Team","Cup","More"},*const more[4]={"Survival","Gauntlet","League","Practice"};
     char prompt[100];
+    static const char *const kind[4]={"Knight","Hunter","Monk","Others"},*const others[3]={"Shaman","Shadow","Back"},*const how[4]={"Gentle","Even","Hard","Master"};
+    if(gar.menu==2u)return som_exp_ask(ram,"Practice. Whom will you face?",kind,4u);
+    if(gar.menu==3u)return som_exp_ask(ram,"Practice. Whom will you face?",others,3u);
+    if(gar.menu==4u)return som_exp_ask(ram,"And how good should they be?",how,4u);
     if(gar.menu)return som_exp_ask(ram,"Survival: how long can you stand? Practice pays nothing.",more,4u);
     const unsigned mine=sga_div(gar_book.hero[gar.hero].rating);
     if(sga_event_open(&gar_book))snprintf(prompt,sizeof(prompt),"%s, your %s is not over. What will it be?",sga_division[mine].name,gar_book.ev.kind==SGA_EV_CUP?"cup":"league");
@@ -449,6 +462,14 @@ static void som_gar_answer(const uint8_t *ram){
         static const uint8_t main_[4]={SGA_DUEL,SGA_TEAM,SGA_CUP,0},more[4]={SGA_SURVIVAL,SGA_GAUNTLET,SGA_LEAGUE,SGA_PRACTICE};
         if(k<0||k>3){if(gar.menu){gar.menu=0;gar.phase=GAR_MENU;}else{fprintf(stderr,"[som-ai] LISTS nothing chosen\n");memset(&gar,0,sizeof(gar));}return;}
         if(!gar.menu&&k==3){gar.menu=1;gar.phase=GAR_MENU;return;}
+        if(gar.menu==1u&&k==3){gar.menu=2;gar.phase=GAR_MENU;return;}
+        if(gar.menu>=2u){                                    /* practice: a discipline, then how good */
+            static const uint8_t kind[4]={SOM_GCLASS_KNIGHT,SOM_GCLASS_HUNTER,SOM_GCLASS_MONK,0},others[3]={SOM_GCLASS_SHAMAN,SOM_GCLASS_SHADOW,0};
+            static const int16_t how[4]={-250,0,250,1100};
+            if((gar.menu==2u&&k==3)||(gar.menu==3u&&k==2)){gar.menu=gar.menu==2u?3u:2u;gar.phase=GAR_MENU;return;}
+            if(gar.menu<4u){gar.kind=gar.menu==2u?kind[k]:others[k];gar.menu=4;gar.phase=GAR_MENU;return;}
+            gar.better=how[k];som_gar_draw(ram,SGA_PRACTICE,sga_all());return;
+        }
         const unsigned format=gar.menu?more[k]:main_[k];
         if(format==SGA_TEAM&&som_gar_present(ram)<2u){som_arena_say("A team needs two of you");memset(&gar,0,sizeof(gar));return;}
         if(format==SGA_CUP&&sga_event_open(&gar_book)&&gar_book.ev.kind==SGA_EV_LEAGUE){som_gar_draw(ram,SGA_LEAGUE,sga_all());return;}
@@ -620,9 +641,9 @@ static uint16_t som_gar_pilot(void){
     if(gar.pilot==2u&&gar.phase==GAR_FIGHT)som_pilot_heal(ram);
     if(gar.phase==GAR_MENU_ANSWER||gar.phase==GAR_AFTER_ANSWER){
         const unsigned long at=frame_number-gar.asked;                      /* the box writes its text first */
-        const unsigned right=gar.phase==GAR_AFTER_ANSWER&&gar.played>=gar.plays?gar.m.format==SGA_DUEL?2u:1u:0u;
-        if(at>=150ul&&at<150ul+30ul*right)return (at-150ul)%30ul<4ul?1u<<RETRO_DEVICE_ID_JOYPAD_RIGHT:0u;
-        return at>=220ul&&at%60ul<3ul?1u<<RETRO_DEVICE_ID_JOYPAD_B:0u;
+        const unsigned right=gar.phase==GAR_MENU_ANSWER?gar.menu<4u?gar.path>>(4u*gar.menu)&3u:gar.path>>16&3u:gar.phase==GAR_AFTER_ANSWER&&gar.played>=gar.plays?gar.m.format==SGA_DUEL?2u:1u:0u;
+        if(at>=240ul&&at<240ul+30ul*right)return (at-240ul)%30ul<4ul?1u<<RETRO_DEVICE_ID_JOYPAD_RIGHT:0u;
+        return at>=360ul&&at%60ul<3ul?1u<<RETRO_DEVICE_ID_JOYPAD_B:0u;
     }
     if(ram[0xD0])return frame_number%50ul<3ul?1u<<RETRO_DEVICE_ID_JOYPAD_B:0u;
     if(gar.phase!=GAR_FIGHT||(som_word(ram+0xDC)&0x1FFu)!=SNT_MAP)return 0;
@@ -640,6 +661,7 @@ static int som_gar_command(const char *command){
     uint8_t *ram=som_live_wram();char what[24];unsigned v;
     if(!ram||!on_turbo)return 0;
     if(!strncmp(command,"lists_pilot",11)){gar.pilot=strstr(command,"off")?0:strstr(command,"healed")?2:strstr(command,"wins")?3:1;if(sscanf(command,"lists_pilot %*s %u",&v)==1)gar.plays=v;return 1;}
+    if(sscanf(command,"lists_path %x",&v)==1){gar.path=v;return 1;}     /* the answers in the menus, one hex digit each, the first is the lowest */
     if(!strcmp(command,"lists_win")&&gar.phase==GAR_FIGHT){                  /* by the game's own damage */
         for(unsigned k=0;k<gar.foes;k++)if(gar.state[k]==1u){uint8_t *m=ram+0xE600u+0x200u*gar.slot[k];const uint8_t *h=ram+0xE000u+0x200u*(som_pad1_member_in(ram)%3u);
             som_put_word(m+2,(uint16_t)(som_word(h+2)+24u*k));som_put_word(m+4,(uint16_t)(som_word(h+4)-16u));som_queue_damage(m,999u,som_pad1_member_in(ram),SOM_ABIL_OTHER);}

@@ -1,0 +1,19 @@
+# In the lists no state can be made; a state loaded there ends the visit
+# cleanly: nobody left on the bench, no stand-in left in the roster.
+#! expect-log LISTS info: phase 0, .*stand-ins 0, benched 0
+#! start map52.state
+cmd camera_off
+frames 30
+snapshot before.state
+cmd lists duel 3 forest
+until u16 00DC == 503 12000
+until_field 600
+frames 400
+expect u8 E200 == 0
+no-save
+load before.state
+frames 120
+expect u16 00DC == 52
+expect u8 E200 == 1
+expect u8 E400 == 1
+cmd lists_info

@@ -1,0 +1,14 @@
+# Survival with real buttons and no help: it ends when the party falls, and
+# what was held counts.
+#! expect-log LISTS round 1 won
+#! expect-log LISTS match 1 settled
+#! expect-log LISTS over \(normal\): 1 match
+#! expect-no-log LISTS nobody came
+#! start map52.state
+frames 30
+cmd lists_pilot on 1
+cmd lists survival
+until u16 00DC == 503 12000
+until u16 00DC == 52 60000
+until_field 900
+frames 100

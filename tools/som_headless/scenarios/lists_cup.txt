@@ -1,0 +1,14 @@
+# A cup of eight, won: three rounds, the last over three bouts, a champion.
+#! expect-log LISTS Cup begins
+#! expect-log LISTS match 3 settled: won
+#! expect-log LISTS info: phase 0, next 4, settled 3
+#! start map52.state
+cmd camera_off
+cmd lists_pilot wins 3
+frames 30
+cmd lists cup
+until u16 00DC == 503 12000
+until u16 00DC == 52 60000
+until_field 900
+frames 100
+cmd lists_info

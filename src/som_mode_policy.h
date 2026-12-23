@@ -32,7 +32,7 @@
 #include <string.h>
 #include "som_arena.h"
 
-enum {SOM_MODE_NONE=0,SOM_MODE_ARENA,SOM_MODE_REGION,SOM_MODE_MANAPLAY,SOM_MODE_EXPEDITION,SOM_MODE_COUNT};
+enum {SOM_MODE_NONE=0,SOM_MODE_ARENA,SOM_MODE_REGION,SOM_MODE_MANAPLAY,SOM_MODE_EXPEDITION,SOM_MODE_LISTS,SOM_MODE_COUNT};
 enum {SOM_MODE_IDLE=0,SOM_MODE_ENTERING,SOM_MODE_ACTIVE,SOM_MODE_EXITING,SOM_MODE_PHASES};
 /* Why a mode ended. */
 enum {SOM_MODE_END_NONE=0,SOM_MODE_END_NORMAL,SOM_MODE_END_DEFEAT,SOM_MODE_END_ABANDON,SOM_MODE_END_FAILED};
@@ -141,6 +141,13 @@ static const SomModePolicy som_mode_policies[SOM_MODE_COUNT]={
      * stays. No states inside: the place is not in them. */
     {"expedition",503u,503u,SOM_ARENA_HOME,294u,0,SOM_ENTER_FIELD_IDLE,SOM_EXIT_GATE,
      SOM_INV_KEPT,SOM_CLASSES_ALL,SOM_DEFEAT_CARRY_OUT,SOM_VITALS_STAND_UP,SOM_VITALS_KEEP,SOM_REWARD_MODE_GOLD,
+     SOM_AI_KEEP,SOM_CLEAN_MONSTERS,0,0,SOM_LOAD_ABANDON,SOM_LOAD_ABANDON,600u},
+    /* The Grand Arena (som_grand_arena.h): matches on generated ground, sent
+     * in by Watts. A match lost ends the match, never the visit (the mode's
+     * own rule, som_gar_down). The party leaves with the HP, MP and items it
+     * came with; what it won is in the arena's book. No states inside. */
+    {"lists",503u,503u,SOM_ARENA_HOME,294u,0,SOM_ENTER_FIELD_IDLE,SOM_EXIT_GATE,
+     SOM_INV_RESTORED,SOM_CLASSES_ALL,SOM_DEFEAT_CARRY_OUT,SOM_VITALS_ENTRY,SOM_VITALS_ENTRY,SOM_REWARD_MODE_GOLD,
      SOM_AI_KEEP,SOM_CLEAN_MONSTERS,0,0,SOM_LOAD_ABANDON,SOM_LOAD_ABANDON,600u},
 };
 static inline const SomModePolicy *som_mode_policy(unsigned mode){

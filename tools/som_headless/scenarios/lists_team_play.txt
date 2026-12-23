@@ -1,0 +1,14 @@
+# A team battle with real buttons, no help: whoever wins, it is settled and
+# the party is home whole.
+#! expect-log LISTS match 1 settled
+#! expect-log LISTS over \(normal\): 1 match
+#! start map52.state
+frames 30
+cmd lists_pilot on 1
+cmd lists team
+until u16 00DC == 503 12000
+until u16 00DC == 52 60000
+until_field 900
+frames 100
+expect u8 E200 == 1
+expect u8 E400 == 1

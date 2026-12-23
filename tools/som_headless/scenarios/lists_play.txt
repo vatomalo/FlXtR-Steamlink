@@ -1,0 +1,14 @@
+# A duel, then another, played with real buttons and blows (lists_pilot);
+# only the HP is topped up. Then home through the menu.
+#! expect-log LISTS match 2 settled
+#! expect-log LISTS over \(normal\): 2 match
+#! expect-no-log called back
+#! expect-no-log LISTS nobody came
+#! start map52.state
+frames 30
+cmd lists_pilot healed 2
+cmd lists duel
+until u16 00DC == 503 12000
+until u16 00DC == 52 60000
+until_field 900
+frames 100

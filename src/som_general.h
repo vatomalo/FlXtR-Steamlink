@@ -82,7 +82,11 @@ enum {SOM_GEN_ALIVE=0,SOM_GEN_DEAD=1};
  * bit). Never written to any file or save. */
 #define SOM_GEN_ARENA_MAP 361u
 #define SOM_GEN_ARENA_KEY 0x00A12E7Au
-static inline int som_gen_arena(const SomGeneral *g){return g->id&&g->home_map==SOM_GEN_ARENA_MAP;}
+/* A fighter of the Grand Arena (som_grand_arena.h): the generated ground is
+ * its home map, the low byte of its id the fighter. Never written either. */
+#define SOM_GEN_LISTS_MAP 503u
+#define SOM_GEN_LISTS_ID 0x5A6A0000u
+static inline int som_gen_arena(const SomGeneral *g){return g->id&&(g->home_map==SOM_GEN_ARENA_MAP||g->home_map==SOM_GEN_LISTS_MAP);}
 /* World time of succession, in frames of the world clock (60 a second of
  * field play; the clock is saved with the save and with every save state,
  * so neither re-entering a map nor loading a state makes time pass). */

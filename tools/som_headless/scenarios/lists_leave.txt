@@ -1,0 +1,18 @@
+# L+R+Start gives the match up: it counts as lost, and the way is home.
+#! expect-log LISTS the party gives up
+#! expect-log LISTS match 1 settled: lost
+#! expect-log MODE lists over: phase idle, ended normal
+#! start map52.state
+cmd camera_off
+frames 30
+cmd lists team
+until u16 00DC == 503 12000
+until_field 600
+frames 240
+frames 200
+hold L,R,START 10
+until u16 00DC == 52 1500
+until_field 900
+frames 100
+expect u8 E200 == 1
+expect u8 E400 == 1

@@ -1,0 +1,15 @@
+# A whole league: five matches in five places, the others played without the
+# party, a table at the end.
+#! expect-log LISTS League begins
+#! expect-log LISTS match 5 settled: won
+#! expect-log LISTS info: phase 0, next 6, settled 5
+#! start map52.state
+cmd camera_off
+cmd lists_pilot wins 5
+frames 30
+cmd lists league
+until u16 00DC == 503 12000
+until u16 00DC == 52 60000
+until_field 900
+frames 100
+cmd lists_info

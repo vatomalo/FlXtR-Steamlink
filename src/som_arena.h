@@ -22,7 +22,7 @@
 #define SOM_ARENA_STAY 0xFFFFu           /* som_arena_carry_home: stand up here, no map change */
 #define SOM_ARENA_FLAG 0xCDu
 #define SOM_ARENA_KEEP 0xCEu
-enum {SOM_ARENA_WAVES=1,SOM_ARENA_BOSSES=2,SOM_ARENA_DUEL=3,SOM_ARENA_CAMP=4,SOM_ARENA_TREK=5};
+enum {SOM_ARENA_WAVES=1,SOM_ARENA_BOSSES=2,SOM_ARENA_DUEL=3,SOM_ARENA_CAMP=4,SOM_ARENA_TREK=5,SOM_ARENA_LISTS=6};
 #define SOM_ARENA_HOME 0x0FCu            /* Watts' forge, map 294: if the way back is lost */
 #define SOM_ARENA_SCRIPT 0xFFA0u         /* free WRAM */
 #define SOM_ARENA_DOOR_Y 21u             /* tile row of the arena's gate */
@@ -101,11 +101,11 @@ static inline int som_arena_patch(uint8_t *rom,size_t size){
     TEXT("Watts:My hammer's resting. These days I test fighters, not metal!");
     BYTES(0x28,0x00,0x52);
     TEXT("My arena is open. What will it be?|");
-    BYTES(0x58,0x5A,0x01);TEXT("Waves");
+    BYTES(0x58,0x5A,0x01);TEXT("Arena");
     BYTES(0x5A,0x07);TEXT("Bosses");
     BYTES(0x5A,0x0E);TEXT("Duel");
     BYTES(0x5A,0x13);TEXT("Trek");
-    BYTES(0x5A,0x18);TEXT("No");                   /* cancel, waves, bosses, duel, trek, no */
+    BYTES(0x5A,0x18);TEXT("No");                   /* cancel, the lists, bosses, duel, trek, no */
     BYTES(0x5B,0x11,0xB5,0x11,0xB6,0x11,0xB7,0x14,0x82,0x11,0xB4,0x11,0xB5);
     at[1]=n;                                       /* 1B1: the sword is already fine */
     BYTES(0x1E,0x8A,0x1F,0x08,0x2F,0x44,0x30,0x14,0x02,0x02);
@@ -120,9 +120,9 @@ static inline int som_arena_patch(uint8_t *rom,size_t size){
     at[5]=n;                                       /* 1B5: no */
     BYTES(0x50);TEXT("Suit yourself! I'll be here when you feel like a fight.|");
     BYTES(0x28,0x00,0x51,0x00);
-    at[6]=n;                                       /* 1B6: waves */
-    BYTES(0x50);TEXT("Ten waves, each tougher! Hold down at the gate to leave.|");
-    BYTES(0x28,0x00,0x51,0x30,SOM_ARENA_FLAG,SOM_ARENA_WAVES,0x00);
+    at[6]=n;                                       /* 1B6: the lists (som_grand_arena.h) */
+    BYTES(0x50);TEXT("The lists are open! Fighters come from every land.|");
+    BYTES(0x28,0x00,0x51,0x30,SOM_ARENA_FLAG,SOM_ARENA_LISTS,0x00);
     at[7]=n;                                       /* 1B7: bosses */
     BYTES(0x50);TEXT("Old foes want a rematch! Hold down at the gate to leave.|");
     BYTES(0x28,0x00,0x51,0x30,SOM_ARENA_FLAG,SOM_ARENA_BOSSES,0x00);

@@ -1,0 +1,22 @@
+# Survival, ten waves and then given up: hordes grow, a named fighter comes every
+# fifth, and monsters which change their shape stay the same opponent.
+#! expect-log LISTS round 10 won
+#! expect-log LISTS match 1 settled: lost
+#! expect-log LISTS info: phase 0, .*survival [12][0-9], .*stand-ins 0
+#! expect-no-log LISTS nobody came
+#! start map52.state
+cmd camera_off
+cmd lists_pilot wins 1
+frames 30
+cmd lists survival
+until u16 00DC == 503 12000
+frames 12000
+hold L,R,START 10
+frames 60
+hold L,R,START 10
+frames 60
+hold L,R,START 10
+until u16 00DC == 52 2000
+until_field 900
+frames 100
+cmd lists_info

@@ -1,0 +1,33 @@
+# Lost rounds end the match, not the visit and never the campaign: the party
+# stands up where it fell; the campaign's game over does not come.
+#! expect-log LISTS round 1 lost
+#! expect-log LISTS round 2 lost
+#! expect-log LISTS match 1 settled: lost, rating 7
+#! expect-log LISTS info: phase 0, next 2, settled 1, owed 0, medals 0
+#! expect-no-log MODE lists defeat
+#! start map52.state
+cmd camera_off
+frames 30
+cmd lists duel 1 snow
+until u16 00DC == 503 12000
+until_field 600
+frames 240
+frames 150
+cmd lists_lose
+frames 400
+expect u16 00DC == 503
+expect u16 E182 >= 1
+frames 400
+expect u8 E200 == 0
+cmd lists_lose
+frames 800
+hold RIGHT 4
+frames 20
+hold RIGHT 4
+frames 20
+hold B 4
+until u16 00DC == 52 1500
+until_field 900
+frames 120
+expect u8 E200 == 1
+cmd lists_info

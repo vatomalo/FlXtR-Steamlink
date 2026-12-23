@@ -1,0 +1,14 @@
+# The gauntlet, all five stages: hordes, a duel, a pair and a champion.
+#! expect-log LISTS round 5 won
+#! expect-log LISTS match 1 settled: won, .* 900 GP, 6 medals
+#! expect-log LISTS info: .*gauntlet 5, stand-ins 0
+#! start map52.state
+cmd camera_off
+cmd lists_pilot wins 1
+frames 30
+cmd lists gauntlet
+until u16 00DC == 503 12000
+until u16 00DC == 52 60000
+until_field 900
+frames 100
+cmd lists_info

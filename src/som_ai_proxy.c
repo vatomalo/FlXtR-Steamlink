@@ -104,6 +104,7 @@ static void som_nimbus_party_frame(uint8_t *ram);
 #include "som_text_box.h"
 #include "som_native_hud.h"
 #include "som_expedition.h"
+#include "som_grand_arena.h"
 static SomRenderBudget render_budget;
 static int render_budget_enabled=-1;
 static unsigned render_policy_previous_map;
@@ -491,6 +492,14 @@ static uint16_t som_exp_pilot(void);
 static int som_exp_feather(uint8_t *ram);
 static int som_exp_start(const uint8_t *ram,uint32_t seed,unsigned biome);
 static int som_exp_command(const char *command);
+static int som_gar_command(const char *command);
+static int som_gar_open(const uint8_t *ram);
+static int som_gar_down(uint8_t *ram);
+static int som_gar_active(void);
+static int som_gar_practice(void);
+static void som_gar_reset(void);
+static int som_gar_piloted(void);
+static uint16_t som_gar_pilot(void);
 static int som_hud_portrait_at(const uint8_t *ram,unsigned who,int *x,int *y){
     return native_hud_ours?som_nh_place(ram,who,x,y):som_hud_member_portrait(ram,who,x,y);
 }
@@ -1971,7 +1980,7 @@ static unsigned long xp_saved_frame;
 enum {SOM_XPK_HIT=1,SOM_XPK_FLOW,SOM_XPK_DODGE,SOM_XPK_SPELL,SOM_XPK_CLONE,SOM_XPK_FAMILIAR,SOM_XPK_BLOCK};
 /* who: the hero whose own class levels grow (directive 5, 2026-12-22). */
 static int som_xp_give_id(unsigned who,unsigned discipline,unsigned base,unsigned species,const char *why,uint64_t event){
-    if(discipline>=SOM_DISCIPLINE_COUNT||who>=SOM_PARTY_MEMBERS)return 0;
+    if(discipline>=SOM_DISCIPLINE_COUNT||who>=SOM_PARTY_MEMBERS||som_gar_practice())return 0;
     const unsigned amount=som_xp_scaled(&xp_decay,species,base,frame_number);
     const unsigned before=disciplines.level[who][discipline];
     uint32_t perks_before=0;
@@ -4088,8 +4097,8 @@ static int16_t som_input_state_moves(unsigned port,unsigned device,unsigned inde
         const uint16_t buttons=mapgen_pilot.buttons;
         return bitmask?(int16_t)buttons:(id<16u&&(buttons&(1u<<id))?1:0);
     }
-    if(port==0&&index==0&&(device&RETRO_DEVICE_MASK)==RETRO_DEVICE_JOYPAD&&som_exp_piloted()){
-        const uint16_t buttons=som_exp_pilot();
+    if(port==0&&index==0&&(device&RETRO_DEVICE_MASK)==RETRO_DEVICE_JOYPAD&&(som_exp_piloted()||som_gar_piloted())){
+        const uint16_t buttons=som_gar_piloted()?som_gar_pilot():som_exp_pilot();
         return bitmask?(int16_t)buttons:(id<16u&&(buttons&(1u<<id))?1:0);
     }
     if(native_move_handoff.frames&&port==0&&index==0&&
@@ -15182,7 +15191,7 @@ static void som_check_message(void){
 static void shadow_venue_reset(void){
     render_policy_seen=0;
     if(native_town.stage){town.active=0;town.night=0;town_menu_live=town_note_live=0;}
-    som_exp_reset();snt_song_ours=snt_song_due=0;
+    som_exp_reset();som_gar_reset();snt_song_ours=snt_song_due=0;
     memset(&native_town,0,sizeof(native_town));
     memset(&shadow_request,0,sizeof(shadow_request));shadow_town_chord=0;
     memset(&shadows_gate,0,sizeof(shadows_gate));shadows_gate.map=0xffffu;
@@ -15768,6 +15777,7 @@ RETRO_API bool flxtr_som_ai_command(const char *command){
         return shadow_town_begin(seed,som_live_wram(),"",0)!=0;
     }
     if(command&&!strncmp(command,"expedition",10))return som_exp_command(command)!=0;
+    if(command&&!strncmp(command,"lists",5))return som_gar_command(command)!=0;
     if(command&&!strncmp(command,"shadow_pace ",12)){shadow_test_pace=(unsigned)atoi(command+12)%1000u;return true;}
     if(command&&!strncmp(command,"shadow_biome ",13)){          /* any other word: back to the usual choice */
         snt_forced_biome=sbio_find(command+13);
@@ -17848,6 +17858,7 @@ static void som_lineage_frame(uint8_t *ram){
  * monster of the map is not, whatever its species. */
 static int som_gd_camp_member(uint8_t *ram,const SomGeneral *g,int k,const uint8_t *m){
     const SomEcoEncounter *e=NULL;
+    if(g->home_map==SOM_GEN_LISTS_MAP)return som_gar_active();      /* in the lists all who came together stand together */
     if(som_gen_arena(g)){                     /* the arena stand-in: its camp's species */
         e=som_eco_by_id(g->id^SOM_GEN_ARENA_KEY);
         return e&&som_eco_member_species(e,m[0x180]);
@@ -18623,7 +18634,7 @@ static void som_parley_view(const uint8_t *ram,int look,unsigned width,unsigned 
     }
 }
 static void som_generals_frame(void){
-    if((!generals_on&&!ecology_applied)||!game_loaded||!on_turbo||!backend_retro_get_memory_data||
+    if((!generals_on&&!ecology_applied&&!som_gar_active())||!game_loaded||!on_turbo||!backend_retro_get_memory_data||
        backend_retro_get_memory_size(RETRO_MEMORY_SYSTEM_RAM)!=SOM_WRAM_SIZE)return;
     uint8_t *ram=(uint8_t*)backend_retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM);
     if(som_gen_field(ram))world_clock++;       /* world time: field play only */
@@ -18699,7 +18710,7 @@ static void som_generals_frame(void){
         }
     }
     som_parley_frame(ram);
-    if(generals_on)som_general_cohort(ram);
+    if(generals_on&&!som_gar_active())som_general_cohort(ram);
     som_general_orders(ram);
     som_general_disciplines(ram);
     if(generals_on&&general_count&&(raids_on||raid.active))som_raid_frame(ram);
@@ -18707,7 +18718,7 @@ static void som_generals_frame(void){
 /* Screen position of an on-field general's label (base pixels), 0 if none. */
 static int som_general_label_at(const uint8_t *ram,unsigned i,int *x,int *y){
     const SomGeneralLive *l=&generals_live[i];
-    if((!generals_on&&!ecology_applied)||l->slot<0||!ram)return 0;
+    if((!generals_on&&!ecology_applied&&!som_gar_active())||l->slot<0||!ram)return 0;
     const uint8_t *o=ram+SOM_GEN_MONSTER_BASE+(unsigned)l->slot*SOM_GEN_OBJECT;
     const unsigned cam=(o[0x0B]&0x80u)?0xACu:0xA8u;
     *x=(int16_t)(som_gen_u16(o+2)-som_gen_u16(ram+cam));
@@ -19503,7 +19514,8 @@ static void som_arena_mode_restore(int from_record){
  * story flag back, and the Magic Rope's spot after a visit. HP and MP as at
  * entry only now, after the game's own recovery script (it heals) ran. */
 static void som_mode_finished(uint8_t *ram,unsigned mode){
-    if(mode_state.ended==SOM_MODE_END_DEFEAT&&som_mode_policy(mode)->defeat_vitals==SOM_VITALS_ENTRY){
+    if((mode_state.ended==SOM_MODE_END_DEFEAT&&som_mode_policy(mode)->defeat_vitals==SOM_VITALS_ENTRY)||
+       (mode_state.ended==SOM_MODE_END_NORMAL&&som_mode_policy(mode)->exit_vitals==SOM_VITALS_ENTRY)){
         som_mode_apply(&mode_state,SOM_ACT_VITALS_ENTRY,ram);
         fprintf(stderr,"[som-ai] MODE %s: HP and MP as at entry (%u/%u/%u HP)\n",som_mode_name(mode),
                 som_word(ram+0xE182),som_word(ram+0xE382),som_word(ram+0xE582));
@@ -19541,6 +19553,7 @@ static void som_mode_defeat(uint8_t *ram){
     const SomModePolicy *p=som_mode_policy(mode);
     if(p->defeat!=SOM_DEFEAT_CARRY_OUT&&p->defeat!=SOM_DEFEAT_SEND_HOME)return;
     const unsigned map=som_word(ram+0xDC)&0x1FFu;
+    if(mode==SOM_MODE_LISTS&&som_mode_in_area(&mode_state,map)&&som_gar_down(ram))return;     /* the bench is not down; a lost round ends no visit */
     if(!som_mode_in_area(&mode_state,map)||!som_arena_all_down(ram))return;
     if(mode==SOM_MODE_ARENA&&!ram[0xCF00u+SOM_ARENA_KEEP])return;
     if(mode==SOM_MODE_EXPEDITION&&som_exp_feather(ram))return;
@@ -19634,6 +19647,7 @@ static void som_arena_frame(uint8_t *ram){
     if(visiting&&map!=SOM_ARENA_MAP&&!som_mode_is(&mode_state,SOM_MODE_ARENA))som_arena_restore(ram);
     if(requested_mode){
         const unsigned mode=requested_mode;
+        if(mode==SOM_ARENA_LISTS){(void)som_gar_open(ram);return;}
         if(mode==SOM_ARENA_TREK){som_exp_start(ram,(uint32_t)time(NULL)*2654435761u^(uint32_t)frame_number,SBIO_NONE);return;}
         const int back=som_arena_transition_to(table,map,som_word(ram+0x10E));
         const SomModeEntry entry={1,1,0,0,0,0};
@@ -19689,6 +19703,7 @@ static void som_psi_xy(const uint8_t *ram,unsigned place,int wx,int wy,int *x,in
     *x=(int16_t)(wx-som_word(ram+cam));*y=(int16_t)(wy-som_word(ram+cam+2u));
 }
 #include "som_expedition_play.h"
+#include "som_grand_arena_play.h"
 static void som_portal_frame(uint8_t *ram){
     if(!ram||!portals.count)return;
     const uint8_t *hero=SOM_ACT(ram);
@@ -21467,7 +21482,7 @@ static void som_video_refresh_inner(const void *data,unsigned width,unsigned hei
     /* Speech and names sit above the panels and below every native text. */
     som_banter_view(hud_ram,width,height,pitch,menu||overlay.frames_left||camera.window||town.active);
     if(!menu&&som_render_policy_allows(&video_policy,SOM_RV_BANTER))som_shadows_view(hud_ram,cam_look,width,height,pitch);
-    if(!menu&&som_render_policy_allows(&video_policy,SOM_RV_BANTER))som_exp_view(hud_ram,width,height,pitch);
+    if(!menu&&som_render_policy_allows(&video_policy,SOM_RV_BANTER)){som_exp_view(hud_ram,width,height,pitch);som_gar_view(hud_ram,width,height,pitch);}
     if(!menu&&som_render_policy_allows(&video_policy,SOM_RV_BANTER))som_parley_view(hud_ram,cam_look,width,height,pitch);
     if(cam_look&&cam_texts)
         som_cam_composite_ui(overlay_frame,cam_bytes,cam_text,cam_texts,
@@ -22894,7 +22909,7 @@ static void som_goblin_appearance_frame(void){
 }
 static void som_enemy_scaling_frame(void){
     uint8_t *ram=som_field_ram();
-    if(!ram||!som_rom)return;
+    if(!ram||!som_rom||som_gar_active())return;          /* the lists fit their fighters themselves */
     unsigned party_level=0;
     for(unsigned who=0;who<SOM_PARTY_MEMBERS;who++){
         const uint8_t *hero=ram+0xE000u+0x200u*who;
@@ -23162,7 +23177,7 @@ static void som_enemy_fight_frame(void){
     if(arena&&fight_arena_rank>=0)for(unsigned s=0;s<SOM_TAC_FOES;s++)fight.rank[s]=(uint8_t)fight_arena_rank;
     for(unsigned i=0;i<general_count;i++){
         const SomGeneralLive *l=&generals_live[i];
-        if(generals_on&&l->slot>=0&&l->slot<(int)SOM_TAC_FOES)
+        if((generals_on||som_gar_active())&&l->slot>=0&&l->slot<(int)SOM_TAC_FOES)
             fight.rank[l->slot]=(uint8_t)som_fight_general_rank(&generals[i]);
     }
     {const int keep=fight.arena_archetype;
@@ -23190,7 +23205,7 @@ static void som_enemy_fight_frame(void){
     /* a general's habits, kept for its record when the encounter ends */
     for(unsigned i=0;i<general_count;i++){
         const SomGeneralLive *l=&generals_live[i];
-        if(!generals_on||l->slot<0||l->slot>=(int)SOM_TAC_FOES)continue;
+        if((!generals_on&&!som_gar_active())||l->slot<0||l->slot>=(int)SOM_TAC_FOES)continue;
         const SomTacFoe *f=&fight.foe[l->slot];
         if(f->live&&f->species==generals[i].species)
             memcpy(general_habit_live[i],f->habit,sizeof(general_habit_live[i]));
@@ -24148,7 +24163,7 @@ static void som_run_frame(void){
     som_shadow_request_frame();
     som_shadow_owed_frame(som_live_wram());
     snt_pending_frame();
-    som_exp_frame();
+    som_exp_frame();som_gar_frame();
     if(snt_palette_lent&&!native_town.stage&&!som_exp_active()&&!som_clone_pending){
         const uint8_t *ram=som_live_wram();
         if(ram&&(som_word(ram+0xDC)&0x1ffu)!=SNT_MAP&&som_overlay_field())snt_palette_back();

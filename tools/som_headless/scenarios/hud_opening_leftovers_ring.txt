@@ -1,4 +1,4 @@
-# The title's demo leaves its scratch in 7E:1800; a save loaded after it kept
+# The opening, skipped early, leaves its scratch in 7E:1800; a save loaded after it kept
 # the party HUD away for the whole session (Steam Link, 2026-12-23). The bytes
 # are the ones found there. The ring is still
 # known for what it is (the game clears the bytes when it opens it).

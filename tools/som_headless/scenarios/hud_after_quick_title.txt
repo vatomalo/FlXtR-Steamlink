@@ -1,0 +1,26 @@
+# As it happened (Steam Link, 2026-12-23): the opening skipped early, a save
+# loaded, and no party HUD for the whole session. The opening leaves scratch
+# in 7E:1812, which the render policy took for an open menu.
+#! expect-log RENDER context=8
+#! expect-no-log RENDER context=3
+#! start field.srm
+frames 450
+hold START 4
+frames 90
+hold B 4
+frames 60
+hold B 4
+frames 90
+hold B 4
+frames 60
+hold B 4
+frames 90
+hold B 4
+frames 60
+hold B 4
+frames 90
+frames 300
+expect u16 00DC == 52
+expect u8 007D == 0
+expect u8 1812 != 0
+shot hud_quick_title

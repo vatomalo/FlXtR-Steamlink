@@ -52,9 +52,9 @@ static inline void som_render_policy_update(SomRenderPolicy *p,const uint8_t *r,
     p->cutscene=p->event&&!p->dialogue;
     p->ring=!p->transition&&som_rp_ring_open(r);
     /* 1801 and 1812 mean something only while the menu is up ($7D, which stays
-     * 1 in Status, Equip and the rest). The title's demo uses 7E:1800 as
-     * scratch and leaves it there: whoever waited at the title played the
-     * whole session without a HUD (Steam Link, 2026-12-23). */
+     * 1 in Status, Equip and the rest). The opening uses 7E:1800 as
+     * scratch and, skipped early, leaves it there: the whole session was
+     * then played without a HUD (Steam Link, 2026-12-23). */
     p->native_menu=p->ring||p->event||(r[0x7D]==1u&&((r[0x1801]&0x80u)!=0||r[0x1812]!=0u));
     for(unsigned i=0;i<3u;i++)if(som_rp_u16(r+0xE182u+0x200u*i))p->party_alive=1;
     p->combat=0;

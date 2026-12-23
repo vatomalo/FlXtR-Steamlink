@@ -25,7 +25,7 @@ int main(void){
     assert(policy.context==SOM_RENDER_CUTSCENE&&!policy.visible);
     ram[0xD0]=0;ram[0x1801]=0x80;ram[0x1812]=2;update(0,0,130);
     assert(policy.context==SOM_RENDER_COMBAT&&
-           som_render_policy_allows(&policy,SOM_RV_COMBAT_UI)); /* leftovers of the title's demo: no menu is up */
+           som_render_policy_allows(&policy,SOM_RV_COMBAT_UI)); /* leftovers of the opening: no menu is up */
     ram[0x1812]=0;ram[0x7D]=1;update(0,0,130);
     assert(policy.context==SOM_RENDER_NATIVE_MENU&&
            !som_render_policy_allows(&policy,SOM_RV_WORLD)); /* inventory/equipment/magic */

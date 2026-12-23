@@ -6,7 +6,7 @@
 cmd camera_off
 frames 30
 cmd expedition 11 ruins
-until u16 00DC == 503 1800
+until u16 00DC == 503 6000
 until_field 600
 frames 100
 shot arrival

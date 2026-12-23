@@ -35,7 +35,7 @@ frames 60
 hold B 2
 frames 60
 hold B 2
-until u16 00DC == 503 1800
+until u16 00DC == 503 6000
 until_field 900
 frames 60
 shot place

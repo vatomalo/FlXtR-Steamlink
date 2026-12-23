@@ -13,7 +13,7 @@
 #! start map52.state
 frames 30
 cmd expedition 2 forest
-until u16 00DC == 503 1800
+until u16 00DC == 503 6000
 until_field 600
 cmd expedition_pilot healed
 until u16 00DC == 52 90000

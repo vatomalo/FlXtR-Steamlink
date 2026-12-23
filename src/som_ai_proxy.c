@@ -15759,6 +15759,18 @@ RETRO_API bool flxtr_som_ai_command(const char *command){
         fprintf(stderr,"[shadow-town] biome %s\n",snt_forced_biome<SBIO_COUNT?som_biomes[snt_forced_biome].name:"by the land");
         return true;
     }
+    if(command&&on_turbo&&!strcmp(command,"shadow_old_gate")){       /* tests: the two torches earlier builds left in a town */
+        const uint8_t *wram=som_live_wram();if(!wram||world.active_map>=SOMG_MAP)return 0;
+        int put=0;
+        for(unsigned i=0;i<2u;i++){
+            SomWorldObject *o=som_world_spawn_keyed(&world,SOM_OBJ_KIND_TORCH,world.active_map,0u,
+                (int)som_word(wram+0xE002)+(i?20:-20),(int)som_word(wram+0xE004)-24,SOM_OBJ_NONE,0x53470001u+4u*world.active_map+i);
+            if(o){o->flags|=SOM_OBJF_LIT;put++;}
+        }
+        shadows_gate.map=0xffffu;                               /* as on entering the town */
+        fprintf(stderr,"[shadow-town] test: %d old gate torches in map %u\n",put,world.active_map);
+        return put==2;
+    }
     if(command&&native_town.stage==2u&&!strcmp(command,"shadow_town_exit")){
         som_town_stop("left Shadows");return true;
     }

@@ -1,0 +1,14 @@
+# Earlier builds put two torches (a Town of Shadows gate) in every town and
+# saved them with the world. They are taken away when the party is there.
+#! start campaign/real_potos_village_20261113.state
+#! expect-log test: 2 old gate torches in map 131
+#! expect-log old gate torch taken away in map 131\n(.*\n)*?.*old gate torch taken away in map 131
+#! expect-no-log native gate placed
+cmd camera_off
+frames 30
+expect u16 00DC == 131
+cmd shadow_old_gate
+frames 3
+shot before
+frames 120
+shot after

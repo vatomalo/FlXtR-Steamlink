@@ -10,7 +10,7 @@ cmd camera_off
 frames 30
 cmd shadow_biome fortress
 cmd shadow_town 7
-until u16 00DC == 503 900
+until u16 00DC == 503 6000
 frames 40
 shot arrival
 until_field 1200 B

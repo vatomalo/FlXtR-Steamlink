@@ -3,7 +3,8 @@
 ## Player flow
 
 Neko and merchants offer **Shop / Shadows Town / Leave** through native
-dialogue. Villagers can invite the party after their normal dialogue.
+dialogue. Nobody else does (2026-12-23): villagers no longer invite, and the
+torch gates of earlier builds are taken away when the party enters the town.
 
 - **Shadows:** a regular native RPG town, generated with the same native
   tile-pair WFC and piece encoder used by the Luka Water Palace torch gate.
@@ -16,9 +17,8 @@ dialogue. Villagers can invite the party after their normal dialogue.
   Select+R shortcut are unchanged. Rivalry is no longer a fall-through
   answer in the merchant Shadows script.
 
-Walk through the two lit Shadows torches in a populated peaceful town,
-press Select+L in the town, or choose X on the Games journal to request
-native entry directly without waiting for a random invitation.
+Talk to Neko or a shopkeeper, press Select+L in a populated town, or choose X on the Games journal to request
+native entry directly.
 An invitation generates the native town from the current peaceful map or,
 for a small shop, the last captured peaceful town, including the shopkeeper.
 The roster includes eligible original native map records for residents
@@ -48,7 +48,10 @@ was said aloud. `FLXTR_SOM_SHADOW_ROUTINES=0` keeps everyone in place.
 **The player's own time** (after the first live round, 2026-12-23). Each day
 opens with two minutes to walk around and ask people *Where*, *Doubts* or
 *Work*; answers are said aloud, stand in the journal and can be held against
-them. *Done* starts the town's talk at once. A turn to speak lasts 20 s, a vote
+them. *Done* starts the town's talk at once; in the meeting, *Vote* in the talk menu
+ends the speeches. The top line always says what is happening and what a talk
+can do, and a speaker out of the picture is heard in a box at the top. The idle
+AI stays out of a round. A turn to speak lasts 20 s, a vote
 40 s, a night errand 75 s; without an errand there are 45 s to watch the houses,
 or *Sleep*. A clock under the status line shows the time left and stops while a
 text box is open; the pace setting scales it all.

@@ -53,9 +53,19 @@ typedef struct {
     unsigned long reveal_until[3];
     unsigned long alert_until[3],seen_until[3];
     unsigned touch[3];               /* frames a hidden hero has brushed foe k */
+    uint8_t touch_hero[3];            /* one-based identity of the contact */
+    uint32_t foe_gen[3];              /* combat actor generation; never inherit awareness */
     uint16_t foe_hp[3];
     uint8_t unaware[3];              /* foe k is being held this frame */
 } SomStealth;
+
+/* Recycled monster slots and new maps must start unaware, not inherit the
+ * previous occupant's alert, contact, or sneak-attack eligibility. */
+static inline void som_stealth_foe_identity(SomStealth *st,unsigned k,uint32_t gen){
+    if(k>=3u||st->foe_gen[k]==gen)return;
+    st->foe_gen[k]=gen;st->alert_until[k]=st->seen_until[k]=0;
+    st->touch[k]=st->touch_hero[k]=0;st->foe_hp[k]=0;st->unaware[k]=0;
+}
 
 /* 0-256 weight of a shade pool at a point: 256 at the centre, soft rim. */
 static inline unsigned som_shade_weight(const SomShade *s,int x,int y,unsigned long frame){
@@ -114,11 +124,13 @@ static inline int som_stealth_foe(SomStealth *st,unsigned k,const int hidden[3],
         if(!hidden[h]&&!blind)st->seen_until[k]=frame+SOM_STEALTH_SEEN;   /* in plain view */
         if(d[h]<best){best=d[h];near=(int)h;}
     }
-    if(near>=0&&hidden[near]&&best<=SOM_STEALTH_TOUCH){
+    if(near>=0&&(hidden[near]||blind)&&best<=SOM_STEALTH_TOUCH){
         /* Even blind in a pool (smoke, 8.5): a hero who stays against it is
          * found. The pool hides, it is not a shield (12-04). */
-        if(++st->touch[k]>=SOM_STEALTH_TOUCH_FRAMES)st->seen_until[k]=frame+SOM_STEALTH_SEEN;
-    }else st->touch[k]=0;
+        if(st->touch_hero[k]!=(unsigned)near+1u){st->touch_hero[k]=(uint8_t)(near+1);st->touch[k]=0;}
+        if(st->touch[k]<SOM_STEALTH_TOUCH_FRAMES)st->touch[k]++;
+        if(st->touch[k]>=SOM_STEALTH_TOUCH_FRAMES)st->seen_until[k]=frame+SOM_STEALTH_SEEN;
+    }else {st->touch[k]=0;st->touch_hero[k]=0;}
     const int aware=frame<st->alert_until[k]||frame<st->seen_until[k];
     st->unaware[k]=(uint8_t)(near>=0&&!aware&&(hidden[near]||blind));
     return st->unaware[k];
@@ -127,5 +139,17 @@ static inline int som_stealth_foe(SomStealth *st,unsigned k,const int hidden[3],
 /* A struck, unaware monster and a hidden attacker: double damage. */
 static inline unsigned som_stealth_sneak_bonus(unsigned hp_lost){
     return hp_lost>255u?255u:hp_lost;
+}
+
+/* One ambush breaks concealment immediately, including other blows in this
+ * same game frame. The caller passes only an independently attributed hit.
+ * Visibility, distance and the previous awareness state are all required. */
+static inline unsigned som_stealth_ambush(SomStealth *st,unsigned k,unsigned hero,
+                                         int hidden,int distance,unsigned damage,unsigned long frame){
+    if(k>=3u||hero>=3u||!st->unaware[k]||!hidden||distance<0||distance>64||!damage||
+       frame<st->reveal_until[hero])return 0;
+    st->reveal_until[hero]=frame+SOM_STEALTH_REVEAL;
+    st->alert_until[k]=frame+SOM_STEALTH_ALERT;
+    return som_stealth_sneak_bonus(damage);
 }
 #endif

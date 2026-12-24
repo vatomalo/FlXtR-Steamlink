@@ -29,6 +29,7 @@ LIMITATIONS = [
     "Refusal reasons are what was observed in that frame (menu, resources, down, casting, stunned, animation, no_target, range, other), not the handler's own word; other includes cooldowns, terrain, equipment and level.",
     "unable_to_act counts knockdown and held states, not casting. press_to_swing is from the last B press of player one within 60 frames, presses made while a blow or the gauge still ran included.",
     "No evidence of a skill is not evidence of a bad or unused skill: availability, class level, gear, situation and input opportunity need controlled tests.",
+    "Stealth samples cover concealment-capable heroes with a same-layer enemy in sight, once per 60 frames. Ambush opportunity means concealed with an unaware foe within 64 px, not a guaranteed hit or attack-ready state. Bonus queued is not HP removed. Older traces have no stealth samples.",
 ]
 
 
@@ -61,6 +62,7 @@ def aggregate(paths, source):
                         "attack": ("frame", "hero", "class", "p1_slot", "attack_id", "enemies"),
                         "action": ("frame", "hero", "class", "p1_slot", "variant", "accepted"),
                         "attack_end": ("frame", "hero", "class", "frames", "cut"),
+                        "stealth": ("frame", "hero", "class", "hidden", "opportunity", "bonus"),
                         "event": ("frame", "seq", "owner", "target", "class", "target_class", "kind",
                                   "source", "ability", "flags", "damage", "attack_id"),
                     }[kind]
@@ -69,6 +71,10 @@ def aggregate(paths, source):
                     if kind == "action" and (not isinstance(ev.get("action"), str) or
                                              not ev["action"].isidentifier() or len(ev["action"]) > 32):
                         raise ValueError("invalid action")
+                    if kind == "stealth" and (ev.get("phase") not in ("sample", "hidden", "seen", "ambush") or
+                                               ev["hero"] >= 3 or ev["hidden"] > 1 or ev["opportunity"] > ev["hidden"] or
+                                               ev["bonus"] > 255 or (ev["phase"] != "ambush" and ev["bonus"])):
+                        raise ValueError("invalid stealth record")
                 except (ValueError, TypeError, KeyError):
                     quality["invalid_records"] += 1
                     continue
@@ -102,6 +108,18 @@ def aggregate(paths, source):
                 elif kind == "attack_end":
                     holds[cls].append(ev["frames"])
                     stats["attacks_cut_short"] += bool(ev["cut"])
+                elif kind == "stealth":
+                    phase = ev["phase"]
+                    if phase == "sample":
+                        stats["stealth_near_enemy_samples"] += 1
+                        stats["stealth_hidden_samples"] += ev["hidden"]
+                        stats["ambush_opportunity_samples"] += ev["opportunity"]
+                    elif phase == "ambush":
+                        stats["ambush_reveals"] += 1
+                        stats["ambush_nonzero_bonus_events"] += bool(ev["bonus"])
+                        stats["ambush_bonus_queued"] += ev["bonus"]
+                    else:
+                        stats["stealth_" + phase + "_transitions"] += 1
                 elif kind == "attack":
                     stats["attack_starts"] += 1
                     if type(ev.get("since_press")) is int and ev["since_press"] <= 60:
@@ -164,6 +182,8 @@ def aggregate(paths, source):
             counts["unable_to_act_percent"] = round(100 * counts["held_frames"] / counts["held_frames_of"], 1)
         if counts["level_samples"]:
             counts["sampled_mean_class_level"] = round(counts["level_sum"] / counts["level_samples"], 1)
+        if counts["stealth_near_enemy_samples"]:
+            counts["stealth_hidden_percent"] = round(100 * counts["stealth_hidden_samples"] / counts["stealth_near_enemy_samples"], 1)
         counts["weapon_damage_conversion_percent"] = (
             round(100 * counts["starts_with_confirmed_weapon_damage"] /
                   counts["matchable_enemy_present_attack_starts"], 1)
@@ -202,6 +222,7 @@ def qwen_review(metrics, model, timeout, max_tokens=600):
         "For example, weapon damage must not be attributed to a jutsu or spell just because the same class used it. "
         "Do not conclude that unused skills are weak without opportunity data. Distinguish handler calls, "
         "accepted moves, confirmed damage, sampled exposure, and unknown attribution. "
+        "Stealth opportunity is a sampled situation, not a count of attempted actions; do not divide ambush events by samples as a success rate. "
         "If source is synthetic, say it only tests instrumentation and do not give balance verdicts. "
         "If lab_summary is present, its configuration identifies the scripted input profile, not human play. "
         "Do not compare incomplete trials, basic-only profiles with tactical profiles, or healed profiles as survival evidence. "

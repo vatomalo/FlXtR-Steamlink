@@ -117,6 +117,29 @@ Qwen. `--qwen` additionally writes a local model review if available. No log or
 ROM is uploaded. Qwen must not treat an acceptance as a landed move or judge
 survival using healed trials.
 
+### Stealth opportunity telemetry
+
+The opt-in combat trace now records `darkness` handler acceptance and separate
+`stealth` records for concealment transitions, ambush reveals and samples.
+The sample denominator is a concealment-capable hero with a living, same-layer
+enemy within 128 px, once per 60 nominal game frames. An ambush opportunity means
+hidden with an unaware foe within 64 px; this is not a promise the hero is free
+to attack, nor an attack attempt. Bonus queued is the actual pending-damage
+increment, not HP removed. Old traces lack these metrics, not zero usage.
+
+Ninja, Rogue, Hunter and Necromancer retain their original darkness controls on
+P1; P2 now has independent double-tap history for Down, Down + X (darkness)
+and Up, Up + X (lanterns). Smoke contact is detectable even for a non-stealth
+hero, and contact timers belong to one nearby hero. Recycled monster slots
+do not inherit alert or sneak-attack eligibility. A confirmed, unshared ambush
+reveals its attacker immediately, including for other enemies within that
+same frame; pending damage alerts the monster without waiting for HP loss.
+
+Regression: `darkness_p2` joins a second pad in `party_field.state` and sends
+the normal directional/X chord, checking the casting actor and successful
+handler without a debug cast. The pure stealth and parser tests cover contact,
+replacement, single ambush reveal and opportunity accounting.
+
 Historical basic-healed reading, 2026-12-24, level 10 against Varn, three runs each, median
 damage per second (range):
 

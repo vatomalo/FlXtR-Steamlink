@@ -42,6 +42,30 @@ int main(void){
         for(unsigned i=0;i<SOM_STEALTH_TOUCH_FRAMES+1u;i++)still=som_stealth_foe(&st,0,hidden,against,1,0,g++);
         assert(!still);
         memset(&st,0,sizeof(st));
+        /* A visible (non-stealth) party member in smoke is also detectable
+         * by prolonged contact. Alternating heroes do not share contact time. */
+        g=4500ul;
+        for(unsigned i=0;i<SOM_STEALTH_TOUCH_FRAMES*2u;i++){
+            int alternating[3]={i%2u?30:10,i%2u?10:30,-1};
+            assert(som_stealth_foe(&st,0,seen,alternating,1,0,g++));
+        }
+        for(unsigned i=0;i<SOM_STEALTH_TOUCH_FRAMES;i++)still=som_stealth_foe(&st,0,seen,against,1,0,g++);
+        assert(!still&&st.touch[0]==SOM_STEALTH_TOUCH_FRAMES);
+        /* A newly spawned monster never inherits its predecessor's awareness. */
+        som_stealth_foe_identity(&st,0,123u);
+        assert(!st.alert_until[0]&&!st.seen_until[0]&&!st.touch[0]&&!st.unaware[0]);
+        assert(som_stealth_foe(&st,0,hidden,d,0,0,g));
+        som_stealth_foe_identity(&st,0,123u);
+        assert(st.unaware[0]);
+        /* One surprise strike reveals the attacker, even with two enemies in range. */
+        st.unaware[1]=1;
+        assert(!som_stealth_ambush(&st,0,0,1,65,40,g));
+        assert(!som_stealth_ambush(&st,0,0,0,40,40,g));
+        assert(som_stealth_ambush(&st,0,0,1,40,40,g)==40);
+        assert(!som_stealth_ambush(&st,1,0,1,40,40,g));
+        assert(st.alert_until[0]==g+SOM_STEALTH_ALERT&&st.reveal_until[0]==g+SOM_STEALTH_REVEAL);
+        assert(som_stealth_ambush(&st,1,1,1,40,40,g)==40); /* different attacker */
+        memset(&st,0,sizeof(st));
     }
     /* nobody in sight: nothing to hold */
     int far[3]={400,-1,-1};

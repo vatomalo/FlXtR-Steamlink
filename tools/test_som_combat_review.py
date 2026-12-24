@@ -49,6 +49,25 @@ class CombatReviewTest(unittest.TestCase):
         self.assertEqual(m["classes"], {})
         self.assertEqual(m["quality"], {})
 
+    def test_stealth_samples_separate_from_bonuses(self):
+        common = {"hero": 0, "class": 2, "hidden": 1, "opportunity": 1, "bonus": 0}
+        sample = rec("stealth", **common, phase="sample")
+        ambush = {**sample, "phase": "ambush", "bonus": 25, "hidden": 0, "opportunity": 0}
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Path(tmp) / "stealth.log"
+            records = [rec("begin"), sample, {**sample, "hidden": 0, "opportunity": 0}, ambush,
+                       {**ambush, "bonus": 0}, {**sample, "hidden": 0}]
+            p.write_text("".join("COMBAT_USAGE " + json.dumps(r) + "\n" for r in records), encoding="utf-8")
+            m = aggregate([p], "synthetic")
+        nina = m["classes"]["Ninjutsu"]
+        self.assertEqual(nina["stealth_near_enemy_samples"], 2)
+        self.assertEqual(nina["stealth_hidden_percent"], 50)
+        self.assertEqual(nina["ambush_opportunity_samples"], 1)
+        self.assertEqual(nina["ambush_reveals"], 2)
+        self.assertEqual(nina["ambush_nonzero_bonus_events"], 1)
+        self.assertEqual(nina["ambush_bonus_queued"], 25)
+        self.assertEqual(m["quality"]["invalid_records"], 1)
+
 
 if __name__ == "__main__":
     unittest.main()

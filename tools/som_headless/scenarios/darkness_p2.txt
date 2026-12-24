@@ -1,0 +1,19 @@
+# Player 2 can use Ninjutsu darkness with the same physical input as P1.
+# No debug cast, resource replenishment, or forced monster state is used.
+#! start party_field.state
+#! expect-log DARKNESS cast by hero 1
+#! expect-log COMBAT_USAGE .*"hero":1.*"action":"darkness".*"accepted":1
+#! expect-no-log COMBAT_USAGE .*"hero":0.*"action":"darkness"
+cmd camera_off
+cmd class_0
+cmd ally_class_1_2
+frames 60
+monster 0 -200 -200
+hold2 START 2
+frames 150
+expect u8 00DA == 2
+cmd combat_trace 1
+hold2 DOWN 2
+frames 3
+hold2 DOWN,X 2
+frames 40

@@ -1823,6 +1823,16 @@ static void som_usage_action(const uint8_t *ram,unsigned who,const char *action,
             "\"variant\":%u,\"accepted\":%u,\"reason\":\"%s\"}\n",frame_number,som_word(ram+0xDC),who,
             som_disc_member_class(&disciplines,who),som_pad1_member_in(ram),action,variant,ok!=0,ok?"":som_usage_reason(ram,who));
 }
+/* Sparse stealth observations: sample once a nominal second; transitions and
+ * successfully queued ambush bonuses are separate from input acceptance. */
+static void som_usage_stealth(const uint8_t *ram,unsigned who,const char *phase,unsigned hidden,
+                              unsigned opportunity,unsigned bonus){
+    if(combat_trace!=1||!ram||who>=3u)return;
+    if(!combat_usage_session)som_usage_begin();
+    fprintf(stderr,"[som-ai] COMBAT_USAGE {\"v\":1,\"type\":\"stealth\",\"frame\":%lu,\"map\":%u,"
+            "\"hero\":%u,\"class\":%u,\"phase\":\"%s\",\"hidden\":%u,\"opportunity\":%u,\"bonus\":%u}\n",
+            frame_number,som_word(ram+0xDC),who,som_disc_member_class(&disciplines,who),phase,hidden,opportunity,bonus);
+}
 static SomCevActorView combat_view[SOM_CEV_ACTORS];   /* this frame's, for consumers */
 static int som_combat_actor_of(const uint8_t *ram,const uint8_t *actor){
     if(!ram||actor<ram+0xE000u||actor>=ram+0xE000u+0x200u*SOM_CEV_ACTORS)return -1;
@@ -2441,7 +2451,7 @@ static SomKawarimi kawarimi[3];
 static int som_kawarimi_visible(void){
     return kawarimi[0].log||kawarimi[1].log||kawarimi[2].log;
 }
-static unsigned long pad2_down_last,pad2_down_prev;
+static unsigned long pad2_down_last,pad2_down_prev,pad2_up_last,pad2_up_prev;
 /* The AI's "kawarimi" arms it for SOM_KAWARIMI_ARM_FRAMES; it fires only
  * when a monster touches (or hits) the hero meanwhile. */
 #define SOM_KAWARIMI_ARM_FRAMES 180ul
@@ -3917,7 +3927,8 @@ static void som_pad2_poll(void){
     pad2_guard_hp=0;pad2_combo_actor=SOM_PARTY_MEMBERS;
     uint8_t *ram=som_field_ram();
     const unsigned who=som_pad2_member(ram);
-    if(who!=pad2_actor){pad2_x_tapped=0;pad2_spell_class=SOM_DISCIPLINE_NONE;pad2_actor=who;}
+    if(who!=pad2_actor){pad2_x_tapped=0;pad2_spell_class=SOM_DISCIPLINE_NONE;pad2_actor=who;
+        pad2_down_last=pad2_down_prev=pad2_up_last=pad2_up_prev=0;}
     /* While the AI owns play, Player 2's separate controller can still open
      * and operate the AI menu; never leak those menu presses to the game. */
     /* A Start held while the AI stops must not reach the game afterwards. */
@@ -4005,6 +4016,7 @@ static void som_pad2_poll(void){
     /* A: the class's evade, as on pad 1 (its dash is hidden the same way). */
     const uint16_t a=1u<<RETRO_DEVICE_ID_JOYPAD_A;
     if(pad2_pressed&(1u<<RETRO_DEVICE_ID_JOYPAD_DOWN)){pad2_down_prev=pad2_down_last;pad2_down_last=frame_number?frame_number:1u;}
+    if(pad2_pressed&(1u<<RETRO_DEVICE_ID_JOYPAD_UP)){pad2_up_prev=pad2_up_last;pad2_up_last=frame_number?frame_number:1u;}
     if(som_disc_has_dodge(cls)){
         pad2_wanted&=(uint16_t)~a;
         if((pad2_pressed&a)&&!(raw&(l2|r2|l3))&&som_pad2_borrow(who)){
@@ -4063,6 +4075,18 @@ static void som_pad2_poll(void){
     }
     som_lock_swap(0);
     if((pad2_pressed&l1)&&!(raw&(l2|r2)))som_style_cycle(-1,who);
+    /* P2 has independent directional history. Consume a darkness chord even
+     * if the technique cannot be paid, never cast the regular X spell on release. */
+    if((pad2_pressed&x)&&!(raw&(l2|r2|l3))&&som_stealth_class(cls)){
+        const int dd=pad2_down_prev&&pad2_down_last-pad2_down_prev<=SOM_DDA_FRAMES&&frame_number-pad2_down_last<=SOM_DDA_FRAMES;
+        const int uu=pad2_up_prev&&pad2_up_last-pad2_up_prev<=SOM_DDA_FRAMES&&frame_number-pad2_up_last<=SOM_DDA_FRAMES;
+        if(dd||uu){
+            pad2_x_tapped=0;
+            pad2_down_last=pad2_down_prev=pad2_up_last=pad2_up_prev=0;
+            if(som_pad2_borrow(who)){if(dd)som_shade_start(ram);else som_snuff_toggle(ram);}
+            return;
+        }
+    }
     if((raw&l2)&&(raw&x)&&(pad2_pressed&(l2|x))){
         pad2_x_tapped=0;
         if(som_pad2_borrow(who)){
@@ -22029,7 +22053,7 @@ RETRO_API bool retro_load_game(const struct retro_game_info *game){
     memset(trail_frame,0,sizeof(trail_frame));seal_mode=0;seal_count=0;x_cycled=0;
     som_bunshin_forget("reset");
     som_intent_board_clear(&intents);memset(intent_unseen,0,sizeof(intent_unseen));
-    memset(mage_bolts,0,sizeof(mage_bolts));memset(mage_swing_prev,0,sizeof(mage_swing_prev));memset(mage_ally_next,0,sizeof(mage_ally_next));memset(kawarimi,0,sizeof(kawarimi));pad2_down_last=pad2_down_prev=0;
+    memset(mage_bolts,0,sizeof(mage_bolts));memset(mage_swing_prev,0,sizeof(mage_swing_prev));memset(mage_ally_next,0,sizeof(mage_ally_next));memset(kawarimi,0,sizeof(kawarimi));pad2_down_last=pad2_down_prev=pad2_up_last=pad2_up_prev=0;
     memset(icpt_party,0,sizeof(icpt_party));memset(icpt_guard_until,0,sizeof(icpt_guard_until));memset(icpt_guard_hp,0,sizeof(icpt_guard_hp));
     evade_dir_x=evade_dir_y=0;bash_stage=SOM_BASH_NONE;bash_started=0;
     hop_dx=hop_dy=0;hop_frames_left=0;
@@ -23244,10 +23268,13 @@ static unsigned som_fight_general_rank(const SomGeneral *g){
 }
 /* ---- Darkness classes (som_stealth.h) ---- */
 static void som_shade_start(uint8_t *ram){
-    if(!som_energy_pay(SOM_SHADE_ENERGY,0u,"darkness"))return;
+    if(!som_energy_pay(SOM_SHADE_ENERGY,0u,"darkness")){
+        som_usage_action(ram,som_actor,"darkness",0u,0);return;
+    }
     const uint8_t *o=SOM_ACT(ram);
     som_shade_cast(&stealth,som_bun_u16(ram+0xDCu),(int)som_bun_u16(o+2),(int)som_bun_u16(o+4),frame_number);
     som_energy_spend(SOM_SHADE_ENERGY,0u);
+    som_usage_action(ram,som_actor,"darkness",0u,1);
     som_overlay_set(&overlay,"Darkness",SOM_MESSAGE_FRAMES/3u);
     fprintf(stderr,"[som-ai] DARKNESS cast by hero %u on map %u\n",som_actor,som_bun_u16(ram+0xDCu));
 }
@@ -23269,13 +23296,20 @@ static void som_snuff_toggle(uint8_t *ram){
 /* Unaware monsters keep away from hidden heroes and hold their swing; the
  * first hit on one from hiding doubles. Every hero, not only the boy. */
 static void som_stealth_frame(void){
+    static uint32_t sneak_cursor;
     uint8_t *ram=som_field_ram();
     if(!ram||disciplines.open||som_manual_disciplines){   /* lighting shown or not: same gameplay */
         memset(stealth.unaware,0,sizeof(stealth.unaware));memset(stealth_hidden,0,sizeof(stealth_hidden));
         memset(intent_unseen,0,sizeof(intent_unseen));
+        sneak_cursor=combat.next_seq?combat.next_seq-1u:0u;
         return;
     }
-    if(som_spy_watch(ram))return;             /* night work: every guard has eyes and ears of its own */
+    if(som_spy_watch(ram)){                   /* spy guards have eyes and ears of their own */
+        for(unsigned k=0;k<3u;k++)som_stealth_foe_identity(&stealth,k,0u);
+        /* Keep the specific guard visibility mask that som_spy_watch set. */
+        sneak_cursor=combat.next_seq?combat.next_seq-1u:0u;
+        return;
+    }
     const unsigned map=som_bun_u16(ram+0xDCu);
     int hidden[3];
     for(unsigned h=0;h<3u;h++){
@@ -23289,6 +23323,7 @@ static void som_stealth_frame(void){
            stealth.exposure[h]<SOM_STEALTH_HIDE+30u)now=1;
         if(now!=was){
             stealth_hidden[h]=(uint8_t)now;
+            som_usage_stealth(ram,h,now?"hidden":"seen",(unsigned)now,0u,0u);
             fprintf(stderr,"[som-ai] STEALTH hero %u %s (light %u)\n",h,now?"hidden":"seen",stealth.exposure[h]);
             if(h==som_actor)som_overlay_set(&overlay,now?"Hidden":"Seen",SOM_MESSAGE_FRAMES/4u);
         }
@@ -23297,41 +23332,59 @@ static void som_stealth_frame(void){
     /* Whose blow landed on each monster since last time (shared combat
      * events): a sneak attack is a hidden hero's OWN blow, never another
      * hero's hit near a hidden one (Phase F-I 3). */
-    static uint32_t sneak_cursor;
-    int blow_by[3]={-1,-1,-1};unsigned blow_dmg[3]={0,0,0};
+    /* Synchronize the slot before consulting last frame's awareness. */
+    for(unsigned k=0;k<3u;k++){
+        const uint8_t *m=ram+0xE600u+0x200u*k;
+        const uint32_t gen=som_tac_foe_ok(m)&&(int)k!=familiar.slot?som_cev_gen(&combat,k+3u):0u;
+        som_stealth_foe_identity(&stealth,k,gen);
+    }
+    int blow_by[3]={-1,-1,-1};unsigned blow_dmg[3]={0,0,0},struck[3]={0,0,0};
     {
         const SomCombatEvent *e;
         while((e=som_cev_next(&combat,&sneak_cursor))){
-            if(e->kind!=SOM_CEV_DAMAGE||e->target<3u||e->target>=SOM_CEV_ACTORS||e->owner>=3u||
-               e->target_gen!=som_cev_gen(&combat,e->target))continue;
+            if(e->kind!=SOM_CEV_DAMAGE||!e->damage||e->target<3u||e->target>=SOM_CEV_ACTORS||
+               e->target_gen!=stealth.foe_gen[e->target-3u])continue;
+            const unsigned k=e->target-3u;
+            /* Pending damage is enough to alert an enemy; don't wait for HP
+             * to settle. Only its first blow can be the surprise attack. */
+            if(struck[k]++)continue;
+            if(e->owner>=3u||!(e->flags&SOM_CEVF_CONFIRMED)||(e->flags&SOM_CEVF_SHARED))continue;
             if(e->src!=SOM_CSRC_WEAPON&&!(e->src==SOM_CSRC_PROXY&&e->ability!=SOM_ABIL_CLONE_BLAST&&
                                           e->ability!=SOM_ABIL_SNEAK&&e->ability!=SOM_ABIL_SHADOW_EXCHANGE))continue;
-            if(blow_by[e->target-3u]<0){blow_by[e->target-3u]=e->owner;blow_dmg[e->target-3u]=e->damage;}
+            blow_by[k]=e->owner;blow_dmg[k]=e->damage;
         }
     }
+    int distances[3][3];unsigned active[3]={0,0,0};
     for(unsigned k=0;k<3u;k++){
         uint8_t *m=ram+0xE600u+0x200u*k;
         if(!som_tac_foe_ok(m)||(int)k==familiar.slot){stealth.foe_hp[k]=0;stealth.unaware[k]=0;intent_unseen[k]=0;continue;}
-        const unsigned hp=som_word(m+0x182);
+        active[k]=1;
         const int fx=(int)som_word(m+2),fy=(int)som_word(m+4);
-        const int lost=stealth.foe_hp[k]&&hp<stealth.foe_hp[k];
-        int d[3],near_hidden=-1,best=0x7FFF;
+        int *d=distances[k];
         for(unsigned h=0;h<3u;h++){
             const uint8_t *o=ram+0xE000u+0x200u*h;
             d[h]=-1;
             if(o[0]!=1u||!som_word(o+0x182)||(o[0x0B]&0x80u)!=(m[0x0B]&0x80u))continue;
             d[h]=som_tac_dist((int)som_word(o+2),(int)som_word(o+4),fx,fy);
-            if(hidden[h]&&d[h]<best){best=d[h];near_hidden=(int)h;}
         }
         const int by=blow_by[k];
-        if(stealth.unaware[k]&&by>=0&&hidden[by]&&d[by]>=0&&d[by]<=64){
-            const unsigned bonus=som_stealth_sneak_bonus(blow_dmg[k]);
-            som_queue_damage(m,bonus,(unsigned)by,SOM_ABIL_SNEAK);
-            stealth.reveal_until[by]=frame_number+SOM_STEALTH_REVEAL;
+        const unsigned bonus=by>=0?som_stealth_ambush(&stealth,k,(unsigned)by,hidden[by],d[by],blow_dmg[k],frame_number):0u;
+        if(bonus){
+            const unsigned added=som_damage_queue(m,bonus,(unsigned)by,SOM_ABIL_SNEAK);
+            hidden[by]=stealth_hidden[by]=0;   /* reveal before any other foe perceives this frame */
+            som_usage_stealth(ram,(unsigned)by,"ambush",0u,0u,added);
             if((unsigned)by==som_actor)som_overlay_set(&overlay,"Sneak attack!",SOM_MESSAGE_FRAMES/3u);
-            fprintf(stderr,"[som-ai] SNEAK ATTACK hero %d on monster %u +%u\n",by,k,bonus);
+            fprintf(stderr,"[som-ai] SNEAK ATTACK hero %d on monster %u +%u\n",by,k,added);
         }
-        (void)near_hidden;(void)best;
+    }
+    unsigned nearby[3]={0,0,0},opportunity[3]={0,0,0};
+    for(unsigned k=0;k<3u;k++){
+        if(!active[k])continue;
+        uint8_t *m=ram+0xE600u+0x200u*k;
+        const unsigned hp=som_word(m+0x182);
+        const int lost=struck[k]||(stealth.foe_hp[k]&&hp<stealth.foe_hp[k]);
+        const int fx=(int)som_word(m+2),fy=(int)som_word(m+4);
+        const int *d=distances[k];
         const int blind=som_shade_at(&stealth,map,fx,fy,frame_number)>128u;
         /* shared perception (Phase F-I 7): the heroes this monster cannot
          * see, read by the tactics and the generals next frame */
@@ -23351,8 +23404,17 @@ static void som_stealth_frame(void){
             }
             som_intent_stealth_constraints(&intents,k,intent_unseen[k],present,hx,hy);
         }
+        if(combat_trace==1&&frame_number%60ul==0ul){
+            for(unsigned h=0;h<3u;h++)if(d[h]>=0&&d[h]<=SOM_STEALTH_SIGHT){
+                nearby[h]=1;
+                if(hidden[h]&&stealth.unaware[k]&&d[h]<=64)opportunity[h]=1;
+            }
+        }
         stealth.foe_hp[k]=(uint16_t)hp;
     }
+    if(combat_trace==1&&frame_number%60ul==0ul)for(unsigned h=0;h<3u;h++)
+        if(nearby[h]&&som_stealth_class(som_disc_member_class(&disciplines,h)))
+            som_usage_stealth(ram,h,"sample",(unsigned)hidden[h],opportunity[h],0u);
 }
 /* Telegraphs for ordinary monsters (som_enemy_tells.h): a held, shown
  * wind-up before a ready swing next to a hero, OPEN after its attack.

@@ -1,4 +1,4 @@
-# To the boss rush from the arena village, with buttons: the registrar, More,
+# To the boss rush from the arena castle, with buttons: the registrar, More,
 # More, More, Bosses: home, and on into Watts' room.
 #! expect-log LISTS boss 1 of
 #! expect-no-log would not open

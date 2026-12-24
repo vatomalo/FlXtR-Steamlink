@@ -1,6 +1,6 @@
 #ifndef FLXTR_SOM_ARENA_HUB_H
 #define FLXTR_SOM_ARENA_HUB_H
-/* The arena village: who stands there and what they say. Pure rules and
+/* The arena castle: who stands there and what they say. Pure rules and
  * words over the book of som_grand_arena.h; the live half is
  * som_arena_hub_play.h. The game's own box takes no digits, so numbers are
  * written out, and every text here fits its 96 characters. */
@@ -69,7 +69,7 @@ static inline void hub_event(const SgaBook *b,char *out,size_t cap){
     else snprintf(out,cap,"League round %s. You are in place %s. Next is %s.",hub_word(e->round+1u,a),hub_word(sga_league_place(e,sga_event_mine(e))+1u,c),hub_name(sga_event_foe(e)));
 }
 
-/* ---- who came to the village today ---- */
+/* ---- who came to the castle today ---- */
 /* First who bears the greatest grudge, then who is nearest in rating. */
 static inline void hub_rivals(const SgaBook *b,int rating,uint32_t seed,uint8_t out[2]){
     out[0]=out[1]=SGA_NOBODY;long best=0;

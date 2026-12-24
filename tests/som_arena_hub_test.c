@@ -1,4 +1,4 @@
-/* The arena village: goods bought once and kept, texts that fit, rivals. */
+/* The arena castle: goods bought once and kept, texts that fit, rivals. */
 #include <assert.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -19,7 +19,7 @@ int main(void){
     assert(hub_buy(&b,2)&&!hub_purse(&b)&&!hub_buy(&b,3)&&hub_waiting(&b)==2u&&!hub_buy(&b,9));
     const size_t n=sga_write(&b,text,sizeof(text));assert(n);
     assert(sga_read(&c,text)&&!memcmp(&b,&c,sizeof(b)));
-    {   /* a book from before the village has no such line: nothing spent */
+    {   /* a book from before the hub has no such line: nothing spent */
         char *g=strstr(text,"goods "),*e=strstr(text,"\nend ")+1,*after=strchr(g,'\n')+1;
         memmove(g,after,strlen(after)+1u);e=strstr(text,"\nend ")+1;
         sprintf(e,"end %08lX\n",(unsigned long)sga_sum(text,(size_t)(e-text)));
@@ -38,6 +38,6 @@ int main(void){
         uint8_t r[2];hub_rivals(&b,b.hero[0].rating,s,r);assert(r[0]<SGA_FIGHTERS&&r[1]<SGA_FIGHTERS&&r[0]!=r[1]);
         b.f[5].met=1;b.f[5].grudge=4;hub_rivals(&b,b.hero[0].rating,s,r);assert(r[0]==5u&&r[1]!=5u);
     }
-    puts("PASS arena village: goods once, records, rivals, texts fit");
+    puts("PASS arena castle: goods once, records, rivals, texts fit");
     return 0;
 }

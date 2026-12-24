@@ -20441,6 +20441,7 @@ static int som_light_gather(const uint8_t *ram,int menu){
     {   /* Town of Shadows: night falls on the town's map */
         unsigned percent=som_light_map_percent(&light_maps,som_bun_u16(ram+0xDCu));
         if((som_bun_u16(ram+0xDCu)&0x1FFu)==SNT_MAP&&snt_place_biome<SBIO_COUNT)percent=som_biomes[snt_place_biome].dark;
+        if(som_hub_active())percent=SOM_HUB_DARK;
         if(town.active&&town.night&&(som_bun_u16(ram+0xDCu)&0x1FFu)==town.map&&percent<70u)percent=70u;
         if(som_spy_active()&&(som_bun_u16(ram+0xDCu)&0x1FFu)==SNT_MAP&&percent<SOM_SPY_DARK)percent=SOM_SPY_DARK;
         light_scene.target=som_light_ambient_for(percent);

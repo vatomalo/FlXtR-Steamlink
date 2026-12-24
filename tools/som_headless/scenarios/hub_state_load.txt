@@ -1,5 +1,5 @@
-# A state of the field loaded in the village drops the visit; another begins.
-#! expect-log HUB the arena village: 8 of 8 here
+# A state of the field loaded in the castle drops the visit; another begins.
+#! expect-log HUB the arena castle: 8 of 8 here
 #! start map52.state
 cmd camera_off
 frames 30

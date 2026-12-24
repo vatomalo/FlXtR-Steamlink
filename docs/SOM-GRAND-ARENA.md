@@ -1,10 +1,10 @@
 # The Grand Arena ("the lists")
 
-Watts' first answer, **Arena**, leads to the arena village (below); its
+Watts' first answer, **Arena**, leads to the arena castle (below); its
 registrar opens the lists (More for the rest: Survival, Gauntlet, League, Tag,
 Melee, War, Bosses). The old room keeps Bosses, Duel and Trek. Rules: `src/som_grand_arena.h` (pure, no game memory); live
 part: `src/som_grand_arena_play.h` and `src/som_grand_arena_formats.h`; the
-village: `src/som_arena_hub.h` and `src/som_arena_hub_play.h`; mode row `lists` in `som_mode_policy.h`.
+castle: `src/som_arena_hub.h` and `src/som_arena_hub_play.h`; mode row `lists` in `som_mode_policy.h`.
 
 **Evidence:** everything marked *done* ran on the real Turbo ROM headless
 (`tools/som_headless/scenarios/lists_*.txt`, `hub_*.txt`). Nothing here has been played on
@@ -29,13 +29,15 @@ the Steam Link, and no speed was measured there.
 | AI: the generals' disciplines and enemy tactics, rank by rating | reused, nothing new yet |
 | Pay once per match, also after a crash | done in the rules; gold owed is kept in the book and paid at the next visit |
 | Surrender (L+R+Start), defeat, state load, way home | done |
-| Hub: a village with people, records, medal goods, rivals to challenge | done |
+| Hub: a castle with people, records, medal goods, rivals to challenge | done |
 | Hub: watching other matches, trophies to look at, a crowd at the matches, own music | **not built** |
 | Local versus on these grounds, balance of player classes, Link speed | **not done** |
 
-## The arena village
+## The arena castle
 
-The same generated village on every visit (map 503, forest). Eight residents,
+The same generated castle halls on every visit (map 503, land `castle`, a seed
+chosen by eye; brighter than other castles, `SOM_HUB_DARK`). It was a forest
+village until 2026-12-24. Eight residents,
 in the looks of the game's own townspeople, with a name over their heads:
 
 - **Matches**: the registrar and the menu of all formats.
@@ -50,7 +52,7 @@ in the looks of the game's own townspeople, with a name over their heads:
   is a duel at once.
 - **Crowd**: talk.
 
-After a match *Village* leads back here. **START** asks Stay / Leave. The whole visit is one mode, so HP, MP and the bag
+After a match *Castle* leads back here. **START** asks Stay / Leave. The whole visit is one mode, so HP, MP and the bag
 of the entry come back when the party goes home.
 
 ## Rules worth knowing

@@ -1,12 +1,13 @@
-/* The arena village in the game: included by som_grand_arena_play.h, before
- * its frame. Watts sends the party here. It is a generated village like the
- * others (map 503), the same one on every visit, with residents of the
+/* The arena castle in the game: included by som_grand_arena_play.h, before
+ * its frame. Watts sends the party here. It is a generated place like the
+ * others (map 503): castle halls, the same ones on every visit, with residents of the
  * game's own towns; who they are and what they say is in som_arena_hub.h.
  * A talk is seen by the button and the neighbour, then the game's own box
  * asks. A match is fought elsewhere; afterwards the party is back here. The
  * whole visit is one mode ("lists"): the way home restores HP, MP and bag. */
-#define SOM_HUB_LAND SBIO_FOREST
-#define SOM_HUB_SEED 0x5741u
+#define SOM_HUB_LAND SBIO_CASTLE
+#define SOM_HUB_SEED 1197u               /* chosen by eye: carpet steps, two halls, the great wall at the back */
+#define SOM_HUB_DARK 12u                 /* brighter than other castles: faces are to be found here */
 #define SOM_HUB_TOWN 261u                /* its people and their colours */
 #define SOM_HUB_REACH 30
 static struct {
@@ -21,7 +22,7 @@ static int som_hub_open(const uint8_t *ram){
     if(!som_gar_open(ram))return 0;
     gar.hub=1;gar.phase=GAR_HUB_MAKE;gar.deadline=snt_now_ms()+SOM_EXP_WAIT_MS;
     memset(&hub,0,sizeof(hub));
-    som_arena_say("To the arena village|wait here a moment");
+    som_arena_say("To the arena castle|wait here a moment");
     return 1;
 }
 /* On every way in: the first from Watts, later from a match. */
@@ -146,7 +147,7 @@ static void som_hub_answer(uint8_t *ram){
     }else hub.talk=-1;
 }
 static void som_hub_frame(uint8_t *ram){
-    if(gar.phase==GAR_HUB&&som_quit_frame(&hub.quit,ram,"Leave the arena village and go home?")){
+    if(gar.phase==GAR_HUB&&som_quit_frame(&hub.quit,ram,"Leave the arena castle and go home?")){
         fprintf(stderr,"[som-ai] HUB the party goes home\n");gar.phase=GAR_HOME;return;}
     if(hub.quit.stage==2u||!som_overlay_field()||ram[0xFF]||ram[0xF1]||ram[0x52]||ram[0xD0]||ram[0x7D]==1u||som_manual_disciplines)return;
     if(gar.phase==GAR_HUB_GO){
@@ -155,9 +156,9 @@ static void som_hub_frame(uint8_t *ram){
         const unsigned n=som_hub_match(ram);
         if(n<HUB_ROLES&&frame_number<hub.deadline)return;
         som_gar_refresh(ram);
-        fprintf(stderr,"[som-ai] HUB the arena village: %u of %u here, rivals %s and %s, %u medals\n",n,HUB_ROLES,hub_name(hub.rival[0]),hub_name(hub.rival[1]),hub_purse(&gar_book));
+        fprintf(stderr,"[som-ai] HUB the arena castle: %u of %u here, rivals %s and %s, %u medals\n",n,HUB_ROLES,hub_name(hub.rival[0]),hub_name(hub.rival[1]),hub_purse(&gar_book));
         if(!n){gar.hub=0;gar.phase=GAR_MENU;gar.origin=SNT_MAP;return;}                    /* nobody to talk to: the plain menu */
-        som_overlay_say(&overlay,hub.visits>1u?"The arena village":"The arena village|Talk to people. START leaves",200u);
+        som_overlay_say(&overlay,hub.visits>1u?"The arena castle":"The arena castle|Talk to people. START leaves",200u);
         gar.phase=GAR_HUB;
     }
     if(gar_book.owed&&!som_gar_pay(ram))return;
@@ -193,6 +194,7 @@ static void som_hub_view(const uint8_t *ram,int look,unsigned width,unsigned hei
     if(!som_hub_seen(ram)||!som_hero_screen(&hx,&hy))return;
     const uint8_t *boy=ram+0xE000u;const int ox=hx-(int)som_word(boy+2),oy=hy-(int)som_word(boy+4),near_=som_hub_beside(ram);
     som_tiny_label(overlay_frame,width,height,pitch,pixel_format,"START: leave",4,14,60u,som_overlay_color(pixel_format,190,205,255));
+    int left[HUB_ROLES],right[HUB_ROLES],top[HUB_ROLES];unsigned shown=0;          /* names never lie on each other */
     for(unsigned i=0;i<HUB_ROLES;i++){
         const uint8_t *o=som_hub_actor(ram,i);
         if(!o)continue;
@@ -200,7 +202,10 @@ static void som_hub_view(const uint8_t *ram,int look,unsigned width,unsigned hei
         int x=ox+(int)som_word(o+2),y=oy+(int)som_word(o+4)-42;
         if(y<22&&y>-26)y=22;                                                    /* head above the picture: the name stays in it */
         if(!som_look_point(look,&x,&y))continue;
-        som_tiny_label(overlay_frame,width,height,pitch,pixel_format,name,x-2*(int)strlen(name),y,60u,(int)i==near_?som_overlay_color(pixel_format,255,255,255):som_overlay_color(pixel_format,255,223,143));
+        const int half=2*(int)strlen(name),step=y<40?8:-8;
+        for(unsigned k=0;k<shown;k++)if(x-half<right[k]+3&&x+half>left[k]-3&&abs(y-top[k])<8){y=top[k]+step;k=(unsigned)-1;if(y<14||y>200)break;}
+        left[shown]=x-half;right[shown]=x+half;top[shown++]=y;
+        som_tiny_label(overlay_frame,width,height,pitch,pixel_format,name,x-half,y,60u,(int)i==near_?som_overlay_color(pixel_format,255,255,255):som_overlay_color(pixel_format,255,223,143));
     }
 }
 

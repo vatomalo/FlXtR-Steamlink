@@ -1,4 +1,4 @@
-# Down in a match: no game over, back in the village on its feet; START
+# Down in a match: no game over, back in the castle on its feet; START
 # asks, and home it is with the HP of the entry.
 #! expect-log HUB talk: Rival
 #! expect-log LISTS match 1 settled: lost

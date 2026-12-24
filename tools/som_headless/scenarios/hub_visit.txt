@@ -1,7 +1,7 @@
-# The arena village as played, with real buttons and no test command for the
+# The arena castle as played, with real buttons and no test command for the
 # visit: Watts' choice, the walk to the registrar, his menu, a duel, back in
-# the village, START and Leave, home.
-#! expect-log HUB the arena village: 8 of 8 here
+# the castle, START and Leave, home.
+#! expect-log HUB the arena castle: 8 of 8 here
 #! expect-log HUB talk: Matches
 #! expect-log LISTS match 1: Duel
 #! expect-log LISTS match 1 settled

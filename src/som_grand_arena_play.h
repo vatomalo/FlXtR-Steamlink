@@ -8,7 +8,7 @@
  * the book, once -> menu -> next match or home. HP, MP and the item ring are
  * those of the entry again when the party leaves (mode policy "lists"). */
 enum {GAR_OFF,GAR_MENU,GAR_MENU_ANSWER,GAR_MAKE,GAR_GO,GAR_INTRO,GAR_CALL,GAR_COME,GAR_FIGHT,GAR_BREAK,GAR_RESULT,GAR_PAY,GAR_AFTER,
-      GAR_AFTER_ANSWER,GAR_HOME,GAR_OUT,GAR_HUB_MAKE,GAR_HUB_GO,GAR_HUB,GAR_HUB_ANSWER};      /* the village: som_arena_hub_play.h */
+      GAR_AFTER_ANSWER,GAR_HOME,GAR_OUT,GAR_HUB_MAKE,GAR_HUB_GO,GAR_HUB,GAR_HUB_ANSWER};      /* the castle: som_arena_hub_play.h */
 #define SOM_GAR_BOOK_FILE "/home/apps/retroarch/cores/experimental/som_arena_book.txt"
 #define SOM_GAR_ROUND_FRAMES 10800ul     /* three minutes, then the healthier side has it */
 #define SOM_GAR_NOBODY 0xFFu
@@ -29,7 +29,7 @@ static struct {
     /* faction war */
     SgaWar war;uint8_t banner[2];unsigned long fell[SGA_MAX_FOES];
     unsigned bosses;                     /* go home, then to the boss rush */
-    unsigned hub;                        /* the visit goes through the village: home is there after a match */
+    unsigned hub;                        /* the visit goes through the castle: home is there after a match */
     unsigned pilot,plays,path;unsigned long asked,blow,off[SGA_MAX_FOES];
 } gar;
 static SgaBook gar_book;static int gar_book_ready;
@@ -508,7 +508,7 @@ static int som_gar_after(uint8_t *ram){
         const unsigned c=gar_book.ev.champion;
         if(c<SGA_FIGHTERS)snprintf(prompt,sizeof(prompt),"%s takes the %s. Another?",sga_fighters[c].name,gar_book.ev.kind==SGA_EV_CUP?"cup":"league");
     }
-    const char *const way=gar.hub?"Village":"Home",*const again[2]={"Again",way},*const next[2]={"Next",way},*const duel[3]={"Next","Rematch",way};
+    const char *const way=gar.hub?"Castle":"Home",*const again[2]={"Again",way},*const next[2]={"Next",way},*const duel[3]={"Next","Rematch",way};
     if(gar.m.format==SGA_DUEL)return som_exp_ask(ram,prompt,duel,3u);
     return som_exp_ask(ram,prompt,event&&sga_event_open(&gar_book)?next:again,2u);
 }

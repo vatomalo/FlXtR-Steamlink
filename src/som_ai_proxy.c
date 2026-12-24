@@ -18990,7 +18990,7 @@ static void som_generals_frame(void){
         }
     }
     som_parley_frame(ram);
-    if(generals_on&&!som_gar_active())som_general_cohort(ram);
+    if(generals_on&&!som_gar_active()&&!som_spy_active())som_general_cohort(ram);     /* the lists and Night Work fit their own */
     som_general_orders(ram);
     som_general_disciplines(ram);
     if(generals_on&&general_count&&(raids_on||raid.active))som_raid_frame(ram);
@@ -23380,8 +23380,10 @@ static void som_stealth_frame(void){
             const unsigned added=som_damage_queue(m,bonus,(unsigned)by,SOM_ABIL_SNEAK);
             hidden[by]=stealth_hidden[by]=0;   /* reveal before any other foe perceives this frame */
             som_usage_stealth(ram,(unsigned)by,"ambush",0u,0u,added);
+            som_usage_stealth(ram,(unsigned)by,"seen",0u,0u,0u);   /* the transition above is over for this hero: tell it here */
             if((unsigned)by==som_actor)som_overlay_set(&overlay,"Sneak attack!",SOM_MESSAGE_FRAMES/3u);
             fprintf(stderr,"[som-ai] SNEAK ATTACK hero %d on monster %u +%u\n",by,k,added);
+            fprintf(stderr,"[som-ai] STEALTH hero %d seen (sneak attack)\n",by);
         }
     }
     unsigned nearby[3]={0,0,0},opportunity[3]={0,0,0};

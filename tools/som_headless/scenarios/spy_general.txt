@@ -1,0 +1,20 @@
+# Night Work with the generals switched on, as on a player's box: a guard is
+# never promoted to a general. Live 2026-12-24: the fourth guard seen became
+# the SHADOW GENERAL of map 503; its health and the job's own fitting then
+# overwrote each other on every frame, 1100 times in one job. A test player
+# with real buttons walks the round.
+#! touch som_ai_generals_enable
+#! expect-log GENERALS on
+#! expect-log SPY contract 10: .* 8 guards
+#! expect-log SPY info: phase 5
+#! expect-no-log (SPY guard \d \([^\n]*in slot[^\n]*\n)\1\1
+#! expect-no-log GENERAL (IMPERIAL GENERAL|SHADOW GENERAL|WOLF GENERAL|GOBLIN WARLORD|ELITE CAPTAIN)
+#! start map52.state
+cmd camera_off
+frames 30
+cmd spy_number 9
+cmd spy_pilot healed
+cmd spy 7 cavern
+until u16 00DC == 503 12000
+frames 3000
+cmd spy_info

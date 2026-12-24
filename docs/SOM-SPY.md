@@ -49,6 +49,9 @@ Goblin, and the game writes her over a monster that is off the screen, here
 another guard. So there are no goblins among the guards, and a helper who comes
 all the same is sent away before it is drawn.
 
+A guard is never promoted to a general: the general's health and the job's own
+fitting would overwrite each other on every frame (`spy_general`).
+
 ## Told by light
 
 No marks are drawn (player, 2026-12-24: "these look bad, maybe use lights
@@ -70,7 +73,7 @@ pending damage. The visit is mode `spy` of `som_mode_policy.h`.
 ## Tested
 
 `make test-som-spy` (with a ROM: jobs in all 19 lands, every round walkable).
-Headless: `spy_silent`, `spy_health`, `spy_alarm`, `spy_noise`, `spy_captain`, `spy_lose`,
+Headless: `spy_silent`, `spy_health`, `spy_general`, `spy_alarm`, `spy_noise`, `spy_captain`, `spy_lose`,
 `spy_leave`, `spy_state_load`, `spy_play` (a test player with real buttons),
 `manaplay_invite` (Neko's menu to the job).
 

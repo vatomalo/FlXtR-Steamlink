@@ -144,9 +144,10 @@ class Lab:
                 rss = re.search(r"\[harness\] memory (\d+) KiB at start, (\d+) KiB at end", log)
                 if rss:
                     got["memory_kib"] = [int(rss[1]), int(rss[2])]
-            if got["status"] == "passed":          # a passed run keeps its log, not its pictures
-                for png in shots.glob("*.png"):
-                    png.unlink()
+            if got["status"] == "passed":          # a passed run keeps its log, not its pictures and dumps
+                for big in shots.iterdir():
+                    if big.is_file() and big.suffix not in (".log", ".txt", ".json", ".jsonl"):
+                        big.unlink()
             return got
         return pool(jobs or self.args.jobs, one, names)
 

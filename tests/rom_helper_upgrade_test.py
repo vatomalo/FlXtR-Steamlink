@@ -9,7 +9,7 @@ with tempfile.TemporaryDirectory() as directory:
  (app/'scripts/music-runtime.sh').write_text('#!/bin/sh\nexit 0\n')
  (app/'greenlink').write_text('#!/bin/sh\nexit 0\n');(app/'greenlink').chmod(0o755)
  (app/'rom.nes').write_bytes(b'user ROM');(app/'tools/custom.py').write_text('user helper')
- for name in ('rom_assets','state_guard','rom_music','psp_core'):(runtime/f'{name}.py').write_text(f'# Packaged {name}\n')
+ for name in ('rom_assets','state_guard','rom_music','psp_core','som_core'):(runtime/f'{name}.py').write_text(f'# Packaged {name}\n')
  (app/'tools/rom_assets.py').write_text('# Old helper\n')
  env={**os.environ,'FLXTR_SKIP_UPDATE':'1'}
  subprocess.run(['sh',str(app/'greenlink.sh')],env=env,capture_output=True,text=True,check=True,timeout=5)

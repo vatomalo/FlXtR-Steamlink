@@ -103,7 +103,8 @@ def main():
             notes = (f"SOM Ultimate standalone Libretro core {version}, commit {full}.\n\n"
                      "Core only: bring your own Secret of Mana Turbo ROM. No ROM, save or ROM-derived art "
                      "is included. Each package has README.md (install, update, rollback), BUILD.txt and SHA256SUMS.")
-            flags = ["--prerelease"] if args.channel == "testing" else []
+            # Never "latest": update.sh reads the FlXtR package from releases/latest.
+            flags = ["--prerelease"] if args.channel == "testing" else ["--latest=false"]
             gh("release", "create", tag, "-R", PROJECT, "--target", full, "--title", f"SOM Ultimate core {version} ({commit})",
                "--notes", notes, *flags, *assets, str(tmp / "som-core-manifest.json"), capture=False)
         pointer = f"som-core-channel-{args.channel}"

@@ -29,6 +29,26 @@ int main(int argc,char **argv){
     char key[17],url[32];rom_identity(rom,key);snprintf(url,sizeof(url),"romid:%s",key);
     Title selected={.kind="game",.title="Target",.id=1};strcpy(selected.url,url);
     assert(!SDL_Init(SDL_INIT_TIMER|SDL_INIT_VIDEO));assert(!open_ui());
+    /* Secret of Mana Turbo: the update row checks first, installs on the second
+     * A, and LEFT/RIGHT turns it into GO BACK. */
+    f=fopen("tools/som_core.py","w");assert(f);
+    fputs("import sys\nj=sys.argv[1]\nopen('jobs','a').write(j+'\\n')\n"
+          "open('rom-assets.tsv','w').write({'som-core-check':'available\\tONLINE 2 / HERE 1\\t\\n'}.get(j,'installed\\tDONE\\t\\n'))\n",f);fclose(f);
+    Title turbo=selected;strcpy(turbo.title,"Secret of Mana, Turbo");
+    rom_assets_open(&turbo);
+    for(int i=0;i<5;i++)action(SDLK_DOWN);
+    assert(rom_core_row==3);
+    for(int i=0;i<4;i++){
+        if(i==3)action(SDLK_LEFT);
+        action(SDLK_RETURN);assert(rom_asset_pid);
+        Uint32 start=SDL_GetTicks();
+        while(rom_asset_pid&&SDL_GetTicks()-start<10000){rom_assets_tick();SDL_Delay(5);}
+        assert(!rom_asset_pid&&rom_som_update_ready==(i%2==0&&i<3));
+        if(!i){assert(!strcmp(rom_asset_message,"ONLINE 2 / HERE 1"));snapshot(argc>1?argv[1]:NULL,"rom-som-core");}
+    }
+    f=fopen("jobs","r");char jobs[256]={0};assert(f&&fread(jobs,1,sizeof(jobs)-1,f));fclose(f);
+    assert(!strcmp(jobs,"som-core-check\nsom-core-install\nsom-core-check\nsom-core-previous\n"));
+    action(SDLK_ESCAPE);assert(!rom_assets_on);
     rom_assets_open(&selected);assert(rom_assets_on&&!rom_options_menu&&!rom_asset_pid);
     snapshot(argc>1?argv[1]:NULL,"rom-core");
     action(SDLK_RETURN);assert(rom_core_menu);action(SDLK_ESCAPE);assert(!rom_core_menu&&rom_assets_on);

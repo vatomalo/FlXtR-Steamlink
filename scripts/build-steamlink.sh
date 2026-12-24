@@ -109,7 +109,7 @@ if [ -f build/music-runtime.tgz ]; then
     printf '1\n' > "$app/assets/music-required-v1"
 fi
 mkdir -p "$app/tools" "$app/scripts"
-cp tools/music.py tools/psp_core.py tools/rom_assets.py tools/state_guard.py tools/rom_music.py tools/usb_setup.py tools/usb_mount_template.sh tools/handoff.py tools/rom_transfer.py tools/tailscale_link.py "$app/tools/"
+cp tools/music.py tools/psp_core.py tools/som_core.py tools/rom_assets.py tools/state_guard.py tools/rom_music.py tools/usb_setup.py tools/usb_mount_template.sh tools/handoff.py tools/rom_transfer.py tools/tailscale_link.py "$app/tools/"
 # Older updaters copy the complete Python runtime before they know new tools.
 mkdir -p "$app/music-runtime/usr/lib/python3.12/site-packages"
 cp tools/rom_transfer.py "$app/music-runtime/usr/lib/python3.12/site-packages/rom_transfer.py"

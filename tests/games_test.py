@@ -88,6 +88,9 @@ with tempfile.TemporaryDirectory() as tmp:
     core,log=launch_log();assert core.endswith('experimental/som_ai_proxy_libretro.so') and 'OLD PROXY' in log,(core,log)
     (experimental/'som_ultimate_libretro.so').write_bytes(b'core fixture')
     core,log=launch_log();assert core.endswith('experimental/som_ultimate_libretro.so') and 'OLD PROXY' not in log,(core,log)
+    # Picked by its own name, it is found in the same folder.
+    (root/'rom-cores.tsv').write_text(f'{identity:016x}\tsom_ultimate\n')
+    core,log=launch_log();assert core.endswith('experimental/som_ultimate_libretro.so') and 'OLD PROXY' not in log,(core,log)
     assert 'FLXTR_SOM_AI_TEST' in json.loads((home/'runtime-env.json').read_text())
     (root/'rom-cores.tsv').unlink();turbo.unlink()
     (root/'games.json').write_text(saved_games)

@@ -12,7 +12,7 @@ fi
 # Older updaters copy the complete runtime but only a fixed list of tools.
 # Recover newly packaged helpers from that verified runtime on first launch.
 mkdir -p tools
-for tool in rom_assets state_guard rom_music psp_core; do
+for tool in rom_assets state_guard rom_music psp_core som_core; do
     bundled="music-runtime/usr/lib/python3.12/site-packages/$tool.py"
     if [ -f "$bundled" ] && ! cmp -s "$bundled" "tools/$tool.py"; then
         cp "$bundled" "tools/$tool.py.new" && mv -f "tools/$tool.py.new" "tools/$tool.py"

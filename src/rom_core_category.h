@@ -19,7 +19,7 @@ static inline int rom_core_has(const char *haystack,const char *needle){
  * by GAMEZ/DOWNLOADS and SCUMMVM, SECRET OF MANA AI=13. */
 #define ROM_CATEGORY_SOM_AI 13
 static inline int rom_category_from_core(const char *core,const char *rom){
-    if(rom_core_has(core,"som_ai_proxy"))return ROM_CATEGORY_SOM_AI;
+    if(rom_core_has(core,"som_ai_proxy")||rom_core_has(core,"som_ultimate"))return ROM_CATEGORY_SOM_AI;
     if(rom_core_has(core,"ppsspp"))return 7;
     if(rom_core_has(core,"pcsx_rearmed")||rom_core_has(core,"mednafen_psx")||
        rom_core_has(core,"beetle_psx")||rom_core_has(core,"swanstation")||

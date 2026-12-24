@@ -541,7 +541,12 @@ windows:
 
 .PHONY: windows
 
-test-desktop-cores: all
+test-som-core-update:
+	python3 tests/som_core_test.py
+
+.PHONY: test-som-core-update
+
+test-desktop-cores: all test-som-core-update
 	python3 tests/core_manager_test.py
 	$(CC) $(CFLAGS) -DFLXTR_DESKTOP $(SDL_CFLAGS) src/catalog.c -o build/desktop-core-catalog $(SDL_LIBS) -lSDL2_image -lcurl -ljson-c -lcrypto
 	$(CC) $(CFLAGS) tests/retroarch_fixture.c -o build/retroarch-fixture

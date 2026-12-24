@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import platform
+import shutil
 import ssl
 import stat
 import struct
@@ -17,8 +18,11 @@ import time
 import urllib.parse
 import urllib.request
 import zipfile
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import som_core
 
 CORES = [
+    ('som_ultimate', 'SECRET OF MANA TURBO / SOM Ultimate (AI core)'),
     ('fceumm', 'NES / FCEUmm'),
     ('snes9x2005', 'SNES / Snes9x 2005'),
     ('snes9x', 'SNES / Snes9x'),
@@ -151,9 +155,27 @@ def acquire_lock(directory):
         except OSError:file.close();raise ValueError('Another core install is running')
     return file
 
+def file_digest(path):
+    digest=hashlib.sha256()   # file_digest needs Python 3.11, Ubuntu 22.04 has 3.10
+    with path.open('rb') as stream:
+        while block:=stream.read(1<<20):digest.update(block)
+    return digest.hexdigest()
+
+def managed(destination):
+    """Digest FlXtR recorded when it downloaded this core, or None."""
+    try:return json.loads(destination.with_name(destination.name+'.json').read_text(encoding='utf-8'))['sha256']
+    except (OSError,ValueError,KeyError,TypeError):return None
+
 def install(name):
+    """Install a missing core, or update one FlXtR downloaded itself."""
     system,extension=target()
     if name not in dict(CORES):raise ValueError('Unknown core')
+    if name=='som_ultimate':
+        # Own channel, checks and previous copy.
+        safe_directory(Path('cores'))
+        with acquire_lock(Path('cores')):message=som_core.install()[1]
+        Path('games.json').unlink(missing_ok=True)
+        return message
     directory=Path('cores')
     safe_directory(directory)
     filename=name+'_libretro'+extension
@@ -162,8 +184,10 @@ def install(name):
     with acquire_lock(directory):
         if os.path.lexists(destination):
             if not regular(destination):raise ValueError('Existing core is not a regular file')
-            # Preserve manually supplied cores and previous downloads.
-            return 'Existing core kept'
+            # A core the user supplied or changed is never replaced.
+            if managed(destination)!=file_digest(destination):return 'Existing core kept'
+            update=True
+        else:update=False
         temp_name=None
         try:
             with tempfile.TemporaryFile('w+b',dir=directory) as archive:
@@ -172,14 +196,20 @@ def install(name):
                     temp_name=Path(output.name)
                     digest=unpack(archive,filename,output)
             if not compatible_header(temp_name,system):raise ValueError('Core binary has the wrong architecture/format')
+            if update and digest==managed(destination):return 'Core already up to date'
             check=subprocess.run([sys.executable,'-I',str(Path(__file__).resolve()),'--probe',str(temp_name.resolve())],
                                  capture_output=True,timeout=20,
                                  creationflags=subprocess.CREATE_NO_WINDOW if os.name=='nt' else 0)
             if check.returncode:
                 detail=check.stderr.decode('utf-8',errors='replace').strip().splitlines()
                 raise ValueError('Core cannot load on this system: '+(detail[-1] if detail else 'missing dependencies'))
-            # Publication never overwrites a core, including a concurrent writer.
-            if os.name=='nt':os.rename(temp_name,destination)
+            if update:
+                backup=directory/(filename+'.previous')
+                backup.unlink(missing_ok=True)
+                shutil.copy2(destination,backup)
+                os.replace(temp_name,destination)
+            # A first install never overwrites a core, including a concurrent writer.
+            elif os.name=='nt':os.rename(temp_name,destination)
             else:os.link(temp_name,destination)
             metadata={'core':name,'platform':system+'-x86_64','url':url,'sha256':digest,
                       'installed_at':int(time.time()),'api':1}
@@ -188,7 +218,7 @@ def install(name):
                 json.dump(metadata,out,indent=2);out.write('\n');meta_temp=Path(out.name)
             os.replace(meta_temp,info)
             Path('games.json').unlink(missing_ok=True)
-            return 'Core installed'
+            return 'Core updated' if update else 'Core installed'
         finally:
             if temp_name:temp_name.unlink(missing_ok=True)
 
@@ -197,8 +227,9 @@ def listing(page):
     print(f'# pages={(len(CORES)+PAGE_SIZE-1)//PAGE_SIZE} total={len(CORES)}')
     for index,(name,title) in enumerate(CORES):
         if not (page-1)*PAGE_SIZE<=index<page*PAGE_SIZE:continue
-        present=regular(Path('cores')/(name+'_libretro'+extension))
-        meta='INSTALLED / A KEEPS EXISTING CORE' if present else 'A INSTALL / RETROARCH REQUIRED'
+        path=Path('cores')/(name+'_libretro'+extension)
+        present=regular(path)
+        meta='INSTALLED / A UPDATE' if present and (managed(path) or name=='som_ultimate') else 'INSTALLED BY YOU / KEPT' if present else 'A INSTALL / RETROARCH REQUIRED'
         print(f'{title}\t{meta}\t\t{name}\tcore-download\t{index+1}\t0\t0')
 
 def main():

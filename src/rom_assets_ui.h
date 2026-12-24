@@ -6,7 +6,7 @@ static RomAssetRow rom_asset_rows[2049];
 static int rom_asset_tab,rom_asset_count,rom_asset_selected,rom_asset_first,rom_asset_files,rom_asset_cover_dirty;
 static pid_t rom_asset_pid;
 static Uint32 rom_asset_started;
-static char rom_asset_job[16],rom_asset_message[160];
+static char rom_asset_job[24],rom_asset_message[160];
 static char rom_asset_confirm[20];
 static void rom_assets_stop(void){
     if(rom_asset_pid>0){
@@ -17,20 +17,22 @@ static void rom_assets_stop(void){
     }
 }
 static void rom_assets_start(const char *job,const char *value){
+    /* Core updates have their own worker, same report file and log. */
+    const char *tool=!strncmp(job,"som-core-",9)?"tools/som_core.py":"tools/rom_assets.py";
     rom_assets_stop();
     snprintf(rom_asset_job,sizeof(rom_asset_job),"%s",job);
     snprintf(rom_asset_message,sizeof(rom_asset_message),"WORKING...");
     unlink("rom-assets.tsv");
 #ifdef _WIN32
     char python[PATH_MAX];snprintf(python,sizeof(python),"%s/music-runtime/bin/python.exe",flxtr_win_binary_dir());
-    const char *args[]={"python","-I","tools/rom_assets.py",job,rom_core_key,value,NULL};
+    const char *args[]={"python","-I",tool,job,rom_core_key,value,NULL};
     rom_asset_pid=flxtr_win_spawn(python,args,"rom-assets.log","rom-assets.log",NULL,0,1);
 #else
     pid_t pid=shell_fork();
     if(pid==0){
         setpgid(0,0);int fd=open("rom-assets.log",O_WRONLY|O_CREAT|O_TRUNC,0600);
         if(fd>=0){dup2(fd,1);dup2(fd,2);close(fd);}
-        execl("/bin/sh","sh","scripts/music-runtime.sh","tools/rom_assets.py",job,rom_core_key,value,(char*)NULL);
+        execl("/bin/sh","sh","scripts/music-runtime.sh",tool,job,rom_core_key,value,(char*)NULL);
         _exit(127);
     }
     if(pid>0)setpgid(pid,pid);
@@ -63,10 +65,20 @@ static int rom_som_graphics_on(void){
  * music through its own output (src/som_audio_out.h), which saves RetroArch's
  * audio path on the Steam Link. Unset or 0: RetroArch plays it. */
 static int rom_som_own_audio_on(void){return som_own_audio==1;}
+/* Fourth row: SOM CORE. A looks at the core's GitHub channel, A again installs
+ * what it found; LEFT/RIGHT changes the row to GO BACK, which swaps in the core
+ * the last update replaced (tools/som_core.py). The Android app has its own
+ * row and updater (SomCore.java). */
+#ifdef __ANDROID__
+enum {ROM_CORE_ROWS=3};
+#else
+enum {ROM_CORE_ROWS=4};
+#endif
+static int rom_som_update_ready,rom_som_go_back;
 static void rom_assets_tab(int tab){
     rom_assets_stop();rom_asset_tab=tab;rom_asset_files=0;
     rom_asset_count=rom_asset_selected=rom_asset_first=0;rom_asset_message[0]=0;
-    rom_asset_confirm[0]=0;rom_core_row=0;
+    rom_asset_confirm[0]=0;rom_core_row=0;rom_som_update_ready=rom_som_go_back=0;
     if(tab==ROM_ASSET_COVER)rom_assets_start("covers",NULL);
     if(tab==ROM_ASSET_CHEATS)rom_assets_start("cheats",NULL);
     if(tab==ROM_ASSET_AUDIO)rom_assets_start("audio",NULL);
@@ -104,6 +116,11 @@ static int rom_assets_tick(void){
             if(!strcmp(rom_asset_job,"install")){rom_asset_files=0;rom_asset_selected=rom_asset_first=0;}
             if(!strcmp(rom_asset_job,"cover-set"))rom_asset_cover_dirty=1;
             rom_assets_read();
+            if(!strncmp(rom_asset_job,"som-core-",9)){
+                rom_som_update_ready=rom_asset_count&&!strcmp(rom_asset_rows[0].token,"available");
+                snprintf(rom_asset_message,sizeof(rom_asset_message),"%.159s",rom_asset_count?rom_asset_rows[0].label:"NO ANSWER FROM THE CORE UPDATER");
+                rom_asset_count=0;return 1;
+            }
             if(!strcmp(rom_asset_job,"covers"))for(int i=0;i<rom_asset_count;i++)
                 if(!strcmp(rom_asset_rows[i].detail,"CURRENT")){rom_asset_selected=i;rom_asset_first=i>7?i-7:0;break;}
             snprintf(rom_asset_message,sizeof(rom_asset_message),"%s",rom_asset_files?"CHOOSE THE CORRECT GAME / REGION / REVISION":
@@ -135,7 +152,14 @@ static int rom_assets_action(SDL_Keycode key){
         if(key==SDLK_UP||key==SDLK_DOWN||key==SDLK_LEFT||key==SDLK_RIGHT)rom_asset_confirm[0]=0;
         if(rom_asset_tab==ROM_ASSET_CORE&&rom_is_som_turbo(&rom_options_title)){
             if(key==SDLK_UP&&rom_core_row>0)rom_core_row--;
-            if(key==SDLK_DOWN&&rom_core_row<2)rom_core_row++;
+            if(key==SDLK_DOWN&&rom_core_row<ROM_CORE_ROWS-1)rom_core_row++;
+            if(rom_core_row==3&&(key==SDLK_LEFT||key==SDLK_RIGHT)){
+                rom_som_go_back=!rom_som_go_back;rom_som_update_ready=0;rom_asset_message[0]=0;return 1;
+            }
+            if(rom_core_row==3&&key==SDLK_RETURN){
+                rom_assets_start(rom_som_go_back?"som-core-previous":rom_som_update_ready?"som-core-install":"som-core-check",NULL);
+                rom_som_update_ready=0;return 1;
+            }
             if(rom_core_row==2&&(key==SDLK_RETURN||key==SDLK_LEFT||key==SDLK_RIGHT)){
                 som_own_audio=!rom_som_own_audio_on();save_settings();
                 snprintf(rom_asset_message,sizeof(rom_asset_message),"GAME SOUND BY %s FROM THE NEXT START OF THE GAME",som_own_audio?"THE SOM CORE":"RETROARCH");
@@ -190,17 +214,25 @@ static void rom_assets_draw(void){
     }
     if(rom_asset_tab==ROM_ASSET_CORE){
         if(rom_is_som_turbo(&rom_options_title)){
-            const int box_y[3]={194,274,334},box_h[3]={74,56,56};
-            rect(195,box_y[rom_core_row]-8,717,box_h[rom_core_row],green,0);
-            text(205,198,"CORE FOR THIS ROM",2,white,50);
-            text(205,230,rom_core_names[rom_core_selected],2,rom_core_row?dim:green,55);
-            text(205,274,"2.5D TERRAIN",2,white,30);
-            text(566,274,rom_som_graphics_on()?"ON":"OFF",2,rom_core_row==1?green:dim,10);
-            text(205,302,"RAISES CLIFFS AND WALLS FROM THE MAP / OFF IS FASTER ON THE STEAM LINK",1,dim,100);
-            text(205,334,"GAME SOUND",2,white,30);
-            text(566,334,rom_som_own_audio_on()?"SOM CORE":"RETROARCH",2,rom_core_row==2?green:dim,12);
-            text(205,362,"SOM CORE PLAYS IT WITHOUT RETROARCH'S SOUND PATH / FASTER ON THE STEAM LINK",1,dim,100);
-            text(205,396,rom_core_row==0?"A CHOOSE CORE / DOWN: MORE":rom_core_row==1?"A OR LEFT-RIGHT: SWITCH / UP-DOWN: ROWS":"A OR LEFT-RIGHT: SWITCH / UP: ROWS",1,green,100);
+            const char *hints[]={"A CHOOSE CORE / DOWN: MORE","A OR LEFT-RIGHT: SWITCH / UP-DOWN: ROWS",
+                "A OR LEFT-RIGHT: SWITCH / UP-DOWN: ROWS","A START / LEFT-RIGHT: UPDATE OR GO BACK / UP: ROWS"};
+            rect(195,180+rom_core_row*50,717,46,green,0);
+            text(205,187,"CORE FOR THIS ROM",2,white,30);
+            text(566,187,rom_core_names[rom_core_selected],2,rom_core_row==0?green:dim,28);
+            text(205,211,"THE CORE THIS GAME STARTS WITH",1,dim,100);
+            text(205,237,"2.5D TERRAIN",2,white,30);
+            text(566,237,rom_som_graphics_on()?"ON":"OFF",2,rom_core_row==1?green:dim,10);
+            text(205,261,"RAISES CLIFFS AND WALLS FROM THE MAP / OFF IS FASTER ON THE STEAM LINK",1,dim,100);
+            text(205,287,"GAME SOUND",2,white,30);
+            text(566,287,rom_som_own_audio_on()?"SOM CORE":"RETROARCH",2,rom_core_row==2?green:dim,12);
+            text(205,311,"SOM CORE PLAYS IT WITHOUT RETROARCH'S SOUND PATH / FASTER ON THE STEAM LINK",1,dim,100);
+            if(ROM_CORE_ROWS>3){
+                text(205,337,"UPDATE SOM CORE",2,white,30);
+                text(566,337,rom_asset_pid?"WORKING...":rom_som_go_back?"GO BACK":rom_som_update_ready?"INSTALL":"CHECK ONLINE",2,rom_core_row==3?green:dim,14);
+                text(205,361,rom_som_go_back?"BRINGS BACK THE CORE THE LAST UPDATE REPLACED / SAVES ARE KEPT":
+                    "THE NEWEST SOM AI CORE, WITHOUT A FULL FLXTR UPDATE / SAVES ARE KEPT",1,dim,100);
+            }
+            text(205,390,hints[rom_core_row],1,green,100);
         }else{
             text(205,202,"CORE FOR THIS ROM",2,white,50);
             text(205,240,rom_core_names[rom_core_selected],2,green,55);

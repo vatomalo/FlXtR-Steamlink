@@ -748,7 +748,8 @@ static int games_run(void){
         /* The one experimental AI proxy lives in a separate directory.
          * Only Secret of Mana Turbo can select it; all other games fail
          * closed rather than silently loading a non-SNES wrapper. */
-        if(!strcmp(selected_name,"som_ai_proxy")){
+        if(!strcmp(selected_name,"som_ai_proxy")||
+           (!strcmp(selected_name,"som_ultimate")&&!game_file(selected_core))){
             const char *base=strrchr(rom,'/');
             base=base?base+1:rom;
             if(strcmp(base,"Secret of Mana, Turbo.smc")){

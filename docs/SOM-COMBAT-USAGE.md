@@ -33,6 +33,9 @@ metrics only, through the loopback Ollama API. Use `--model` for another install
 Qwen model, or `--no-qwen` for deterministic metrics without a model. The tool
 never pulls a model. It writes metrics.json first, then qwen-review.md on
 success. An empty log or model failure returns nonzero and keeps the metrics.
+If inference is slow, reduce `--max-tokens` or test a smaller installed model.
+Qwen's prose is an unverified interpretation: metrics.json is authoritative;
+never join skill handler requests to damage events without explicit evidence.
 Do not confuse scripted or synthetic results with human play.
 
 ## What is measured

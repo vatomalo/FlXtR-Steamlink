@@ -52,6 +52,11 @@ final class SomCore {
             return info.getInt("app")==appVersion(context)&&info.getString("target").equals(target())?info.getString("version"):null;
         }catch(Exception missing){return null;}
     }
+    /** Version of the core built into the app. */
+    static String builtIn(Context context){
+        String name=RetroActivity.coreInfo(new File(context.getApplicationInfo().nativeLibraryDir,FILE).getAbsolutePath());
+        return name!=null&&name.startsWith("SOM Ultimate ")?name.substring(13):"built into the app";
+    }
     /** The downloaded core's file, or null for the APK's core. */
     static File library(Context context){return installed(context)==null?null:new File(folder(context),FILE);}
     static void useBuiltIn(Context context){File folder=folder(context);new File(folder,"core.json").delete();new File(folder,FILE).delete();}

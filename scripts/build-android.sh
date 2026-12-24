@@ -8,6 +8,15 @@ export ANDROID_SDK_ROOT="$ANDROID_HOME"
 bash "$repo/scripts/prepare-android-resolver.sh"
 python3 "$repo/scripts/prepare-android-games.py"
 python3 "$repo/scripts/prepare-console-cores.py"
+# The Secret of Mana AI core with its own patched SNES emulator built in. Stock
+# Snes9x has no ROM hook, so generated places (Town of Shadows) need this one.
+ndk=${ANDROID_NDK_HOME:-$ANDROID_HOME/ndk/28.0.13004108}
+IFS=, read -r -a som_abis <<< "${FLXTR_CORE_ABIS:-arm64-v8a,armeabi-v7a}"
+for abi in "${som_abis[@]}"; do
+    case "$abi" in arm64-v8a) som_target=android-arm64;; armeabi-v7a) som_target=android-armv7;; *) echo "No SOM core for $abi" >&2; exit 1;; esac
+    ANDROID_NDK_HOME="$ndk" bash "$repo/scripts/build-som-core.sh" "$som_target"
+    install -D -m 644 "$repo/build/som-core/$som_target/som_ultimate_libretro.so" "$repo/android/app/src/main/jniLibs/$abi/libflxtr_som_ai.so"
+done
 bash "$repo/scripts/prepare-android-tailnet.sh"
 runtime="$repo/android/build/media-runtime/runtime/licenses"
 mkdir -p "$runtime"

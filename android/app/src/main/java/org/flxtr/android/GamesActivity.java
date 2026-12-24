@@ -74,9 +74,9 @@ public View getView(int index,View old,android.view.ViewGroup parent){Tile tile=
             Runnable show=next;runOnUiThread(()->{if(isFinishing()||isDestroyed())return;dialog.dismiss();show.run();});});
     }
     private void somCoreCheck(){somCoreJob("Checking for a newer Secret of Mana AI core…",request->{
-        SomCore.Release release=SomCore.check(request);String here=SomCore.installed(this);
+        SomCore.Release release=SomCore.check(request);String own=SomCore.installed(this),here=own==null?SomCore.builtIn(this):own;
         if(release.version.equals(here))return ()->somCoreMessage("Up to date.\n"+here);
-        return ()->{if(!request.cancelled)Gamepad.dialog(new AlertDialog.Builder(this,R.style.FlxtrConsoleDialog).setTitle("SOM CORE").setMessage("Online: "+release.version+" ("+release.date+")\nHere: "+(here==null?"built into the app":here)+"\n\nIn-game saves are kept. Save states made with another core may not load.").setPositiveButton("Install",(d,w)->somCoreInstall(release)).setNegativeButton("Later",null).show());};
+        return ()->{if(!request.cancelled)Gamepad.dialog(new AlertDialog.Builder(this,R.style.FlxtrConsoleDialog).setTitle("SOM CORE").setMessage("Online: "+release.version+" ("+release.date+")\nHere: "+here+"\n\nIn-game saves are kept. Save states made with another core may not load.").setPositiveButton("Install",(d,w)->somCoreInstall(release)).setNegativeButton("Later",null).show());};
     });}
     private void somCoreInstall(SomCore.Release release){somCoreJob("Downloading and checking the core…",request->{SomCore.install(getApplicationContext(),release,request);return ()->somCoreMessage("Installed "+release.version+".\nIt starts with the next game.");});}
     private SharedPreferences preferences(){return getSharedPreferences("retro-options",MODE_PRIVATE);}

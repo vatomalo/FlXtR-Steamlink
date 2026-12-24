@@ -33,7 +33,10 @@ VERSION
 )
 fi
 [[ "$version" =~ ^[1-9][0-9]*$ && "$version" -le 2100000000 ]] || { echo 'Invalid Android version code.' >&2; exit 1; }
+som_dirty=
+[[ -z "$(git -C "$repo" status --porcelain -- src scripts/build-som-core.sh patches packaging/som-core)" ]] || som_dirty=-dirty
 docker run --rm --name flxtr-android-build --cpus=3 --memory=5g \
+    -e "SOM_CORE_COMMIT=$(git -C "$repo" rev-parse HEAD)" -e "SOM_CORE_DIRTY=$som_dirty" -e JOBS=3 \
     --user "$(id -u):$(id -g)" \
     -e HOME=/build-home -e GRADLE_USER_HOME=/build-home/.gradle \
     -e GOPATH=/build-home/go -e GOCACHE=/build-home/.cache/go-build \

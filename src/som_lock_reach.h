@@ -6,11 +6,14 @@
  * level, or ranged weapons can, but if you exit that circle the targeting
  * stops also").
  *
- * A lock (and auto-targeting) reaches a monster only inside a circle around
- * the hero (true distance, not a diamond) whose radius is his weapon's:
- * close-range weapons a fixed reach, ranged ones (bow, boomerang, javelin) a
- * longer one that grows with the hero's level. Leaving the circle ends the
- * lock at once (no slack). Weapon types as the game's +0x1E4: 0 glove,
+ * Auto-targeting reaches a monster only inside a circle around the hero
+ * (true distance, not a diamond) whose radius is his weapon's: close-range
+ * weapons a fixed reach, ranged ones (bow, boomerang, javelin) a longer one
+ * that grows with the hero's level. The R1 lock no longer depends on it
+ * (player, 2026-12-25: "it should just lock on to enemy faster", "the target
+ * system itself should not miss"): R1 takes the nearest monster on screen,
+ * and the lock holds while it is on screen and SOM_LOCK_GRACE frames beyond.
+ * Weapon types as the game's +0x1E4: 0 glove,
  * 1 sword, 2 axe, 3 spear, 4 whip, 5 bow, 6 boomerang, 7 javelin. Pure. */
 #include <stdint.h>
 
@@ -28,6 +31,10 @@ static inline int som_lock_radius(unsigned weapon,unsigned level){
     }
     return (int)r;
 }
+#define SOM_LOCK_GRACE 45u                  /* frames out of sight before a lock is let go */
+#define SOM_LOCK_NEXT 20u                   /* frames after a kill until a held R1 takes the next monster */
+/* A monster at screen point (x, y), its feet: some of it is in sight. */
+static inline int som_lock_in_sight(int x,int y){return x>=-8&&x<264&&y>=0&&y<248;}
 /* Inside the circle of radius r: (dx, dy) from the hero. */
 static inline int som_lock_inside(int dx,int dy,int r){
     return (long)dx*dx+(long)dy*dy<=(long)r*r;

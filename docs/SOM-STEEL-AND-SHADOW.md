@@ -192,7 +192,7 @@ player strafe like ocarina of time?"
 - **L1 is held, not tapped.** Pressing L1 locks the nearest monster in the
   weapon's circle. Letting go releases it ("L1 let go"). The same applies to
   P2 (also classless).
-- While L1 stays held, a lock lost because the monster left the circle comes
+- While L1 stays held, a lock lost because the monster stayed out of sight comes
   back when **that same monster** is in reach again (checked every 8
   frames). It never switches to another monster.
 - **Strafing.** Locked on and walking, the game is given the direction toward

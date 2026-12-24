@@ -2645,12 +2645,12 @@ static void som_weapon_mask_load(void);
 static void som_weapon_mask_pick(const uint8_t *ram);
 static int som_kusarigama_art_ready(void);
 /* Lock-on targeting (player's request, 2026-11-20, Ocarina of Time
- * style): tap L1 to lock onto the nearest monster inside the targeting
- * circle, tap again to let go. While locked the hero keeps facing it,
+ * style): hold R1 to lock onto the nearest monster on screen, let go of it
+ * to let go. While locked the hero keeps facing it,
  * before and after the game's frame, so walking strafes around it and every
  * attack goes its way; a marker floats over it. The lock drops when the
- * monster dies, changes, or leaves the circle, and on a map change. The
- * circle is the weapon's (player, 2026-11-28: src/som_lock_reach.h; it was
+ * monster dies, changes, or stays out of sight, and on a map change. The
+ * circle of auto-targeting is the weapon's (player, 2026-11-28: src/som_lock_reach.h; it was
  * 64 px melee / 160 ranged with a 48 px slack). Player only (not the AI). */
 /* The targeting circle's radius (src/som_lock_reach.h): the weapon's, the
  * ranged ones growing with the hero's level (+0x181: level - 1). */
@@ -2658,6 +2658,7 @@ static int som_lock_reach(const uint8_t *hero){
     return som_lock_radius(hero[0x1E4],(unsigned)hero[0x181]+1u);
 }
 static int lock_slot=-1;
+static unsigned lock_away;                /* frames the target has been outside the holding circle */
 static unsigned long lock_visual_start;
 static uint8_t lock_identity;
 static unsigned lock_who;
@@ -25402,6 +25403,7 @@ static void som_lock_swap(int reset){
     static __typeof__(lock_who) p2_lock_who=SOM_PARTY_MEMBERS;
     static __typeof__(lock_orbiting) p2_lock_orbiting;
     static __typeof__(lock_radius) p2_lock_radius;
+    static unsigned p2_lock_away;
     static __typeof__(lock_dpad_out) p2_lock_dpad_out;
     static __typeof__(lock_map) p2_lock_map;
     static __typeof__(lock_keep_radius) p2_lock_keep_radius;
@@ -25417,7 +25419,7 @@ static void som_lock_swap(int reset){
         p2_lock_identity=0;
         p2_lock_who=SOM_PARTY_MEMBERS;
         p2_lock_orbiting=0;
-        p2_lock_radius=0;
+        p2_lock_radius=0;p2_lock_away=0;
         p2_lock_dpad_out=0;
         p2_lock_map=0;
         p2_lock_keep_radius=0;
@@ -25433,6 +25435,7 @@ static void som_lock_swap(int reset){
     {__typeof__(lock_identity) t=lock_identity;lock_identity=p2_lock_identity;p2_lock_identity=t;}
     {__typeof__(lock_who) t=lock_who;lock_who=p2_lock_who;p2_lock_who=t;}
     {__typeof__(lock_orbiting) t=lock_orbiting;lock_orbiting=p2_lock_orbiting;p2_lock_orbiting=t;}
+    {unsigned t=lock_away;lock_away=p2_lock_away;p2_lock_away=t;}
     {__typeof__(lock_radius) t=lock_radius;lock_radius=p2_lock_radius;p2_lock_radius=t;}
     {__typeof__(lock_dpad_out) t=lock_dpad_out;lock_dpad_out=p2_lock_dpad_out;p2_lock_dpad_out=t;}
     {__typeof__(lock_map) t=lock_map;lock_map=p2_lock_map;p2_lock_map=t;}
@@ -25468,6 +25471,13 @@ static void som_lock_release(const char *why){
     lock_who=SOM_PARTY_MEMBERS;
     lock_orbiting=0;lock_radius=0;lock_dpad_out=0;lock_sf.armed=0;lock_sf.face=0;
 }
+/* Whether R1 may take (and keep) this monster: on screen, or in the weapon's circle. */
+static int som_lock_reachable(const uint8_t *ram,const uint8_t *hero,const uint8_t *m){
+    const unsigned cam=(m[0x0B]&0x80u)?0xACu:0xA8u;
+    return som_lock_in_sight((int16_t)(som_bun_u16(m+2)-som_bun_u16(ram+cam)),(int16_t)(som_bun_u16(m+4)-som_bun_u16(ram+cam+2u)))||
+           som_lock_inside((int)som_bun_u16(m+2)-(int)som_bun_u16(hero+2),(int)som_bun_u16(m+4)-(int)som_bun_u16(hero+4),
+                           som_lock_reach(hero));
+}
 static int som_lock_acquire(uint8_t *ram,unsigned slot,unsigned who){
     if(!ram||slot>=3u||who>=SOM_PARTY_MEMBERS||(int)slot==familiar.slot)return 0;
     const uint8_t *m=ram+SOM_BUN_MONSTER_BASE+SOM_BUN_OBJECT*slot;
@@ -25475,23 +25485,16 @@ static int som_lock_acquire(uint8_t *ram,unsigned slot,unsigned who){
     if(!som_bun_monster_alive(m)||!som_ally_alive(hero))return 0;
     const long d=labs((long)som_bun_u16(m+2)-(long)som_bun_u16(hero+2))+
                  labs((long)som_bun_u16(m+4)-(long)som_bun_u16(hero+4));
-    if(!som_lock_inside((int)som_bun_u16(m+2)-(int)som_bun_u16(hero+2),(int)som_bun_u16(m+4)-(int)som_bun_u16(hero+4),
-                        som_lock_reach(hero)))return 0;   /* outside the weapon's circle */
+    if(!som_lock_reachable(ram,hero,m))return 0;
     if(lock_slot==(int)slot&&lock_identity==m[0x180]&&lock_who==who)return 1;
     lock_slot=(int)slot;lock_identity=m[0x180];lock_who=who;
-    lock_visual_start=frame_number;
+    lock_visual_start=frame_number;lock_away=0;
     lock_map=som_bun_u16(ram+0xDC);lock_radius=0;
     fprintf(stderr,"[som-ai] LOCK on monster slot %u for %s (%ld px)\n",slot+1u,som_party_names[who],d);
     return 1;
 }
-static void som_lock_toggle_for(uint8_t *ram,unsigned who){
-    if(who>=SOM_PARTY_MEMBERS)return;
-    if(lock_slot>=0){
-        som_lock_release("let go");
-        som_overlay_say(&overlay,"^Lock off",SOM_MESSAGE_FRAMES/4u);
-        return;
-    }
-    if(!ram)return;
+/* The nearest living monster R1 may take, -1 none. */
+static int som_lock_nearest(const uint8_t *ram,unsigned who){
     const uint8_t *hero=ram+0xE000u+0x200u*who;
     const int hx=(int)som_bun_u16(hero+2),hy=(int)som_bun_u16(hero+4);
     int best=-1;long best_d=0;
@@ -25501,26 +25504,45 @@ static void som_lock_toggle_for(uint8_t *ram,unsigned who){
         if(!som_bun_monster_alive(m))continue;
         const int mx=(int)som_bun_u16(m+2)-hx,my=(int)som_bun_u16(m+4)-hy;
         const long dist=(long)mx*mx+(long)my*my;
-        if(som_lock_inside(mx,my,som_lock_reach(hero))&&(best<0||dist<best_d)){best=(int)slot;best_d=dist;}
+        if(som_lock_reachable(ram,hero,m)&&(best<0||dist<best_d)){best=(int)slot;best_d=dist;}
     }
+    return best;
+}
+static void som_lock_toggle_for(uint8_t *ram,unsigned who){
+    if(who>=SOM_PARTY_MEMBERS)return;
+    if(lock_slot>=0){
+        som_lock_release("let go");
+        som_overlay_say(&overlay,"^Lock off",SOM_MESSAGE_FRAMES/4u);
+        return;
+    }
+    if(!ram)return;
+    const int best=som_lock_nearest(ram,who);
     if(best<0){som_overlay_say(&overlay,"^Nothing in reach",SOM_MESSAGE_FRAMES/4u);return;}
     if(!som_lock_acquire(ram,(unsigned)best,who))return;
     som_overlay_say(&overlay,"^Locked on",SOM_MESSAGE_FRAMES/4u);
-    fprintf(stderr,"[som-ai] LOCK on monster slot %d (%ld px)\n",best+1,best_d);
 }
 static void som_lock_toggle(uint8_t *ram){som_lock_toggle_for(ram,som_pad1_member_in(ram));}
-/* While L1 stays held: the monster the lock lost (out of the circle) is
- * locked again when it comes back into reach. Only that one: never a
- * substitute (P0 directional combat). Released L1 forgets it. */
+/* While R1 stays held it always ends in a lock: pressed with no monster in
+ * sight (or while the hero was busy) it takes the first one that can be
+ * taken; the one a lock lost is taken again when it comes back. A kill is
+ * followed by the next monster after SOM_LOCK_NEXT frames, and only while
+ * the hero stands or walks: no swing is ever turned to another monster (P0
+ * directional combat). *slot: the monster locked last, -1 none, below -1
+ * the frames still to wait after a kill. */
+static int som_lock_nearest(const uint8_t *ram,unsigned who);
 static void som_lock_hold(uint8_t *ram,unsigned who,int held,int *slot,uint8_t *id){
     if(!held||!ram||who>=SOM_PARTY_MEMBERS){*slot=-1;return;}
     if(lock_slot>=0){if(lock_who==who){*slot=lock_slot;*id=lock_identity;}return;}
-    if(*slot<0||(frame_number&7ul))return;
+    if(*slot<-1){++*slot;return;}
+    if(*slot<0){
+        const int near=som_overlay_field()&&!ram[0xE000u+0x200u*who+0x1Cu]?som_lock_nearest(ram,who):-1;
+        if(near>=0)(void)som_lock_acquire(ram,(unsigned)near,who);
+        return;
+    }
     const uint8_t *m=ram+SOM_BUN_MONSTER_BASE+SOM_BUN_OBJECT*(unsigned)*slot;
-    if(*slot==familiar.slot||!som_bun_monster_alive(m)||m[0x180]!=*id){*slot=-1;return;}
+    if(*slot==familiar.slot||!som_bun_monster_alive(m)||m[0x180]!=*id){*slot=-1-(int)SOM_LOCK_NEXT;return;}
     const uint8_t *hero=ram+0xE000u+0x200u*who;
-    if(som_lock_inside((int)som_bun_u16(m+2)-(int)som_bun_u16(hero+2),(int)som_bun_u16(m+4)-(int)som_bun_u16(hero+4),
-                       som_lock_reach(hero)))
+    if(som_lock_reachable(ram,hero,m))
         (void)som_lock_acquire(ram,(unsigned)*slot,who);
 }
 static void som_lock_frame(uint8_t *ram){
@@ -25537,7 +25559,8 @@ static void som_lock_frame(uint8_t *ram){
     if(hero[0]!=1||ram[0xE4]!=1||ram[0xE6]!=0x0F||ram[0xD0]!=0)return;
     const int dx=(int)som_bun_u16(m+2)-(int)som_bun_u16(hero+2);
     const int dy=(int)som_bun_u16(m+4)-(int)som_bun_u16(hero+4);
-    if(!som_lock_inside(dx,dy,som_lock_reach(hero))){som_lock_release("left the circle");return;}
+    if(som_lock_reachable(ram,hero,m))lock_away=0;
+    else if(++lock_away>SOM_LOCK_GRACE){som_lock_release("out of sight");return;}
     som_lock_orbit_after(ram);
     /* Not during a dodge or a pose the game is playing on its own. */
     if(som_combo_free_move(lock_who)||hero[0x01C]||som_status_locked(hero))return;

@@ -1,0 +1,37 @@
+# R1 pressed too early still locks (player, 2026-12-25: "it should just lock on
+# to enemy faster"): nothing in reach, R1 stays held, a Rabite comes in and is
+# locked at once. Knocked off screen for a moment it stays locked; gone for
+# longer it is let go. After a kill the held R1 takes the next one. Start: rabites.state, Swordsman.
+#! expect-log LOCK on monster slot 1 for BOY
+#! expect-log LOCK off \(monster slot 1\): out of sight
+#! expect-log LOCK off \(monster slot 1\): target gone
+#! expect-log LOCK on monster slot 2 for BOY
+#! start rabites.state
+expect u16 00DC == 130
+cmd camera_off
+cmd class_0
+frames 60
+monster 1 -230 200
+monster 2 230 -200
+monster 0 -40 -200
+hold R 10
+monster 0 -80 0
+hold R 3
+expect u8 E010 == 130
+monster 0 125 0
+hold R 3
+expect u8 E010 == 2
+monster 0 -230 0
+hold R 12
+monster 0 -60 0
+hold R 3
+expect u8 E010 == 130
+monster 0 -230 0
+hold R 60
+monster 0 60 0
+hold R 6
+monster 1 -90 0
+poke E782 0
+poke E791 128
+hold R 40
+expect u8 E010 == 130

@@ -23,6 +23,8 @@ int main(void){
     assert(som_lock_inside(56,0,56)&&som_lock_inside(0,-56,56));
     assert(som_lock_inside(39,39,56)&&!som_lock_inside(40,40,56));
     assert(!som_lock_inside(57,0,56)&&som_lock_inside(0,0,0));
+    /* the R1 lock: whatever is on screen */
+    assert(som_lock_in_sight(0,1)&&som_lock_in_sight(255,230)&&!som_lock_in_sight(-20,100)&&!som_lock_in_sight(100,260));
     puts("som lock reach: ok");
     return 0;
 }

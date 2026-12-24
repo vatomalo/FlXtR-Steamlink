@@ -495,7 +495,8 @@ static int som_gar_all_down(const uint8_t *ram);
 static uint16_t som_intro_physical_buttons(void);
 static int som_spy_watch(uint8_t *ram);
 static int som_spy_piloted(void);
-static void som_spy_signs(const uint8_t *ram,unsigned width,unsigned height,size_t pitch);
+static void som_spy_scroll(const uint8_t *ram,unsigned width,unsigned height,size_t pitch);
+static void som_spy_lights(const uint8_t *ram,int ox,int oy);
 static uint16_t som_spy_pilot(void);
 static void som_spy_reset(void);
 static int som_spy_command(const char *command);
@@ -20514,6 +20515,9 @@ static int som_light_gather(const uint8_t *ram,int menu){
             som_light_add(&light_scene,ox+(int)som_bun_u16(o+2),oy+(int)som_bun_u16(o+4)-12,
                           20+6*(int)mage_orbs[who],c[0]/2u,c[1]/2u,c[2]/2u);
         }
+    if(som_spy_active()){                                  /* here the light is the game: also with the lighting switched off */
+        som_spy_lights(ram,ox,oy);som_light_step(&light_scene);return 1;
+    }
     {const int pass=som_light_step(&light_scene);return light_off?0:pass;}
 }
 /* Town of Shadows on the map: a name over each player's head (their true
@@ -21343,10 +21347,10 @@ static void som_video_refresh_inner(const void *data,unsigned width,unsigned hei
                        main_depth&&depth_pitch>=SOM_CAM_W?main_depth:NULL,depth_pitch);
     /* Lighting on the world picture only: the HUD was rubbed off above and
      * is composed again, with the native text, after the camera. */
+    if(som_spy_active())som_spy_scroll(som_live_wram(),width,height,pitch);
     if(lit){
         som_light_build(&light_scene);
         som_light_apply(&light_scene,overlay_frame,width,height,pitch,pixel_format);
-        if(som_spy_active())som_spy_signs(som_live_wram(),width,height,pitch);      /* signs, not things: the night does not cover them */
     }
     if(cam_on){
         SOM_PROF_MARK(6);
@@ -21547,7 +21551,7 @@ static void som_video_refresh_inner(const void *data,unsigned width,unsigned hei
     /* Speech and names sit above the panels and below every native text. */
     som_banter_view(hud_ram,width,height,pitch,menu||overlay.frames_left||camera.window||town.active);
     if(!menu&&som_render_policy_allows(&video_policy,SOM_RV_BANTER))som_shadows_view(hud_ram,cam_look,width,height,pitch);
-    if(!menu&&som_render_policy_allows(&video_policy,SOM_RV_BANTER)){som_exp_view(hud_ram,width,height,pitch);som_gar_view(hud_ram,width,height,pitch);som_hub_view(hud_ram,cam_look,width,height,pitch);som_spy_view(hud_ram,cam_look,width,height,pitch);}
+    if(!menu&&som_render_policy_allows(&video_policy,SOM_RV_BANTER)){som_exp_view(hud_ram,width,height,pitch);som_gar_view(hud_ram,width,height,pitch);som_hub_view(hud_ram,cam_look,width,height,pitch);som_spy_view(hud_ram,width,height,pitch);}
     if(!menu&&som_render_policy_allows(&video_policy,SOM_RV_BANTER))som_parley_view(hud_ram,cam_look,width,height,pitch);
     if(cam_look&&cam_texts)
         som_cam_composite_ui(overlay_frame,cam_bytes,cam_text,cam_texts,

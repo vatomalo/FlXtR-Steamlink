@@ -32,6 +32,14 @@ typedef struct {
     unsigned r, g, b;               /* added gain at the centre, SOM_LIGHT_ONE = +1.0 */
 } SomLight;
 
+/* A lantern's beam: from (x, y) along one of the four ways, `range` px long,
+ * 8 px wide at the lamp and 2/3 px wider on each side with every px. reach[]
+ * is how far it gets in each part of the fan before a wall, left to right. */
+#define SOM_LIGHT_BEAMS 4u
+#define SOM_LIGHT_RAYS 9u
+typedef struct {int x,y,dx,dy,range;unsigned r,g,b;int16_t reach[SOM_LIGHT_RAYS];} SomBeam;
+static inline int som_beam_wide(int ahead){return 8+ahead*2/3;}
+
 #define SOM_LIGHT_SHADES 4u
 typedef struct {
     SomLight light[SOM_LIGHT_MAX];
@@ -41,9 +49,10 @@ typedef struct {
     unsigned ambient;               /* gain of unlit pixels now (fades) */
     unsigned target;                /* the map's ambient */
     uint16_t gain[3][SOM_LIGHT_GH][SOM_LIGHT_GW];
+    SomBeam beam[SOM_LIGHT_BEAMS];unsigned beams;
 } SomLightScene;
 
-static inline void som_light_begin(SomLightScene *s){s->count=0;s->shades=0;}
+static inline void som_light_begin(SomLightScene *s){s->count=0;s->shades=0;s->beams=0;}
 
 /* A pool of darkness (cast darkness, som_stealth.h): multiplies the light
  * down after every light is added, so lanterns inside it are swallowed too. */
@@ -60,6 +69,13 @@ static inline void som_light_add(SomLightScene *s,int x,int y,int radius,
     if(x<-radius||y<-radius||x>256+radius||y>224+radius)return;
     SomLight *l=&s->light[s->count++];
     l->x=x;l->y=y;l->radius=radius;l->r=r;l->g=g;l->b=b;
+}
+static inline SomBeam *som_light_beam(SomLightScene *s,int x,int y,int dx,int dy,int range,unsigned r,unsigned g,unsigned b){
+    if(s->beams>=SOM_LIGHT_BEAMS||range<=0)return NULL;
+    SomBeam *n=&s->beam[s->beams++];
+    n->x=x;n->y=y;n->dx=dx;n->dy=dy;n->range=range;n->r=r;n->g=g;n->b=b;
+    for(unsigned k=0;k<SOM_LIGHT_RAYS;k++)n->reach[k]=(int16_t)range;
+    return n;
 }
 
 /* Darkness 0-90 % of a map -> its ambient gain. */
@@ -100,6 +116,36 @@ static inline void som_light_build(SomLightScene *s){
             const unsigned add[3]={l->r*w>>8,l->g*w>>8,l->b*w>>8};
             for(unsigned c=0;c<3u;c++){
                 unsigned v=s->gain[c][gy][gx]+add[c];
+                s->gain[c][gy][gx]=(uint16_t)(v>SOM_LIGHT_MAX_GAIN?SOM_LIGHT_MAX_GAIN:v);
+            }
+        }
+    }
+    for(unsigned i=0;i<s->beams;i++){
+        const SomBeam *b=&s->beam[i];
+        const int most=som_beam_wide(b->range)+(int)SOM_LIGHT_CELL,cell=(int)SOM_LIGHT_CELL;
+        const int ex=b->x+b->dx*b->range,ey=b->y+b->dy*b->range,sx=b->dx?0:most,sy=b->dx?most:0;
+        int x0=((b->x<ex?b->x:ex)-sx)/cell,x1=((b->x>ex?b->x:ex)+sx)/cell+1,y0=((b->y<ey?b->y:ey)-sy)/cell,y1=((b->y>ey?b->y:ey)+sy)/cell+1;
+        if(b->range<=0)continue;
+        if(x0<0)x0=0;
+        if(y0<0)y0=0;
+        if(x1>(int)SOM_LIGHT_GW-1)x1=(int)SOM_LIGHT_GW-1;
+        if(y1>(int)SOM_LIGHT_GH-1)y1=(int)SOM_LIGHT_GH-1;
+        for(int gy=y0;gy<=y1;gy++)for(int gx=x0;gx<=x1;gx++){
+            const int px=gx*cell-b->x,py=gy*cell-b->y,ahead=px*b->dx+py*b->dy,across=px*b->dy+py*b->dx;
+            if(ahead<0||ahead>=b->range+cell)continue;
+            const int wide=som_beam_wide(ahead);
+            if(across<=-wide||across>=wide)continue;
+            /* the fan's part this corner lies in, and how far it is lit there */
+            const int part=(across+wide)*(int)(SOM_LIGHT_RAYS-1u)*16/(2*wide),k=part>>4,f=part&15;
+            const int reach=(b->reach[k]*(16-f)+b->reach[k+1<(int)SOM_LIGHT_RAYS?k+1:k]*f)/16+cell;
+            if(ahead>=reach)continue;
+            unsigned w=(unsigned)(256-across*across*256/(wide*wide));                 /* soft at the sides, */
+            w=w*2u>256u?256u:w*2u;
+            w=w*(unsigned)(256-ahead*112/(b->range+cell))>>8;                         /* a little weaker far off, */
+            if(reach-ahead<2*cell)w=w*(unsigned)(reach-ahead)/(unsigned)(2*cell);     /* gone at the end or the wall */
+            const unsigned add[3]={b->r*w>>8,b->g*w>>8,b->b*w>>8};
+            for(unsigned c=0;c<3u;c++){
+                const unsigned v=s->gain[c][gy][gx]+add[c];
                 s->gain[c][gy][gx]=(uint16_t)(v>SOM_LIGHT_MAX_GAIN?SOM_LIGHT_MAX_GAIN:v);
             }
         }

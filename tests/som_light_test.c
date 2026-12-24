@@ -71,6 +71,23 @@ int main(void){
     som_light_apply(&s,(uint8_t*)hd,512,448,1024,2);
     assert((hd[447][511]>>11)==16u*s.ambient/256u);
 
+    /* a beam lights the ground ahead, not behind, not beside; a wall ends it */
+    for(unsigned way=0;way<4u;way++){
+        static const int8_t wx[4]={1,-1,0,0},wy[4]={0,0,1,-1};
+        const int dx=wx[way],dy=wy[way];
+#define GAIN(ahead,side) s.gain[0][(112+dy*(ahead)+dx*(side))/8][(128+dx*(ahead)+dy*(side))/8]
+        som_light_begin(&s);s.ambient=s.target=100u;
+        SomBeam *b=som_light_beam(&s,128,112,dx,dy,64,200u,200u,200u);assert(b);
+        som_light_build(&s);
+        assert(GAIN(24,0)>180u&&GAIN(48,16)>130u&&GAIN(-16,0)==100u&&GAIN(0,40)==100u&&GAIN(88,0)==100u&&GAIN(24,40)==100u);
+        for(unsigned k=0;k<SOM_LIGHT_RAYS/2u;k++)b->reach[k]=16;                     /* a wall on one side of the fan */
+        som_light_build(&s);
+        assert(GAIN(48,-24)==100u&&GAIN(48,24)>120u);
+    }
+    som_light_begin(&s);assert(!s.beams);
+    for(int i=0;i<9;i++)(void)som_light_beam(&s,10,10,1,0,40,9u,9u,9u);
+    assert(s.beams==SOM_LIGHT_BEAMS&&!som_light_beam(&s,0,0,1,0,40,1u,1u,1u));
+
     /* map list: set, replace, clear */
     SomLightMaps m;memset(&m,0,sizeof(m));
     som_light_map_set(&m,160u,70u);som_light_map_set(&m,30u,40u);

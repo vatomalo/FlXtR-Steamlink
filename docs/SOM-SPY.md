@@ -12,11 +12,12 @@ ground is a generated map (503) in one of the lands, always at night. Jobs
 take turns: a **scroll** at the far end, then a **captain** to put down. Then
 back to the arch at the arrival. Neko pays and offers the next one.
 
-- **Sight.** Each guard looks over the cone drawn on the ground. It reaches
-  about 40 px in the dark and up to 88 px when you stand by a torch. Walls
-  hide you. Seen for a moment it wonders ("?"), seen for longer it knows ("!").
-- **Sound.** The dashed ring round the hero is how far the steps carry: 34 px
-  walking, 88 px running, nothing standing still. A swing at empty air is
+- **Sight.** Each guard carries a lantern; its beam falls on the ground it
+  sees and stops at walls. It is pale while the guard is calm, amber and
+  unsteady when it wonders, red and beating when it knows. By a torch you are
+  seen from a little beyond the beam, up to 88 px.
+- **Sound.** The pale glow round the hero is how far the steps carry: 34 px
+  walking, 88 px running, a mere touch standing still. A swing at empty air is
   heard 80 px away: that calls a guard over, so it is also a lure. Ears alone
   never give the alarm; the guard comes to look.
 - **The blow.** From close by and outside its view, any weapon ends a guard
@@ -30,6 +31,15 @@ back to the arch at the arrival. Neko pays and offers the next one.
 
 The pay is settled once and written down before it is handed over
 (`som_spy.txt` beside the core: temp file + rename, unreadable kept `.bad`).
+
+## Told by light
+
+No marks are drawn (player, 2026-12-24: "these look bad, maybe use lights
+instead"). The beam is `SomBeam` of `som_light.h`, on the same light map as
+every lamp; a gold glow lies on the scroll, a shaft of moonlight stands at the
+way out. These lights show also when the lighting is switched off, and they do
+not count for how well a hero is seen. The desert is left out: its palms cover
+the ground.
 
 ## How it holds together
 

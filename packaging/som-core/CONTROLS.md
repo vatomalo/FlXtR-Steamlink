@@ -31,7 +31,8 @@ hero commits to at most three. Town of Shadows: accept a
 shopkeeper's invitation; START asks whether to leave.
 
 Night Work (Neko): one hero sneaks past or behind the guards. Stay out of the
-cones, walk rather than run (the ring is your noise), swing at the air to lure
+lantern beams (red: you are seen), walk rather than run (the glow round you is
+your noise), swing at the air to lure
 a guard, strike from behind. START asks whether to leave.
 
 Full and historical notes: `docs/SOM-DISCIPLINES-CONTROLS.md` and

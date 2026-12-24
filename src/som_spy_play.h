@@ -16,9 +16,9 @@ static struct {
     uint8_t rec[SPY_LIVE];                          /* which guard stands in each slot */
     uint8_t met[SPY_GUARDS],marked[SPY_GUARDS],gone[SPY_GUARDS],fell_open[SPY_GUARDS];
     uint16_t hp[SPY_GUARDS],max[SPY_GUARDS];unsigned long off[SPY_GUARDS],shown[SPY_GUARDS];
-    int px,py;unsigned pace,moved;unsigned long noise;int noise_x,noise_y;uint8_t swinging,struck,armed,lit,left;
+    int px,py;unsigned pace,moved;int glow;unsigned long noise;int noise_x,noise_y;uint8_t swinging,struck,armed,lit,left;
     unsigned long swing_at,call;uint32_t cursor;SomQuit quit;
-    unsigned pilot;char say[80];
+    unsigned pilot;
 } spy;
 static SpyJob spy_job;
 static SntTown spy_place;
@@ -99,12 +99,13 @@ static void som_spy_make(uint8_t *ram){
         if(spy.first)som_spy_reset();else{snt_worker_cancel();snt_worker_hurry(0);spy.phase=SPV_HOME;}
         return;
     }
-    if(spy.land>=SBIO_COUNT)do spy.land=sex_mix(spy.seed,spy_record.next,spy.land)%SBIO_COUNT;while(spy.land==SBIO_SHIP);
+    if(spy.land>=SBIO_COUNT)do spy.land=sex_mix(spy.seed,spy_record.next,spy.land)%SBIO_COUNT;while(spy.land==SBIO_SHIP||spy.land==SBIO_DESERT);      /* slow to make; palms hide hero and guards */
     const int r=snt_worker_request(spy.land,som_biomes[spy.land].sample[0],SEX_ROOMS,1u,spy_seed(spy.seed,spy_record.next),&place);
     if(!r)return;
     if(r<0||!spy_draw(&spy_job,&place,spy.seed,spy_record.next,spy.land)){
         fprintf(stderr,"[som-ai] SPY no job in %s, trying another land\n",som_biomes[spy.land].name);
-        spy.land=(spy.land+7u)%SBIO_COUNT;spy.seed=sex_mix(spy.seed,1u,2u);return;
+        do spy.land=(spy.land+7u)%SBIO_COUNT;while(spy.land==SBIO_SHIP||spy.land==SBIO_DESERT);
+        spy.seed=sex_mix(spy.seed,1u,2u);return;
     }
     if(!som_overlay_field()||ram[0xFF]||ram[0xF1]||ram[0x52]||som_clone_pending)return;
     memset(place.records,0,sizeof(place.records));place.count=spy_job.n;place.hdr[7]=0xFF;       /* the three monster slots */
@@ -393,62 +394,61 @@ static void som_spy_frame(void){
 static int som_spy_drawn(const uint8_t *ram){
     return spy.phase==SPV_PLAY&&ram&&ram[0xE4]==1u&&ram[0xE6]==0x0Fu&&(som_word(ram+0xDC)&0x1FFu)==SNT_MAP;
 }
-/* A round of dashes, as far as the ears of a guard reach. */
-static void som_spy_ring(const SomPsiDraw *d,int x,int y,int r){
-    for(unsigned i=0;i<16u;i++)for(int k=0;k<5;k++){       /* a dash between two points of the circle, and a gap */
-        const int8_t *a=som_psi_circle[i],*b=som_psi_circle[(i+1u)&15u];
-        const int px=x+(a[0]*(8-k)+b[0]*k)*r/128,py=y+(a[1]*(8-k)+b[1]*k)*r/128;
-        som_psi_px(d,px,py,d->pale);som_psi_px(d,px+1,py,d->violet);som_psi_px(d,px,py+1,d->violet);
-    }
-}
-/* On the ground, under the camera: what each guard looks over, how far the
- * hero is heard, the scroll, the way out. */
-static void som_spy_draw(const uint8_t *ram,const SomPsiDraw *d){
+/* What there is to know is told by light, not by marks (player, 2026-12-24).
+ * A guard's lantern shines on the ground it sees, no more and no less, and
+ * stops at the walls; warm while calm, amber and unsteady when it wonders,
+ * red and beating when it knows. Your noise is a pale glow round your feet,
+ * as wide as it is heard. Gold: the scroll. A shaft of moonlight: the way out.
+ * Called after the heroes' exposure is measured: none of this betrays you
+ * by itself, the guard's eyes do. */
+static void som_spy_lights(const uint8_t *ram,int ox,int oy){
     if(!som_spy_drawn(ram))return;
-    const unsigned who=(unsigned)som_spy_near(ram);const uint8_t *h=ram+0xE000u+0x200u*who;
-    const uint32_t ink[SPY_STATES]={som_overlay_color(pixel_format,150,210,150),som_overlay_color(pixel_format,255,214,90),
-        som_overlay_color(pixel_format,255,80,70),som_overlay_color(pixel_format,255,160,70),0};
-    int x,y;
+    static const uint16_t tint[SPY_STATES][3]={{290,265,185},{350,200,40},{380,60,40},{330,150,40},{0,0,0}};
+    const uint8_t *h=ram+0xE000u+0x200u*(unsigned)som_spy_near(ram);
+    const int hx=(int)som_word(h+2),hy=(int)som_word(h+4);
     for(unsigned s=0;s<SPY_LIVE;s++){
-        if(spy.rec[s]>=spy_job.n)continue;
-        const SpyGuard *g=&spy_job.g[spy.rec[s]];
-        if(g->state==SPY_DOWN||g->state==SPY_ALERT||spy.marked[spy.rec[s]])continue;
-        const int range=spy_sight(som_spy_light(who));
-        som_psi_xy(ram,h[0x0B],g->x,g->y,&x,&y);
-        if(x<-90||y<-90||x>(int)d->w+90||y>(int)d->h+90)continue;
-        /* the wedge: solid edges, and a light weave over the ground it sees */
-        for(int a=10;a<=range;a++){
-            const int wide=8+a*2/3;
-            for(int w=-wide;w<=wide;w++){
-                const int edge=w<=-wide+1||w>=wide-1||a>=range-1;
-                if(!edge&&(a+w+(int)(frame_number/8ul))%6)continue;
-                if(!edge&&(a&1))continue;
-                som_psi_px(d,x+spy_dx[g->dir]*a+spy_dy[g->dir]*w,y+spy_dy[g->dir]*a+spy_dx[g->dir]*w,ink[g->state]);
+        const unsigned r=spy.rec[s];
+        if(r>=spy_job.n||spy_job.g[r].state==SPY_DOWN||spy.marked[r])continue;
+        const SpyGuard *g=&spy_job.g[r];const uint16_t *c=tint[g->state];
+        unsigned k=244u+((unsigned)(((frame_number/5ul+r*7ul)*2654435761ul)>>29)&3u)*4u;             /* a flame is never still */
+        if(g->state==SPY_ALERT)k=frame_number%24ul<12ul?256u:150u;
+        else if(g->state!=SPY_CALM)k=170u+(unsigned)(frame_number*37ul%80ul);
+        const unsigned rr=c[0]*k>>8,gg=c[1]*k>>8,bb=c[2]*k>>8;
+        som_light_add(&light_scene,ox+g->x,oy+g->y-10,r==spy_job.captain?30:22,rr*3u/4u,gg*3u/4u,bb*3u/4u);
+        int range=spy_sight(light_scene.target);if(g->state==SPY_ALERT||g->state==SPY_SEARCH)range+=range/3;
+        SomBeam *b=som_light_beam(&light_scene,ox+g->x,oy+g->y,spy_dx[g->dir],spy_dy[g->dir],range,rr,gg,bb);
+        if(!b)continue;
+        for(int i=0;i<(int)SOM_LIGHT_RAYS;i++){          /* across, as the beam counts it: dy to the right, dx downward */
+            const int part=i-(int)SOM_LIGHT_RAYS/2;int d=6;
+            for(;d<range;d+=6){
+                const int side=part*som_beam_wide(d)*2/(int)(SOM_LIGHT_RAYS-1u);
+                if(!snt_floor(&spy_place,(g->x+spy_dx[g->dir]*d+spy_dy[g->dir]*side)/16,(g->y+spy_dy[g->dir]*d+spy_dx[g->dir]*side)/16))break;
             }
+            b->reach[i]=(int16_t)(d<range?d:range);
         }
     }
-    /* the hero's own noise */
-    SomPsiDraw n=*d;n.violet=som_overlay_color(pixel_format,130,170,230);n.pale=som_overlay_color(pixel_format,210,230,255);
-    const int loud=spy_loud(spy.pace);
-    if(loud){som_psi_xy(ram,h[0x0B],(int)som_word(h+2),(int)som_word(h+4),&x,&y);som_spy_ring(&n,x,y,loud);}
-    if(spy.noise&&frame_number<spy.noise+30ul){
-        const int r=(int)(frame_number-spy.noise)*SPY_SWING_HEARD/30+6;
-        som_psi_xy(ram,h[0x0B],spy.noise_x,spy.noise_y,&x,&y);som_spy_ring(&n,x,y,r);
+    /* the hero: a touch of moon, wider and brighter with the noise */
+    const int want=24+spy_loud(spy.pace);
+    if(spy.glow<want)spy.glow+=4;else if(spy.glow>want)spy.glow-=2;
+    som_light_add(&light_scene,ox+hx,oy+hy-6,spy.glow,60,84,120);
+    if(spy.noise&&frame_number<spy.noise+36ul){          /* the swing at the air: a pale flash that spreads */
+        const unsigned age=(unsigned)(frame_number-spy.noise),k=36u-age;
+        som_light_add(&light_scene,ox+spy.noise_x,oy+spy.noise_y-6,20+(int)age*4,k*5u,k*6u,k*7u);
     }
-    if(spy_job.kind==SPY_SCROLL&&!spy_job.taken){    /* a rolled parchment that gleams */
-        const uint32_t paper=som_overlay_color(pixel_format,240,224,176),edge=som_overlay_color(pixel_format,120,84,40),seal=som_overlay_color(pixel_format,220,60,50);
-        som_psi_xy(ram,h[0x0B],16*(int)spy_job.scroll[0]+8,16*(int)spy_job.scroll[1]+8,&x,&y);
-        for(int j=-4;j<=3;j++)for(int i=-7;i<=7;i++)som_psi_px(d,x+i,y+j,j==-4||j==3||i==-7||i==7?edge:abs(i)<=1&&j>-3&&j<2?seal:paper);
-        som_psi_ring(d,x,y,14,9,(unsigned)(frame_number/5ul)&15u,2u);
-    }
-    if(spy_job.ready)som_gate_draw(ram,d,16*21+8,16*37+8);
+    const unsigned beat=(unsigned)(frame_number%96ul),swell=beat<48u?beat:96u-beat;
+    if(spy_job.kind==SPY_SCROLL&&!spy_job.taken)
+        som_light_add(&light_scene,ox+16*(int)spy_job.scroll[0]+8,oy+16*(int)spy_job.scroll[1]+4,30+(int)swell/6,260u+swell*2u,200u+swell*2u,50u);
+    if(spy_job.ready)for(int up=0;up<4;up++)
+        som_light_add(&light_scene,ox+16*21+8,oy+16*37+4-up*20,up?24:44,215u+swell,260u+swell,330u+swell);
 }
-static void som_spy_signs(const uint8_t *ram,unsigned width,unsigned height,size_t pitch){
-    if(!som_spy_drawn(ram)||width<256u||height<224u)return;
+/* The scroll itself lies in the picture, before the light falls on it. */
+static void som_spy_scroll(const uint8_t *ram,unsigned width,unsigned height,size_t pitch){
+    if(!som_spy_drawn(ram)||width<256u||height<224u||spy_job.kind!=SPY_SCROLL||spy_job.taken)return;
     const unsigned sx=width>=512u?2u:1u,sy=height>=400u?2u:1u;
-    const SomPsiDraw d={overlay_frame,width/sx,height/sy,sx,sy,(unsigned)pixel_format,pitch,som_overlay_color(pixel_format,255,230,150),
-        som_overlay_color(pixel_format,255,250,220),som_overlay_color(pixel_format,120,90,40)};
-    som_spy_draw(ram,&d);
+    const uint32_t paper=som_overlay_color(pixel_format,240,224,176),edge=som_overlay_color(pixel_format,120,84,40),seal=som_overlay_color(pixel_format,220,60,50);
+    const SomPsiDraw d={overlay_frame,width/sx,height/sy,sx,sy,(unsigned)pixel_format,pitch,paper,paper,edge};
+    int x,y;som_psi_xy(ram,ram[0xE00Bu+0x200u*(unsigned)som_spy_near(ram)],16*(int)spy_job.scroll[0]+8,16*(int)spy_job.scroll[1]+8,&x,&y);
+    for(int j=-4;j<=3;j++)for(int i=-7;i<=7;i++)som_psi_px(&d,x+i,y+j,j==-4||j==3||i==-7||i==7?edge:abs(i)<=1&&j>-3&&j<2?seal:paper);
 }
 static const char *som_spy_way(const uint8_t *ram){
     static const char *const name[3][3]={{"NW","N","NE"},{"W","here","E"},{"SW","S","SE"}};
@@ -459,26 +459,12 @@ static const char *som_spy_way(const uint8_t *ram){
     const int bx=gx-(int)som_word(h+2),by=gy-(int)som_word(h+4),ax=abs(bx),ay=abs(by);
     return name[ay<24||2*ay<ax?1:by<0?0:2][ax<24||2*ax<ay?1:bx<0?0:2];
 }
-/* Above the picture: the job, a sign over each guard's head. */
-static void som_spy_view(const uint8_t *ram,int look,unsigned width,unsigned height,size_t pitch){
+/* Above the picture: the job in one line. */
+static void som_spy_view(const uint8_t *ram,unsigned width,unsigned height,size_t pitch){
     if(!som_spy_drawn(ram)||ram[0xD0])return;
     char line[64];
     snprintf(line,sizeof(line),spy_job.ready?"Get out: %s":spy_job.kind==SPY_CAPTAIN?"The captain: %s":"The scroll: %s",som_spy_way(ram));
     som_overlay_label(overlay_frame,width,height,pitch,pixel_format,line,128,3,1,som_overlay_color(pixel_format,190,205,255));
-    int hx,hy;
-    if(!som_hero_screen(&hx,&hy))return;
-    const uint8_t *boy=ram+0xE000u;const int ox=hx-(int)som_word(boy+2),oy=hy-(int)som_word(boy+4);
-    for(unsigned s=0;s<SPY_LIVE;s++){
-        const unsigned r=spy.rec[s];
-        if(r>=spy_job.n)continue;
-        const SpyGuard *g=&spy_job.g[r];
-        const char *sign=g->state==SPY_ALERT?"!":g->state==SPY_WONDER||g->state==SPY_SEARCH?"?":r==spy_job.captain?"captain":"";
-        if(!sign[0]||g->state==SPY_DOWN||spy.marked[r])continue;
-        int x=ox+g->x,y=oy+g->y-42;
-        if(!som_look_point(look,&x,&y))continue;
-        if(sign[1])som_tiny_label(overlay_frame,width,height,pitch,pixel_format,sign,x-14,y,40u,som_overlay_color(pixel_format,255,223,143));
-        else som_overlay_label(overlay_frame,width,height,pitch,pixel_format,sign,x-3,y-2,0,g->state==SPY_ALERT?som_overlay_color(pixel_format,255,80,70):som_overlay_color(pixel_format,255,214,90));
-    }
 }
 
 /* ---- tests ---- */

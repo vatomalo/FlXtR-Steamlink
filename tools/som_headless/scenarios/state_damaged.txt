@@ -1,0 +1,19 @@
+# 400 damaged copies of a state that holds every section: cut short, a few
+# bytes changed, hundreds changed, the header changed. Each may load or be
+# refused; the game runs on, and the undamaged state loads every time.
+#! env FLXTR_SOM_ENVIRONMENT=1
+#! env FLXTR_SOM_MAPGEN=1
+#! env FLXTR_SOM_MAPGEN_SEED=1
+#! expect-log damage all.state: 400 tried, \d+ loaded, the good one 400 times
+#! start potos_falls.state
+frames 30
+cmd class_1
+frames 30
+cmd env_impact_0_10_44
+cmd object_spawn barrel rel 40 0
+frames 10
+snapshot all.state
+damage all.state 400
+frames 60
+expect u16 00DC == 128
+cmd world_validate

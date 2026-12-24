@@ -22,6 +22,9 @@
  *   save FILE                serialize, write FILE, check it reloads
  *   snapshot FILE            serialize and write FILE only (play goes on undisturbed)
  *   load FILE                unserialize FILE (a state written by `save` earlier in the run)
+ *   damage FILE N            load N damaged copies of FILE (cut short, bytes changed in the
+ *                            core's own sections after the emulator's): each may be refused
+ *                            or loaded, two frames run, the undamaged one must load after
  *   unload                   retro_unload_game (exit-time hooks)
  *   reset                    retro_reset (the console's reset: back to the title)
  *   dump NAME                write OUTDIR/NAME.wram (128 KiB), NAME.sram and NAME.vram
@@ -447,6 +450,7 @@ static int train_boss(const struct retro_game_info *info,const void *start,size_
     return 1;
 }
 
+static uint32_t som_roll(uint32_t x){x^=x<<13;x^=x>>17;return x^x<<5;}
 /* What the process holds, in KiB (Linux; 0 elsewhere). */
 static unsigned long resident_kib(void){
     unsigned long kib=0;char row[128];FILE *f=fopen("/proc/self/status","r");
@@ -649,6 +653,25 @@ int main(int argc,char **argv){
             fprintf(stderr,"[harness] load %s %ld bytes %s\n",b,z,ok?"ok":"FAILED");
             if(!ok)failures++;
             free(buf);
+        }else if(sscanf(line,"damage %199s %lu",b,&k)==2&&k){
+            size_t z=0;uint8_t *good=read_file(b,&z);size_t from=0;unsigned long took=0,again=0;
+            for(size_t i=0;good&&i+8u<z;i++)if(!memcmp(good+i,"SOMSTAT2",8)){from=i;break;}
+            uint32_t roll=2463534242u;
+            for(unsigned long i=0;good&&from&&i<k;i++){
+                const size_t room=z-from,near=i%4u==3u&&room>256u?256u:room;size_t len=z;
+                roll=som_roll(roll);
+                if(i%4u==0u)len=from+roll%room;
+                uint8_t *bad=malloc(len);if(!bad)break;                  /* exactly its length: a read past it shows under ASAN */
+                memcpy(bad,good,len);
+                if(i%4u)for(unsigned n=1u+roll%(i%4u==1u?4u:400u);n;n--){roll=som_roll(roll);bad[from+roll%near]^=(uint8_t)(1u+(roll>>24)%255u);}
+                if(bad&&unserialize(bad,len))took++;
+                free(bad);run();run();frame+=2;
+                if(unserialize(good,z))again++;
+                run();frame++;
+            }
+            fprintf(stderr,"[harness] damage %s: %lu tried, %lu loaded, the good one %lu times\n",b,k,took,again);
+            if(!good||!from||again!=k)failures++;
+            free(good);
         }else if(sscanf(line,"audio %199s",b)==1){
             char path[512];snprintf(path,sizeof(path),"%s/%s.raw",outdir,b);
             if(audio_out)fclose(audio_out);

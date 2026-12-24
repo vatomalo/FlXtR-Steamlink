@@ -36,7 +36,7 @@ static const char *dlerror(void){static char b[32];snprintf(b,sizeof(b),"error %
 #include "../src/vendor/libretro.h"
 
 static unsigned frames_video, samples_audio;
-static char save_dir[256];
+static char save_dir[256],told[256];
 
 static bool env(unsigned cmd, void *data){
     switch(cmd){
@@ -44,6 +44,7 @@ static bool env(unsigned cmd, void *data){
     case RETRO_ENVIRONMENT_GET_SYSTEM_DIRECTORY:
         *(const char**)data=save_dir;return true;
     case RETRO_ENVIRONMENT_SET_PIXEL_FORMAT:return true;
+    case RETRO_ENVIRONMENT_SET_MESSAGE:snprintf(told,sizeof(told),"%s",((const struct retro_message*)data)->msg);return true;
     case RETRO_ENVIRONMENT_GET_CAN_DUPE:*(bool*)data=true;return true;
     default:return false;
     }
@@ -109,6 +110,10 @@ int main(int argc,char **argv){
     }
     struct retro_game_info game={path,rom,size,NULL};
     CHECK(retro_load_game(&game),"game loads");
+    if(!getenv("SOM_SMOKE_ANY_CORE")){
+        if(argc>2)CHECK(!told[0],"the supported ROM loads without a complaint");
+        else CHECK(strstr(told,"needs the Secret of Mana, Turbo ROM"),"another ROM: the player is told which one is needed");
+    }
     for(int i=0;i<120;i++)retro_run();
     CHECK(frames_video>=100,"frames produce video");
     CHECK(samples_audio>0,"frames produce audio");

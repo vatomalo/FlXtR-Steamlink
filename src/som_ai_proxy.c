@@ -22664,6 +22664,13 @@ RETRO_API bool retro_load_game(const struct retro_game_info *game){
                 trigger_file,action_file,wram_file);
         }else if(test_enabled)fprintf(stderr,"[som-ai] READY: Android in-process transport\n");
     }else fprintf(stderr,"[som-ai] disabled (Turbo filename missing or game failed to load)\n");
+    /* Any other ROM still plays; the player is told why nothing is added. */
+    if(game_loaded&&prog_rom!=SOM_TURBO_PROFILE_ROM&&environment_callback){
+        struct retro_message note={on_turbo?"SOM Ultimate: this is another build of Secret of Mana, Turbo. Parts of SOM Ultimate stay off.":
+            "SOM Ultimate needs the Secret of Mana, Turbo ROM. This game runs without it.",600u};
+        environment_callback(RETRO_ENVIRONMENT_SET_MESSAGE,&note);
+        fprintf(stderr,"[som-ai] ROM %016llx is not the supported one (%016llx)\n",(unsigned long long)prog_rom,(unsigned long long)SOM_TURBO_PROFILE_ROM);
+    }
     return game_loaded;
 }
 /* Full auto-state on exit. RetroArch 1.7.6 writes savestates as a task,

@@ -131,6 +131,7 @@ static int render_policy_seen;
 #include "som_lineage.h"
 #include "som_combat_events.h"
 #include "som_second_wind.h"
+#include "som_cleric.h"
 static void som_fight_configure(void);
 static void som_fight_set_level(unsigned level);
 static void som_fight_general_elected(unsigned i);
@@ -3359,9 +3360,11 @@ static int som_guard_up(const uint8_t *ram,unsigned who){
 /* After each frame, per hero: Uncanny Dodge (the first hit of a fight is
  * cut), the class parries and Tiger Drop (a hit landing on the guard is
  * countered). */
+static SomClericShield cleric_shield[SOM_PARTY_MEMBERS];       /* the Cleric's (som_cleric.h) */
 static void som_perks_hero(uint8_t *ram,unsigned who){
     uint8_t *hero=ram+0xE000u+0x200u*who;
     const unsigned hp=som_word(hero+0x182),max=som_word(hero+0x184),prev=perk_hero_hp_prev[who];
+    if(hero[0]!=1||!max||!hp)cleric_shield[who].left=0;
     if(hero[0]!=1||!max){perk_hero_hp_prev[who]=0;return;}
     const int hx=(int)som_bun_u16(hero+2),hy=(int)som_bun_u16(hero+4);
     /* A hit on him is a monster's blow or spell the game applied (shared
@@ -3390,6 +3393,13 @@ static void som_perks_hero(uint8_t *ram,unsigned who){
             som_put_word(hero+0x182,(uint16_t)now_hp);
             fprintf(stderr,"[som-ai] PERK %s Uncanny Dodge: first hit of the fight %u -> %u\n",
                     som_party_names[who],prev-hp,prev-hp-back);
+        }
+    }
+    if(hurt&&now_hp<prev){
+        const unsigned back=som_cleric_shield_take(&cleric_shield[who],frame_number,prev-now_hp);
+        if(back){
+            now_hp+=back;som_put_word(hero+0x182,(uint16_t)now_hp);
+            fprintf(stderr,"[som-ai] SHIELD of %s takes %u of %u\n",som_party_names[who],back,prev-now_hp+back);
         }
     }
     if(som_psi_mirror_hero(ram,who)&&hurt){som_put_word(hero+0x182,(uint16_t)prev);now_hp=prev;}
@@ -6492,17 +6502,12 @@ static int som_mage_ally_throw(uint8_t *ram,unsigned who){
     if(o[0x2C]||som_pad1_member_in(ram)==who||!som_ally_idle(ram,who)||
        o[0x1ED]||frame_number<mage_ally_next[who])return 0;
     const int x=(int)som_word(o+2),y=(int)som_word(o+4);
-    if(som_disc_member_class(&disciplines,who)==SOM_DISC_CLERIC)
-        for(unsigned k=0;k<SOM_PARTY_MEMBERS;k++){
-            const uint8_t *a=ram+0xE000u+0x200u*k;
-            const unsigned hp=som_word(a+0x182),max=som_word(a+0x184);
-            if(k==who||a[0]!=1||!hp||hp*10u>=max*8u||
-               abs((int)som_word(a+2)-x)+abs((int)som_word(a+4)-y)>48)continue;
-            o[0x1C]=0x20;o[0x11]=SOM_GLOVE_JAB;o[0x30]=0xFF;
-            o[0x06]=o[0x07]=o[0x08]=0;
-            mage_ally_next[who]=frame_number+SOM_BOLT_ALLY_GAP;
-            return 1;
-        }
+    if(som_disc_member_class(&disciplines,who)==SOM_DISC_CLERIC){     /* her touch needs no line */
+        o[0x1C]=0x20;o[0x11]=SOM_GLOVE_JAB;o[0x30]=0xFF;
+        o[0x06]=o[0x07]=o[0x08]=0;
+        mage_ally_next[who]=frame_number+SOM_BOLT_ALLY_GAP;
+        return 1;
+    }
     int best=-1;unsigned facing=0;
     for(int slot=0;slot<3;slot++){
         if(slot==familiar.slot)continue;
@@ -6698,11 +6703,9 @@ static int som_most_hurt_hero(const uint8_t *ram,unsigned spell){
     return best;
 }
 /* ---- Class B attacks (player, 2026-11-25). Mentalist: Dream Petal, a
- * critical puts the monster to sleep. Cleric: Healing Touch, no damage but
- * to the undead; a monster in reach is judged: heroes who hit it heal.
+ * critical puts the monster to sleep. Cleric: Healing Touch, a shield,
+ * Judgement or a small holy light, whichever helps (src/som_cleric.h).
  * Dancer: Ribbon, light damage in front, slows monsters, readies allies. */
-#define SOM_TOUCH_REACH 48
-#define SOM_JUDGE_REACH 100
 #define SOM_JUDGE_FRAMES 480ul
 #define SOM_RHYTHM_REACH 110
 #define SOM_RHYTHM_GAUGE 24u
@@ -6731,8 +6734,13 @@ static int som_undead(unsigned id){
 static void som_queue_damage(uint8_t *m,unsigned damage,unsigned owner,unsigned ability){
     som_damage_queue(m,damage,owner,ability);
 }
+/* Straight onto the HP. The game's own pending heal (+0x1F3) also plays the
+ * healed pose: 0x40/0xAB, over 20 frames, which cut a hero's attack short
+ * (measured 2026-12-24), so a touch or a Judgement hurt whom it helped. */
 static void som_queue_heal(uint8_t *hero,unsigned amount){
-    som_put_word(hero+0x1F3,(uint16_t)(som_word(hero+0x1F3)+amount));
+    const unsigned hp=som_word(hero+0x182),max=som_word(hero+0x184);
+    if(!hp||hp>=max)return;
+    som_put_word(hero+0x182,(uint16_t)(hp+amount>max?max:hp+amount));
 }
 /* A game status on an ordinary monster, within its immunity (+0x1AA) and
  * with the game's timer (+0x1B2); never on bosses or familiars. */
@@ -6757,51 +6765,57 @@ static void som_judged_hit(uint8_t *ram,unsigned who,unsigned slot){
     som_queue_heal(hero,heal);
     fprintf(stderr,"[som-ai] JUDGEMENT %s heals %u\n",som_party_names[who],heal);
 }
-static void som_cleric_touch(uint8_t *ram,unsigned who,unsigned map){
-    uint8_t *me=ram+0xE000u+0x200u*who;
+/* The Cleric's B (src/som_cleric.h): what it would do now. */
+static unsigned long smite_ready[SOM_PARTY_MEMBERS];
+static SomClericChoice som_cleric_look(const uint8_t *ram,unsigned who){
+    const uint8_t *me=ram+0xE000u+0x200u*who;
     const int x=(int)som_word(me+2),y=(int)som_word(me+4);
-    const unsigned level=som_lv(who,SOM_DISC_CLERIC);
-    int best=-1;unsigned long share=1000ul;
+    SomClericView v={0};
+    v.hp=som_word(me+0x182);v.max=som_word(me+0x184);v.mp=me[0x186];v.max_mp=me[0x187];
+    v.smite_ready=frame_number>=smite_ready[who];
+    v.companion=who!=som_pad1_member_in(ram)&&(int)who!=(int)som_pad2_member(ram);
     for(unsigned k=0;k<SOM_PARTY_MEMBERS;k++){
         const uint8_t *o=ram+0xE000u+0x200u*k;
-        const unsigned hp=som_word(o+0x182),max=som_word(o+0x184);
-        if(k==who||o[0]!=1||!hp||hp>=max||abs((int)som_word(o+2)-x)+abs((int)som_word(o+4)-y)>SOM_TOUCH_REACH)continue;
-        const unsigned long at=(unsigned long)hp*1000ul/max;
-        if(best<0||at<share){best=(int)k;share=at;}
+        v.ally[k]=(SomClericAlly){k!=who&&o[0]==1,abs((int)som_word(o+2)-x)+abs((int)som_word(o+4)-y),
+            som_word(o+0x182),som_word(o+0x184),som_cleric_shield_up(&cleric_shield[k],frame_number)};
     }
-    if(best>=0){
-        uint8_t *o=ram+0xE000u+0x200u*(unsigned)best;
-        const unsigned heal=10u+me[0x181]/2u+level/2u;
-        const unsigned gain=som_xp_heal_gain(som_word(o+0x182),som_word(o+0x184),heal);
-        som_queue_heal(o,heal);
-        som_class_show(who,SOM_BOLT_TOUCH,(int)som_word(o+2),(int)som_word(o+4),me[0x10],map);
-        if(gain)som_xp_give(who,SOM_DISC_CLERIC,SOM_XP_SPELL,0x7Fu,SOM_XPK_SPELL,"healing touch");
-        fprintf(stderr,"[som-ai] TOUCH %s heals %s %u\n",som_party_names[who],som_party_names[best],heal);
-        return;
-    }
-    int slot=-1;long near=0;
     for(unsigned k=0;k<3u;k++){
         const uint8_t *m=ram+SOM_BUN_MONSTER_BASE+SOM_BUN_OBJECT*k;
-        if((int)k==familiar.slot||!som_bun_monster_alive(m))continue;
-        const long d=som_combat_pair(&combat_perception,ram,who,k).manhattan;
-        if(d<=SOM_JUDGE_REACH&&(slot<0||d<near)){slot=(int)k;near=d;}
+        if((int)k==familiar.slot||!som_bun_monster_alive(m)||(m[0x0B]&0x80u)!=(me[0x0B]&0x80u))continue;
+        v.foe[k]=(SomClericFoe){1,(int)som_combat_pair(&combat_perception,ram,who,k).manhattan,
+            frame_number<judged_until[k]&&judged_id[k]==m[0x180],som_undead(m[0x180])};
     }
-    if(slot>=0){
-        uint8_t *m=ram+SOM_BUN_MONSTER_BASE+SOM_BUN_OBJECT*(unsigned)slot;
-        if(som_undead(m[0x180])&&near<=SOM_TOUCH_REACH){
-            const unsigned damage=som_mage_bolt_damage(me,SOM_DISC_CLERIC);
-            som_queue_damage(m,damage,who,SOM_ABIL_CLASS_ATTACK);monster_hit_frame[slot]=frame_number;monster_hit_who[slot]=who;
-            fprintf(stderr,"[som-ai] TOUCH %s burns the undead for %u\n",som_party_names[who],damage);
-        }else{
-            judged_until[slot]=frame_number+SOM_JUDGE_FRAMES;judged_id[slot]=m[0x180];
-            fprintf(stderr,"[som-ai] JUDGEMENT %s marks monster %d\n",som_party_names[who],slot);
-        }
-        som_class_show(who,SOM_BOLT_TOUCH,(int)som_word(m+2),(int)som_word(m+4),me[0x10],map);
-        return;
-    }
-    if(som_word(me+0x182)<som_word(me+0x184)){
+    return som_cleric_choose(&v);
+}
+static void som_cleric_touch(uint8_t *ram,unsigned who,unsigned map){
+    uint8_t *me=ram+0xE000u+0x200u*who;
+    const unsigned level=som_lv(who,SOM_DISC_CLERIC);
+    const SomClericChoice c=som_cleric_look(ram,who);
+    const int on_ally=c.what==CLERIC_HEAL||c.what==CLERIC_SHIELD,on_foe=c.what==CLERIC_JUDGE||c.what==CLERIC_SMITE;
+    if(c.what==CLERIC_NONE)return;
+    uint8_t *o=on_ally?ram+0xE000u+0x200u*c.target:on_foe?ram+SOM_BUN_MONSTER_BASE+SOM_BUN_OBJECT*c.target:me;
+    som_class_show(who,c.what==CLERIC_SMITE?SOM_BOLT_HOLY:SOM_BOLT_TOUCH,(int)som_word(o+2),(int)som_word(o+4),me[0x10],map);
+    if(c.what==CLERIC_HEAL){
+        const unsigned heal=som_cleric_heal(10u+me[0x181]/2u+level/2u,som_word(o+0x182),som_word(o+0x184));
+        const unsigned gain=som_xp_heal_gain(som_word(o+0x182),som_word(o+0x184),heal);
+        som_queue_heal(o,heal);
+        if(gain)som_xp_give(who,SOM_DISC_CLERIC,SOM_XP_SPELL,0x7Fu,SOM_XPK_SPELL,"healing touch");
+        fprintf(stderr,"[som-ai] TOUCH %s heals %s %u\n",som_party_names[who],som_party_names[c.target],heal);
+    }else if(c.what==CLERIC_SHIELD){
+        cleric_shield[c.target]=(SomClericShield){som_cleric_shield_size(som_word(o+0x184),level),frame_number+CLERIC_SHIELD_FRAMES};
+        fprintf(stderr,"[som-ai] TOUCH %s shields %s for %u\n",som_party_names[who],som_party_names[c.target],cleric_shield[c.target].left);
+    }else if(c.what==CLERIC_JUDGE){
+        judged_until[c.target]=frame_number+SOM_JUDGE_FRAMES;judged_id[c.target]=o[0x180];
+        fprintf(stderr,"[som-ai] JUDGEMENT %s marks monster %u\n",som_party_names[who],c.target);
+    }else if(c.what==CLERIC_SMITE){
+        const unsigned damage=som_cleric_smite(som_mage_bolt_damage(me,SOM_DISC_CLERIC),som_undead(o[0x180]));
+        smite_ready[who]=frame_number+CLERIC_SMITE_REST;
+        som_queue_damage(o,damage,who,SOM_ABIL_CLASS_ATTACK);monster_hit_frame[c.target]=frame_number;monster_hit_who[c.target]=who;
+        som_judged_hit(ram,who,c.target);
+        som_xp_on_monster(c.target,who,SOM_DISC_CLERIC,SOM_XP_SPELL,SOM_XPK_SPELL,0xFFFFu,0,"smite");
+        fprintf(stderr,"[som-ai] SMITE %s monster %u for %u\n",som_party_names[who],c.target,damage);
+    }else{
         som_queue_heal(me,4u+level/4u);
-        som_class_show(who,SOM_BOLT_TOUCH,x,y,me[0x10],map);
         fprintf(stderr,"[som-ai] TOUCH %s self %u\n",som_party_names[who],4u+level/4u);
     }
 }
@@ -6856,28 +6870,19 @@ static void som_warlock_chain(uint8_t *ram,unsigned who,unsigned map){
     }
     fprintf(stderr,"[som-ai] CHAIN %s monster %d for %u\n",som_party_names[who],best,damage);
 }
-/* An AI Cleric with nobody hurt in reach of her touch (and no undead to
- * burn), or an AI Warlock with no monster in Hex Chain reach, has nothing
+/* An AI Cleric with nothing to do for her B, or an AI Warlock with no monster in Hex Chain reach, has nothing
  * to swing at: the player saw them punch on and on (2026-11-27, "when
  * cleric has full hp, do not keep using glove attacks, same when warlock
  * has no target"). Her swing is then not thrown at all. */
 static int som_caster_swing_idle(const uint8_t *ram,unsigned who,unsigned cls){
     if(cls!=SOM_DISC_CLERIC&&cls!=5u)return 0;
     const uint8_t *me=ram+0xE000u+0x200u*who;
-    const int x=(int)som_word(me+2),y=(int)som_word(me+4);
-    if(cls==SOM_DISC_CLERIC)
-        for(unsigned k=0;k<SOM_PARTY_MEMBERS;k++){
-            const uint8_t *o=ram+0xE000u+0x200u*k;
-            const unsigned hp=som_word(o+0x182);
-            if(k!=who&&o[0]==1&&hp&&hp<som_word(o+0x184)&&
-               abs((int)som_word(o+2)-x)+abs((int)som_word(o+4)-y)<=SOM_TOUCH_REACH)return 0;
-        }
+    if(cls==SOM_DISC_CLERIC)return som_cleric_look(ram,who).what==CLERIC_NONE;
     for(unsigned k=0;k<3u;k++){
         const uint8_t *m=ram+SOM_BUN_MONSTER_BASE+SOM_BUN_OBJECT*k;
         if((int)k==familiar.slot||!som_bun_monster_alive(m))continue;
         const long d=som_combat_pair(&combat_perception,ram,who,k).manhattan;
-        if(cls==SOM_DISC_CLERIC&&som_undead(m[0x180])&&d<=SOM_TOUCH_REACH)return 0;
-        if(cls==5u&&(m[0x0B]&0x80u)==(me[0x0B]&0x80u)&&d<=SOM_CHAIN_REACH)return 0;
+        if((m[0x0B]&0x80u)==(me[0x0B]&0x80u)&&d<=SOM_CHAIN_REACH)return 0;
     }
     return 1;
 }
@@ -6900,7 +6905,8 @@ static int som_class_attack_usage_impl(uint8_t *ram,unsigned who,unsigned cls,un
         const uint8_t *o=ram+0xE000u+0x200u*(unsigned)foe;
         if(labs((long)som_word(o+2)-(long)som_word(hero+2))+
            labs((long)som_word(o+4)-(long)som_word(hero+4))<=48)
-            som_duel_hit(ram,who,som_mage_bolt_damage(hero,cls)/2u);
+            som_duel_hit(ram,who,cls==SOM_DISC_CLERIC?som_cleric_smite(som_mage_bolt_damage(hero,cls),0):
+                                                     som_mage_bolt_damage(hero,cls)/2u);
     }
     if(cls==SOM_DISC_CLERIC)som_cleric_touch(ram,who,map);
     else if(cls==7u)som_dancer_ribbon(ram,who,map);
@@ -7009,17 +7015,11 @@ static void som_mage_bolt_frame(uint8_t *ram,int after){
          * uses the 0/100 stamina meter"): the bolts pay MP instead, so the
          * gauge is kept full, outside the short pause after a refusal. */
         if(frame_number>=no_jab_until[who]&&!(hero[0x1C]&0xA0u))hero[0x1ED]=0;
-        /* Cleric has no native basic attack; explicit support spells remain. */
-        if(cls==SOM_DISC_CLERIC){
-            if(hero[0x1C]==0x20u||hero[0x1C]==0x80u){
-                hero[0x1C]=0;hero[0x11]=0;hero[0x30]=0xFF;
-                no_jab_until[who]=frame_number+20ul;
-            }
-            mage_swing_prev[who]=0;continue;
-        }
         if(!after){
             /* Never let a charged glove attack execute for a caster. */
-            if(hero[0x1C]==0x80u){
+            /* A Cleric never punches: a swing some routine began between two
+             * frames (a companion at a barrel) would run and land. */
+            if(hero[0x1C]==0x80u||(cls==SOM_DISC_CLERIC&&hero[0x1C]==0x20u)){
                 hero[0x1C]=0;hero[0x11]=0;hero[0x30]=0xFF;
             }
             continue;
@@ -7035,17 +7035,22 @@ static void som_mage_bolt_frame(uint8_t *ram,int after){
         if(swing&&mage_swing_prev[who]!=0x20u&&who!=som_pad1_member_in(ram)&&(int)who!=(int)som_pad2_member(ram)&&
            som_caster_swing_idle(ram,who,cls)){
             /* the game's ally AI swung at nothing: no punch, the gauge waits */
-            hero[0x1C]=0;hero[0x30]=0xFF;
+            hero[0x1C]=0;hero[0x11]=0;hero[0x30]=0xFF;       /* +0x11 too: else the punch plays on, hit box and all */
             if(hero[0x1ED]<46u)hero[0x1ED]=46u;
             no_jab_until[who]=frame_number+20ul;
             mage_swing_prev[who]=0;continue;
+        }
+        if(swing&&mage_swing_prev[who]!=0x20u&&cls==SOM_DISC_CLERIC&&som_duel_foe(ram,who)<0&&
+           som_cleric_look(ram,who).what==CLERIC_NONE){          /* nothing to do: no punch, no MP */
+            hero[0x1C]=0;hero[0x11]=0;hero[0x30]=0xFF;
+            no_jab_until[who]=frame_number+20ul;mage_swing_prev[who]=0;continue;
         }
         /* The bolt costs MP (player, 2026-11-27: "mages projectiles should
          * consume mp"; costs grow with the class level, none left: no
          * attack). A hero with no MP at all (max 0) throws for free. */
         const unsigned mp_cost=!hero[0x187]?0u:som_lv(who,cls)>=25u?3u:som_lv(who,cls)>=10u?2u:1u;
         if(swing&&mage_swing_prev[who]!=0x20u&&hero[0x186]<mp_cost){
-            hero[0x1C]=0;hero[0x30]=0xFF;
+            hero[0x1C]=0;hero[0x11]=0;hero[0x30]=0xFF;
             if(hero[0x1ED]<46u)hero[0x1ED]=46u;
             no_jab_until[who]=frame_number+20ul;mage_swing_prev[who]=0;
             if((who==som_pad1_member_in(ram)||who==som_pad2_member(ram))&&frame_number-mp_said>=60ul){
@@ -20140,9 +20145,10 @@ static const struct {uint16_t bit;char text[4];uint8_t r,g,b;} som_status_tags[]
     {0x0200u,"MOG",255,235,170},  {0x1000u,"PYG",255,200,120},  {0x0080u,"SIL",200,200,210},
     {0x0004u,"SLO",255,170,110},  {0x0008u,"AGI",255,170,110},
 };
-static unsigned som_status_tag_list(uint16_t status,int hidden,const char **text,uint32_t *ink,unsigned max){
+static unsigned som_status_tag_list(uint16_t status,int hidden,int shield,const char **text,uint32_t *ink,unsigned max){
     unsigned n=0;
     if(hidden&&n<max){text[n]="HID";ink[n++]=som_overlay_color(pixel_format,186,140,255);}
+    if(shield&&n<max){text[n]="SHD";ink[n++]=som_overlay_color(pixel_format,255,236,150);}
     if(status&0x8000u)return n;                  /* knocked out: the game shows it */
     for(unsigned i=0;i<sizeof(som_status_tags)/sizeof(som_status_tags[0])&&n<max;i++)
         if(status&som_status_tags[i].bit){
@@ -20182,7 +20188,8 @@ static void som_party_panels(unsigned width,unsigned height,size_t pitch,const u
         {
             const char *tag[6];uint32_t tag_ink[6];
             const unsigned tags=som_status_tag_list((uint16_t)(o[0x190u]|o[0x191u]<<8),
-                who<3u&&stealth_hidden[who],tag,tag_ink,6u);
+                who<3u&&stealth_hidden[who],
+                som_cleric_shield_up(&cleric_shield[who],frame_number),tag,tag_ink,6u);
             const int right=x+(int)(SOM_PANEL_COLUMN+16u)/2+2,left=x+(int)(SOM_PANEL_COLUMN-16u)/2-13;
             for(unsigned t=0;t<tags;t++)
                 som_tiny_label(overlay_frame,width,height,pitch,pixel_format,tag[t],

@@ -1,0 +1,16 @@
+# A Cleric alone can win: an arena duel against Varn with B only, real pad
+# presses, no healing from the test (2026-12-24; until then B did nothing).
+#! expect-log JUDGEMENT BOY marks monster
+#! expect-log SMITE BOY monster . for [1-9]
+#! expect-log LISTS match 1 settled: won
+#! expect-no-log MAGE JAB for BOY.*MAGE JAB for BOY
+#! start map52.state
+cmd camera_off
+cmd class_4
+cmd test_level_4_10
+cmd lists_pilot hands_live 1
+frames 90
+cmd lists duel 7 forest
+until u16 00DC == 503 12000
+until u16 00DC == 52 24000
+frames 30

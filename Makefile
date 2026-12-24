@@ -753,6 +753,12 @@ test-som-second-wind:
 	$(CC) $(CFLAGS) tests/som_second_wind_test.c -o build/som-second-wind-test
 	./build/som-second-wind-test
 
+.PHONY: test-som-cleric
+test-som-cleric:
+	mkdir -p build
+	$(CC) $(CFLAGS) tests/som_cleric_test.c -o build/som-cleric-test
+	./build/som-cleric-test
+
 .PHONY: test-som-lab-pilot
 test-som-lab-pilot:
 	mkdir -p build

@@ -1149,9 +1149,14 @@ The ring's Classes menu has more pages on L1/R1: Music, then the AI menu
 
 B is no jab for these casters. **Mentalist, Dream Petal:** a slow lotus; a
 critical (12 % + level/5, at most 30 %) doubles it and puts an ordinary monster
-to sleep. **Cleric, Healing Touch:** heals the most hurt ally in reach; burns
-the undead; judges any other monster (heroes who hit it heal); else a small
-self-heal. **Dancer, Ribbon:** light damage in front, slows monsters, readies
+to sleep. **Cleric, Healing Touch:** never a punch, and it does
+whichever helps, in this order: heals the ally in reach who is worst off (half as
+much again under a quarter of their HP); with a monster near, gives each healthy
+ally a small shield (SHD on their panel, ten seconds); marks the monster
+(Judgement: heroes who hit it heal); calls a small holy light down on a marked
+monster from afar, about one a second, twice as strong on the undead, who need no
+mark. With no monster near it heals the Cleric a little, and with nothing to do it
+costs no MP. A Cleric played by the computer keeps half the MP for healing. **Dancer, Ribbon:** light damage in front, slows monsters, readies
 allies' weapon gauges. Bosses and familiars are never put to sleep or slowed. **Mage, Arcane
 Orbs:** three homing orbs, one back every 54 frames, a weak spark without one.
 **Warlock, Hex Chain:** binds the nearest monster and drinks a share of the

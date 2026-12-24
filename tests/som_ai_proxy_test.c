@@ -3645,7 +3645,18 @@ int main(void){
                     assert(!spr2[0x1C]&&spr2[0x1ED]>=46u);
                     unsigned kinds=0;for(unsigned q=0;q<SOM_BOLTS;q++)if(mage_bolts[q].active)kinds|=1u<<mage_bolts[q].kind;
                     if(pick==0u)assert(kinds==1u<<SOM_BOLT_PETAL&&!m[0x1F1]);
-                    if(pick==1u)assert(kinds==1u<<SOM_BOLT_TOUCH&&!m[0x1F1]&&(judged_until[0]||judged_until[1]||judged_until[2]));
+                    if(pick==1u){          /* all healthy: a shield each, then the mark, then the light */
+                        const unsigned at=som_word(ram+0xDC)&0x1FFu;
+                        unsigned presses=1u;
+                        while(!(judged_until[0]||judged_until[1]||judged_until[2])&&presses<4u){
+                            assert(!m[0x1F1]);spr2[0x1C]=0x20;(void)som_class_attack(ram,2u,c2,at);presses++;
+                        }
+                        assert(kinds==1u<<SOM_BOLT_TOUCH&&presses>=2u&&!m[0x1F1]&&cleric_shield[0].left);
+                        spr2[0x1C]=0x20;assert(som_class_attack(ram,2u,c2,at)&&m[0x1F1]&&smite_ready[2]>frame_number);
+                        m[0x1F1]=0;spr2[0x1C]=0x20;(void)som_class_attack(ram,2u,c2,at);
+                        assert(!m[0x1F1]);     /* the next light waits */
+                        spr2[0x1C]=0;spr2[0x1ED]=46u;memset(cleric_shield,0,sizeof(cleric_shield));smite_ready[2]=0;
+                    }
                     if(pick==2u)assert(kinds==1u<<SOM_BOLT_RIBBON&&m[0x1F1]&&(m[0x190]&4u));
                     m[0x180]=keep_id;memcpy(m+2,keep_x,4);m[0x190]=m[0x191]=0;m[0x1F1]=0;
                 }

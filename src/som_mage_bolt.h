@@ -34,7 +34,8 @@
  * (Cleric), shown where they happen and never flying. */
 enum { SOM_BOLT_BALL, SOM_BOLT_PETAL, SOM_BOLT_ORB, SOM_BOLT_SPIKE, SOM_BOLT_WISP,
        SOM_BOLT_STAR,
-       SOM_BOLT_RIBBON, SOM_BOLT_TOUCH, SOM_BOLT_CHAIN };
+       SOM_BOLT_RIBBON, SOM_BOLT_TOUCH, SOM_BOLT_CHAIN,
+       SOM_BOLT_HOLY };
 /* The Ninja's shuriken (player, 2026-11-27: "shuriken should be small and
  * thrown more like mage projectiles but smaller"): dx, dy are the per-frame
  * step itself (a volley fans out), drawn by the proxy as the ROM's shuriken. */
@@ -274,6 +275,25 @@ static inline void som_bolt_draw(uint8_t *pixels, unsigned width, unsigned heigh
             const int y = cy + (o->dx ? across / 2 : o->dy * (along + lift / 2));
             som_bolt_dot(pixels, width, height, pitch, format, x, y, t < 6 ? 2 : 1, t & 1 ? light : rose);
         }
+        return;
+    }
+    if (o->kind == SOM_BOLT_HOLY) {     /* Smite: a thin shaft of light comes down, then a ring on the ground */
+        const uint32_t gold = som_overlay_color(format, 255, 226, 120);
+        const uint32_t white = som_overlay_color(format, 255, 255, 240);
+        const int top = cy - 64, foot = age < 5u ? top + 14 * (int)age : cy + 4;
+        const int half = age < 12u ? 2 : 1;
+        for (int y = top; y <= foot; y += 2) {
+            if (age >= 9u && ((y + (int)age) & 6)) continue;                /* it breaks up */
+            som_bolt_dot(pixels, width, height, pitch, format, cx - half, y, 1, gold);
+            som_bolt_dot(pixels, width, height, pitch, format, cx + half, y, 1, gold);
+            som_bolt_dot(pixels, width, height, pitch, format, cx, y, 1, white);
+        }
+        if (age >= 5u)
+            for (unsigned k = 0; k < 8u; k++) {
+                const int8_t *v = som_bolt_ring[k];
+                som_bolt_dot(pixels, width, height, pitch, format, cx + v[0] * ((int)age - 1) / 10,
+                             cy + 4 + v[1] * ((int)age - 1) / 24, 1, k & 1u ? gold : white);
+            }
         return;
     }
     if (o->kind == SOM_BOLT_TOUCH) {    /* rising sparks round the healed (or judged) one */

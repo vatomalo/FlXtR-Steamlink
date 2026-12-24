@@ -1,0 +1,77 @@
+# A Cleric in a party, B on the pad with a monster near: each healthy ally gets
+# a shield; the
+# shield takes the next blow's damage, and once an ally is hurt
+# healing comes first (2026-12-24). The allies are casters without MP: they
+# stand there and do not strike the monster away.
+#! expect-log TOUCH BOY shields SPRITE for [1-9]
+#! expect-log TOUCH BOY shields GIRL for [1-9]
+#! expect-log SHIELD of (GIRL|SPRITE) takes [1-9]
+#! expect-log TOUCH BOY heals GIRL [1-9]
+#! start party_field.state
+# full HP: nobody casts a heal on him (a spell's target cannot act)
+poke E182 0x24
+poke E183 0x01
+poke E386 0
+poke E586 0
+cmd camera_off
+cmd class_4
+cmd ally_class_1_04
+cmd ally_class_2_04
+# the start state has both allies in the middle of a spell on him
+frames 260
+poke E182 0x24
+poke E183 0x01
+poke E386 0
+poke E586 0
+poke E187 50
+poke E186 50
+monster 1 -300 300
+monster 0 300 -300
+hero 1 -30 -16
+hero 2 -30 16
+poke E386 0
+poke E586 0
+poke E382 225
+poke E582 220
+monster 2 -80 0
+poke EB82 0xE7
+poke EB83 0x03
+poke EB84 0xE7
+poke EB85 0x03
+hold B 2
+frames 40
+hero 1 -30 -16
+hero 2 -30 16
+monster 2 -80 0
+hold B 2
+frames 40
+hero 1 -30 -16
+monster 2 -80 0
+hold B 2
+frames 40
+shot cleric_shield
+monster 2 -40 -16
+frames 50
+monster 2 -40 16
+frames 50
+monster 2 -40 -16
+frames 50
+monster 2 -40 16
+frames 50
+monster 2 -40 -16
+frames 50
+monster 2 -40 16
+frames 50
+monster 2 -40 -16
+frames 50
+monster 2 -40 16
+frames 50
+monster 1 -300 300
+monster 2 -300 300
+hero 1 -30 -16
+hero 2 -30 16
+frames 40
+poke E382 20
+poke E383 0
+hold B 2
+frames 60

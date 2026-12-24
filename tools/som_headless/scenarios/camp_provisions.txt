@@ -25,6 +25,8 @@ hold B 4
 frames 300
 cmd goto_map 23
 cmd class_0
+# full HP: the girl's Healing Touch would change the fight before the heal
+poke E182 0x62
 frames 300
 hold LEFT 230
 frames 60

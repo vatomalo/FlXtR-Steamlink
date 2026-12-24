@@ -1,0 +1,35 @@
+# The Cleric's B, pressed on the pad (2026-12-24): never a punch. Alone with a
+# monster in reach it marks the monster, then calls light down on the marked
+# one; with none in reach it heals the Cleric a little; with nothing to do it
+# does nothing and costs no MP.
+#! expect-log JUDGEMENT BOY marks monster 0
+#! expect-log SMITE BOY monster 0 for [1-9]
+#! expect-log TOUCH BOY self [1-9]
+#! start rabites.state
+frames 60
+cmd camera_off
+cmd class_4
+frames 30
+poke E187 50
+poke E186 50
+monster 0 200 200
+monster 1 -200 200
+monster 2 -200 -200
+frames 10
+hold B 2
+frames 50
+expect u8 E186 == 50
+monster 0 60 0
+hold B 2
+frames 50
+expect u8 E186 == 49
+hold B 2
+frames 60
+expect u8 E186 == 48
+monster 0 200 200
+poke E182 20
+frames 10
+hold B 2
+frames 60
+expect u8 E186 == 47
+expect u16 E182 > 20

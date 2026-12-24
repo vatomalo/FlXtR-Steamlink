@@ -152,7 +152,7 @@ damage per second (range):
 | Mage | 68 (57-76) | Rogue | 42 (27-46) |
 | Mentalist | 59 (58-61) | Swordsman | 37 (27-65) |
 | Artificer | 35 (33-36) | Dancer | 31 (27-36), a support class |
-| Archer | 24 (22-36) | Cleric | none: no B attack, by design |
+| Archer | 24 (22-36) | Cleric | none then; 27 since its B heals, shields, marks and calls light (basic profile, ten duels, ten won; Archer 31 beside it) |
 
 The casters out-damage most weapon classes with B alone and are hit less; the
 Archer, the Artificer and the Swordsman are the weakest weapon loops. The

@@ -1,0 +1,15 @@
+# L+R+START leaves the arena castle, as it leaves every other place.
+#! expect-log HUB the party goes home
+#! expect-log MODE lists over: phase idle, ended normal
+#! start map52.state
+cmd camera_off
+frames 30
+cmd lists_hub
+until u16 00DC == 503 12000
+until_field 1500 B
+frames 200
+hold L,R,START 10
+until u16 00DC == 52 1500
+until_field 900
+frames 60
+expect u8 E200 == 1

@@ -6396,7 +6396,7 @@ static int som_cast_target(const uint8_t *ram,unsigned who){
         if((int)slot-3==familiar.slot)continue;
         const uint8_t *e=ram+0xE000u+0x200u*slot;
         const int x=(int)som_word(e+0x20),y=(int)som_word(e+0x22);
-        if(e[0]!=1||(e[0x191]&0x80u)||x<8||x>=0xF8||y>=0xD8||som_spell_caught(e))continue;
+        if(e[0]!=1||e[0x180]>=0x80u||(e[0x191]&0x80u)||x<8||x>=0xF8||y>=0xD8||som_spell_caught(e))continue;   /* from 0x80 on: people and chests */
         if((int)slot-3==lock_slot)return (int)slot;
         const int dx=x-hx,dy=y-hy;
         const int ahead=face==0x02u?dx:face==0x82u?-dx:face==0x01u?dy:-dy;

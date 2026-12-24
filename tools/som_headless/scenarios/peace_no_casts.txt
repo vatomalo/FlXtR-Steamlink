@@ -1,0 +1,21 @@
+# Companions leave people alone. In the arena castle villagers stand in the
+# monster slots; nobody casts at them (was: Holy Light and Freeze without end).
+#! expect-log HUB the arena castle: 8 of 8 here
+#! expect-no-log HUB the arena castle(?:(?!HUB the party goes home)[\s\S])*at monster slot
+#! expect-log HUB the party goes home
+#! start map52.state
+cmd camera_off
+frames 30
+cmd lists_hub
+until u16 00DC == 503 12000
+until_field 1500 B
+frames 1500
+expect u16 00DC == 503
+hold START 4
+until u8 00D0 != 0 300
+frames 150
+hold RIGHT 4
+frames 20
+hold B 2
+until u16 00DC == 52 1500
+until_field 900

@@ -148,7 +148,9 @@ static void som_hub_answer(uint8_t *ram){
     }else hub.talk=-1;
 }
 static void som_hub_frame(uint8_t *ram){
-    if(gar.phase==GAR_HUB&&som_quit_frame(&hub.quit,ram,"Leave the arena castle and go home?")){
+    const uint16_t way_out=(1u<<RETRO_DEVICE_ID_JOYPAD_L)|(1u<<RETRO_DEVICE_ID_JOYPAD_R)|(1u<<RETRO_DEVICE_ID_JOYPAD_START);
+    if(gar.phase==GAR_HUB&&(som_quit_frame(&hub.quit,ram,"Leave the arena castle and go home?")||
+                            (!ram[0xD0]&&ram[0xE4]==1u&&(som_intro_physical_buttons()&way_out)==way_out))){
         fprintf(stderr,"[som-ai] HUB the party goes home\n");gar.phase=GAR_HOME;return;}
     if(hub.quit.stage==2u||!som_overlay_field()||ram[0xFF]||ram[0xF1]||ram[0x52]||ram[0xD0]||ram[0x7D]==1u||som_manual_disciplines)return;
     if(gar.phase==GAR_HUB_GO){

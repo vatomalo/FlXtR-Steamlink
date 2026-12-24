@@ -202,7 +202,7 @@ print('Build complete.',flush=True)
         args = json.loads((self.source / 'arguments.json').read_text())
         self.assertEqual(args[:5], ['--som-core', '--som-target', 'all', '--channel', 'testing'])
         self.assertIn('--no-publish', args)
-        page = (ROOT / 'web/skyloft/index.html').read_text()
+        page = (Path(__file__).resolve().parents[1] / 'web/skyloft/index.html').read_text()
         self.assertIn("if(select.dataset.kind!=='som'){select.replaceChildren(new Option('All platforms", page)
 
     def test_som_core_rejects_unknown_targets_and_channels(self):

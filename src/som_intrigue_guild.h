@@ -277,8 +277,8 @@ static unsigned gd_vote(const ItView *v,MpRng *r){
     return sure>0.40f+0.22f*mp_tr(v->v.traits,MP_T_CAUTION)-0.10f*mp_tr(v->v.traits,MP_T_SUSPICION)?top:0xFEu;
 }
 static void gd_verdict(ItGame *s,const ItGround *g){
-    unsigned best=0xFEu,most=0,tie=0,in=0;char t[24];(void)g;
-    for(unsigned i=0;i<s->n;i++){in+=!s->body[i].out;const unsigned k=it_votes(s,i);if(k>most){most=k;best=i;tie=0;}else if(k&&k==most)tie=1;}
+    unsigned best=0xFEu,most=0,tie=0;char t[24];(void)g;
+    for(unsigned i=0;i<s->n;i++){const unsigned k=it_votes(s,i);if(k>most){most=k;best=i;tie=0;}else if(k&&k==most)tie=1;}
     const unsigned skip=it_votes(s,0xFEu);it_meet_over(s);
     if(best<s->n&&!tie&&most>skip){
         gd_out(s,best,1);it_note(s,"%s votes. %s is sent away. %s was a %s.",it_num(most,t),it_name(s,best),it_name(s,best),gd_roles[s->u.gd.role[best]].name);

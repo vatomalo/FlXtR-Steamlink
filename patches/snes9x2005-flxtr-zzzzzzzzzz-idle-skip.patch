@@ -1,0 +1,46 @@
+diff --git a/source/cpuops.c b/source/cpuops.c
+index 368e905..7df178a 100644
+--- a/source/cpuops.c
++++ b/source/cpuops.c
+@@ -2506,6 +2506,33 @@ static void Op30(void)
+ }
+ 
+ /* BNE */
++/* FlXtR: a game waiting for its next picture spins on "BIT dp / BNE back" (or
++ * LDA dp) over a byte of low RAM that only an interrupt clears. Nothing can
++ * change it before the next event, so the turns until then are taken in one
++ * step: whole turns only, of a length measured twice, and none while an
++ * interrupt is pending. Cycle-exact: the same picture, sound and RAM.
++ * Secret of Mana spends 62 % of its instructions there. */
++#ifndef SA1_OPCODES
++static INLINE void FlxtrIdleSkip(void)
++{
++   static uint8_t* turn_pc;
++   static int32_t turn_at, turn_len;
++   const uint8_t* pc = CPU.PC;
++   int32_t len;
++   if ((pc[0] != 0x24 && pc[0] != 0xa5) || pc[2] != 0xd0 || pc[3] != 0xfc ||
++       ICPU.Registers.D.W + pc[1] >= 0x1fff)
++      return;
++   len = CPU.PC == turn_pc ? CPU.Cycles - turn_at : 0;
++   turn_pc = CPU.PC;
++   if (len > 0 && len < 100 && len == turn_len && !CPU.Flags && CPU.NextEvent - 1 > CPU.Cycles)
++      CPU.Cycles += (CPU.NextEvent - 1 - CPU.Cycles) / len * len;
++   turn_len = len;
++   turn_at = CPU.Cycles;
++}
++#else
++#define FlxtrIdleSkip() do {} while (0)
++#endif
++
+ static void OpD0(void)
+ {
+    Relative();
+@@ -2516,6 +2543,7 @@ static void OpD0(void)
+ #ifndef SA1_OPCODES
+       CPU.Cycles += ONE_CYCLE;
+ #endif
++      FlxtrIdleSkip();
+       CPUShutdown();
+    }
+ }

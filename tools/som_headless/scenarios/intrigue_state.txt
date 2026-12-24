@@ -1,0 +1,55 @@
+# A state in the middle of a game: saved, played on, loaded, and the game goes
+# on from there to its end, paid once; then the same state again: played
+# again to its end it is not paid a second time. A state of home, loaded in
+# a game, ends the visit.
+#! expect-log INTRIGUE game 1 goes on from the state: Royal Court
+#! expect-log INTRIGUE game 1 over: .* [1-9][0-9]* GP
+#! expect-log INTRIGUE game 1 over: .* 0 GP;
+#! expect-no-log state unreadable
+#! start map52.state
+cmd camera_off
+frames 30
+save home.state
+cmd intrigue_pilot on
+cmd intrigue court 5 castle
+until u16 00DC == 503 12000
+until_field 900 B
+frames 900
+until_field 900 B
+cmd intrigue_info
+save game.state
+shot saved
+frames 600
+cmd intrigue_info
+load game.state
+frames 60
+cmd intrigue_info
+shot loaded
+expect u16 00DC == 503
+frames 300
+cmd intrigue_end
+until u16 00DC == 52 6000
+until_field 900
+cmd intrigue_info
+load game.state
+frames 120
+expect u16 00DC == 503
+cmd intrigue_info
+shot again
+cmd intrigue_end
+until u16 00DC == 52 6000
+until_field 900
+frames 60
+load game.state
+frames 60
+load home.state
+frames 120
+expect u16 00DC == 52
+expect u8 E200 == 1
+expect u8 E400 == 1
+cmd intrigue_info
+shot home
+mark
+hold RIGHT 30
+frames 4
+expect-moved 10 90

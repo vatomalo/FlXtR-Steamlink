@@ -125,7 +125,8 @@ Hunter, Necromancer, Artificer and Mentalist, plus the classless start.
 | Night Work (spy game from Neko: guards with cones and ears, clean blows, scroll and captain jobs, pay once) | verified | U:test-som-spy, S:spy_*, S:manaplay_invite; D:SOM-SPY; L:12-24 (contracts up to 9, won and lost, paid) |
 | Generated region (roguelite base): 3 rooms, gate, Luka keeper, sagas | needs verification | 10 S:mapgen_* + 4 S:mode_region_* scenarios; deployed L:12-15, not yet played |
 | Roguelite run rules (defeat, modifiers, run progression) | partial | Defeat rule built (C2): back to Luka, trip items lost, HP/MP as at entry (S:mode_region_defeat, S:mode_region_state); no run modifiers or run progression |
-| ManaPlay (Town of Shadows, Impostor's Guild, Royal Court) | needs verification | S:manaplay*, S:mode_manaplay_load (start/end through the mode lifecycle; a state load ends a town game); MP-A built (D:SOM-MANAPLAY); not seen live |
+| Expansion of Intrigue (Royal Court, Impostor's Guild, Mysteries of Mana, Treasure Hunters from a merchant's Games) | needs verification | U:test-som-intrigue, S:intrigue_*; D:SOM-INTRIGUE; not seen live, not measured on the Link |
+| ManaPlay (Town of Shadows) | needs verification | S:manaplay*, S:mode_manaplay_load (start/end through the mode lifecycle; a state load ends a town game); MP-A built (D:SOM-MANAPLAY); not seen live |
 | Shadow agents | needs verification | S:shadow_agents starts and passes again (12-24); still a separate board, not the native mode the directive asks for |
 | Deceptive Dice | superseded | Separate native game in the FlXtR Games menu (D:DECEPTIVE-DICE), not inside SoM |
 | Card game, fishing, racing, other town activities | missing | |

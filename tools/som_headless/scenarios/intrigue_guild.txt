@@ -1,0 +1,34 @@
+# Impostor's Guild, a whole game on the real ROM: the test player's mind, the hero's
+# own legs. The place is made, everybody is there, the game comes to its end,
+# the pay is given once, and Home is home.
+#! expect-log INTRIGUE game 1: Impostor's Guild in
+#! expect-log INTRIGUE the game begins: ([3-9]) of
+#! expect-log INTRIGUE game 1 over:
+#! expect-log INTRIGUE visit over
+#! expect-no-log too long
+#! start map52.state
+cmd camera_off
+frames 30
+cmd intrigue_pilot on
+cmd intrigue guild 7 fortress
+until u16 00DC == 503 12000
+until_field 900
+frames 200
+cmd intrigue_info
+shot begin
+frames 1500
+shot middle
+cmd intrigue_info
+cmd intrigue_pace 4
+until u16 00DC == 52 30000
+until_field 900
+frames 60
+cmd intrigue_info
+shot home
+expect u8 E200 == 1
+expect u8 E400 == 1
+expect u8 00D0 == 0
+mark
+hold LEFT 30
+frames 4
+expect-moved 10 90

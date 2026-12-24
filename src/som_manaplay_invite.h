@@ -5,7 +5,7 @@
  * scripts written to free WRAM and run
  * by the game's event VM (som-decomp docs/cutscene-engine.md 6, 14).
  *
- *   A merchant: their talk starts with "Shop / Shadows Town / Leave", Neko's
+ *   A merchant: their talk starts with "Shop / Shadows / Games / Leave", Neko's
  *     with "Shop / Night Work / Leave" (player, 2026-12-24);
  *     Shop continues with their own event (GOTO), so buying, selling and
  *     Neko's save are untouched.
@@ -46,18 +46,21 @@ static inline int mp_invite_build(MpInvite *v,unsigned host,const char *name,uns
     if(event<0x800u){
         const int neko=host==MP_HOST_NEKO;
         snprintf(line,sizeof(line),neko?"Neko:Meow! Shop, or some quiet night work?|":
-                 "Welcome! Shop, or a game of Shadows?|");
+                 "Welcome! Shop, or a game tonight?|");
         MPT(line);
         MPB(0x58,0x5A,0x01);MPT("Shop");
-        MPB(0x5A,0x07);MPT(neko?"Night Work":"Shadows Town");
-        MPB(0x5A,neko?0x14:0x16);MPT("Leave");
+        MPB(0x5A,0x07);MPT(neko?"Night Work":"Shadows");
+        if(!neko){MPB(0x5A,0x10);MPT("Games");}
+        MPB(0x5A,neko?0x14:0x17);MPT("Leave");
         MPB(0x5B,MP_GOTO_CLOSE,                      /* cancel */
             (uint8_t)(0x10u|event>>8),(uint8_t)event,/* Shop: their own event */
             0x28,0x08);                              /* native Shadows only, durable marker */
         v->yes_at=(uint16_t)(MP_INVITE_SCRIPT+n);
-        MPB(MP_GOTO_CLOSE);                          /* Leave; Shadows ends here too */
-        /* Rivalry is deliberately not a fall-through choice in this script.
-         * A missed VM sample must never route Shadows to an overlay game. */
+        /* The merchants' second game: a marker of its own. Shadows runs on
+         * through it, so the first reading counts (mp_offer.accepted); a
+         * missed one would only open the menu of games. */
+        if(!neko){MPB(0x28,0x08);v->rivalry_at=(uint16_t)(MP_INVITE_SCRIPT+n);}
+        MPB(MP_GOTO_CLOSE);                          /* Leave; the games end here too */
     }else{
         if(host==MP_HOST_NEKO)snprintf(line,sizeof(line),"Neko:Night work, quiet and well paid. Join in?|");
         else snprintf(line,sizeof(line),"%.7s:We play Shadows tonight. Join us?|",name&&name[0]?name:"Villager");

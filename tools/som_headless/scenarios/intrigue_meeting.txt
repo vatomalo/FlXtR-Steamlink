@@ -1,0 +1,32 @@
+# The council meets: everybody walks to the hall, the votes are given, and the
+# player's own is asked for in the box.
+#! expect-log INTRIGUE game 1: Royal Court
+#! expect-no-log too long
+#! start map52.state
+cmd camera_off
+frames 30
+cmd intrigue court 11 castle
+until u16 00DC == 503 12000
+until_field 1500 B
+frames 200
+until_field 1500 B
+frames 200
+until_field 1500 B
+frames 200
+cmd intrigue_pace 8
+frames 700
+until_field 1500 B
+frames 10
+cmd intrigue_pace 1
+cmd intrigue_info
+shot gather
+frames 200
+shot meet
+cmd intrigue_beside 2
+frames 400
+until_field 1500 B
+frames 60
+shot meet2
+hold B 2
+frames 200
+shot votes

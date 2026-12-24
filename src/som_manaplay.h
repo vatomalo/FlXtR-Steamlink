@@ -120,12 +120,35 @@ enum {   /* statement types (spec 10) */
     MP_S_MEDIUM,         /* subject = the dead, subject2 = whom the dead suspected */
     MP_S_ASK_PROTECT,
     MP_S_REVISE,         /* ref = my earlier statement, explained away */
+    /* Expansion of Intrigue (som_intrigue.h): places, trades and politics.
+     * `night` is the hour spoken of, `subject2` a place. */
+    MP_S_PLACE,          /* subject2: where I was at that hour */
+    MP_S_SAW,            /* subject at subject2, value 1 = carrying something, 2 = meddling there */
+    MP_S_CLUE,           /* value = which piece of evidence, subject2 = where it lay */
+    MP_S_MOTIVE,         /* subject, value = why */
+    MP_S_SITE,           /* subject2, value = worth (0 empty) */
+    MP_S_ASK_SAW,        /* subject: whom did you see? */
+    MP_S_ASK_PLACE,      /* subject: where were you at that hour? */
+    MP_S_ASK_SITE,       /* subject: what do you know of these places? */
+    MP_S_JOIN,           /* subject: shall we work together? */
+    MP_S_PART,           /* subject: our ways part here */
+    MP_S_YES,
+    MP_S_NO,
+    MP_S_OFFER,          /* subject, value = gold */
+    MP_S_PLEDGE,         /* subject = whom (or 0x40 + law), value 1 for, 0 against */
+    MP_S_ASK_PLEDGE,     /* the same, asked for */
+    MP_S_BROKEN,         /* subject broke its word */
+    MP_S_THREAT,         /* subject: do it, or the council hears of it */
+    MP_S_FOUND,          /* subject2: something is wrong here */
+    MP_S_GREET,
+    MP_S_THANK,
     MP_S_TYPES
 };
 static const char *const mp_stmt_names[MP_S_TYPES]={
     "claim","invest","watch","track","mental","alibi","accuse","defend","contradict","vote-rec",
     "question","ask-claim","agree","disagree","deny","confess","silent","saved","medium",
-    "ask-protect","revise"};
+    "ask-protect","revise","place","saw","clue","motive","site","ask-saw","ask-place","ask-site","join","part",
+    "yes","no","offer","pledge","ask-pledge","broken","threat","found","greet","thank"};
 typedef struct {
     uint16_t id,ref;          /* ref: a statement this one answers (0xFFFF none) */
     uint8_t speaker,type,subject,subject2;
@@ -201,7 +224,14 @@ enum {
     MP_F_CONTROLLED,     /* someone moved my action */
     MP_F_LEARNED_ROLE,   /* subject, value = its true role (the witch's touch) */
     MP_F_WITNESS,        /* standing by subject's house I saw value come (the player only) */
-    MP_F_GUARD_FOUGHT    /* I guarded subject and fought its attacker */
+    MP_F_GUARD_FOUGHT,   /* I guarded subject and fought its attacker */
+    /* Expansion of Intrigue: `night` is the hour, `value` a place */
+    MP_F_SELF,           /* I was at value */
+    MP_F_SAW,            /* subject at value; mask 1 carrying something, 2 meddling */
+    MP_F_CLUE,           /* value = which piece of evidence, subject = who showed it (me: found it) */
+    MP_F_MOTIVE,         /* subject, value = why */
+    MP_F_SITE,           /* value, mask = worth + 1, subject = who says so (me: seen) */
+    MP_F_LIE             /* subject told me something I know to be false */
 };
 typedef struct {uint8_t kind,night,subject,value;uint32_t mask;} MpFact;
 typedef struct {uint8_t a,b;uint16_t sa,sb;uint8_t raised,weight;} MpContra;

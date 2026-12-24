@@ -1,7 +1,7 @@
-# P0 2026-12-22 (Steam Link): Leave in "Shop / Shadows Town / Leave" froze the
+# P0 2026-12-22 (Steam Link): Leave in "Shop / Shadows / Games / Leave" froze the
 # pads for good (event VM stuck in state 81). The Potos merchant, map 257:
 # Leave three times in a row; after each one the hero walks. Then Shop still works.
-#! expect-log Shop / Shadows Town / Leave
+#! expect-log Shop / Shadows / Games / Leave
 #! expect-no-log accepted
 #! start potos_house.state
 cmd camera_off
@@ -16,6 +16,8 @@ hold B 2
 frames 200
 expect u8 00D3 == 126
 expect u8 00D0 == 129
+hold RIGHT 4
+frames 30
 hold RIGHT 4
 frames 30
 hold RIGHT 4
@@ -45,6 +47,8 @@ hold RIGHT 4
 frames 30
 hold RIGHT 4
 frames 30
+hold RIGHT 4
+frames 30
 shot leave_menu2
 hold B 2
 frames 90
@@ -66,6 +70,8 @@ hold B 2
 frames 200
 expect u8 00D3 == 126
 expect u8 00D0 == 129
+hold RIGHT 4
+frames 30
 hold RIGHT 4
 frames 30
 hold RIGHT 4

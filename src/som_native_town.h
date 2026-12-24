@@ -26,6 +26,7 @@ typedef struct {
     unsigned count;
     unsigned rooms;uint8_t mid[SNT_ROOMS_MAX][2];   /* planned rooms beyond the arrival hall, all reachable; the last is the farthest */
     uint8_t floor[SOMG_CELLS/8];                    /* ground reachable from the arrival */
+    uint8_t plain[SOMG_CELLS/8];                    /* of it, where nothing is drawn over who stands there */
     size_t len1,len2;
 } SntTown;
 
@@ -435,6 +436,8 @@ static inline int snt_solve_plan(const SomgModel *m,const SntResident *res,unsig
         if(valid){
             out->count=count;rep->rooms=placed;rep->marks=marks;rep->wrap=(unsigned)w.wrap;ok=1;
             snt_note_rooms(out,mid,placed,seen);
+            memset(out->plain,0,sizeof(out->plain));
+            for(unsigned i=SOMG_W;i<SOMG_CELLS;i++)if(seen[i]&&somg_has(&m->open,tok[i])&&somg_has(&m->open,tok[i-SOMG_W]))out->plain[i>>3]|=(uint8_t)(1u<<(i&7u));
         }else rep->readback_failed++;
     }
 done:

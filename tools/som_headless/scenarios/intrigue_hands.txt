@@ -1,0 +1,16 @@
+# Somebody who does not know the game: walks up to people and places, presses
+# B, takes any answer. A whole court, with the game's own boxes all along.
+#! expect-log INTRIGUE game 1 over:
+#! expect-log INTRIGUE visit over
+#! expect-no-log too long
+#! start map52.state
+cmd camera_off
+frames 30
+cmd intrigue_pilot hands
+cmd intrigue court 21 castle
+cmd intrigue_pace 6
+until u16 00DC == 503 12000
+until u16 00DC == 52 80000
+until_field 900
+frames 200
+cmd intrigue_info

@@ -1,5 +1,8 @@
 # ManaPlay: social deduction games
 
+The other games of the table (Royal Court, Impostor's Guild, Mysteries of Mana,
+Treasure Hunters) are in [SOM-INTRIGUE.md](SOM-INTRIGUE.md).
+
 The player's spec of 2026-12-12 asks for three games in every town: Town of Shadows (hidden
 roles, nights and trials), Impostor's Guild (real-time tasks and sabotage) and The Royal Court
 (negotiation). It also wants participants with private knowledge, beliefs, personalities and

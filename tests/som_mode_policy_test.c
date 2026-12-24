@@ -46,6 +46,9 @@ static void table(void){
     assert(r->defeat==SOM_DEFEAT_SEND_HOME&&r->inventory==SOM_INV_TEMPORARY&&r->home_transition==148u);
     assert(som_mode_policy(SOM_MODE_ARENA)->defeat==SOM_DEFEAT_CARRY_OUT);
     assert(som_mode_policy(SOM_MODE_MANAPLAY)->load_with==SOM_LOAD_ABANDON);
+    /* the intrigues are in save states: with the record they go on, without it the party is sent home */
+    const SomModePolicy *in=som_mode_policy(SOM_MODE_INTRIGUE);
+    assert(!strcmp(in->name,"intrigue")&&in->map_first==503u&&in->load_with==SOM_LOAD_RESUME&&in->load_without==SOM_LOAD_ABANDON&&in->save_states);
 }
 static void entry(void){
     SomModeState s;som_mode_reset(&s);

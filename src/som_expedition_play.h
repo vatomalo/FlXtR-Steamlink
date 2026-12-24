@@ -42,7 +42,7 @@ static int som_gar_seen(const uint8_t *ram);
 static int som_gar_banner_on(void);
 static void som_gar_banner_draw(const uint8_t *ram,const SomPsiDraw *d);
 /* The party is on a trek, in the lists or at night work: all live in the shared map 503. */
-static int som_exp_active(void){return expedition.phase!=EXP_OFF||som_gar_active()||som_spy_active();}
+static int som_exp_active(void){return expedition.phase!=EXP_OFF||som_gar_active()||som_spy_active()||som_it_active();}
 static const uint8_t *som_exp_records(void){return som_rom_at(0xD01C00u,29u*0x57u);}
 static const char *som_exp_land(unsigned biome,char out[40]){
     const char *t=som_biomes[biome%SBIO_COUNT].title;unsigned i=0;

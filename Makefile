@@ -782,6 +782,12 @@ test-som-spy:
 	$(CC) $(CFLAGS) tests/som_spy_test.c -o build/som-spy-test
 	./build/som-spy-test
 
+.PHONY: test-som-intrigue
+test-som-intrigue:
+	mkdir -p build
+	$(CC) $(CFLAGS) -O2 -D_POSIX_C_SOURCE=200809L -Isrc tests/som_intrigue_test.c -o build/som-intrigue-test -lm
+	./build/som-intrigue-test 60
+
 .PHONY: test-som-grand-arena bench-som-grand-arena
 test-som-grand-arena:
 	mkdir -p build

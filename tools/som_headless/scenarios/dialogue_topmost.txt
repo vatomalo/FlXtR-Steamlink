@@ -12,7 +12,7 @@ frames 60
 hold UP 40
 frames 10
 hold B 2
-expect-text 200 Shadows?
+expect-text 200 tonight?
 expect-box 60 60
 shot choice
 hold RIGHT 4

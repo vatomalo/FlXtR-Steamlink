@@ -1,0 +1,56 @@
+# court: standing before somebody, B opens the rules' menu in the game's own
+# box and the answer comes in it; at a place B works.
+#! expect-log INTRIGUE the player: act
+#! expect-log INTRIGUE journal opened
+#! expect-no-log too long
+#! start map52.state
+cmd camera_off
+frames 30
+cmd intrigue court 11 temple
+until u16 00DC == 503 12000
+until_field 1500 B
+until_field 1500 B
+until_field 1500 B
+frames 400
+until_field 1500 B
+cmd intrigue_beside 2
+frames 500
+until_field 1500 B
+frames 200
+cmd intrigue_beside 2
+frames 120
+until_field 900 B
+shot before
+hold B 2
+until u8 00D0 != 0 200
+frames 170
+shot menu
+hold B 2
+frames 130
+shot second
+hold B 2
+frames 150
+shot answer
+until_field 1500 B
+frames 100
+shot after
+cmd intrigue_to 2
+frames 500
+until_field 1500 B
+frames 400
+until_field 900 B
+shot place
+hold B 2
+frames 170
+shot place_menu
+until_field 1500 B
+frames 60
+until_field 1500 B
+hold SELECT 4
+frames 60
+shot journal
+hold DOWN 2
+frames 6
+hold SELECT 4
+frames 60
+shot closed

@@ -1,0 +1,20 @@
+# A long evening: six games in a row in lands by turns, each a new place, each
+# paid at most once, and home again at the end.
+#! expect-log INTRIGUE game 6 over:
+#! expect-log INTRIGUE visit over
+#! expect-no-log too long
+#! expect-no-log no ground in
+#! start map52.state
+cmd camera_off
+frames 30
+cmd intrigue_pilot on
+cmd intrigue_again 5
+cmd intrigue guild 31 cavern
+cmd intrigue_pace 6
+until u16 00DC == 503 12000
+until u16 00DC == 52 60000
+until_field 900
+frames 200
+cmd intrigue_info
+expect u8 E200 == 1
+expect u8 E400 == 1

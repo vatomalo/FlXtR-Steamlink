@@ -1,0 +1,81 @@
+# The merchant's third choice, Games: which one, its rules (one more guest,
+# written down), Begin; the game stands; START asks, Leave leads back to the
+# shop. All with real buttons.
+#! expect-log INTRIGUE mystery from map 257
+#! expect-log INTRIGUE game 1: Mysteries of Mana in [a-z ]+, 8 people
+#! expect-log INTRIGUE the game begins: 7 of 7
+#! expect-log INTRIGUE game 1 left
+#! expect-log INTRIGUE visit over \(normal\)
+#! expect-no-log TOWN Shadows begins
+#! start campaign/real_potos_village_20261113.state
+cmd camera_off
+frames 60
+cmd goto_map 257 89
+frames 30
+until_field 900
+frames 60
+hold UP 40
+frames 10
+hold B 2
+frames 200
+expect u8 00D3 == 126
+expect u8 00D0 == 129
+hold RIGHT 4
+frames 30
+hold RIGHT 4
+frames 30
+shot shop
+hold B 2
+frames 40
+frames 150
+shot which
+hold RIGHT 4
+frames 20
+hold RIGHT 4
+frames 20
+hold B 2
+frames 20
+until u8 00D0 == 0 300
+until u8 00D0 != 0 300
+frames 200
+shot rules
+hold RIGHT 4
+frames 20
+hold B 2
+frames 20
+until u8 00D0 == 0 300
+until u8 00D0 != 0 300
+frames 200
+shot change
+hold B 2
+frames 20
+until u8 00D0 == 0 300
+until u8 00D0 != 0 300
+frames 200
+shot changed
+hold B 2
+until u16 00DC == 503 12000
+until_field 1500 B
+frames 200
+until_field 1500 B
+frames 200
+until_field 1500 B
+frames 200
+until_field 1500 B
+frames 60
+shot there
+hold START 4
+until u8 00D0 != 0 300
+frames 150
+shot leaves
+hold RIGHT 4
+frames 20
+hold B 2
+until u16 00DC == 257 1500
+until_field 900 B
+frames 60
+cmd intrigue_info
+mark
+hold LEFT 30
+frames 4
+expect-moved 10 90

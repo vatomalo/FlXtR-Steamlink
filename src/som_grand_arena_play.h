@@ -7,6 +7,7 @@
  * A visit: Watts' menu -> a place is made -> travel -> match -> settled in
  * the book, once -> menu -> next match or home. HP, MP and the item ring are
  * those of the entry again when the party leaves (mode policy "lists"). */
+#include "som_lab_pilot.h"
 enum {GAR_OFF,GAR_MENU,GAR_MENU_ANSWER,GAR_MAKE,GAR_GO,GAR_INTRO,GAR_CALL,GAR_COME,GAR_FIGHT,GAR_BREAK,GAR_RESULT,GAR_PAY,GAR_AFTER,
       GAR_AFTER_ANSWER,GAR_HOME,GAR_OUT,GAR_HUB_MAKE,GAR_HUB_GO,GAR_HUB,GAR_HUB_ANSWER};      /* the castle: som_arena_hub_play.h */
 #define SOM_GAR_BOOK_FILE "/home/apps/retroarch/cores/experimental/som_arena_book.txt"
@@ -32,6 +33,7 @@ static struct {
     unsigned lose;                       /* test command lists_lose */
     unsigned hub;                        /* the visit goes through the castle: home is there after a match */
     unsigned pilot,plays,path;unsigned long asked,blow,off[SGA_MAX_FOES];
+    SomLabPilot lab;                      /* per-round, test-only controller */
 } gar;
 static SgaBook gar_book;static int gar_book_ready;
 static SntTown gar_place;
@@ -683,7 +685,19 @@ static void som_gar_frame(void){
                 fprintf(stderr,"[som-ai] LISTS %s did not come\n",som_gar_foe_name(k));}
             gar.phase=GAR_FIGHT;
             gar.blow=frame_number;
-            if(!gar.began){gar.began=frame_number;gar.tagged=gar.foe_tagged=frame_number;som_overlay_say(&overlay,"Fight!",60u);}
+            if(!gar.began){
+                gar.began=frame_number;gar.tagged=gar.foe_tagged=frame_number;
+                memset(&gar.lab,0,sizeof(gar.lab));
+                if(som_lab_hands(gar.pilot)){
+                    const unsigned who=som_pad1_member_in(ram)%3u,cls=som_disc_member_class(&disciplines,who);
+                    const uint8_t *h=ram+0xE000u+0x200u*who;
+                    fprintf(stderr,"[som-ai] LISTS LAB land %s seed %u pilot %u class %u level %u hp %u/%u mp %u/%u\n",
+                        som_biomes[gar.m.land].name,(unsigned)gar.m.seed,gar.pilot,cls,
+                        cls<SOM_DISCIPLINE_COUNT?som_lv(who,cls):0u,som_word(h+0x182),som_word(h+0x184),
+                        (unsigned)h[0x186],(unsigned)h[0x187]);
+                }
+                som_overlay_say(&overlay,"Fight!",60u);
+            }
         }else if(frame_number>=gar.until){
             if(gar.calls<9u){for(unsigned k=0;k<gar.foes;k++)if(!gar.state[k])som_gar_near(ram,k);gar.phase=GAR_CALL;}
             else{fprintf(stderr,"[som-ai] LISTS nobody came: no contest\n");som_arena_say("Nobody came|no contest");gar.phase=som_gar_back();}
@@ -773,12 +787,12 @@ static void som_gar_view(const uint8_t *ram,unsigned width,unsigned height,size_
 /* The test player: real buttons. In the menus the first answer, or the last
  * one (Home) once it has played enough. */
 static int som_gar_piloted(void){return gar.pilot&&gar.phase!=GAR_OFF;}
-static int som_gar_hands(void){return gar.pilot==4u&&gar.phase==GAR_FIGHT;}
+static int som_gar_hands(void){return som_lab_hands(gar.pilot)&&gar.phase==GAR_FIGHT;}
 static int som_gar_command(const char *command);
 static uint16_t som_gar_pilot(void){
     uint8_t *ram=som_live_wram();
     if(!ram||!som_gar_piloted())return 0;
-    if((gar.pilot==2u||gar.pilot==4u)&&gar.phase==GAR_FIGHT)som_pilot_heal(ram);
+    if((gar.pilot==2u||som_lab_healed(gar.pilot))&&gar.phase==GAR_FIGHT)som_pilot_heal(ram);
     if(gar.phase==GAR_HUB||gar.phase==GAR_HUB_ANSWER)return som_hub_pilot(ram);
     if(gar.phase==GAR_MENU_ANSWER||gar.phase==GAR_AFTER_ANSWER){
         const unsigned long at=frame_number-gar.asked;                      /* the box writes its text first */
@@ -790,13 +804,25 @@ static uint16_t som_gar_pilot(void){
     if(gar.phase!=GAR_FIGHT||(som_word(ram+0xDC)&0x1FFu)!=SNT_MAP)return 0;
     if(gar.m.format==SGA_TAG&&frame_number%700ul==0ul)som_gar_tag_ask(ram,0);
     if(gar.pilot==3u){if((frame_number-gar.began)%200ul==150ul)(void)som_gar_command("lists_win");return 0;}   /* "wins": the way through, not the fight */
-    const uint8_t *h=ram+0xE000u+0x200u*(som_pad1_member_in(ram)%3u);long best=-1;int gx=0,gy=0;
+    const unsigned who=som_pad1_member_in(ram)%3u;
+    const uint8_t *h=ram+0xE000u+0x200u*who,*foe=NULL;long best=-1;int gx=0,gy=0;
     for(unsigned k=0;k<gar.foes;k++){
         if(gar.state[k]!=1u||gar.slot[k]>2u)continue;
         const uint8_t *m=ram+0xE600u+0x200u*gar.slot[k];const long dx=(long)som_word(m+2)-(long)som_word(h+2),dy=(long)som_word(m+4)-(long)som_word(h+4),d=dx*dx+dy*dy;
-        if(best<0||d<best){best=d;gx=(int)som_word(m+2);gy=(int)som_word(m+4);}
+        if(best<0||d<best){best=d;gx=(int)som_word(m+2);gy=(int)som_word(m+4);foe=m;}
     }
-    return best<0?0u:som_pilot_buttons(ram,gx,gy,1);
+    if(!foe)return 0;
+    const uint16_t basic=som_pilot_buttons(ram,gx,gy,1);
+    if(!som_lab_tactical(gar.pilot))return basic;
+    const int dx=gx-(int)som_word(h+2),dy=gy-(int)som_word(h+4);
+    const uint16_t away=abs(dx)>abs(dy)?
+        (uint16_t)(1u<<(dx>0?RETRO_DEVICE_ID_JOYPAD_LEFT:RETRO_DEVICE_ID_JOYPAD_RIGHT)):
+        (uint16_t)(1u<<(dy>0?RETRO_DEVICE_ID_JOYPAD_UP:RETRO_DEVICE_ID_JOYPAD_DOWN));
+    const SomLabView v={som_disc_member_class(&disciplines,who),(unsigned)(abs(dx)+abs(dy)),
+        h[0x1E4],h[0x186],som_word(h+0x182),som_word(h+0x184),
+        !h[0x1C]&&!h[0x60]&&!h[0x19B]&&!som_status_locked(h),foe[0x1C]==0x80u,
+        (abs(dx)<10||abs(dy)<10),familiar.slot>=0,away,basic};
+    return som_lab_buttons(&gar.lab,&v,(uint32_t)(frame_number-gar.began));
 }
 /* Once a frame, however often the pad is read. */
 static uint16_t som_gar_hands_buttons(void){
@@ -809,7 +835,19 @@ static int som_gar_command(const char *command){
     uint8_t *ram=som_live_wram();char what[24];unsigned v;
     if(!ram||!on_turbo)return 0;
     if(!strncmp(command,"lists_hub",9))return som_hub_command(ram,command);
-    if(!strncmp(command,"lists_pilot",11)){gar.pilot=strstr(command,"off")?0:strstr(command,"healed")?2:strstr(command,"wins")?3:strstr(command,"hands")?4:1;if(sscanf(command,"lists_pilot %*s %u",&v)==1)gar.plays=v;return 1;}
+    if(!strncmp(command,"lists_pilot",11)){
+        char pilot[24]="";
+        const int n=sscanf(command,"lists_pilot %23s %u",pilot,&v);
+        const unsigned requested=!strcmp(pilot,"off")?0u:!strcmp(pilot,"healed")?2u:!strcmp(pilot,"wins")?3u:
+            !strcmp(pilot,"hands")?LAB_BASIC_HEALED:!strcmp(pilot,"hands_live")?LAB_BASIC:
+            !strcmp(pilot,"tactics")?LAB_TACTICAL:!strcmp(pilot,"tactics_healed")?LAB_TACTICAL_HEALED:1u;
+        if(som_lab_hands(requested)){
+            const char *tests=getenv("FLXTR_SOM_TEST_COMMANDS");
+            if(!tests||strcmp(tests,"1"))return 0;
+        }
+        gar.pilot=requested;if(n==2)gar.plays=v;
+        memset(&gar.lab,0,sizeof(gar.lab));return 1;
+    }
     if(sscanf(command,"lists_path %x",&v)==1){gar.path=v;return 1;}     /* the answers in the menus, one hex digit each, the first is the lowest */
     if(!strncmp(command,"lists_rush",10)&&!som_mode_busy(&mode_state)){som_gar_book_load();som_rush_open();rush.wins=strstr(command,"wins")!=NULL;ram[0xCF00u+SOM_ARENA_FLAG]=SOM_ARENA_RUSH;return 1;}
     if(!strcmp(command,"lists_win")&&rush.on&&rush.phase==2u){for(unsigned k=0;k<3u;k++){uint8_t *m=ram+0xE600u+0x200u*k;if(m[0]==1u&&som_word(m+0x182))som_queue_damage(m,999u,som_pad1_member_in(ram),SOM_ABIL_OTHER);}return 1;}

@@ -67,21 +67,57 @@ the version of the core captured.
 
 ## Comparing classes in the same fight
 
-`tools/som_headless/class_lab.py` plays one arena duel per discipline against
-the same named fighter on the same ground, with real buttons, three times each
-from different frames, and writes `lab.json` with medians and ranges:
+`tools/som_headless/class_lab.py` sends test inputs through the same pad path as
+the player. Test-only pilot profiles are enabled by the harness, not during
+normal play. Choices:
+
+| Profile | Input policy | Forced HP restoration |
+| --- | --- | --- |
+| `basic-healed` | Original basic B attack chain | Yes |
+| `basic` | Matched basic attack input, natural wins/losses | No |
+| `tactical` | Class-aware attack/technique/defence attempts | No |
+| `tactical-healed` | Same tactical policy; isolate technique execution | Yes |
+
+The tactical pilot selects documented controls based on the opponent's attack
+pose, distance, alignment, hero availability, class, MP, and familiar presence.
+For example, the monk tries Intercept on observed attack poses; Ninja tries
+Down, Down+A for substitution and L2+X for Shunshin with a short weapon; Samurai
+alternates Iai and Issen; the Artificer tests bombs and mines. It does not write
+HP, damage, positions or resources. Healed profiles intentionally retain the
+old harness's HP restoration and must never be used to assess survivability.
+Technique availability, resistance, hit confirmation and refusal reasons remain
+the engine's decisions. This pilot is deterministic, imperfect and not a proxy
+for skilled human play. Cleric/support roles require separate team trials.
 
 ```sh
-python3 tools/som_headless/class_lab.py --rom "$ROM" --out build/lab -j 12
-python3 tools/som_headless/class_lab.py --rom "$ROM" --out build/lab2 --baseline build/lab/lab.json
-python3 tools/som_combat_review.py build/lab/class*/run.log --source headless --out-dir build/lab-review
+# Reproduce the old basic B-loop profile with the versioned laboratory.
+python3 tools/som_headless/class_lab.py --rom "$ROM" --profile basic-healed --out build/lab-basic
+# Test tactics against Varn with equal finite MP, and generate a local Qwen review.
+python3 tools/som_headless/class_lab.py --rom "$ROM" --profile tactical --mp 30 --out build/lab-tactical --qwen
+# Compare a later build with the same conditions.
+python3 tools/som_headless/class_lab.py --rom "$ROM" --profile tactical --mp 30 --out build/lab-tactical2 --baseline build/lab-tactical/lab.json --qwen
+# Different opponents: separate baselines; never compare across unlike trials.
+python3 tools/som_headless/class_lab.py --rom "$ROM" --profile tactical --mp 30 --foe 3 --out build/lab-foe3
 ```
 
-It measures the plain B loop of a class: the test player walks up and strikes,
-and uses no technique, evade or spell. A class whose strength lies there looks
-weak in it. Read a difference smaller than the range of the runs as noise.
+The laboratory writes per-trial outcomes, medians, ranges, input handler
+requests/acceptances, measured attack starts and hold durations, and telemetry
+quality. The actual land, pilot, class, level and starting HP/MP are recorded at
+each round. Losses count as valid measured outcomes. Timeouts, harness failures,
+missing identity, a changed biome, incompatible class or profile, wrong initial
+level/overridden MP, or corrupt/gapped telemetry are excluded and counted with
+a reason. A substituted land is never mixed into a requested-land benchmark.
+Use a new output directory each time. Baselines must match configuration,
+including ROM/state hashes, selected profile, enemy, land, level, resources,
+run count, frame budget and backend mode. The previous unversioned lab.json
+cannot be trusted as a comparable baseline; rerun it.
 
-First reading, 2026-12-24, level 10 against Varn, three runs each, median
+`metrics.json` is assembled from valid traces, with a lab summary, even without
+Qwen. `--qwen` additionally writes a local model review if available. No log or
+ROM is uploaded. Qwen must not treat an acceptance as a landed move or judge
+survival using healed trials.
+
+Historical basic-healed reading, 2026-12-24, level 10 against Varn, three runs each, median
 damage per second (range):
 
 | class | DPS | class | DPS |

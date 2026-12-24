@@ -29,6 +29,12 @@ jobs:
           PYTHONPATH=tools python3 -m unittest discover -s tools -p 'test_som_*.py'
           python3 -m unittest discover -s tests -p 'test_flxtr_build_recovery.py'
           python3 -m unittest discover -s tests -p 'build_portal_test.py'
+      - name: Release tools (core updater, Android version numbers and publishing; no network)
+        run: |
+          python3 tests/som_core_test.py
+          python3 tests/core_manager_test.py
+          python3 tests/publish_architecture_test.py
+          python3 tests/android_version_test.py
       - name: Build the headless harness with warnings as errors
         run: |
           cc -std=gnu99 -Wall -Wextra -Werror -o /tmp/som-harness tools/som_headless/som_harness.c -ldl

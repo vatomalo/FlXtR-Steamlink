@@ -3,7 +3,8 @@
 
 GitHub Actions (2000 + run number) and SkyLoft (channel + 1) both publish to one
 channel. Counting apart, they gave 2510 to two different commits on 2026-12-24,
-and phones never got the newer one. Both ask here now.
+and phones never got the newer one. Actions asks here now; SkyLoft's script
+(build-skyloft-android.sh) follows the same rule and also counts its local APK.
 """
 import argparse,json,time,urllib.request
 CHANNEL='https://github.com/vatomalo/FlXtR-Steamlink/releases/download/android-latest/android.json'

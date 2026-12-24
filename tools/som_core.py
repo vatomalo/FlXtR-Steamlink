@@ -220,6 +220,8 @@ def previous():
     kept = path.with_name(path.name + '.previous')
     if not kept.is_file():
         raise ValueError('No previous SOM core is kept on this device')
+    if not right_machine(kept.read_bytes(), target()[0]):
+        raise ValueError('The kept SOM core is damaged / nothing changed')
     # Swap, so going back can itself be undone.
     hold = path.with_name('.hold-' + path.name)
     if path.is_file():

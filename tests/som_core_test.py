@@ -113,6 +113,38 @@ class SomCoreTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'No previous'):
             som.previous()
 
+    def test_an_interrupted_install_keeps_the_working_core(self):
+        good, new = 'a' * 40, 'b' * 40
+        self.publish(good)
+        som.install()
+        before = self.path.read_bytes()
+        self.publish(new)
+        url = next(u for u in self.web if new[:12] in u)
+        whole = self.web[url]
+        self.web[url] = whole[:len(whole) // 2]                   # the line drops halfway
+        with self.assertRaisesRegex(ValueError, 'wrong checksum'):
+            som.install()
+        self.web[url] = whole
+        for owner, step in ((os, 'fsync'), (os, 'replace'), (som.shutil, 'copy2')):   # no room, or the power goes
+            with patch.object(owner, step, side_effect=OSError(28, 'No space left on device')):
+                with self.assertRaises(OSError):
+                    som.install()
+            self.assertEqual(self.path.read_bytes(), before, step)
+            self.assertFalse((self.folder / f'.next-{NAME}').exists(), step)
+        self.assertEqual(som.install()[0], 'installed')           # and the next try works
+
+    def test_a_damaged_previous_core_is_not_brought_back(self):
+        for build in ('a' * 40, 'b' * 40):
+            self.publish(build)
+            som.install()
+        now = self.path.read_bytes()
+        kept = self.path.with_name(NAME + '.previous')
+        for damaged in (b'', kept.read_bytes()[:30], core('a' * 40, machine=62)):
+            kept.write_bytes(damaged)
+            with self.assertRaisesRegex(ValueError, 'damaged'):
+                som.previous()
+            self.assertEqual(self.path.read_bytes(), now)
+
     def test_channel_names_stay_inside_the_repository(self):
         for bad in (dict(release='../../../evil'), dict(commit='main'), dict(version='1/2'),
                     dict(packages=[dict(target=LINK, file='../x.tar.gz', sha256='0' * 64)]), dict(packages=[])):

@@ -18,13 +18,15 @@
  * Pure: no I/O, no globals. */
 #include "som_native_town.h"
 
-#define SBIO_VERSION 3u          /* part of seeds and cache names: change with the tables or the solver */
+#define SBIO_VERSION 4u          /* part of seeds and cache names: change with the tables or the solver */
 enum {
     SBIO_FOREST,SBIO_JUNGLE,SBIO_SNOW,SBIO_DESERT,SBIO_SWAMP,
     SBIO_MOUNTAIN,SBIO_VOLCANIC,SBIO_COASTAL,SBIO_RUINS,SBIO_IMPERIAL,
     /* registry 2: found by the audit of 2026-12-23 (saved records keep the numbers above) */
     SBIO_BLOSSOM,SBIO_CAVERN,SBIO_SPRINGS,SBIO_ICECAVE,SBIO_TEMPLE,
     SBIO_CASTLE,SBIO_SUBWAY,SBIO_FORTRESS,SBIO_SHIP,
+    /* registry 3, 2026-12-25 */
+    SBIO_FROSTWOOD,SBIO_PALACE,SBIO_ROYAL,SBIO_MOONLIT,
     SBIO_COUNT,SBIO_NONE=SBIO_COUNT
 };
 enum {SBIO_OPEN,                 /* a village or clearing: `sample` holds three to choose from */
@@ -34,8 +36,7 @@ enum {SBIO_NATURE,SBIO_SETTLED,SBIO_UNDERGROUND,SBIO_SACRED,SBIO_TECH};     /* w
  * against the monsters (som_expedition.h). */
 enum {SBIO_CALM,SBIO_HEAT,SBIO_FROST,SBIO_SPORES,SBIO_SPARK,SBIO_ROCKFALL,SBIO_HAZARDS};
 /* `dress`: a map with the sample's tile set but other graphics and palette;
- * the place takes its looks from there (0: the sample's own). Map 160, the
- * volcano, is too narrow to learn from; map 64 has the same tiles.
+ * the place takes its looks from there (0: the sample's own).
  * `light`: red, green, blue in 32nds for the place's own palette (0: as is).
  * `dark`: percent of darkness, as in som_light_maps (0: daylight).
  * `song`: the game's canned event 0x700+song starts it (0: the music goes on).
@@ -47,24 +48,28 @@ typedef struct {
 } SomBiome;
 static const SomBiome som_biomes[SBIO_COUNT]={
     {"forest","THE GREEN VILLAGE",{102,54,23},0,{0},SBIO_OPEN,SBIO_NATURE,SBIO_CALM,0,0x05,1,{0x00,0x04,0x01,0x02,0x14,0x29}},
-    {"jungle","THE DEEP WOODS",{40,40,40},0,{0},SBIO_OPEN,SBIO_NATURE,SBIO_SPORES,0,0,4,{0x0A,0x03,0x1F,0x14,0x15,0x10}},
+    {"jungle","THE DEEP WOODS",{39,41,40},0,{0},SBIO_OPEN,SBIO_NATURE,SBIO_SPORES,0,0,4,{0x0A,0x03,0x1F,0x14,0x15,0x10}},
     {"snow","THE SNOW VILLAGE",{228,77,76},0,{0},SBIO_OPEN,SBIO_NATURE,SBIO_FROST,0,0x24,1,{0x15,0x16,0x18,0x1B,0x1D,0x34}},
     {"desert","THE OASIS",{89,89,89},0,{0},SBIO_OPEN,SBIO_NATURE,SBIO_HEAT,0,0x1B,1,{0x16,0x17,0x24,0x32,0x25,0x1C}},
-    {"swamp","THE LILY MARSH",{103,195,136},0,{0},SBIO_OPEN,SBIO_NATURE,SBIO_SPORES,0,0x02,4,{0x05,0x0C,0x18,0x2C,0x4E,0x39}},
-    {"mountain","THE CANYON",{64,64,64},0,{0},SBIO_OPEN,SBIO_NATURE,SBIO_ROCKFALL,0,0x06,1,{0x16,0x1B,0x2B,0x29,0x28,0x4C}},
-    {"volcanic","THE EMBER COURT",{64,64,64},160,{34,20,15},SBIO_OPEN,SBIO_NATURE,SBIO_HEAT,0,0x06,2,{0x0F,0x26,0x37,0x28,0x4B,0x4A}},
+    {"swamp","THE LILY MARSH",{195,103,195},0,{0},SBIO_OPEN,SBIO_NATURE,SBIO_SPORES,0,0x02,4,{0x05,0x0C,0x18,0x2C,0x4E,0x39}},
+    {"mountain","THE STATUE COURT",{160,21,0},0,{0},SBIO_ROOMS,SBIO_SACRED,SBIO_ROCKFALL,0,0x06,1,{0x16,0x1B,0x2B,0x29,0x28,0x4C}},
+    {"volcanic","THE EMBER CAVES",{348,321,323},0,{0},SBIO_ROOMS,SBIO_UNDERGROUND,SBIO_HEAT,0,0x06,2,{0x0F,0x26,0x37,0x28,0x4B,0x4A}},
     {"coastal","THE SHALLOWS",{25,25,25},0,{0},SBIO_OPEN,SBIO_NATURE,SBIO_CALM,0,0x05,1,{0x01,0x06,0x05,0x0C,0x18,0x43}},
-    {"ruins","THE BURIED HALL",{111,111,111},0,{0},SBIO_OPEN,SBIO_SACRED,SBIO_ROCKFALL,0,0x04,4,{0x38,0x2C,0x48,0x35,0x51,0x4C}},
-    {"imperial","THE IMPERIAL CITY",{114,114,114},0,{0},SBIO_OPEN,SBIO_SETTLED,SBIO_CALM,0,0x14,2,{0x07,0x0D,0x1F,0x34,0x3E,0x48}},
+    {"ruins","THE BURIED HALL",{120,117,0},0,{0},SBIO_ROOMS,SBIO_SACRED,SBIO_ROCKFALL,0,0x04,4,{0x38,0x2C,0x48,0x35,0x51,0x4C}},
+    {"imperial","THE IMPERIAL CITY",{115,114,115},0,{0},SBIO_OPEN,SBIO_SETTLED,SBIO_CALM,0,0x14,2,{0x07,0x0D,0x1F,0x34,0x3E,0x48}},
     {"blossom","THE BLOSSOM WOOD",{52,106,52},0,{0},SBIO_OPEN,SBIO_NATURE,SBIO_CALM,0,0,3,{0x04,0x02,0x14,0x10,0x15,0x36}},
-    {"cavern","THE OLD MINE",{292,285,0},0,{0},SBIO_ROOMS,SBIO_UNDERGROUND,SBIO_ROCKFALL,45,0x06,1,{0x06,0x0A,0x15,0x13,0x4F,0x42}},
-    {"springs","THE UNDERGROUND SPRINGS",{278,277,0},0,{0},SBIO_ROOMS,SBIO_UNDERGROUND,SBIO_CALM,35,0,4,{0x05,0x0C,0x2C,0x11,0x3C,0x40}},
-    {"icecave","THE FROZEN CAVE",{370,285,0},0,{0},SBIO_ROOMS,SBIO_UNDERGROUND,SBIO_FROST,40,0x24,1,{0x16,0x1B,0x34,0x3A,0x11,0x30}},
-    {"temple","THE FLOODED TEMPLE",{412,416,413},0,{0},SBIO_ROOMS,SBIO_SACRED,SBIO_CALM,30,0x2A,3,{0x0C,0x39,0x4A,0x46,0x51,0x43}},
-    {"castle","THE CASTLE HALLS",{304,303,302},0,{0},SBIO_ROOMS,SBIO_SETTLED,SBIO_CALM,35,0x14,2,{0x07,0x0D,0x23,0x3E,0x48,0x4E}},
+    {"cavern","THE OLD MINE",{292,321,323},0,{0},SBIO_ROOMS,SBIO_UNDERGROUND,SBIO_ROCKFALL,45,0x06,1,{0x06,0x0A,0x15,0x13,0x4F,0x42}},
+    {"springs","THE UNDERGROUND SPRINGS",{278,286,277},0,{0},SBIO_ROOMS,SBIO_UNDERGROUND,SBIO_CALM,35,0,4,{0x05,0x0C,0x2C,0x11,0x3C,0x40}},
+    {"icecave","THE FROZEN CAVE",{370,321,323},0,{0},SBIO_ROOMS,SBIO_UNDERGROUND,SBIO_FROST,40,0x24,1,{0x16,0x1B,0x34,0x3A,0x11,0x30}},
+    {"temple","THE FLOODED TEMPLE",{416,412,414},0,{0},SBIO_ROOMS,SBIO_SACRED,SBIO_CALM,30,0x2A,3,{0x0C,0x39,0x4A,0x46,0x51,0x43}},
+    {"castle","THE CASTLE HALLS",{391,384,378},0,{0},SBIO_ROOMS,SBIO_SETTLED,SBIO_CALM,35,0x14,2,{0x07,0x0D,0x23,0x3E,0x48,0x4E}},
     {"subway","THE SUNKEN STATION",{42,43,0},0,{0},SBIO_ROOMS,SBIO_TECH,SBIO_SPARK,45,0x10,2,{0x36,0x4F,0x4D,0x31,0x2F,0x41}},
     {"fortress","THE SKY FORTRESS",{244,249,248},0,{0},SBIO_ROOMS,SBIO_TECH,SBIO_SPARK,40,0x10,3,{0x4F,0x4D,0x4A,0x3D,0x44,0x52}},
     {"ship","THE SAND SHIP",{98,99,98},0,{0},SBIO_OPEN,SBIO_TECH,SBIO_CALM,0,0x1B,1,{0x24,0x25,0x34,0x3E,0x48,0x31}},
+    {"frostwood","THE FROST WOOD",{49,49,49},0,{0},SBIO_OPEN,SBIO_NATURE,SBIO_FROST,0,0x24,3,{0x15,0x16,0x18,0x1B,0x1D,0x34}},
+    {"palace","THE ICE PALACE",{352,359,0},0,{0},SBIO_ROOMS,SBIO_SETTLED,SBIO_FROST,20,0x24,3,{0x16,0x1B,0x34,0x3A,0x11,0x30}},
+    {"royal","THE ROYAL HALLS",{36,37,0},0,{0},SBIO_ROOMS,SBIO_SETTLED,SBIO_CALM,0,0x14,2,{0x07,0x0D,0x23,0x3E,0x48,0x4E}},
+    {"moonlit","THE MOONLIT VILLAGE",{102,102,102},102,{17,20,34},SBIO_OPEN,SBIO_NATURE,SBIO_CALM,15,0x05,3,{0x00,0x04,0x01,0x02,0x14,0x29}},
 };
 /* The maps a biome learns from at once (rooms) or first (open). */
 static inline unsigned sbio_samples(unsigned biome,uint16_t out[3]){
@@ -109,13 +114,13 @@ static inline unsigned sbio_of_map(const uint8_t *rom,unsigned map){
     if(map==25u||map==109u)return SBIO_COASTAL;
     switch(h[2]&0x3Fu){
     case 0x00:case 0x02:case 0x05:return SBIO_FOREST;
-    case 0x01:if((h[1]&0x7Fu)==63u)return SBIO_BLOSSOM;return h[1]==0xBEu?SBIO_JUNGLE:h[1]==0xC2u?SBIO_SNOW:SBIO_FOREST;
+    case 0x01:if((h[1]&0x7Fu)==63u)return SBIO_BLOSSOM;if(map==49u||map==55u)return SBIO_FROSTWOOD;return h[1]==0xBEu?SBIO_JUNGLE:h[1]==0xC2u?SBIO_SNOW:SBIO_FOREST;
     case 0x03:case 0x12:return SBIO_DESERT;
     case 0x07:return SBIO_JUNGLE;
-    case 0x08:return h[0]==0x88u&&h[1]==0x20u?SBIO_VOLCANIC:SBIO_MOUNTAIN;
-    case 0x0A:return (h[1]&0x7Fu)==101u?SBIO_SPRINGS:(h[1]&0x7Fu)==106u?SBIO_ICECAVE:SBIO_CAVERN;
+    case 0x08:return SBIO_MOUNTAIN;
+    case 0x0A:return (h[1]&0x7Fu)==102u?SBIO_VOLCANIC:(h[1]&0x7Fu)==101u?SBIO_SPRINGS:(h[1]&0x7Fu)==106u?SBIO_ICECAVE:SBIO_CAVERN;
     case 0x0D:return SBIO_SNOW;
-    case 0x0F:return SBIO_CASTLE;
+    case 0x0F:return (h[1]&0x7Fu)==85u?SBIO_PALACE:(h[1]&0x7Fu)==56u?SBIO_ROYAL:SBIO_CASTLE;
     case 0x14:case 0x15:return SBIO_FORTRESS;
     case 0x16:return SBIO_SWAMP;
     case 0x17:switch(h[1]&0x7Fu){case 47:case 88:case 97:return SBIO_TEMPLE;default:return SBIO_RUINS;}
@@ -184,11 +189,9 @@ static inline int sbio_make(const uint8_t *rom,size_t size,unsigned biome,unsign
     uint16_t from[3]={0};unsigned n=sbio_samples(biome,from);
     if(!n)return 0;
     const int indoor=som_biomes[biome].layout==SBIO_ROOMS;
-    /* a village in the canyon stands on terraces, planned like rooms */
-    const int terraced=(biome==SBIO_MOUNTAIN||biome==SBIO_VOLCANIC)&&sample==from[0];
-    if((indoor||rooms||terraced)&&biome!=SBIO_SHIP){  /* no plan of rooms fits the decks of the ship */
+    if((indoor||rooms)&&biome!=SBIO_SHIP){  /* no plan of rooms fits the decks of the ship */
         if(!indoor)n=1;                          /* the land's first map: the one whose rooms were looked at */
-        if(snt_generate_rooms(rom,size,from,n,res,count,seed,rooms?rooms:4u,indoor||terraced,out,rep))return 1;
+        if(snt_generate_rooms(rom,size,from,n,res,count,seed,rooms?rooms:4u,indoor,out,rep))return 1;
         if(SOMG_CANCELLED())return 0;
     }
     return (sbio_proven(sample)?snt_generate_report:snt_generate_quick)(rom,size,sample,res,count,seed,out,rep);

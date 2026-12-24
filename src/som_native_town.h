@@ -317,6 +317,107 @@ static inline unsigned snt_furnish(SomgWfc *w,const SntMark *mark,unsigned nmark
     }
     return n;
 }
+/* ---- set pieces: indoor places made of the game's own rooms ----
+ * A plan of bare boxes gives bare floors. Here each room is a large window of
+ * a sample map (an altar, a pool, a throne, a gallery) set down whole; only a
+ * room no piece fits is a plain box. Then a way is dug from each to the
+ * nearest ground that is already joined, and what is left becomes solid. */
+#define SNT_PIECE_SIZES 4u
+typedef struct {SntMark mark[SNT_PIECE_SIZES][SNT_MARKS];unsigned n[SNT_PIECE_SIZES];} SntPieces;
+static const uint8_t snt_piece_size[SNT_PIECE_SIZES][2]={{16,13},{13,11},{11,9},{8,8}};
+static inline void snt_pieces(const SomgModel *m,SntPieces *p){
+    for(unsigned k=0;k<SNT_PIECE_SIZES;k++)p->n[k]=snt_marks(m,snt_piece_size[k][0],snt_piece_size[k][1],p->mark[k]);
+}
+/* The largest ground inside a box: its cells go to `comp`, the one nearest
+ * the middle of the box is returned (SOMG_CELLS: less than `least` cells). */
+static inline unsigned snt_box_ground(const SomgWfc *w,const int box[4],unsigned least,uint8_t comp[SOMG_CELLS]){
+    uint8_t seen[SOMG_CELLS]={0};uint16_t q[SOMG_CELLS],keep[SOMG_CELLS];unsigned nkeep=0;
+    for(int y=box[1];y<=box[3];y++)for(int x=box[0];x<=box[2];x++){
+        unsigned head=0,n=0;const unsigned s=(unsigned)(y*SOMG_W+x);
+#define SNT_GROUND(C) (!seen[C]&&somg_only(&w->dom[C])>=0&&somg_has(&w->m->walk,(unsigned)somg_only(&w->dom[C])))
+        if(!SNT_GROUND(s))continue;
+        seen[s]=1;q[n++]=(uint16_t)s;
+        while(head<n){const unsigned c=q[head++];for(unsigned d=0;d<4u;d++){
+            const int nx=(int)(c%SOMG_W)+somg_dx[d],ny=(int)(c/SOMG_W)+somg_dy[d];const unsigned k=(unsigned)(ny*SOMG_W+nx);
+            if(nx<box[0]||nx>box[2]||ny<box[1]||ny>box[3]||!SNT_GROUND(k))continue;
+            seen[k]=1;q[n++]=(uint16_t)k;}}
+#undef SNT_GROUND
+        if(n>nkeep){nkeep=n;memcpy(keep,q,n*sizeof(*q));}
+    }
+    memset(comp,0,SOMG_CELLS);
+    if(nkeep<least||!nkeep)return SOMG_CELLS;
+    unsigned best=keep[0];int far=1000;
+    for(unsigned i=0;i<nkeep;i++){
+        const int x=keep[i]%SOMG_W,y=keep[i]/SOMG_W,d=abs(2*x-box[0]-box[2])+abs(2*y-box[1]-box[3]);
+        comp[keep[i]]=1;if(d<far){far=d;best=keep[i];}
+    }
+    return best;
+}
+static inline unsigned snt_build_rooms(SomgWfc *w,const SntPieces *p,unsigned want,uint8_t mid[SNT_ROOMS_MAX][2],unsigned *pieces){
+    const SomgModel *m=w->m;uint8_t taken[SOMG_CELLS]={0},way[SOMG_CELLS]={0},comp[SOMG_CELLS],touched[SOMG_CELLS];
+    int box[SNT_ROOMS_MAX+1u][4]={{14,28,26,37}};unsigned n=1;*pieces=0;
+    if(want>SNT_ROOMS_MAX)want=SNT_ROOMS_MAX;
+    SomgSet *before=malloc(sizeof(SomgSet)*SOMG_CELLS);uint16_t *org=malloc(SOMG_CELLS*sizeof(*org));
+    if(!before||!org){free(before);free(org);return 0;}
+    for(int y=28;y<=37;y++)for(int x=14;x<=26;x++)way[y*SOMG_W+x]=1;
+    uint16_t used[SNT_MARKS];unsigned nused=0;
+    for(unsigned t=0;t<400u&&n<=want&&!SOMG_CANCELLED();t++){
+        /* large pieces while there is room for them, then smaller, then boxes */
+        const unsigned size=t<60u?0u:t<140u?1u:t<220u?2u:t<300u?3u:SNT_PIECE_SIZES;const SntMark *k=NULL;
+        int bw=5+(int)somg_below(&w->rng,6),bh=4+(int)somg_below(&w->rng,4);
+        if(size<SNT_PIECE_SIZES){
+            if(!p->n[size]||(size==0u&&*pieces>=2u))continue;
+            const unsigned a=somg_below(&w->rng,p->n[size]),b=somg_below(&w->rng,p->n[size]);
+            k=&p->mark[size][a<b?a:b];bw=k->w;bh=k->h;
+            int had=0;for(unsigned j=0;j<nused;j++)had|=abs((int)used[j]-(int)k->at)<4;
+            if(had)continue;
+        }
+        const int x0=1+(int)somg_below(&w->rng,(unsigned)(SOMG_W-1-bw)),y0=(k?1:5)+(int)somg_below(&w->rng,(unsigned)(SOMG_H-(k?1:7)-bh));
+        const int gap=k?0:3,rise=k?1:5;int clear=1;
+        for(unsigned j=0;j<n&&clear;j++)
+            clear=x0>box[j][2]+gap||x0+bw-1<box[j][0]-gap||y0>box[j][3]+rise||y0+bh-1<box[j][1]-rise;
+        if(!clear)continue;
+        memcpy(before,w->dom,sizeof(SomgSet)*SOMG_CELLS);memcpy(org,w->org,SOMG_CELLS*sizeof(*org));
+        const int here[4]={x0,y0,x0+bw-1,y0+bh-1};int ok;
+        if(k)ok=snt_put_mark(w,k,(unsigned)x0,(unsigned)y0,taken);
+        else{
+            memcpy(w->snap,w->dom,sizeof(SomgSet)*SOMG_CELLS);memset(touched,0,sizeof(touched));
+            for(int y=y0;y<=here[3];y++)for(int x=x0;x<=here[2];x++){
+                const int i=y*SOMG_W+x;touched[i]=1;for(unsigned j=0;j<SOMG_WORDS;j++)w->dom[i].w[j]&=m->walk.w[j];}
+            ok=snt_settle(w,touched);
+        }
+        unsigned from=SOMG_CELLS;
+        if(ok){
+            from=k?snt_box_ground(w,here,12u,comp):(unsigned)((y0+bh/2)*SOMG_W+x0+bw/2);
+            ok=from<SOMG_CELLS&&(way[from]||snt_wind(w,way,from));
+        }
+        if(!ok){
+            somg_restore(w,before);memcpy(w->org,org,SOMG_CELLS*sizeof(*org));
+            if(k)for(int y=y0;y<=here[3];y++)for(int x=x0;x<=here[2];x++)taken[y*SOMG_W+x]=0;
+            continue;
+        }
+        if(k){
+            for(unsigned i=0;i<SOMG_CELLS;i++)way[i]|=comp[i];
+            if(nused<SNT_MARKS)used[nused++]=k->at;
+            ++*pieces;
+        }else for(unsigned i=0;i<SOMG_CELLS;i++)way[i]|=touched[i];
+        mid[n-1u][0]=(uint8_t)(from%SOMG_W);mid[n-1u][1]=(uint8_t)(from/SOMG_W);
+        memcpy(box[n++],here,sizeof(here));
+    }
+    /* solid, away from the rooms and ways; where the tiles refuse that they decide */
+    for(int far=1;far<=3;far+=2){
+        memcpy(w->snap,w->dom,sizeof(SomgSet)*SOMG_CELLS);memset(touched,0,sizeof(touched));
+        for(int i=0;i<SOMG_CELLS;i++){
+            int near=taken[i];
+            for(int oy=-far;oy<=far&&!near;oy++)for(int ox=-far;ox<=far&&!near;ox++){
+                const int x=i%SOMG_W+ox,y=i/SOMG_W+oy;near=somg_inside(x,y,0)&&(way[y*SOMG_W+x]||taken[y*SOMG_W+x]);}
+            if(near)continue;
+            touched[i]=1;for(unsigned j=0;j<SOMG_WORDS;j++)w->dom[i].w[j]&=m->block.w[j];
+        }
+        if(snt_settle(w,touched))break;
+    }
+    free(before);free(org);return n-1u;
+}
 /* One tile all over the place that is a detail in the samples: a sea of
  * flowers where the wood should be. */
 static inline int snt_dull(const SomgModel *m,const uint16_t *tok){
@@ -369,6 +470,7 @@ static inline int snt_solve_plan(const SomgModel *m,const SntResident *res,unsig
     uint16_t *queue=malloc(SOMG_CELLS*4u*sizeof(uint16_t)+2u);
     uint8_t *queued=malloc(SOMG_CELLS),*mem=malloc(0x10000);
     uint16_t *org=calloc(SOMG_CELLS,sizeof(*org));SntMark mark[SNT_MARKS];const unsigned nmark=m->nsrc?snt_marks(m,rooms?7u:9u,rooms?7u:9u,mark):0u;
+    SntPieces *big=rooms&&tight&&m->nsrc?malloc(sizeof(*big)):NULL;if(big)snt_pieces(m,big);
     int ok=0;SomgStats st={0};SomgPlan plan={0};
     if(!dom||!queue||!queued||!mem||!org)goto done;
     SomgWfc w={m,dom,dom+SOMG_CELLS,dom+2u*SOMG_CELLS,dom+3u*SOMG_CELLS,queue,queued,0,&st,m->nsrc?org:NULL,0,0};
@@ -385,13 +487,16 @@ static inline int snt_solve_plan(const SomgModel *m,const SntResident *res,unsig
         for(unsigned y=33;y<=37;y++)for(unsigned x=16;x<=24;x++)plan.mask[y*SOMG_W+x]=ground;
         if(!relaxed||relaxed==3)for(unsigned y=28;y<=34;y++)for(unsigned x=14;x<=26;x++)plan.mask[y*SOMG_W+x]=ground;
         uint8_t mid[SNT_ROOMS_MAX][2];
-        const unsigned placed=rooms?snt_plan_rooms(&plan,&rng,rooms,tight,mid):0u;
+        const int built=big&&a<SNT_TRIES-3u;           /* of set pieces; the last tries plan bare boxes */
+        unsigned placed=rooms&&!built?snt_plan_rooms(&plan,&rng,rooms,tight,mid):0u;
         w.rng=somg_rand(&rng);
         memset(org,0,SOMG_CELLS*sizeof(*org));
-        w.wrap=!m->nsrc?0:a<2u?2:a<4u?1:0;    /* no seam at the edges, as long as the tiles allow it */
+        w.wrap=!m->nsrc?0:a<1u?2:a<2u?1:0;    /* no seam at the edges, as long as the tiles allow it */
         if(!somg_init_domains(&w,&plan)){rep->wfc_failed++;continue;}
         /* fewer landmarks with every failed try, none in the last ones */
-        const unsigned marks=snt_furnish(&w,mark,nmark,a<5u?5u-a:0u,!rooms);
+        unsigned marks=0;
+        if(built){placed=snt_build_rooms(&w,big,rooms,mid,&marks);if(placed+a<rooms||placed<2u){rep->wfc_failed++;continue;}}
+        else marks=snt_furnish(&w,mark,nmark,a<3u?5u:a<6u?6u-a:0u,!rooms);
         if(!somg_wfc(&w)){rep->wfc_failed++;continue;}
         uint16_t tok[SOMG_CELLS];uint8_t seen[SOMG_CELLS];int valid=1;unsigned doors=0;
         for(unsigned i=0;i<SOMG_CELLS;i++){
@@ -441,7 +546,7 @@ static inline int snt_solve_plan(const SomgModel *m,const SntResident *res,unsig
         }else rep->readback_failed++;
     }
 done:
-    free(dom);free(queue);free(queued);free(mem);free(org);return ok;
+    free(dom);free(queue);free(queued);free(mem);free(org);free(big);return ok;
 }
 static inline int snt_solve_mode(const SomgModel *m,const SntResident *res,unsigned count,uint32_t seed,SntTown *out,
                                  SntReport *rep,int relaxed){return snt_solve_plan(m,res,count,seed,out,rep,relaxed,0,0);}

@@ -3,7 +3,6 @@
 #! start campaign/real_potos_village_20261113.state
 #! expect-log \[shadow-town\] native WFC 503 from town 131, origin 131.*biome volcanic
 #! expect-log TOWN Shadows begins on map 503
-#! expect-log palette set 5A put back
 #! expect-no-log native roster mismatch
 #! expect-no-log no connected native town
 cmd camera_off

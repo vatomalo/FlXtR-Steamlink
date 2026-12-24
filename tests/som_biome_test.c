@@ -35,8 +35,8 @@ int main(int argc,char **argv){
     assert(sbio_venue(rom,131,SBIO_NONE,0,SBIO_VOLCANIC).biome==SBIO_VOLCANIC);
     uint8_t lit[SBIO_PALETTE_LEN],h[8]={0x88,0x20,0x88};
     somg_put(rom,sbio_palette_at(0x20),20u|20u<<5|20u<<10);
-    assert(sbio_light(h,rom,SBIO_VOLCANIC,lit)&&h[1]==SBIO_PALETTE&&(lit[0]|lit[1]<<8)==(21|12<<5|9<<10));
-    assert(!sbio_light(h,rom,SBIO_VOLCANIC,lit)&&!sbio_light(h,rom,SBIO_FOREST,lit));
+    assert(sbio_light(h,rom,SBIO_MOONLIT,lit)&&h[1]==SBIO_PALETTE&&(lit[0]|lit[1]<<8)==(10|12<<5|21<<10));
+    assert(!sbio_light(h,rom,SBIO_MOONLIT,lit)&&!sbio_light(h,rom,SBIO_FOREST,lit));
     static SntTown t;snt_people(&t,rom,131,257);assert(t.hdr[7]==0x00||t.hdr[7]==SNT_PEOPLE_POTOS);
     rom[somg_at(0xC8,0x9000u+8u*131u)+7u]=0x2Du;snt_people(&t,rom,131,257);assert(t.hdr[7]==0x2D);       /* never FF: three actors only */
     if(argc>1){
@@ -45,16 +45,18 @@ int main(int argc,char **argv){
         const SntResident res[SNT_MAX]={{0}};
         const uint8_t *r=rom+n;
         assert(sbio_of_map(r,42)==SBIO_SUBWAY&&sbio_of_map(r,244)==SBIO_FORTRESS&&sbio_of_map(r,278)==SBIO_SPRINGS&&sbio_of_map(r,304)==SBIO_CASTLE);
+        assert(sbio_of_map(r,348)==SBIO_VOLCANIC&&sbio_of_map(r,352)==SBIO_PALACE&&sbio_of_map(r,36)==SBIO_ROYAL&&sbio_of_map(r,49)==SBIO_FROSTWOOD);
         v=sbio_venue(r,304,SBIO_NONE,0,SBIO_NONE);assert(v.biome==SBIO_CASTLE&&v.sample==som_biomes[SBIO_CASTLE].sample[0]);
         const uint8_t *records=r+0x101C00u;
         for(unsigned i=0;i<SBIO_COUNT;i++)for(unsigned run=0;run<2u;run++){
             fflush(stdout);if(fork())continue;                      /* one process per biome and use */
             unsigned good=0,marks=0,tries=0,rooms=0,least=99,spread=0;struct timespec c0,c1;clock_gettime(CLOCK_PROCESS_CPUTIME_ID,&c0);
-            enum {TRIES=8};unsigned sight=100;
+            enum {TRIES=8};unsigned why[6]={0};unsigned sight=100;
             static SomgModel m;static uint8_t mem[0x10000];
             for(uint32_t s=0;s<TRIES;s++){
                 SntReport rep={0};const unsigned sample=som_biomes[i].sample[som_biomes[i].layout==SBIO_OPEN?s%3u:0u];
-                if(!sbio_make(r,0x400000u,i,sample,run?5u:0u,res,run?1u:4u+s%5u,s*7919u+1u,&t,&rep))continue;
+                if(!sbio_make(r,0x400000u,i,sample,run?5u:0u,res,run?1u:4u+s%5u,s*7919u+1u,&t,&rep)){printf("%s seed %u: none\n",som_biomes[i].name,s);continue;}
+                why[0]+=rep.dull;why[1]+=rep.wfc_failed;why[2]+=rep.small_plaza;why[3]+=rep.no_seat;why[4]+=rep.encode_failed;why[5]+=rep.trigger_cells;
                 good++;rooms+=t.rooms;if(t.rooms<least)least=t.rooms;
                 {   /* closed doors only, and a silent event for each; nobody is put in one */
                     static uint8_t a1[768],a2[768];unsigned doors=0;somg_attributes(r,t.hdr,a1,a2);
@@ -77,8 +79,8 @@ int main(int argc,char **argv){
             }
             clock_gettime(CLOCK_PROCESS_CPUTIME_ID,&c1);
             const unsigned lo=sbio_foe(i,records,5,0),hi=sbio_foe(i,records,60,0);spread=records[29u*hi]-records[29u*lo];
-            printf("%-9s %s: %u of %u, in sight %u%% or more, rooms %.1f (least %u), landmarks %.1f, %u tries, %3.0f ms each, foes level %u to %u, song event %03X\n",som_biomes[i].name,run?"run ":"town",good,TRIES,sight,
-                   good?(double)rooms/good:0.0,least,good?(double)marks/good:0.0,tries,((double)(c1.tv_sec-c0.tv_sec)*1e3+(double)(c1.tv_nsec-c0.tv_nsec)/1e6)/(2*TRIES),
+            printf("%-9s %s: %u of %u, in sight %u%% or more, rooms %.1f (least %u), landmarks %.1f, %u tries (rooms %u, solve %u, small %u, seats %u, bytes %u, doors %u), %3.0f ms each, foes level %u to %u, song event %03X\n",som_biomes[i].name,run?"run ":"town",good,TRIES,sight,
+                   good?(double)rooms/good:0.0,least,good?(double)marks/good:0.0,tries,why[0],why[1],why[2],why[3],why[4],why[5],((double)(c1.tv_sec-c0.tv_sec)*1e3+(double)(c1.tv_nsec-c0.tv_nsec)/1e6)/(2*TRIES),
                    records[29u*lo],records[29u*lo]+spread,sbio_song_event(r,0x400000u,i));
             fflush(stdout);_exit(good<TRIES||sight<50u);
         }

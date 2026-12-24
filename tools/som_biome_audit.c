@@ -64,7 +64,7 @@ static void picture(const char *arg,uint8_t *im,unsigned W,unsigned ox,unsigned 
     if(!h||!somg_decode_map(rom,size,map,mem,&w1,&h1,&w2,&h2)||!somg_tile_words(rom,size,h[2],w1t,w2t))return;
     if(made){
         SntResident r[SNT_MAX]={{0}};static SntTown t;SntReport rep;memset(&rep,0,sizeof(rep));int ok=0;
-        for(unsigned i=0;i<4u&&!ok;i++)ok=made==3?sbio_make(rom,size,land,map,run?5u:0u,r,6u,SEED+i*977u,&t,&rep):made==2?snt_generate_rooms(rom,size,from,nf,r,6u,7u+i*977u,5u,1,&t,&rep):snt_generate_report(rom,size,map,r,6u,7u+i*977u,&t,&rep);
+        for(unsigned i=0;i<4u&&!ok;i++)ok=made==3?sbio_make(rom,size,land,map,run?5u:0u,r,6u,SEED+i*977u,&t,&rep):made==2?snt_generate_rooms(rom,size,from,nf,r,6u,SEED+i*977u,5u,1,&t,&rep):snt_generate_report(rom,size,map,r,6u,SEED+i*977u,&t,&rep);
         if(!ok)return;
         label(im,W,ox+60u,oy,made==2?rep.rooms:rep.stage);memset(mem,0,sizeof(mem));w1=w2=SOMG_W;h1=SOMG_H;h=t.hdr;
         if(made==3){sbio_dress(t.hdr,rom,land);own=sbio_light(t.hdr,rom,land,lit);somg_tile_words(rom,size,h[2],w1t,w2t);}
@@ -148,6 +148,7 @@ int main(int c,char **v){
     size_t n=fread(file,1,sizeof(file),f);fclose(f);if(n%0x8000u==512u){rom=file+512;n-=512u;}else rom=file;
     size=n;
     made=!strcmp(v[2],"towns")?1:!strcmp(v[2],"rooms")?2:0;
+    if(made&&getenv("SEED")){SEED=(unsigned)atoi(getenv("SEED"));CELL=400;ACROSS=4;}      /* large, with other dice */
     if(c>4&&!strcmp(v[2],"lands")){
         static char name[2u*SBIO_COUNT][16];static char *all[2u*SBIO_COUNT];int k=0;
         made=3;CELL=400;ACROSS=4;SEED=(unsigned)atoi(v[4]);

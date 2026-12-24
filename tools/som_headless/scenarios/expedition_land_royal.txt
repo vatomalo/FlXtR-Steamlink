@@ -1,0 +1,26 @@
+# The Expedition in the royal: arrival, its monsters met and beaten, the pay.
+#! expect-log EXPEDITION depth 1: royal, level \d+, 4 monsters
+#! expect-log EXPEDITION place 1 clear
+#! expect-no-log EXPEDITION no place
+#! start map52.state
+cmd camera_off
+frames 30
+cmd expedition 11 royal
+until u16 00DC == 503 12000
+until_field 600
+frames 100
+shot arrival
+mark
+hold UP 40
+hold LEFT 20
+hold RIGHT 40
+frames 4
+expect-moved 6 300
+cmd expedition_strike
+frames 300
+cmd expedition_strike
+frames 300
+cmd expedition_strike
+cmd expedition_pilot walk
+until u8 A170 == 0x5A 6000
+expect u16 00DC == 503

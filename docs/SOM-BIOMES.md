@@ -11,24 +11,28 @@ shipped and none is written into the repository.
 | Land | Name | Learned from maps | Layout | Kind | Danger | Dark |
 |---|---|---|---|---|---|---|
 | `forest` | Green village | 102, 54, 23 | open | nature | none | - |
-| `jungle` | Deep woods | 40 | open | nature | spores | - |
+| `jungle` | Deep woods | 39, 41, 40 | open | nature | spores | - |
 | `snow` | Snow village | 228, 77, 76 | open | nature | frost | - |
 | `desert` | Oasis | 89, 98 | open | nature | heat | - |
-| `swamp` | Lily marsh | 103, 195, 136 | open | nature | spores | - |
-| `mountain` | Canyon | 64 | open | nature | falling rock | - |
-| `volcanic` | Ember court | 64 (looks of 160) | open | nature | heat | - |
+| `swamp` | Lily marsh | 195, 103 | open | nature | spores | - |
+| `mountain` | Statue court | 160, 21 | rooms | sacred | falling rock | - |
+| `volcanic` | Ember caves | 348, 321, 323 | rooms | underground | heat | - |
 | `coastal` | Shallows | 25, 109 | open | nature | none | - |
-| `ruins` | Buried hall | 111, 20 | open | sacred | falling rock | - |
-| `imperial` | Imperial city | 114, 115 | open | settled | none | - |
+| `ruins` | Buried hall | 120, 117 | rooms | sacred | falling rock | - |
+| `imperial` | Imperial city | 115, 114 | open | settled | none | - |
 | `blossom` | Blossom wood | 52, 106 | open | nature | none | - |
-| `cavern` | Old mine | 292, 285 | rooms | underground | falling rock | 45 % |
-| `springs` | Underground springs | 278, 277 | rooms | underground | none | 35 % |
-| `icecave` | Frozen cave | 370, 285 | rooms | underground | frost | 40 % |
-| `temple` | Flooded temple | 412, 416, 413 | rooms | sacred | none | 30 % |
-| `castle` | Castle halls | 304, 303, 302 | rooms | settled | none | 35 % |
+| `cavern` | Old mine | 292, 321, 323 | rooms | underground | falling rock | 45 % |
+| `springs` | Underground springs | 278, 286, 277 | rooms | underground | none | 35 % |
+| `icecave` | Frozen cave | 370, 321, 323 | rooms | underground | frost | 40 % |
+| `temple` | Flooded temple | 416, 412, 414 | rooms | sacred | none | 30 % |
+| `castle` | Castle halls | 391, 384, 378 | rooms | settled | none | 35 % |
 | `subway` | Sunken station | 42, 43 | rooms | tech | sparks | 45 % |
 | `fortress` | Sky fortress | 244, 249, 248 | rooms | tech | sparks | 40 % |
 | `ship` | Sand ship | 98, 99 | open | tech | none | - |
+| `frostwood` | Frost wood | 49 | open | nature | frost | - |
+| `palace` | Ice palace | 352, 359 | rooms | settled | frost | 20 % |
+| `royal` | Royal halls | 36, 37 | rooms | settled | none | - |
+| `moonlit` | Moonlit village | 102 (own light) | open | nature | none | 15 % |
 
 Each land also has its own song and a list of the monsters the game itself puts
 on that tile set.
@@ -54,7 +58,11 @@ place was one wall of trees round a bare square. Since version 3
   and bottom, and left and right, as neighbours. If that cannot be solved it
   gives up the sides first, then the bottom. Over half of all places have no
   seam at all; canyon, ship and imperial city mostly keep one.
-- **Terraces.** The canyon and the ember court plan their villages like rooms.
+- **Set pieces indoors** (version 4, `snt_build_rooms`). Each room is a large
+  window of a sample map, up to 16x13 tiles, set down whole: an altar, a pool
+  with its waterfall, a throne. A way is dug from each to the ground already
+  joined, and the rest becomes solid. Only a room no piece fits is a plain box;
+  the last tries plan bare boxes as before.
 - **No seas of one detail.** A place to explore that is filled with a tile rare
   in its sample (flowers, spikes) is made again. Clearings outdoors keep room
   for whole trees round them.
@@ -92,8 +100,8 @@ Not measured on the device yet.
 
 | Mode | Lands | What the land changes |
 |---|---|---|
-| Town of Shadows | all 19 | map, darkness, song |
-| Expedition (Watts, "Trek") | all 19 | map, monsters, champion, dangers, darkness, song, loot |
+| Town of Shadows | all 23 | map, darkness, song |
+| Expedition (Watts, "Trek") | all 23 | map, monsters, champion, dangers, darkness, song, loot |
 | Luka's region (maps 500-502) | its own forest only | - |
 | Arena (map 361) | its own room only | - |
 | Shadow Rivalry | still on its board, not in a native place | - |
@@ -127,8 +135,7 @@ game's art and stay out of the repository.
 
 - Dropped: the Mana sanctuary (tile set 0x1E). Its leaves are drawn over
   people.
-- Map 160 (the volcano) is too narrow to learn from, so `volcanic` learns from
-  map 64, which has the same tiles, and takes its looks from 160.
+- Map 64 (canyon stairs) is no longer used: its places were giant staircases.
 
 ## Checks
 

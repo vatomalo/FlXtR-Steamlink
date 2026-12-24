@@ -1,9 +1,8 @@
-# Shadows on map 160, whose own tiles are too narrow for a town: the venue is
-# the proven village of the same land instead, and the way back leads to 160.
+# Shadows on map 160: the statue court is made of rooms, learned from this very
+# map, and the way back leads to 160.
 #! start campaign/real_potos_village_20261113.state
-#! expect-log biome volcanic, sample 160
-#! expect-log trying sample 64 of the same land
-#! expect-log native WFC 503 from town .*biome volcanic
+#! expect-log biome mountain, sample 160
+#! expect-log native WFC 503 from town .*biome mountain
 #! expect-no-log native roster mismatch
 #! expect-no-log no connected native town
 cmd camera_off

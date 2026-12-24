@@ -109,7 +109,8 @@ Hunter, Necromancer, Artificer and Mentalist, plus the classless start.
 | World objects (barrels, chests, torches, population) | needs verification | S:barrel*, S:object*, S:world* |
 | NPC schedules | prototype | Tools-side schedules, native NPC walk (D:SOM-LIVING-WORLD, 11-13) |
 | NPC memory (villager learning) | needs verification | Bridge sqlite; stitched speech |
-| Factions, reputation, economy, rumours, events | missing | Generals and camps carry faction ids only |
+| Characters who speak: talks between townsfolk, news and rumours of real events, questions to the party, spoken orders | needs verification | D:SOM-SOCIETY; U:test-som-society; S:society_*, S:orders_*, S:camp_talk. Written only: no voice, no speech audio |
+| Factions, economy, world events | missing | Generals and camps carry faction ids; townsfolk hold an opinion of the party (D:SOM-SOCIETY) |
 | Lighting, darkness | verified | "loved" L:12-01 |
 
 ## Modes

@@ -18,7 +18,12 @@ Last update: 2026-12-17 (Operation Convergence: A2 fixed headless, A3 checkpoint
    - a live check where gameplay changed;
    - updated docs;
    - one reviewable commit.
-4. The Link has no frame headroom (`SOM-ULTIMATE-PERFORMANCE.md`). New
+4. Characters speak in writing: speech bubbles for what passes by, the blue
+   text box for what matters (`SOM-SOCIETY.md`). No voice acting, voice
+   profiles, speech synthesis or dialogue audio, and no acceptance test for
+   any of them. Written dialogue is tested instead: true to the world's
+   events, in character, never in the way of play.
+5. The Link has no frame headroom (`SOM-ULTIMATE-PERFORMANCE.md`). New
    per-frame work names its cost.
 
 ---
@@ -261,7 +266,8 @@ Each item gets the A-style detail when it starts:
 - the nemesis rules, extending lineage;
 - NPC schedules, extending the native walk;
 - reputation and crime;
-- rumours from world state;
+- rumours from world state: done for the generals' and the party's deeds
+  (`SOM-SOCIETY.md`), to be extended with raids and quests;
 - companion personality and relationships, extending banter;
 - dynamic quests, a shared objective graph seeded from the saga's acts.
 

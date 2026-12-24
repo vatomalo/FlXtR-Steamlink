@@ -1,0 +1,34 @@
+# The people of Potos talk to each other (src/som_society.h): about a general
+# felled elsewhere, once the news has come down the road, without the party
+# asking for it; nothing of the game stops for it.
+#! expect-log SOCIETY news \d+: mercy Gruk
+#! expect-log SOCIETY \w+: .*Gruk.*
+#! expect-no-log SOCIETY question refused
+#! start campaign/real_potos_village_20261113.state
+expect u16 00DC == 131
+walkto 328 632 62
+walkto 328 504 158
+walkto 344 504 46
+walkto 344 424 110
+walkto 392 424 100
+cmd society_show
+frames 400
+shot quiet
+cmd society_event 5 Gruk
+cmd time_add 10
+cmd society_show
+frames 300
+shot talk1
+frames 150
+shot talk2
+frames 150
+shot talk3
+frames 150
+shot talk4
+frames 1200
+shot talk5
+cmd society_show
+mark
+hold LEFT 30
+frames 4
+expect-moved 15 80

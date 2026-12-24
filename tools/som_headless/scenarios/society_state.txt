@@ -1,0 +1,17 @@
+# What the people know belongs to the save state: loading one takes back
+# what they heard later, and keeps what they knew then.
+#! expect-log SOCIETY: 1 event\(s\)[\s\S]*SOCIETY: 2 event\(s\)[\s\S]*SOCIETY remembers 1 event\(s\)[\s\S]*SOCIETY: 1 event\(s\)
+#! expect-log SOCIETY remembers 1 event\(s\)[\s\S]*slot 8 kind C7 Hob at 472,404: knows 0001
+#! start campaign/real_potos_village_20261113.state
+frames 60
+cmd society_event 5 Gruk
+cmd time_add 10
+frames 10
+cmd society_show
+save soc.state
+cmd society_event 7 Mogg
+cmd society_show
+frames 30
+load soc.state
+frames 10
+cmd society_show

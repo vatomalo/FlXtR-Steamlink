@@ -1,0 +1,28 @@
+# A general's words are its orders (docs/SOM-SOCIETY.md): the shaman MOGG
+# starts a healing chant, calls for cover, and a soldier really steps
+# between it and the hero.
+#! expect-log ORDER MOGG \(cover me\): .*[\s\S]*ORDER slot \d answers
+#! expect-log COHORT MOGG: slot \d \(species \w+, \d+% HP\) guard the general
+#! start field.srm
+frames 900
+hold B 4
+frames 200
+hold B 4
+frames 200
+hold B 4
+frames 200
+hold B 4
+frames 300
+cmd arena_camp 0
+frames 320
+monster 2 60 0
+monster 1 90 0
+monster 0 90 40
+frames 260
+poke E982 70
+poke E983 0
+frames 60
+shot cover
+frames 60
+shot cover2
+frames 200

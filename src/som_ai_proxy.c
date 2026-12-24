@@ -64,6 +64,7 @@ static void shadow_venue_reset(void);
 #include "som_native_town.h"
 #include "som_biome.h"
 #include "som_parley.h"
+#include "som_society.h"
 #include "som_saga.h"
 #include "som_state_sections.h"
 #include <pthread.h>
@@ -1371,6 +1372,13 @@ static void som_generals_on_load(const char *path);
  * or a save brings its own time back; deterministic and core-local. */
 static void som_parley_test_roll(int roll);
 static uint32_t world_clock;
+/* The people of the campaign (src/som_society.h). `soc_clock` counts the
+ * frames in which speech may be shown. */
+static ScWorld society;static uint32_t soc_clock;
+static void som_soc_event(unsigned kind,unsigned faction,const char *who,const char *other,unsigned map);
+static void som_soc_general(unsigned kind,const SomGeneral *g);
+static void som_soc_broken(const SomWorldObject *o);
+static int som_soc_command(const char *command);
 static void som_generals_save(void);
 static unsigned som_eco_destroy_supplies(unsigned n);
 static void som_world_on_save(uint64_t fp){
@@ -13552,6 +13560,7 @@ static void som_world_frame_after(void){
                 som_cam_impact(&camera,40u,100u);
                 fprintf(stderr,"[som-ai] WORLD object %lu (%s) destroyed by %s\n",(unsigned long)o->id,
                         som_obj_kind(o->kind)->name,som_party_names[who]);
+                som_soc_broken(o);
             }
         }
     }
@@ -13591,12 +13600,14 @@ static void som_world_frame_after(void){
                 if(t&&ev[i].struck_result==SOM_HIT_DESTROYED){
                     const SomObjArt *art=som_world_art_of(t);
                     if(art->ready)som_fx_shatter(&world_fx,t,art,frame_number);
+                    if(!ev[i].foe)som_soc_broken(t);
                 }
                 if(t&&ev[i].struck_result!=SOM_HIT_NONE)som_bun_boom(bunshin_booms,(int)t->x,(int)t->y-12,2,frame_number);
             }
             if(ev[i].what&SOM_FLY_BROKE){
                 const SomObjArt *art=som_world_art_of(o);
                 if(art->ready)som_fx_shatter(&world_fx,o,art,frame_number);
+                if(!ev[i].foe)som_soc_broken(o);
             }
             if(ev[i].what&SOM_FLY_LANDED)
                 fprintf(stderr,"[som-ai] WORLD object %lu (%s) landed at %ld,%ld%s\n",(unsigned long)o->id,
@@ -14811,6 +14822,7 @@ static int som_handle_command(const char *command){
         fprintf(stderr,"[som-ai] WORLD TIME %lu (%lu min)\n",(unsigned long)world_clock,(unsigned long)(world_clock/SOM_GEN_MINUTE));
         return 1;
     }
+    {const int r=som_soc_command(command);if(r>=0)return r;}
     {   /* "parley_roll <0-3>" (tests): fixes the dice of the generals' answers */
         int roll=0;
         if(sscanf(command,"parley_roll %d",&roll)==1){som_parley_test_roll(roll);return 1;}
@@ -17551,10 +17563,16 @@ static void som_raid_frame(uint8_t *ram){
             g->name,g->rank,map,placed,raid.slot[0],raid.slot[1],raid.palette[0],raid.palette[1],ram[0xED]);
 }
 #define SOM_GEN_TEXT 24576u          /* up to SOM_GEN_MAX generals of ~250 bytes */
+static char generals_text[SOM_GEN_TEXT];         /* the file last read */
+static void som_soc_restore(const char *text){
+    society.rng^=(uint32_t)frame_number*2654435761u|1u;
+    const unsigned n=sc_parse(&society,text);
+    if(n)fprintf(stderr,"[som-ai] SOCIETY remembers %u event(s)\n",n);
+}
 static unsigned som_generals_read_clock(const char *path,SomGeneral *out,uint32_t *clock,int *has_clock){
-    static char text[SOM_GEN_TEXT];text[0]=0;
+    char *const text=generals_text;text[0]=0;
     FILE *f=fopen(path,"r");
-    if(f){size_t n=fread(text,1,sizeof(text)-1,f);text[n]=0;fclose(f);}
+    if(f){size_t n=fread(text,1,SOM_GEN_TEXT-1u,f);text[n]=0;fclose(f);}
     int found=0;const uint32_t c=som_gen_parse_clock(text,&found);
     if(clock)*clock=c;
     if(has_clock)*has_clock=found;
@@ -17585,9 +17603,11 @@ static void som_generals_load(void){
     fprintf(stderr,"[som-ai] GENERALS on: %u (%s R%u, %u encounters); raids %s\n",general_count,
         generals[0].name,generals[0].rank,generals[0].encounters,raids_on?"on":"off");
 }
-static int som_generals_write(const char *path,const SomGeneral *g,unsigned count){
+/* `people`: what the townsfolk remember goes along (it belongs to a save). */
+static int som_generals_write(const char *path,const SomGeneral *g,unsigned count,int people){
     static char text[SOM_GEN_TEXT];
-    const size_t n=som_gen_format_clock(g,count,world_clock,text,sizeof(text));
+    size_t n=som_gen_format_clock(g,count,world_clock,text,sizeof(text));
+    if(people)n+=sc_format(&society,text+n,sizeof(text)-n);
     char temp[512];snprintf(temp,sizeof(temp),"%s.tmp",path);
     FILE *f=fopen(temp,"w");
     if(!f)return 0;
@@ -17601,7 +17621,7 @@ static int som_generals_write(const char *path,const SomGeneral *g,unsigned coun
 static void som_generals_save(void){
     SomGeneral keep[SOM_GEN_MAX];unsigned n=0;
     for(unsigned i=0;i<general_count;i++)if(!som_gen_arena(&generals[i]))keep[n++]=generals[i];
-    som_generals_write(general_file,keep,n);
+    som_generals_write(general_file,keep,n,0);
 }
 /* Encounter generals belong to a save, like the world: written next to the
  * save's world snapshot, restored when that save is loaded. Legacy
@@ -17609,7 +17629,7 @@ static void som_generals_save(void){
 static void som_generals_on_save(const char *path){
     SomGeneral own[SOM_GEN_MAX];unsigned n=0;
     for(unsigned i=0;i<general_count;i++)if(generals[i].id&&!som_gen_arena(&generals[i]))own[n++]=generals[i];
-    som_generals_write(path,own,n);
+    som_generals_write(path,own,n,1);
 }
 /* The party entered `map` (first population pass of the visit): an
  * encounter camp gets its supplies (once: keyed world objects, so a broken
@@ -17723,6 +17743,7 @@ static void som_eco_encounter_entered(unsigned map,const SomSemMap *m,const SomE
         SomGeneral *g=&generals[gi];
         const unsigned lost=g->status==SOM_GEN_DEAD&&!g->recovered?som_eco_supplies_lost(e,g->gen):0u;
         const unsigned gen_before=g->gen;
+        const SomGeneral fallen=*g;
         SomGeneral stock=*g;                  /* its recovery alone, for the log (a successor replaces g) */
         if(stock.status==SOM_GEN_DEAD&&!stock.recovered)som_gen_advance(&stock,e,stock.recover_at,lost,world.seed);
         time_event=som_gen_advance(g,e,world_clock,lost,world.seed);
@@ -17730,10 +17751,13 @@ static void som_eco_encounter_entered(unsigned map,const SomSemMap *m,const SomE
             fprintf(stderr,"[som-ai] SUCCESSION %s: the camp took stock at %lu min, %u supplies lost: recruits by %lu min,"
                     " a successor at %lu min\n",e->what,(unsigned long)(stock.recover_at/SOM_GEN_MINUTE),stock.lost,
                     (unsigned long)(stock.recruit_at/SOM_GEN_MINUTE),(unsigned long)(stock.successor_at/SOM_GEN_MINUTE));
-        if(time_event&SOM_GEN_TIME_SUCCESSOR)
+        if(time_event&SOM_GEN_TIME_SUCCESSOR){
+            char new_name[24],old_name[24];
+            som_par_name(g->name,new_name,sizeof(new_name));som_par_name(fallen.name,old_name,sizeof(old_name));
+            som_soc_event(SC_HEIR,g->faction,new_name,old_name,map);
             fprintf(stderr,"[som-ai] SUCCESSION %s: %s %s (generation %u) takes the camp at %lu min (generation %u fell)\n",
                     e->what,g->name,g->title,g->gen,(unsigned long)(world_clock/SOM_GEN_MINUTE),gen_before);
-        else if(g->status==SOM_GEN_DEAD)
+        }else if(g->status==SOM_GEN_DEAD)
             fprintf(stderr,"[som-ai] SUCCESSION %s: leaderless at %lu min (fell at %lu min; %s at %lu min)\n",e->what,
                     (unsigned long)(world_clock/SOM_GEN_MINUTE),(unsigned long)(g->died_at/SOM_GEN_MINUTE),
                     g->recovered?"a successor":"the camp takes stock",
@@ -17780,6 +17804,7 @@ static void som_generals_on_load(const char *path){
     uint32_t clock=0;int has=0;
     const unsigned got=path?som_generals_read_clock(path,own,&clock,&has):0u;
     world_clock=clock;                       /* the save's own time (a new game, an old save: 0) */
+    som_soc_restore(path?generals_text:"");
     for(unsigned i=0;i<got;i++)som_gen_migrate(&own[i],world_clock);
     som_generals_replace_own(own,got);
     fprintf(stderr,"[som-ai] GENERALS of the loaded save: %u encounter general(s), world time %lu%s\n",got,
@@ -17795,6 +17820,7 @@ static size_t som_generals_own_text(char *text,size_t cap){
     SomGeneral own[SOM_GEN_MAX];unsigned n=0;
     for(unsigned i=0;i<general_count;i++)if(generals[i].id&&!som_gen_arena(&generals[i]))own[n++]=generals[i];
     size_t len=som_gen_format_clock(own,n,world_clock,text,cap);
+    if(len+SC_TEXT+2048u<cap)len+=sc_format(&society,text+len,cap-len);     /* before the encounters: they matter more */
     if(len+sizeof(SOM_GEN_LIVE_MARK)>cap)return len;
     memcpy(text+len,SOM_GEN_LIVE_MARK,sizeof(SOM_GEN_LIVE_MARK)-1u);len+=sizeof(SOM_GEN_LIVE_MARK)-1u;
     for(unsigned i=0;i<general_count&&len<cap;i++){
@@ -18247,6 +18273,7 @@ static unsigned long gd_ward_until[3];
 static uint32_t gd_ward_gen[3];
 static uint8_t gd_ward_by[3];
 static int gd_anchor_x[SOM_GEN_MAX],gd_anchor_y[SOM_GEN_MAX];
+static void som_general_calls(uint8_t *ram,unsigned gi,const SomGdCohort *c,const SomGdCohort *was,const SomGdOrder *ord,const SomGdMember *mem,const int *mslot,unsigned n,unsigned mark,unsigned mark_was,int chanting);
 static void som_general_disciplines(uint8_t *ram){
     static unsigned long epoch[SOM_GEN_MAX];
     static int off=-1;                        /* FLXTR_SOM_GENERAL_DISCIPLINE=0: native generals (A/B runs) */
@@ -18301,6 +18328,7 @@ static void som_general_disciplines(uint8_t *ram){
                                     {const SomEcoEncounter *ce=som_gen_arena(g)?NULL:som_eco_by_id(g->id);
                                      if(ce&&world_loaded){d->heal_capped=1;d->heal_cap=som_eco_supplies_whole(ce,g->gen,NULL);}}
                                     memset(&gd_cohort[i],0,sizeof(gd_cohort[i]));gd_advance_shown[i]=0;}
+        const unsigned mark_was=d->mark;
         SomGdView v;memset(&v,0,sizeof(v));
         v.mx=(int)som_word(o+2);v.my=(int)som_word(o+4);v.hero=-1;v.d=0x7FFF;
         v.hp=som_gd_effective_hp(o);v.busy=o[0x1C]==0x20u||o[0x1C]==0x80u;   /* its own attack; hurt (0x40) is no excuse to drop a guard */
@@ -18310,6 +18338,7 @@ static void som_general_disciplines(uint8_t *ram){
             if(l->slot<(int)SOM_INTENT_SLOTS&&(intent_unseen[l->slot]&(1u<<h)))continue;   /* hidden from it */
             const int hx=(int)som_word(a+2),hy=(int)som_word(a+4),dd=abs(hx-v.mx)+abs(hy-v.my);
             v.present[h]=1;v.ax[h]=hx;v.ay[h]=hy;
+            v.caster[h]=som_disc_caster(som_disc_member_class(&disciplines,h));
             /* open ground between them: a strike can reach (8.2) */
             v.reach_ok[h]=dd<=64&&som_strike_line_open(ram,v.mx,v.my,hx,hy,o[0x0B]);
             v.attacker[h]=gd_hero_attack[h]&&frame_number-gd_hero_attack[h]<=SOM_GD_ATTACK_WINDOW;
@@ -18487,11 +18516,12 @@ static void som_general_disciplines(uint8_t *ram){
                 }
             }
         }
-        SomGdCohort *c=&gd_cohort[i];
+        SomGdCohort *c=&gd_cohort[i];const SomGdCohort was=*c;
         uint8_t before[SOM_GD_MEMBERS];memcpy(before,c->role,sizeof(before));
         SomGdOrder ord[SOM_GD_MEMBERS];
         static int class_orders=-1;           /* FLXTR_SOM_COHORT_CLASS=0: the faction roles only (A/B runs) */
         if(class_orders<0){const char *e=getenv("FLXTR_SOM_COHORT_CLASS");class_orders=!(e&&!strcmp(e,"0"));}
+        v.chanting=d->stage==SOM_GD_CHANT;
         const char *ce=class_orders?som_gd_cohort_class(c,g->faction,g->gclass,d->mark==0xFFu?-1:(int)d->mark,&v,mem,frame_number,ord):
                                     som_gd_cohort(c,g->faction,&v,mem,frame_number,ord);
         if(ce){
@@ -18500,6 +18530,7 @@ static void som_general_disciplines(uint8_t *ram){
                     som_gclass_names[g->gclass<SOM_GCLASS_COUNT?g->gclass:0],ce,frame_number);
         }
         if(!gd_tell[i]&&frame_number<gd_advance_shown[i])gd_tell[i]=SOM_GD_TELL_ADVANCE;
+        som_general_calls(ram,i,c,&was,ord,mem,mslot,n,d->mark,mark_was,v.chanting);
         for(unsigned k=0;k<n;k++){
             if(!mem[k].live)continue;
             uint8_t *m=som_gen_object(ram,mslot[k]);
@@ -18666,7 +18697,9 @@ static struct {
 } parley={.gi=-1};
 typedef struct {
     unsigned long epoch,cry_until,cry_ready,hold_until,leave_at,stores_at;
-    const char *cry;unsigned damage[3],lost,seen;       /* seen: cries of this visit, a bit each */
+    char cry[64];unsigned damage[3],lost,seen;          /* seen: cries of this visit, a bit each */
+    unsigned called;                                    /* orders spoken this visit, a bit each */
+    unsigned long camp_next;uint8_t camp_turn,camp_on;  /* the talk in the camp before the party is seen */
     uint8_t greeted,yielded,company,fighting;unsigned hero_up;
 } SomParVisit;
 static SomParVisit parley_visit[SOM_GEN_MAX];
@@ -18674,17 +18707,129 @@ static int parley_on=-1,parley_ally=-1;
 static int parley_roll=-1;          /* test command parley_roll: 0-3, else by the world clock */
 static int som_parley_busy(unsigned gi){
     return (parley.stage&&parley.gi==(int)gi)||
-           (parley_visit[gi].epoch==generals_live[gi].elected_at&&frame_number<parley_visit[gi].hold_until);
+           (parley_visit[gi].epoch==generals_live[gi].elected_at&&
+            (frame_number<parley_visit[gi].hold_until||(parley_visit[gi].camp_on==1u&&frame_number<=parley_visit[gi].camp_next)));
 }
+static void som_soc_quiet(void);
 static void som_parley_reset(void){
     memset(&parley,0,sizeof(parley));parley.gi=-1;memset(parley_visit,0,sizeof(parley_visit));parley_ally=-1;
+    som_soc_quiet();
 }
 static void som_parley_cry(unsigned gi,unsigned what,int once){
     SomParVisit *v=&parley_visit[gi];
     if((once&&(v->seen&(1u<<what)))||(frame_number<v->cry_ready&&what!=SOM_CRY_BETRAYED&&what!=SOM_CRY_WON))return;
-    v->seen|=1u<<what;v->cry=som_par_cry(&generals[gi],what,(unsigned)(frame_number>>3));
+    v->seen|=1u<<what;snprintf(v->cry,sizeof(v->cry),"%s",som_par_cry(&generals[gi],what,(unsigned)(frame_number>>3)));
     v->cry_until=frame_number+110ul;v->cry_ready=frame_number+260ul;
     fprintf(stderr,"[som-ai] PARLEY %s cries: %s\n",generals[gi].name,v->cry);
+}
+/* What the soldiers say, over their heads (by monster slot). */
+static struct {char text[56];unsigned long from,until;unsigned gi;} soldier_say[3];
+static void som_soldier_say(unsigned slot,unsigned gi,const char *text,unsigned long wait){
+    if(slot>=3u||!text||!text[0])return;
+    snprintf(soldier_say[slot].text,sizeof(soldier_say[slot].text),"%s",text);
+    soldier_say[slot].from=frame_number+wait;soldier_say[slot].until=soldier_say[slot].from+95ul;soldier_say[slot].gi=gi;
+}
+/* An order, spoken as it is given; `slot` (or -1) the soldier who answers. */
+static int som_parley_call(uint8_t *ram,unsigned gi,unsigned what,const char *whom,int slot){
+    SomParVisit *v=&parley_visit[gi];
+    const int urgent=what==SOM_CALL_RETREAT;
+    if((v->called>>what&1u)||(frame_number<v->cry_ready&&!urgent))return 0;
+    if(v->epoch!=generals_live[gi].elected_at)return 0;            /* not looked at yet this visit */
+    v->called|=1u<<what;
+    som_par_call(&generals[gi],what,whom,(unsigned)(frame_number>>3),v->cry,sizeof(v->cry));
+    v->cry_until=frame_number+110ul;v->cry_ready=frame_number+200ul;
+    fprintf(stderr,"[som-ai] ORDER %s (%s): %s\n",generals[gi].name,som_call_names[what],v->cry);
+    if(slot>=0){
+        const uint8_t *m=som_gen_object(ram,slot);const unsigned hp=som_word(m+0x182),mx=som_word(m+0x184);
+        const char *r=som_par_reply(&generals[gi],what,hp*5u<=mx*2u,(unsigned)(frame_number>>2)+(unsigned)slot);
+        som_soldier_say((unsigned)slot,gi,r,45ul);
+        fprintf(stderr,"[som-ai] ORDER slot %d answers: %s\n",slot,r);
+    }
+    return 1;
+}
+static const char *som_hero_kind_name(unsigned h){
+    static const char *const plain[3]={"boy","girl","sprite"};
+    const unsigned cls=som_disc_member_class(&disciplines,h);
+    return cls<SOM_DISCIPLINE_COUNT?som_discipline_titles[cls]:plain[h%3u];
+}
+/* The fight begins: it knows the one who hurt it most last time, or it just
+ * calls to arms. */
+static void som_general_opens(uint8_t *ram,unsigned gi){
+    const SomGeneral *g=&generals[gi];
+    if(g->id&&g->by<3u&&ram[0xE000u+0x200u*g->by]==1u&&som_word(ram+0xE000u+0x200u*g->by+0x182u)&&
+       som_parley_call(ram,gi,SOM_CALL_KNOWN,som_hero_kind_name(g->by),-1))return;
+    som_parley_cry(gi,SOM_CRY_START,1);
+}
+/* The cohort's orders of this frame against those of the last: what changed
+ * is said aloud. Nothing here gives an order; every line follows one. */
+static void som_general_calls(uint8_t *ram,unsigned gi,const SomGdCohort *c,const SomGdCohort *was,const SomGdOrder *ord,
+                              const SomGdMember *mem,const int *mslot,unsigned n,unsigned mark,unsigned mark_was,int chanting){
+    int near=-1,guard=-1;
+    for(unsigned k=0;k<n&&k<SOM_GD_MEMBERS;k++){
+        if(!mem[k].live)continue;
+        if(near<0)near=mslot[k];
+        if(ord[k].role==SOM_GD_ROLE_GUARD)guard=mslot[k];
+    }
+    const SomGeneral *g=&generals[gi];SomParVisit *v=&parley_visit[gi];
+    if(c->retreating&&!was->retreating){
+        if(near>=0)(void)som_parley_call(ram,gi,SOM_CALL_RETREAT,"",near);
+        return;
+    }
+    if(!c->retreating&&was->retreating)v->called&=~(1u<<SOM_CALL_RETREAT|1u<<SOM_CALL_COVER);
+    if(c->retreating){                                     /* the healthy are back at its side */
+        if(guard>=0)(void)som_parley_call(ram,gi,SOM_CALL_COVER,"",guard);
+        return;
+    }
+    if(!c->advancing)return;
+    if(chanting){                                          /* stand before me while I chant */
+        if(guard>=0)(void)som_parley_call(ram,gi,SOM_CALL_COVER,"",guard);
+        return;
+    }
+    v->called&=~(1u<<SOM_CALL_COVER);
+    if(near>=0&&frame_number<c->since+240ul&&som_parley_call(ram,gi,SOM_CALL_ADVANCE,"",near))return;
+    if(c->focus!=was->focus)v->called&=~(1u<<SOM_CALL_FOCUS);
+    if(c->focus&&som_parley_call(ram,gi,SOM_CALL_FOCUS,som_hero_kind_name(c->focus-1u),near))return;
+    if(mark<3u&&mark!=mark_was)v->called&=~(1u<<SOM_CALL_MARK);
+    if(mark<3u&&c->isolated==(int)mark&&som_parley_call(ram,gi,SOM_CALL_MARK,som_hero_kind_name(mark),near))return;
+    if(c->ward>=0&&c->protector>=0&&c->ward<(int)n&&c->protector<(int)n&&ord[c->protector].role==SOM_GD_ROLE_PROTECT){
+        const uint8_t *m=som_gen_object(ram,mslot[c->ward]);
+        const SomEcoMember *b=som_gen_arena(g)?NULL:som_eco_member_of(som_gen_map(ram),som_eco_actor_record(ram,(unsigned)mslot[c->ward]),ecology_live,NULL);
+        const char *part=b&&m[0x180]==b->to_kind&&(b->role==SOM_ROLE_ARCHER||b->role==SOM_ROLE_SHAMAN)?som_eco_role_names[b->role]:"thrower";
+        (void)som_parley_call(ram,gi,SOM_CALL_PROTECT,part,mslot[c->protector]);
+    }
+}
+/* Before the party is noticed the general talks with one of its soldiers.
+ * 1: the talk goes on, the greeting waits. It ends when they come close. */
+static void som_parley_hold(uint8_t *ram,const SomGeneral *g,const SomGeneralLive *l);
+static int som_look_point(int look,int *x,int *y);
+static int som_camp_talk(uint8_t *ram,unsigned gi,int distance){
+    static struct {uint32_t id,at;} last[SOM_GEN_MAX];
+    SomGeneral *g=&generals[gi];SomParVisit *v=&parley_visit[gi];int soldier=-1;
+    if(v->camp_on==2u||!parley_on||som_gen_arena(g)||!som_overlay_field())return 0;
+    for(int k=0;k<3&&soldier<0;k++){
+        const uint8_t *m=som_gen_object(ram,k);
+        if(k!=generals_live[gi].slot&&k!=familiar.slot&&som_gen_alive(m)&&som_gd_camp_member(ram,g,k,m))soldier=k;
+    }
+    if(!v->camp_on){
+        int x,y;                                            /* only where the player can see who speaks */
+        if(!som_general_label_at(ram,gi,&x,&y)||!som_look_point(1,&x,&y)||x<16||x>240||y<16||y>168)return 0;
+        if(soldier<0||distance<72||som_mode_busy(&mode_state)||!som_par_wants_talk(g,world_clock)||
+           (last[gi].id==g->id&&world_clock>=last[gi].at&&world_clock-last[gi].at<10u*SOM_GEN_MINUTE)){v->camp_on=2u;return 0;}
+        v->camp_on=1u;v->camp_turn=0;v->camp_next=frame_number;last[gi].id=g->id;last[gi].at=world_clock;
+    }
+    if(distance<56||soldier<0){v->camp_on=2u;return 0;}
+    if(frame_number>=v->camp_next){
+        SomParFacts f;char line[60];
+        som_par_facts(&f,generals,general_count,g,world.seed);f.lost=v->lost;
+        const unsigned who=som_par_camp_talk(g,&f,v->camp_turn++,line,sizeof(line));
+        if(!who){v->camp_on=2u;return 0;}
+        if(who==1u){snprintf(v->cry,sizeof(v->cry),"%s",line);v->cry_until=frame_number+110ul;}
+        else som_soldier_say((unsigned)soldier,gi,line,0);
+        v->camp_next=frame_number+115ul;
+        fprintf(stderr,"[som-ai] CAMP %s: %s\n",who==1u?g->name:"soldier",line);
+    }
+    som_parley_hold(ram,g,&generals_live[gi]);
+    return 1;
 }
 static void som_parley_test_roll(int roll){parley_roll=roll>=0&&roll<4?roll:-1;fprintf(stderr,"[som-ai] PARLEY roll %d\n",parley_roll);}
 /* A box may open: the native field loop idle and nobody else's turn. */
@@ -18740,7 +18885,7 @@ static void som_parley_apply(uint8_t *ram){
         familiar_is_native_control=1;clone_source_art.has_vram=0;familiar_pending=1;last_clone_target=l->slot;familiar_undead=0;
         som_familiar_bind();
         mind_slot=l->slot;mind_until=frame_number+3600ul;parley_ally=(int)gi;break;
-    default:v->fighting=1;som_parley_cry(gi,SOM_CRY_START,1);break;
+    default:v->fighting=1;som_general_opens(ram,gi);break;
     }
 }
 static void som_parley_frame(uint8_t *ram){
@@ -18790,6 +18935,8 @@ static void som_parley_frame(uint8_t *ram){
                                                parley.reply,sizeof(parley.reply));
                 fprintf(stderr,"[som-ai] PARLEY answer %s: %s (relation %d) %s\n",som_par_choice_names[what],
                         som_par_outcome_names[parley.outcome],g->relation,parley.reply);
+                {static const uint8_t news[]={[SOM_PAR_TRUCE]=SC_TRUCE,[SOM_PAR_COWED]=SC_COWED,[SOM_PAR_ALLY]=SC_ALLY,[SOM_PAR_MERCY]=SC_MERCY};
+                 if(parley.outcome<sizeof(news)&&news[parley.outcome])som_soc_general(news[parley.outcome],g);}
                 som_generals_save();
                 parley.until=frame_number+90ul;parley.stage=SOM_PV_REPLY;parley.asked=0;
             }
@@ -18846,9 +18993,11 @@ static void som_parley_frame(uint8_t *ram){
         const int dx=(int)som_word(o+2)-(int)som_word(hero+2),dy=(int)som_word(o+4)-(int)som_word(hero+4);
         const int near=abs(dx)<=104&&abs(dy)<=84&&!((o[0x0B]^hero[0x0B])&0x80u);
         if(frame_number<v->hold_until){
-            if(mine){v->hold_until=0;v->fighting=1;som_par_betrayed(g);som_parley_cry(i,SOM_CRY_BETRAYED,0);som_generals_save();}
+            if(mine){v->hold_until=0;v->fighting=1;som_par_betrayed(g);som_soc_general(SC_BROKEN,g);som_parley_cry(i,SOM_CRY_BETRAYED,0);som_generals_save();}
             else som_parley_hold(ram,g,l);
         }
+        if(hit)v->camp_on=2u;                               /* no more small talk */
+        if(!v->greeted&&!hit&&som_camp_talk(ram,i,abs(dx)+abs(dy)))continue;
         if(!v->greeted&&!som_gen_arena(g)&&(near||hit)){
             v->greeted=1;
             if(!hit&&parley_on&&som_par_wants_talk(g,world_clock)){
@@ -18859,7 +19008,7 @@ static void som_parley_frame(uint8_t *ram){
             }
             if(!hit&&parley_on&&som_par_at_peace(g)){v->hold_until=v->leave_at=frame_number+90ul;som_parley_cry(i,SOM_CRY_PEACE,1);continue;}
         }
-        if(hit&&!v->fighting){v->fighting=1;som_parley_cry(i,SOM_CRY_START,1);}
+        if(hit&&!v->fighting){v->fighting=1;som_general_opens(ram,i);}
         if(!v->fighting)continue;
         if(!v->yielded&&parley_on&&!som_gen_arena(g)&&som_par_yields(g,hp,mx)){
             v->yielded=1;
@@ -18894,24 +19043,261 @@ static int som_look_point(int look,int *x,int *y){
     }
     return *x>-24&&*x<280&&*y>-8&&*y<256;
 }
+/* ---- Speech bubbles: one drawer for everybody -----------------------------
+ * The tail points at (x,y), just over the speaker's head. At most three
+ * bubbles a picture, never two over each other: who calls first has the
+ * place (generals, soldiers, then the street). 0: no room, not drawn. */
+#define SOM_BUBBLES 3u
+static struct {int x,y,w,h;} bubble_at[SOM_BUBBLES];
+static unsigned bubble_n;
+static void som_bubbles_begin(void){bubble_n=0;}
+static int som_bubble(unsigned width,unsigned height,size_t pitch,const char *text,int x,int y,unsigned cols,uint32_t fill,uint32_t ink){
+    const unsigned sx=width>=512u?2u:1u,sy=height>=400u?2u:1u;
+    char line[4][41];unsigned lines=0,widest=0;
+    if(!text||!text[0]||bubble_n>=SOM_BUBBLES||width<256u*sx||height<224u*sy)return 0;
+    if(cols>40u)cols=40u;
+    for(const char *t=text;*t&&lines<4u;){
+        size_t len=strlen(t),cut=len>cols?cols:len;
+        if(len>cols){while(cut>0&&t[cut]!=' ')cut--;if(!cut)cut=cols;}
+        memcpy(line[lines],t,cut);line[lines][cut]=0;if(cut>widest)widest=(unsigned)cut;
+        lines++;t+=cut;while(*t==' ')t++;
+    }
+    const int w=(int)widest*6+6,h=(int)lines*9+4;
+    int bx=x-w/2,by=y-4-h;
+    if(bx<2)bx=2;
+    if(bx+w>254)bx=254-w;
+    if(by+h>218)by=218-h;                    /* a speaker below the picture: the box stays in it */
+    if(by<14)by=14;
+    for(unsigned tries=0;tries<=SOM_BUBBLES;tries++){
+        unsigned hit=bubble_n;
+        for(unsigned i=0;i<bubble_n;i++)
+            if(bx<bubble_at[i].x+bubble_at[i].w+2&&bubble_at[i].x<bx+w+2&&by<bubble_at[i].y+bubble_at[i].h+2&&bubble_at[i].y<by+h+2){hit=i;break;}
+        if(hit==bubble_n)break;
+        by=bubble_at[hit].y-h-2;             /* above it, or nowhere */
+        if(by<14||tries==SOM_BUBBLES)return 0;
+    }
+    bubble_at[bubble_n].x=bx;bubble_at[bubble_n].y=by;bubble_at[bubble_n].w=w;bubble_at[bubble_n].h=h;bubble_n++;
+    const uint32_t edge=som_overlay_color(pixel_format,250,246,230);
+    som_overlay_fill(overlay_frame,pitch,pixel_format,(unsigned)bx*sx,(unsigned)by*sy,(unsigned)w*sx,(unsigned)h*sy,edge);
+    som_overlay_fill(overlay_frame,pitch,pixel_format,(unsigned)(bx+1)*sx,(unsigned)(by+1)*sy,(unsigned)(w-2)*sx,(unsigned)(h-2)*sy,fill);
+    int tx=x;if(tx<bx+5)tx=bx+5;
+    if(tx>bx+w-6)tx=bx+w-6;
+    if(y>by+h)for(int r=0;r<3;r++)           /* the tail */
+        som_overlay_fill(overlay_frame,pitch,pixel_format,(unsigned)(tx-2+r)*sx,(unsigned)(by+h+r)*sy,(unsigned)(5-2*r)*sx,sy,edge);
+    for(unsigned l=0;l<lines;l++)
+        som_overlay_label(overlay_frame,width,height,pitch,pixel_format,line[l],bx+3,by+3+(int)l*9,0,ink);
+    return 1;
+}
+/* Just over the head of an object (hero 0-2, monster 3-5, townsfolk 3-11). */
+static int som_talker_at(const uint8_t *ram,unsigned slot,int *x,int *y){
+    const uint8_t *o=ram+0xE000u+0x200u*slot;
+    int hx,hy;
+    if(o[0]!=1u)return 0;
+    if(som_hero_screen(&hx,&hy)){hx-=(int)som_word(ram+0xE002u);hy-=(int)som_word(ram+0xE004u);}
+    else if(som_cam_valid){hx=-(int)som_cam_x;hy=-(int)som_cam_y;}
+    else return 0;
+    *x=hx+(int)som_word(o+2);*y=hy+(int)som_word(o+4)-30;
+    return 1;
+}
 static void som_parley_view(const uint8_t *ram,int look,unsigned width,unsigned height,size_t pitch){
     if(!ram||!general_count)return;
-    const unsigned sx=width>=512u?2u:1u,sy=height>=400u?2u:1u;
-    if(width<256u*sx||height<224u*sy)return;
+    const uint32_t fill=som_overlay_color(pixel_format,58,26,30),white=som_overlay_color(pixel_format,255,255,255);
     for(unsigned i=0;i<general_count;i++){
         const SomParVisit *v=&parley_visit[i];int x,y;
-        if(!v->cry||frame_number>=v->cry_until||!som_general_label_at(ram,i,&x,&y)||!som_look_point(look,&x,&y))continue;
-        const int w=(int)strlen(v->cry)*6+6;
-        int bx=x-w/2,by=y-18;
-        if(w>252)continue;
-        if(bx+w>254)bx=254-w;
-        if(bx<2)bx=2;
-        if(by>209)by=209;                        /* a speaker below the picture: the box stays in it (it wrote past the frame) */
-        if(by<14)by=14;
-        som_overlay_fill(overlay_frame,pitch,pixel_format,(unsigned)bx*sx,(unsigned)by*sy,(unsigned)w*sx,13u*sy,som_overlay_color(pixel_format,250,246,230));
-        som_overlay_fill(overlay_frame,pitch,pixel_format,(unsigned)(bx+1)*sx,(unsigned)(by+1)*sy,(unsigned)(w-2)*sx,11u*sy,som_overlay_color(pixel_format,58,26,30));
-        som_overlay_label(overlay_frame,width,height,pitch,pixel_format,v->cry,bx+3,by+3,0,som_overlay_color(pixel_format,255,255,255));
+        if(!v->cry[0]||frame_number>=v->cry_until||!som_general_label_at(ram,i,&x,&y)||!som_look_point(look,&x,&y))continue;
+        (void)som_bubble(width,height,pitch,v->cry,x,y-2,30u,fill,white);
     }
+    for(unsigned k=0;k<3u;k++){
+        int x,y;const unsigned gi=soldier_say[k].gi;
+        if(!soldier_say[k].text[0]||frame_number<soldier_say[k].from||frame_number>=soldier_say[k].until||gi>=general_count||
+           generals_live[gi].map!=som_gen_map(ram)||!som_gen_alive(som_gen_object((uint8_t*)ram,(int)k))||
+           !som_talker_at(ram,3u+k,&x,&y)||!som_look_point(look,&x,&y))continue;
+        (void)som_bubble(width,height,pitch,soldier_say[k].text,x,y,24u,som_overlay_color(pixel_format,52,40,24),white);
+    }
+}
+/* ---- The people of the campaign (src/som_society.h) ------------------------
+ * The events come from the places where they happen; the talks run only in
+ * peaceful places with nothing else going on; now and then somebody asks the
+ * party about what they heard, in the text box, after the player talked to
+ * them. FLXTR_SOM_SOCIETY=0 turns all of it off, =bubbles only the questions. */
+static ScActor soc_cast[SC_CAST];static unsigned soc_cast_n;
+static unsigned long soc_blocked;static int soc_on=-1;
+enum {SOC_Q_IDLE,SOC_Q_TALK,SOC_Q_AFTER,SOC_Q_ANSWER,SOC_Q_REPLY};
+static struct {
+    unsigned stage,ev,map,slot;uint32_t id,serial;unsigned long until,ready;int chosen;uint8_t d0_was;
+    char reply[100];MpInvite note;MpMenuScript menu;
+} soc_ask;
+static void som_soc_quiet(void){
+    sc_hush(&society);society.map=0xFFFFu;soc_cast_n=0;
+    memset(&soc_ask,0,sizeof(soc_ask));memset(soldier_say,0,sizeof(soldier_say));
+}
+static void som_soc_event(unsigned kind,unsigned faction,const char *who,const char *other,unsigned map){
+    if(som_mode_busy(&mode_state)||town.active)return;          /* a mode's fights are its own */
+    const uint32_t serial=society.serial;
+    const unsigned at=sc_event(&society,kind,faction,map,who,other,world_clock);
+    if(at<SC_EVENTS&&society.serial!=serial)
+        fprintf(stderr,"[som-ai] SOCIETY news %u: %s %s%s%s (map %u)\n",at,sc_kind_names[kind],who,other&&other[0]?" / ":"",other?other:"",map);
+}
+static void som_soc_general(unsigned kind,const SomGeneral *g){
+    char name[24];
+    if(!g->id||som_gen_arena(g))return;
+    som_par_name(g->name,name,sizeof(name));som_soc_event(kind,g->faction,name,"",g->home_map);
+}
+/* Townsfolk standing on the map; `ox`,`oy`,`r`: only those near. */
+static unsigned som_soc_people(const uint8_t *ram,ScActor *out,int ox,int oy,int rx,int ry){
+    unsigned n=0;const unsigned map=som_word(ram+0xDCu)&0x1FFu;
+    for(unsigned slot=3;slot<12u&&n<SC_CAST;slot++){
+        const uint8_t *o=ram+0xE000u+0x200u*slot;
+        const int x=(int)som_word(o+2),y=(int)som_word(o+4);
+        if(o[0]!=1u||!sc_calling(o[0x3Du])||abs(x-ox)>rx||abs(y-oy)>ry)continue;
+        out[n++]=(ScActor){sc_id(map,som_word(o+0x34u)>>4,o[0x3Du]),x,y,(uint8_t)slot,(uint8_t)(abs(x-ox)>120||abs(y-oy)>100?2u:0u)};
+    }
+    return n;
+}
+/* The party broke something: a camp's supplies, or somebody's in a street
+ * with people looking on. */
+static void som_soc_broken(const SomWorldObject *o){
+    const uint8_t *ram=som_live_wram();
+    if(!ram)return;
+    for(unsigned i=0;i<general_count&&o->origin;i++){
+        const SomEcoEncounter *e=generals[i].id&&!som_gen_arena(&generals[i])?som_eco_by_id(generals[i].id):NULL;
+        for(unsigned k=0;e&&k<e->props;k++)
+            if(o->origin==som_eco_prop_key_gen(e,k,generals[i].gen)){som_soc_general(SC_STORES,&generals[i]);return;}
+    }
+    ScActor near[SC_CAST];const unsigned map=som_word(ram+0xDCu)&0x1FFu;
+    const unsigned n=(ram[0xEDu]&0x80u)?0u:som_soc_people(ram,near,(int)o->x,(int)o->y,120,96);
+    if(!n)return;
+    som_soc_event(SC_SMASHED,0,"",som_obj_kind(o->kind)->name,map);
+    for(unsigned e=0;e<SC_EVENTS;e++)
+        if(society.event[e].kind==SC_SMASHED&&society.event[e].map==map&&world_clock-society.event[e].at<5u*SC_MINUTE)
+            for(unsigned i=0;i<n;i++)sc_witness(&society,near[i].id,e,world_clock);
+}
+static int som_speech_showing(void){
+    for(unsigned i=0;i<SC_TALKS;i++)if(society.talk[i].on&&soc_clock<society.talk[i].until)return 1;
+    for(unsigned i=0;i<general_count;i++)if(parley_visit[i].cry[0]&&frame_number<parley_visit[i].cry_until)return 1;
+    for(unsigned k=0;k<3u;k++)if(soldier_say[k].text[0]&&frame_number<soldier_say[k].until)return 1;
+    return banter.active&&frame_number<banter.until;
+}
+/* The question after a talk: at most once per person and event, and three
+ * minutes apart. Every step has an end, so no button is ever held for long. */
+static void som_soc_ask_frame(uint8_t *ram){
+    const uint8_t d0=ram[0xD0u];const int began=d0&&!soc_ask.d0_was;
+    soc_ask.d0_was=d0;
+    const unsigned map=som_word(ram+0xDCu)&0x1FFu;
+    if(soc_ask.stage&&(map!=soc_ask.map||society.event[soc_ask.ev%SC_EVENTS].serial!=soc_ask.serial)){soc_ask.stage=SOC_Q_IDLE;return;}
+    switch(soc_ask.stage){
+    case SOC_Q_IDLE:{
+        if(!began||frame_number<soc_ask.ready||town.active||som_mode_busy(&mode_state)||(ram[0xEDu]&0x80u))return;
+        const unsigned npc=som_word(ram+0x3Au);
+        if(npc<0x600u||npc>=0x1800u||(npc&0x1FFu))return;
+        const uint8_t *o=ram+0xE000u+npc;size_t size=0;const uint8_t *rom=som_art_rom(&size);
+        if(o[0]!=1u||!sc_calling(o[0x3Du])||mp_host_kind(rom,size,o[0x3Du],som_word(o+0x3Eu)&0x7FFu))return;
+        const uint32_t id=sc_id(map,som_word(o+0x34u)>>4,o[0x3Du]);
+        const unsigned ev=sc_question_about(&society,id,world_clock);
+        if(ev>=SC_EVENTS)return;
+        soc_ask.stage=SOC_Q_TALK;soc_ask.ev=ev;soc_ask.serial=society.event[ev].serial;soc_ask.id=id;soc_ask.map=map;soc_ask.slot=npc>>9;return;
+    }
+    case SOC_Q_TALK:
+        if(!d0){soc_ask.stage=SOC_Q_AFTER;soc_ask.until=frame_number+90ul;}
+        return;
+    case SOC_Q_AFTER:{
+        if(frame_number>soc_ask.until){soc_ask.stage=SOC_Q_IDLE;return;}
+        if(d0||!som_parley_window(ram))return;
+        size_t size=0;const uint8_t *rom=som_art_rom(&size);char text[100];
+        const unsigned n=sc_question(&society,soc_ask.id,soc_ask.ev,text,sizeof(text));
+        soc_ask.stage=SOC_Q_IDLE;soc_ask.ready=frame_number+10800ul;
+        if(!n){
+            sc_person(&society,soc_ask.id,world_clock)->asked|=1u<<soc_ask.ev;
+            sc_learn(&society,soc_ask.id,soc_ask.ev,world_clock);
+            if(mp_note_build(&soc_ask.note,text,0u)&&mp_invite_run(ram,&soc_ask.note,0))fprintf(stderr,"[som-ai] SOCIETY tells: %s\n",text);
+            return;
+        }
+        if(!mp_close_known(rom,size)||!mp_menu_build(&soc_ask.menu,text,sc_answers,n)||!mp_invite_run(ram,&soc_ask.menu.v,0)){
+            fprintf(stderr,"[som-ai] SOCIETY question refused: %s\n",text);return;
+        }
+        soc_ask.d0_was=1;soc_ask.chosen=-1;soc_ask.stage=SOC_Q_ANSWER;
+        fprintf(stderr,"[som-ai] SOCIETY asks: %s\n",text);return;
+    }
+    case SOC_Q_ANSWER:{
+        if(soc_ask.chosen<0)soc_ask.chosen=mp_menu_answer(ram,&soc_ask.menu);
+        if(d0)return;
+        const unsigned a=soc_ask.chosen<0?2u:(unsigned)soc_ask.chosen;         /* cancel: no answer */
+        sc_answer(&society,soc_ask.id,soc_ask.ev,a,world_clock,soc_ask.reply,sizeof(soc_ask.reply));
+        fprintf(stderr,"[som-ai] SOCIETY answer %s: %s (opinion %d)\n",sc_answers[a],soc_ask.reply,
+                sc_person(&society,soc_ask.id,world_clock)->party);
+        soc_ask.stage=SOC_Q_REPLY;soc_ask.until=frame_number+90ul;return;
+    }
+    default:
+        if(frame_number>soc_ask.until){soc_ask.stage=SOC_Q_IDLE;return;}
+        if(!d0&&som_parley_window(ram)&&mp_note_build(&soc_ask.note,soc_ask.reply,0u)&&mp_invite_run(ram,&soc_ask.note,0)){
+            soc_ask.stage=SOC_Q_IDLE;soc_ask.d0_was=1;}
+        return;
+    }
+}
+static void som_society_frame(void){
+    if(soc_on<0){const char *e=getenv("FLXTR_SOM_SOCIETY");soc_on=!e?2:!strcmp(e,"0")?0:!strcmp(e,"bubbles")?1:2;}
+    uint8_t *ram=soc_on&&game_loaded&&on_turbo?som_live_wram():NULL;
+    if(!ram)return;
+    if(soc_on==2)som_soc_ask_frame(ram);
+    const unsigned map=som_word(ram+0xDCu)&0x1FFu;
+    if(!som_overlay_field()||(ram[0xEDu]&0x80u)||ram[0xFFu]||town.active||native_town.stage||raid.active||soc_ask.stage||
+       som_mode_busy(&mode_state)||(ram[0x29u]&7u)==7u){
+        if(map!=society.map||++soc_blocked>240ul)sc_hush(&society);      /* another place, or too long ago: not picked up again */
+        return;
+    }
+    soc_blocked=0;soc_clock++;
+    const uint8_t *h=ram+0xE000u+0x200u*(som_pad1_member_in(ram)%3u);
+    const int hx=(int)som_word(h+2),hy=(int)som_word(h+4);
+    /* those in the picture (the camera may stand off the hero at a border) */
+    soc_cast_n=som_soc_people(ram,soc_cast,(int)som_word(ram+0xA8u)+128,(int)som_word(ram+0xAAu)+112,176,150);
+    for(unsigned i=0;i<soc_cast_n;i++){                         /* a close shot shows less than the plain picture */
+        int x,y;
+        if(!soc_cast[i].away&&(!som_talker_at(ram,soc_cast[i].slot,&x,&y)||!som_look_point(1,&x,&y)||x<4||x>252||y<4||y>190))soc_cast[i].away=1u;
+    }
+    const unsigned limit=banter.active?1u:SC_TALKS;
+    const unsigned began=sc_tick(&society,soc_cast,soc_cast_n,map,hx,hy,limit,world_clock,soc_clock);
+    for(unsigned i=0;i<SC_TALKS;i++)if(began>>i&1u){
+        const ScTalk *t=&society.talk[i];
+        fprintf(stderr,"[som-ai] SOCIETY %s%s: %s\n",sc_name(t->id[t->speaker]),t->topic==SC_T_REMARK?" (to the party)":"",t->line);
+    }
+}
+static void som_society_view(const uint8_t *ram,int look,unsigned width,unsigned height,size_t pitch){
+    if(!ram||soc_blocked||(som_word(ram+0xDCu)&0x1FFu)!=society.map)return;
+    for(unsigned i=0;i<SC_TALKS;i++){
+        const ScTalk *t=&society.talk[i];int x,y;
+        if(!t->on||soc_clock>=t->until)continue;
+        const ScActor *a=sc_actor(soc_cast,soc_cast_n,t->id[t->speaker]);
+        if(!a||!som_talker_at(ram,a->slot,&x,&y))continue;
+        char line[SC_LINE+SC_NAME+4];
+        /* beside the picture: at its edge, with the name of who speaks */
+        if(som_look_point(look,&x,&y)&&x>=0&&x<=256&&y>=0&&y<=200)snprintf(line,sizeof(line),"%s",t->line);
+        else{snprintf(line,sizeof(line),"%s: %s",sc_name(a->id),t->line);x=x<0?0:x>256?256:x;y=y<20?20:y>150?150:y;}
+        (void)som_bubble(width,height,pitch,line,x,y,24u,som_overlay_color(pixel_format,36,30,58),som_overlay_color(pixel_format,255,255,255));
+    }
+}
+/* Tests: "society_event <kind> [general]", "society_show". */
+static int som_soc_command(const char *command){
+    unsigned kind;char who[16]="Gruk";
+    if(strncmp(command,"society_",8))return -1;
+    if(!test_enabled)return 0;
+    if(sscanf(command,"society_event %u %15s",&kind,who)>=1&&kind&&kind<SC_SMASHED){
+        som_soc_event(kind,SOM_FAC_GOBLIN,who,kind==SC_HEIR?"Mogg":"",23u);return 1;
+    }
+    if(!strcmp(command,"society_show")){
+        const uint8_t *ram=som_live_wram();unsigned events=0;
+        for(unsigned e=0;e<SC_EVENTS;e++)events+=society.event[e].kind!=0;
+        fprintf(stderr,"[som-ai] SOCIETY: %u event(s), %u people about\n",events,soc_cast_n);
+        for(unsigned slot=3;ram&&slot<12u;slot++){
+            const uint8_t *o=ram+0xE000u+0x200u*slot;
+            if(o[0]!=1u||!sc_calling(o[0x3Du]))continue;
+            const uint32_t id=sc_id(som_word(ram+0xDCu)&0x1FFu,som_word(o+0x34u)>>4,o[0x3Du]);
+            const ScPerson *p=sc_find(&society,id);
+            fprintf(stderr,"[som-ai] SOCIETY slot %u kind %02X %s at %u,%u: knows %04lX, saw %04lX, opinion %d, met %u\n",slot,o[0x3Du],sc_name(id),
+                    som_word(o+2),som_word(o+4),(unsigned long)sc_known(&society,id,world_clock),(unsigned long)(p?p->saw:0u),p?p->party:0,p?p->met:0u);
+        }
+        return 1;
+    }
+    return 0;
 }
 static void som_generals_frame(void){
     if((!generals_on&&!ecology_applied&&!som_gar_active())||!game_loaded||!on_turbo||!backend_retro_get_memory_data||
@@ -18948,6 +19334,10 @@ static void som_generals_frame(void){
             }
             l->fed=1;
         }
+        if(l->slot>=0&&l->map!=som_gen_map(ram)&&g->id&&!som_gen_arena(g)&&parley_visit[i].epoch==l->elected_at){
+            const unsigned *d=parley_visit[i].damage;       /* the party walked away: who hurt it stays with it */
+            if(d[0]|d[1]|d[2]){g->by=(uint8_t)(d[0]>=d[1]&&d[0]>=d[2]?0u:d[1]>=d[2]?1u:2u);som_generals_save();}
+        }
         const unsigned gen_before=g->gen,rank_before=g->rank;
         int event=(i==0&&!g->id)||g->id?som_gen_elect(g,l,ram,frame_number,familiar.slot):SOM_GEN_NONE;
         if(event==SOM_GEN_ELECTED){som_eco_provisions_elected(g,l,ram);som_fight_general_elected(i);}
@@ -18965,6 +19355,8 @@ static void som_generals_frame(void){
                     (unsigned long)(world_clock/SOM_GEN_MINUTE),(unsigned long)(g->recover_at/SOM_GEN_MINUTE),
                     (unsigned long)(g->successor_at/SOM_GEN_MINUTE));
         }
+        if(event==SOM_GEN_DEFEATED&&g->status==SOM_GEN_DEAD)som_soc_general(SC_SLAIN,g);
+        else if(event==SOM_GEN_WON)som_soc_general(SC_LOST,g);
         if(event==SOM_GEN_DEFEATED&&g->id&&world_loaded)som_eco_drop_loot(g,l,gen_before,rank_before,
                                                                          fell_x[i],fell_y[i],fell_layer[i]);
         if(event==SOM_GEN_NONE)continue;
@@ -20781,27 +21173,7 @@ static void som_shadows_view(const uint8_t *ram,int look,unsigned width,unsigned
         if(i==town.say_seat){say_x=x;say_y=y;}
     }
     if(town.say_seat!=MP_NONE&&say_x>-1000){
-        /* the words in a bubble: up to 3 lines of 30 */
-        char line[3][31];unsigned lines=0;const char *t=town.say;
-        while(*t&&lines<3u){
-            size_t len=strlen(t),cut=len>30u?30u:len;
-            if(len>30u){while(cut>0&&t[cut]!=' ')cut--;if(!cut)cut=30u;}
-            memcpy(line[lines],t,cut);line[lines][cut]=0;lines++;
-            t+=cut;while(*t==' ')t++;
-        }
-        unsigned widest=0;for(unsigned l=0;l<lines;l++)if(strlen(line[l])>widest)widest=(unsigned)strlen(line[l]);
-        const int bw=(int)widest*6+6,bh=(int)lines*9+4;
-        int bx=say_x-bw/2,by=say_y-10-bh;
-        if(bx<2)bx=2;
-        if(bx+bw>254)bx=254-bw;
-        if(by<14)by=say_y+40;
-        som_overlay_fill(overlay_frame,pitch,pixel_format,(unsigned)bx*sx,(unsigned)by*sy,(unsigned)bw*sx,(unsigned)bh*sy,
-                         som_overlay_color(pixel_format,250,246,230));
-        som_overlay_fill(overlay_frame,pitch,pixel_format,(unsigned)(bx+1)*sx,(unsigned)(by+1)*sy,(unsigned)(bw-2)*sx,
-                         (unsigned)(bh-2)*sy,som_overlay_color(pixel_format,36,30,58));
-        for(unsigned l=0;l<lines;l++)
-            som_overlay_label(overlay_frame,width,height,pitch,pixel_format,line[l],bx+3,by+3+(int)l*9,0,
-                              som_overlay_color(pixel_format,255,255,255));
+        som_bubble(width,height,pitch,town.say,say_x,say_y-10,30u,som_overlay_color(pixel_format,36,30,58),som_overlay_color(pixel_format,255,255,255));
     }
     if(town.say_seat!=MP_NONE&&say_x<=-1000&&town.say_seat<town.s.n){
         /* spoken out of the picture: the words stand at the top, with the name */
@@ -20832,7 +21204,7 @@ static void som_shadows_view(const uint8_t *ram,int look,unsigned width,unsigned
                           left<=10u?som_overlay_color(pixel_format,255,110,100):som_overlay_color(pixel_format,255,255,255));
     }
 }
-static void som_banter_view(const uint8_t *ram,unsigned width,unsigned height,size_t pitch,int blocked){
+static void som_banter_view(const uint8_t *ram,int look,unsigned width,unsigned height,size_t pitch,int blocked){
     if(!on_turbo||!game_loaded||!ram||!banter.frequency)return;
     const unsigned map=som_word(ram+0xDC)&0x1FFu;
     unsigned eligible=0;
@@ -20891,6 +21263,9 @@ static void som_banter_view(const uint8_t *ram,unsigned width,unsigned height,si
     if(width<256u*sx||height<224u*sy)return;
     const uint32_t colour=who==0?som_overlay_color(pixel_format,240,208,164):
         who==1?som_overlay_color(pixel_format,247,177,207):som_overlay_color(pixel_format,178,236,198);
+    int bx,by;                                  /* over the head of the one who speaks */
+    if(som_talker_at(ram,who,&bx,&by)&&som_look_point(look,&bx,&by)&&
+       som_bubble(width,height,pitch,line,bx,by,26u,som_overlay_color(pixel_format,36,30,58),colour))return;
     som_overlay_label(overlay_frame,width,height,pitch,pixel_format,som_party_names[who],128,140,1,colour);
     som_overlay_label(overlay_frame,width,height,pitch,pixel_format,line,128,150,1,colour);
 }
@@ -21282,7 +21657,7 @@ static void som_video_refresh_inner(const void *data,unsigned width,unsigned hei
         ring_owner_ram[0x1808]==som_pad1_member_in(ring_owner_ram);
     const int lit=game_loaded&&on_turbo&&test_enabled&&data&&native_scale&&ring_owner_ram&&
         som_light_gather(ring_owner_ram,menu);
-    if((!overlay.frames_left&&!menu&&!hero_drawn&&!class_title&&!worker&&!general_text[0]&&lock_x<0&&lock2_x<0&&!marks_shown&&
+    if((!overlay.frames_left&&!som_speech_showing()&&!menu&&!hero_drawn&&!class_title&&!worker&&!general_text[0]&&lock_x<0&&lock2_x<0&&!marks_shown&&
         !classes_icon&&!cam_look&&!hud_mask_reuse&&!skins_shown&&!lit)||(!data&&!draw_classes)||data==RETRO_HW_FRAME_BUFFER_VALID||
        (pixel_format!=0&&pixel_format!=1&&pixel_format!=2)){
         som_present_native(data,width,height,pitch);
@@ -21773,10 +22148,11 @@ static void som_video_refresh_inner(const void *data,unsigned width,unsigned hei
         overlay.frames_left--;
     }
     /* Speech and names sit above the panels and below every native text. */
-    som_banter_view(hud_ram,width,height,pitch,menu||overlay.frames_left||camera.window||town.active);
+    som_bubbles_begin();
+    som_banter_view(hud_ram,cam_look,width,height,pitch,menu||overlay.frames_left||camera.window||town.active);
     if(!menu&&som_render_policy_allows(&video_policy,SOM_RV_BANTER))som_shadows_view(hud_ram,cam_look,width,height,pitch);
     if(!menu&&som_render_policy_allows(&video_policy,SOM_RV_BANTER)){som_exp_view(hud_ram,width,height,pitch);som_gar_view(hud_ram,width,height,pitch);som_hub_view(hud_ram,cam_look,width,height,pitch);som_spy_view(hud_ram,width,height,pitch);}
-    if(!menu&&som_render_policy_allows(&video_policy,SOM_RV_BANTER))som_parley_view(hud_ram,cam_look,width,height,pitch);
+    if(!menu&&som_render_policy_allows(&video_policy,SOM_RV_BANTER)){som_parley_view(hud_ram,cam_look,width,height,pitch);som_society_view(hud_ram,cam_look,width,height,pitch);}
     if(cam_look&&cam_texts)
         som_cam_composite_ui(overlay_frame,cam_bytes,cam_text,cam_texts,
                              width==2u*SOM_CAM_W&&height==2u*SOM_CAM_H);
@@ -22378,6 +22754,7 @@ static void som_generals_state_read(const uint8_t *src,size_t n){
     for(unsigned i=0;i<general_count;i++)if(generals[i].id&&generals[i].status==SOM_GEN_ALIVE)alive_before++;
     for(unsigned i=0;i<got;i++)if(own[i].id&&own[i].status==SOM_GEN_ALIVE)alive++;
     if(has_clock)world_clock=clock;          /* the state's time: loading it never makes time pass */
+    som_soc_restore(text);
     for(unsigned i=0;i<got;i++)som_gen_migrate(&own[i],world_clock);
     som_generals_replace_own(own,got);
     const unsigned attached=live?som_generals_live_restore(live):0u;
@@ -24367,6 +24744,7 @@ static void som_run_frame(void){
     if(test_enabled&&on_turbo){som_enemy_scaling_frame();som_enemy_fight_frame();som_enemy_tells_frame();som_bunshin_deceive_frame();som_shadow_exchange_frame();som_stealth_frame();}
     if(on_turbo){som_goblin_patrol_frame();som_goblin_appearance_frame();}
     som_generals_frame();
+    som_society_frame();
     if(on_turbo)som_enemy_intent_frame();        /* one resolved result per monster (Phase F-I 7) */
     /* No automatic hero VRAM caching: old monster-style snapshots garbled art. */
     if(test_enabled&&on_turbo&&backend_retro_get_memory_data&&

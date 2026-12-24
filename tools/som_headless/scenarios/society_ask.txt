@@ -1,0 +1,33 @@
+# After a talk a villager asks about what they heard; "No" is a lie. The box
+# closes, the hero walks on, and the second talk asks nothing.
+#! expect-log SOCIETY asks: \w+:You let Gruk live\?
+#! expect-log SOCIETY answer No: .* \(opinion -?\d\)
+#! expect-no-log SOCIETY question refused
+#! start campaign/real_potos_village_20261113.state
+walkto 328 632 62
+walkto 328 504 158
+walkto 344 504 46
+walkto 344 424 110
+cmd society_event 5 Gruk
+cmd time_add 10
+walkto 472 424 160
+hold UP 1
+hold B 2
+frames 20
+expect u8 00D0 != 0
+until u8 A170 == 0x5A 2000 B
+frames 12
+hold RIGHT 3
+frames 12
+shot question
+hold B 3
+frames 30
+until u8 A170 == 0 300
+frames 90
+shot reply
+until_field 900 B
+frames 60
+mark
+hold LEFT 30
+frames 4
+expect-moved 15 80

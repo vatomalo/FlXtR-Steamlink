@@ -232,7 +232,23 @@ int main(void){
         assert((ord[0].role==SOM_GD_ROLE_GUARD)+(ord[1].role==SOM_GD_ROLE_GUARD)==1);
         /* the general below 35%: the retreat; melee guard it */
         v.hp=90;assert(!strcmp(som_gd_cohort_class(&c,5u,3u,-1,&v,mm,40ul,ord),"orders the retreat"));
+        assert(c.retreating&&ord[0].role==SOM_GD_ROLE_FALLBACK&&ord[1].role==SOM_GD_ROLE_FALLBACK);     /* first everybody falls back... */
+        assert(ord[0].sx<=0&&ord[1].sx<=0&&ord[0].walk&&ord[1].walk);                                    /* ...away from the hero */
+        som_gd_cohort_class(&c,5u,3u,-1,&v,mm,41ul+SOM_GD_BREAK_OFF,ord);
         assert(c.retreating&&ord[0].role==SOM_GD_ROLE_GUARD&&ord[1].role==SOM_GD_ROLE_GUARD);
+        /* a chanting shaman is covered: hand-to-hand soldiers first, else the nearest thrower */
+        FRESH();v=view(150,100,0,300);(void)som_gd_cohort_class(&c,1u,5u,-1,&v,mm,1ul,ord);
+        v.chanting=1;(void)som_gd_cohort_class(&c,1u,5u,-1,&v,mm,1ul+SOM_GD_COHORT_DECIDE,ord);
+        assert(ord[0].role==SOM_GD_ROLE_GUARD&&ord[1].role==SOM_GD_ROLE_GUARD);
+        mm[0].ranged=mm[1].ranged=1;(void)som_gd_cohort_class(&c,1u,5u,-1,&v,mm,2ul+SOM_GD_COHORT_DECIDE,ord);
+        assert((ord[0].role==SOM_GD_ROLE_GUARD)+(ord[1].role==SOM_GD_ROLE_GUARD)==1);
+        v.chanting=0;(void)som_gd_cohort_class(&c,1u,5u,-1,&v,mm,3ul+2u*SOM_GD_COHORT_DECIDE,ord);
+        assert(ord[0].role!=SOM_GD_ROLE_GUARD&&ord[1].role!=SOM_GD_ROLE_GUARD);
+        /* a goblin warlord's thrower goes for the caster behind, not for the nearest hero */
+        FRESH();mm[1].ranged=1;v=view(150,100,0,300);v.present[1]=1;v.ax[1]=100;v.ay[1]=200;v.caster[1]=1;
+        assert(!strcmp(som_gd_cohort_class(&c,1u,0u,-1,&v,mm,1ul,ord),"orders the advance"));
+        assert(c.focus==2u&&ord[1].hero==1&&ord[1].role==SOM_GD_ROLE_ZONE&&ord[1].sy==1&&ord[0].hero==0);
+        v.present[1]=0;som_gd_cohort_class(&c,1u,0u,-1,&v,mm,1ul+SOM_GD_COHORT_DECIDE,ord);assert(!c.focus&&ord[1].hero==0);
         /* Hunter (wolves go at once): it marked hero 1, standing apart; the
          * members go for hero 0, not its mark */
         FRESH();v=view(200,100,0,300);v.present[1]=1;v.ax[1]=100;v.ay[1]=300;

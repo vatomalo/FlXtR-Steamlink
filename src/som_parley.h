@@ -207,4 +207,69 @@ static inline const char *som_par_cry(const SomGeneral *g,unsigned what,unsigned
     if(what>=SOM_CRY_COUNT)return "";
     return som_par_temper(g)==SOM_PAR_WILD?wild[what]:say[what][roll%3u];
 }
+
+/* ---- orders in battle: said when the cohort is really given them ---------- */
+enum {SOM_CALL_ADVANCE,SOM_CALL_RETREAT,SOM_CALL_COVER,SOM_CALL_PROTECT,SOM_CALL_FOCUS,SOM_CALL_MARK,SOM_CALL_KNOWN,SOM_CALL_COUNT};
+static const char *const som_call_names[SOM_CALL_COUNT]={"advance","retreat","cover me","protect","focus","mark","known"};
+/* `whom`: the one to protect (their part in the camp) or the class of the hero meant. */
+static inline void som_par_call(const SomGeneral *g,unsigned what,const char *whom,unsigned roll,char *out,size_t size){
+    static const char *const say[SOM_CALL_COUNT][3]={
+        {"Forward! At them!","Attack! Now!","Take them!"},{"Fall back!","Retreat! Behind me!","Back! All of you!"},
+        {"To me! Cover me!","Shield your chief!","Stand between us!"},{"Protect the %s!","Guard our %s!","The %s! Cover them!"},
+        {"Throwers, at the %s!","Bring down their %s!","Aim for the %s!"},{"Leave me the %s!","The %s is mine!","You take the others!"},
+        {"That %s hurt me before!","You again, %s!","I know that %s!"}};
+    static const char *const wild[SOM_CALL_COUNT]={"Awooo! Hunt!","Grrr! Back!","Pack! To me!","Guard the %s!","Rrr! The %s!","Mine! That %s!","Grrr! That %s!"};
+    char name[20];size_t n=0;
+    for(;whom&&whom[n]&&n+1u<sizeof(name);n++)name[n]=whom[n]>='A'&&whom[n]<='Z'?(char)(whom[n]+32):whom[n];
+    name[n]=0;if(what>=SOM_CALL_COUNT){if(size)out[0]=0;return;}
+    const char *f=som_par_temper(g)==SOM_PAR_WILD?wild[what]:say[what][roll%3u];
+    const char *at=strstr(f,"%s");
+    if(at)snprintf(out,size,"%.*s%s%s",(int)(at-f),f,name,at+2);else snprintf(out,size,"%s",f);
+}
+/* A soldier answers an order. `hurt`: badly. */
+static inline const char *som_par_reply(const SomGeneral *g,unsigned what,int hurt,unsigned roll){
+    static const char *const yes[SOM_FAC_COUNT][3]={{"Hrrm!","Rrr!","Hoo!"},{"Yes, chief!","Hee hee! Yes!","Right, boss!"},{"Awoo!","Grrr!","Arooo!"},
+        {"...","Uhhh...","Yesss..."},{"Understood.","At once.","As you say."},{"Yes, captain!","Sir!","As ordered!"}};
+    static const char *const run[3]={"Run!","Away from here!","They are too strong!"},*const bad[3]={"I am hurt!","I cannot hold!","Help me!"};
+    const unsigned f=g->faction<SOM_FAC_COUNT?g->faction:0u;
+    if(f==SOM_FAC_WOLF||f==SOM_FAC_NATURAL)return yes[f][roll%3u];
+    return what==SOM_CALL_RETREAT?run[roll%3u]:hurt?bad[roll%3u]:yes[f][roll%3u];
+}
+/* Before the party shows itself: the general and one of its soldiers, about
+ * what is on record. Turn 0, 1, 2...; returns 1 the general speaks, 2 the
+ * soldier, 0 the talk is over. */
+static inline unsigned som_par_camp_talk(const SomGeneral *g,const SomParFacts *f,unsigned turn,char *out,size_t size){
+    const unsigned t=som_par_temper(g);
+    const int hard=t==SOM_PAR_PROUD||t==SOM_PAR_CRUEL||t==SOM_PAR_WILD;
+    if(size)out[0]=0;
+    if(turn>2u)return 0;
+#define SAY(...) snprintf(out,size,__VA_ARGS__)
+    if(f->lost){
+        if(turn==0u)SAY("Who was guarding our stores?");else if(turn==1u)SAY("We were, chief. We could not stop them.");
+        else if(hard)SAY("Useless! All of you!");else SAY("Then guard what is left.");
+    }else if(g->broken){
+        if(turn==0u)SAY("They gave their word, and struck.");else if(turn==1u)SAY("Will you talk to them again?");
+        else if(hard)SAY("With my blade!");else SAY("Never again.");
+    }else if(f->before[0]){
+        if(turn==0u)SAY("%s is gone. I lead now.",f->before);else if(turn==1u)SAY("%s would have known what to do.",f->before);
+        else if(hard)SAY("Then go and join %s!",f->before);else SAY("Perhaps. Now you have me.");
+    }else if(g->spared){
+        if(turn==0u)SAY("They had me beaten, and let me live.");else if(turn==1u)SAY("Why would they?");
+        else if(hard)SAY("Because they are soft.");else SAY("I still think about that.");
+    }else if(g->wins){
+        if(turn==0u)SAY("We beat them before.");else if(turn==1u)SAY("And if they come back?");
+        else if(hard)SAY("Then we do it again!");else SAY("Then stay close to me.");
+    }else if(g->nemesis>=0&&g->encounters){
+        if(turn==0u)SAY("Watch out for the %s they carry.",som_par_weapons[g->nemesis&7]);else if(turn==1u)SAY("The one that hurt you?");
+        else if(hard)SAY("Silence!");else SAY("That one. Keep your distance.");
+    }else if(f->rival[0]){
+        if(turn==0u)SAY("%s has fallen, I hear.",f->rival);else if(turn==1u)SAY("Our enemy? Who did it?");
+        else SAY("Someone we should fear.");
+    }else{
+        if(turn==0u)SAY("Anything on the road?");else if(turn==1u)SAY("Nothing moves, chief.");
+        else if(hard)SAY("Then look harder!");else SAY("Good. Stay awake.");
+    }
+#undef SAY
+    return turn==1u?2u:1u;
+}
 #endif

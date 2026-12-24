@@ -172,6 +172,8 @@ typedef struct {
     int hx,hy,d;                   /* its position, Manhattan distance */
     int hero_attacking;            /* in an attack pose now or within the last SOM_GD_ATTACK_WINDOW */
     int present[3],ax[3],ay[3];    /* every hero on its layer (alive) and where */
+    int chanting;                  /* the general is in the middle of a chant (a hit breaks it) */
+    int caster[3];                 /* ...who fights with spells (a target for the throwers) */
     int attacker[3];               /* ...in an attack pose within SOM_GD_ATTACK_WINDOW */
     int starting[3];               /* ...whose attack pose began this frame */
     int fx[3],fy[3];               /* ...facing (4-way unit vector) */
@@ -584,10 +586,14 @@ typedef struct {
     int8_t hero_of[SOM_GD_MEMBERS];  /* the hero each member is sent to, -1: the general's */
     int8_t protector,ward;        /* member guarding a ranged member, -1 none */
     uint8_t retreating;
+    unsigned long retreat_at;     /* when it was ordered */
+    uint8_t focus;                /* the caster the throwers are sent at + 1, 0 none */
 } SomGdCohort;
 #define SOM_GD_COHORT_DECIDE 30   /* frames between cohort decisions (targets, wards) */
 #define SOM_GD_THREAT 48          /* px: a hero this close threatens a ranged member */
 #define SOM_GD_REGROUP 144        /* px: a holding member this far from its general regroups */
+#define SOM_GD_BREAK_OFF 120ul     /* a retreat: this long everybody falls back, then the healthy cover the general */
+#define SOM_GD_FOCUS_REACH 176    /* px: a caster this near a thrower is worth an order */
 #define SOM_GD_RETREAT_PCT 35u    /* the general below this % of its starting HP: retreat */
 
 static inline void som_gd_toward(int fx,int fy,int tx,int ty,int slack,SomGdOrder *o){
@@ -687,8 +693,11 @@ static inline const char *som_gd_cohort(SomGdCohort *c,unsigned faction,const So
  *  - any class: a member on burning / charged ground steps off it; a healthy
  *    melee member stands between a threatened ranged member and the hero;
  *    a holding member far from its general regroups; the general below
- *    SOM_GD_RETREAT_PCT of its HP orders the retreat (melee guard it, the
- *    rest fall back);
+ *    SOM_GD_RETREAT_PCT of its HP orders the retreat (all fall back for
+ *    SOM_GD_BREAK_OFF frames, then melee guard it, the rest stay back);
+ *    throwers are sent at a caster of the party (focus), not by a Hunter or
+ *    a Shadow, who choose targets of their own;
+ *    a chanting general is covered while the chant lasts;
  *  - Knight: the presser meets the approaching hero, the others guard the
  *    general (its defensive position), a ranged one keeps its distance;
  *  - Hunter: `mark` is the hero its discipline marked (som_gd_hunter: the
@@ -707,7 +716,7 @@ static inline const char *som_gd_cohort_class(SomGdCohort *c,unsigned faction,un
     const char *event=som_gd_cohort(c,faction,v,m,frame,out);
     const unsigned temper=som_gd_temper(faction);
     if(temper==SOM_GD_TEMPER_NATIVE||v->hero<0){
-        c->isolated=-1;c->protector=c->ward=-1;c->retreating=0;
+        c->isolated=-1;c->protector=c->ward=-1;c->retreating=0;c->focus=0;
         for(int i=0;i<SOM_GD_MEMBERS;i++)c->hero_of[i]=-1;
         c->next_decide=0;
         for(int i=0;i<SOM_GD_MEMBERS;i++)if(m[i].live&&m[i].hazard&&(m[i].safe_sx||m[i].safe_sy)){
@@ -748,8 +757,30 @@ static inline const char *som_gd_cohort_class(SomGdCohort *c,unsigned faction,un
             }
         }
         const int retreat=c->advancing&&c->start_hp&&v->hp*100u<c->start_hp*SOM_GD_RETREAT_PCT;
-        if(retreat&&!c->retreating&&!event)event="orders the retreat";
+        if(retreat&&!c->retreating){c->retreat_at=frame;if(!event)event="orders the retreat";}
         c->retreating=(uint8_t)retreat;
+        /* the throwers' target: the party's caster nearest to one of them */
+        uint8_t focus=0;int fd=SOM_GD_FOCUS_REACH+1;
+        if(c->advancing&&!retreat&&gclass!=2u&&gclass!=4u&&temper!=SOM_GD_TEMPER_SHADOWS&&heroes>=2)
+            for(int i=0;i<SOM_GD_MEMBERS;i++)if(m[i].live&&m[i].ranged)for(int h=0;h<3;h++){
+                if(!v->present[h]||!v->caster[h])continue;
+                const int d=abs(v->ax[h]-m[i].x)+abs(v->ay[h]-m[i].y)-(c->focus==h+1?SOM_GD_PRESS_STICK:0);
+                if(d<fd){fd=d;focus=(uint8_t)(h+1);}
+            }
+        if(focus&&focus!=c->focus&&!event)event="sends the throwers at the caster";
+        c->focus=focus;
+    }
+    /* A chanting general is covered: by every healthy soldier who fights
+     * hand to hand, or, in a camp of throwers, by the healthy one nearest. */
+    int cover=-1;
+    if(v->chanting&&c->advancing&&!c->retreating&&v->hero>=0){
+        int cd=0x7FFF;
+        for(int i=0;i<SOM_GD_MEMBERS;i++){
+            if(!m[i].live||m[i].hp_pct<SOM_GD_INJURED_PCT)continue;
+            if(!m[i].ranged){cover=SOM_GD_MEMBERS;break;}
+            const int d=abs(m[i].x-v->mx)+abs(m[i].y-v->my);
+            if(d<cd){cd=d;cover=i;}
+        }
     }
     int side=1;
     for(int i=0;i<SOM_GD_MEMBERS;i++){
@@ -763,12 +794,17 @@ static inline const char *som_gd_cohort_class(SomGdCohort *c,unsigned faction,un
         int gx,gy;
         if(c->retreating){
             SomGdOrder n;memset(&n,0,sizeof(n));n.hero=(int8_t)v->hero;
-            if(!injured&&!m[i].ranged){
+            if(!injured&&!m[i].ranged&&frame>=c->retreat_at+SOM_GD_BREAK_OFF){
                 som_gd_guard_spot(v,v->hero,&gx,&gy);som_gd_toward(m[i].x,m[i].y,gx,gy,6,&n);n.role=SOM_GD_ROLE_GUARD;
             }else{
                 const int bx=v->mx-som_gd_sign(v->hx-v->mx)*SOM_GD_LINE_GAP*2,by=v->my-som_gd_sign(v->hy-v->my)*SOM_GD_LINE_GAP*2;
                 som_gd_toward(m[i].x,m[i].y,bx,by,8,&n);n.role=SOM_GD_ROLE_FALLBACK;n.hold=20u;
             }
+            *o=n;c->role[i]=o->role;continue;
+        }
+        if(!injured&&(cover==i||(cover==SOM_GD_MEMBERS&&!m[i].ranged))){
+            SomGdOrder n;memset(&n,0,sizeof(n));n.hero=(int8_t)v->hero;n.role=SOM_GD_ROLE_GUARD;
+            som_gd_guard_spot(v,v->hero,&gx,&gy);som_gd_toward(m[i].x,m[i].y,gx,gy,6,&n);
             *o=n;c->role[i]=o->role;continue;
         }
         if(i==c->protector&&c->ward>=0&&m[c->ward].live){
@@ -795,6 +831,13 @@ static inline const char *som_gd_cohort_class(SomGdCohort *c,unsigned faction,un
                 n.role=SOM_GD_ROLE_GUARD;*o=n;c->role[i]=o->role;
             }
             continue;
+        }
+        if(c->focus&&m[i].ranged&&o->role==SOM_GD_ROLE_ZONE){       /* the caster at throwing distance */
+            const int h=c->focus-1,d=abs(m[i].x-v->ax[h])+abs(m[i].y-v->ay[h]);
+            SomGdOrder n;memset(&n,0,sizeof(n));n.hero=(int8_t)h;n.role=SOM_GD_ROLE_ZONE;
+            if(d<SOM_GD_ZONE_MIN){n.sx=-som_gd_sign(v->ax[h]-m[i].x);n.sy=-som_gd_sign(v->ay[h]-m[i].y);n.walk=1;}
+            else if(d>SOM_GD_ZONE_MAX)som_gd_toward(m[i].x,m[i].y,v->ax[h],v->ay[h],0,&n);
+            *o=n;c->role[i]=o->role;continue;
         }
         switch(gclass){
         case 3u:                                         /* Knight */

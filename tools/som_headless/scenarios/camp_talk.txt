@@ -1,0 +1,23 @@
+# The camp of the goblin war band before it sees the party: the general and a
+# soldier talk, no order is shouted meanwhile, then it speaks to the party.
+#! expect-log CAMP RAKKA: Anything on the road\?
+#! expect-log CAMP soldier: Nothing moves, chief\.
+#! expect-no-log CAMP RAKKA: Anything[\s\S]*ORDER[\s\S]*CAMP RAKKA
+#! start field.srm
+frames 900
+hold B 4
+frames 200
+hold B 4
+frames 200
+hold B 4
+frames 200
+hold B 4
+frames 300
+cmd goto_map 286 78
+frames 200
+shot camp
+frames 100
+shot camp2
+frames 180
+shot camp3
+frames 300

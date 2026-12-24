@@ -1,0 +1,38 @@
+# The general remembers who hurt it when the party walked away, and says so
+# when they fight again.
+#! expect-log GOTO map 16[\s\S]*ORDER MOGG \(known\): .*(boy|swordsman|cleric|mage)
+#! env FLXTR_SOM_PARLEY=0
+#! start field.srm
+frames 900
+hold B 4
+frames 200
+hold B 4
+frames 200
+hold B 4
+frames 200
+hold B 4
+cmd goto_map 23
+frames 300
+cmd goto_map 23
+cmd class_0
+frames 300
+monster 1 24 0
+hold B 2
+frames 58
+monster 1 24 0
+hold B 2
+frames 58
+monster 1 24 0
+hold B 2
+frames 30
+peek
+cmd goto_map 16
+frames 300
+cmd goto_map 23
+cmd class_0
+frames 300
+monster 1 24 0
+hold B 2
+frames 58
+hold B 2
+frames 400

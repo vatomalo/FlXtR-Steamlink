@@ -1,0 +1,25 @@
+# The party breaks a barrel in the street with a thrown crate (towns are
+# bare-handed: L2+A lifts, then throws). Those who stood by saw it, nobody
+# else in town knows yet.
+#! expect-log SOCIETY news \d+: smashed\s+/ barrel \(map 131\)
+#! expect-log SOCIETY slot \d+ kind \w+ \w+ at \d+,\d+: knows 0001, saw 0001
+#! expect-log SOCIETY slot \d+ kind \w+ \w+ at \d+,\d+: knows 0000, saw 0000
+#! start campaign/real_potos_village_20261113.state
+walkto 328 632 62
+walkto 328 504 158
+walkto 344 504 46
+walkto 344 424 110
+walkto 420 424 160
+hold RIGHT 4
+frames 20
+cmd object_spawn crate -1 -1
+frames 10
+cmd object_damage 1 3
+cmd object_spawn barrel 482 426
+cmd object_interact
+frames 60
+cmd object_throw
+frames 90
+cmd society_show
+frames 700
+shot smashed

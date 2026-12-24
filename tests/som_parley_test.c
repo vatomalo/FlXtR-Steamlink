@@ -44,6 +44,18 @@ int main(void){
         }
         for(unsigned c=0;c<SOM_CRY_COUNT;c++)for(unsigned r=0;r<3u;r++)assert(strlen(som_par_cry(&g,c,r))&&strlen(som_par_cry(&g,c,r))<=26u);
     }
+    for(unsigned id=1;id<200u;id++){                       /* orders, answers and camp talk: short, whole, no loose '%' */
+        SomGeneral c;memset(&c,0,sizeof(c));c.id=id*77u;c.faction=id%SOM_FAC_COUNT;c.nemesis=(int)(id%9u)-1;c.encounters=id&1u;
+        c.wins=id%5u==0;c.spared=id%7u==0;c.broken=id%11u==0;
+        SomParFacts y;memset(&y,0,sizeof(y));y.lost=id%13u==0;if(id%3u==0)snprintf(y.before,sizeof(y.before),"Ashen Bone");if(id%4u==0)snprintf(y.rival,sizeof(y.rival),"Ashen Bone");
+        char o[60];
+        for(unsigned k=0;k<SOM_CALL_COUNT;k++)for(unsigned q=0;q<3u;q++){
+            som_par_call(&c,k,"Weaponmaster",q,o,sizeof(o));assert(strlen(o)>3u&&strlen(o)<=40u&&!strchr(o,'%'));
+            assert(strlen(som_par_reply(&c,k,q==0,q))<=22u);
+        }
+        for(unsigned q=0;q<4u;q++){const unsigned who=som_par_camp_talk(&c,&y,q,o,sizeof(o));
+            assert(who==(q==1u?2u:q<3u?1u:0u)&&(!who||(strlen(o)>4u&&strlen(o)<=48u&&!strchr(o,'%'))));}
+    }
     assert(outcomes==0x3Fu&&tempers==0x3Fu);
     /* a kept word counts, a broken one is not forgotten */
     SomGeneral g;memset(&g,0,sizeof(g));g.id=9;g.rank=1;g.nemesis=-1;SomParFacts x;memset(&x,0,sizeof(x));x.standing=1;char r[100];

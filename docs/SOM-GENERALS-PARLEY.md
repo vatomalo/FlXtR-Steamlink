@@ -20,7 +20,8 @@ Empire, the dead and the land).
 | Spare / No mercy | when it yields at 30% health (the proud never do): it leaves its loot and lives |
 
 Five minutes of world time pass before a camp talks again; until then the last
-word stands. In battle it cries short lines over its head; nothing stops.
+word stands. In battle it cries short lines over its head and speaks its orders aloud
+(`SOM-SOCIETY.md`); nothing stops.
 
 Safety: a box opens only from the idle native field loop (no event, menu, fade,
 mode, raid or automatic play) and ends in the game's own closing event. While

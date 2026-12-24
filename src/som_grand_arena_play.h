@@ -29,6 +29,7 @@ static struct {
     /* faction war */
     SgaWar war;uint8_t banner[2];unsigned long fell[SGA_MAX_FOES];
     unsigned bosses;                     /* go home, then to the boss rush */
+    unsigned lose;                       /* test command lists_lose */
     unsigned hub;                        /* the visit goes through the castle: home is there after a match */
     unsigned pilot,plays,path;unsigned long asked,blow,off[SGA_MAX_FOES];
 } gar;
@@ -165,6 +166,40 @@ static int som_gar_open(const uint8_t *ram){
             (unsigned long)gar_book.medals,(unsigned long)gar_book.next);
     return 1;
 }
+/* Which map a match's ground is learned from. */
+static unsigned som_gar_sample(const SgaMatch *m){
+    const SomBiome *b=&som_biomes[m->land];
+    return b->sample[b->layout==SBIO_OPEN&&!sga_rooms(m->layout)?m->seed%3u:0u];
+}
+static void som_gar_plan(unsigned format,int rating,unsigned party,uint32_t only,SgaMatch *m){
+    sga_arrange(&gar_book,m,format,rating,party,only);
+    if(format==SGA_CUP){m->wins_needed=(uint8_t)sga_wins_needed(format,gar_book.ev.round,0);if(gar_book.ev.round==2u)m->land=gar_book.ev.land;}
+}
+/* While the party walks about the castle or reads a result, the grounds it
+ * may ask for next are made in the background, the likeliest first. What is
+ * not asked for stays on the disk and is right again the next time. */
+static void som_gar_look_ahead(const uint8_t *ram){
+    static struct {uint32_t next;unsigned done;int hub;} look={~0u,0,0};
+    const int in_hub=gar.phase==GAR_HUB||gar.phase==GAR_HUB_ANSWER||gar.phase==GAR_MENU_ANSWER,after=gar.phase==GAR_PAY||gar.phase==GAR_AFTER||gar.phase==GAR_AFTER_ANSWER;
+    if((!in_hub&&!after)||!gar_book_ready||frame_number%20ul)return;
+    if(look.next!=gar_book.next||look.hub!=in_hub){look.next=gar_book.next;look.hub=in_hub;look.done=0;}
+    const int event=sga_event_open(&gar_book);const unsigned party=som_gar_present(ram);
+    for(;look.done<4u;look.done++){
+        unsigned format=SGA_DUEL;uint32_t only=sga_all();SgaMatch m;
+        if(look.done==0u&&(event||after)){                                       /* the running event, or the same again */
+            format=after?gar.m.format:gar_book.ev.kind==SGA_EV_CUP?SGA_CUP:SGA_LEAGUE;
+            if(format==SGA_PRACTICE||format==SGA_RUSH)continue;
+            if(format==SGA_CUP||format==SGA_LEAGUE){if(!event)continue;only=1u<<sga_event_foe(&gar_book.ev);}
+        }else if(look.done==1u&&after){if(gar.m.format!=SGA_DUEL)continue;only=1u<<gar.m.foe[0];}      /* the rematch */
+        else if(look.done==0u||look.done==1u){if(look.done==0u)continue;}         /* the registrar's duel */
+        else if(after)continue;
+        else{if(som_hub_rival(look.done-2u)>=SGA_FIGHTERS)continue;only=1u<<som_hub_rival(look.done-2u);}
+        som_gar_plan(format,sga_career(&gar_book,format,gar.hero)->rating,party,only,&m);
+        const int r=snt_worker_request(m.land,som_gar_sample(&m),sga_rooms(m.layout),1u,m.seed,NULL);
+        if(!r)return;
+        fprintf(stderr,"[som-ai] LISTS ground ahead: %s in %s %s\n",sga_format_names[format],som_biomes[m.land].name,r>0?"ready":"failed");
+    }
+}
 /* The next match is drawn up and its ground is made while people talk. */
 static void som_gar_draw(const uint8_t *ram,unsigned format,uint32_t only){
     const unsigned party=som_gar_present(ram);
@@ -185,8 +220,7 @@ static void som_gar_draw(const uint8_t *ram,unsigned format,uint32_t only){
             if((only>>f&1u)&&(best>=SGA_FIGHTERS||abs(gar_book.f[f].c.rating-rating)<abs(gar_book.f[best].c.rating-rating)))best=f;
         }
     }
-    sga_arrange(&gar_book,&gar.m,format,rating,party,only);
-    if(format==SGA_CUP){gar.m.wins_needed=(uint8_t)sga_wins_needed(format,gar_book.ev.round,0);if(gar_book.ev.round==2u)gar.m.land=gar_book.ev.land;}
+    som_gar_plan(format,rating,party,only,&gar.m);
     memset(&gar.out,0,sizeof(gar.out));gar.round=gar.won=gar.lost=gar.stage=0;gar.leaving=0;
     gar.phase=GAR_MAKE;gar.deadline=snt_now_ms()+SOM_EXP_WAIT_MS;
     char foe[48]="";if(gar.m.foes)snprintf(foe,sizeof(foe)," against %s",sga_fighters[gar.m.foe[0]].name);
@@ -205,10 +239,13 @@ static void som_gar_make(uint8_t *ram){
         if(gar.first)memset(&gar,0,sizeof(gar));else gar.phase=som_gar_back();
         return;
     }
-    const unsigned rooms=sga_rooms(gar.m.layout);
-    const unsigned sample=b->sample[b->layout==SBIO_OPEN&&!rooms?gar.m.seed%3u:0u];
-    const int r=snt_worker_request(gar.m.land,sample,rooms,1u,gar.m.seed,&place);
-    if(!r)return;
+    const int r=snt_worker_request(gar.m.land,som_gar_sample(&gar.m),sga_rooms(gar.m.layout),1u,gar.m.seed,&place);
+    if(!r){
+        if(!snt_worker_slow())return;
+        const unsigned quick=sbio_quick(gar.m.seed,1u<<gar.m.land);
+        fprintf(stderr,"[som-ai] LISTS %s takes too long, the match moves to %s\n",b->name,som_biomes[quick].name);
+        gar.m.land=(uint8_t)quick;gar.deadline=snt_now_ms()+SOM_EXP_WAIT_MS;return;
+    }
     if(r<0||!som_overlay_field()||sga_spots(&place,gar.m.seed,SGA_MAX_FOES,gar.spot)<SGA_MAX_FOES){
         if(r>=0&&!som_overlay_field())return;
         gar.m.land=(uint8_t)((gar.m.land+7u)%SBIO_COUNT);gar.m.seed=sga_mix(gar.m.seed,1u,1u);     /* no fair ground: another land */
@@ -549,6 +586,8 @@ static void som_gar_frame(void){
     uint8_t *ram=som_live_wram();
     if(ram){som_rush_watch(ram);som_hub_goods(ram);}
     if(!gar.phase||!ram)return;
+    som_gar_look_ahead(ram);
+    if(gar.lose&&gar.phase==GAR_FIGHT){gar.lose=0;for(unsigned who=0;who<3u;who++)if(!(gar.benched>>who&1u))som_put_word(ram+0xE182u+0x200u*who,0);}
     const unsigned map=som_word(ram+0xDC)&0x1FFu;
     if(gar.phase==GAR_MENU_ANSWER||gar.phase==GAR_AFTER_ANSWER){if(som_exp_answered(ram))som_gar_answer(ram);return;}
     if(gar.phase==GAR_MAKE){som_gar_make(ram);return;}
@@ -772,7 +811,7 @@ static int som_gar_command(const char *command){
             som_put_word(m+2,(uint16_t)(som_word(h+2)+24u*k));som_put_word(m+4,(uint16_t)(som_word(h+4)-16u));som_queue_damage(m,999u,som_pad1_member_in(ram),SOM_ABIL_OTHER);}
         return 1;
     }
-    if(!strcmp(command,"lists_lose")&&gar.phase==GAR_FIGHT){for(unsigned who=0;who<3u;who++)if(!(gar.benched>>who&1u))som_put_word(ram+0xE182u+0x200u*who,0);return 1;}
+    if(!strcmp(command,"lists_lose")&&gar.phase>=GAR_GO&&gar.phase<=GAR_FIGHT){gar.lose=1;return 1;}      /* between two fighters: as soon as the next stands there */
     if(!strcmp(command,"lists_stray")&&gar.phase==GAR_FIGHT){               /* behind the walls, where nobody gets */
         for(unsigned k=0;k<gar.foes;k++)if(gar.state[k]==1u){uint8_t *m=ram+0xE600u+0x200u*gar.slot[k];const uint8_t *h=ram+0xE000u+0x200u*(som_pad1_member_in(ram)%3u);som_put_word(m+2,(uint16_t)(som_word(h+2)-16u));som_put_word(m+4,24u);}
         return 1;

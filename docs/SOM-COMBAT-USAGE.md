@@ -48,6 +48,13 @@ Do not confuse scripted or synthetic results with human play.
   P1 slot is identified but is not necessarily human.
 - Confirmed damage by owner/discipline, ability, source; shared and unknown
   attribution remain separate. Damage is queued/observed, not exact HP loss.
+- Why a request was refused, as observed in the frame of the refusal: menu,
+  resources, down, casting, stunned, animation, no_target, range, other. It is
+  not the handler's own word; "other" covers cooldowns, terrain, equipment and
+  level.
+- How long each blow holds the hero, whether a hit cut it short, how many
+  frames after player one's last B press it began, and per sample how many of
+  the last 60 frames a hero was knocked down or held, and how many casting.
 - Defensive/heal events and sampled HP, MP and attack pose at intervals of 60
   game frames when monster slots are alive, excluding the friendly familiar.
   This is exposure to a loaded monster, not exact fighting time.
@@ -57,6 +64,28 @@ This is not complete coverage of all techniques or duel-specific effects. A
 handler returning success may not land. Long-range projectiles may be credited
 to the class equipped when the event was observed. Skill ID mappings reflect
 the version of the core captured.
+
+## Comparing classes in the same fight
+
+`tools/som_headless/class_lab.py` plays one arena duel per discipline against
+the same named fighter on the same ground, with real buttons, three times each
+from different frames, and writes `lab.json` with medians and ranges:
+
+```sh
+python3 tools/som_headless/class_lab.py --rom "$ROM" --out build/lab -j 12
+python3 tools/som_headless/class_lab.py --rom "$ROM" --out build/lab2 --baseline build/lab/lab.json
+python3 tools/som_combat_review.py build/lab/class*/run.log --source headless --out-dir build/lab-review
+```
+
+It measures the plain B loop of a class: the test player walks up and strikes,
+and uses no technique, evade or spell. A class whose strength lies there looks
+weak in it. Read a difference smaller than the range of the runs as noise.
+
+## Still not measured
+
+Unique IDs from a request through its attack to its effect, transitions within
+B strings, cancel windows offered and taken, chances to defend that were
+missed, exact cooldown refusals, causes of death.
 
 ## Class improvement protocol
 
@@ -69,7 +98,7 @@ Compare the same test before and after each tuning change. Start with:
    before judging stealth usage.
 2. Weapon disciplines: attack-pose conversion, recovery/cancel opportunities,
    defense events, follow-up windows and defensive punish choices. Add explicit
-   combo transition and refusal-reason events before judging input latency.
+   combo transition events before judging the strings.
 3. Casters: spell requests/acceptance by ID, MP exhaustion and support outcomes.
    Add cast targets, status application, resistances and resource/refusal
    reasons before balancing elemental or magical interactions.

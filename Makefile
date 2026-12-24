@@ -747,6 +747,12 @@ test-som-arena-hub:
 	$(CC) $(CFLAGS) tests/som_arena_hub_test.c -o build/som-arena-hub-test
 	./build/som-arena-hub-test
 
+.PHONY: test-som-second-wind
+test-som-second-wind:
+	mkdir -p build
+	$(CC) $(CFLAGS) tests/som_second_wind_test.c -o build/som-second-wind-test
+	./build/som-second-wind-test
+
 .PHONY: test-som-spy
 test-som-spy:
 	mkdir -p build

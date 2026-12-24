@@ -14,6 +14,8 @@ cmd camera_off
 frames 30
 poke E182 200
 poke E183 0
+# the healer has no MP: the HP at home is what the visit gave back
+poke E386 0
 cmd lists duel 3 forest
 until u16 00DC == 503 12000
 until_field 600

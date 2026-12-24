@@ -130,6 +130,7 @@ static int render_policy_seen;
 #include "som_gather.h"
 #include "som_lineage.h"
 #include "som_combat_events.h"
+#include "som_second_wind.h"
 static void som_fight_configure(void);
 static void som_fight_set_level(unsigned level);
 static void som_fight_general_elected(unsigned i);
@@ -510,6 +511,7 @@ static int som_exp_command(const char *command);
 static int som_gar_command(const char *command);
 static int som_hub_open(const uint8_t *ram);
 static int som_hub_active(void);
+static unsigned som_hub_rival(unsigned i);
 static int som_gar_down(uint8_t *ram);
 static int som_gar_active(void);
 static int som_gar_practice(void);
@@ -1792,13 +1794,33 @@ static void som_usage_begin(void){
     fprintf(stderr,"[som-ai] COMBAT_USAGE {\"v\":1,\"type\":\"begin\",\"frame\":%lu}\n",frame_number);
     combat_usage_session=1;
 }
+/* What stood in the way of a refused move, as seen in the frame it was
+ * refused: the first that holds. An observation, not the handler's own word;
+ * "other" covers cooldowns, terrain, equipment and level. */
+static unsigned long usage_unpaid;           /* the energy bar said no in this frame */
+static const char *som_usage_reason(const uint8_t *ram,unsigned who){
+    const uint8_t *h=ram+0xE000u+0x200u*who;unsigned near_=65535u;
+    if(ram[0xD0]||ram[0x7D]==1u||ram[0xE4]!=1u||ram[0xE6]!=0x0Fu)return "menu";
+    if(usage_unpaid==frame_number&&frame_number)return "resources";
+    if(!som_word(h+0x182))return "down";
+    if(h[0x60])return "casting";
+    if(h[0x1C]==0x40u)return "stunned";              /* 0x40 is also the state of a caster */
+    if(h[0x1C])return "animation";
+    for(unsigned k=0;k<3u;k++){
+        const uint8_t *m=ram+0xE600u+0x200u*k;
+        if(m[0]!=1u||!som_word(m+0x182)||(m[0x191]&0x80u))continue;
+        const unsigned d=(unsigned)(labs((long)som_word(m+2)-(long)som_word(h+2))+labs((long)som_word(m+4)-(long)som_word(h+4)));
+        if(d<near_)near_=d;
+    }
+    return near_==65535u?"no_target":near_>96u?"range":"other";
+}
 static void som_usage_action(const uint8_t *ram,unsigned who,const char *action,unsigned variant,int ok){
     if(combat_trace!=1||!ram||who>=3u)return;
     if(!combat_usage_session)som_usage_begin();
     fprintf(stderr,"[som-ai] COMBAT_USAGE {\"v\":1,\"type\":\"action\",\"frame\":%lu,"
             "\"map\":%u,\"hero\":%u,\"class\":%u,\"p1_slot\":%u,\"action\":\"%s\","
-            "\"variant\":%u,\"accepted\":%u}\n",frame_number,som_word(ram+0xDC),who,
-            som_disc_member_class(&disciplines,who),som_pad1_member_in(ram),action,variant,ok!=0);
+            "\"variant\":%u,\"accepted\":%u,\"reason\":\"%s\"}\n",frame_number,som_word(ram+0xDC),who,
+            som_disc_member_class(&disciplines,who),som_pad1_member_in(ram),action,variant,ok!=0,ok?"":som_usage_reason(ram,who));
 }
 static SomCevActorView combat_view[SOM_CEV_ACTORS];   /* this frame's, for consumers */
 static int som_combat_actor_of(const uint8_t *ram,const uint8_t *actor){
@@ -1901,7 +1923,22 @@ static void som_combat_observe(uint8_t *ram){
         attacking[i]=x->active&&(o[0x1C]==0x20u||o[0x1C]==0x80u);
     }
     unsigned usage_starts=0;
+    static unsigned long usage_from[3],usage_press;static unsigned usage_b,usage_held[3],usage_cast[3];
     if(combat_trace==1){
+        const unsigned b=som_intro_physical_buttons()&1u<<RETRO_DEVICE_ID_JOYPAD_B;
+        if(b&&!usage_b)usage_press=frame_number;
+        usage_b=b;
+        for(unsigned i=0;i<3u;i++){
+            const uint8_t *h=ram+0xE000u+0x200u*i;
+            usage_held[i]+=field&&combat_view[i].alive&&h[0x1C]==0x40u&&!h[0x60];
+            usage_cast[i]+=field&&combat_view[i].alive&&h[0x60]!=0u;
+            if(attacking[i]&&!combat.a[i].attacking)usage_from[i]=frame_number;
+            else if(!attacking[i]&&usage_from[i]){
+                fprintf(stderr,"[som-ai] COMBAT_USAGE {\"v\":1,\"type\":\"attack_end\",\"frame\":%lu,\"hero\":%u,\"class\":%u,\"frames\":%lu,\"cut\":%u}\n",
+                        frame_number,i,som_disc_member_class(&disciplines,i),frame_number-usage_from[i],h[0x1C]==0x40u&&!h[0x60]);
+                usage_from[i]=0;
+            }
+        }
         if(!combat_usage_session)som_usage_begin();
         for(unsigned i=0;i<3u;i++)if(attacking[i]&&!combat.a[i].attacking)usage_starts|=1u<<i;
     }
@@ -1922,9 +1959,10 @@ static void som_combat_observe(uint8_t *ram){
             const unsigned cls=som_disc_member_class(&disciplines,i);
             if(usage_starts&(1u<<i))
                 fprintf(stderr,"[som-ai] COMBAT_USAGE {\"v\":1,\"type\":\"attack\",\"frame\":%lu,"
-                        "\"map\":%u,\"hero\":%u,\"class\":%u,\"p1_slot\":%u,\"attack_id\":%u,\"enemies\":%u}\n",
+                        "\"map\":%u,\"hero\":%u,\"class\":%u,\"p1_slot\":%u,\"attack_id\":%u,\"enemies\":%u,\"since_press\":%u}\n",
                         frame_number,som_word(ram+0xDC),i,cls,som_pad1_member_in(ram),
-                        (unsigned)som_cev_attack_id(&combat,i),enemies);
+                        (unsigned)som_cev_attack_id(&combat,i),enemies,
+                        i==som_pad1_member_in(ram)&&usage_press&&frame_number-usage_press<=60ul?(unsigned)(frame_number-usage_press):255u);
             if(field&&enemies&&combat_view[i].alive&&frame_number%60ul==0ul){
                 unsigned nearest=65535u;
                 for(unsigned k=3u;k<SOM_CEV_ACTORS;k++){
@@ -1936,10 +1974,11 @@ static void som_combat_observe(uint8_t *ram){
                 }
                 fprintf(stderr,"[som-ai] COMBAT_USAGE {\"v\":1,\"type\":\"sample\",\"frame\":%lu,"
                         "\"map\":%u,\"hero\":%u,\"class\":%u,\"p1_slot\":%u,\"enemies\":%u,"
-                        "\"hp\":%u,\"max_hp\":%u,\"mp\":%u,\"attacking\":%u,\"nearest\":%u,\"level\":%u}\n",
+                        "\"hp\":%u,\"max_hp\":%u,\"mp\":%u,\"attacking\":%u,\"nearest\":%u,\"level\":%u,\"held\":%u,\"casting\":%u}\n",
                         frame_number,som_word(ram+0xDC),i,cls,som_pad1_member_in(ram),enemies,
                         combat_view[i].hp,som_word(h+0x184),(unsigned)h[0x186],attacking[i]!=0,
-                        nearest,cls<SOM_DISCIPLINE_COUNT?(unsigned)disciplines.level[i][cls]:0u);
+                        nearest,cls<SOM_DISCIPLINE_COUNT?(unsigned)disciplines.level[i][cls]:0u,usage_held[i],usage_cast[i]);
+                usage_held[i]=usage_cast[i]=0;
             }
         }
         while((e=som_cev_next(&combat,&combat_trace_cursor))){
@@ -8628,6 +8667,35 @@ static int som_kawarimi_one(uint8_t *ram,unsigned who){
             toucher>=0?"touched":"hit",x0,y0,x,y);
     return 1;
 }
+/* Second wind (src/som_second_wind.h): the state after each frame, and the
+ * game's hit records of a guarded hero cleared before the next one, as the
+ * dodge does it (som_evade_shield) but without giving HP back. */
+static SomSecondWind second_wind[SOM_PARTY_MEMBERS];
+static uint8_t second_wind_on;
+static void som_second_wind_shield(uint8_t *ram){
+    for(unsigned who=0;who<SOM_PARTY_MEMBERS;who++){
+        uint8_t *h=ram+0xE000u+0x200u*who;
+        if(!(second_wind_on>>who&1u)||h[0]!=1u)continue;
+        const int due=som_word(h+0x1F1)!=0u;
+        h[0x059]=0;h[0x1F1]=h[0x1F2]=0;
+        if(due)som_combat_rebase(h);
+    }
+}
+static void som_second_wind_frame(uint8_t *ram){
+    second_wind_on=0;
+    if(!ram)return;
+    const int field=ram[0xE4]==1u&&ram[0xE6]==0x0Fu&&!ram[0xD0]&&ram[0x7D]!=1u;
+    for(unsigned who=0;who<SOM_PARTY_MEMBERS;who++){
+        const uint8_t *h=ram+0xE000u+0x200u*who;
+        const int down=h[0x1C]==0x40u&&(h[0x11]==0x8Du||h[0x11]==0x86u),striking=h[0x1C]==0x20u||h[0x1C]==0x80u;
+        const int r=swind_frame(&second_wind[who],(uint32_t)frame_number,field&&h[0]==1u&&som_word(h+0x182)>0u,down,striking);
+        if(r)second_wind_on|=(uint8_t)(1u<<who);
+        if(r!=2)continue;
+        if(who==som_pad1_member_in(ram))som_overlay_say(&overlay,"^Second wind!",40u);
+        fprintf(stderr,"[som-ai] SECOND WIND %s: pinned down, hits pass by for a second\n",som_party_names[who]);
+    }
+    if(second_wind_on)som_second_wind_shield(ram);
+}
 static int som_kawarimi_check(uint8_t *ram){
     if(!ram)return 0;
     int fired=0;
@@ -8704,6 +8772,7 @@ static void som_hop_step(void){
        kawarimi[0].guard||kawarimi[1].guard||kawarimi[2].guard)
         som_kawarimi_check(som_live_wram());
     if(camera_catch_until)som_camera_catch_frame(backend_retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM));
+    if(second_wind_on&&som_live_wram())som_second_wind_shield(som_live_wram());
     if(!evade_active)return;
     uint8_t *ram=backend_retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM);
     if(!ram)return;
@@ -15420,13 +15489,16 @@ static void snt_cache_write(const SntJob *j,const SntTown *t){
 #include <sys/syscall.h>
 extern long syscall(long number,...);   /* hidden by -std=c99 */
 #endif
+#define SNT_WAIT_NICE (-3)      /* RetroArch's threads run at -5: a third of the processor, the sound keeps up */
 static int snt_worker_tid,snt_worker_quiet=19,snt_worker_hurried;
+static double snt_wait_from;static uint32_t snt_wait_gen;static int snt_wait_moved;
 static void snt_worker_hurry(int on){
+    if(!on){snt_wait_from=0;snt_wait_moved=0;}
 #ifdef __linux__
     const int tid=__atomic_load_n(&snt_worker_tid,__ATOMIC_ACQUIRE);
     if(!tid||on==snt_worker_hurried)return;
     snt_worker_hurried=on;
-    if(setpriority(PRIO_PROCESS,(id_t)tid,on?0:__atomic_load_n(&snt_worker_quiet,__ATOMIC_RELAXED))!=0&&on)
+    if(setpriority(PRIO_PROCESS,(id_t)tid,on?SNT_WAIT_NICE:__atomic_load_n(&snt_worker_quiet,__ATOMIC_RELAXED))!=0&&on&&setpriority(PRIO_PROCESS,(id_t)tid,0)!=0)
         fprintf(stderr,"[shadow-town] worker stays quiet (no right to raise it)\n");
 #else
     (void)on;(void)snt_worker_hurried;(void)snt_worker_tid;(void)snt_worker_quiet;
@@ -15588,6 +15660,21 @@ static int shadow_town_begin(uint32_t seed,const uint8_t *ram,const char *host,u
     fprintf(stderr,"[shadow-town] waiting for town %u (%u residents, seed %08lX, biome %s, sample %u)\n",source,count,
             (unsigned long)snt_pending.seed,som_biomes[snt_pending.venue.biome].name,snt_pending.venue.sample);
     return 1;
+}
+/* The party has stood waiting for this one land for too long: the caller takes
+ * a quick one (sbio_quick) instead of calling the whole journey off. Once for
+ * each wait: the quick one then has all the time there is. */
+#define SNT_PATIENCE_MS 15000.0
+static double snt_patience;     /* test command place_patience, FLXTR_SOM_PLACE_PATIENCE (tests: a busy PC must not change the land) */
+static int snt_worker_slow(void){
+    pthread_mutex_lock(&snt_worker.mu);
+    const uint32_t gen=snt_worker.want.gen;const int busy=snt_worker.done.gen!=gen;
+    pthread_mutex_unlock(&snt_worker.mu);
+    const double now=snt_now_ms();
+    if(!busy||snt_wait_moved)return 0;
+    if(!snt_wait_from||gen!=snt_wait_gen){snt_wait_from=now;snt_wait_gen=gen;return 0;}
+    if(snt_patience<=0){const char *e=getenv("FLXTR_SOM_PLACE_PATIENCE");snt_patience=e&&atof(e)>0?atof(e):SNT_PATIENCE_MS;}
+    return snt_wait_moved=now-snt_wait_from>=snt_patience;
 }
 /* The place into both images; its biome's song starts once the party stands
  * there, and the old one is put on again at home when the map there does not. */
@@ -15929,6 +16016,7 @@ RETRO_API bool flxtr_som_ai_command(const char *command){
     if(command&&!strncmp(command,"spy",3))return som_spy_command(command)!=0;
     if(command&&!strncmp(command,"lists",5))return som_gar_command(command)!=0;
     if(command&&!strncmp(command,"shadow_pace ",12)){shadow_test_pace=(unsigned)atoi(command+12)%1000u;return true;}
+    if(command&&!strncmp(command,"place_patience ",15)){snt_patience=atof(command+15);return 1;}     /* ms before a slow land is given up */
     if(command&&!strncmp(command,"shadow_biome ",13)){          /* any other word: back to the usual choice */
         snt_forced_biome=sbio_find(command+13);
         fprintf(stderr,"[shadow-town] biome %s\n",snt_forced_biome<SBIO_COUNT?som_biomes[snt_forced_biome].name:"by the land");
@@ -24433,6 +24521,7 @@ static void som_run_frame(void){
     if(turbo_test&&post_ram&&cart_flip_y)
         som_cart_flip_after(post_ram);
     if(test_enabled&&on_turbo)som_evade_tick();
+    if(turbo_test)som_second_wind_frame(som_live_wram());
     if(test_enabled&&on_turbo)som_weapon_trace_frame();
     if(test_enabled&&on_turbo)som_ring_ai_tick();
     som_idle_tick();
@@ -25428,6 +25517,7 @@ static int som_energy_pay(unsigned e,unsigned ap,const char *what){
     const unsigned cls=som_actor_class();
     if(energy_free||cls>=SOM_DISCIPLINE_COUNT)return 1;
     if(som_energy_can(som_actor_energy(),cls,e,ap))return 1;
+    usage_unpaid=frame_number;
     char text[48];
     if(som_actor_energy()->ap<ap)snprintf(text,sizeof(text),"^No AP|%s",what);
     else snprintf(text,sizeof(text),"^Not enough %s|%s needs %u",som_energy_name(cls),what,e);

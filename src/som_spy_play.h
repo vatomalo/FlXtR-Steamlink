@@ -101,7 +101,12 @@ static void som_spy_make(uint8_t *ram){
     }
     if(spy.land>=SBIO_COUNT)do spy.land=sex_mix(spy.seed,spy_record.next,spy.land)%SBIO_COUNT;while(spy.land==SBIO_SHIP||spy.land==SBIO_DESERT);      /* slow to make; palms hide hero and guards */
     const int r=snt_worker_request(spy.land,som_biomes[spy.land].sample[0],SEX_ROOMS,1u,spy_seed(spy.seed,spy_record.next),&place);
-    if(!r)return;
+    if(!r){
+        if(!snt_worker_slow())return;
+        const unsigned quick=sbio_quick(spy.seed,1u<<spy.land);
+        fprintf(stderr,"[som-ai] SPY %s takes too long, the job is in %s\n",som_biomes[spy.land].name,som_biomes[quick].name);
+        spy.land=quick;spy.deadline=snt_now_ms()+SOM_EXP_WAIT_MS;return;
+    }
     if(r<0||!spy_draw(&spy_job,&place,spy.seed,spy_record.next,spy.land)){
         fprintf(stderr,"[som-ai] SPY no job in %s, trying another land\n",som_biomes[spy.land].name);
         do spy.land=(spy.land+7u)%SBIO_COUNT;while(spy.land==SBIO_SHIP||spy.land==SBIO_DESERT);

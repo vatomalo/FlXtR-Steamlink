@@ -4,6 +4,7 @@ import argparse
 from collections import Counter, defaultdict
 import json
 from pathlib import Path
+import statistics
 import urllib.request
 
 MARKER = "COMBAT_USAGE "
@@ -25,6 +26,8 @@ LIMITATIONS = [
     "Sample counts are one snapshot every 60 game frames with living monster slots present, excluding the familiar. Presence is not proof of engagement or elapsed real time.",
     "Damage is queued/observed, not necessarily HP removed; shared damage is not credited to one hero. Native spell caster is unknown.",
     "Class on events is the class at observation, not necessarily at launch. Uninstrumented skills, PvP/duels, and other combat outside these handlers are not fully covered.",
+    "Refusal reasons are what was observed in that frame (menu, resources, down, casting, stunned, animation, no_target, range, other), not the handler's own word; other includes cooldowns, terrain, equipment and level.",
+    "unable_to_act counts knockdown and held states, not casting. press_to_swing is from the last B press of player one within 60 frames; the test player presses while the gauge fills.",
     "No evidence of a skill is not evidence of a bad or unused skill: availability, class level, gear, situation and input opportunity need controlled tests.",
 ]
 
@@ -39,6 +42,7 @@ def aggregate(paths, source):
     actions = defaultdict(Counter)
     damage = defaultdict(Counter)
     starts, converted, seen = {}, set(), set()
+    holds, delays = defaultdict(list), defaultdict(list)
     source_damage, raw_kinds = Counter(), Counter()
     for file_index, path in enumerate(paths):
         session, last_seq = 0, None
@@ -56,6 +60,7 @@ def aggregate(paths, source):
                         "sample": ("frame", "hero", "class", "p1_slot", "hp", "max_hp", "mp", "attacking"),
                         "attack": ("frame", "hero", "class", "p1_slot", "attack_id", "enemies"),
                         "action": ("frame", "hero", "class", "p1_slot", "variant", "accepted"),
+                        "attack_end": ("frame", "hero", "class", "frames", "cut"),
                         "event": ("frame", "seq", "owner", "target", "class", "target_class", "kind",
                                   "source", "ability", "flags", "damage", "attack_id"),
                     }[kind]
@@ -84,14 +89,23 @@ def aggregate(paths, source):
                     stats["attack_pose_samples"] += bool(ev["attacking"])
                     stats["low_hp_samples"] += bool(ev["max_hp"] and ev["hp"] * 4 <= ev["max_hp"])
                     stats["zero_mp_samples"] += ev["mp"] == 0
+                    if type(ev.get("held")) is int:
+                        stats["held_frames"] += ev["held"]
+                        stats["held_frames_of"] += 60
+                        stats["casting_frames"] += ev.get("casting") or 0
                     if type(ev.get("nearest")) is int and 0 <= ev["nearest"] < 65535:
                         stats["distance_samples"] += 1
                         stats["close_enemy_samples_64"] += ev["nearest"] <= 64
                     if type(ev.get("level")) is int and ev["level"] >= 0:
                         stats["level_samples"] += 1
                         stats["level_sum"] += ev["level"]
+                elif kind == "attack_end":
+                    holds[cls].append(ev["frames"])
+                    stats["attacks_cut_short"] += bool(ev["cut"])
                 elif kind == "attack":
                     stats["attack_starts"] += 1
+                    if type(ev.get("since_press")) is int and ev["since_press"] <= 60:
+                        delays[cls].append(ev["since_press"])
                     if ev["enemies"]:
                         stats["enemy_present_attack_starts"] += 1
                         if ev["attack_id"]:
@@ -101,6 +115,8 @@ def aggregate(paths, source):
                     rec = actions[(cls, slot, action)]
                     rec["requests"] += 1
                     rec["accepted"] += bool(ev["accepted"])
+                    if not ev["accepted"]:
+                        rec["why " + (ev.get("reason") or "unknown")] += 1
                 elif kind == "event":
                     seq = ev["seq"]
                     event_key = (file_index, session, seq)
@@ -140,6 +156,12 @@ def aggregate(paths, source):
         if key in converted:
             by_class[cls]["starts_with_confirmed_weapon_damage"] += 1
     for cls, counts in by_class.items():
+        if holds[cls]:
+            counts["attack_hold_frames_median"] = statistics.median(holds[cls])
+        if delays[cls]:
+            counts["press_to_swing_frames_median"] = statistics.median(delays[cls])
+        if counts["held_frames_of"]:
+            counts["unable_to_act_percent"] = round(100 * counts["held_frames"] / counts["held_frames_of"], 1)
         if counts["level_samples"]:
             counts["sampled_mean_class_level"] = round(counts["level_sum"] / counts["level_samples"], 1)
         counts["weapon_damage_conversion_percent"] = (
@@ -151,7 +173,8 @@ def aggregate(paths, source):
         "quality": dict(quality), "classes": dict(by_class),
         "skill_handlers": [{"class": cls, "slot": slot, "action": action,
                             "requests": c["requests"], "accepted": c["accepted"],
-                            "refused": c["requests"] - c["accepted"]}
+                            "refused": c["requests"] - c["accepted"],
+                            "refused_because": {k[4:]: v for k, v in sorted(c.items()) if k.startswith("why ")}}
                            for (cls, slot, action), c in sorted(actions.items())],
         "damage_by_ability": dict(damage), "damage_by_source": dict(source_damage),
         "event_counts": dict(raw_kinds), "limitations": LIMITATIONS,

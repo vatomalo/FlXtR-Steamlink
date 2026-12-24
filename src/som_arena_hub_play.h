@@ -15,6 +15,7 @@ static struct {
     unsigned visits,page,want,ware,b_was,ready,goal,talks,sim;unsigned long deadline,asked;uint32_t crowd;
     int talk;SomQuit quit;MpInvite note;char say[100];
 } hub;
+static unsigned som_hub_rival(unsigned i){return hub.rival[i&1u];}
 static int som_hub_active(void){return gar.phase==GAR_HUB||gar.phase==GAR_HUB_ANSWER;}
 /* residents of SOM_HUB_TOWN, one look for each part */
 static const uint8_t som_hub_kinds[HUB_ROLES]={0xC7,0xCF,0xC9,0xCA,0xC5,0xC4,0xA6,0xC8};

@@ -1,0 +1,13 @@
+# An archer pinned a hero against a wall until death: 65 frames down, the
+# next arrow 7 frames later (Night Work, 2026-12-24). Two knockdowns close
+# together now end in a second wind; in the arena the test player is healed
+# and fights an archer in a corner, so pins do happen.
+#! expect-log SPY contract 1 done
+#! start map52.state
+cmd camera_off
+frames 42
+cmd spy_pilot healed
+cmd spy 5
+until u16 00DC == 503 12000
+until u16 00DC == 52 24000
+frames 60

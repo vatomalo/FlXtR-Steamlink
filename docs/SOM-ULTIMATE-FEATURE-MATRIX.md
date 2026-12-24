@@ -1,7 +1,9 @@
 # SOM Ultimate: feature matrix
 
 Audit of `main` at f9fc915 (2026-12-15), plus the save-state work on
-`feature/som-ultimate`. It replaces the status tables of
+`feature/som-ultimate`. Rows on the modes, combat telemetry and scenarios that
+could not start were checked again on 2026-12-24 against the suites and the
+Steam Link's own logs; the other rows still date from the audit. It replaces the status tables of
 `docs/SOM-ULTIMATE-AUDIT.md` (2026-11-15, kept as history).
 
 **Status words** (from the directive, section 2):
@@ -74,6 +76,8 @@ Hunter, Necromancer, Artificer and Mentalist, plus the classless start.
 | Cleric, Warlock, Archer, Hunter, Artificer | needs verification | Class kits exist; per-class audit pending (`SOM-CLASS-ASSESSMENT.md`, 11-16, is stale) |
 | Combat events and attribution (shared) | needs verification | Waves A and B (S:combat*), U:test-som-combat-events |
 | Hitstop, hit feedback, cancels | partial | Per class, no shared audit |
+| Getting up (second wind) | needs verification | U:test-som-second-wind, S:second_wind, S:spy_play. An archer could pin a hero against a wall until death; two knockdowns close together now give one way out |
+| Combat telemetry and class comparison | needs verification | S:combat_ownership_three, `tools/som_headless/class_lab.py`, D:SOM-COMBAT-USAGE. Unique action IDs, combo transitions and missed defence chances are **missing** |
 
 ## Progression
 
@@ -115,13 +119,13 @@ Hunter, Necromancer, Artificer and Mentalist, plus the classless start.
 | Original campaign with extensions | needs verification | Campaign checkpoints + 15 scenarios, every segment opening to the ending, pass headless (ROADMAP A3; real up to the player's 2026-12-04 save, synthetic beyond); no full live run yet |
 | Mode policy and lifecycle (entry/exit, inventory scope, defeat, rewards, save rule) for Arena, region, ManaPlay | needs verification | U:test-som-mode-policy; S:mode_arena_exit, S:mode_arena_defeat, S:mode_arena_state, S:mode_arena_repeat, S:mode_region_exit, S:mode_region_defeat, S:mode_region_state, S:mode_region_repeat, S:mode_manaplay_load (`som_mode_policy.h`, 2026-12-17); not seen live |
 | Watts' Arena (waves, rematches, camps) | needs verification | U:test-som-arena, S:arena_imperial, S:mode_arena_* (entry/exit, defeat, save state inside, repeat entry through the mode policy) |
-| Arena castle (hub: registrar, tournaments, practice, records, medal goods, rivals) | needs verification | U:test-som-arena-hub, S:hub_*, S:lists_watts; D:SOM-GRAND-ARENA; not seen live |
-| Grand Arena (duel, team, tag, free for all, faction war, survival, gauntlet, cup, league, practice on generated ground; boss rush in Watts' room; ratings, named fighters) | partial | U:test-som-grand-arena, S:lists_*; open parts listed in D:SOM-GRAND-ARENA; not seen live |
-| Night Work (spy game from Neko: guards with cones and ears, clean blows, scroll and captain jobs, pay once) | needs verification | U:test-som-spy, S:spy_*, S:manaplay_invite; D:SOM-SPY; not seen live |
+| Arena castle (hub: registrar, tournaments, practice, records, medal goods, rivals) | verified | U:test-som-arena-hub, S:hub_*, S:lists_watts; D:SOM-GRAND-ARENA; L:12-24 (entered, people there, a rival spoken to and beaten, paid, way home) |
+| Grand Arena (duel, team, tag, free for all, faction war, survival, gauntlet, cup, league, practice on generated ground; boss rush in Watts' room; ratings, named fighters) | partial | L:12-24 single matches settled and paid (no log of cups, leagues or team formats seen); a match on the ship was called off, its ground too slow to make, fixed since and not yet played. U:test-som-grand-arena, S:lists_*; open parts listed in D:SOM-GRAND-ARENA; not seen live |
+| Night Work (spy game from Neko: guards with cones and ears, clean blows, scroll and captain jobs, pay once) | verified | U:test-som-spy, S:spy_*, S:manaplay_invite; D:SOM-SPY; L:12-24 (contracts up to 9, won and lost, paid) |
 | Generated region (roguelite base): 3 rooms, gate, Luka keeper, sagas | needs verification | 10 S:mapgen_* + 4 S:mode_region_* scenarios; deployed L:12-15, not yet played |
 | Roguelite run rules (defeat, modifiers, run progression) | partial | Defeat rule built (C2): back to Luka, trip items lost, HP/MP as at entry (S:mode_region_defeat, S:mode_region_state); no run modifiers or run progression |
 | ManaPlay (Town of Shadows, Impostor's Guild, Royal Court) | needs verification | S:manaplay*, S:mode_manaplay_load (start/end through the mode lifecycle; a state load ends a town game); MP-A built (D:SOM-MANAPLAY); not seen live |
-| Shadow agents | broken | S:shadow_agents cannot start (see regressions) |
+| Shadow agents | needs verification | S:shadow_agents starts and passes again (12-24); still a separate board, not the native mode the directive asks for |
 | Deceptive Dice | superseded | Separate native game in the FlXtR Games menu (D:DECEPTIVE-DICE), not inside SoM |
 | Card game, fishing, racing, other town activities | missing | |
 
@@ -131,9 +135,9 @@ Hunter, Necromancer, Artificer and Mentalist, plus the classless start.
 | --- | --- | --- |
 | Camera director (zoom, duel, foe memory) | verified | "loved" L:12-11 |
 | 2.5D terrain | prototype | Off by default: 39 FPS against 45.6 flat (D:SOM-ARM-PERFORMANCE-RESULTS) |
-| ManaBlit background rasteriser | prototype | Opt-in `FLXTR_MANABLIT_MODE=hybrid`. S:manablit_field and S:manablit_resume cannot start. |
+| ManaBlit background rasteriser | prototype | Opt-in `FLXTR_MANABLIT_MODE=hybrid`. S:manablit_field and S:manablit_resume pass (12-24). |
 | HUD lift, status tags | needs verification | |
-| Party banter (ManaBanter) | needs verification | U:test-som-banter. S:manabanter cannot start. |
+| Party banter (ManaBanter) | needs verification | U:test-som-banter. S:manabanter passes (12-24). |
 | Overlay text (bubble, top box, modal) | verified | U:test-som-overlay; top box used by the sagas |
 
 ## Platforms

@@ -15,6 +15,7 @@ enum {
     SNT_EVENT_LEN=16
 };
 #define SNT_ROOMS_MAX 6u
+#define SNT_OWN_AGAIN 2u          /* rounds of tries more on a map's own tiles */
 #define SNT_TRIES 8u              /* each asks for less than the one before */
 typedef struct {
     uint8_t kind;
@@ -489,7 +490,13 @@ static inline int snt_generate_report(const uint8_t *rom,size_t size,unsigned so
         uint16_t samples[5]={(uint16_t)source};unsigned n=1;
         const int own=snt_sample_ok(rom,size,source,h[2],mem)&&
                       somg_model_build_venue(m,rom,size,mem,source,samples,1);
-        if(own){ok=snt_solve_mode(m,res,count,seed,out,rep,0);if(ok)rep->stage=1;}
+        /* other dice on its own tiles first: learning from its peers as well
+         * takes many times as long (a minute and more on the Steam Link) */
+        if(own){
+            ok=snt_solve_mode(m,res,count,seed,out,rep,0);
+            for(uint32_t k=1;k<=SNT_OWN_AGAIN&&!ok&&!SOMG_CANCELLED();k++)ok=snt_solve_mode(m,res,count,seed^k*0x51ED270Bu,out,rep,0);
+            if(ok)rep->stage=1;
+        }
         else rep->model_failed++;
         if(!ok&&!SOMG_CANCELLED()){
             const unsigned peers=snt_peers(rom,size,source,samples+1,4u,scratch,mem);

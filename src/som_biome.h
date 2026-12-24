@@ -9,6 +9,9 @@
  * looked at: tools/som_biome_audit.c, docs/SOM-BIOMES.md. Every sample below
  * was generated from on the Turbo ROM (tests/som_biome_test.c with the ROM).
  *
+ * Left out on purpose, too slow for the Steam Link: 20 (ruins, 15 s of its
+ * processor), 109 (coast, never holds on its own tiles), 115, 98 as an oasis.
+ *
  * Beyond the looks each biome says how a place is laid out, what lives there
  * (the monsters the game itself puts on that tile set), what the place does
  * to people walking in it, how dark it is and which song it plays.
@@ -46,13 +49,13 @@ static const SomBiome som_biomes[SBIO_COUNT]={
     {"forest","THE GREEN VILLAGE",{102,54,23},0,{0},SBIO_OPEN,SBIO_NATURE,SBIO_CALM,0,0x05,1,{0x00,0x04,0x01,0x02,0x14,0x29}},
     {"jungle","THE DEEP WOODS",{40,40,40},0,{0},SBIO_OPEN,SBIO_NATURE,SBIO_SPORES,0,0,4,{0x0A,0x03,0x1F,0x14,0x15,0x10}},
     {"snow","THE SNOW VILLAGE",{228,77,76},0,{0},SBIO_OPEN,SBIO_NATURE,SBIO_FROST,0,0x24,1,{0x15,0x16,0x18,0x1B,0x1D,0x34}},
-    {"desert","THE OASIS",{89,98,89},0,{0},SBIO_OPEN,SBIO_NATURE,SBIO_HEAT,0,0x1B,1,{0x16,0x17,0x24,0x32,0x25,0x1C}},
+    {"desert","THE OASIS",{89,89,89},0,{0},SBIO_OPEN,SBIO_NATURE,SBIO_HEAT,0,0x1B,1,{0x16,0x17,0x24,0x32,0x25,0x1C}},
     {"swamp","THE LILY MARSH",{103,195,136},0,{0},SBIO_OPEN,SBIO_NATURE,SBIO_SPORES,0,0x02,4,{0x05,0x0C,0x18,0x2C,0x4E,0x39}},
     {"mountain","THE CANYON",{64,64,64},0,{0},SBIO_OPEN,SBIO_NATURE,SBIO_ROCKFALL,0,0x06,1,{0x16,0x1B,0x2B,0x29,0x28,0x4C}},
     {"volcanic","THE EMBER COURT",{64,64,64},160,{34,20,15},SBIO_OPEN,SBIO_NATURE,SBIO_HEAT,0,0x06,2,{0x0F,0x26,0x37,0x28,0x4B,0x4A}},
-    {"coastal","THE SHALLOWS",{25,109,25},0,{0},SBIO_OPEN,SBIO_NATURE,SBIO_CALM,0,0x05,1,{0x01,0x06,0x05,0x0C,0x18,0x43}},
-    {"ruins","THE BURIED HALL",{111,20,111},0,{0},SBIO_OPEN,SBIO_SACRED,SBIO_ROCKFALL,0,0x04,4,{0x38,0x2C,0x48,0x35,0x51,0x4C}},
-    {"imperial","THE IMPERIAL CITY",{114,115,114},0,{0},SBIO_OPEN,SBIO_SETTLED,SBIO_CALM,0,0x14,2,{0x07,0x0D,0x1F,0x34,0x3E,0x48}},
+    {"coastal","THE SHALLOWS",{25,25,25},0,{0},SBIO_OPEN,SBIO_NATURE,SBIO_CALM,0,0x05,1,{0x01,0x06,0x05,0x0C,0x18,0x43}},
+    {"ruins","THE BURIED HALL",{111,111,111},0,{0},SBIO_OPEN,SBIO_SACRED,SBIO_ROCKFALL,0,0x04,4,{0x38,0x2C,0x48,0x35,0x51,0x4C}},
+    {"imperial","THE IMPERIAL CITY",{114,114,114},0,{0},SBIO_OPEN,SBIO_SETTLED,SBIO_CALM,0,0x14,2,{0x07,0x0D,0x1F,0x34,0x3E,0x48}},
     {"blossom","THE BLOSSOM WOOD",{52,106,52},0,{0},SBIO_OPEN,SBIO_NATURE,SBIO_CALM,0,0,3,{0x04,0x02,0x14,0x10,0x15,0x36}},
     {"cavern","THE OLD MINE",{292,285,0},0,{0},SBIO_ROOMS,SBIO_UNDERGROUND,SBIO_ROCKFALL,45,0x06,1,{0x06,0x0A,0x15,0x13,0x4F,0x42}},
     {"springs","THE UNDERGROUND SPRINGS",{278,277,0},0,{0},SBIO_ROOMS,SBIO_UNDERGROUND,SBIO_CALM,35,0,4,{0x05,0x0C,0x2C,0x11,0x3C,0x40}},
@@ -85,6 +88,13 @@ static inline unsigned sbio_song_event(const uint8_t *rom,size_t size,unsigned b
 static inline unsigned sbio_find(const char *name){
     for(unsigned i=0;i<SBIO_COUNT;i++)if(name&&!strcmp(name,som_biomes[i].name))return i;
     return SBIO_NONE;
+}
+/* A land that is made in a second or two on the slowest device, for when
+ * another keeps the party waiting. `not_these`: bits of lands to avoid. */
+static inline unsigned sbio_quick(uint32_t roll,uint32_t not_these){
+    static const uint8_t quick[6]={SBIO_SPRINGS,SBIO_FORTRESS,SBIO_TEMPLE,SBIO_CAVERN,SBIO_SUBWAY,SBIO_FOREST};
+    for(unsigned i=0;i<6u;i++){const unsigned b=quick[(roll+i)%6u];if(!(not_these>>b&1u))return b;}
+    return quick[roll%6u];
 }
 static inline int sbio_proven(unsigned map){
     for(unsigned i=0;i<SBIO_COUNT;i++)for(unsigned k=0;k<3u;k++)if(map&&som_biomes[i].sample[k]==map)return 1;

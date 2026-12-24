@@ -1,0 +1,21 @@
+# Seen live 2026-12-24: the ship was not made within 45 seconds on the Steam
+# Link and the match was called off. A land that keeps the party waiting is
+# given up for a quick one and the match is fought; and while the party reads
+# the result, the next ground is made.
+#! expect-log LISTS ship takes too long, the match moves to
+#! expect-log LISTS on the ground
+#! expect-log LISTS ground ahead: Duel in
+#! expect-no-log ground not made
+#! start map52.state
+cmd camera_off
+frames 30
+cmd place_patience 0.001
+cmd lists duel 4 ship
+until u16 00DC == 503 20000
+until_field 900
+frames 400
+cmd lists_win
+frames 900
+cmd lists_win
+frames 1500
+shot result

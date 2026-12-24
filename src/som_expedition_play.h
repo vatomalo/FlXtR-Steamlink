@@ -116,7 +116,13 @@ static void som_exp_make(uint8_t *ram){
         return;
     }
     const int r=snt_worker_request(exp_run.here.biome,b->sample[0],SEX_ROOMS,1u,sex_place_seed(&exp_run),&place);
-    if(!r)return;
+    if(!r){
+        if(!snt_worker_slow())return;
+        exp_run.seen|=1u<<exp_run.here.biome;
+        const unsigned quick=sbio_quick(exp_run.seed+exp_run.depth,exp_run.seen);
+        fprintf(stderr,"[som-ai] EXPEDITION %s takes too long, the road leads to %s\n",b->name,som_biomes[quick].name);
+        exp_run.here.biome=(uint8_t)quick;expedition.deadline=snt_now_ms()+SOM_EXP_WAIT_MS;return;
+    }
     if(r<0){                                         /* another land of the same trip */
         exp_run.seen|=1u<<exp_run.here.biome;
         const unsigned other=sex_land(&exp_run,som_exp_records(),exp_run.seed+exp_run.here.biome,0);
@@ -558,7 +564,10 @@ static uint16_t som_pilot_buttons(const uint8_t *ram,int gx,int gy,int fight){
     const uint8_t *h=ram+0xE000u+0x200u*(som_pad1_member_in(ram)%3u);
     const int hx=(int)som_word(h+2),hy=(int)som_word(h+4),dx=gx-hx,dy=gy-hy;uint16_t b=0;
     const uint16_t R=1u<<RETRO_DEVICE_ID_JOYPAD_RIGHT,L=1u<<RETRO_DEVICE_ID_JOYPAD_LEFT,U=1u<<RETRO_DEVICE_ID_JOYPAD_UP,D=1u<<RETRO_DEVICE_ID_JOYPAD_DOWN;
-    if(fight&&abs(dx)<30&&abs(dy)<30){            /* face it and strike when the gauge is full */
+    /* a bow, a boomerang or a javelin reaches further, along a line: without
+     * this an archer and a guard who knocks it back dance round for ever */
+    const unsigned weapon=h[0x1E4];const int line=weapon>=5u&&weapon<=7u&&((abs(dy)<10&&abs(dx)<80)||(abs(dx)<10&&abs(dy)<80));
+    if(fight&&(line||(abs(dx)<30&&abs(dy)<30))){  /* face it and strike when the gauge is full */
         const unsigned beat=(unsigned)(frame_number%64ul);
         if(abs(dx)<8&&abs(dy)<8)return beat<16u?((frame_number/64ul)&1ul?L:R):0;    /* on top of it: step aside */
         b=beat<5u?(abs(dx)>abs(dy)?dx>0?R:L:dy>0?D:U):beat>=8u&&beat<11u?1u<<RETRO_DEVICE_ID_JOYPAD_B:0u;

@@ -1,5 +1,24 @@
 # SOM Ultimate - Christmas alpha candidate
 
+## Status 2026-12-24
+
+The standalone core `64d8d9c` is installed on the Steam Link and was played
+there. This is what its own logs show; nothing else is claimed.
+
+| On the device | Evidence |
+| --- | --- |
+| The arena castle: entered, its people there, a rival fought and paid, home with the HP of the entry | device |
+| Night Work: contracts up to the ninth, won and lost, paid | device |
+| Arena matches up to the tenth settled and paid | device |
+| A match on the ship: "ground not made: too slow", called off | device, **failed**; fixed since (`docs/SOM-BIOMES.md`, "How long a place takes"), the fix not yet played |
+| First building of a place 10 s for a castle or a blossom land, then at once from its cache | device |
+| Frame rate, sound underruns, memory over an hour | **not measured** |
+
+Found headless on the same day: an archer could hold a hero down against a
+wall for as long as it had arrows (65 frames down, the next arrow 7 frames
+after). A second knockdown before there was time to act now ends in a second
+wind: hits pass by for a second or until the hero's first blow is over.
+
 ## Status 2026-12-23
 
 Installed on the Steam Link: `0.9.0-alpha.1+0d9add31175e`. Everything below

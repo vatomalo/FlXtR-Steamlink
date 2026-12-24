@@ -70,6 +70,24 @@ To look at every land: `som-biome-audit ROM lands OUT.png SEED [LAND...]`
 moving tiles the tool cannot draw). The pictures hold the game's art and are
 never committed.
 
+## How long a place takes on the Steam Link
+
+Live logs of 2026-12-24 (standalone core): the worker needs about ten times
+the processor time of the build PC, and got only a fifth of the processor
+while the party waited: 1.9 s of work took 10 s. A duel on the ship was not
+ready after 45 s and was called off. Since then:
+
+- the worker runs at nice -3 while somebody waits (RetroArch runs at -5);
+- sample maps that need seconds even on a PC are gone from the table (20, 109,
+  115, 98 as an oasis), and a map gets fresh dice on its own tiles before its
+  peers are learned from as well;
+- after 15 s (`SNT_PATIENCE_MS`) a journey, match or job moves to a quick land
+  (`sbio_quick`), once per wait, instead of being called off;
+- the arena makes the likely next grounds while the party walks about the
+  castle or reads a result, as the Expedition does behind its gate.
+
+Not measured on the device yet.
+
 ## Which mode uses which land
 
 | Mode | Lands | What the land changes |

@@ -37,7 +37,11 @@ int main(void){
  action(SDLK_UP);action(SDLK_RETURN);assert(rom_core_menu&&som_graphics_25d==0);action(SDLK_ESCAPE);assert(rom_assets_on&&!rom_core_menu);
  /* GAME SOUND row: third row, off (RetroArch) until chosen, saved as som_own_audio. */
  assert(som_own_audio==-1&&!rom_som_own_audio_on());
- action(SDLK_DOWN);action(SDLK_DOWN);action(SDLK_DOWN);assert(rom_core_row==2);
+ action(SDLK_DOWN);action(SDLK_DOWN);assert(rom_core_row==2);
+ /* UPDATE SOM CORE is the last row; LEFT/RIGHT only changes what A will do. */
+ action(SDLK_DOWN);action(SDLK_DOWN);assert(rom_core_row==3);
+ action(SDLK_RIGHT);assert(rom_som_go_back&&!rom_asset_pid);action(SDLK_LEFT);assert(!rom_som_go_back&&!rom_asset_pid);
+ action(SDLK_UP);assert(rom_core_row==2);
  action(SDLK_RETURN);assert(som_own_audio==1&&som_graphics_25d==0&&!rom_core_menu);
  f=fopen("settings.cfg","r");assert(f);found=0;while(fgets(saved,sizeof(saved),f))if(!strcmp(saved,"som_own_audio=1\n"))found=1;fclose(f);assert(found);
  action(SDLK_RIGHT);assert(som_own_audio==0);som_own_audio=-1;load_settings();assert(som_own_audio==0);

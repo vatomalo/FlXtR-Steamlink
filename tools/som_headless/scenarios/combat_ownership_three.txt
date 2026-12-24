@@ -13,11 +13,15 @@
 #! expect-log AUDIT begins on monster slot 2 \(generation \d+, HP 999\)
 #! expect-log AUDIT monster slot 2 generation \d+: damage BOY [1-9]\d*, GIRL [1-9]\d*, SPRITE [1-9]\d*, monsters 0, unknown 0
 #! expect-log AUDIT .*healed 0; defeated [01]; duplicates 0; .*missed by the audit 0; .*in (\d+) of \1 living frames: CONSISTENT
+#! expect-log COMBAT_USAGE .*"type":"attack"
+#! expect-log COMBAT_USAGE .*"type":"event"
+#! expect-log COMBAT_USAGE .*"type":"sample"
 #! start party_field.state
 cmd camera_off
 cmd class_0
 cmd ally_class_1_1
 cmd ally_class_2_2
+cmd combat_trace 1
 frames 60
 hold B 2
 frames 40
@@ -63,3 +67,4 @@ frames 36
 frames 30
 cmd combat_audit
 cmd combat_events
+cmd combat_trace 0

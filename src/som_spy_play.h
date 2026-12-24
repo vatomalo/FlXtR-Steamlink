@@ -207,7 +207,7 @@ static void som_spy_roster(uint8_t *ram,int hx,int hy){
 static void som_spy_noise(const uint8_t *h,int hx,int hy){
     if(frame_number%8ul==0ul){
         const int ax=abs(hx-spy.px),ay=abs(hy-spy.py),d=ax>ay?ax:ay;       /* a walk is 16 px, also slantwise */
-        spy.pace=d>40?SPY_STILL:d>=20?SPY_RUNS:d>=2?SPY_WALKS:SPY_STILL;spy.moved=(unsigned)d;spy.px=hx;spy.py=hy;
+        spy.pace=d>40?SPY_STILL:d>=20?SPY_RUNS:d>=4?SPY_WALKS:SPY_STILL;spy.moved=(unsigned)d;spy.px=hx;spy.py=hy;
     }
     for(unsigned s=0;s<SPY_LIVE;s++)if(spy.rec[s]<spy_job.n&&spy_job.g[spy.rec[s]].state==SPY_ALERT)spy.struck=1;    /* in a fight nobody listens for more */
     const int swings=h[0x1C]==0x80u||h[0x1C]==0x20u;
@@ -261,7 +261,10 @@ static int som_spy_watch(uint8_t *ram){
             som_spy_down(ram,k);ram[SOM_ARENA_LIST+16u*k+9u]=0xFF;spy.rec[s]=SPY_NOBODY;continue;
         }
         spy.hp[k]=som_word(m+0x182);
-        if(spy.marked[k])continue;                   /* it falls */
+        if(spy.marked[k]){                           /* it falls. The game drops damage in some poses: until it has landed */
+            if(frame_number%12ul==0ul&&!som_damage_pending(m))som_queue_damage(m,999u,who,SOM_ABIL_SNEAK);
+            continue;
+        }
         if(g->state==SPY_ALERT){g->x=(int)som_word(m+2);g->y=(int)som_word(m+4);g->has=0;}
         const unsigned before=g->state,now=spy_sense(g,&spy_place,hx,hy,light,spy.pace,NULL);
         if(now!=SPY_STATES&&now!=before){

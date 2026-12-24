@@ -1,0 +1,20 @@
+# The arena village as played, with real buttons and no test command for the
+# visit: Watts' choice, the walk to the registrar, his menu, a duel, back in
+# the village, START and Leave, home.
+#! expect-log HUB the arena village: 8 of 8 here
+#! expect-log HUB talk: Matches
+#! expect-log LISTS match 1: Duel
+#! expect-log LISTS match 1 settled
+#! expect-log HUB the party goes home
+#! expect-log LISTS over \(normal\): 1 match
+#! start map52.state
+cmd camera_off
+cmd lists_pilot healed 1
+frames 30
+poke CFCD 6
+until u16 00DC == 503 12000
+until u16 00DC == 52 30000
+until_field 900
+frames 60
+expect u8 E200 == 1
+expect u8 E400 == 1

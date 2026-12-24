@@ -1,0 +1,43 @@
+# Down in a match: no game over, back in the village on its feet; START
+# asks, and home it is with the HP of the entry.
+#! expect-log HUB talk: Rival
+#! expect-log LISTS match 1 settled: lost
+#! expect-log HUB the party goes home
+#! start map52.state
+cmd camera_off
+frames 30
+cmd lists_hub
+until u16 00DC == 503 12000
+frames 400
+cmd lists_hub_at 5
+frames 20
+hold B 2
+frames 230
+hold B 2
+frames 1500
+cmd lists_lose
+frames 1200
+cmd lists_lose
+frames 600
+until u8 00D0 != 0 1500
+frames 200
+hold RIGHT 4
+frames 20
+hold RIGHT 4
+frames 20
+hold B 2
+frames 900
+shot back
+expect u8 E000 == 1
+expect u8 E200 == 1
+expect u16 E182 > 1
+hold START 4
+until u8 00D0 != 0 300
+frames 200
+hold RIGHT 4
+frames 20
+hold B 2
+until u16 00DC == 52 1500
+until_field 900
+frames 60
+expect u8 E400 == 1

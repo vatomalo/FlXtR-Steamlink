@@ -20,10 +20,10 @@ until_field 600 B
 frames 150
 expect u8 E200 == 0
 expect u8 E400 == 0
+cmd spy_still 0
 cmd spy_at 0 behind
 frames 60
 cmd spy_still 0
-frames 2
 cmd spy_at 0 behind
 hold B 2
 frames 90

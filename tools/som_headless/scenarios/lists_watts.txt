@@ -1,15 +1,18 @@
-# The way in as played: Watts' choice (the flag his menu sets), then the
-# lists' own menu with real buttons, a duel, and home. No test command.
-#! expect-log LISTS open at map 52
-#! expect-log LISTS match 1: Duel
+# Watts leads to the arena village now; its menus still lead to a match when
+# the first answer is another one (Team).
+#! expect-log LISTS match 1: Team
+#! expect-log LISTS match 1 settled
+#! expect-log HUB the party goes home
 #! expect-log LISTS over \(normal\): 1 match
 #! start map52.state
 cmd camera_off
-cmd lists_pilot healed 1
+cmd lists_pilot wins 1
+cmd lists_path 1
 frames 30
 poke CFCD 6
 until u16 00DC == 503 12000
-until u16 00DC == 52 60000
+until u16 00DC == 52 30000
 until_field 900
 frames 60
 expect u8 E200 == 1
+expect u8 E400 == 1

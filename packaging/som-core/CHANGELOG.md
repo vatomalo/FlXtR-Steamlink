@@ -16,8 +16,10 @@ device-verified without a play session.
 - The Grand Arena: Watts' first answer. Duels, team and tag battles, free
   for all, faction war, survival, a gauntlet, cups, leagues and practice on generated ground in nineteen lands,
   against 24 named fighters who keep a record and remember you; ratings and
-  eight divisions; a boss rush in Watts' room. Not in it yet: an arena hub,
-  local versus on these grounds. (real-ROM; not played on a device)
+  eight divisions; a boss rush in Watts' room.
+- The arena village, where Watts sends you: registrar, tournament master,
+  trainer, records, goods for medals, rivals to challenge. Not in it yet:
+  local versus on these grounds, watching other matches. (real-ROM; not played on a device)
 - Trek (Watts): five generated lands with relics, roads and dangers.
 - The game's own HUD is no longer drawn under ours.
 - Town of Shadows: your answers count in the generated town (they never did),

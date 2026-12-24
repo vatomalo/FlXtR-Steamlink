@@ -18,10 +18,10 @@ frames 150
 cmd spy_gate
 frames 60
 expect u16 00DC == 503
+cmd spy_still 0
 cmd spy_at 0 behind
 frames 100
 cmd spy_still 0
-frames 2
 cmd spy_at 0 behind
 frames 40
 shot captain

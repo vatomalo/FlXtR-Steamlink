@@ -28,6 +28,7 @@ static int shadow_begin(uint32_t seed,const uint8_t *live_ram);
 #include "som_light.h"
 #include "som_stealth.h"
 #include "som_spy.h"
+#include "som_arena_hub.h"
 #include "som_throw_skin.h"
 #include "som_ai_player2.h"
 #include "som_gambit.h"
@@ -506,7 +507,8 @@ static int som_exp_feather(uint8_t *ram);
 static int som_exp_start(const uint8_t *ram,uint32_t seed,unsigned biome);
 static int som_exp_command(const char *command);
 static int som_gar_command(const char *command);
-static int som_gar_open(const uint8_t *ram);
+static int som_hub_open(const uint8_t *ram);
+static int som_hub_active(void);
 static int som_gar_down(uint8_t *ram);
 static int som_gar_active(void);
 static int som_gar_practice(void);
@@ -5274,7 +5276,7 @@ static void som_input_poll(void){
         if(ring_ram&&on_turbo&&!ring_ai_enabled&&!som_manual_disciplines)som_mp_offers(ring_ram);
         const uint16_t menu_pressed=pressed;
         ring_hidden=som_ring_open_idle(ring_ram)?1u<<RETRO_DEVICE_ID_JOYPAD_START:0u;
-        if(town.active||som_spy_active())ring_hidden|=1u<<RETRO_DEVICE_ID_JOYPAD_START;       /* Stay / Leave, never the game's pause */
+        if(town.active||som_spy_active()||som_hub_active())ring_hidden|=1u<<RETRO_DEVICE_ID_JOYPAD_START;       /* Stay / Leave, never the game's pause */
         /* L+R+Start leaves an expedition: it opens no menu there. */
         {const uint16_t both=(uint16_t)((1u<<RETRO_DEVICE_ID_JOYPAD_L)|(1u<<RETRO_DEVICE_ID_JOYPAD_R));
          if((current&both)==both&&som_exp_active())ring_hidden|=1u<<RETRO_DEVICE_ID_JOYPAD_START;}
@@ -19705,7 +19707,7 @@ static void som_arena_frame(uint8_t *ram){
     if(visiting&&map!=SOM_ARENA_MAP&&!som_mode_is(&mode_state,SOM_MODE_ARENA))som_arena_restore(ram);
     if(requested_mode){
         const unsigned mode=requested_mode;
-        if(mode==SOM_ARENA_LISTS){(void)som_gar_open(ram);return;}
+        if(mode==SOM_ARENA_LISTS){(void)som_hub_open(ram);return;}
         if(mode==SOM_ARENA_TREK){som_exp_start(ram,(uint32_t)time(NULL)*2654435761u^(uint32_t)frame_number,SBIO_NONE);return;}
         const int back=som_arena_transition_to(table,map,som_word(ram+0x10E));
         const SomModeEntry entry={1,1,0,0,0,0};
@@ -21545,7 +21547,7 @@ static void som_video_refresh_inner(const void *data,unsigned width,unsigned hei
     /* Speech and names sit above the panels and below every native text. */
     som_banter_view(hud_ram,width,height,pitch,menu||overlay.frames_left||camera.window||town.active);
     if(!menu&&som_render_policy_allows(&video_policy,SOM_RV_BANTER))som_shadows_view(hud_ram,cam_look,width,height,pitch);
-    if(!menu&&som_render_policy_allows(&video_policy,SOM_RV_BANTER)){som_exp_view(hud_ram,width,height,pitch);som_gar_view(hud_ram,width,height,pitch);som_spy_view(hud_ram,cam_look,width,height,pitch);}
+    if(!menu&&som_render_policy_allows(&video_policy,SOM_RV_BANTER)){som_exp_view(hud_ram,width,height,pitch);som_gar_view(hud_ram,width,height,pitch);som_hub_view(hud_ram,cam_look,width,height,pitch);som_spy_view(hud_ram,cam_look,width,height,pitch);}
     if(!menu&&som_render_policy_allows(&video_policy,SOM_RV_BANTER))som_parley_view(hud_ram,cam_look,width,height,pitch);
     if(cam_look&&cam_texts)
         som_cam_composite_ui(overlay_frame,cam_bytes,cam_text,cam_texts,

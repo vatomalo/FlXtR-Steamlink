@@ -83,6 +83,7 @@ typedef struct {
     uint32_t hurt[8];                    /* by the heroes' weapon */
 } SgaFighter;
 enum {SGA_EV_NONE,SGA_EV_CUP,SGA_EV_LEAGUE};
+#define SGA_GOODS 4u                     /* what the medal merchant has: see som_arena_hub.h */
 #define SGA_SEATS 8u
 #define SGA_LEAGUE_SEATS 6u
 typedef struct {
@@ -103,6 +104,7 @@ typedef struct {
     SgaFighter f[SGA_FIGHTERS];
     SgaEvent ev;
     uint8_t last_champion,last_runner;   /* of the last cup */
+    uint32_t spent;uint8_t goods[SGA_GOODS];             /* medals given for goods; goods bought and not handed over yet */
 } SgaBook;
 
 static inline uint32_t sga_mix(uint32_t s,uint32_t a,uint32_t b){
@@ -552,6 +554,7 @@ static inline size_t sga_write(const SgaBook *b,char *out,size_t cap){
         PUT("\n");
     }
     PUT("more %u %lu %u\n",b->rush,(unsigned long)b->rush_frames,b->wars);
+    PUT("goods %lu %u %u %u %u\n",(unsigned long)b->spent,b->goods[0],b->goods[1],b->goods[2],b->goods[3]);
     const SgaEvent *e=&b->ev;
     PUT("event %u %u %u %u %u %08lX %u %u",e->kind,e->round,e->seats,e->land,e->over,(unsigned long)e->seed,e->champion,e->runner_up);
     for(unsigned k=0;k<SGA_SEATS;k++)PUT(" %u.%u",e->seat[k],e->points[k]);
@@ -578,6 +581,9 @@ static inline int sga_read(SgaBook *out,const char *text){
             b.last_champion=(uint8_t)u[5];b.last_runner=(uint8_t)u[6];
         }else if(sscanf(l,"more %u %lu %u",u,a,u+1)==3){               /* not in the first books: then none */
             b.rush=(uint16_t)u[0];b.rush_frames=(uint32_t)a[0];b.wars=(uint16_t)u[1];
+        }else if(sscanf(l,"goods %lu %u %u %u %u",a,u,u+1,u+2,u+3)==5){
+            if(a[0]>b.medals)return 0;
+            b.spent=(uint32_t)a[0];for(unsigned k=0;k<SGA_GOODS;k++)b.goods[k]=(uint8_t)(u[k]>99u?99u:u[k]);
         }else if(sscanf(l,"career %u %d %u %u %u %d",u,&r,u+1,u+2,u+3,&s)==6&&u[0]<=SGA_HEROES){
             SgaCareer *c=u[0]<SGA_HEROES?&b.hero[u[0]]:&b.team;c->rating=(int16_t)r;c->wins=(uint16_t)u[1];c->losses=(uint16_t)u[2];c->best=(uint16_t)u[3];c->streak=(int16_t)s;
         }else if(sscanf(l,"class %u %u %u %u",u,u+1,u+2,u+3)==4&&u[0]<SGA_CLASSES){

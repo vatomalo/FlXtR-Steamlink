@@ -1,0 +1,62 @@
+# Everybody in the village: the tournament master tells the standing, the
+# clerk reads the records, the trader takes medals. The goods wait in the book
+# until the party is home with its own bag, and come once.
+#! expect-log HUB Tournaments: answer 3
+#! expect-log HUB talk: Records
+#! expect-log HUB bought A Faerie Walnut: 2 medals left, 1 goods wait
+#! expect-log HUB handed over: A Faerie Walnut, 0 more wait
+#! expect-log LISTS over \(normal\): 0 match
+#! start map52.state
+cmd camera_off
+frames 30
+poke CC48 0
+poke CC49 0
+poke CC4A 0
+cmd lists_hub_medals 5
+cmd lists_hub
+until u16 00DC == 503 12000
+frames 400
+cmd lists_hub_at 1
+frames 20
+hold B 2
+frames 230
+shot master
+hold RIGHT 4
+frames 20
+hold RIGHT 4
+frames 20
+hold B 2
+frames 220
+shot standing
+hold B 2
+frames 60
+cmd lists_hub_at 3
+frames 20
+hold B 2
+frames 230
+shot clerk
+hold B 2
+frames 60
+cmd lists_hub_at 4
+frames 20
+hold B 2
+frames 230
+shot trader
+hold RIGHT 4
+frames 20
+hold B 2
+frames 250
+shot deal
+hold B 2
+frames 100
+shot village
+hold START 4
+frames 230
+hold RIGHT 4
+frames 20
+hold B 2
+until u16 00DC == 52 1500
+until_field 900
+frames 300
+shot home
+cmd lists_info

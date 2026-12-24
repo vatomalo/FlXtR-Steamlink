@@ -1,0 +1,18 @@
+# A state of the field loaded in the village drops the visit; another begins.
+#! expect-log HUB the arena village: 8 of 8 here
+#! start map52.state
+cmd camera_off
+frames 30
+save home.state
+cmd lists_hub
+until u16 00DC == 503 12000
+frames 300
+load home.state
+frames 120
+expect u16 00DC == 52
+cmd lists_info
+cmd lists_hub
+until u16 00DC == 503 12000
+frames 300
+expect u8 E200 == 1
+shot again

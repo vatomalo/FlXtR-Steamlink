@@ -14,7 +14,9 @@ frames 30
 until_field 600 B
 frames 150
 cmd spy_still 0
-frames 60
+cmd spy_at 0 behind
+frames 200
+cmd spy_still 0
 cmd spy_at 0 front
 frames 30
 shot wonders

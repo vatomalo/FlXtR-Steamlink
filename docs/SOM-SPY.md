@@ -32,6 +32,23 @@ back to the arch at the arrival. Neko pays and offers the next one.
 The pay is settled once and written down before it is handed over
 (`som_spy.txt` beside the core: temp file + rename, unreadable kept `.bad`).
 
+## Harder with every job
+
+Four guards on the first contract, one more on every second one after it, up
+to eight; three are in the picture at a time. One stands by the prize (two
+from the third contract on) and two walk on the straight way to it. Once the
+prize is taken, one calm guard leaves its round for the way out (two from the
+fourth contract on); it walks there, nobody appears. At most one guard in
+three is an archer. The best mark, Grand
+Master, asks for no alarm and for guards taken down without a sound: 1 on the
+first two contracts, then 2, then 3 from the seventh.
+
+A guard keeps its health when it leaves the picture and comes back, also when
+the game makes it anew with the stats of its kind. Goblins call for a Ma
+Goblin, and the game writes her over a monster that is off the screen, here
+another guard. So there are no goblins among the guards, and a helper who comes
+all the same is sent away before it is drawn.
+
 ## Told by light
 
 No marks are drawn (player, 2026-12-24: "these look bad, maybe use lights
@@ -53,7 +70,7 @@ pending damage. The visit is mode `spy` of `som_mode_policy.h`.
 ## Tested
 
 `make test-som-spy` (with a ROM: jobs in all 19 lands, every round walkable).
-Headless: `spy_silent`, `spy_alarm`, `spy_noise`, `spy_captain`, `spy_lose`,
+Headless: `spy_silent`, `spy_health`, `spy_alarm`, `spy_noise`, `spy_captain`, `spy_lose`,
 `spy_leave`, `spy_state_load`, `spy_play` (a test player with real buttons),
 `manaplay_invite` (Neko's menu to the job).
 

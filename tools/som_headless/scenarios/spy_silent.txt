@@ -22,7 +22,7 @@ expect u8 E200 == 0
 expect u8 E400 == 0
 cmd spy_still 0
 cmd spy_at 0 behind
-frames 60
+frames 200
 cmd spy_still 0
 cmd spy_at 0 behind
 hold B 2

@@ -1,0 +1,31 @@
+# The game makes a guard anew with the stats of its kind while it stands in
+# the picture: it is fitted again, and keeps the health it had. One who comes
+# to help is sent away, and its health is never a guard's.
+#! expect-log SPY species 0E came uninvited to guard 0
+#! expect-no-log health 300
+#! expect-no-log HP 300
+#! expect-log SPY info guard 0: .* health 144 of 144
+#! expect-no-log health 600
+#! expect-no-log HP 600
+#! start map52.state
+cmd camera_off
+frames 30
+cmd spy 5 cavern
+until u16 00DC == 503 12000
+until u8 00D0 != 0 900
+frames 200
+hold B 2
+frames 30
+until_field 600 B
+frames 150
+cmd spy_still 0
+cmd spy_at 0 behind
+frames 200
+cmd spy_still 0
+cmd spy_at 0 behind
+frames 10
+cmd spy_remake 0
+frames 10
+cmd spy_twin 0
+frames 10
+cmd spy_info

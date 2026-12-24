@@ -63,10 +63,16 @@ int main(int argc,char **argv){
         assert(spy_draw(&j,&t,n*77u,n,3u)&&spy_draw(&same,&t,n*77u,n,3u)&&!memcmp(&j,&same,sizeof(j)));
         assert(j.n>=3u&&j.n<=SPY_GUARDS&&j.n<=spy_guards(n)&&(j.kind==SPY_CAPTAIN)==(j.captain!=SPY_NOBODY));
         for(unsigned k=0;k<j.n;k++)for(unsigned o=0;o<k;o++)assert(abs(j.g[k].post[0][0]-j.g[o].post[0][0])+abs(j.g[k].post[0][1]-j.g[o].post[0][1])>=5);
+        unsigned archers=0;for(unsigned k=0;k<j.n;k++){archers+=j.g[k].species==0x03u;assert(j.g[k].species!=0x0Bu);}
+        assert(3u*archers<=j.n+2u);
+        if(n<20u)rounds(&j,&t);
+        const SpyJob was=j;const unsigned sent=spy_stir(&j,&t);unsigned moved=0;
+        for(unsigned k=0;k<j.n;k++){const int m=memcmp(was.g[k].post,j.g[k].post,sizeof(j.g[k].post))!=0;moved+=(unsigned)m;assert(j.g[k].x==was.g[k].x&&j.g[k].y==was.g[k].y&&!(m&&k==j.captain));}
+        assert(sent&&sent<=(n>=3u?2u:1u)&&moved<=sent);
         if(n<20u)rounds(&j,&t);
     }
     /* the mark: silence pays, noise costs; paid once */
-    SpyJob j;memset(&j,0,sizeof(j));j.ready=1;assert(spy_rank(&j)==SPY_GRAND);const unsigned best=spy_pay(&j);
+    SpyJob j;memset(&j,0,sizeof(j));j.ready=1;assert(spy_rank(&j)==SPY_MASTER);j.silent=1;assert(spy_rank(&j)==SPY_GRAND);j.number=5;assert(spy_rank(&j)==SPY_MASTER);j.silent=2;assert(spy_rank(&j)==SPY_GRAND);j.number=0;const unsigned best=spy_pay(&j);
     j.alarms=1;assert(spy_rank(&j)<SPY_GRAND&&spy_pay(&j)<best);j.alarms=5;assert(spy_rank(&j)==SPY_THUG&&spy_pay(&j));
     SpyRecord r,b;memset(&r,0,sizeof(r));char text[400];
     j.ready=0;assert(!spy_settle(&r,&j)&&!r.done);j.ready=1;assert(spy_settle(&r,&j)&&!spy_settle(&r,&j)&&r.done==1u&&r.next==1u);
@@ -77,15 +83,17 @@ int main(int argc,char **argv){
         const uint8_t *gm=rom+n;unsigned bad=0;
         for(unsigned i=0;i<SBIO_COUNT;i++){
             fflush(stdout);if(fork())continue;
-            unsigned made=0,least=99;const SntResident res[1]={{0}};
+            unsigned made=0,least=99,cross=0,stirred=0;const SntResident res[1]={{0}};
             for(uint32_t s=0;s<8u;s++){
                 SntReport rep={0};static SntTown p;
                 if(!sbio_make(gm,0x400000u,i,som_biomes[i].sample[0],SEX_ROOMS,res,1u,spy_seed(5u,s),&p,&rep))continue;
                 if(!spy_draw(&j,&p,5u,s,i))continue;
                 made++;if(j.n<least)least=j.n;
                 rounds(&j,&p);
+                for(unsigned k=1;k<3u;k++){unsigned on=0;for(unsigned e=0;e<2u;e++)on+=j.far[j.g[k].post[e][1]*SOMG_W+j.g[k].post[e][0]]<j.far[j.scroll[1]*SOMG_W+j.scroll[0]];cross+=on==2u;}
+                stirred+=spy_stir(&j,&p)>0u;rounds(&j,&p);
             }
-            printf("%-9s: %u of 8 contracts, %u guards or more\n",som_biomes[i].name,made,least);fflush(stdout);_exit(made<5u);
+            printf("%-9s: %u of 8 contracts, %u guards or more, %u changed the watch, %u ends before the prize\n",som_biomes[i].name,made,least,stirred,cross);fflush(stdout);_exit(made<5u);
         }
         for(int st;wait(&st)>0;)bad+=st!=0;
         printf("%u of %u lands hold too few contracts\n",bad,(unsigned)SBIO_COUNT);

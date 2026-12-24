@@ -18,7 +18,7 @@
 #include <string.h>
 #include "som_expedition.h"
 
-#define SPY_GUARDS 6u
+#define SPY_GUARDS 8u
 #define SPY_LIVE 3u                      /* the game's three monster slots */
 #define SPY_TORCHES 3u
 #define SPY_NOBODY 0xFFu
@@ -50,11 +50,13 @@ typedef struct {
 
 /* ---- the contract ---- */
 static inline uint32_t spy_seed(uint32_t seed,uint32_t number){return sex_mix(seed,number,777u);}
-static inline unsigned spy_guards(uint32_t number){const unsigned n=3u+(number+1u)/2u;return n>SPY_GUARDS?SPY_GUARDS:n;}
-/* Who stands guard: people and near-people, worse ones on later contracts. */
+static inline unsigned spy_guards(uint32_t number){const unsigned n=4u+(number+1u)/2u;return n>SPY_GUARDS?SPY_GUARDS:n;}
+/* Who stands guard: people and near-people, worse ones on later contracts.
+ * No goblins (0x0B): they call for help, and the game writes the helper over
+ * whoever it finds, also over the guard before the hero (2026-12-24). */
 static inline unsigned spy_species(uint32_t number,uint32_t roll){
-    static const uint8_t kind[6]={0x0B,0x03,0x1F,0x19,0x3E,0x48};     /* goblin, archer, werewolf, chess knight, armoured man, dark ninja */
-    const unsigned top=number<2u?2u:number<4u?3u:number<7u?5u:6u,low=top>3u?top-3u:0u;
+    static const uint8_t kind[5]={0x03,0x1F,0x19,0x3E,0x48};     /* archer, werewolf, chess knight, armoured man, dark ninja */
+    const unsigned top=number<2u?2u:number<4u?3u:number<7u?4u:5u,low=top>3u?top-3u:0u;
     return kind[low+roll%(top-low)];
 }
 static inline int spy_tile_open(const SntTown *t,int x,int y){
@@ -77,6 +79,27 @@ static inline void spy_steps(const SntTown *t,unsigned x,unsigned y,uint16_t far
         }
     }
 }
+/* The straight way from the entrance to the prize: way[s] is the tile s steps
+ * in. Returns its length. */
+static inline unsigned spy_way(const SntTown *t,const uint16_t far[SOMG_CELLS],unsigned goal,uint16_t way[SOMG_CELLS]){
+    unsigned c=goal,n=far[goal];
+    way[n]=(uint16_t)c;
+    for(unsigned s=n;s;s--){
+        unsigned on=c;
+        for(unsigned pass=0;pass<2u&&on==c;pass++)for(unsigned d=0;d<4u;d++){        /* through the open rather than along a wall */
+            const int x=(int)(c%SOMG_W)+somg_dx[d],y=(int)(c/SOMG_W)+somg_dy[d];
+            if(!(pass?snt_floor(t,x,y):spy_tile_open(t,x,y))||far[(unsigned)y*SOMG_W+(unsigned)x]!=s-1u)continue;
+            on=(unsigned)y*SOMG_W+(unsigned)x;break;
+        }
+        c=on;way[s-1u]=(uint16_t)c;
+    }
+    return n;
+}
+/* A place to stand on the way, `from` steps in or a little farther. */
+static inline unsigned spy_on_way(const SntTown *t,const uint16_t *way,unsigned from,unsigned to){
+    for(unsigned s=from;s<=to;s++)if(spy_tile_open(t,way[s]%SOMG_W,way[s]/SOMG_W))return s;
+    return 0;
+}
 /* Draws the contract up over a finished place. 0: this place holds none. */
 static inline int spy_draw(SpyJob *j,const SntTown *t,uint32_t seed,uint32_t number,unsigned land){
     static uint16_t round_[SOMG_CELLS];
@@ -89,17 +112,30 @@ static inline int spy_draw(SpyJob *j,const SntTown *t,uint32_t seed,uint32_t num
         if(j->far[i]!=0xFFFFu&&j->far[i]>most&&spy_tile_open(t,(int)(i%SOMG_W),(int)(i/SOMG_W))){most=j->far[i];goal=i;}
     if(goal==SOMG_CELLS||most<20u)return 0;
     j->scroll[0]=(uint8_t)(goal%SOMG_W);j->scroll[1]=(uint8_t)(goal/SOMG_W);
-    /* posts: spread over the place, none near the way in, the first by the prize */
+    /* posts: the first by the prize, the next two walk on the straight way to
+     * it, from the third contract on a second one by the prize; the others
+     * spread over the place. None near the way in. */
+    static uint16_t way[SOMG_CELLS];const unsigned length=spy_way(t,j->far,goal,way);
     const unsigned want=spy_guards(number);
     for(unsigned k=0;k<want;k++){
-        unsigned best=SOMG_CELLS,score=0;
-        for(unsigned i=0;i<SOMG_CELLS;i++){
+        unsigned best=SOMG_CELLS,score=0,far_end=SOMG_CELLS;
+        if(k==1u||k==2u){                            /* rounds that cross the hero's */
+            unsigned a=length*(k==1u?60u:35u)/100u;if(a<12u)a=12u;
+            const unsigned s=a+3u<length?spy_on_way(t,way,a,a+3u):0,e=s&&s+11u<length?spy_on_way(t,way,s+7u,s+11u):0;
+            if(e){
+                unsigned near=99u;
+                for(unsigned o=0;o<k;o++){const unsigned d=(unsigned)(abs((int)(way[s]%SOMG_W)-(int)j->g[o].post[0][0])+abs((int)(way[s]/SOMG_W)-(int)j->g[o].post[0][1]));if(d<near)near=d;}
+                if(near>=5u){best=way[s];far_end=way[e];}
+            }
+        }
+        const int prize=!k||(k==3u&&number>=2u);
+        for(unsigned i=0;i<SOMG_CELLS&&far_end==SOMG_CELLS;i++){
             const int x=(int)(i%SOMG_W),y=(int)(i/SOMG_W);
             if(j->far[i]==0xFFFFu||j->far[i]<12u||!spy_tile_open(t,x,y))continue;
             unsigned near=99u;
             for(unsigned o=0;o<k;o++){const unsigned d=(unsigned)(abs(x-(int)j->g[o].post[0][0])+abs(y-(int)j->g[o].post[0][1]));if(d<near)near=d;}
-            if(!k)near=99u-(unsigned)(abs(x-(int)j->scroll[0])+abs(y-(int)j->scroll[1]));
             if(near<5u)continue;
+            if(prize)near=99u-(unsigned)(abs(x-(int)j->scroll[0])+abs(y-(int)j->scroll[1]));
             const unsigned s=4u*near+sex_mix(j->seed,i,k)%9u;
             if(s>score){score=s;best=i;}
         }
@@ -109,8 +145,8 @@ static inline int spy_draw(SpyJob *j,const SntTown *t,uint32_t seed,uint32_t num
         g->post[0][0]=g->post[1][0]=(uint8_t)(best%SOMG_W);g->post[0][1]=g->post[1][1]=(uint8_t)(best/SOMG_W);
         /* its round: another spot some way off, over the floor */
         spy_steps(t,best%SOMG_W,best/SOMG_W,round_);
-        unsigned other=best;score=0;
-        for(unsigned i=0;i<SOMG_CELLS;i++){
+        unsigned other=far_end<SOMG_CELLS?far_end:best;score=0;
+        for(unsigned i=0;i<SOMG_CELLS&&far_end==SOMG_CELLS;i++){
             if(round_[i]<5u||round_[i]>11u||j->far[i]<9u||!spy_tile_open(t,(int)(i%SOMG_W),(int)(i/SOMG_W)))continue;
             const unsigned s=1u+sex_mix(j->seed,i,40u+k)%1000u;
             if(s>score){score=s;other=i;}
@@ -118,6 +154,10 @@ static inline int spy_draw(SpyJob *j,const SntTown *t,uint32_t seed,uint32_t num
         g->post[1][0]=(uint8_t)(other%SOMG_W);g->post[1][1]=(uint8_t)(other/SOMG_W);
         g->x=16*(int)g->post[0][0]+8;g->y=16*(int)g->post[0][1]+8;g->leg=1;
         g->dir=(uint8_t)(sex_mix(j->seed,k,3u)&3u);g->species=(uint8_t)spy_species(number,sex_mix(j->seed,k,5u));
+        if(g->species==0x03u){                       /* arrows hurt: one archer to three guards, no more */
+            unsigned archers=0;for(unsigned o=0;o<j->n;o++)archers+=j->g[o].species==0x03u;
+            if(3u*archers>j->n)g->species=0x1F;
+        }
         j->n++;
     }
     if(j->n<3u)return 0;
@@ -132,6 +172,34 @@ static inline int spy_draw(SpyJob *j,const SntTown *t,uint32_t seed,uint32_t num
         }
     }
     return 1;
+}
+
+/* The prize is taken: the watch changes. The nearest calm guards leave their
+ * rounds for the way out (one, from the fourth contract on two). They walk
+ * there; nobody appears. Returns how many. */
+static inline unsigned spy_stir(SpyJob *j,const SntTown *t){
+    static uint16_t way[SOMG_CELLS];uint8_t sent[SPY_GUARDS]={0};unsigned n=0;
+    const unsigned length=spy_way(t,j->far,(unsigned)j->scroll[1]*SOMG_W+j->scroll[0],way),want=j->number>=3u?2u:1u;
+    for(;n<want;n++){
+        unsigned s=0,e=0;
+        for(unsigned a=12u+n*8u;a+3u<length&&!e;a++){
+            s=spy_on_way(t,way,a,a);
+            if(s)e=spy_on_way(t,way,s+3u,s+11u<length?s+11u:length-1u);
+        }
+        if(!e)break;
+        unsigned best=SPY_GUARDS,least=0xFFFFu;
+        for(unsigned k=0;k<j->n;k++){
+            const SpyGuard *g=&j->g[k];
+            const int d=abs(g->x/16-(int)(way[s]%SOMG_W))+abs(g->y/16-(int)(way[s]/SOMG_W));
+            if(g->state==SPY_CALM&&!sent[k]&&k!=j->captain&&(unsigned)d<least){least=(unsigned)d;best=k;}
+        }
+        if(best==SPY_GUARDS)break;
+        SpyGuard *g=&j->g[best];sent[best]=1;
+        g->post[0][0]=(uint8_t)(way[s]%SOMG_W);g->post[0][1]=(uint8_t)(way[s]/SOMG_W);
+        g->post[1][0]=(uint8_t)(way[e]%SOMG_W);g->post[1][1]=(uint8_t)(way[e]/SOMG_W);
+        g->leg=0;g->wait=60u;g->has=0;
+    }
+    return n;
 }
 
 /* ---- eyes and ears ---- */
@@ -261,9 +329,12 @@ static inline unsigned spy_score(const SpyJob *j){
     s+=3*(int)j->silent;
     return s<0?0u:s>100?100u:(unsigned)s;
 }
+/* The best mark is for a hunter in the dark, not for one who only slipped
+ * by: so many must have fallen without a sound. */
+static inline unsigned spy_need(uint32_t number){return number<2u?1u:number<6u?2u:3u;}
 static inline unsigned spy_rank(const SpyJob *j){
     const unsigned s=spy_score(j);
-    return s>=95u&&!j->alarms?SPY_GRAND:s>=75u?SPY_MASTER:s>=45u?SPY_NINJA:SPY_THUG;
+    return s>=95u&&!j->alarms&&j->silent>=spy_need(j->number)?SPY_GRAND:s>=75u?SPY_MASTER:s>=45u?SPY_NINJA:SPY_THUG;
 }
 static inline unsigned spy_pay(const SpyJob *j){
     static const uint8_t part[SPY_RANKS]={50,80,110,150};

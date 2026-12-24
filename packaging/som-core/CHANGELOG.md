@@ -9,7 +9,8 @@ device-verified without a play session.
 - Fixed: the party HUD, target marks and combat effects could stay away for a
   whole session when the opening was skipped before a save was loaded.
 - Night Work: Neko sends one hero sneaking, for a scroll or a captain. Guards
-  walk rounds with lanterns that light what they see, and ears; a blow from behind ends one without a
+  walk rounds with lanterns that light what they see, and ears; every job is harder than
+  the last, and Grand Master asks for guards taken down without a sound; a blow from behind ends one without a
   sound. (real-ROM; not played on a device)
 - Town of Shadows: START asks Stay / Leave at any moment. Shopkeepers offer it;
   Neko no longer does.

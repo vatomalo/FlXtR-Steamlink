@@ -150,6 +150,12 @@ static void som_spy_alarm(unsigned r,int hx,int hy,const char *why){
     som_overlay_say(&overlay,"^You are seen!",90u);
     fprintf(stderr,"[som-ai] SPY guard %u gives the alarm (%s) at %d,%d, hero %d,%d; %u others come to look\n",r,why,g->x,g->y,hx,hy,called);
 }
+/* The prize is ours, and somebody notices: the way back is watched. */
+static void som_spy_taken(const char *text,const char *log){
+    spy_job.ready=spy_job.taken=1;const unsigned sent=spy_stir(&spy_job,&spy_place);char say[96];
+    snprintf(say,sizeof(say),"%s|%s",text,sent?"The way back is watched now":"Get out the way you came");som_overlay_say(&overlay,say,200u);
+    fprintf(stderr,"[som-ai] SPY %s: the gate is open, %u guards go to watch the way\n",log,sent);
+}
 static void som_spy_down(uint8_t *ram,unsigned r){
     SpyGuard *g=&spy_job.g[r];
     if(g->state==SPY_DOWN)return;
@@ -161,11 +167,13 @@ static void som_spy_down(uint8_t *ram,unsigned r){
     unsigned left=0;for(unsigned o=0;o<spy_job.n;o++)left+=spy_job.g[o].state!=SPY_DOWN;
     fprintf(stderr,"[som-ai] SPY guard %u down %s, %u left\n",r,silent?"without a sound":"in the open",left);
     if(r==spy_job.captain&&!spy_job.ready){
-        spy_job.ready=spy_job.taken=1;som_overlay_say(&overlay,"The captain is down.|Get out the way you came",200u);
-        fprintf(stderr,"[som-ai] SPY the captain is down: the gate is open\n");
+        som_spy_taken("The captain is down.","the captain is down");
     }
 }
-/* Fitted to the hero: a guard who knows is a real fight, the captain more so. */
+/* Fitted to the hero: a guard who knows is a real fight, the captain more so.
+ * Also when the game makes a guard anew in the place it already has, or gives
+ * it another shape, with the stats of its kind: it keeps the health and the
+ * spot it had. */
 static void som_spy_met(uint8_t *ram,unsigned r,unsigned slot){
     uint8_t *m=ram+0xE600u+0x200u*slot;const SpyGuard *g=&spy_job.g[r];const uint8_t *records=som_exp_records();
     const int captain=r==spy_job.captain;const unsigned level=som_gar_party_level(ram),want=level+(captain?3u:0u);
@@ -173,9 +181,26 @@ static void som_spy_met(uint8_t *ram,unsigned r,unsigned slot){
     som_foe_fit(m,g->species,records[29u*g->species]?records[29u*g->species]:1u,want,spy.max[r]);
     som_put_word(m+0x182,spy.hp[r]);som_combat_rebase(m);
     if(captain)som_pal_apply(ram+SOM_GEN_PALETTE+slot*0x20u,som_gen_tint_profile(3u));
-    if(g->state!=SPY_ALERT){som_put_word(m+2,(uint16_t)g->x);som_put_word(m+4,(uint16_t)g->y);}
-    fprintf(stderr,"[som-ai] SPY guard %u (species %02X, HP %u, %s) in slot %u at %d,%d\n",r,g->species,spy.hp[r],spy_state_names[g->state],slot,g->x,g->y);
+    if(g->state!=SPY_ALERT||spy.rec[slot]==r){som_put_word(m+2,(uint16_t)g->x);som_put_word(m+4,(uint16_t)g->y);}
+    fprintf(stderr,"[som-ai] SPY guard %u (species %02X%s, HP %u, %s) in slot %u at %d,%d\n",r,m[0x180],m[0x180]!=g->species?" by now":"",spy.hp[r],spy_state_names[g->state],slot,g->x,g->y);
     spy.met[r]=1;spy.rec[slot]=(uint8_t)r;spy.off[r]=0;
+}
+/* Some call their own kind to help: a goblin writes a Ma Goblin, a copy of
+ * itself, into a place whose monster is off the screen. That was a guard's:
+ * it was taken for the guard, and one came back with 300 health instead of
+ * 150 (live, 2026-12-24). The copy still names the caller's record. Nobody
+ * was hired to help: it goes before it is drawn, and the guard whose place
+ * it was walks on in the book. 1: so it was. */
+static int som_spy_uninvited(uint8_t *ram,unsigned s){
+    uint8_t *m=ram+0xE600u+0x200u*s;const unsigned r=som_word(m+0x34)>>4;
+    for(unsigned o=0;o<SPY_LIVE;o++){
+        const uint8_t *q=ram+0xE600u+0x200u*o;uint8_t *e=ram+SOM_ARENA_LIST+16u*r;
+        if(o==s||r>=spy_job.n||spy.rec[o]!=r||spy.rec[s]==r||q[0]!=1u||q[0x180]>=0x57u||!som_word(q+0x182)||som_word(q+0x34)>>4!=r)continue;
+        fprintf(stderr,"[som-ai] SPY species %02X came uninvited to guard %u, sent away\n",m[0x180],r);
+        m[0]=0;if(e[3]==6u+2u*s)e[3]=(uint8_t)(6u+2u*o);
+        return 1;
+    }
+    return 0;
 }
 /* Who is on the field: those who fight, then the nearest. The game has three
  * places for monsters; the others walk their rounds in our book alone. */
@@ -240,8 +265,10 @@ static int som_spy_watch(uint8_t *ram){
     for(unsigned s=0;s<SPY_LIVE;s++){
         uint8_t *m=ram+0xE600u+0x200u*s;
         if((int)s==familiar.slot){spy.rec[s]=SPY_NOBODY;continue;}
-        const int up=m[0]==1u&&m[0x180]<0x57u&&som_word(m+0x182)!=0u,r=m[0]==1u?som_eco_actor_record(ram,s):-1;
-        if(up&&r>=0&&(unsigned)r<spy_job.n&&spy.rec[s]!=r&&spy_job.g[r].state!=SPY_DOWN)som_spy_met(ram,(unsigned)r,s);
+        int up=m[0]==1u&&m[0x180]<0x57u&&som_word(m+0x182)!=0u,r=m[0]==1u?som_eco_actor_record(ram,s):-1;
+        if(up&&som_spy_uninvited(ram,s)){up=0;r=-1;}
+        const int whose=r>=0?r:up&&spy.rec[s]<spy_job.n?spy.rec[s]:-1;        /* a new shape has no record */
+        if(up&&whose>=0&&(unsigned)whose<spy_job.n&&(spy.rec[s]!=whose||som_word(m+0x184)!=spy.max[whose])&&spy_job.g[whose].state!=SPY_DOWN)som_spy_met(ram,(unsigned)whose,s);
         const unsigned k=spy.rec[s];
         if(k>=spy_job.n)continue;
         SpyGuard *g=&spy_job.g[k];
@@ -347,10 +374,7 @@ static void som_spy_frame(void){
     }
     if(spy.phase==SPV_PLAY){
         if(spy_job.frames==1u)som_overlay_say(&overlay,"Strike from behind|START to leave",240u);
-        if(!spy_job.taken&&spy_job.kind==SPY_SCROLL&&spy_dist(hx-(16*(int)spy_job.scroll[0]+8),hy-(16*(int)spy_job.scroll[1]+8))<18){
-            spy_job.taken=spy_job.ready=1;som_overlay_say(&overlay,"You have the scroll.|Get out the way you came",200u);
-            fprintf(stderr,"[som-ai] SPY the scroll is taken: the gate is open\n");
-        }
+        if(!spy_job.taken&&spy_job.kind==SPY_SCROLL&&spy_dist(hx-(16*(int)spy_job.scroll[0]+8),hy-(16*(int)spy_job.scroll[1]+8))<18)som_spy_taken("You have the scroll.","the scroll is taken");
         const int gx=16*21+8,gy=16*37+8,away=spy_dist(hx-gx,hy-gy);
         if(!spy.armed&&away>40)spy.armed=1;
         if(spy_job.ready&&spy.armed&&away<=18){
@@ -358,7 +382,8 @@ static void som_spy_frame(void){
             som_spy_record_save();
             for(unsigned k=0;k<SPY_GUARDS;k++)som_arena_list(ram,k,0,0u,1u,1u);
             for(unsigned s=0;s<3u;s++){uint8_t *m=ram+0xE600u+0x200u*s;if((int)s!=familiar.slot&&m[0]==1u&&m[0x180]<0x57u)m[0]=0x80;}
-            char text[80];snprintf(text,sizeof(text),"%s|%u GP, %u without a sound",spy_rank_names[spy_rank(&spy_job)],gp,spy_job.silent);
+            char text[80];snprintf(text,sizeof(text),"%s, %u GP|%u without a sound%s",spy_rank_names[spy_rank(&spy_job)],gp,spy_job.silent,
+                spy_rank(&spy_job)==SPY_MASTER&&spy_job.silent<spy_need(spy_job.number)?". More, and you are a Grand Master":"");
             som_overlay_say(&overlay,text,300u);
             fprintf(stderr,"[som-ai] SPY contract %lu done: %s, score %u, %u GP; silent %u, open %u, alarms %u, wondered %u, %lu frames\n",
                     (unsigned long)spy_job.number+1ul,spy_rank_names[spy_rank(&spy_job)],spy_score(&spy_job),gp,spy_job.silent,spy_job.open,
@@ -506,6 +531,18 @@ static int som_spy_command(const char *command){
     if(sscanf(command,"spy_still %u",&k)==1&&spy.phase==SPV_PLAY&&k<spy_job.n){spy_job.g[k].wait=2000u+24u;spy_job.g[k].dir=SPY_RIGHT;return 1;}
     if(!strcmp(command,"spy_goal")&&spy.phase==SPV_PLAY){som_put_word(h+2,(uint16_t)(16u*spy_job.scroll[0]+8u));som_put_word(h+4,(uint16_t)(16u*spy_job.scroll[1]+8u));return 1;}
     if(!strcmp(command,"spy_gate")&&spy.phase==SPV_PLAY){som_put_word(h+2,16*21+8);som_put_word(h+4,16*37+8);return 1;}
+    if(sscanf(command,"spy_remake %u",&k)==1&&spy.phase==SPV_PLAY){       /* as the game does it: the stats of its kind, on the spot */
+        for(unsigned s=0;s<SPY_LIVE;s++)if(spy.rec[s]==k){uint8_t *m=ram+0xE600u+0x200u*s;som_put_word(m+0x182,600u);som_put_word(m+0x184,600u);som_combat_rebase(m);}
+        return 1;
+    }
+    if(sscanf(command,"spy_twin %u",&k)==1&&spy.phase==SPV_PLAY){         /* the guard's kind comes to help, in another's place */
+        for(unsigned s=0;s<SPY_LIVE;s++)if(spy.rec[s]==k){
+            const unsigned o=(s+1u)%SPY_LIVE;uint8_t *m=ram+0xE600u+0x200u*o,*e=ram+SOM_ARENA_LIST+16u*k;
+            memcpy(m,ram+0xE600u+0x200u*s,0x36u);m[0x180]=0x0E;som_put_word(m+0x182,300u);som_put_word(m+0x184,300u);
+            e[2]=0;e[3]=(uint8_t)(6u+2u*o);return 1;
+        }
+        return 1;
+    }
     if(!strcmp(command,"spy_lose")&&spy.phase==SPV_PLAY){som_put_word(h+0x182,0);return 1;}
     if(!strcmp(command,"spy_reload")&&!spy.phase){spy_record_ready=0;som_spy_record_load();return 1;}
     if(sscanf(command,"spy_number %u",&v)==1&&!spy.phase){memset(&spy_record,0,sizeof(spy_record));spy_record.next=spy_record.done=spy_record.rank[0]=v;spy_record_ready=1;return 1;}
@@ -515,7 +552,7 @@ static int som_spy_command(const char *command){
                 (unsigned long)spy_record.next,(unsigned long)spy_record.done,(unsigned long)spy_record.failed,(unsigned long)spy_record.owed,(unsigned long)spy_record.silent,
                 gar.benched,som_word(h+2),som_word(h+4),som_spy_light((unsigned)som_spy_near(ram)),spy.pace,spy.moved);
         for(unsigned r=0;spy.phase==SPV_PLAY&&r<spy_job.n;r++){const SpyGuard *g=&spy_job.g[r];
-            fprintf(stderr,"[som-ai] SPY info guard %u: %s at %d,%d facing %u doubt %u wait %u pose %02X, slot %d\n",r,spy_state_names[g->state],g->x,g->y,g->dir,g->doubt,g->wait,
+            fprintf(stderr,"[som-ai] SPY info guard %u: %s at %d,%d facing %u doubt %u wait %u health %u of %u pose %02X, slot %d\n",r,spy_state_names[g->state],g->x,g->y,g->dir,g->doubt,g->wait,spy.hp[r],spy.max[r],
                     spy.rec[0]==r?ram[0xE61Cu]:spy.rec[1]==r?ram[0xE81Cu]:spy.rec[2]==r?ram[0xEA1Cu]:0u,
                     spy.rec[0]==r?0:spy.rec[1]==r?1:spy.rec[2]==r?2:-1);}
         return 1;

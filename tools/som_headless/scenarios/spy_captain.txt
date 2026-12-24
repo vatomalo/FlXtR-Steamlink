@@ -20,7 +20,7 @@ frames 60
 expect u16 00DC == 503
 cmd spy_still 0
 cmd spy_at 0 behind
-frames 100
+frames 200
 cmd spy_still 0
 cmd spy_at 0 behind
 frames 40

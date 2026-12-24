@@ -3,10 +3,10 @@
 # games"; "check watts code"). Map 52 (Moogle Village), Neko in slot 3:
 # with FLXTR_SOM_MANAPLAY_ASK=after Neko asks the villagers' question after
 # its own talk (save: No): Join us? No / Yes. The cursor starts on No, so
-# RIGHT then B accepts. Map 52 is not a peaceful town, so entry is refused.
+# RIGHT then B accepts, and the job begins.
 #! expect-log asks: Join us
 #! expect-log MANAPLAY invitation from Neko accepted
-#! expect-log \[shadow-town\] (REFUSED: too few eligible people|native venue needs a peaceful campaign map)
+#! expect-log SPY contract 1 taken at map 52
 #! start map52.state
 #! env FLXTR_SOM_MANAPLAY_ASK=after
 cmd camera_off
@@ -65,5 +65,5 @@ hold RIGHT 2
 frames 10
 hold B 4
 frames 180
-expect u8 00D0 == 0
+until u16 00DC == 503 12000
 shot villager_town

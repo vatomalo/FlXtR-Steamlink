@@ -51,7 +51,7 @@ Evidence labels: **unit** (ROM-free tests), **synthetic** (a homebrew ROM),
 | 1. Standalone core | done | One binary per target with the patched Snes9x 2005 Plus linked in (`scripts/build-som-core.sh`, `docs/SOM-STANDALONE-CORE.md`). Real-ROM suite on the built-in backend: 233/233 at `db18df6`. Smoke frontend (no FlXtR, no backend core, no network): Linux and, under Wine 6.0.3, Windows, with the synthetic ROM and the Turbo ROM. |
 | 2. Buildbot | done, one fix pending a rerun | `flxtr-build --som-core --branch main --som-target all --no-publish` ran end to end on SkyLoft at `db18df6`: steamlink-armv7, android-armv7, android-arm64, windows-x86_64 built; linux-x86_64 failed on a GCC 11 warning, fixed in `790222c` (built in `flxtr-desktop-builder` afterwards). The installed `/usr/local/bin/flxtr-build` is older and needs `scripts/install-skyloft-build-portal.sh` (root). Nothing published yet. |
 | 3. Install / update / rollback | written, not run on the Link | `scripts/som-core-steamlink.sh install|update|status|rollback` (backs up saves first, refuses while RetroArch runs a SOM core, SHA-256 check, `.pre-somcore-*` copies). |
-| 4. Town of Shadows | improved | Generation on a worker thread with its own cancel flag, pre-generated where Neko or a shopkeeper stands, deterministic seeds, disk cache; alternative samples and a relaxed plan: 39 of 46 candidate maps on every seed (was 31). Real-ROM: entry, invitations, rivalry, agents, exchange 11/11. |
+| 4. Town of Shadows | improved | Generation on a worker thread with its own cancel flag, pre-generated where a shopkeeper stands, deterministic seeds, disk cache; alternative samples and a relaxed plan: 39 of 46 candidate maps on every seed (was 31). Real-ROM: entry, invitations, rivalry, agents, exchange 11/11. |
 | 5. Campaign / save stability | met headless | Villager invitations default to No (B-mashing no longer leaves the campaign). Per-hero progression migrates older records and save states without losing a level. |
 | 6. Offline | met headless | The core needs no FlXtR, bridge, LLM or network (smoke frontend). An hour of bridge-less play on the Link is still open. |
 | 7. Performance | not measured | Needs the Link with the game closed for install and a play session for FPS. |
@@ -98,7 +98,7 @@ not a claim of production 1.0. Keep the current known-good build available.
    `shadow_agents`, `mode_manaplay_load`, `character_creator_naming`, and
    campaign transitions. Run full suite before distributing. Previous 230/230 +
    57/57 from Dec 17 belong to the previous baseline, not this patch.
-3. Live: talk to Neko, walk into a shop,
+3. Live: walk into a shop,
    choose Shadows, finish one match (including journal and a vote), exit to
    the same location. Test separate Rivalry shortcut, Shop, Leave, and loading/abandoning each
    venue. Test naming screen and game over without overlay sprites. Confirm
@@ -137,5 +137,5 @@ with the local ROM path if regenerating asset packs, and use the existing
 `scripts/deploy-som-arm-performance.sh proxy` backed-up installation procedure
 (see `SOM-ARM-DEPLOYMENT.md`). Verify the running core reports `NATIVE ONLY v2`,
 and presents `Shadows Town` rather than the old board invitation. Enter through
-Neko, a shopkeeper or Select+L. Confirm the native town, villagers, and exit to
+a shopkeeper or Select+L. Confirm the native town, villagers, and exit to
 the source map on-device before declaring the alpha feature tested.

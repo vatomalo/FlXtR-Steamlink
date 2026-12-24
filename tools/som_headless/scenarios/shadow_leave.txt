@@ -1,0 +1,30 @@
+# START asks Stay / Leave at any moment of a round of Shadows (player,
+# 2026-12-24: "make it easier to quit"). Stay goes on, Leave goes home.
+#! expect-log TOWN game ended: left Shadows
+#! expect-log native return door requested to 257
+#! start potos_house.state
+cmd camera_off
+frames 20
+cmd shadow_town 7
+until u16 00DC == 503 12000
+frames 420
+# under the first text: the question comes after it
+hold START 4
+frames 200
+hold B 2
+frames 200
+shot asks
+hold B 2
+frames 120
+expect u16 00DC == 503
+shot stays
+hold START 4
+frames 30
+hold B 2
+frames 200
+hold RIGHT 4
+frames 20
+hold B 2
+until u16 00DC == 257 1500 B
+until_field 900 B
+expect u16 00DC == 257

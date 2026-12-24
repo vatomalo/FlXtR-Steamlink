@@ -1,0 +1,31 @@
+# START asks Stay / Leave. Stay goes on, Leave takes the party home.
+#! expect-log SPY contract 1 given up
+#! expect-log SPY over \(normal\): 0 jobs done, 1 lost
+#! start map52.state
+cmd camera_off
+frames 30
+cmd spy 5 cavern
+until u16 00DC == 503 12000
+until u8 00D0 != 0 900
+frames 200
+hold B 2
+frames 30
+until_field 600 B
+frames 150
+hold START 4
+until u8 00D0 != 0 300
+frames 150
+shot asks
+hold B 2
+frames 90
+expect u16 00DC == 503
+hold START 4
+until u8 00D0 != 0 300
+frames 150
+hold RIGHT 4
+frames 20
+hold B 2
+until u16 00DC == 52 1500
+until_field 900
+frames 60
+expect u8 E200 == 1

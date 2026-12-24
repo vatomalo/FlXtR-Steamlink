@@ -741,6 +741,12 @@ test-som-expedition:
 	$(CC) $(CFLAGS) tests/som_expedition_test.c -o build/som-expedition-test
 	./build/som-expedition-test
 
+.PHONY: test-som-spy
+test-som-spy:
+	mkdir -p build
+	$(CC) $(CFLAGS) tests/som_spy_test.c -o build/som-spy-test
+	./build/som-spy-test
+
 .PHONY: test-som-grand-arena bench-som-grand-arena
 test-som-grand-arena:
 	mkdir -p build

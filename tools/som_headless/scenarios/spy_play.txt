@@ -1,0 +1,12 @@
+# A test player with real buttons does two contracts, a scroll and a captain,
+# round behind the guards.
+#! expect-log SPY contract 1 done
+#! expect-log SPY guard [0-9] down without a sound
+#! start map52.state
+cmd camera_off
+frames 30
+cmd spy_pilot healed
+cmd spy 5
+until u16 00DC == 503 12000
+until u16 00DC == 52 24000
+frames 60

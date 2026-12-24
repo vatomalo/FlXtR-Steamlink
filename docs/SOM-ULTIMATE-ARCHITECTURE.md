@@ -103,6 +103,7 @@ The A9 budget is in `SOM-ULTIMATE-PERFORMANCE.md`.
 | Save-owned progression | `SOM_PROG_DIR`, one record per save fingerprint | `som_progress.h` | atomic (temp, fsync, rename) |
 | Persistent world | world file + per-save snapshots | `som_world_store.h` | transactional load, `.prev` generation |
 | Grand Arena book | `som_arena_book.txt` beside the core | `som_grand_arena.h` | versioned text, checksum, temp + rename, unreadable kept as `.bad` |
+| Night Work record | `som_spy.txt` beside the core | `som_spy.h` | versioned text, temp + rename, unreadable kept as `.bad` |
 | Generated rooms (cache) | `som_mapgen/room-*` | proxy | magic + size + seed; disposable |
 | Installed trip, keeper | `som_mapgen/trip-*`, `keeper-*` | proxy | small text, temp + rename |
 | User configuration | marker files, env, `som_ai_*` files | proxy and launcher | — |

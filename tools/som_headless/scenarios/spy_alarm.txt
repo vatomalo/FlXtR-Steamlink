@@ -1,0 +1,26 @@
+# In front of a guard: it wonders, then it knows, and fights as the game has
+# it, also when the hero runs for the far end.
+#! expect-log SPY guard 0 wonders
+#! expect-log SPY guard 0 gives the alarm \(saw the hero\)
+#! start map52.state
+cmd camera_off
+frames 30
+cmd spy 5 cavern
+until u16 00DC == 503 12000
+until u8 00D0 != 0 900
+frames 200
+hold B 2
+frames 30
+until_field 600 B
+frames 150
+cmd spy_still 0
+frames 60
+cmd spy_at 0 front
+frames 30
+shot wonders
+frames 120
+shot alarm
+cmd spy_info
+cmd spy_gate
+frames 900
+cmd spy_info

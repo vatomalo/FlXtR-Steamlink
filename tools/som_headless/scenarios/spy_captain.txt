@@ -1,0 +1,32 @@
+# The second contract is a captain: tinted, tougher; the job is done when it
+# is down, and only then does the gate open.
+#! expect-log SPY contract 2: the captain in
+#! expect-log SPY a clean blow on guard 0
+#! expect-log SPY the captain is down: the gate is open
+#! expect-log SPY contract 2 done
+#! start map52.state
+cmd camera_off
+frames 30
+cmd spy_number 1
+cmd spy 5 forest
+until u16 00DC == 503 12000
+until u8 00D0 != 0 1500
+frames 200
+hold B 2
+until_field 600 B
+frames 150
+cmd spy_gate
+frames 60
+expect u16 00DC == 503
+cmd spy_at 0 behind
+frames 100
+cmd spy_still 0
+frames 2
+cmd spy_at 0 behind
+frames 40
+shot captain
+hold B 2
+frames 120
+cmd spy_gate
+frames 200
+cmd spy_info

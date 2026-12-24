@@ -11,7 +11,7 @@ poke 1802 47
 poke 1804 51
 poke 1808 23
 poke 1812 02
-poke 1814 0B
+poke 1814 0x0B
 poke 1801 80
 frames 60
 expect u8 1812 == 2

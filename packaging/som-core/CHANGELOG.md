@@ -8,6 +8,11 @@ device-verified without a play session.
 
 - Fixed: the party HUD, target marks and combat effects could stay away for a
   whole session when the opening was skipped before a save was loaded.
+- Night Work: Neko sends one hero sneaking, for a scroll or a captain. Guards
+  walk rounds with sight cones and ears; a blow from behind ends one without a
+  sound. (real-ROM; not played on a device)
+- Town of Shadows: START asks Stay / Leave at any moment. Shopkeepers offer it;
+  Neko no longer does.
 - The Grand Arena: Watts' first answer. Duels, team and tag battles, free
   for all, faction war, survival, a gauntlet, cups, leagues and practice on generated ground in nineteen lands,
   against 24 named fighters who keep a record and remember you; ratings and

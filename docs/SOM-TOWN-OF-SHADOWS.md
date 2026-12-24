@@ -2,8 +2,9 @@
 
 ## Player flow
 
-Neko and merchants offer **Shop / Shadows Town / Leave** through native
-dialogue. Nobody else does (2026-12-23): villagers no longer invite, and the
+Shopkeepers offer **Shop / Shadows Town / Leave** through native
+dialogue. Nobody else does (Neko has the spy game since 2026-12-24, see
+`SOM-SPY.md`): villagers no longer invite, and the
 torch gates of earlier builds are taken away when the party enters the town.
 
 - **Shadows:** a regular native RPG town, generated with the same native
@@ -17,7 +18,7 @@ torch gates of earlier builds are taken away when the party enters the town.
   Select+R shortcut are unchanged. Rivalry is no longer a fall-through
   answer in the merchant Shadows script.
 
-Talk to Neko or a shopkeeper, press Select+L in a populated town, or choose X on the Games journal to request
+Talk to a shopkeeper, press Select+L in a populated town, or choose X on the Games journal to request
 native entry directly.
 An invitation generates the native town from the current peaceful map or,
 for a small shop, the last captured peaceful town, including the shopkeeper.
@@ -37,8 +38,9 @@ Arrival, evening and night, morning, talk, trial and verdict repeat until one
 side wins or day `4 + people/2` ends in a draw. Every change of the hour is
 announced in the text box. Then the round pays, new challenges are named, and
 the game asks **Another round?** Again leads home and straight into a new town;
-Home leads to the exact campaign map the party came from. L+R+Start leaves at
-any moment and counts as a round walked out of, without pay.
+Home leads to the exact campaign map the party came from. **START** asks Stay / Leave at
+any moment, also under a text (the question comes after it); leaving counts as
+a round walked out of, without pay. L+R+Start leaves without the question.
 
 **Residents keep a day** (`src/som_shadow_walk.h`). They walk with the game's
 own actor walk: by day near someone they spoke up for, or in sight of someone
@@ -116,7 +118,7 @@ takes the party to the town. Walk normally; face a resident and press the
 native interact button B. Read the notes and answer prompts to participate.
 The Games journal is available through the existing settings interface.
 The round returns the party through the engine's return-door snapshot at
-completion; **L+R+Start** requests an early return in field control.
+completion; **START** asks whether to leave early.
 Finished role history stays in the journal.
 
 The native session is temporary. Save-state creation is refused during

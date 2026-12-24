@@ -41,24 +41,31 @@ static void som_exp_reset(void){
 static int som_gar_seen(const uint8_t *ram);
 static int som_gar_banner_on(void);
 static void som_gar_banner_draw(const uint8_t *ram,const SomPsiDraw *d);
-/* The party is on a trek or in the lists: both live in the shared map 503. */
-static int som_exp_active(void){return expedition.phase!=EXP_OFF||som_gar_active();}
+/* The party is on a trek, in the lists or at night work: all live in the shared map 503. */
+static int som_exp_active(void){return expedition.phase!=EXP_OFF||som_gar_active()||som_spy_active();}
 static const uint8_t *som_exp_records(void){return som_rom_at(0xD01C00u,29u*0x57u);}
 static const char *som_exp_land(unsigned biome,char out[40]){
     const char *t=som_biomes[biome%SBIO_COUNT].title;unsigned i=0;
     for(;t[i]&&i<39u;i++)out[i]=t[i]>='A'&&t[i]<='Z'?(char)(t[i]+32):t[i];
     out[i]=0;return out;
 }
+/* May a visit to a generated place begin here and now? -1: not now, nothing
+ * said; 0: no road leads out from this map; 1: yes, `*map` is where the party stands. */
+static int som_road_open(const uint8_t *ram,unsigned *map){
+    const uint8_t *table=som_rom_at(0xC83000u,0x1000u);
+    if(!ram||!som_exp_records()||!table||som_exp_active()||!som_overlay_field()||som_mode_busy(&mode_state)||shadow_agents.active||
+       native_town.stage||snt_pending.active||shadow_request.choice||town.active||som_clone_pending)return -1;
+    size_t size=0;uint8_t *live=backend_rom?backend_rom(&size):NULL;
+    *map=som_word(ram+0xDC)&0x1FFu;
+    return snt_space(live,size,native_town_installed)&&snt_space(patched_rom,som_rom_size,native_town_installed)&&
+        *map<SOMG_MAP&&som_arena_transition_to(table,*map,som_word(ram+0x10E))>=0;
+}
 /* Watts' yes, or the test command. The party waits where it is until the
  * worker has the first place. */
 static int som_exp_start(const uint8_t *ram,uint32_t seed,unsigned biome){
-    const uint8_t *records=som_exp_records(),*table=som_rom_at(0xC83000u,0x1000u);
-    if(!ram||!records||!table||som_exp_active()||!som_overlay_field()||som_mode_busy(&mode_state)||shadow_agents.active||
-       native_town.stage||snt_pending.active||shadow_request.choice||town.active||som_clone_pending)return 0;
-    size_t size=0;uint8_t *live=backend_rom?backend_rom(&size):NULL;
-    const unsigned map=som_word(ram+0xDC)&0x1FFu;
-    if(!snt_space(live,size,native_town_installed)||!snt_space(patched_rom,som_rom_size,native_town_installed)||
-       map>=SOMG_MAP||som_arena_transition_to(table,map,som_word(ram+0x10E))<0){
+    const uint8_t *records=som_exp_records();unsigned map=0;const int road=som_road_open(ram,&map);
+    if(road<0)return 0;
+    if(!road){
         fprintf(stderr,"[som-ai] EXPEDITION cannot start from map %u\n",map);
         som_arena_say("No road leads out from here");return 0;
     }
@@ -500,6 +507,23 @@ static void som_exp_view(const uint8_t *ram,unsigned width,unsigned height,size_
 static int som_exp_marked(void){
     return expedition.phase==EXP_GATE||som_gar_banner_on()||(som_exp_active()&&(expedition.mark[0].ticks||expedition.mark[1].ticks||expedition.mark[2].ticks));
 }
+/* A way out: two pillars of light and an arch, read as a doorway from afar. */
+static void som_gate_draw(const uint8_t *ram,const SomPsiDraw *d,int wx,int wy){
+    const uint8_t *h=ram+0xE000u+0x200u*(som_pad1_member_in(ram)%3u);
+    int x,y;som_psi_xy(ram,h[0x0B],wx,wy,&x,&y);
+    SomPsiDraw g=*d;g.violet=som_overlay_color(pixel_format,120,220,255);g.pale=som_overlay_color(pixel_format,255,255,255);
+    g.dark=som_overlay_color(pixel_format,40,90,150);
+    for(int up=0;up<40;up++){
+        const uint32_t ink=((unsigned)up+frame_number/2ul)%8ul<2u?g.pale:g.violet;
+        for(int w=0;w<3;w++){som_psi_px(&g,x-17+w,y-up,w==1?g.pale:ink);som_psi_px(&g,x+15+w,y-up,w==1?g.pale:ink);}
+        if(((unsigned)up*7u+frame_number/3ul)%5ul==0u)for(int w=-13;w<=13;w+=2)som_psi_px(&g,x+w+(up&1),y-up,g.dark);
+    }
+    for(int w=-17;w<=17;w++){
+        const int rise=40+(17*17-w*w)/36;
+        som_psi_px(&g,x+w,y-rise,g.pale);som_psi_px(&g,x+w,y-rise-1,g.violet);som_psi_px(&g,x+w,y-rise-2,g.violet);
+    }
+    som_psi_ring(&g,x,y,22,11,(unsigned)(frame_number/4ul)&15u,1u);
+}
 /* The marks of the land's dangers, on the ground of the picture before the camera frames it. */
 static void som_exp_marks_draw(const uint8_t *ram,void *pixels,unsigned width,unsigned height,size_t pitch){
     if(!som_exp_seen(ram)&&!som_gar_seen(ram))return;
@@ -510,23 +534,7 @@ static void som_exp_marks_draw(const uint8_t *ram,void *pixels,unsigned width,un
         som_overlay_color(pixel_format,(c[0]+255u)/2u,(c[1]+255u)/2u,(c[2]+255u)/2u),som_overlay_color(pixel_format,c[0]/3u,c[1]/3u,c[2]/3u)};
     const uint8_t *h=ram+0xE000u+0x200u*(som_pad1_member_in(ram)%3u);
     som_gar_banner_draw(ram,&d);
-    if(expedition.phase==EXP_GATE){                  /* a column of light, rings rising through it */
-        int x,y;som_psi_xy(ram,h[0x0B],expedition.gate_x,expedition.gate_y,&x,&y);
-        SomPsiDraw g=d;g.violet=som_overlay_color(pixel_format,120,220,255);g.pale=som_overlay_color(pixel_format,255,255,255);
-        g.dark=som_overlay_color(pixel_format,40,90,150);
-        /* two pillars of light and an arch: read as a doorway from afar */
-        for(int up=0;up<40;up++){
-            const uint32_t ink=((unsigned)up+frame_number/2ul)%8ul<2u?g.pale:g.violet;
-            for(int w=0;w<3;w++){som_psi_px(&g,x-17+w,y-up,w==1?g.pale:ink);som_psi_px(&g,x+15+w,y-up,w==1?g.pale:ink);}
-            if(((unsigned)up*7u+frame_number/3ul)%5ul==0u)for(int w=-13;w<=13;w+=2)som_psi_px(&g,x+w+(up&1),y-up,g.dark);
-        }
-        for(int w=-17;w<=17;w++){
-            const int rise=40+(17*17-w*w)/36;
-            som_psi_px(&g,x+w,y-rise,g.pale);som_psi_px(&g,x+w,y-rise-1,g.violet);som_psi_px(&g,x+w,y-rise-2,g.violet);
-        }
-        som_psi_ring(&g,x,y,22,11,(unsigned)(frame_number/4ul)&15u,1u);
-        return;
-    }
+    if(expedition.phase==EXP_GATE){som_gate_draw(ram,&d,expedition.gate_x,expedition.gate_y);return;}
     for(unsigned i=0;i<SOM_EXP_MARKS;i++){
         if(!expedition.mark[i].ticks)continue;
         int x,y;som_psi_xy(ram,h[0x0B],expedition.mark[i].x,expedition.mark[i].y,&x,&y);

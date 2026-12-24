@@ -1,0 +1,25 @@
+# Sound: a walker behind a guard is not heard at once, a runner is; a swing
+# at empty air calls a guard over, and no alarm comes from the ears alone.
+#! expect-log SPY a noise at .*: [1-9] guards come to look
+#! expect-no-log gives the alarm
+#! start map52.state
+cmd camera_off
+frames 30
+cmd spy 5 cavern
+until u16 00DC == 503 12000
+until u8 00D0 != 0 900
+frames 200
+hold B 2
+frames 30
+until_field 600 B
+frames 150
+cmd spy_still 0
+cmd spy_at 0 behind
+frames 20
+hold LEFT 16
+cmd spy_info
+shot walk
+hold B 2
+frames 60
+shot noise
+cmd spy_info

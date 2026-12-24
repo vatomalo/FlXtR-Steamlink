@@ -1,11 +1,13 @@
 # Town of Shadows invitations in the game's own dialogue (player
 # 2026-12-12: "start from Neko and the merchant, some are random villager
 # games"; "check watts code"). Map 52 (Moogle Village), Neko in slot 3:
-# the talk opens with Shop / Shadows Town / Leave. Shadows starts Town of Shadows lobby (here: only Neko in the clearing, so "too few folk")
-# hosted by Neko; Shop goes on with Neko's own talk.
-#! expect-log Shop / Shadows Town / Leave
+# the talk opens with Shop / Night Work / Leave (since 2026-12-24 Neko has the
+# spy game, Shadows is the merchants'). Night Work takes the hero to the job;
+# Shop goes on with Neko's own talk.
+#! expect-log Shop / Night Work / Leave
 #! expect-log MANAPLAY invitation from Neko accepted
-#! expect-log \[shadow-town\] (REFUSED: too few eligible people|native venue needs a peaceful campaign map)
+#! expect-log SPY contract 1 taken at map 52
+#! expect-log SPY contract 1: the scroll in
 #! start map52.state
 cmd camera_off
 frames 30
@@ -35,21 +37,12 @@ expect u8 00D3 == 126
 shot neko_menu
 hold RIGHT 4
 frames 30
-shot neko_menu_shadows
+shot neko_menu_work
 hold B 2
-frames 180
-expect u8 00D0 == 0
-shot neko_town
-# the refused entry gives the pads back
-expect u8 00F1 == 0
-expect u8 00D9 == 1
-mark
-hold DOWN 30
-frames 4
-expect-moved 14 120
-frames 240
-shot neko_play
-cmd manaplay_stop
+until u16 00DC == 503 12000
+until u8 00D0 != 0 1500
+frames 200
+shot neko_job
 # Shop: Neko's own talk goes on (its script in bank E2, not ours in WRAM)
 load base.state
 poke E602 56

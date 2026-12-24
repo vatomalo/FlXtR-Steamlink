@@ -1,0 +1,31 @@
+# A state of the field loaded in the middle of a job: the visit is dropped,
+# the torches go, a new job can start.
+#! expect-log SPY 2 of 2 torches lit
+#! expect-log SPY contract 1 done
+#! start map52.state
+cmd camera_off
+frames 30
+save home.state
+cmd spy 5 cavern
+until u16 00DC == 503 12000
+until u8 00D0 != 0 1500
+frames 200
+hold B 2
+until_field 600 B
+frames 60
+load home.state
+frames 60
+expect u16 00DC == 52
+expect u8 E200 == 1
+cmd spy_info
+cmd spy 5 cavern
+until u16 00DC == 503 12000
+until u8 00D0 != 0 1500
+frames 200
+hold B 2
+until_field 600 B
+frames 60
+cmd spy_goal
+frames 60
+cmd spy_gate
+frames 200

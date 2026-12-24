@@ -1,0 +1,23 @@
+# Down on the job: no game over, the hero is carried home with the HP of the
+# entry, the job is lost and the companions are back.
+#! expect-log SPY contract 1 lost \(down\)
+#! expect-log MODE spy: HP and MP as at entry
+#! expect-log SPY over \(defeat\): 0 jobs done, 1 lost
+#! start map52.state
+cmd camera_off
+frames 30
+cmd spy 5 cavern
+until u16 00DC == 503 12000
+until u8 00D0 != 0 900
+frames 200
+hold B 2
+frames 30
+until_field 600 B
+frames 150
+cmd spy_lose
+until u16 00DC == 52 1500
+until_field 900
+frames 120
+expect u8 E200 == 1
+expect u8 E400 == 1
+expect u16 E182 > 1

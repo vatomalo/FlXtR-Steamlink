@@ -1,10 +1,12 @@
 #ifndef FLXTR_SOM_MANAPLAY_INVITE_H
 #define FLXTR_SOM_MANAPLAY_INVITE_H
-/* Town of Shadows invitations in the game's own dialogue box: small event
+/* Invitations in the game's own dialogue box (Town of Shadows, and Neko's
+ * night work, som_spy.h): small event
  * scripts written to free WRAM and run
  * by the game's event VM (som-decomp docs/cutscene-engine.md 6, 14).
  *
- *   Neko / a merchant: their talk starts with "Shop / Shadows Town / Leave";
+ *   A merchant: their talk starts with "Shop / Shadows Town / Leave", Neko's
+ *     with "Shop / Night Work / Leave" (player, 2026-12-24);
  *     Shop continues with their own event (GOTO), so buying, selling and
  *     Neko's save are untouched.
  *   A villager, now and then, after their own talk: "Join us? No / Yes"
@@ -42,12 +44,13 @@ static inline int mp_invite_build(MpInvite *v,unsigned host,const char *name,uns
     char line[64];
     MPB(0x06,0x50);                                  /* FREEZE, text */
     if(event<0x800u){
-        snprintf(line,sizeof(line),host==MP_HOST_NEKO?"Neko:Meow! Shop, or a game of Shadows?|":
+        const int neko=host==MP_HOST_NEKO;
+        snprintf(line,sizeof(line),neko?"Neko:Meow! Shop, or some quiet night work?|":
                  "Welcome! Shop, or a game of Shadows?|");
         MPT(line);
         MPB(0x58,0x5A,0x01);MPT("Shop");
-        MPB(0x5A,0x07);MPT("Shadows Town");
-        MPB(0x5A,0x16);MPT("Leave");
+        MPB(0x5A,0x07);MPT(neko?"Night Work":"Shadows Town");
+        MPB(0x5A,neko?0x14:0x16);MPT("Leave");
         MPB(0x5B,MP_GOTO_CLOSE,                      /* cancel */
             (uint8_t)(0x10u|event>>8),(uint8_t)event,/* Shop: their own event */
             0x28,0x08);                              /* native Shadows only, durable marker */
@@ -56,7 +59,8 @@ static inline int mp_invite_build(MpInvite *v,unsigned host,const char *name,uns
         /* Rivalry is deliberately not a fall-through choice in this script.
          * A missed VM sample must never route Shadows to an overlay game. */
     }else{
-        snprintf(line,sizeof(line),"%.7s:We play Shadows tonight. Join us?|",name&&name[0]?name:"Villager");
+        if(host==MP_HOST_NEKO)snprintf(line,sizeof(line),"Neko:Night work, quiet and well paid. Join in?|");
+        else snprintf(line,sizeof(line),"%.7s:We play Shadows tonight. Join us?|",name&&name[0]?name:"Villager");
         MPT(line);
         /* "No" comes first so the cursor starts on it: pressing B through
          * a villager's talk must never leave the campaign by accident

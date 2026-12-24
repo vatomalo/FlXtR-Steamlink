@@ -1,0 +1,46 @@
+# Neko's night work: a guard struck from behind falls without a sound; the
+# scroll is taken, the way out pays once, and the party is whole again.
+#! expect-log SPY a clean blow on guard 0
+#! expect-log SPY guard 0 down without a sound
+#! expect-log SPY the scroll is taken
+#! expect-log SPY contract 1 done: Grand Master
+#! expect-log SPY paid [0-9]+ GP
+#! expect-log SPY over \(normal\): 1 jobs done, 0 lost
+#! expect-no-log gives the alarm
+#! start map52.state
+cmd camera_off
+frames 30
+cmd spy 5 cavern
+until u16 00DC == 503 12000
+until u8 00D0 != 0 900
+frames 200
+hold B 2
+frames 30
+until_field 600 B
+frames 150
+expect u8 E200 == 0
+expect u8 E400 == 0
+cmd spy_at 0 behind
+frames 60
+cmd spy_still 0
+frames 2
+cmd spy_at 0 behind
+hold B 2
+frames 90
+shot silent
+cmd spy_goal
+frames 60
+cmd spy_info
+cmd spy_gate
+frames 200
+shot paid
+until u8 00D0 != 0 900
+frames 200
+hold RIGHT 4
+frames 10
+hold B 2
+until u16 00DC == 52 1500
+until_field 900
+frames 120
+expect u8 E200 == 1
+expect u8 E400 == 1

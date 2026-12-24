@@ -145,13 +145,9 @@ static void som_gar_refresh(uint8_t *ram){         /* full HP and MP: the rule o
 static SgaCareer *som_gar_career(void){return sga_career(&gar_book,gar.m.format,gar.hero);}
 static unsigned som_gar_party_level(const uint8_t *ram){return ram[0xE181u]+1u;}
 static int som_gar_open(const uint8_t *ram){
-    const uint8_t *table=som_rom_at(0xC83000u,0x1000u);
-    if(!ram||!table||!som_exp_records()||som_exp_active()||!som_overlay_field()||som_mode_busy(&mode_state)||shadow_agents.active||
-       native_town.stage||snt_pending.active||shadow_request.choice||town.active||som_clone_pending)return 0;
-    size_t size=0;uint8_t *live=backend_rom?backend_rom(&size):NULL;
-    const unsigned map=som_word(ram+0xDC)&0x1FFu;
-    if(!snt_space(live,size,native_town_installed)||!snt_space(patched_rom,som_rom_size,native_town_installed)||
-       map>=SOMG_MAP||som_arena_transition_to(table,map,som_word(ram+0x10E))<0){
+    unsigned map=0;const int road=som_road_open(ram,&map);
+    if(road<0)return 0;
+    if(!road){
         fprintf(stderr,"[som-ai] LISTS cannot open from map %u\n",map);
         som_arena_say("The lists are closed here");return 0;
     }
@@ -291,6 +287,19 @@ static void som_gar_stand_in(uint8_t *ram,unsigned k,unsigned slot){
 static unsigned som_gar_scale(unsigned v,unsigned want,unsigned own,unsigned most){
     v=v*(want+6u)/(own+6u);return v>most?most:v;
 }
+/* A monster made as strong as level `want` is, with `hp`: `own` is the level
+ * of its species. Hard to hit or to hurt only as far as that level is. */
+static void som_foe_fit(uint8_t *m,unsigned species,unsigned own,unsigned want,unsigned hp){
+    const uint8_t *weapon=som_rom_at(0xD01000u+12u*m[0x1E3],12u);
+    const unsigned w=weapon?weapon[8]:0u,base=som_exp_records()[29u*species+4u];
+    som_put_word(m+0x184,(uint16_t)hp);som_put_word(m+0x182,(uint16_t)hp);som_combat_rebase(m);
+    /* combat makes the attack anew from strength and weapon: the strength carries the fitting */
+    unsigned power=som_gar_scale(base+w,want,own,own<want?base+w+3u*(want-own):255u),str=power>w+1u?power-w:1u;
+    if(str>99u)str=99u;
+    m[0x188]=(uint8_t)str;m[0x198]=(uint8_t)(str+w>255u?255u:str+w);m[0x181]=(uint8_t)want;
+    som_put_word(m+0x1A5,(uint16_t)som_gar_scale(som_word(m+0x1A5),want,own,999u));
+    if(m[0x1A4]>want*2u/3u)m[0x1A4]=(uint8_t)(want*2u/3u);
+}
 /* Fitted to the match when it steps in: stats of the level wanted, whatever
  * the species' own level. Hard to hit or to hurt only as far as its level is. */
 static void som_gar_fit(uint8_t *ram,unsigned k,unsigned slot){
@@ -300,15 +309,7 @@ static void som_gar_fit(uint8_t *ram,unsigned k,unsigned slot){
     const unsigned want=f<SGA_FIGHTERS?sga_level(gar_book.f[f].c.rating,me,party):sga_wave_level(party,gar.stage+1u);
     unsigned hp=(30u+5u*want+want*want/25u)*(f<SGA_FIGHTERS?sga_hp_percent(gar_book.f[f].c.rating,gar.m.heroes):60u)/100u;
     if(hp>999u)hp=999u;
-    som_put_word(m+0x184,(uint16_t)hp);som_put_word(m+0x182,(uint16_t)hp);som_combat_rebase(m);
-    {   /* combat makes the attack anew from strength and weapon: the strength carries the fitting */
-        const uint8_t *weapon=som_rom_at(0xD01000u+12u*m[0x1E3],12u);const unsigned w=weapon?weapon[8]:0u,base=records[29u*gar.species[k]+4u];
-        unsigned power=som_gar_scale(base+w,want,own,own<want?base+w+3u*(want-own):255u),str=power>w+1u?power-w:1u;
-        if(str>99u)str=99u;
-        m[0x188]=(uint8_t)str;m[0x198]=(uint8_t)(str+w>255u?255u:str+w);m[0x181]=(uint8_t)want;
-    }
-    som_put_word(m+0x1A5,(uint16_t)som_gar_scale(som_word(m+0x1A5),want,own,999u));
-    if(m[0x1A4]>want*2u/3u)m[0x1A4]=(uint8_t)(want*2u/3u);
+    som_foe_fit(m,gar.species[k],own,want,hp);
     gar.max[k]=(uint16_t)hp;if(gar.hp[k]&&gar.hp[k]<hp){hp=gar.hp[k];som_put_word(m+0x182,(uint16_t)hp);som_combat_rebase(m);}   /* called back: as it left */
     gar.hp[k]=(uint16_t)hp;gar.slot[k]=(uint8_t)slot;gar.state[k]=1;gar.met++;gar.form[k]=gar.species[k];gar.power[k]=m[0x188];gar.guard[k]=som_word(m+0x1A5);gar.evade[k]=m[0x1A4];
     fprintf(stderr,"[som-ai] LISTS %s (species %02X, level %u as %u, HP %u, power %u, guard %u, evade %u) steps in, slot %u\n",som_gar_foe_name(k),

@@ -1785,6 +1785,21 @@ static SomCombat combat;
 static unsigned long hero_hurt_frame[3];   /* a hero last lost HP (class switches wait) */
 static int combat_trace=-1;                 /* log every event (FLXTR_SOM_COMBAT_TRACE=1, cmd combat_trace) */
 static uint32_t combat_trace_cursor;
+/* Offline combat analytics: existing trace opt-in; never calls an LLM in retro_run.
+ * Skill results are handler acceptance, NOT guaranteed hits or input presses. */
+static int combat_usage_session;
+static void som_usage_begin(void){
+    fprintf(stderr,"[som-ai] COMBAT_USAGE {\"v\":1,\"type\":\"begin\",\"frame\":%lu}\n",frame_number);
+    combat_usage_session=1;
+}
+static void som_usage_action(const uint8_t *ram,unsigned who,const char *action,unsigned variant,int ok){
+    if(combat_trace!=1||!ram||who>=3u)return;
+    if(!combat_usage_session)som_usage_begin();
+    fprintf(stderr,"[som-ai] COMBAT_USAGE {\"v\":1,\"type\":\"action\",\"frame\":%lu,"
+            "\"map\":%u,\"hero\":%u,\"class\":%u,\"p1_slot\":%u,\"action\":\"%s\","
+            "\"variant\":%u,\"accepted\":%u}\n",frame_number,som_word(ram+0xDC),who,
+            som_disc_member_class(&disciplines,who),som_pad1_member_in(ram),action,variant,ok!=0);
+}
 static SomCevActorView combat_view[SOM_CEV_ACTORS];   /* this frame's, for consumers */
 static int som_combat_actor_of(const uint8_t *ram,const uint8_t *actor){
     if(!ram||actor<ram+0xE000u||actor>=ram+0xE000u+0x200u*SOM_CEV_ACTORS)return -1;
@@ -1885,6 +1900,11 @@ static void som_combat_observe(uint8_t *ram){
         x->alive=x->active&&x->hp>0u&&(i<3u||!(o[0x191]&0x80u));
         attacking[i]=x->active&&(o[0x1C]==0x20u||o[0x1C]==0x80u);
     }
+    unsigned usage_starts=0;
+    if(combat_trace==1){
+        if(!combat_usage_session)som_usage_begin();
+        for(unsigned i=0;i<3u;i++)if(attacking[i]&&!combat.a[i].attacking)usage_starts|=1u<<i;
+    }
     som_cev_observe(&combat,combat_view,attacking,som_word(ram+0xDC),frame_number);
     som_cev_audit_feed(&combat_audit,&combat);
     som_audit_all_frame(ram);
@@ -1894,7 +1914,45 @@ static void som_combat_observe(uint8_t *ram){
     }
     if(combat_trace){
         const SomCombatEvent *e;
-        while((e=som_cev_next(&combat,&combat_trace_cursor)))som_combat_log_event(e);
+        unsigned enemies=0;
+        for(unsigned i=3u;i<SOM_CEV_ACTORS;i++)
+            enemies+=combat_view[i].alive&&(int)(i-3u)!=familiar.slot;
+        for(unsigned i=0;i<3u;i++){
+            const uint8_t *h=ram+0xE000u+0x200u*i;
+            const unsigned cls=som_disc_member_class(&disciplines,i);
+            if(usage_starts&(1u<<i))
+                fprintf(stderr,"[som-ai] COMBAT_USAGE {\"v\":1,\"type\":\"attack\",\"frame\":%lu,"
+                        "\"map\":%u,\"hero\":%u,\"class\":%u,\"p1_slot\":%u,\"attack_id\":%u,\"enemies\":%u}\n",
+                        frame_number,som_word(ram+0xDC),i,cls,som_pad1_member_in(ram),
+                        (unsigned)som_cev_attack_id(&combat,i),enemies);
+            if(field&&enemies&&combat_view[i].alive&&frame_number%60ul==0ul){
+                unsigned nearest=65535u;
+                for(unsigned k=3u;k<SOM_CEV_ACTORS;k++){
+                    const uint8_t *m=ram+0xE000u+0x200u*k;
+                    if(!combat_view[k].alive||(int)(k-3u)==familiar.slot||((m[0x0B]^h[0x0B])&0x80u))continue;
+                    const unsigned d=(unsigned)(labs((long)som_word(m+2)-(long)som_word(h+2))+
+                                                labs((long)som_word(m+4)-(long)som_word(h+4)));
+                    if(d<nearest)nearest=d;
+                }
+                fprintf(stderr,"[som-ai] COMBAT_USAGE {\"v\":1,\"type\":\"sample\",\"frame\":%lu,"
+                        "\"map\":%u,\"hero\":%u,\"class\":%u,\"p1_slot\":%u,\"enemies\":%u,"
+                        "\"hp\":%u,\"max_hp\":%u,\"mp\":%u,\"attacking\":%u,\"nearest\":%u,\"level\":%u}\n",
+                        frame_number,som_word(ram+0xDC),i,cls,som_pad1_member_in(ram),enemies,
+                        combat_view[i].hp,som_word(h+0x184),(unsigned)h[0x186],attacking[i]!=0,
+                        nearest,cls<SOM_DISCIPLINE_COUNT?(unsigned)disciplines.level[i][cls]:0u);
+            }
+        }
+        while((e=som_cev_next(&combat,&combat_trace_cursor))){
+            som_combat_log_event(e);
+            fprintf(stderr,"[som-ai] COMBAT_USAGE {\"v\":1,\"type\":\"event\",\"seq\":%u,"
+                    "\"frame\":%u,\"map\":%u,\"owner\":%u,\"target\":%u,\"class\":%u,\"target_class\":%u,"
+                    "\"generation\":%u,\"attack_id\":%u,\"kind\":%u,\"source\":%u,\"ability\":%u,\"flags\":%u,\"damage\":%u}\n",
+                    (unsigned)e->seq,(unsigned)e->frame,som_word(ram+0xDC),(unsigned)e->owner,(unsigned)e->target,
+                    e->owner<3u?som_disc_member_class(&disciplines,e->owner):255u,
+                    e->target<3u?som_disc_member_class(&disciplines,e->target):255u,
+                    (unsigned)e->target_gen,(unsigned)e->attack_id,(unsigned)e->kind,(unsigned)e->src,
+                    (unsigned)e->ability,(unsigned)e->flags,(unsigned)e->damage);
+        }
     }
 }
 static void som_combat_inspect(void){
@@ -6432,7 +6490,13 @@ static void som_javelin_ammo(uint8_t *ram){
 /* The Ninja's jutsu on Y (GEAR pick 3-6): Katon, Suiton, Raiton balls from
  * the bolt engine in their element, or Kage Bunshin. Paid in Chakra. */
 #define SOM_JUTSU_SUITON_MARK 0x51u
+static int som_ninja_jutsu_usage_impl(uint8_t *ram,unsigned who,unsigned pick);
 static int som_ninja_jutsu(uint8_t *ram,unsigned who,unsigned pick){
+    const int ok=som_ninja_jutsu_usage_impl(ram,who,pick);
+    som_usage_action(ram,who,"jutsu",pick,ok);
+    return ok;
+}
+static int som_ninja_jutsu_usage_impl(uint8_t *ram,unsigned who,unsigned pick){
     if(!ram||who>=SOM_PARTY_MEMBERS)return 0;
     uint8_t *h=ram+0xE000u+0x200u*who;
     if(h[0]!=1u||h[0x1C]||som_status_locked(h)||ram[0xE4]!=1u||ram[0xE6]!=0x0Fu||ram[0xD0]!=0u){
@@ -6742,7 +6806,13 @@ static int som_caster_swing_idle(const uint8_t *ram,unsigned who,unsigned cls){
     return 1;
 }
 /* The class's own B. 1 = it replaces the jab and the ball. */
+static int som_class_attack_usage_impl(uint8_t *ram,unsigned who,unsigned cls,unsigned map);
 static int som_class_attack(uint8_t *ram,unsigned who,unsigned cls,unsigned map){
+    const int ok=som_class_attack_usage_impl(ram,who,cls,map);
+    som_usage_action(ram,who,"class_attack",cls,ok);
+    return ok;
+}
+static int som_class_attack_usage_impl(uint8_t *ram,unsigned who,unsigned cls,unsigned map){
     uint8_t *hero=ram+0xE000u+0x200u*who;
     if(!som_class_attack_name(cls))return 0;
     /* no punch: the swing ends here, its recovery stays */
@@ -7140,7 +7210,13 @@ static int som_environment_command(const char *command){
  * the same cast (som-decomp summon-cast.md 2: same script, other pictures);
  * only the sprite's palette index differs (+0x4F 0xCF) and each has her
  * own effect-tile buffer (7E:2000 + who*0x1000). */
+static int som_cast_spell_by_usage_impl(uint8_t *ram,unsigned who,unsigned spell);
 static int som_cast_spell_by(uint8_t *ram,unsigned who,unsigned spell){
+    const int ok=som_cast_spell_by_usage_impl(ram,who,spell);
+    som_usage_action(ram,who,"spell",spell,ok);
+    return ok;
+}
+static int som_cast_spell_by_usage_impl(uint8_t *ram,unsigned who,unsigned spell){
     if(!ram||who>2u||spell>=SOM_SPELL_COUNT||!som_rom)return 0;
     if(who?!som_ally_idle(ram,who):!som_field_idle(ram))return 0;   /* busy: no cast */
     cast_who=who;
@@ -14730,7 +14806,8 @@ static int som_handle_command(const char *command){
         }
     }
     if(!strcmp(command,"combat_trace 1")||!strcmp(command,"combat_trace 0")){
-        combat_trace=command[13]=='1';combat_trace_cursor=combat.next_seq?combat.next_seq-1u:0u;return 1;
+        combat_trace=command[13]=='1';combat_trace_cursor=combat.next_seq?combat.next_seq-1u:0u;
+        combat_usage_session=0;if(combat_trace)som_usage_begin();return 1;
     }
     if(!strcmp(command,"mode_info")){som_mode_info();return 1;}
     {   /* "arena_camp <n>": encounter n fought in the arena (tests) */
@@ -25364,7 +25441,14 @@ static int som_energy_pay(unsigned e,unsigned ap,const char *what){
 static void som_energy_spend(unsigned e,unsigned ap){
     if(!energy_free)som_energy_take(som_actor_energy(),som_actor_class(),e,ap);
 }
+static int som_evade_start_usage_impl(uint8_t *ram);
 static int som_evade_start(uint8_t *ram){
+    const unsigned who=som_actor;
+    const int ok=som_evade_start_usage_impl(ram);
+    som_usage_action(ram,who,"evade",0u,ok);
+    return ok;
+}
+static int som_evade_start_usage_impl(uint8_t *ram){
     if(!som_energy_pay(0u,1u,"evade"))return 0;
     const int ok=som_evade_start_raw(ram);
     if(ok)som_energy_spend(0u,1u);
@@ -25382,50 +25466,106 @@ static int som_blink_start(uint8_t *ram,int tx,int ty){
     if(ok)som_energy_spend(10u,1u);
     return ok;
 }
+static int som_kawarimi_arm_usage_impl(uint8_t *ram);
 static int som_kawarimi_arm(uint8_t *ram){
+    const unsigned who=som_actor;
+    const int ok=som_kawarimi_arm_usage_impl(ram);
+    som_usage_action(ram,who,"kawarimi",0u,ok);
+    return ok;
+}
+static int som_kawarimi_arm_usage_impl(uint8_t *ram){
     if(!som_energy_pay(15u,1u,"kawarimi"))return 0;
     const int ok=som_kawarimi_arm_raw(ram);
     if(ok)som_energy_spend(15u,1u);
     return ok;
 }
+static int som_shunshin_start_usage_impl(uint8_t *ram);
 static int som_shunshin_start(uint8_t *ram){
+    const unsigned who=som_actor;
+    const int ok=som_shunshin_start_usage_impl(ram);
+    som_usage_action(ram,who,"shunshin",0u,ok);
+    return ok;
+}
+static int som_shunshin_start_usage_impl(uint8_t *ram){
     if(!som_energy_pay(15u,0u,"shunshin"))return 0;
     const int ok=som_shunshin_start_raw(ram);
     if(ok)som_energy_spend(15u,0u);
     return ok;
 }
+static int som_issen_start_usage_impl(uint8_t *ram);
 static int som_issen_start(uint8_t *ram){
+    const unsigned who=som_actor;
+    const int ok=som_issen_start_usage_impl(ram);
+    som_usage_action(ram,who,"issen",0u,ok);
+    return ok;
+}
+static int som_issen_start_usage_impl(uint8_t *ram){
     if(!som_energy_pay(20u,0u,"issen"))return 0;
     const int ok=som_issen_start_raw(ram);
     if(ok)som_energy_spend(20u,0u);
     return ok;
 }
+static int som_hundred_start_usage_impl(uint8_t *ram);
 static int som_hundred_start(uint8_t *ram){
+    const unsigned who=som_actor;
+    const int ok=som_hundred_start_usage_impl(ram);
+    som_usage_action(ram,who,"hundred_fists",0u,ok);
+    return ok;
+}
+static int som_hundred_start_usage_impl(uint8_t *ram){
     if(!som_energy_pay(20u,0u,"hundred"))return 0;
     const int ok=som_hundred_start_raw(ram);
     if(ok)som_energy_spend(20u,0u);
     return ok;
 }
+static int som_class_move_usage_impl(uint8_t *ram);
 static int som_class_move(uint8_t *ram){
+    const unsigned who=som_actor;
+    const int ok=som_class_move_usage_impl(ram);
+    som_usage_action(ram,who,"class_move",0u,ok);
+    return ok;
+}
+static int som_class_move_usage_impl(uint8_t *ram){
     if(!som_energy_pay(15u,0u,"class move"))return 0;
     const int ok=som_class_move_raw(ram);
     if(ok)som_energy_spend(15u,0u);
     return ok;
 }
+static int som_telekinesis_cast_usage_impl(uint8_t *ram);
 static int som_telekinesis_cast(uint8_t *ram){
+    const unsigned who=som_actor;
+    const int ok=som_telekinesis_cast_usage_impl(ram);
+    som_usage_action(ram,who,"telekinesis",0u,ok);
+    return ok;
+}
+static int som_telekinesis_cast_usage_impl(uint8_t *ram){
     if(!som_energy_pay(10u,0u,"telekinesis"))return 0;
     const int ok=som_telekinesis_cast_raw(ram);
     if(ok)som_energy_spend(10u,0u);
     return ok;
 }
+static int som_class_x_usage_impl(uint8_t *ram);
 static int som_class_x(uint8_t *ram){
+    const unsigned who=som_actor;
+    const int ok=som_class_x_usage_impl(ram);
+    som_usage_action(ram,who,"class_x",0u,ok);
+    return ok;
+}
+static int som_class_x_usage_impl(uint8_t *ram){
     if(familiar.slot>=0||familiar_carry.valid||mind_slot>=0)return som_class_x_raw(ram);  /* release: free */
     if(!som_energy_pay(15u,0u,"class x"))return 0;
     const int ok=som_class_x_raw(ram);
     if(ok)som_energy_spend(15u,0u);
     return ok;
 }
+static int som_flykick_start_usage_impl(uint8_t *ram);
 static int som_flykick_start(uint8_t *ram){
+    const unsigned who=som_actor;
+    const int ok=som_flykick_start_usage_impl(ram);
+    som_usage_action(ram,who,"flykick",0u,ok);
+    return ok;
+}
+static int som_flykick_start_usage_impl(uint8_t *ram){
     if(!som_energy_pay(8u,0u,"flykick"))return 0;
     const int ok=som_flykick_start_raw(ram);
     if(ok)som_energy_spend(8u,0u);

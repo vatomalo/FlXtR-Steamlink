@@ -6,6 +6,7 @@
     qualify.py --rom turbo.smc --only 'hub_|spy_'      single scenarios and targets
     qualify.py --rom turbo.smc --compare old/report.json
     qualify.py --rom turbo.smc --failed old/report.json   only what failed then
+    qualify.py --merge a/report.json b/report.json --out DIR   parts run side by side
 
 Stages: unit (make test-som-*, the CI list), python (tools/test_som_*.py and the
 release tools), proxy and standalone (every real-ROM scenario on both cores),
@@ -26,6 +27,7 @@ from pathlib import Path
 import platform
 import re
 import shlex
+import shutil
 import subprocess
 import sys
 import time
@@ -77,7 +79,7 @@ def run_logged(name, command, log, timeout, env=None):
         detail = ""
         if code:
             lines = [l.strip() for l in log.read_text(errors="replace").splitlines()]
-            bad = [l for l in lines if re.search(r"FAIL|rror|ssert", l)] or lines[-1:]
+            bad = [l for l in lines if re.search(r"FAIL|\berror\b|\w+Error:|ssertion", l)] or lines[-1:]
             detail = bad[0] if bad else "exit %d" % code
     except subprocess.TimeoutExpired:
         code, detail = 124, "timeout after %d s" % timeout
@@ -124,6 +126,10 @@ class Lab:
         out, env = self.folder(stage), self.env(stage)
         if stage == "standalone" and not self.args.backend.is_file():
             return "no %s: run scripts/build-som-core.sh linux-x86_64" % self.args.backend
+        if stage == "standalone":        # our own copy: a unit target rebuilds the core and removes that one
+            kept = out / "libs9x-backend.a"
+            shutil.copy(self.args.backend, kept)
+            env["SOM_HEADLESS_STATIC_BACKEND"] = str(kept)
 
         def one(name):
             text = (HERE / "scenarios" / (name + ".txt")).read_text()
@@ -255,7 +261,39 @@ def markdown(report):
     return "\n".join(out)
 
 
+def verdict_of(report, narrowed):
+    ran = [b["status"] for b in report["stages"].values()]
+    if "failed" in ran:
+        return "failed"
+    whole = set(report["stages"]) == set(STAGES) and set(ran) == {"passed"} and not narrowed and report["clean"]
+    return "passed" if whole else "incomplete"
+
+
+def merge(paths, out):
+    """Parts of one qualification. They must be of one commit and one ROM."""
+    parts = [json.loads(Path(p).read_text()) for p in paths]
+    for key in ("schema", "commit", "rom_sha256", "states_sha256"):
+        if any(p[key] != parts[0][key] for p in parts):
+            raise SystemExit("not one qualification: %s differs" % key)
+    report = dict(parts[0], clean=all(p["clean"] for p in parts), stages={}, merged=[str(p) for p in paths])
+    for part in parts:
+        for stage, body in part["stages"].items():
+            if stage in report["stages"]:
+                raise SystemExit("%s is in two parts" % stage)
+            report["stages"][stage] = body
+    report["verdict"] = verdict_of(report, any(p["options"]["only"] or p["options"].get("failed") for p in parts))
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "report.json").write_text(json.dumps(report, indent=1) + "\n")
+    (out / "report.md").write_text(markdown(report))
+    print("%s: %s" % (report["verdict"], out / "report.md"))
+    return 0 if report["verdict"] == "passed" else 1
+
+
 def main(argv=None):
+    argv = list(sys.argv[1:] if argv is None else argv)
+    if argv[:1] == ["--merge"]:
+        end = argv.index("--out")
+        return merge(argv[1:end], Path(argv[end + 1]))
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--rom", type=Path, required=True)
     ap.add_argument("--states", type=Path, default=Path.home() / "data/som-headless-states")
@@ -283,7 +321,7 @@ def main(argv=None):
               "started": time.strftime("%Y-%m-%d %H:%M:%S %z"), "host": "%s %s, %d threads" % (platform.system(), platform.machine(), os.cpu_count() or 0),
               "compiler": sh(["cc", "--version"]).stdout.splitlines()[0], "rom_sha256": digest(args.rom),
               "states_sha256": {p.name: digest(p) for p in sorted(args.states.glob("*.state"))},
-              "options": {"stages": stages, "only": args.only, "seeds": args.seeds, "class_runs": args.class_runs}, "stages": {}}
+              "options": {"stages": stages, "only": args.only, "failed": bool(args.failed), "seeds": args.seeds, "class_runs": args.class_runs}, "stages": {}}
     for stage in stages:
         began = time.monotonic()
         got = getattr(lab, stage)()
@@ -298,8 +336,7 @@ def main(argv=None):
         if git("rev-parse", "HEAD") != commit:
             report["clean"] = False
             print("The commit changed during the run", flush=True)
-        verdict = [b["status"] for b in report["stages"].values()]
-        report["verdict"] = "failed" if "failed" in verdict else "incomplete" if set(verdict) - {"passed"} or set(stages) != set(STAGES) or args.only or args.failed else "passed"
+        report["verdict"] = verdict_of(report, args.only or args.failed)
         if args.compare:
             old = json.loads(args.compare.read_text())
             report["compared"] = {"commit": old["commit"], "changes": compare(old, report)}

@@ -1,5 +1,6 @@
 # After the last monster: the gate opens, the top line leads to it, stepping
 # in asks for a relic and the road; closing the menu leaves the gate usable.
+# The heights fit the gate of this seed (y 296, generator version 3).
 #! expect-log EXPEDITION gate open
 #! expect-log EXPEDITION gate taken after place 1
 #! start map52.state
@@ -13,9 +14,9 @@ cmd expedition_clear
 frames 420
 shot open
 cmd expedition_pilot walk
-until u16 E004 <= 210 1500
+until u16 E004 <= 400 1500
 shot way
-until u16 E004 <= 176 1500
+until u16 E004 <= 330 1500
 shot near
 until u8 A170 == 0x5A 3000
 frames 20

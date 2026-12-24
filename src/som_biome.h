@@ -15,7 +15,7 @@
  * Pure: no I/O, no globals. */
 #include "som_native_town.h"
 
-#define SBIO_VERSION 2u          /* part of seeds and cache names: change with the tables or the solver */
+#define SBIO_VERSION 3u          /* part of seeds and cache names: change with the tables or the solver */
 enum {
     SBIO_FOREST,SBIO_JUNGLE,SBIO_SNOW,SBIO_DESERT,SBIO_SWAMP,
     SBIO_MOUNTAIN,SBIO_VOLCANIC,SBIO_COASTAL,SBIO_RUINS,SBIO_IMPERIAL,
@@ -174,9 +174,11 @@ static inline int sbio_make(const uint8_t *rom,size_t size,unsigned biome,unsign
     uint16_t from[3]={0};unsigned n=sbio_samples(biome,from);
     if(!n)return 0;
     const int indoor=som_biomes[biome].layout==SBIO_ROOMS;
-    if(indoor||rooms){
+    /* a village in the canyon stands on terraces, planned like rooms */
+    const int terraced=(biome==SBIO_MOUNTAIN||biome==SBIO_VOLCANIC)&&sample==from[0];
+    if((indoor||rooms||terraced)&&biome!=SBIO_SHIP){  /* no plan of rooms fits the decks of the ship */
         if(!indoor)n=1;                          /* the land's first map: the one whose rooms were looked at */
-        if(snt_generate_rooms(rom,size,from,n,res,count,seed,rooms?rooms:4u,out,rep))return 1;
+        if(snt_generate_rooms(rom,size,from,n,res,count,seed,rooms?rooms:4u,indoor||terraced,out,rep))return 1;
         if(SOMG_CANCELLED())return 0;
     }
     return (sbio_proven(sample)?snt_generate_report:snt_generate_quick)(rom,size,sample,res,count,seed,out,rep);

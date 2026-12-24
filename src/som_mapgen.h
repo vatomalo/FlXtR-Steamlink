@@ -304,6 +304,8 @@ static inline int somg_has(const SomgSet *s,unsigned t){return (int)((s->w[t>>6]
 static inline unsigned somg_count(const SomgSet *s){
     unsigned n=0;for(unsigned i=0;i<SOMG_WORDS;i++)n+=(unsigned)__builtin_popcountll(s->w[i]);return n;
 }
+#define SOMG_SRCS 4u
+#define SOMG_SRCMAX 40000u
 typedef struct {
     unsigned ntok;
     uint8_t l1[SOMG_TOKMAX],l2[SOMG_TOKMAX],cls[SOMG_TOKMAX];
@@ -319,6 +321,12 @@ typedef struct {
     int16_t exit_patch[4][3];           /* the template's cells around them: rows y-1..y+2, columns x-1..x+1 */
     uint8_t a1[768],a2[768],hdr[8];
     unsigned pairs;                     /* distinct neighbour pairs */
+    /* Venue models only (somg_model_build_venue): the sample maps themselves,
+     * so that a place can continue what stands there (somg_continue), and the
+     * closed doors a place may keep. */
+    uint8_t venue;
+    unsigned nsrc,src_w[SOMG_SRCS],src_h[SOMG_SRCS],src_at[SOMG_SRCS],src_len;
+    int16_t src[SOMG_SRCMAX];
 } SomgModel;
 static const int somg_dx[4]={1,0,-1,0},somg_dy[4]={0,1,0,-1};
 
@@ -328,17 +336,32 @@ static inline int somg_token(SomgModel *m,unsigned l1,unsigned l2){
     m->l1[m->ntok]=(uint8_t)l1;m->l2[m->ntok]=(uint8_t)l2;m->cls[m->ntok]=(uint8_t)somg_class(m->a1,m->a2,l1,l2);
     return (int)m->ntok++;
 }
+/* An event tile that is only an event (no "back to where you came from"). */
+static inline int somg_door(const SomgModel *m,unsigned t){
+    return m->cls[t]==SOMG_CLS_TRIGGER&&(m->a1[4u*m->l1[t]+1u]&0x90u)==0x80u&&!(m->a2[4u*m->l2[t]+1u]&0x90u);
+}
 /* Learns the model from the sample maps and finds the template's exit:
  * two stacked layer-1 markers whose events run the exit transition. */
-static int somg_model_build_samples(SomgModel *m,const uint8_t *rom,size_t size,uint8_t *mem,
-                                    unsigned template_map,const uint16_t *samples,unsigned nsamples,int need_exit){
-    memset(m,0,sizeof(*m));
+static int somg_model_build_any(SomgModel *m,const uint8_t *rom,size_t size,uint8_t *mem,
+                                unsigned template_map,const uint16_t *samples,unsigned nsamples,int need_exit,int venue){
+    memset(m,0,sizeof(*m));m->venue=(uint8_t)venue;
     const uint8_t *th=somg_header(rom,template_map);
     if(!th)return 0;
     memcpy(m->hdr,th,8);
     somg_attributes(rom,m->hdr,m->a1,m->a2);
     m->exit_tok[0]=m->exit_tok[1]=-1;
     int16_t grid[128*128];
+    /* A venue has no events, so an event tile gives way to the plain tile
+     * that looks the same, where the tile set has one. The rest are doors of
+     * their own look: they stay, and lead nowhere. */
+    uint8_t plain[192];
+    for(unsigned k=0;k<192u;k++)plain[k]=(uint8_t)k;
+    if(venue){
+        uint16_t t1[768],t2[768];
+        if(somg_tile_words(rom,size,m->hdr[2],t1,t2))for(unsigned k=0;k<192u;k++)if(m->a1[4u*k+1u]&0x90u)
+            for(unsigned q=0;q<192u&&plain[k]==k;q++)
+                if(!(m->a1[4u*q+1u]&0x90u)&&!memcmp(t1+4u*q,t1+4u*k,8))plain[k]=(uint8_t)q;
+    }
     for(unsigned s=0;s<nsamples;s++){
         const unsigned map=samples[s];
         const uint8_t *h=somg_header(rom,map);
@@ -348,7 +371,7 @@ static int somg_model_build_samples(SomgModel *m,const uint8_t *rom,size_t size,
            (need_exit&&(w2!=w1||h2!=h1)))return 0;
         for(unsigned y=0;y<h1;y++)for(unsigned x=0;x<w1;x++){
             if(mem[y*128u+x]>=192u||mem[0x4000u+y*128u+x]>=192u)return 0;
-            const int t=somg_token(m,mem[y*128u+x],mem[0x4000u+y*128u+x]);
+            const int t=somg_token(m,plain[mem[y*128u+x]],mem[0x4000u+y*128u+x]);
             if(t<0)return 0;
             grid[y*128u+x]=(int16_t)t;m->weight[t]++;
         }
@@ -360,6 +383,11 @@ static int somg_model_build_samples(SomgModel *m,const uint8_t *rom,size_t size,
                 if(!somg_has(&m->compat[d][a],b))m->pairs++;
                 somg_set(&m->compat[d][a],b);somg_set(&m->compat[d+2u][b],a);
             }
+        if(venue&&m->nsrc<SOMG_SRCS&&m->src_len+w1*h1<=SOMG_SRCMAX){
+            const unsigned n=m->nsrc++;
+            m->src_w[n]=w1;m->src_h[n]=h1;m->src_at[n]=m->src_len;
+            for(unsigned y=0;y<h1;y++)for(unsigned x=0;x<w1;x++)m->src[m->src_len++]=grid[y*128u+x];
+        }
         if(need_exit&&map==template_map){
             /* marker n -> event list word n (+1 with an entry event) */
             const unsigned ev=somg_w(rom,somg_at(0xC8,0x4000u+2u*map)),first=(m->hdr[3]&4u)?1u:0u;
@@ -392,7 +420,7 @@ static int somg_model_build_samples(SomgModel *m,const uint8_t *rom,size_t size,
     for(unsigned t=0;t<m->ntok;t++){
         if(m->cls[t]==SOMG_CLS_WALK)somg_set(&m->walk,t);
         if(m->cls[t]==SOMG_CLS_BLOCK)somg_set(&m->block,t);
-        if(m->cls[t]!=SOMG_CLS_TRIGGER)somg_set(&m->any,t);
+        if(m->cls[t]!=SOMG_CLS_TRIGGER||(venue&&somg_door(m,t)))somg_set(&m->any,t);
     }
     /* Tree crowns, arches and deep water can be walked under or in; people
      * must not be left standing there. A sprite's lower half is drawn at
@@ -413,6 +441,14 @@ static int somg_model_build_samples(SomgModel *m,const uint8_t *rom,size_t size,
             for(unsigned j=0;j<SOMG_WORDS;j++)m->reach[k][d].w[j]|=m->compat[d][t].w[j];
     }
     return need_exit?(m->exit_tok[0]>=0&&m->exit_tok[1]>=0):somg_count(&m->walk)>0u;
+}
+static int somg_model_build_samples(SomgModel *m,const uint8_t *rom,size_t size,uint8_t *mem,
+                                    unsigned template_map,const uint16_t *samples,unsigned nsamples,int need_exit){
+    return somg_model_build_any(m,rom,size,mem,template_map,samples,nsamples,need_exit,0);
+}
+static inline int somg_model_build_venue(SomgModel *m,const uint8_t *rom,size_t size,uint8_t *mem,
+                                  unsigned template_map,const uint16_t *samples,unsigned nsamples){
+    return somg_model_build_any(m,rom,size,mem,template_map,samples,nsamples,0,1);
 }
 static int somg_model_build(SomgModel *m,const uint8_t *rom,size_t size,uint8_t *mem){
     return somg_model_build_samples(m,rom,size,mem,SOMG_TEMPLATE,somg_samples,SOMG_SAMPLES,1);
@@ -610,7 +646,66 @@ typedef struct {
     uint16_t *queue;uint8_t *queued;
     uint64_t rng;
     SomgStats *st;
+    uint16_t *org;                      /* venues: 1 + the sample cell each cell was taken from, 0 none; NULL elsewhere */
+    int wrap;                           /* the game repeats a map past its edge, so 1: bottom and top are neighbours, 2: left and right too */
+    unsigned loose;                     /* failed tries at this region: each makes it freer from the samples */
 } SomgWfc;
+static inline int somg_only(const SomgSet *s){          /* the one option left, or -1 */
+    int t=-1;
+    for(unsigned j=0;j<SOMG_WORDS;j++)if(s->w[j]){
+        if(t>=0||(s->w[j]&(s->w[j]-1u)))return -1;
+        t=(int)(j*64u+(unsigned)__builtin_ctzll(s->w[j]));
+    }
+    return t;
+}
+/* The token `dx`,`dy` away from cell `at` of the samples, -1 outside its map. */
+static inline int somg_src_at(const SomgModel *m,unsigned at,int dx,int dy,unsigned *where){
+    unsigned s=0;while(s+1u<m->nsrc&&at>=m->src_at[s+1u])s++;
+    const unsigned i=at-m->src_at[s];const int x=(int)(i%m->src_w[s])+dx,y=(int)(i/m->src_w[s])+dy;
+    if(x<0||y<0||x>=(int)m->src_w[s]||y>=(int)m->src_h[s])return -1;
+    const unsigned k=m->src_at[s]+(unsigned)y*m->src_w[s]+(unsigned)x;
+    if(where)*where=k;
+    return m->src[k];
+}
+/* Neighbour pairs alone know no shapes: every house falls apart and every
+ * wood is a wall of one tree. So a venue's cell first continues the piece of
+ * the sample map its neighbours were taken from, the one that agrees best
+ * with everything already placed within two cells; where none of them may
+ * stand here it looks through random places of the samples. Only options the
+ * solver still allows are taken. -1: no idea, pick by frequency. */
+static int somg_continue(SomgWfc *w,unsigned c){
+    const SomgModel *m=w->m;const int cx=(int)(c%SOMG_W),cy=(int)(c/SOMG_W);
+    int near[25];unsigned cand[24],n=0,best=0,ties=0;int top=-1;
+    for(int k=0;k<25;k++){
+        const int x=cx+k%5-2,y=cy+k/5-2;
+        const unsigned i=(unsigned)((y+SOMG_H)%SOMG_H*SOMG_W+(x+SOMG_W)%SOMG_W);
+        near[k]=(somg_inside(x,y,0)||(x>=0&&x<SOMG_W?w->wrap>0:w->wrap>1))&&k!=12?somg_only(&w->dom[i]):-1;
+        if(near[k]<0)continue;
+        const unsigned o=w->org[i];unsigned at;
+        if(!o||m->src[o-1u]!=near[k]){w->org[i]=0;continue;}
+        const int t=somg_src_at(m,o-1u,cx-x,cy-y,&at);
+        if(t<0||!somg_has(&w->dom[c],(unsigned)t))continue;
+        int had=0;for(unsigned j=0;j<n;j++)had|=cand[j]==at;
+        if(!had&&n<24u)cand[n++]=at;
+    }
+    const int look=!n;
+    for(unsigned k=0;k<(look?96u:n);k++){
+        const unsigned at=look?somg_below(&w->rng,m->src_len):cand[k];
+        if(look&&!somg_has(&w->dom[c],(unsigned)m->src[at]))continue;
+        int score=0;
+        for(int j=0;j<25;j++)if(near[j]>=0&&somg_src_at(m,at,j%5-2,j/5-2,NULL)==near[j])
+            score+=abs(j%5-2)+abs(j/5-2)==1?3:1;
+        if(score>top){top=score;best=at;ties=1;}
+        else if(score==top&&somg_below(&w->rng,++ties)==0)best=at;
+    }
+    if(top<0)return -1;
+    w->org[c]=(uint16_t)(best+1u);
+    for(int j=0;j<25;j++)if(near[j]>=0){             /* what the solver settled by itself belongs to the piece too */
+        const unsigned at=(unsigned)((cy+j/5-2+SOMG_H)%SOMG_H*SOMG_W+(cx+j%5-2+SOMG_W)%SOMG_W);unsigned from;
+        if(!w->org[at]&&somg_src_at(m,best,j%5-2,j/5-2,&from)==near[j])w->org[at]=(uint16_t)(from+1u);
+    }
+    return m->src[best];
+}
 /* Arc consistency. A cell's first pop in the initial pass (queued == 2)
  * checks every option of every neighbour; after that a popped cell only
  * re-checks the neighbour options that lost a supporter through what it
@@ -631,8 +726,8 @@ static int somg_propagate(SomgWfc *w,unsigned *qn){
         w->last[c]=*dc;
         if(!full&&!any_gone)continue;
         for(unsigned d=0;d<4u;d++){
-            const int nx=x+somg_dx[d],ny=y+somg_dy[d];
-            if(!somg_inside(nx,ny,0))continue;
+            int nx=x+somg_dx[d],ny=y+somg_dy[d];
+            if(!somg_inside(nx,ny,0)){if(w->wrap<(ny==y?2:1))continue;nx=(nx+SOMG_W)%SOMG_W;ny=(ny+SOMG_H)%SOMG_H;}
             const unsigned n=(unsigned)(ny*SOMG_W+nx);
             SomgSet *dn=&w->dom[n];
             SomgSet allow;memset(&allow,0,sizeof(allow));
@@ -762,18 +857,21 @@ static int somg_solve_region(SomgWfc *w,unsigned rx,unsigned ry){
                 for(unsigned j=0;j<SOMG_WORDS;j++)if(d->w[j]){near[k]=(int)(j*64u+(unsigned)__builtin_ctzll(d->w[j]));break;}
             }
         }
+        unsigned chosen=0;
+        /* by frequency now and then: a region that failed must not fail the same way again */
+        const int next=w->org&&somg_below(&w->rng,64u)>=8u*w->loose?somg_continue(w,bc):-1;
         uint64_t total=0;
 #define SOMG_WEIGHT(t) ((uint64_t)m->weight[t]*(((int)(t)==near[0]||(int)(t)==near[1])?SOMG_COPY_BIAS:1u)*\
                         (((int)(t)==near[2]||(int)(t)==near[3])?SOMG_COPY_BIAS/2u:1u))
         for(unsigned t=0;t<m->ntok;t++)if(somg_has(&w->dom[bc],t))total+=SOMG_WEIGHT(t);
         uint64_t pick=somg_rand(&w->rng)%(total?total:1u);
-        unsigned chosen=0;
         for(unsigned t=0;t<m->ntok;t++)if(somg_has(&w->dom[bc],t)){
             chosen=t;
             if(pick<SOMG_WEIGHT(t))break;
             pick-=SOMG_WEIGHT(t);
         }
 #undef SOMG_WEIGHT
+        if(next>=0)chosen=(unsigned)next;
         memset(&w->dom[bc],0,sizeof(SomgSet));somg_set(&w->dom[bc],chosen);
         unsigned qn=0;w->queue[qn++]=(uint16_t)bc;w->queued[bc]=1;
         if(!somg_propagate(w,&qn)){memset(w->queued,0,SOMG_CELLS);return 0;}
@@ -788,7 +886,7 @@ static int somg_wfc(SomgWfc *w){
         int ok=0;
         for(unsigned a=0;a<SOMG_REGION_TRIES&&!ok;a++){
             w->st->region_tries++;
-            ok=somg_solve_region(w,r%rw,r/rw);
+            w->loose=a;ok=somg_solve_region(w,r%rw,r/rw);
             if(!ok)somg_restore(w,w->snap);
         }
         /* bounded widening: re-open the previous region with this one */
@@ -925,7 +1023,7 @@ static int somg_generate_with(const SomgModel *m,const uint8_t *rom,uint32_t see
     out->st.memory=sizeof(*m)+0x10000u+4u*sizeof(SomgSet)*SOMG_CELLS+SOMG_CELLS*4u*sizeof(uint16_t)+SOMG_CELLS;
     if(!m||!mem||!dom||!queue||!queued)goto done;
     out->ntok=m->ntok;out->pairs=m->pairs;
-    SomgWfc w={m,dom,dom+SOMG_CELLS,dom+2u*SOMG_CELLS,dom+3u*SOMG_CELLS,queue,queued,0,&out->st};
+    SomgWfc w={m,dom,dom+SOMG_CELLS,dom+2u*SOMG_CELLS,dom+3u*SOMG_CELLS,queue,queued,0,&out->st,NULL,0,0};
     for(unsigned attempt=0;attempt<SOMG_ROOM_TRIES&&!ok&&!SOMG_CANCELLED();attempt++){
         out->st.room_tries++;
         uint64_t rng=((uint64_t)seed<<20)^(attempt*0x51ED2701u)^0x4D41504745ull;

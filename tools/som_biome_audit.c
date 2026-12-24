@@ -6,6 +6,8 @@
  *   som-biome-audit ROM sheet OUT.png MAP...   pictures of maps, eight in a row
  *   som-biome-audit ROM towns OUT.png MAP...   what the generator makes from each
  *   som-biome-audit ROM rooms OUT.png MAP...   the same, planned as an indoor place
+ *   som-biome-audit ROM lands OUT.png SEED [LAND...]   every land as the game shows it, with its own
+ *                                     light, larger: a village for each open land, then explored
  *
  * Everything is read from the player's own ROM. The pictures are for looking
  * at while choosing samples: they hold the game's art and are never shipped. */
@@ -18,9 +20,10 @@ static uint8_t file[0x400200],mem[0x10000];
 static const uint8_t *rom;static size_t size;
 
 /* Graphics characters as colour indexes 0..15 ($CC:E27E; see somg_char_ink). */
+static unsigned chars;                   /* how many the set holds */
 static void chars_of(unsigned hdr0,uint8_t px[SOMG_CHARS][64]){
     const unsigned set=hdr0&0x3Fu,from=somg_w(rom,0xCE27Eu+2u*set),to=somg_w(rom,0xCE280u+2u*set);
-    unsigned n=0;memset(px,0,SOMG_CHARS*64u);
+    unsigned n=0;memset(px,0,SOMG_CHARS*64u);chars=SOMG_CHARS;
     for(unsigned at=from;at+2u<to;at+=3u){
         const uint8_t *r=rom+0xC0000u+at;const unsigned word=(unsigned)(r[0]|r[1]<<8),mode=word>>13,tile=word&0x1FFFu;
         const unsigned pool=mode<4u?0u:mode<6u?1u:mode==6u?2u:3u,unit=pool==0u?16u:pool==1u?24u:pool==2u?32u:64u;
@@ -37,9 +40,10 @@ static void chars_of(unsigned hdr0,uint8_t px[SOMG_CHARS][64]){
             }
         }
     }
+    chars=n;
 }
 static uint32_t rgb(unsigned c){return (c&31u)*255u/31u<<16|(c>>5&31u)*255u/31u<<8|(c>>10&31u)*255u/31u;}
-enum {CELL=180,LABEL=9};
+static unsigned CELL=180,ACROSS=8,SEED=1;
 static void label(uint8_t *im,unsigned w,unsigned x,unsigned y,unsigned v){  /* digits, 3x5 doubled */
     static const uint16_t f[10]={0x7B6F,0x2C97,0x73E7,0x73CF,0x5BC9,0x79CF,0x79EF,0x7249,0x7BEF,0x7BCF};
     char s[8];snprintf(s,sizeof(s),"%u",v);
@@ -47,19 +51,23 @@ static void label(uint8_t *im,unsigned w,unsigned x,unsigned y,unsigned v){  /* 
         for(unsigned k=0;k<4u;k++){uint8_t *p=im+3u*((y+r*2u+k/2u)*w+x+i*8u+c*2u+k%2u);p[0]=255;p[1]=255;p[2]=0;}
 }
 static int made;                         /* draw what is generated from the map, not the map */
+static uint8_t lit[SBIO_PALETTE_LEN];
 static void picture(const char *arg,uint8_t *im,unsigned W,unsigned ox,unsigned oy){
     uint16_t from[8];unsigned nf=0;                /* "271+270": learn from both */
     for(const char *a=arg;a&&nf<8u;a=strchr(a,'+'),a=a?a+1:NULL)from[nf++]=(uint16_t)atoi(a);
-    const unsigned map=from[0];
+    unsigned land=SBIO_NONE;const int run=made==3&&arg[0]=='+';     /* "+swamp": the land with rooms to explore */
+    if(made==3){land=sbio_find(arg+run);if(land==SBIO_NONE)return;from[0]=som_biomes[land].sample[0];}
+    const unsigned map=from[0];int own=0;
     static uint8_t px[SOMG_CHARS][64];static uint16_t w1t[768],w2t[768];
     const uint8_t *h=somg_header(rom,map);unsigned w1,h1,w2,h2;
     label(im,W,ox+2u,oy,map);
     if(!h||!somg_decode_map(rom,size,map,mem,&w1,&h1,&w2,&h2)||!somg_tile_words(rom,size,h[2],w1t,w2t))return;
     if(made){
         SntResident r[SNT_MAX]={{0}};static SntTown t;SntReport rep;memset(&rep,0,sizeof(rep));int ok=0;
-        for(unsigned i=0;i<4u&&!ok;i++)ok=made==2?snt_generate_rooms(rom,size,from,nf,r,6u,7u+i*977u,5u,&t,&rep):snt_generate_report(rom,size,map,r,6u,7u+i*977u,&t,&rep);
+        for(unsigned i=0;i<4u&&!ok;i++)ok=made==3?sbio_make(rom,size,land,map,run?5u:0u,r,6u,SEED+i*977u,&t,&rep):made==2?snt_generate_rooms(rom,size,from,nf,r,6u,7u+i*977u,5u,1,&t,&rep):snt_generate_report(rom,size,map,r,6u,7u+i*977u,&t,&rep);
         if(!ok)return;
         label(im,W,ox+60u,oy,made==2?rep.rooms:rep.stage);memset(mem,0,sizeof(mem));w1=w2=SOMG_W;h1=SOMG_H;h=t.hdr;
+        if(made==3){sbio_dress(t.hdr,rom,land);own=sbio_light(t.hdr,rom,land,lit);somg_tile_words(rom,size,h[2],w1t,w2t);}
         for(unsigned i=0;i<SOMG_CELLS;i++)for(unsigned l=0;l<2u;l++)mem[l*0x4000u+i/SOMG_W*128u+i%SOMG_W]=t.layer[l][i];
     }
     chars_of(h[0],px);
@@ -76,7 +84,8 @@ static void picture(const char *arg,uint8_t *im,unsigned W,unsigned ox,unsigned 
                 const unsigned e=(layer2?w2t:w1t)[4u*t+(sy>>3&1u)*2u+(sx>>3&1u)];
                 if((e>>13&1u)!=pass/2u)continue;
                 const unsigned cx=e&0x4000u?7u-(sx&7u):sx&7u,cy=e&0x8000u?7u-(sy&7u):sy&7u,ci=px[e&0x3FFu][cy*8u+cx],row=e>>10&7u;
-                if(ci&&row)col=rgb(somg_w(rom,pal+2u*((row-1u)*15u+ci-1u)));
+                if((e&0x3FFu)>=chars&&(e&0x3FFu)<1020u)col=((sx^sy)&4u)?0xFF60C0u:0xF0E040u;      /* moving tiles (flowers, water): not in the set */
+                if(ci&&row)col=rgb(own?somg_w(lit,2u*((row-1u)*15u+ci-1u)):somg_w(rom,pal+2u*((row-1u)*15u+ci-1u)));
             }
             sum[0]+=col>>16;sum[1]+=col>>8&255u;sum[2]+=col&255u;
         }
@@ -100,8 +109,8 @@ static void chunk(FILE *f,const char *t,const uint8_t *d,uint32_t n){
     uint32_t c=crc_of(crc_of(0,(const uint8_t*)t,4),d,n);uint8_t e[4]={c>>24,c>>16,c>>8,c};fwrite(e,1,4,f);
 }
 static int sheet(const char *out,int n,char **maps){
-    const unsigned W=8u*CELL,H=(unsigned)(n+7)/8u*CELL;uint8_t *im=calloc(W*H,3),*raw=malloc((W*3u+1u)*H);
-    for(int i=0;i<n;i++)picture(maps[i],im,W,(unsigned)i%8u*CELL,(unsigned)i/8u*CELL);
+    const unsigned W=ACROSS*CELL,H=((unsigned)n+ACROSS-1u)/ACROSS*CELL;uint8_t *im=calloc(W*H,3),*raw=malloc((W*3u+1u)*H);
+    for(int i=0;i<n;i++)picture(maps[i],im,W,(unsigned)i%ACROSS*CELL,(unsigned)i/ACROSS*CELL);
     for(unsigned y=0;y<H;y++){raw[y*(W*3u+1u)]=0;memcpy(raw+y*(W*3u+1u)+1u,im+y*W*3u,W*3u);}
     const size_t len=(size_t)(W*3u+1u)*H;uint8_t *c=malloc(len+len/65535u*5u+16u);const size_t z=stored(raw,len,c);
     FILE *f=fopen(out,"wb");if(!f)return 1;
@@ -139,6 +148,14 @@ int main(int c,char **v){
     size_t n=fread(file,1,sizeof(file),f);fclose(f);if(n%0x8000u==512u){rom=file+512;n-=512u;}else rom=file;
     size=n;
     made=!strcmp(v[2],"towns")?1:!strcmp(v[2],"rooms")?2:0;
+    if(c>4&&!strcmp(v[2],"lands")){
+        static char name[2u*SBIO_COUNT][16];static char *all[2u*SBIO_COUNT];int k=0;
+        made=3;CELL=400;ACROSS=4;SEED=(unsigned)atoi(v[4]);
+        if(c>5)return sheet(v[3],c-5,v+5);
+        for(unsigned run=0;run<2u;run++)for(unsigned i=0;i<SBIO_COUNT;i++)if(run||som_biomes[i].layout==SBIO_OPEN){
+            snprintf(name[k],sizeof(name[k]),"%s%s",run?"+":"",som_biomes[i].name);all[k]=name[k];k++;}
+        return sheet(v[3],k,all);
+    }
     if(made||!strcmp(v[2],"sheet"))return c>4?sheet(v[3],c-4,v+4):2;
     if(strcmp(v[2],"tsv")){fprintf(stderr,"unknown command %s\n",v[2]);return 2;}
     const unsigned tries=c>3?(unsigned)atoi(v[3]):0u;

@@ -33,6 +33,43 @@ shipped and none is written into the repository.
 Each land also has its own song and a list of the monsters the game itself puts
 on that tile set.
 
+## How a place gets its looks
+
+Neighbour rules alone know no shapes: houses never came out, and most of a
+place was one wall of trees round a bare square. Since version 3
+(`SBIO_VERSION`) a venue is made like this:
+
+- **Pieces, not tiles.** Every cell remembers which cell of the sample map it
+  was taken from. The next one continues that piece where the rules allow it,
+  the one that agrees best with all tiles within two cells
+  (`somg_continue`). A region that failed tries again with more freedom.
+- **Landmarks.** `snt_marks` finds the windows of a sample map with the rarest
+  tiles that are whole: houses, ponds, fountains, great trees. Nothing is
+  listed by hand. Up to five are set into a place before the rest is solved;
+  outdoors a winding way ties each to the arrival (`snt_wind`).
+- **Doors.** An event tile gives way to the plain tile that looks the same.
+  Doors with a look of their own stay, at most eight, and each runs a silent
+  event: a hero can stand in the doorway, nothing more happens.
+- **No seam.** The game repeats a map past its edge, so the solver treats top
+  and bottom, and left and right, as neighbours. If that cannot be solved it
+  gives up the sides first, then the bottom. Over half of all places have no
+  seam at all; canyon, ship and imperial city mostly keep one.
+- **Terraces.** The canyon and the ember court plan their villages like rooms.
+- **No seas of one detail.** A place to explore that is filled with a tile rare
+  in its sample (flowers, spikes) is made again. Clearings outdoors keep room
+  for whole trees round them.
+
+Luka's region does not use any of this; its rooms are byte for byte as before.
+
+A journey to a generated place waits up to four seconds for a running spell.
+Cut off by the change of map, a spell's light stayed on the ground as pale
+squares for the whole visit.
+
+To look at every land: `som-biome-audit ROM lands OUT.png SEED [LAND...]`
+(`+forest` is the forest with rooms to explore; pink and yellow checks are
+moving tiles the tool cannot draw). The pictures hold the game's art and are
+never committed.
+
 ## Which mode uses which land
 
 | Mode | Lands | What the land changes |
@@ -79,4 +116,4 @@ game's art and stay out of the repository.
 
 - `tests/som_biome_test.c ROM`: every land, open and planned, on many seeds.
 - `tests/som_expedition_test.c ROM`: a full, reachable set of monsters per land.
-- Real-ROM scenarios `shadow_biome_*` and `expedition_land_*`.
+- Real-ROM scenarios `shadow_biome_*`, `expedition_land_*` and `shadow_village_door`.

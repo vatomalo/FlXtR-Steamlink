@@ -49,18 +49,27 @@ int main(int argc,char **argv){
         const uint8_t *records=r+0x101C00u;
         for(unsigned i=0;i<SBIO_COUNT;i++)for(unsigned run=0;run<2u;run++){
             fflush(stdout);if(fork())continue;                      /* one process per biome and use */
-            unsigned good=0,rooms=0,least=99,spread=0;struct timespec c0,c1;clock_gettime(CLOCK_PROCESS_CPUTIME_ID,&c0);
+            unsigned good=0,marks=0,tries=0,rooms=0,least=99,spread=0;struct timespec c0,c1;clock_gettime(CLOCK_PROCESS_CPUTIME_ID,&c0);
             enum {TRIES=8};unsigned sight=100;
             static SomgModel m;static uint8_t mem[0x10000];
             for(uint32_t s=0;s<TRIES;s++){
                 SntReport rep={0};const unsigned sample=som_biomes[i].sample[som_biomes[i].layout==SBIO_OPEN?s%3u:0u];
                 if(!sbio_make(r,0x400000u,i,sample,run?5u:0u,res,run?1u:4u+s%5u,s*7919u+1u,&t,&rep))continue;
                 good++;rooms+=t.rooms;if(t.rooms<least)least=t.rooms;
+                {   /* closed doors only, and a silent event for each; nobody is put in one */
+                    static uint8_t a1[768],a2[768];unsigned doors=0;somg_attributes(r,t.hdr,a1,a2);
+                    for(unsigned k=0;k<SOMG_CELLS;k++){
+                        const unsigned e=a1[4u*t.layer[0][k]+1u]|a2[4u*t.layer[1][k]+1u];
+                        assert(!(e&0x10u)&&(!(e&0x80u)||!snt_floor(&t,(int)(k%SOMG_W),(int)(k/SOMG_W))));doors+=(e&0x80u)!=0;
+                    }
+                    assert(doors<=SNT_EVENT_LEN/2u);
+                }
+                marks+=rep.marks;tries+=rep.attempts;
                 for(unsigned k=0;k<t.rooms;k++)assert(snt_floor(&t,t.mid[k][0],t.mid[k][1]));
                 {   /* the floor keeps people in plain sight, never under leaves or roofs */
                     uint16_t from[3];unsigned k=sbio_samples(i,from);const int in=som_biomes[i].layout==SBIO_ROOMS;
                     if(!in&&!run)from[0]=(uint16_t)sample;
-                    int built=0;for(k=in?k:1u;k&&!built;k--)built=somg_model_build_samples(&m,r,0x400000u,mem,from[0],from,k,0);
+                    int built=0;for(k=in?k:1u;k&&!built;k--)built=somg_model_build_venue(&m,r,0x400000u,mem,from[0],from,k);
                     if(built&&(in||run)&&t.rooms){const unsigned p=snt_in_sight(&m,&t);if(p<sight)sight=p;}
                 }
                 static SntTown again;assert(sbio_make(r,0x400000u,i,sample,run?5u:0u,res,run?1u:4u+s%5u,s*7919u+1u,&again,&rep));
@@ -68,8 +77,8 @@ int main(int argc,char **argv){
             }
             clock_gettime(CLOCK_PROCESS_CPUTIME_ID,&c1);
             const unsigned lo=sbio_foe(i,records,5,0),hi=sbio_foe(i,records,60,0);spread=records[29u*hi]-records[29u*lo];
-            printf("%-9s %s: %u of %u, in sight %u%% or more, rooms %.1f (least %u), %3.0f ms each, foes level %u to %u, song event %03X\n",som_biomes[i].name,run?"run ":"town",good,TRIES,sight,
-                   good?(double)rooms/good:0.0,least,((double)(c1.tv_sec-c0.tv_sec)*1e3+(double)(c1.tv_nsec-c0.tv_nsec)/1e6)/(2*TRIES),
+            printf("%-9s %s: %u of %u, in sight %u%% or more, rooms %.1f (least %u), landmarks %.1f, %u tries, %3.0f ms each, foes level %u to %u, song event %03X\n",som_biomes[i].name,run?"run ":"town",good,TRIES,sight,
+                   good?(double)rooms/good:0.0,least,good?(double)marks/good:0.0,tries,((double)(c1.tv_sec-c0.tv_sec)*1e3+(double)(c1.tv_nsec-c0.tv_nsec)/1e6)/(2*TRIES),
                    records[29u*lo],records[29u*lo]+spread,sbio_song_event(r,0x400000u,i));
             fflush(stdout);_exit(good<TRIES||sight<50u);
         }

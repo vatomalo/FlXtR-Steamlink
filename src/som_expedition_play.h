@@ -89,6 +89,7 @@ static void som_exp_finish(const char *how){
 static int som_place_travel(uint8_t *ram,SntTown *place,unsigned biome,unsigned mode,int first,unsigned map){
     size_t size=0;uint8_t *live=backend_rom?backend_rom(&size):NULL;int back=-1;
     if(!snt_space(live,size,native_town_installed)||!snt_space(patched_rom,som_rom_size,native_town_installed))return 0;
+    if(!som_spell_over())return 0;
     if(first){
         const SomModeEntry entry={1,1,0,0,0,0};
         back=som_arena_transition_to(som_rom_at(0xC83000u,0x1000u),map,som_word(ram+0x10E));

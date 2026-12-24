@@ -15571,7 +15571,21 @@ static void snt_put_lit_place(uint8_t *live,SntTown *t,unsigned biome,int own_so
 /* The second half of an entry: once the worker's town is ready and the
  * party is still idle on the same map, install it and run the native
  * transition. Refuses (with the reason) on failure, timeout or a map change. */
+/* A spell lights the ground up through the console's colour math and puts it
+ * back at its end. Cut off by a change of map it stays: pale squares wherever
+ * layer 2 is empty, for the whole visit. So a journey waits for the light of a
+ * running spell to go out, but not for ever: companions may cast on and on. */
+static unsigned long som_spell_seen,som_spell_asked,som_spell_from;
+static void som_spell_watch(const uint8_t *ram){
+    for(unsigned i=0;ram&&i<6u;i++)if(ram[0xE000u+0x200u*i]==1u&&ram[0xE01Cu+0x200u*i]==0x40u)som_spell_seen=frame_number;
+}
+static int som_spell_over(void){
+    if(frame_number>som_spell_asked+2ul)som_spell_from=frame_number;
+    som_spell_asked=frame_number;
+    return !som_spell_seen||frame_number>som_spell_seen+90ul||frame_number>som_spell_from+240ul;
+}
 static void snt_pending_frame(void){
+    som_spell_watch(som_live_wram());
     if(!som_exp_active())snt_worker_hurry(snt_pending.active!=0);
     if(!snt_pending.active)return;
     uint8_t *ram=som_live_wram();
@@ -15601,7 +15615,7 @@ static void snt_pending_frame(void){
         return;
     }
     if(!som_overlay_field()||som_mode_busy(&mode_state)||shadow_agents.active||native_town.stage||
-       som_clone_pending||ram[0xFF]||ram[0xF1]||ram[0x52])return;   /* ready: wait for an idle field */
+       som_clone_pending||ram[0xFF]||ram[0xF1]||ram[0x52]||!som_spell_over())return;   /* ready: wait for an idle field */
     snt_pending.active=0;
     size_t live_size=0;
     uint8_t *live=backend_rom?backend_rom(&live_size):NULL;

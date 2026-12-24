@@ -10,7 +10,7 @@
 #! start map52.state
 cmd camera_off
 frames 30
-cmd spy 5 cavern
+cmd spy 3 cavern
 until u16 00DC == 503 12000
 until u8 00D0 != 0 900
 frames 200

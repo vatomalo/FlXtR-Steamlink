@@ -519,6 +519,7 @@ static void som_rush_frame(uint8_t *ram);
 static uint16_t som_gar_select(void);
 static void som_gar_reset(void);
 static int som_gar_piloted(void);
+static int som_gar_hands(void);
 static int som_gar_tagging(void);
 static uint16_t som_gar_pilot(void);
 static int som_hud_portrait_at(const uint8_t *ram,unsigned who,int *x,int *y){
@@ -3610,6 +3611,18 @@ static inline uint16_t som_manual_pad_hidden(uint16_t raw){
  * to the game's port 2. Pad 1's Start still joins, which swaps back. */
 static int lead_swapped;
 static retro_input_state_t frontend_state;
+/* The test player with "hands" stands in for the pad itself, so that the
+ * class strings, techniques and the lock see it as they see a player. */
+static retro_input_state_t frontend_real;
+static uint16_t som_gar_hands_buttons(void);
+static int16_t som_front_state(unsigned port,unsigned device,unsigned index,unsigned id){
+    if(som_gar_hands()){
+        if(port||index||(device&RETRO_DEVICE_MASK)!=RETRO_DEVICE_JOYPAD)return 0;
+        const uint16_t b=som_gar_hands_buttons();
+        return id==RETRO_DEVICE_ID_JOYPAD_MASK?(int16_t)b:id<16u?(int16_t)(b>>id&1u):0;
+    }
+    return frontend_real?frontend_real(port,device,index,id):0;
+}
 static SomPads pads;
 static int pads_on=-1;                 /* -1 unknown; only inside the real RetroArch */
 static unsigned long pads_frames;
@@ -4213,7 +4226,7 @@ static int16_t som_input_state_moves(unsigned port,unsigned device,unsigned inde
         const uint16_t buttons=mapgen_pilot.buttons;
         return bitmask?(int16_t)buttons:(id<16u&&(buttons&(1u<<id))?1:0);
     }
-    if(port==0&&index==0&&(device&RETRO_DEVICE_MASK)==RETRO_DEVICE_JOYPAD&&!som_gar_tagging()&&(som_exp_piloted()||som_gar_piloted()||som_spy_piloted())){
+    if(port==0&&index==0&&(device&RETRO_DEVICE_MASK)==RETRO_DEVICE_JOYPAD&&!som_gar_tagging()&&!som_gar_hands()&&(som_exp_piloted()||som_gar_piloted()||som_spy_piloted())){
         const uint16_t buttons=som_spy_piloted()?som_spy_pilot():som_gar_piloted()?som_gar_pilot():som_exp_pilot();
         return bitmask?(int16_t)buttons:(id<16u&&(buttons&(1u<<id))?1:0);
     }
@@ -21861,7 +21874,7 @@ RETRO_API void retro_set_input_poll(retro_input_poll_t cb){
     load_backend();physical_poll=cb;backend_set_input_poll(som_input_poll);
 }
 RETRO_API void retro_set_input_state(retro_input_state_t cb){
-    load_backend();frontend_state=cb;physical_state=som_lead_state;backend_set_input_state(som_input_state);
+    load_backend();frontend_real=cb;frontend_state=cb?som_front_state:NULL;physical_state=som_lead_state;backend_set_input_state(som_input_state);
 }
 RETRO_API void retro_init(void){
     load_backend();backend_init();

@@ -27,7 +27,7 @@ LIMITATIONS = [
     "Damage is queued/observed, not necessarily HP removed; shared damage is not credited to one hero. Native spell caster is unknown.",
     "Class on events is the class at observation, not necessarily at launch. Uninstrumented skills, PvP/duels, and other combat outside these handlers are not fully covered.",
     "Refusal reasons are what was observed in that frame (menu, resources, down, casting, stunned, animation, no_target, range, other), not the handler's own word; other includes cooldowns, terrain, equipment and level.",
-    "unable_to_act counts knockdown and held states, not casting. press_to_swing is from the last B press of player one within 60 frames; the test player presses while the gauge fills.",
+    "unable_to_act counts knockdown and held states, not casting. press_to_swing is from the last B press of player one within 60 frames, presses made while a blow or the gauge still ran included.",
     "No evidence of a skill is not evidence of a bad or unused skill: availability, class level, gear, situation and input opportunity need controlled tests.",
 ]
 

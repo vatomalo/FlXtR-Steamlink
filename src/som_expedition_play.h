@@ -185,6 +185,29 @@ static int som_exp_open(unsigned at){
     for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++)if(!snt_floor(&exp_place,(int)(at%SOMG_W)+x,(int)(at/SOMG_W)+y))return 0;
     return 1;
 }
+/* Around some places the game's own tiles can be walked on, south of the
+ * gate most of all: a hero thrown or strayed out there was seen no more by
+ * gate or foe (Night Work, coast, 2026-12-24). Whoever is two seconds with no
+ * floor of the place within two tiles stands on its nearest open floor again.
+ * Expedition, arena and Night Work, once a frame while they are in play. */
+static void som_place_keep(uint8_t *ram){
+    static uint16_t out[3];
+    for(unsigned who=0;who<3u;who++){
+        uint8_t *h=ram+0xE000u+0x200u*who;
+        const int cx=(int)som_word(h+2)/16,cy=(int)som_word(h+4)/16;int in=h[0]!=1u||!som_word(h+0x182);
+        for(int y=-2;y<=2&&!in;y++)for(int x=-2;x<=2&&!in;x++)in=snt_floor(&exp_place,cx+x,cy+y);
+        if(in){out[who]=0;continue;}
+        if(++out[who]<120u)continue;
+        out[who]=0;int best=-1;unsigned at=0;
+        for(unsigned c=0;c<SOMG_CELLS;c++){
+            const int d=abs((int)(c%SOMG_W)-cx)+abs((int)(c/SOMG_W)-cy);
+            if((best<0||d<best)&&som_exp_open(c)){best=d;at=c;}
+        }
+        if(best<0)continue;
+        som_put_word(h+2,(uint16_t)(at%SOMG_W*16u+8u));som_put_word(h+4,(uint16_t)(at/SOMG_W*16u+8u));
+        fprintf(stderr,"[som-ai] PLACE %s stood outside at %d,%d: back at %u,%u\n",som_party_names[who],cx,cy,at%SOMG_W,at/SOMG_W);
+    }
+}
 /* The next open place near..up to steps away, from `at` on; SOMG_CELLS: none. */
 static unsigned som_exp_spot(const uint16_t far[SOMG_CELLS],unsigned at,unsigned near_,unsigned up_to){
     while(at<SOMG_CELLS&&(far[at]<near_||far[at]>up_to||!som_exp_open(at)))at++;
@@ -441,6 +464,7 @@ static void som_exp_frame(void){
         expedition.phase=expedition.foes?EXP_PLAY:EXP_PAY;expedition.danger=0;
     }
     if(expedition.phase==EXP_PLAY){
+        som_place_keep(ram);
         som_exp_dangers(ram);som_exp_look_ahead();
         if(expedition.gone>=expedition.foes){
             memset(expedition.mark,0,sizeof(expedition.mark));
@@ -568,7 +592,7 @@ static uint16_t som_pilot_buttons(const uint8_t *ram,int gx,int gy,int fight){
      * this an archer and a guard who knocks it back dance round for ever */
     const unsigned weapon=h[0x1E4];const int line=weapon>=5u&&weapon<=7u&&((abs(dy)<10&&abs(dx)<80)||(abs(dx)<10&&abs(dy)<80));
     if(fight&&(line||(abs(dx)<30&&abs(dy)<30))){  /* face it and strike when the gauge is full */
-        const unsigned beat=(unsigned)(frame_number%64ul);
+        const unsigned beat=(unsigned)(frame_number%(som_gar_hands()?20ul:64ul));      /* hands press like a player */
         if(abs(dx)<8&&abs(dy)<8)return beat<16u?((frame_number/64ul)&1ul?L:R):0;    /* on top of it: step aside */
         b=beat<5u?(abs(dx)>abs(dy)?dx>0?R:L:dy>0?D:U):beat>=8u&&beat<11u?1u<<RETRO_DEVICE_ID_JOYPAD_B:0u;
         return b;

@@ -378,6 +378,7 @@ static void som_spy_frame(void){
         return;
     }
     if(spy.phase==SPV_PLAY){
+        som_place_keep(ram);
         if(spy_job.frames==1u)som_overlay_say(&overlay,"Strike from behind|START to leave",240u);
         if(!spy_job.taken&&spy_job.kind==SPY_SCROLL&&spy_dist(hx-(16*(int)spy_job.scroll[0]+8),hy-(16*(int)spy_job.scroll[1]+8))<18)som_spy_taken("You have the scroll.","the scroll is taken");
         const int gx=16*21+8,gy=16*37+8,away=spy_dist(hx-gx,hy-gy);

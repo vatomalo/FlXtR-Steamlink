@@ -27,7 +27,7 @@ Nothing is met on the strength of compiling or of a menu entry existing.
 
 | # | gate | status |
 | --- | --- | --- |
-| R1 | Full real-ROM suite: no failures, no "unable to start" left unexplained | open: 2026-12-24 356/356 as proxy and as standalone core. Met once the same holds on the release commit |
+| R1 | Full real-ROM suite: no failures, no "unable to start" left unexplained | open: 2026-12-24 357/357 as proxy and as standalone core. Met once the same holds on the release commit |
 | R2 | Every class has a documented basic loop, defence, mobility and AI use; P1/P2/P3 parity checked by scenario | open |
 | R3 | Feature matrix has no "broken" item that is on by default | open |
 | R4 | Install, upgrade and rollback documented and tested on the Link (auto-update interplay included) | open: install and upgrade run on the Link 2026-12-23 and 12-24 with `som-core-steamlink.sh` (saves and old core backed up); rollback not run |

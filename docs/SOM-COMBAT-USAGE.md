@@ -81,6 +81,24 @@ It measures the plain B loop of a class: the test player walks up and strikes,
 and uses no technique, evade or spell. A class whose strength lies there looks
 weak in it. Read a difference smaller than the range of the runs as noise.
 
+First reading, 2026-12-24, level 10 against Varn, three runs each, median
+damage per second (range):
+
+| class | DPS | class | DPS |
+| --- | --- | --- | --- |
+| Warlock | 91 (90-115) | Weaponmaster | 55 (33-58) |
+| Monk | 87 (86-147) | Ninja | 53 (44-57) |
+| Summoner | 87 (82-112) | Hunter | 47 (46-56) |
+| Necromancer | 71 (70-105) | Samurai | 44 (38-63) |
+| Mage | 68 (57-76) | Rogue | 42 (27-46) |
+| Mentalist | 59 (58-61) | Swordsman | 37 (27-65) |
+| Artificer | 35 (33-36) | Dancer | 31 (27-36), a support class |
+| Archer | 24 (22-36) | Cleric | none: no B attack, by design |
+
+The casters out-damage most weapon classes with B alone and are hit less; the
+Archer, the Artificer and the Swordsman are the weakest weapon loops. The
+Archer's figure is partly the test player's: it does not lead a moving foe.
+
 ## Still not measured
 
 Unique IDs from a request through its attack to its effect, transitions within

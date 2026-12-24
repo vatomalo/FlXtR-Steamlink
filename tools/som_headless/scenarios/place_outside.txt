@@ -1,0 +1,35 @@
+# A hero found outside the place (thrown past the gate onto tiles the game
+# lets one walk on) stands on its floor again two seconds later, and the way
+# out still works.
+#! expect-log PLACE BOY stood outside at 21,45: back at
+#! expect-log SPY contract 1 done
+#! start map52.state
+cmd camera_off
+frames 30
+cmd spy 5 cavern
+until u16 00DC == 503 12000
+until u8 00D0 != 0 900
+frames 200
+hold B 2
+frames 30
+until_field 600 B
+frames 150
+cmd spy_still 0
+poke E004 0xD8
+poke E005 0x02
+poke E002 0x58
+poke E003 0x01
+frames 130
+peek
+expect u16 E004 <= 608
+frames 60
+cmd spy_goal
+frames 60
+cmd spy_gate
+frames 200
+until u8 00D0 != 0 900
+frames 200
+hold RIGHT 4
+frames 10
+hold B 2
+until u16 00DC == 52 1500

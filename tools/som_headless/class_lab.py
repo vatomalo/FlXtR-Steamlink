@@ -5,14 +5,19 @@
                [--level 10] [--classes 0,2,3] [--baseline OLD/lab.json]
 
 The foe is Varn, who presses: a supporter like Grubb never strikes and shows
-nothing of defence. The boy fights as each class at the same class level, against the same named
-fighter on the same ground, played by the test player (real buttons: walks up
-and presses B; it uses no techniques) and healed, so every duel ends. The runs
-differ only in the frame they begin at. Reported are medians: frames to win,
-damage dealt per second of the match, damage taken, attacks thrown, how many
-of them hurt, how long one holds the hero. This is the class's plain B loop,
-not what a skilled player gets out of the class. Each run's log is kept for
-tools/som_combat_review.py. With a baseline the change is shown per class.
+nothing of defence. The boy fights as each class at the same class level. The
+test player has "hands": its buttons enter where a real pad's do, so the class
+strings run as in play; it walks up, faces the foe and presses B three times a
+second, and is healed, so a duel ends when the foe is down. The runs differ
+only in the frame they begin at. Reported are medians: frames to win, damage
+dealt per second of the match, damage taken, attacks thrown, how many of the
+weapon blows hurt, how long one holds the hero.
+
+This is the plain B loop, not what a skilled player gets out of a class: no
+technique, evade or spell. The Cleric has no B attack by design (2026-11-29)
+and never finishes. Differences inside the range of the runs are noise. Each
+run's log is kept for tools/som_combat_review.py; with a baseline the change
+is shown per class.
 """
 import argparse
 import concurrent.futures
@@ -33,7 +38,7 @@ cmd camera_off
 cmd class_{cls}
 cmd test_level_{cls}_{level}
 cmd combat_trace 1
-cmd lists_pilot healed 1
+cmd lists_pilot hands 1
 frames {wait}
 cmd lists duel {foe} {land}
 until u16 00DC == 503 12000

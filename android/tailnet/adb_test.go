@@ -31,7 +31,12 @@ func TestADBProxyIsDuplexAndExpires(t *testing.T){
     payload:=[]byte("end-to-end TLS bytes");if _,err:=conn.Write(payload);err!=nil{t.Fatal(err)}
     got:=make([]byte,len(payload));if _,err:=io.ReadFull(conn,got);err!=nil||string(got)!=string(payload){t.Fatal("duplex forwarding failed",err)}
     if _,err:=conn.Read(make([]byte,1));err==nil{t.Fatal("expired session remained open")}
-    if late,err:=net.DialTimeout("tcp",bridge.listeners[0].Addr().String(),time.Second);err==nil{late.Close();t.Fatal("expired listener remained open")}
+    // The session ends by its deadline, the listener by a timer of its own: on a
+    // busy build machine the second may come a little after the first.
+    for limit:=time.Now().Add(5*time.Second);;time.Sleep(10*time.Millisecond){
+        late,err:=net.DialTimeout("tcp",bridge.listeners[0].Addr().String(),time.Second);if err!=nil{break}
+        late.Close();if time.Now().After(limit){t.Fatal("expired listener remained open")}
+    }
 }
 
 func TestADBProxyRejectsOtherPeersBeforeDialingLocalService(t *testing.T){

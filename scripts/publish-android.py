@@ -33,12 +33,12 @@ with tempfile.TemporaryDirectory(prefix='flxtr-publish-') as directory:
         subprocess.run(['gh','release','upload',tag,'-R',repo,str(metadata),'--clobber'],check=True)
         print(f'Architecture-specific APK published ({arch}); universal auto-update channel kept: {url}')
         raise SystemExit(0)
-    current=0;channel_error=None
+    current=0;channel={};channel_error=None
     address=f'https://github.com/{repo}/releases/download/android-latest/android.json'
     for attempt in range(3):
         try:
             request=urllib.request.Request(address+'?check='+str(time.time_ns()),headers={'Cache-Control':'no-cache'})
-            current=json.load(urllib.request.urlopen(request,timeout=15))['versionCode'];channel_error=None;break
+            channel=json.load(urllib.request.urlopen(request,timeout=15));current=channel['versionCode'];channel_error=None;break
         except Exception as error:
             channel_error=error
             if attempt<2:time.sleep(2**attempt)
@@ -49,4 +49,5 @@ with tempfile.TemporaryDirectory(prefix='flxtr-publish-') as directory:
     if current<code:
         subprocess.run(['gh','release','upload','android-latest','-R',repo,str(metadata),'--clobber'],check=True)
         print(f'Android channel advanced from {current} to {code}: {url}')
+    elif current==code and channel.get('url')!=url:raise SystemExit(f'Version {code} is already published from another build ({channel.get("url")}): phones would never get this one. Build again for a new number.')
     else:print(f'Immutable build uploaded; channel kept at {current} (no downgrade).')

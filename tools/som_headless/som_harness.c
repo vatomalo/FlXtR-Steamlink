@@ -45,6 +45,8 @@
  *   mark                     remember the hero position for expect-moved
  *   walkto X Y MAX           hold the d-pad toward hero pixel (X, Y) until within
  *                            2 px; fails after MAX frames, on a map change or event
+ *   repeat N ... end         run the lines between N times ($N in them is the turn, 1..N;
+ *                            not nested), and say how much memory the process holds
  *   poke ADDR V              write byte V to WRAM (7E/7F offset, hex)
  *   monster SLOT DX DY       move monster SLOT relative to the hero
  *   rock CODE [WHO]          give the tile kinds under a right-facing fist jab
@@ -445,6 +447,13 @@ static int train_boss(const struct retro_game_info *info,const void *start,size_
     return 1;
 }
 
+/* What the process holds, in KiB (Linux; 0 elsewhere). */
+static unsigned long resident_kib(void){
+    unsigned long kib=0;char row[128];FILE *f=fopen("/proc/self/status","r");
+    if(!f)return 0;
+    while(fgets(row,sizeof(row),f))if(sscanf(row,"VmRSS: %lu",&kib)==1)break;
+    fclose(f);return kib;
+}
 static double elapsed_ms(struct timespec begin,struct timespec end){
     return (end.tv_sec-begin.tv_sec)*1e3+(end.tv_nsec-begin.tv_nsec)/1e6;
 }
@@ -524,10 +533,14 @@ int main(int argc,char **argv){
     FILE *script=fopen(argv[4],"r");
     if(!script){fprintf(stderr,"[harness] FAIL cannot read script %s\n",argv[4]);return 2;}
     char line[256];unsigned long frame=0,line_no=0;int failures=0,mark_x=0,mark_y=0;
+    unsigned long turns=0,turn=0,turn_line=0,rss_start=0,turn_frame=0;long turn_at=0;
     while(fgets(line,sizeof(line),script)){
         line_no++;
         line[strcspn(line,"\r\n")]=0;
         if(!line[0]||line[0]=='#')continue;
+        for(char *at;turn&&(at=strstr(line,"$N"))!=NULL&&strlen(line)+20u<sizeof(line);){
+            char number[24];const int w=snprintf(number,sizeof(number),"%lu",turn);
+            memmove(at+w,at+2,strlen(at+2)+1u);memcpy(at,number,(size_t)w);}
         uint8_t *ram=(uint8_t*)mem(RETRO_MEMORY_SYSTEM_RAM);
         char a[64]={0},b[200]={0},op[4]={0};unsigned long k=0,v=0,addr=0;
         if(sscanf(line,"frames %lu",&k)==1){for(unsigned long i=0;i<k;i++){run();frame++;}}
@@ -812,6 +825,14 @@ int main(int argc,char **argv){
             o[2]=(uint8_t)x;o[3]=(uint8_t)(x>>8);o[4]=(uint8_t)y;o[5]=(uint8_t)(y>>8);
             fprintf(stderr,"[harness] monster %lu placed at %d,%d (active %u id %02x)\n",
                     k,x,y,o[0],o[0x180]);
+        }else if(sscanf(line,"repeat %lu",&k)==1&&k&&!turn){
+            turns=k;turn=1;turn_at=ftell(script);turn_line=line_no;turn_frame=frame;rss_start=resident_kib();
+        }else if(!strcmp(line,"end")&&turn){
+            fprintf(stderr,"[harness] turn %lu of %lu done: %lu frames, %lu KiB, %d failure(s)\n",turn,turns,frame-turn_frame,resident_kib(),failures);
+            if(turn==1u)rss_start=resident_kib();             /* the first turn fills caches; growth counts from there */
+            turn_frame=frame;
+            if(turn<turns&&!failures){turn++;fseek(script,turn_at,SEEK_SET);line_no=turn_line;}
+            else{turn=0;fprintf(stderr,"[harness] memory %lu KiB at start, %lu KiB at end\n",rss_start,resident_kib());}
         }else{fprintf(stderr,"[harness] FAIL line %lu: unknown command: %s\n",line_no,line);return 2;}
     }
     fclose(script);

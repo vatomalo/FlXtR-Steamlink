@@ -1,0 +1,25 @@
+# The party walks off while a place is still being made: the making is called
+# off, nothing is installed later, and the next visit works. Forty times.
+#! expect-log turn 40 of 40 done: .* 0 failure
+#! start map52.state
+cmd camera_off
+frames 30
+save home.state
+repeat 40
+cmd intrigue mystery 7$N snow
+frames 3
+load home.state
+frames 40
+expect u16 00DC == 52
+cmd expedition 7$N icecave
+frames 2
+load home.state
+frames 200
+expect u16 00DC == 52
+end
+cmd expedition 5 springs
+until u16 00DC == 503 12000
+until_field 600
+hold L,R,START 10
+until u16 00DC == 52 900
+until_field 600

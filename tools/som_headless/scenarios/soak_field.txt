@@ -1,0 +1,21 @@
+# Two hours in the field with the companions' own minds and the living world:
+# 432000 frames of rabites, walks and saves.
+#! expect-log turn 40 of 40 done: .* 0 failure
+#! start party_field.state
+frames 60
+save day.state
+repeat 40
+hold RIGHT 60
+hold B 4
+frames 2600
+hold LEFT 60
+hold B 4
+frames 2600
+hold DOWN,B 40
+frames 2600
+hold UP,B 40
+frames 2600
+save now.state
+expect u8 E000 == 1
+load day.state
+end

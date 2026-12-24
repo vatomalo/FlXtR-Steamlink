@@ -1,0 +1,118 @@
+# 108 visits: nine modes in turn, twelve times over, each entered, left by
+# the player and home again with the whole party. Memory must not grow.
+#! expect-log turn 12 of 12 done: .* 0 failure
+#! expect-no-log MODE .* refused
+#! expect-no-log did not install
+#! start map52.state
+cmd camera_off
+frames 30
+repeat 12
+cmd expedition 5$N springs
+until u16 00DC == 503 12000
+until_field 1500 B
+frames 60
+until_field 1500 B
+hold L,R,START 10
+until u16 00DC == 52 1500
+until_field 900
+frames 60
+expect u8 E200 == 1
+expect u8 E400 == 1
+cmd spy 5$N cavern
+until u16 00DC == 503 12000
+until_field 1500 B
+frames 60
+until_field 1500 B
+hold L,R,START 10
+until u16 00DC == 52 1500
+until_field 900
+frames 60
+expect u8 E200 == 1
+expect u8 E400 == 1
+cmd intrigue court 5$N castle
+until u16 00DC == 503 12000
+until_field 1500 B
+frames 60
+until_field 1500 B
+hold L,R,START 10
+until u16 00DC == 52 1500
+until_field 900
+frames 60
+expect u8 E200 == 1
+expect u8 E400 == 1
+cmd lists duel 3 desert
+until u16 00DC == 503 12000
+until_field 1500 B
+frames 60
+until_field 1500 B
+hold L,R,START 10
+until u16 00DC == 52 1500
+until_field 900
+frames 60
+expect u8 E200 == 1
+expect u8 E400 == 1
+cmd intrigue guild 5$N fortress
+until u16 00DC == 503 12000
+until_field 1500 B
+frames 60
+until_field 1500 B
+hold L,R,START 10
+until u16 00DC == 52 1500
+until_field 900
+frames 60
+expect u8 E200 == 1
+expect u8 E400 == 1
+cmd lists_hub
+until u16 00DC == 503 12000
+until_field 1500 B
+frames 60
+until_field 1500 B
+hold START 4
+until u8 00D0 != 0 300
+frames 150
+hold RIGHT 4
+frames 20
+hold B 2
+until u16 00DC == 52 1500
+until_field 900
+frames 60
+expect u8 E200 == 1
+expect u8 E400 == 1
+cmd intrigue mystery 5$N forest
+until u16 00DC == 503 12000
+until_field 1500 B
+frames 60
+until_field 1500 B
+hold L,R,START 10
+until u16 00DC == 52 1500
+until_field 900
+frames 60
+expect u8 E200 == 1
+expect u8 E400 == 1
+cmd expedition 6$N temple
+until u16 00DC == 503 12000
+until_field 1500 B
+frames 60
+until_field 1500 B
+hold L,R,START 10
+until u16 00DC == 52 1500
+until_field 900
+frames 60
+expect u8 E200 == 1
+expect u8 E400 == 1
+cmd intrigue hunt 5$N ruins
+until u16 00DC == 503 12000
+until_field 1500 B
+frames 60
+until_field 1500 B
+hold L,R,START 10
+until u16 00DC == 52 1500
+until_field 900
+frames 60
+expect u8 E200 == 1
+expect u8 E400 == 1
+end
+mark
+hold RIGHT 30
+frames 4
+expect-moved 10 90

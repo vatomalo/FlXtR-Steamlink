@@ -1,0 +1,16 @@
+# Two hours of games at their real pace: 432000 frames, the test player's mind.
+#! expect-log turn 24 of 24 done: .* 0 failure
+#! expect-no-log too long
+#! start map52.state
+cmd camera_off
+frames 30
+cmd intrigue_pilot on
+cmd intrigue_again 200
+cmd intrigue guild 3 subway
+until u16 00DC == 503 12000
+repeat 24
+frames 18000
+expect u16 00DC == 503
+expect u8 E000 == 1
+cmd intrigue_info
+end

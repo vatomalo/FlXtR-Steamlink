@@ -2,7 +2,7 @@
 
 Watts' first answer, **Arena**, leads to the arena village (below); its
 registrar opens the lists (More for the rest: Survival, Gauntlet, League, Tag,
-Melee, War). The old room keeps Bosses, Duel and Trek. Rules: `src/som_grand_arena.h` (pure, no game memory); live
+Melee, War, Bosses). The old room keeps Bosses, Duel and Trek. Rules: `src/som_grand_arena.h` (pure, no game memory); live
 part: `src/som_grand_arena_play.h` and `src/som_grand_arena_formats.h`; the
 village: `src/som_arena_hub.h` and `src/som_arena_hub_play.h`; mode row `lists` in `som_mode_policy.h`.
 

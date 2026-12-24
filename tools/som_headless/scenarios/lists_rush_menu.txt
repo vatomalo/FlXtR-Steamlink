@@ -1,5 +1,5 @@
-# To the boss rush through all of Watts' menus, with buttons: More, More,
-# More, Bosses.
+# To the boss rush from the arena village, with buttons: the registrar, More,
+# More, More, Bosses: home, and on into Watts' room.
 #! expect-log LISTS boss 1 of
 #! expect-no-log would not open
 #! start map52.state
@@ -8,6 +8,7 @@ cmd lists_pilot wins 1
 cmd lists_path 303033
 frames 30
 poke CFCD 6
-until u16 00DC == 361 6000
+until u16 00DC == 503 12000
+until u16 00DC == 361 30000
 until_field 600
 frames 700

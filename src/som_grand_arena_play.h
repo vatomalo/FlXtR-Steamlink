@@ -28,6 +28,7 @@ static struct {
     uint8_t rival[SGA_MAX_FOES],by_foe[SGA_MAX_FOES];unsigned long choose[SGA_MAX_FOES],struck[SGA_MAX_FOES];unsigned brawl;
     /* faction war */
     SgaWar war;uint8_t banner[2];unsigned long fell[SGA_MAX_FOES];
+    unsigned bosses;                     /* go home, then to the boss rush */
     unsigned hub;                        /* the visit goes through the village: home is there after a match */
     unsigned pilot,plays,path;unsigned long asked,blow,off[SGA_MAX_FOES];
 } gar;
@@ -517,9 +518,10 @@ static void som_gar_answer(const uint8_t *ram){
         static const uint8_t main_[4]={SGA_DUEL,SGA_TEAM,SGA_CUP,0},more[4]={SGA_SURVIVAL,SGA_GAUNTLET,SGA_LEAGUE,0},third[4]={SGA_TAG,SGA_FREE,SGA_WAR,0};
         if(k<0||k>3){if(gar.menu){gar.menu=0;gar.phase=GAR_MENU;}else if(gar.hub)gar.phase=GAR_HUB;else{fprintf(stderr,"[som-ai] LISTS nothing chosen\n");memset(&gar,0,sizeof(gar));}return;}
         if(!gar.menu&&k==3){gar.menu=1;gar.phase=GAR_MENU;return;}
-        if((gar.menu==1u||gar.menu==5u)&&k==3){gar.menu=gar.menu==1u?5u:gar.hub?0u:6u;     /* in the village bosses are Watts' and practice the trainer's */gar.phase=GAR_MENU;return;}
+        if((gar.menu==1u||gar.menu==5u)&&k==3){gar.menu=gar.menu==1u?5u:6u;gar.phase=GAR_MENU;return;}
         if(gar.menu==6u){
             if(k){gar.menu=k==1?2u:0u;gar.phase=GAR_MENU;return;}
+            if(gar.hub){gar.bosses=1;gar.phase=GAR_HOME;return;}                 /* home first: the rush is a visit of its own */
             memset(&gar,0,sizeof(gar));som_rush_open();
             som_live_wram()[0xCF00u+SOM_ARENA_FLAG]=SOM_ARENA_RUSH;return;        /* Watts' room does the rest */
         }
@@ -562,7 +564,10 @@ static void som_gar_frame(void){
     }
     if(!som_mode_is(&mode_state,SOM_MODE_LISTS)){                             /* home, or never arrived */
         fprintf(stderr,"[som-ai] LISTS over (%s): %u match(es) played\n",som_mode_end_names[mode_state.ended<=SOM_MODE_END_FAILED?mode_state.ended:0],gar.played);
-        som_gar_reset();return;
+        const int bosses=gar.bosses&&mode_state.ended==SOM_MODE_END_NORMAL;
+        som_gar_reset();
+        if(bosses){som_rush_open();ram[0xCF00u+SOM_ARENA_FLAG]=SOM_ARENA_RUSH;}
+        return;
     }
     if(map!=SNT_MAP)return;
     if(gar.phase==GAR_HUB_GO||gar.phase==GAR_HUB){som_hub_frame(ram);return;}

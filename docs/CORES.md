@@ -2,8 +2,28 @@
 
 Windows, Linux x86-64 and Steam Deck packages include a downloader under
 **Games → DOWNLOAD LIBRETRO CORES**. Select a core and press A/Enter.
-Downloads go into FlXtR's writable data/cores directory. Existing cores
-are preserved; the action installs missing cores rather than replacing them.
+Downloads go into FlXtR's writable data/cores directory. Selecting a core FlXtR
+downloaded before updates it and keeps the replaced file as `<core>.previous`.
+Cores you supplied or changed yourself are never replaced.
+
+## The Secret of Mana AI core
+
+The SOM Ultimate core has its own update, without a full FlXtR update:
+
+- Steam Link, Linux, Windows: ROM SETTINGS of Secret of Mana Turbo (Y on the
+  game), CORE tab, **UPDATE SOM CORE**. A checks online and shows both versions,
+  A again installs. LEFT/RIGHT changes the row to GO BACK, which swaps in the
+  core the last update replaced. The desktop core list has it too.
+- Android: ROM options of the game with the Secret of Mana AI core, **SOM CORE**.
+  It can go back to the core built into the app. An app update also returns to
+  the built-in core.
+
+The new core starts with the next game. In-game saves are kept; save states made
+with a different core may not load. Updates come from the channel that
+`scripts/flxtr-build --som-core` publishes (`som-core-channel-testing`; set
+FLXTR_SOM_CORE_CHANNEL=stable to change it on Steam Link and desktop). Until a
+release is published there, the check says so and changes nothing. Every package
+is checked by SHA-256, its target and the processor type before it is installed.
 
 The menu includes FCEUmm, Snes9x 2005, Snes9x, Gambatte, mGBA, PicoDrive,
 Genesis Plus GX, Beetle PSX, Stella, FinalBurn Neo, MAME 2003 Plus,

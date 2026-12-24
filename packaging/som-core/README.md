@@ -68,6 +68,9 @@ where RetroArch always puts it.
 
 ## Update
 
+In FlXtR: ROM SETTINGS, CORE tab, UPDATE SOM CORE (Steam Link, Linux, Windows),
+or ROM options, SOM CORE (Android).
+
 Install the newer package the same way. On the Steam Link,
 `som-core-steamlink.sh update testing` (or `stable`) fetches the channel's
 current package and checks its SHA-256 before installing.

@@ -9,7 +9,6 @@ moves: som-core-channel.json names a release, its packages and their SHA-256.
 Only the core file is written. Saves, states, ROMs and settings are not touched.
 The replaced core stays beside the new one as <core>.previous.
 """
-import ctypes
 import hashlib
 import io
 import json
@@ -96,7 +95,7 @@ def channel():
         raise ValueError(f'The channel has no {wanted} package')
     # These become a URL: exact shapes only.
     if not (re.fullmatch(r'som-core-[0-9A-Za-z.-]{1,80}', info['release']) and
-            re.fullmatch(r'som-ultimate-[0-9A-Za-z.-]{1,100}\.tar\.gz', package['file']) and
+            re.fullmatch(r'som-ultimate-[0-9A-Za-z._-]{1,100}\.tar\.gz', package['file']) and
             re.fullmatch(r'[0-9a-f]{64}', package['sha256']) and
             re.fullmatch(r'[0-9a-f]{40}', info['commit']) and
             re.fullmatch(r'[0-9A-Za-z.-]{1,40}', info['version'])):
@@ -238,6 +237,7 @@ ACTIONS = {'som-core-check': check, 'som-core-install': install, 'som-core-previ
 
 def main(args):
     if len(args) == 2 and args[0] == '--probe':
+        import ctypes   # desktop only; not needed on the Steam Link
         api = ctypes.CDLL(args[1]).retro_api_version
         api.restype = ctypes.c_uint
         if api() != 1:

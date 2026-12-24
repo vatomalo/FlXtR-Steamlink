@@ -123,6 +123,16 @@ class SomCoreTests(unittest.TestCase):
                     'https://evilgithubusercontent.com/x'):
             self.assertFalse(som.trusted(url))
 
+    def test_every_published_target_name_is_accepted(self):
+        names = importlib.util.spec_from_file_location('publish', ROOT / 'scripts/publish-som-core.py')
+        publish = importlib.util.module_from_spec(names)
+        names.loader.exec_module(publish)
+        for wanted in publish.TARGETS:
+            self.publish('a' * 40, packages=[dict(target=wanted, sha256='0' * 64,
+                         file=f'som-ultimate-0.9.0-alpha.1-{"a" * 12}-{wanted}.tar.gz')])
+            with patch.object(som, 'target', return_value=(wanted, NAME, self.folder)):
+                self.assertEqual(som.check()[0], 'available')
+
     def test_report_for_the_shell(self):
         self.publish('a' * 40)
         som.main(['som-core-check', '0123456789abcdef'])

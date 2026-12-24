@@ -32,7 +32,7 @@ final class SomCore {
             for(int i=0;i<packages.length();i++)if(packages.getJSONObject(i).getString("target").equals(target))found=packages.getJSONObject(i);
             if(found==null)throw new IOException("The SOM core channel has no "+target+" package.");
             String file=found.getString("file");sha256=found.getString("sha256");
-            if(!number.matches("[0-9A-Za-z.-]{1,40}")||!commit.matches("[0-9a-f]{40}")||!tag.matches("som-core-[0-9A-Za-z.-]{1,80}")||!file.matches("som-ultimate-[0-9A-Za-z.-]{1,100}\\.tar\\.gz")||!sha256.matches("[0-9a-f]{64}"))throw new IOException("The SOM core channel file is not valid.");
+            if(!number.matches("[0-9A-Za-z.-]{1,40}")||!commit.matches("[0-9a-f]{40}")||!tag.matches("som-core-[0-9A-Za-z.-]{1,80}")||!file.matches("som-ultimate-[0-9A-Za-z._-]{1,100}\\.tar\\.gz")||!sha256.matches("[0-9a-f]{64}"))throw new IOException("The SOM core channel file is not valid.");
             this.target=target;version=number+"+"+commit.substring(0,12);
             String published=json.optString("published_utc");date=published.length()>=10?published.substring(0,10):"";
             url=AndroidRelease.ROOT+tag+"/"+file;

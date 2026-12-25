@@ -28,6 +28,11 @@ int main(void){
     for(unsigned w=0;w<3u;w++){for(unsigned i=0;i<SOM_LC_COUNT;i++)p[w].colour[i].set=1;
         for(unsigned i=0;i<SOM_LS_COUNT;i++){memset(p[w].item[i].id,'x',SOM_LOOK_ID-1u);p[w].item[i].id[SOM_LOOK_ID-1u]=0;p[w].item[i].colour.set=1;}}
     {const size_t n=som_party_looks_format(p,text,sizeof(text));printf("largest party text %zu bytes\n",n);assert(n&&n<4096u);}
+    /* the body: build and own proportions together, inside what a picture can take, and back from the text */
+    {SomAppearance s;int8_t v[SOM_SH_COUNT];som_appearance_init(&s);assert(!som_appearance_shape(&s,v));
+     s.build=SOM_BUILD_GIANT;s.shape[SOM_SH_SHOULDERS]=2;s.shape[SOM_SH_NECK]=-1;assert(som_appearance_shape(&s,v)&&v[SOM_SH_SHOULDERS]==2&&v[SOM_SH_NECK]==-1);
+     assert(som_appearance_format(&s,text,sizeof(text))&&som_appearance_parse(text,&b,NULL)&&!memcmp(&s,&b,sizeof(s)));
+     s.build=250u;(void)som_appearance_shape(&s,v);}
     /* the older record's three bytes */
     som_appearance_from_look1(&b,(const uint8_t[3]){1,0,2});assert(b.skin==1&&!strcmp(b.hair,"native")&&b.hair_colour==2);
     som_appearance_from_look1(&b,(const uint8_t[3]){255,255,255});           /* damaged: still something valid */

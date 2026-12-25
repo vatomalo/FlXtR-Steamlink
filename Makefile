@@ -766,6 +766,11 @@ test-som-arena-hub:
 	./build/som-arena-hub-test
 
 .PHONY: test-som-society
+test-som-npc-look:
+	@mkdir -p build
+	$(CC) $(CFLAGS) tests/som_npc_look_test.c -o build/som-npc-look-test -lm
+	./build/som-npc-look-test
+.PHONY: test-som-npc-look
 test-som-society:
 	mkdir -p build
 	$(CC) $(CFLAGS) tests/som_society_test.c -o build/som-society-test -lm

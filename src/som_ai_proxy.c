@@ -3871,6 +3871,7 @@ static int som_party_toggle(unsigned who){
 }
 /* What a press in the AI menu did, from the AI's own menu or the ring's page. */
 static int som_look_command(const char *command);
+static int som_npc_looks_show(void);
 static void som_present(unsigned width,unsigned height,size_t pitch);
 static int som_creator_pointer(SomCreatorPointer *p);
 static void som_creator_service(SomCreator *m);
@@ -15282,6 +15283,7 @@ static int som_handle_command(const char *command){
     /* creator_open: the ACT menu's debug creator, for the hero pad 1 plays */
     if(!strcmp(command,"creator_open")){som_gambit_result(SOM_GAMBIT_CREATOR);return 1;}
     if(!strncmp(command,"look_",5))return som_look_command(command+5);
+    if(!strcmp(command,"npc_looks"))return som_npc_looks_show();
     /* hair_W_S_C: hero W (0 boy, 1 girl, 2 sprite) wears hair style S in
      * colour C (som_hair.h; look checks). */
     if(!strncmp(command,"hair_",5)){
@@ -21053,6 +21055,7 @@ static void som_bushido_armour(uint8_t *pixels,unsigned width,unsigned height,si
     }
 }
 #undef SOM_IN_FRONT
+#include "som_npc_look_play.h"
 #include "som_look_preview.h"
 /* This frame's lights in base screen px (som_light.h); 1 when the picture
  * needs the lighting pass. WRAM is a frame ahead of the picture, as for the
@@ -21712,6 +21715,9 @@ static void som_video_refresh_inner(const void *data,unsigned width,unsigned hei
                 fprintf(stderr,"[som-ai] TIMING PROBE %lu: screen match shown+after %.3f shadow-now+after %.3f shown+before %.3f; "
                         "clear wins %lu/%lu/%lu\n",n,sum[0]/n,sum[1]/n,sum[2]/n,best[0],best[1],best[2]);
         }
+        som_npc_looks_draw(overlay_frame,width,height,pitch,ring_owner_ram,oam_shown,
+            (const uint8_t*)backend_retro_get_memory_data(RETRO_MEMORY_VIDEO_RAM),
+            main_depth&&depth_pitch>=SOM_CAM_W?main_depth:NULL,depth_pitch);
         som_look_parity_before(height,pitch);
         som_bushido_armour(overlay_frame,width,height,pitch,pixel_format,ring_owner_ram,oam_shown,
             (const uint8_t*)backend_retro_get_memory_data(RETRO_MEMORY_VIDEO_RAM),

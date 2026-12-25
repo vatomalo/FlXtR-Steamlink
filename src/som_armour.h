@@ -150,11 +150,10 @@ static inline int som_armour_compose(const uint8_t *oam,const uint8_t *vram,unsi
  * their opaque pixels in a SOM_ARMOUR_COVER square whose top-left is screen
  * (cx, cy). Returns the count marked. */
 #define SOM_ARMOUR_COVER 64
-static inline unsigned som_armour_cover(const uint8_t *oam,const uint8_t *vram,unsigned who,int cx,int cy,
-                                        uint8_t cover[SOM_ARMOUR_COVER][SOM_ARMOUR_COVER]){
+static inline unsigned som_armour_cover_front(const uint8_t *oam,const uint8_t *vram,unsigned front,int cx,int cy,
+                                              uint8_t cover[SOM_ARMOUR_COVER][SOM_ARMOUR_COVER]){
     memset(cover,0,SOM_ARMOUR_COVER*SOM_ARMOUR_COVER);
-    unsigned front=128u,n=0;
-    for(unsigned j=0;j<128u&&front==128u;j++)if(som_armour_piece(oam+4u*j,who))front=j;
+    unsigned n=0;
     for(unsigned j=0;j<front;j++){
         const uint8_t *e=oam+4u*j;
         const unsigned hb=(oam[512u+j/4u]>>(2u*(j%4u)))&3u;
@@ -182,6 +181,12 @@ static inline unsigned som_armour_cover(const uint8_t *oam,const uint8_t *vram,u
         }
     }
     return n;
+}
+static inline unsigned som_armour_cover(const uint8_t *oam,const uint8_t *vram,unsigned who,int cx,int cy,
+                                        uint8_t cover[SOM_ARMOUR_COVER][SOM_ARMOUR_COVER]){
+    unsigned front=128u;
+    for(unsigned j=0;j<128u&&front==128u;j++)if(som_armour_piece(oam+4u*j,who))front=j;
+    return som_armour_cover_front(oam,vram,front,cx,cy,cover);
 }
 /* Torso band of a composed hero: rows [*from, *to). 0 if none. */
 static inline int som_armour_torso_rows(const uint8_t img[SOM_ARMOUR_BOX][SOM_ARMOUR_BOX],unsigned who,

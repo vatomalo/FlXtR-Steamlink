@@ -1,0 +1,21 @@
+# The people of Potos are persons: each has hair and clothes of their own on
+# the game's shared pictures, the same ones after the picture changed, and
+# nothing of the game is touched.
+#! expect-log PERSON slot \d+ \w+ kind [0-9A-F]{2} hair .* cloth
+#! expect-log PEOPLE looks: [1-9]\d* pixels, [1-9]\d* pictures kept, [1-9]\d* made
+#! expect-no-log cmd npc_looks -> 0
+#! start campaign/real_potos_village_20261113.state
+expect u16 00DC == 131
+walkto 328 632 62
+walkto 328 504 158
+walkto 344 504 46
+walkto 344 424 110
+cmd npc_looks
+shot a
+frames 90
+walkto 392 424 100
+frames 60
+shot b
+hold DOWN 40
+shot c
+cmd npc_looks

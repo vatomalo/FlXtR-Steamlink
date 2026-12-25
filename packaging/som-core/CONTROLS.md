@@ -20,10 +20,10 @@ opening falls, towns) turn the combat controls off.
 | L3 held 1 s, release | Toggle AI play |
 | R3 or Start | Open the ring menu; *Classes* in the settings ring opens the party class editor |
 
-Arena: talk to Watts and choose *Arena*: he sends you to the arena village.
+Arena: talk to Watts and choose *Arena*: he sends you to the arena castle.
 Talk to its people with B; START asks whether to go home. The hero you lead fights the duel.
 In a tag battle Select sends in the next hero (every eight seconds).
-L1 + R1 + Start gives a match (or a Trek) up and takes you home; you leave
+L1 + R1 + Start leaves any side game at once and takes you home; you leave
 with the HP, MP and items you came with.
 
 Classes: new games start classless. Levels and stats unlock classes; each

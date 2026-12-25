@@ -101,8 +101,8 @@ safe.
   player 2 and leaves sound and pads to the frontend.
 - Raids, experimental rendering (2.5D, GPU, ManaBlit) and unfinished town
   games stay off by default.
-- Town of Shadows is the only ManaPlay town game in this alpha; Shadow
-  Rivalry is separate. Impostor's Guild and Royal Court are not included.
+- Night Work, the arena castle and the four intrigue games were tested with a
+  test player, not yet by people on every device.
 - Optional AI companions driven by an external language model need FlXtR's
   bridges; the game is fully playable without them.
 - `CHANGELOG.md` says how each change was verified (unit tests, real-ROM

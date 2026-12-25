@@ -1,0 +1,17 @@
+class                   done  wins     dps   taken accepted
+Swordsmanship          3/3       2    10.0     282        4
+Martial Arts           3/3       3    36.5       0        3
+Ninjutsu               3/3       2    12.2       0        4
+Magic                  3/3       3    71.2       0       22
+Divine Arts            3/3       3    53.2       0        9
+Dark Arts              3/3       3    99.9       0       13
+Summoning              3/3       3    65.7       0       19
+Support & Dance        3/3       3    37.1       0       46
+Weapon Flow            3/3       2     0.2     502        0
+Roguecraft             3/3       3     6.4       0        1
+Bushido                3/3       2    11.2     282        2
+Archery                3/3       3    10.7     282       14
+Vampire Hunting        3/3       3    13.4     282        8
+Necromancy             3/3       3    72.7       0       20
+Artifice               3/3       3    18.8     282        6
+Psionics               3/3       3    32.6     282       21

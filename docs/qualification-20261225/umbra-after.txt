@@ -1,0 +1,9 @@
+class                   done  wins     dps   taken accepted
+Swordsmanship          9/9       7    15.1     597        8
+Martial Arts           9/9       8    20.9     420        6
+Ninjutsu               9/9       5    14.0     595        9
+Weapon Flow            9/9       4     9.4     630        0
+Roguecraft             9/9       2     5.6     630        3
+Bushido                9/9       7    14.7     560        7
+Archery                9/9       2     9.5     597        8
+Vampire Hunting        9/9       5    14.6     630        9

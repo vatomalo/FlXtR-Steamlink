@@ -1,0 +1,491 @@
+{
+  "schema": 1,
+  "source": "headless",
+  "file_count": 8,
+  "quality": {
+    "records": 2733,
+    "sessions": 8,
+    "uncredited_damage_events": 157
+  },
+  "classes": {
+    "Divine Arts": {
+      "monster_present_samples": 48,
+      "other_slot_samples": 48,
+      "attack_pose_samples": 0,
+      "low_hp_samples": 0,
+      "zero_mp_samples": 32,
+      "held_frames": 496,
+      "held_frames_of": 2880,
+      "casting_frames": 944,
+      "distance_samples": 48,
+      "close_enemy_samples_64": 8,
+      "level_samples": 48,
+      "level_sum": 48,
+      "attack_starts": 1,
+      "attacks_cut_short": 0,
+      "attack_hold_frames_median": 25,
+      "unable_to_act_percent": 17.2,
+      "sampled_mean_class_level": 1.0,
+      "weapon_damage_conversion_percent": null
+    },
+    "Magic": {
+      "monster_present_samples": 48,
+      "other_slot_samples": 48,
+      "attack_pose_samples": 0,
+      "low_hp_samples": 0,
+      "zero_mp_samples": 0,
+      "held_frames": 112,
+      "held_frames_of": 2880,
+      "casting_frames": 2224,
+      "distance_samples": 48,
+      "close_enemy_samples_64": 16,
+      "level_samples": 48,
+      "level_sum": 48,
+      "confirmed_damage_events_to_monster_slots": 8,
+      "confirmed_damage_to_monster_slots": 96,
+      "attack_starts": 1,
+      "attacks_cut_short": 0,
+      "attack_hold_frames_median": 25,
+      "unable_to_act_percent": 3.9,
+      "sampled_mean_class_level": 1.0,
+      "weapon_damage_conversion_percent": null
+    },
+    "Swordsmanship": {
+      "monster_present_samples": 77,
+      "p1_slot_samples": 77,
+      "attack_pose_samples": 26,
+      "low_hp_samples": 6,
+      "zero_mp_samples": 77,
+      "held_frames": 326,
+      "held_frames_of": 4620,
+      "casting_frames": 859,
+      "distance_samples": 77,
+      "close_enemy_samples_64": 60,
+      "level_samples": 77,
+      "level_sum": 770,
+      "attack_starts": 77,
+      "attacks_cut_short": 19,
+      "enemy_present_attack_starts": 74,
+      "confirmed_damage_events_to_monster_slots": 26,
+      "confirmed_damage_to_monster_slots": 1073,
+      "incoming_damage": 771,
+      "matchable_enemy_present_attack_starts": 74,
+      "starts_with_confirmed_weapon_damage": 14,
+      "attack_hold_frames_median": 19,
+      "press_to_swing_frames_median": 0,
+      "unable_to_act_percent": 7.1,
+      "sampled_mean_class_level": 10.0,
+      "weapon_damage_conversion_percent": 18.9
+    },
+    "unknown": {
+      "weapon_damage_conversion_percent": null
+    },
+    "Martial Arts": {
+      "monster_present_samples": 48,
+      "p1_slot_samples": 48,
+      "attack_pose_samples": 20,
+      "low_hp_samples": 6,
+      "zero_mp_samples": 48,
+      "held_frames": 213,
+      "held_frames_of": 2880,
+      "casting_frames": 525,
+      "distance_samples": 48,
+      "close_enemy_samples_64": 34,
+      "level_samples": 48,
+      "level_sum": 480,
+      "attack_starts": 38,
+      "attacks_cut_short": 12,
+      "enemy_present_attack_starts": 36,
+      "confirmed_damage_events_to_monster_slots": 43,
+      "confirmed_damage_to_monster_slots": 823,
+      "incoming_damage": 437,
+      "matchable_enemy_present_attack_starts": 36,
+      "starts_with_confirmed_weapon_damage": 11,
+      "attack_hold_frames_median": 23.0,
+      "press_to_swing_frames_median": 0,
+      "unable_to_act_percent": 7.4,
+      "sampled_mean_class_level": 10.0,
+      "weapon_damage_conversion_percent": 30.6
+    },
+    "Ninjutsu": {
+      "stealth_hidden_transitions": 1,
+      "stealth_near_enemy_samples": 88,
+      "stealth_hidden_samples": 1,
+      "ambush_opportunity_samples": 0,
+      "monster_present_samples": 89,
+      "p1_slot_samples": 89,
+      "attack_pose_samples": 31,
+      "low_hp_samples": 12,
+      "zero_mp_samples": 89,
+      "held_frames": 293,
+      "held_frames_of": 5340,
+      "casting_frames": 1074,
+      "distance_samples": 89,
+      "close_enemy_samples_64": 65,
+      "level_samples": 89,
+      "level_sum": 890,
+      "stealth_seen_transitions": 1,
+      "attack_starts": 87,
+      "attacks_cut_short": 15,
+      "enemy_present_attack_starts": 85,
+      "confirmed_damage_events_to_monster_slots": 12,
+      "confirmed_damage_to_monster_slots": 606,
+      "incoming_damage": 1196,
+      "matchable_enemy_present_attack_starts": 85,
+      "starts_with_confirmed_weapon_damage": 5,
+      "attack_hold_frames_median": 22,
+      "press_to_swing_frames_median": 0.0,
+      "unable_to_act_percent": 5.5,
+      "sampled_mean_class_level": 10.0,
+      "stealth_hidden_percent": 1.1,
+      "weapon_damage_conversion_percent": 5.9
+    },
+    "Weapon Flow": {
+      "monster_present_samples": 79,
+      "p1_slot_samples": 79,
+      "attack_pose_samples": 27,
+      "low_hp_samples": 11,
+      "zero_mp_samples": 79,
+      "held_frames": 563,
+      "held_frames_of": 4740,
+      "casting_frames": 881,
+      "distance_samples": 79,
+      "close_enemy_samples_64": 54,
+      "level_samples": 79,
+      "level_sum": 790,
+      "attack_starts": 81,
+      "attacks_cut_short": 18,
+      "enemy_present_attack_starts": 76,
+      "incoming_damage": 841,
+      "confirmed_damage_events_to_monster_slots": 29,
+      "confirmed_damage_to_monster_slots": 1057,
+      "matchable_enemy_present_attack_starts": 76,
+      "starts_with_confirmed_weapon_damage": 24,
+      "attack_hold_frames_median": 21,
+      "press_to_swing_frames_median": 0.0,
+      "unable_to_act_percent": 11.9,
+      "sampled_mean_class_level": 10.0,
+      "weapon_damage_conversion_percent": 31.6
+    },
+    "Roguecraft": {
+      "stealth_hidden_transitions": 1,
+      "stealth_near_enemy_samples": 50,
+      "stealth_hidden_samples": 1,
+      "ambush_opportunity_samples": 0,
+      "monster_present_samples": 51,
+      "p1_slot_samples": 51,
+      "attack_pose_samples": 29,
+      "low_hp_samples": 0,
+      "zero_mp_samples": 51,
+      "held_frames": 121,
+      "held_frames_of": 3060,
+      "casting_frames": 282,
+      "distance_samples": 51,
+      "close_enemy_samples_64": 38,
+      "level_samples": 51,
+      "level_sum": 510,
+      "stealth_seen_transitions": 1,
+      "attack_starts": 62,
+      "attacks_cut_short": 8,
+      "enemy_present_attack_starts": 59,
+      "incoming_damage": 367,
+      "confirmed_damage_events_to_monster_slots": 12,
+      "confirmed_damage_to_monster_slots": 599,
+      "matchable_enemy_present_attack_starts": 59,
+      "starts_with_confirmed_weapon_damage": 12,
+      "attack_hold_frames_median": 19.0,
+      "press_to_swing_frames_median": 8,
+      "unable_to_act_percent": 4.0,
+      "sampled_mean_class_level": 10.0,
+      "stealth_hidden_percent": 2.0,
+      "weapon_damage_conversion_percent": 20.3
+    },
+    "Bushido": {
+      "monster_present_samples": 67,
+      "p1_slot_samples": 67,
+      "attack_pose_samples": 18,
+      "low_hp_samples": 7,
+      "zero_mp_samples": 67,
+      "held_frames": 225,
+      "held_frames_of": 4020,
+      "casting_frames": 704,
+      "distance_samples": 67,
+      "close_enemy_samples_64": 49,
+      "level_samples": 67,
+      "level_sum": 670,
+      "attack_starts": 62,
+      "attacks_cut_short": 12,
+      "enemy_present_attack_starts": 59,
+      "incoming_damage": 736,
+      "confirmed_damage_events_to_monster_slots": 21,
+      "confirmed_damage_to_monster_slots": 864,
+      "matchable_enemy_present_attack_starts": 59,
+      "starts_with_confirmed_weapon_damage": 16,
+      "attack_hold_frames_median": 19.0,
+      "press_to_swing_frames_median": 0.0,
+      "unable_to_act_percent": 5.6,
+      "sampled_mean_class_level": 10.0,
+      "weapon_damage_conversion_percent": 27.1
+    },
+    "Archery": {
+      "monster_present_samples": 75,
+      "p1_slot_samples": 75,
+      "attack_pose_samples": 28,
+      "low_hp_samples": 13,
+      "zero_mp_samples": 75,
+      "held_frames": 323,
+      "held_frames_of": 4500,
+      "casting_frames": 987,
+      "distance_samples": 75,
+      "close_enemy_samples_64": 40,
+      "level_samples": 75,
+      "level_sum": 750,
+      "attack_starts": 86,
+      "attacks_cut_short": 13,
+      "confirmed_damage_events_to_monster_slots": 22,
+      "confirmed_damage_to_monster_slots": 355,
+      "enemy_present_attack_starts": 82,
+      "incoming_damage": 948,
+      "matchable_enemy_present_attack_starts": 82,
+      "starts_with_confirmed_weapon_damage": 7,
+      "attack_hold_frames_median": 35.0,
+      "press_to_swing_frames_median": 0,
+      "unable_to_act_percent": 7.2,
+      "sampled_mean_class_level": 10.0,
+      "weapon_damage_conversion_percent": 8.5
+    },
+    "Vampire Hunting": {
+      "stealth_hidden_transitions": 1,
+      "stealth_near_enemy_samples": 80,
+      "stealth_hidden_samples": 1,
+      "ambush_opportunity_samples": 0,
+      "monster_present_samples": 81,
+      "p1_slot_samples": 81,
+      "attack_pose_samples": 18,
+      "low_hp_samples": 8,
+      "zero_mp_samples": 81,
+      "held_frames": 262,
+      "held_frames_of": 4860,
+      "casting_frames": 991,
+      "distance_samples": 81,
+      "close_enemy_samples_64": 61,
+      "level_samples": 81,
+      "level_sum": 810,
+      "stealth_seen_transitions": 1,
+      "attack_starts": 89,
+      "attacks_cut_short": 13,
+      "confirmed_damage_events_to_monster_slots": 25,
+      "confirmed_damage_to_monster_slots": 584,
+      "enemy_present_attack_starts": 87,
+      "incoming_damage": 1123,
+      "matchable_enemy_present_attack_starts": 87,
+      "starts_with_confirmed_weapon_damage": 3,
+      "attack_hold_frames_median": 14,
+      "press_to_swing_frames_median": 0.0,
+      "unable_to_act_percent": 5.4,
+      "sampled_mean_class_level": 10.0,
+      "stealth_hidden_percent": 1.2,
+      "weapon_damage_conversion_percent": 3.4
+    }
+  },
+  "skill_handlers": [
+    {
+      "class": "Archery",
+      "slot": "p1_slot",
+      "action": "class_move:0",
+      "requests": 16,
+      "accepted": 16,
+      "refused": 0,
+      "refused_because": {}
+    },
+    {
+      "class": "Bushido",
+      "slot": "p1_slot",
+      "action": "issen:0",
+      "requests": 7,
+      "accepted": 7,
+      "refused": 0,
+      "refused_because": {}
+    },
+    {
+      "class": "Divine Arts",
+      "slot": "other_slot",
+      "action": "spell:11",
+      "requests": 8,
+      "accepted": 8,
+      "refused": 0,
+      "refused_because": {}
+    },
+    {
+      "class": "Magic",
+      "slot": "other_slot",
+      "action": "spell:31",
+      "requests": 8,
+      "accepted": 8,
+      "refused": 0,
+      "refused_because": {}
+    },
+    {
+      "class": "Magic",
+      "slot": "other_slot",
+      "action": "spell:6",
+      "requests": 8,
+      "accepted": 8,
+      "refused": 0,
+      "refused_because": {}
+    },
+    {
+      "class": "Martial Arts",
+      "slot": "p1_slot",
+      "action": "hundred_fists:0",
+      "requests": 9,
+      "accepted": 6,
+      "refused": 3,
+      "refused_because": {
+        "other": 3
+      }
+    },
+    {
+      "class": "Ninjutsu",
+      "slot": "p1_slot",
+      "action": "kawarimi:0",
+      "requests": 3,
+      "accepted": 3,
+      "refused": 0,
+      "refused_because": {}
+    },
+    {
+      "class": "Ninjutsu",
+      "slot": "p1_slot",
+      "action": "shunshin:0",
+      "requests": 10,
+      "accepted": 6,
+      "refused": 4,
+      "refused_because": {
+        "other": 4
+      }
+    },
+    {
+      "class": "Roguecraft",
+      "slot": "p1_slot",
+      "action": "class_move:0",
+      "requests": 10,
+      "accepted": 2,
+      "refused": 8,
+      "refused_because": {
+        "other": 8
+      }
+    },
+    {
+      "class": "Roguecraft",
+      "slot": "p1_slot",
+      "action": "spell:30",
+      "requests": 7,
+      "accepted": 0,
+      "refused": 7,
+      "refused_because": {
+        "other": 7
+      }
+    },
+    {
+      "class": "Swordsmanship",
+      "slot": "p1_slot",
+      "action": "class_move:0",
+      "requests": 17,
+      "accepted": 11,
+      "refused": 6,
+      "refused_because": {
+        "other": 6
+      }
+    },
+    {
+      "class": "Vampire Hunting",
+      "slot": "p1_slot",
+      "action": "class_move:0",
+      "requests": 11,
+      "accepted": 3,
+      "refused": 8,
+      "refused_because": {
+        "other": 8
+      }
+    },
+    {
+      "class": "Vampire Hunting",
+      "slot": "p1_slot",
+      "action": "class_x:0",
+      "requests": 11,
+      "accepted": 6,
+      "refused": 5,
+      "refused_because": {
+        "other": 5
+      }
+    }
+  ],
+  "damage_by_ability": {
+    "Magic": {
+      "ally tech": 96
+    },
+    "Swordsmanship": {
+      "native": 619,
+      "class attack": 238,
+      "mage bolt": 208,
+      "other": 8
+    },
+    "Martial Arts": {
+      "hundred fists": 152,
+      "native": 291,
+      "other": 380
+    },
+    "Ninjutsu": {
+      "mage bolt": 156,
+      "native": 358,
+      "clone blast": 92
+    },
+    "Weapon Flow": {
+      "native": 996,
+      "other": 61
+    },
+    "Roguecraft": {
+      "native": 599
+    },
+    "Bushido": {
+      "native": 684,
+      "issen": 180
+    },
+    "Archery": {
+      "class attack": 80,
+      "other": 94,
+      "native": 181
+    },
+    "Vampire Hunting": {
+      "class attack": 405,
+      "native": 72,
+      "other": 107
+    }
+  },
+  "damage_by_source": {
+    "unknown": 2135,
+    "proxy": 6982,
+    "weapon": 3800,
+    "monster": 359
+  },
+  "event_counts": {
+    "damage": 355,
+    "connected": 133,
+    "missed": 36,
+    "defeated": 14,
+    "blocked": 7
+  },
+  "limitations": [
+    "Attack starts are observed native attack-pose edges, not button presses.",
+    "Confirmed weapon conversion counts matching observed starts, not the success rate of every technique. Unmatched starts may be censored, cancelled, or non-weapon moves.",
+    "Skill requests and acceptances are instrumented handler calls, not all button presses, successful effects, or human-only inputs. P1 slot may itself be AI-controlled.",
+    "Sample counts are one snapshot every 60 game frames with living monster slots present, excluding the familiar. Presence is not proof of engagement or elapsed real time.",
+    "Damage is queued/observed, not necessarily HP removed; shared damage is not credited to one hero. Native spell caster is unknown.",
+    "Class on events is the class at observation, not necessarily at launch. Uninstrumented skills, PvP/duels, and other combat outside these handlers are not fully covered.",
+    "Refusal reasons are what was observed in that frame (menu, resources, down, casting, stunned, animation, no_target, range, other), not the handler's own word; other includes cooldowns, terrain, equipment and level.",
+    "unable_to_act counts knockdown and held states, not casting. press_to_swing is from the last B press of player one within 60 frames, presses made while a blow or the gauge still ran included.",
+    "No evidence of a skill is not evidence of a bad or unused skill: availability, class level, gear, situation and input opportunity need controlled tests.",
+    "Stealth samples cover concealment-capable heroes with a same-layer enemy in sight, once per 60 frames. Ambush opportunity means concealed with an unaware foe within 64 px, not a guaranteed hit or attack-ready state. Bonus queued is not HP removed. Older traces have no stealth samples."
+  ]
+}

@@ -4,8 +4,8 @@ What a player may meet. What was never tried is in `docs/SOM-RELEASE-STATUS.md`.
 
 | Where | What | What to do |
 | --- | --- | --- |
-| Steam Link | Below 60 frames: 45-49 was the last measurement (2026-12-11, an older core). Newer cores are not measured | Leave 2.5D off (it is) |
-| Steam Link | A land seen for the first time takes some seconds to make, mountains and royal halls longest. If one takes too long the game goes to a quicker land | Wait; the second visit is immediate |
+| Steam Link | Below 60 frames: 45-49 was the last measurement (2026-12-11, an older core). The core alone was measured again on 2026-12-25 and is 1-9 % slower than the installed one | Leave 2.5D off (it is) |
+| Steam Link | A land seen for the first time takes 2-9 seconds to make, a royal hall up to half a minute. If one takes too long the game goes to a quicker land | Wait; the second visit is immediate |
 | Android, Windows, Steam Deck | Built and load-tested only; nobody has reported playing there yet | Tell us |
 | Android | Apps from before the version that carries the standalone core cannot open generated places (arena, Trek, Night Work, games) | Update the app |
 | Another ROM | Anything but the supported Turbo ROM runs as the plain game; a line at the start says so | See the README for the checksum |

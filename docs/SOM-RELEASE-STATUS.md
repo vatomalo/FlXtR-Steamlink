@@ -4,7 +4,41 @@ Kept up to date during the alpha qualification that began 2026-12-25 (features a
 frozen). P0 blocks the release, P1 must be fixed or accepted by name, P2 is polish,
 P3 waits. How things are tested: `docs/SOM-RELEASE-QUALIFICATION.md`.
 
-@@RESULTS@@
+## Last full run
+
+Commit `1650058`, clean tree, ROM `455e90a2...`, 2026-12-25, every stage run, nothing skipped:
+
+| Stage | Passed | Failed |
+| --- | ---: | ---: |
+| unit | 75 | 0 |
+| python | 74 | 0 |
+| proxy (real ROM) | 398 | 0 |
+| standalone (real ROM) | 398 | 0 |
+| address checker | 71 | 0 |
+| places: 46 kinds x 1,000 seeds | 46 | 0 |
+| long runs | 5 | 0 |
+| classes, all sixteen | 1 | 0 |
+
+Of 46,000 places 45,992 were made and 8 refused (the game then takes another land).
+GitHub built all five core targets from the same commit.
+
+## On the Steam Link
+
+2026-12-25, no game open, nothing installed: the standalone core in the test harness.
+RetroArch's picture and sound output (6-7 ms in an older measurement) are **not** in
+these numbers, so play is slower than this. Mean ms per frame; 16.7 is 60 frames.
+
+| Scene | Installed `98ac0ba` | This core | 95 of 100 frames under (this core) |
+| --- | ---: | ---: | ---: |
+| Field, 1,200 frames, two runs | 21.3, 21.7 | 21.6, 21.9 | 34 |
+| Trek, cavern | 16.6 | 17.4 | 28 |
+| Trek, fortress | 16.1 | 16.3 | 25 |
+| Neko's inn | 14.2 | 15.4 | 25 |
+| Town of Shadows | 19.9 | 20.2 | 30 |
+
+The new core is 1 to 9 % slower in these runs; two runs of the same core differ by up
+to 2 %. `bench_world` was started from the wrong state and is left out. Making a land took
+2-9 s on the device; one royal hall took 34 s, in the background.
 
 ## Found and fixed in this qualification
 
@@ -13,7 +47,7 @@ P3 waits. How things are tested: `docs/SOM-RELEASE-QUALIFICATION.md`.
 | P0 | Android: generated places (arena, Trek, Night Work, games) could not open | the app carried the proxy without the emulator's ROM hook | the app carries the standalone core (`336bba5`); not seen on a phone |
 | P1 | Companions cast Holy Light and Freeze at villagers, in the campaign and in the arena castle, without end | the spell's target search took anybody in the first three actor slots; everything else asks whether it is a monster | the same question; `peace_no_casts`, `campaign_upper_land_eve` |
 | P1 | A lone fighter turned small did 0 damage for minutes, or died to one bite of 253 | Pygmy and Barrel have no timer in the game; alone nobody can cure them | alone in a side game they pass after 4 s and stay away 8 s; `alone_pygmy`, unit test |
-| P1 | The hero arrived hidden under trees or behind a wall: 43 % of jungle, 31 % of frost wood, 30 % of royal arrivals | the last way out of the generator allowed any walkable tile at the arrival | the arrival spot is always open: under 1 %; counted by `places` |
+| P1 | The hero arrived hidden under trees or behind a wall: 43 % of jungle, 31 % of frost wood, 30 % of royal arrivals | the last way out of the generator allowed any walkable tile at the arrival | the arrival spot is kept open: 0.2 % of 45,992 places, jungle 4.4 %, frost wood 2.2 % (the last tries still allow it); counted by `places` |
 | P1 | Phones never got a build: number 2510 was published for two commits | GitHub counted runs, SkyLoft counted the channel | one rule for both, and the publisher refuses a used number; `android_version_test`, `publish_architecture_test` |
 | P1 | Shadow Rivalry could hardly be won: the rival had all three things and was gone in at most 620 frames, in 3,000 of 3,000 seeds | it stepped as fast as the player and never paused | 20-45 s; a race simulated in `som_shadow_agents_test` |
 | P1 | After Shadow Rivalry the ring menu opened, and the next entry was refused | the closing buttons went through to the game | they are let go first; `rivalry_ways` |
@@ -30,7 +64,7 @@ P3 waits. How things are tested: `docs/SOM-RELEASE-QUALIFICATION.md`.
 
 | | What | Why it is open |
 | --- | --- | --- |
-| P1 | Frame time, sound and memory of this core on the Steam Link | the device was off; numbers from the build machine say nothing about it |
+| P1 | Frame rate in play, sound and memory on the Steam Link | frame time measured without RetroArch only (above); 45+ in play is not shown |
 | P1 | Two hours of real play on the Steam Link | needs a person |
 | P1 | Android on a phone: start, touch, pause and resume, save, update | needs a phone |
 | P1 | The campaign from start to end | scenarios cover stations of it, not the way between |
@@ -72,6 +106,11 @@ for the fighters. Differences of one win in three mean nothing.
 - Not known: how a person who side-steps does. So nothing was tuned on these numbers.
 - Against the easier opponent of place 7, all 48 matches were won, 28-90 damage per second.
 
+Qwen (`qwen3:1.7b`, local) was given the Umbra measurements. It repeated the figures,
+three of them wrong (Divine Arts: they belong to another class or to nobody), and was cut off
+before any proposal. No change rests on it: insufficient evidence. Its text and the
+measurements are in `docs/qualification-20261225/`.
+
 ## Companions in peaceful places
 
 80 logs of the castle, Night Work, the Town of Shadows and the four intrigue games
@@ -81,7 +120,7 @@ so without end in the castle.
 ## Every mode
 
 E = scenario on the real ROM, pad input. "Test player" means the core's own player
-carried the game to its end. Nothing in this table was seen on a device today.
+carried the game to its end. Nothing in this table was played on a device today.
 
 | Mode | In | Play to an end | Lost | Save and load | Left by choice | Forced out | Again |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -111,7 +150,7 @@ the two games that idea became.
 | Every target builds | met; see `SOM-BUILD-MATRIX.md` |
 | No game data in a package | met for Steam Link and Linux (`tools/som_package_check.py`); the same sources make the others |
 | The game's own save is never written by us | met by reading the code: the save memory is only ever read |
-| Performance on the Steam Link | **not met: not measured** |
+| Performance on the Steam Link | **not met**: no loss against the installed core beyond a few percent, but the frame rate in play is not measured |
 | Soak on the Steam Link | **not met: not done** (two game hours twice, on the build machine) |
 | Played on every platform that is named | **not met** |
 | Approved by the project's owner | **not asked yet** |

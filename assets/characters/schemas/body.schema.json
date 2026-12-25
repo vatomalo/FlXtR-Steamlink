@@ -1,0 +1,75 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "title": "body",
+ "type": "object",
+ "required": ["id", "name", "skeleton", "views", "animations", "sockets", "slots", "channels", "builds", "hairstyles", "occlusion"],
+ "additionalProperties": false,
+ "properties": {
+  "id": {
+   "$ref": "#/$defs/word"
+  },
+  "name": {
+   "type": "string"
+  },
+  "skeleton": {
+   "enum": ["boy", "girl", "sprite", "own", "beast"]
+  },
+  "picture": {
+   "type": "string",
+   "pattern": "[0-9A-F]{2}"
+  },
+  "palette_roles": {
+   "type": "string",
+   "pattern": "[ohscdxw]{15}"
+  },
+  "views": {
+   "type": "array",
+   "items": {
+    "enum": ["front", "back", "left", "right"]
+   },
+   "minItems": 4,
+   "maxItems": 4
+  },
+  "animations": {
+   "type": "array",
+   "items": {
+    "type": "string"
+   },
+   "minItems": 1,
+   "maxItems": 1000
+  },
+  "sockets": {
+   "type": "array",
+   "items": {
+    "type": "string"
+   },
+   "minItems": 0,
+   "maxItems": 1000
+  },
+  "slots": {
+   "type": "array",
+   "items": {
+    "enum": ["fringe", "rear", "ornament", "head", "face", "brows", "beard", "mark", "scar", "ear", "neck", "shoulder", "cloak", "waist", "top", "legwear", "gloves", "boots", "lock", "eyes", "mouth"]
+   },
+   "minItems": 0,
+   "maxItems": 1000
+  },
+  "channels": {
+   "type": "array",
+   "items": {
+    "enum": ["skin", "hair", "highlight", "eyes", "headwear", "upper", "lower", "feet", "gloves", "sleeves", "weapon", "eyeright", "tips"]
+   },
+   "minItems": 0,
+   "maxItems": 1000
+  },
+  "builds": {
+   "type": "boolean"
+  },
+  "hairstyles": {
+   "type": "boolean"
+  },
+  "occlusion": {
+   "type": "string"
+  }
+ }
+}

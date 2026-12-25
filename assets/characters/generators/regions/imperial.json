@@ -1,0 +1,47 @@
+{
+ "id": "imperial",
+ "name": "Towns under the Empire",
+ "maps": [82, 91, 98, 99, 108, 113, 114, 115, 148, 270, 271, 319, 324, 339],
+ "schemes": [
+  ["#6A2E34", "#3A3640", "#C8A860"],
+  ["#5A5A68", "#3E3A40", "#B8443C"],
+  ["#4A5A64", "#4A4038", "#C8A860"],
+  ["#6A5A44", "#3A3640", "#D8C8A0"],
+  ["#4E5E48", "#3E3A40", "#C87840"],
+  ["#5A4A6C", "#3A3A44", "#D8C8A0"]
+ ],
+ "skins": ["#E8B890", "#D89868", "#B88968", "#E8D0B8"],
+ "hair": ["#2A2628", "#3A2A22", "#6A4024", "#8C5A2C", "#50505C", "#8A8890"],
+ "occupations": {
+  "villager": 5,
+  "blacksmith": 2,
+  "merchant": 2,
+  "scholar": 1,
+  "cook": 2,
+  "waiter": 1,
+  "adventurer": 1
+ },
+ "faction": "imperial",
+ "dress": [
+  {
+   "slot": "top",
+   "assets": ["top.coat"],
+   "tone": "dark"
+  },
+  {
+   "slot": "legwear",
+   "assets": ["legs.trousers"],
+   "tone": "second"
+  },
+  {
+   "slot": "boots",
+   "assets": ["boots.high"],
+   "tone": "dark"
+  },
+  {
+   "slot": "neck",
+   "assets": ["neck.scarf"],
+   "tone": "accent"
+  }
+ ]
+}

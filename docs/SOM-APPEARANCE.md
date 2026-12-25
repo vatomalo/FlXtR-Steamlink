@@ -13,7 +13,7 @@ draws itself all read that one copy and draw it with the same functions.
 | Drawing in play, clones, developer overlay | `src/som_look_play.h` |
 | Creator preview, presets, calibration, commands | `src/som_look_preview.h` |
 | Creator panel and input | `src/som_creator.h` |
-| Built-in pack (source of `src/som_look_base.h`) | `assets/som_looks/base.look` |
+| Built-in pack (compiled from `assets/characters`) | `assets/som_looks/base.look` |
 
 ## Creator
 
@@ -82,8 +82,7 @@ names, nothing taken from anybody's story.
 Commands for tests: `gear_find_SOURCE` (kill, chest, general, boss, arena),
 `gear_due`, `gear_give_ID`, `gear_all`, `gear_none`, `gear_list`.
 
-Townsfolk (`src/som_npc_look.h`) get hair, clothes and a few pieces from who
-they are; nothing is saved. `FLXTR_SOM_NPC_LOOKS=0` turns it off.
+Everybody who is not a hero: [SOM-CHARACTERS.md](SOM-CHARACTERS.md).
 
 ## Sides
 

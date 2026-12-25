@@ -1,0 +1,91 @@
+[
+ {
+  "id": "lock.short",
+  "name": "Sidelock, short",
+  "slot": "lock",
+  "sided": true,
+  "views": [
+   {
+    "view": "front",
+    "socket": "ear",
+    "at": [-1, -4],
+    "rows": ["HH", "gH", "Hh", "Ho", "h."]
+   },
+   {
+    "view": "left",
+    "socket": "ear",
+    "at": [-1, -4],
+    "rows": ["HH", "gH", "Hh", "Ho", "h."]
+   },
+   {
+    "view": "back",
+    "socket": "none"
+   },
+   {
+    "view": "right",
+    "socket": "none"
+   }
+  ]
+ },
+ {
+  "id": "lock.long",
+  "name": "Sidelock, long",
+  "slot": "lock",
+  "sided": true,
+  "views": [
+   {
+    "view": "front",
+    "socket": "ear",
+    "at": [-1, -4],
+    "flags": ["sway"],
+    "rows": ["HH", "gH", "gH", "gH", "Hh", "Hh", "Ho", "hh", "o."]
+   },
+   {
+    "view": "left",
+    "socket": "ear",
+    "at": [-1, -4],
+    "flags": ["sway"],
+    "rows": ["HH", "gH", "gH", "gH", "Hh", "Hh", "Ho", "hh", "o."]
+   },
+   {
+    "view": "back",
+    "socket": "none"
+   },
+   {
+    "view": "right",
+    "socket": "none"
+   }
+  ]
+ },
+ {
+  "id": "lock.beads",
+  "name": "Sidelock, beaded",
+  "slot": "lock",
+  "sided": true,
+  "accent": "#E0B850",
+  "views": [
+   {
+    "view": "front",
+    "socket": "ear",
+    "at": [-1, -4],
+    "flags": ["sway"],
+    "rows": ["HH", "gH", "Hh", "MD", "gH", "Hh", "MD", "h."]
+   },
+   {
+    "view": "left",
+    "socket": "ear",
+    "at": [-1, -4],
+    "flags": ["sway"],
+    "rows": ["HH", "gH", "Hh", "MD", "gH", "Hh", "MD", "h."]
+   },
+   {
+    "view": "back",
+    "socket": "none"
+   },
+   {
+    "view": "right",
+    "socket": "none"
+   }
+  ]
+ }
+]

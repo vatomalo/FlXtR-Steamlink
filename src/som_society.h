@@ -75,7 +75,9 @@ static inline uint32_t sc_id(unsigned map,unsigned record,unsigned kind){
 }
 #define SC_NAMES 48u
 /* No two people of one map share a name: the record picks it. */
+static const char *(*sc_named)(uint32_t id);            /* somebody with a name of their own (som_character_play.h), or NULL */
 static inline const char *sc_name(uint32_t id){
+    const char *own=sc_named?sc_named(id):NULL;if(own)return own;
     static const char *const n[SC_NAMES]={"Hale","Mira","Tobin","Elsa","Rook","Faye","Corin","Lio","Wren","Dalla","Pim","Osric",
         "Nell","Bram","Ysolde","Kett","Juno","Marl","Tess","Odo","Ferris","Ansa","Gil","Petra","Hob","Lena","Ruan","Sella",
         "Dorn","Ivy","Cade","Maude","Thom","Risa","Alder","Bette","Joss","Vera","Colm","Nia","Edrik","Hanna","Leif","Orla",

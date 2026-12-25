@@ -1537,10 +1537,13 @@ static void som_look_store(SomProgress *p){
     }
 }
 static const char *prog_look_dir(void);
+static void som_people_saved(const char *dir,uint64_t owner);          /* som_character_play.h */
+static void som_people_loaded(const char *dir,uint64_t owner);
 /* The save's own look file; without one (saves before it), the record's
  * "look1" lines become looks. keep: a new game keeps what the naming page
  * just made. file 0: a save state without looks, only its record counts. */
 static void som_look_restore(const SomProgress *p,uint64_t owner,int file){
+    if(file)som_people_loaded(prog_look_dir(),owner);
     if(file&&owner&&som_look_loaded(prog_look_dir(),owner))return;
     memset(look_wardrobe,0,sizeof(look_wardrobe));memset(&look_found,0,sizeof(look_found));
     for(unsigned who=0;who<3u;who++){
@@ -1630,7 +1633,7 @@ static int som_prog_write(void){
     if(!ok){unlink(temp);fprintf(stderr,"[som-ai] PROGRESS write failed: %s\n",path);return 0;}
     if(old)rename(path,prev);
     rename(temp,path);
-    som_look_saved(prog_dir,prog.owner);
+    som_look_saved(prog_dir,prog.owner);som_people_saved(prog_dir,prog.owner);
     return 1;
 }
 static const char *prog_look_dir(void){return prog_dir;}
@@ -3875,7 +3878,9 @@ static int som_party_toggle(unsigned who){
 }
 /* What a press in the AI menu did, from the AI's own menu or the ring's page. */
 static int som_look_command(const char *command);
-static int som_npc_looks_show(void);
+static int som_people_command(const char *c);      /* som_character_play.h */
+static void som_people_service(SomCreator *m);
+static int som_people_accept(SomCreator *m);
 static void som_present(unsigned width,unsigned height,size_t pitch);
 static int som_creator_pointer(SomCreatorPointer *p);
 static void som_creator_service(SomCreator *m);
@@ -4849,7 +4854,7 @@ static void som_input_poll(void){
         const int naming=som_creator_slot(som_live_wram());
         if(creator_debug&&naming<0&&sprite_creator.seen&&!sprite_creator.active&&!sprite_creator.release)
             creator_debug=0;                             /* the debug panel closed and let go */
-        const int slot=naming>=0?naming:creator_debug?(int)creator_debug_who:-1;
+        const int slot=naming>=0?naming:creator_debug?(sprite_creator.person?(int)sprite_creator.slot:(int)creator_debug_who):-1;
         if(slot>=0||sprite_creator.seen||sprite_creator.release){
             uint16_t buttons=0;
             for(unsigned key=0;frontend_state&&key<16u;key++)
@@ -4861,6 +4866,7 @@ static void som_input_poll(void){
             const int action=som_creator_input(&sprite_creator,slot,buttons,som_creator_pointer(&pointer)?&pointer:NULL,
                 &look_own[slot>=0?slot:0],slot>=0?creator_class[slot]:0u,&look_lib,&head_pack);
             som_creator_service(&sprite_creator);
+            sprite_creator.people=naming<0;som_people_service(&sprite_creator);
             /* The naming page keeps the accepted look (player: "already on naming
              * screen it should be our created character"): the core tints its
              * sprite, the rest is drawn over it (som_look_naming_draw). */
@@ -4875,7 +4881,9 @@ static void som_input_poll(void){
             sprite_creator_captures=action!=SOM_CREATOR_PASS;
             if(!was_active&&sprite_creator.active)
                 fprintf(stderr,"[som-ai] CREATOR opened for party slot %u\n",sprite_creator.slot+1u);
-            if(action==SOM_CREATOR_CONFIRM){
+            if(action==SOM_CREATOR_CONFIRM&&sprite_creator.person){
+                som_people_accept(&sprite_creator);sprite_creator.person=0;
+            }else if(action==SOM_CREATOR_CONFIRM){
                 {const SomAppearance chosen=sprite_creator.look;som_look_set(sprite_creator.slot,&chosen);}
                 creator_class[sprite_creator.slot]=sprite_creator.cls;
                 /* the boy's at naming: when the new game starts; in play: now */
@@ -15290,7 +15298,8 @@ static int som_handle_command(const char *command){
     if(!strcmp(command,"creator_open")){som_gambit_result(SOM_GAMBIT_CREATOR);return 1;}
     if(!strncmp(command,"look_",5))return som_look_command(command+5);
     if(!strncmp(command,"gear_",5)&&som_gear_command(command+5))return 1;
-    if(!strcmp(command,"npc_looks"))return som_npc_looks_show();
+    if(!strcmp(command,"npc_looks"))return som_people_command("show");
+    if(!strncmp(command,"people_",7))return som_people_command(command+7);
     /* hair_W_S_C: hero W (0 boy, 1 girl, 2 sprite) wears hair style S in
      * colour C (som_hair.h; look checks). */
     if(!strncmp(command,"hair_",5)){
@@ -21084,8 +21093,11 @@ static void som_bushido_armour(uint8_t *pixels,unsigned width,unsigned height,si
     }
 }
 #undef SOM_IN_FRONT
-#include "som_npc_look_play.h"
+static void som_people_panel(SomCreator *m,unsigned width,unsigned height,size_t row,const char *move_name,unsigned view);
+static int som_people_export(SomCreator *m,char *path,size_t cap);
+static int som_people_import(SomCreator *m);
 #include "som_look_preview.h"
+#include "som_character_play.h"
 /* This frame's lights in base screen px (som_light.h); 1 when the picture
  * needs the lighting pass. WRAM is a frame ahead of the picture, as for the
  * bolts and blasts, which these follow. */
@@ -21744,7 +21756,7 @@ static void som_video_refresh_inner(const void *data,unsigned width,unsigned hei
                 fprintf(stderr,"[som-ai] TIMING PROBE %lu: screen match shown+after %.3f shadow-now+after %.3f shown+before %.3f; "
                         "clear wins %lu/%lu/%lu\n",n,sum[0]/n,sum[1]/n,sum[2]/n,best[0],best[1],best[2]);
         }
-        som_npc_looks_draw(overlay_frame,width,height,pitch,ring_owner_ram,oam_shown,
+        som_people_draw(overlay_frame,width,height,pitch,ring_owner_ram,oam_shown,
             (const uint8_t*)backend_retro_get_memory_data(RETRO_MEMORY_VIDEO_RAM),
             main_depth&&depth_pitch>=SOM_CAM_W?main_depth:NULL,depth_pitch);
         som_look_parity_before(height,pitch);
@@ -22195,6 +22207,7 @@ static void load_backend(void){
     *(void**)(&backend_graphics_compose)=som_backend_sym("retro_flxtr_graphics_compose");
     *(void**)(&backend_environment_tiles)=som_backend_sym("retro_flxtr_environment_tiles");
     *(void**)(&backend_set_obj_lookup)=som_backend_sym("retro_flxtr_set_obj_lookup");
+    *(void**)(&backend_set_obj_own)=som_backend_sym("retro_flxtr_set_obj_own");
     *(void**)(&backend_set_name_skin)=som_backend_sym("retro_flxtr_set_name_skin");
     *(void**)(&backend_set_name_hair)=som_backend_sym("retro_flxtr_set_name_hair");
     *(void**)(&backend_name_matte)=som_backend_sym("retro_flxtr_name_matte");
@@ -22869,7 +22882,7 @@ static size_t som_env_state_size(void){
  * Layout 2: a container after the core's bytes, one checked frame per
  * section. Layout 1 (main before A4.3) is still read, and written when
  * FLXTR_SOM_STATE_LAYOUT=1 (tests: states as the previous build made them). */
-enum {SOM_SEC_PROG,SOM_SEC_ENV,SOM_SEC_WORLD,SOM_SEC_GENS,SOM_SEC_MAPGEN,SOM_SEC_MODE,SOM_SEC_INTR,SOM_SEC_LOOK,SOM_SEC_N};
+enum {SOM_SEC_PROG,SOM_SEC_ENV,SOM_SEC_WORLD,SOM_SEC_GENS,SOM_SEC_MAPGEN,SOM_SEC_MODE,SOM_SEC_INTR,SOM_SEC_LOOK,SOM_SEC_PEOPLE,SOM_SEC_N};
 static const SomStateSectionDef som_state_defs[SOM_SEC_N]={
     {"PROG","progression",2,2,SOM_PROG_TRAILER_SIZE},
     {"ENVI","environment",1,1,SOM_ENV_SAVE_SIZE},
@@ -22879,13 +22892,14 @@ static const SomStateSectionDef som_state_defs[SOM_SEC_N]={
     {"MODE","mode",1,1,SOM_MODE_STATE_SIZE},       /* som_mode_policy.h record (A6) */
     {"INTR","intrigue",1,1,1u<<20},               /* som_intrigue_play.h: only while such a game runs */
     {"LOOK","looks",1,1,SOM_LOOK_PARTY_TEXT},      /* som_party_looks_format; older cores skip it */
+    {"PEOP","people",1,1,SOM_PEOPLE_TEXT},         /* som_character.h: who was changed; older cores skip it */
 };
 static const SomStateLegacy som_state_legacy={
     SOM_PROG_TRAILER_SIZE,SOM_ENV_SAVE_SIZE,SOM_WORLD_STATE_MAGIC,SOM_GEN_STATE_MAGIC,SOM_MAPGEN_STATE_MAGIC,
     SOM_MAPGEN_STATE_SIZE,1u,1u,SOM_SEC_PROG,SOM_SEC_ENV,SOM_SEC_WORLD,SOM_SEC_GENS,SOM_SEC_MAPGEN};
 /* What the runtime keeps when a section is unusable (one line names it). */
 static const char *const som_state_kept[SOM_SEC_N]={"progression kept","surfaces cleared","world kept as it was",
-                                                    "generals kept","treated as absent","no mode record","the party goes home","the progression record's"};
+                                                    "generals kept","treated as absent","no mode record","the party goes home","the progression record's","nobody changed"};
 static int som_state_legacy_layout(void){
     const char *v=getenv("FLXTR_SOM_STATE_LAYOUT");
     return v&&!strcmp(v,"1");
@@ -22903,6 +22917,7 @@ static void som_state_bounds(size_t len[SOM_SEC_N]){
     len[SOM_SEC_MODE]=som_mode_state_size();
     len[SOM_SEC_INTR]=som_mode_state_size()?som_it_state_size():0u;
     len[SOM_SEC_LOOK]=SOM_LOOK_PARTY_TEXT;
+    len[SOM_SEC_PEOPLE]=SOM_PEOPLE_TEXT;
 }
 RETRO_API size_t retro_serialize_size(void){
     load_backend();
@@ -22977,6 +22992,10 @@ static void som_state_write_sections(uint8_t *out,size_t cap){
     if((p=som_ss_payload(&w,&room))&&room){
         const size_t n=som_look_party_text((char*)p,room<SOM_LOOK_PARTY_TEXT?room:SOM_LOOK_PARTY_TEXT);
         if(!n||!som_ss_close(&w,som_state_defs[SOM_SEC_LOOK].tag,1,n))fprintf(stderr,"[som-ai] LOOKS did not fit in the save state\n");
+    }
+    if((p=som_ss_payload(&w,&room))&&room){
+        const size_t n=som_people_text((char*)p,room);
+        if(!n||!som_ss_close(&w,som_state_defs[SOM_SEC_PEOPLE].tag,1,n))fprintf(stderr,"[som-ai] PEOPLE did not fit in the save state\n");
     }
     som_ss_finish(&w);
 }
@@ -23109,6 +23128,10 @@ RETRO_API bool retro_unserialize(const void *data,size_t size){
                 memset(look_wardrobe,0,sizeof(look_wardrobe));
                 if(n&&som_party_looks_parse(text,a)==7u&&(som_wardrobe_parse(text,look_wardrobe),som_look_found_read(text,a),1))for(unsigned who=0;who<SOM_PARTY_MEMBERS;who++)som_look_set(who,&a[who]);
                 else som_look_restore(&prog,prog.owner,0);
+                if(sec[SOM_SEC_PEOPLE].status==SOM_SS_OK&&sec[SOM_SEC_PEOPLE].len<SOM_PEOPLE_TEXT){
+                    static char who[SOM_PEOPLE_TEXT];const size_t k=sec[SOM_SEC_PEOPLE].len;
+                    memcpy(who,bytes+sec[SOM_SEC_PEOPLE].at,k);who[k]=0;som_people_read(&people,who);
+                }else som_people_loaded(prog_look_dir(),prog.owner);          /* a state from before: the save's own file */
             }
             prog_session_first=0;prog_was_field=1;
             fprintf(stderr,"[som-ai] PROGRESS restored from the save state (slot %u): class %u (classless %u)\n",
@@ -24819,6 +24842,7 @@ static void som_run_frame(void){
     som_hero_pal_update(pre_ram);         /* which OBJ palette each hero uses on this map */
     if(sprite_atlas_loaded)som_sprite_prepare(pre_ram);
     som_heads_prepare();
+    som_people_prepare();
     if(pre_ram){som_flight_frame(pre_ram);som_nimbus_party_frame(pre_ram);}
     const int environment_draw=environment_enabled&&som_environment_render_prepare();
     uint8_t *rock_ram=pre_ram;

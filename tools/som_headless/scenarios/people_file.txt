@@ -1,0 +1,46 @@
+# Changed people belong to the saved game: kept beside its progress, read back
+# after the core's memory of the save is gone. A template on somebody else.
+#! expect-log PEOPLE \w+: kept \(1 changed people
+#! expect-log PEOPLE 1 changed people of this save
+#! expect-log KEPT person \w+ villager
+#! expect-no-log PEOPLE write failed|cmd \S+ -> 0
+#! start field.srm
+frames 900
+hold START 4
+frames 200
+hold B 4
+frames 200
+hold B 4
+frames 200
+hold B 4
+frames 400
+cmd creator_open
+frames 10
+hold L 4
+frames 4
+cmd people_open_4
+frames 4
+hold DOWN 4
+frames 4
+hold DOWN 4
+frames 4
+hold DOWN 4
+frames 4
+hold DOWN 4
+frames 4
+hold DOWN 4
+frames 4
+hold DOWN 4
+frames 4
+hold DOWN 4
+frames 4
+hold RIGHT 4
+frames 4
+hold RIGHT 4
+frames 4
+shot template
+hold B 10
+frames 40
+cmd look_forget
+frames 60
+cmd people_print

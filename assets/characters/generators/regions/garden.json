@@ -1,0 +1,24 @@
+{
+ "id": "garden",
+ "name": "Towns among the trees",
+ "maps": [122, 123, 124, 125, 126, 127, 138, 71],
+ "schemes": [
+  ["#A8506C", "#5E7A34", "#F0E0A0"],
+  ["#5E9A4C", "#7A5C40", "#F0C8D0"],
+  ["#E09A5C", "#4E6A3C", "#F0E0A0"],
+  ["#7C5CA8", "#4E6A5C", "#F0C8A0"],
+  ["#C86A7C", "#5A6A48", "#E8DCC0"],
+  ["#3C8E8A", "#6A5A40", "#F0C870"]
+ ],
+ "skins": ["#F0B888", "#E8C8A0", "#C88858", "#9A6440"],
+ "hair": ["#6A4024", "#8C5A2C", "#C08A3C", "#E0C070", "#A83E22", "#7A9A6A", "#D88A9C"],
+ "occupations": {
+  "farmer": 3,
+  "adventurer": 2,
+  "scholar": 2,
+  "innkeeper": 1,
+  "cook": 1,
+  "villager": 4
+ },
+ "faction": "town"
+}

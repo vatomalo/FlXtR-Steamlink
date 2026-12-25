@@ -1,0 +1,155 @@
+[
+ {
+  "kind": "B6",
+  "sex": "man",
+  "age": "adult",
+  "occupation": "soldier",
+  "bodies": {
+   "human.man": 1
+  }
+ },
+ {
+  "kind": "B7",
+  "sex": "man",
+  "age": "adult",
+  "occupation": "guard",
+  "bodies": {
+   "human.man": 1
+  }
+ },
+ {
+  "kind": "BB",
+  "sex": "man",
+  "age": "elder",
+  "occupation": "noble",
+  "bodies": {
+   "folk.bb": 1,
+   "human.man": 1
+  }
+ },
+ {
+  "kind": "BC",
+  "sex": "woman",
+  "age": "adult",
+  "occupation": "noble",
+  "bodies": {
+   "human.woman": 1
+  }
+ },
+ {
+  "kind": "9A",
+  "sex": "man",
+  "age": "adult",
+  "occupation": "blacksmith",
+  "bodies": {
+   "folk.9a": 1
+  }
+ },
+ {
+  "kind": "9F",
+  "sex": "man",
+  "age": "adult",
+  "occupation": "fisherman",
+  "bodies": {
+   "folk.9f": 1
+  }
+ },
+ {
+  "kind": "CF",
+  "sex": "man",
+  "age": "adult",
+  "occupation": "merchant",
+  "bodies": {
+   "folk.cf": 1
+  }
+ },
+ {
+  "kind": "AA",
+  "sex": "man",
+  "age": "adult",
+  "occupation": "scholar",
+  "bodies": {
+   "folk.aa": 1,
+   "human.man": 2
+  }
+ },
+ {
+  "kind": "C2",
+  "sex": "man",
+  "age": "adult",
+  "occupation": "adventurer",
+  "bodies": {
+   "human.man": 1
+  }
+ },
+ {
+  "kind": "C3",
+  "sex": "woman",
+  "age": "adult",
+  "occupation": "adventurer",
+  "bodies": {
+   "human.woman": 1
+  }
+ },
+ {
+  "kind": "C4",
+  "sex": "man",
+  "age": "adult",
+  "bodies": {
+   "human.man": 1
+  }
+ },
+ {
+  "kind": "C5",
+  "sex": "woman",
+  "age": "adult",
+  "bodies": {
+   "human.woman": 1
+  }
+ },
+ {
+  "kind": "C6",
+  "sex": "woman",
+  "age": "young",
+  "bodies": {
+   "human.woman": 1
+  }
+ },
+ {
+  "kind": "C7",
+  "sex": "man",
+  "age": "child",
+  "occupation": "villager",
+  "bodies": {
+   "folk.c7": 1
+  }
+ },
+ {
+  "kind": "C8",
+  "sex": "woman",
+  "age": "child",
+  "occupation": "villager",
+  "bodies": {
+   "folk.c8": 1
+  }
+ },
+ {
+  "kind": "C9",
+  "sex": "man",
+  "age": "elder",
+  "occupation": "villager",
+  "bodies": {
+   "folk.c9": 1,
+   "human.man": 1
+  }
+ },
+ {
+  "kind": "CA",
+  "sex": "woman",
+  "age": "elder",
+  "occupation": "villager",
+  "bodies": {
+   "folk.ca": 1
+  }
+ }
+]

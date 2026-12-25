@@ -1,0 +1,61 @@
+diff --git a/libretro.c b/libretro.c
+index 5fbc45f..5dcc961 100644
+--- a/libretro.c
++++ b/libretro.c
+@@ -772,6 +772,16 @@ RETRO_API void retro_flxtr_set_obj_lookup(const uint8_t *(*lookup)(unsigned, uns
+    flxtr_obj_lookup = lookup;
+ }
+ 
++extern uint8_t flxtr_obj_marked[128];
++extern const uint8_t *(*flxtr_obj_own)(unsigned, unsigned);
++
++/* Returns the 128 marks: set one per OAM entry that is to ask for its tiles. */
++RETRO_API uint8_t *retro_flxtr_set_obj_own(const uint8_t *(*lookup)(unsigned, unsigned))
++{
++   flxtr_obj_own = lookup;
++   return flxtr_obj_marked;
++}
++
+ extern const uint16_t *flxtr_name_skin;
+ extern unsigned flxtr_name_layers;
+ extern unsigned flxtr_name_actor;
+diff --git a/source/gfx.c b/source/gfx.c
+index 1a11d7e..4a46615 100644
+--- a/source/gfx.c
++++ b/source/gfx.c
+@@ -804,6 +804,9 @@ int flxtr_name_x;
+ uint8_t flxtr_name_matte[18 * 32];
+ 
+ const uint8_t *(*flxtr_obj_lookup)(unsigned name, unsigned palette, unsigned tile);
++/* One sprite's own tiles, whatever tiles it shares: only for the OAM entries marked. */
++uint8_t flxtr_obj_marked[128];
++const uint8_t *(*flxtr_obj_own)(unsigned entry, unsigned tile);
+ 
+ static void DrawOBJS(bool OnMain, uint8_t D)
+ {
+@@ -915,6 +918,7 @@ static void DrawOBJS(bool OnMain, uint8_t D)
+          int32_t t, O;
+          int32_t X;
+          const bool use_atlas = flxtr_obj_lookup && PPU.OBJ[S].Palette >= 1; /* heroes also wear 5-7: the lookup decides */
++         const bool own_tiles = flxtr_obj_own && flxtr_obj_marked[S & 127];
+ 
+          tiles += GFX.OBJVisibleTiles[S];
+          if (tiles <= 0)
+@@ -967,6 +971,8 @@ static void DrawOBJS(bool OnMain, uint8_t D)
+             if (use_atlas)
+                flxtr_obj_pixels = flxtr_obj_lookup(PPU.OBJ[S].Name, PPU.OBJ[S].Palette,
+                                                   (BaseTile | TileX) & 0x1ff);
++            if (own_tiles)
++               flxtr_obj_pixels = flxtr_obj_own(S & 127, (BaseTile | TileX) & 0x1ff);
+ 
+             if (flxtr_name_draw)
+             {
+@@ -997,7 +1003,7 @@ static void DrawOBJS(bool OnMain, uint8_t D)
+                      NextPos = X + 8;
+                }
+             }
+-            if (use_atlas)
++            if (use_atlas || own_tiles)
+                flxtr_obj_pixels = NULL;
+          }
+          if (flxtr_name_draw)

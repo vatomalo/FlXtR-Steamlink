@@ -674,7 +674,7 @@ int main(void){
             static uint8_t box[16+SOM_SS_HEADER+3*SOM_SS_FRAME+SOM_PROG_TRAILER_SIZE+65536];
             const size_t box_size=retro_serialize_size();
             assert(box_size==16+SOM_SS_HEADER+3*SOM_SS_FRAME+SOM_PROG_TRAILER_SIZE+som_world_text_bound(&world)+
-                   SOM_MODE_STATE_SIZE+SOM_SS_FRAME+SOM_LOOK_PARTY_TEXT&&box_size<=sizeof(box));
+                   SOM_MODE_STATE_SIZE+SOM_SS_FRAME+SOM_LOOK_PARTY_TEXT+SOM_SS_FRAME+SOM_PEOPLE_TEXT&&box_size<=sizeof(box));
             const unsigned objects=som_world_active_count(&world);
             {for(unsigned h_=0;h_<3u;h_++)disciplines.level[h_][3]=6;}fake_core_state[0]=43;
             assert(retro_serialize(box,box_size));

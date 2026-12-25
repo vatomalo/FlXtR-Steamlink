@@ -80,7 +80,7 @@ def steps(a):
         q["scenarios"] = built, scenes(a.names, 9)
         return q
     q["compile"] = (), "gcc -Os -std=c99 -Wall -Wextra -Werror -fPIC -shared src/som_ai_proxy.c -o %s -ldl -lm" % (OUT / "proxy.so")
-    q["base-pack"] = (), "python3 tools/som_look_embed.py --check"
+    q["base-pack"] = (), "python3 tools/som_characters.py compile --check"
     q["units"] = (), "make -k -j12 " + " ".join(unit_targets())
     q["python"] = (), "PYTHONPATH=tools python3 -m unittest discover -s tools -p 'test_som_*.py'"
     q["tool"] = make_tool

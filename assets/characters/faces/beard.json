@@ -1,0 +1,74 @@
+[
+ {
+  "id": "beard.short",
+  "name": "Short beard",
+  "slot": "beard",
+  "mirror": "safe",
+  "views": [
+   {
+    "view": "front",
+    "socket": "face",
+    "at": [-3, 2],
+    "rows": ["h......h", "hhHHHHhh", ".hhhhhh."]
+   },
+   {
+    "view": "right",
+    "socket": "face",
+    "at": [-2, 2],
+    "rows": ["h.....", "hhHHHh", ".hhhh."]
+   },
+   {
+    "view": "back",
+    "socket": "none"
+   }
+  ]
+ },
+ {
+  "id": "beard.full",
+  "name": "Full beard",
+  "slot": "beard",
+  "mirror": "safe",
+  "views": [
+   {
+    "view": "front",
+    "socket": "face",
+    "at": [-3, 2],
+    "rows": ["hH....Hh", "hHHhhHHh", "hHgHHgHh", ".hHHHHh.", "..hHHh..", "...oo..."]
+   },
+   {
+    "view": "right",
+    "socket": "face",
+    "at": [-2, 2],
+    "rows": ["hH....", "hHHhhh", "hHgHHh", ".hHHh.", "..oo.."]
+   },
+   {
+    "view": "back",
+    "socket": "none"
+   }
+  ]
+ },
+ {
+  "id": "beard.moustache",
+  "name": "Moustache",
+  "slot": "beard",
+  "mirror": "safe",
+  "views": [
+   {
+    "view": "front",
+    "socket": "face",
+    "at": [-2, 2],
+    "rows": ["hHHHHh", "h....h"]
+   },
+   {
+    "view": "right",
+    "socket": "face",
+    "at": [0, 2],
+    "rows": ["hHHh", "h..."]
+   },
+   {
+    "view": "back",
+    "socket": "none"
+   }
+  ]
+ }
+]

@@ -1,0 +1,37 @@
+# People keep their looks through a door and back, and when a state is loaded:
+# who somebody is follows from the map's own record, never from the actor slot.
+#! expect-log (?s)Tobin id potos.blacksmith.01 [^\n]* look (\w+).*PEOPLE map 259.*Tobin id potos.blacksmith.01 [^\n]* look \1
+#! expect-log (?s)Ysolde id [^\n]* look (\w+).*PEOPLE map 259.*Ysolde id [^\n]* look \1
+#! expect-log PEOPLE map 131: [1-9]\d* seen
+#! expect-no-log cmd \S+ -> 0
+#! start campaign/real_potos_village_20261113.state
+cmd people_show
+hold UP 40
+until u16 00DC == 259 300
+until_field 900
+frames 20
+cmd people_show
+shot house
+hold DOWN 120
+until_field 900
+frames 30
+expect u16 00DC == 131
+cmd people_show
+walkto 328 632 62
+walkto 328 504 158
+walkto 344 504 46
+walkto 344 424 110
+walkto 392 424 100
+shot village
+cmd people_wear_formal
+frames 20
+cmd people_show
+shot formal
+cmd people_wear_combat
+frames 20
+shot combat
+cmd people_wear_sleep
+frames 20
+shot sleep
+cmd people_wear_due
+bench 300

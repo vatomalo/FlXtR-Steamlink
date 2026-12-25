@@ -12,7 +12,7 @@ static int send(SomCreator *m,int slot,unsigned b,const SomCreatorPointer *p){
     return som_creator_input(m,slot,(uint16_t)b,p,&applied,0,&lib,&hp);
 }
 static int tap(SomCreator *m,unsigned b){const int r=send(m,0,b,NULL);send(m,m->active?0:-1,0,NULL);return r;}
-static void page(SomCreator *m,unsigned p){while(m->page!=p)tap(m,BIT(R));}
+static void page(SomCreator *m,unsigned p){for(unsigned i=0;m->page!=p;i++){assert(i<SOM_CP_COUNT);tap(m,BIT(R));}}
 static void row(SomCreator *m,unsigned kind,unsigned arg){
     SomCreatorRow r[SOM_CREATOR_ROWS];const unsigned n=som_creator_rows(m,&lib,r);
     for(unsigned i=0;i<n;i++)if(r[i].kind==kind&&r[i].arg==arg){while(m->row!=i)tap(m,BIT(DOWN));return;}
@@ -45,6 +45,7 @@ int main(void){
     /* every row of every page is reachable, steps both ways, and undo comes back to the start */
     {SomCreator m={0};send(&m,0,0,NULL);m.anims=10;
      for(unsigned p=0;p<SOM_CP_COUNT;p++){
+        if(!som_creator_page_on(&m,p))continue;                 /* people's pages: not for a hero */
         page(&m,p);
         SomCreatorRow r[SOM_CREATOR_ROWS];const unsigned n=som_creator_rows(&m,&lib,r);
         assert(n&&n<SOM_CREATOR_ROWS);
@@ -56,9 +57,20 @@ int main(void){
      }
      for(unsigned i=0;i<200u;i++)tap(&m,BIT(L2));
      som_creator_reset_page(&m,SOM_CP_BODY);}
+    /* somebody of the world: their page and clothes, no hero's name or class; only what the body has */
+    {SomCreator m={0};m.people=1;send(&m,0,0,NULL);m.anims=10;m.person=1;m.slots=1u<<SOM_LS_TOP;m.channels=1u<<SOM_LC_UPPER;
+     assert(som_creator_page_on(&m,SOM_CP_PERSON)&&som_creator_page_on(&m,SOM_CP_CLOTHES)&&!som_creator_page_on(&m,SOM_CP_IDENTITY));
+     unsigned items=0;
+     for(unsigned p=0;p<SOM_CP_COUNT;p++){
+        if(!som_creator_page_on(&m,p))continue;
+        m.page=(uint8_t)p;SomCreatorRow r[SOM_CREATOR_ROWS];const unsigned n=som_creator_rows(&m,&lib,r);
+        for(unsigned i=0;i<n;i++){if(r[i].kind==SOM_CR_ITEM){assert(r[i].arg==SOM_LS_TOP);items++;}assert(r[i].kind!=SOM_CR_BUILD&&r[i].kind!=SOM_CR_SHAPE&&r[i].kind!=SOM_CR_HAIR);}
+     }
+     assert(items);}
     /* clothes are found in the game: no page offers any, and nothing here takes them off or puts them on */
     {SomCreator m={0};send(&m,0,0,NULL);m.anims=10;
      for(unsigned p=0;p<SOM_CP_COUNT;p++){
+        if(!som_creator_page_on(&m,p))continue;
         m.page=(uint8_t)p;SomCreatorRow r[SOM_CREATOR_ROWS];const unsigned n=som_creator_rows(&m,&lib,r);
         for(unsigned i=0;i<n;i++){
             if(r[i].kind==SOM_CR_ITEM)assert(!som_gear_slot(r[i].arg));

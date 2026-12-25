@@ -1,0 +1,264 @@
+[
+ {
+  "id": "neck.pendant",
+  "name": "Pendant",
+  "slot": "neck",
+  "mirror": "safe",
+  "accent": "#F4D060",
+  "views": [
+   {
+    "view": "front",
+    "socket": "neck",
+    "at": [-2, 1],
+    "flags": ["spare-hair"],
+    "rows": ["M....M", ".M..M.", "..rr..", "..rr.."]
+   },
+   {
+    "view": "right",
+    "socket": "neck",
+    "at": [-1, 1],
+    "flags": ["spare-hair"],
+    "rows": ["M..", ".M.", "..r"]
+   },
+   {
+    "view": "back",
+    "socket": "neck",
+    "at": [-2, 1],
+    "flags": ["spare-hair"],
+    "rows": ["MMMMMM"]
+   }
+  ]
+ },
+ {
+  "id": "neck.scarf",
+  "name": "Scarf",
+  "slot": "neck",
+  "mirror": "safe",
+  "color": "#C84038",
+  "views": [
+   {
+    "view": "front",
+    "socket": "neck",
+    "at": [-5, 0],
+    "flags": ["spare-hair"],
+    "rows": [".dmlmmmmmmd.", "dmmmllmmmmmd", ".dddmmdddd..", "....dmmd....", "....dmmd....", ".....dd....."]
+   },
+   {
+    "view": "right",
+    "socket": "neck",
+    "at": [-8, 0],
+    "flags": ["spare-hair", "sway"],
+    "rows": ["...dmmlmmd.", "..dmmmmmmd.", ".dmmmdddd..", "dmmd.......", "dmd........", "dd........."]
+   },
+   {
+    "view": "back",
+    "socket": "neck",
+    "at": [-5, 0],
+    "flags": ["spare-hair", "sway"],
+    "rows": [".dmmmllmmmd.", "dmmmmmmmmmmd", ".dddddddmmd.", ".......dmmd.", ".......dmmd.", ".......dmd..", "........dd.."]
+   }
+  ]
+ },
+ {
+  "id": "neck.windscarf",
+  "name": "Wind scarf",
+  "slot": "neck",
+  "rank": 2,
+  "about": "Its long ends never hang still.",
+  "mirror": "safe",
+  "color": "#B83438",
+  "views": [
+   {
+    "view": "front",
+    "socket": "neck",
+    "at": [-6, 0],
+    "flags": ["spare-hair"],
+    "rows": [".dmmlmmmmmmd.", "dmmmmllmmmmmd", ".dddddddddd.."]
+   },
+   {
+    "view": "front",
+    "socket": "neck",
+    "at": [3, 1],
+    "flags": ["behind", "sway"],
+    "rows": ["..mmm....", "..dmmmm..", "...dmmmmm", "....ddmmm", "......ddm"]
+   },
+   {
+    "view": "right",
+    "socket": "neck",
+    "at": [-14, 0],
+    "flags": ["spare-hair", "sway"],
+    "rows": [".........dmmlmmd.", "......mmmmmmmmmmd", "...mmmmmdddddddd.", ".mmmmddd.........", "mmmdd............", ".dd.............."]
+   },
+   {
+    "view": "back",
+    "socket": "neck",
+    "at": [-6, 0],
+    "flags": ["spare-hair", "sway"],
+    "rows": [".dmmmmllmmmd.", "dmmmmmmmmmmmd", ".dddmmmdmmd..", "...dmmd.dmmd.", "...dmmd..dmmd", "..dmmd...dmmd", "..dmmd....dmd", "...dd......d."]
+   }
+  ]
+ },
+ {
+  "id": "neck.plate",
+  "name": "Throat plate",
+  "slot": "neck",
+  "rank": 1,
+  "about": "The brow plate, worn low.",
+  "mirror": "safe",
+  "color": "#2E3A6A",
+  "accent": "#B4BCC8",
+  "views": [
+   {
+    "view": "front",
+    "socket": "neck",
+    "at": [-4, 0],
+    "flags": ["spare-hair"],
+    "rows": ["mMMMMMMMm", "dMLLMMMDd", ".DDDDDDD."]
+   },
+   {
+    "view": "right",
+    "socket": "neck",
+    "at": [-4, 0],
+    "flags": ["spare-hair"],
+    "rows": ["mmmmMMMM", ".dddMLMD", "....DDDD"]
+   },
+   {
+    "view": "back",
+    "socket": "neck",
+    "at": [-3, 0],
+    "flags": ["spare-hair"],
+    "rows": ["mmmmmmm", ".dmddmd"]
+   }
+  ]
+ },
+ {
+  "id": "neck.crystal",
+  "name": "Crystal pendant",
+  "slot": "neck",
+  "rank": 4,
+  "about": "Older than the oldest village.",
+  "mirror": "safe",
+  "color": "#6A5A48",
+  "accent": "#58C8D8",
+  "views": [
+   {
+    "view": "front",
+    "socket": "neck",
+    "at": [-3, 1],
+    "flags": ["spare-hair"],
+    "rows": ["d.....d", ".d...d.", "..dod..", "..oLo..", "..oMo..", "...o..."]
+   },
+   {
+    "view": "right",
+    "socket": "neck",
+    "at": [-1, 1],
+    "flags": ["spare-hair"],
+    "rows": ["d...", ".d..", "..o.", ".oLo", "..o."]
+   },
+   {
+    "view": "back",
+    "socket": "neck",
+    "at": [-3, 1],
+    "flags": ["spare-hair"],
+    "rows": ["ddddddd"]
+   }
+  ]
+ },
+ {
+  "id": "neck.beads",
+  "name": "Prayer beads",
+  "slot": "neck",
+  "rank": 2,
+  "about": "Big as plums, all of them.",
+  "mirror": "safe",
+  "color": "#C8603C",
+  "accent": "#E8C070",
+  "views": [
+   {
+    "view": "front",
+    "socket": "neck",
+    "at": [-6, 0],
+    "flags": ["spare-hair"],
+    "rows": ["ol.......lo.", "omo.....omo.", ".olo...olo..", ".omo.o.omo..", "..oloMolo...", "..omoMomo...", "...o.o.o...."]
+   },
+   {
+    "view": "right",
+    "socket": "neck",
+    "at": [-4, 0],
+    "flags": ["spare-hair"],
+    "rows": ["ol.....", "omolo..", ".oomolo", "....omo", ".....o."]
+   },
+   {
+    "view": "back",
+    "socket": "neck",
+    "at": [-5, 0],
+    "flags": ["spare-hair"],
+    "rows": ["olololololo", "omomomomomo", ".o.o.o.o.o."]
+   }
+  ]
+ },
+ {
+  "id": "neck.tags",
+  "name": "Name tags",
+  "slot": "neck",
+  "rank": 1,
+  "about": "Two, in case one is lost.",
+  "mirror": "safe",
+  "accent": "#B4BCC8",
+  "views": [
+   {
+    "view": "front",
+    "socket": "neck",
+    "at": [-3, 1],
+    "flags": ["spare-hair"],
+    "rows": ["D.....D", ".D...D.", "..D.D..", "..oMMo.", "..oMDo.", "...oo.."]
+   },
+   {
+    "view": "right",
+    "socket": "neck",
+    "at": [-1, 1],
+    "flags": ["spare-hair"],
+    "rows": ["D...", ".D..", "..oM", "..oD"]
+   },
+   {
+    "view": "back",
+    "socket": "neck",
+    "at": [-3, 1],
+    "flags": ["spare-hair"],
+    "rows": ["DDDDDDD"]
+   }
+  ]
+ },
+ {
+  "id": "neck.cowl",
+  "name": "Desert cowl",
+  "slot": "neck",
+  "rank": 1,
+  "about": "Keeps sand out of the teeth.",
+  "mirror": "safe",
+  "color": "#C0A470",
+  "views": [
+   {
+    "view": "front",
+    "socket": "neck",
+    "at": [-7, -1],
+    "flags": ["spare-hair"],
+    "rows": ["..dmmmlmmmmmd..", ".dmmllmmmmmmmd.", "dmmmmmddddmmmmd", ".dddddmmmmdddd."]
+   },
+   {
+    "view": "right",
+    "socket": "neck",
+    "at": [-6, -1],
+    "flags": ["spare-hair"],
+    "rows": [".dmmmlmmmd.", "dmmllmmmmmd", "dmmmmddddd.", ".dddd......"]
+   },
+   {
+    "view": "back",
+    "socket": "neck",
+    "at": [-7, -1],
+    "flags": ["spare-hair"],
+    "rows": ["..dmmmlmmmmmd..", ".dmmmmmmllmmmd.", "dmmmmmmmmmmmmmd", ".ddddddddddddd."]
+   }
+  ]
+ }
+]

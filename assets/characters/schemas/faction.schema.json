@@ -1,0 +1,54 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "title": "faction",
+ "type": "object",
+ "required": ["id", "name", "colors", "insignia"],
+ "additionalProperties": false,
+ "properties": {
+  "id": {
+   "$ref": "#/$defs/word"
+  },
+  "name": {
+   "type": "string"
+  },
+  "colors": {
+   "type": "object",
+   "required": ["main", "second", "accent"],
+   "additionalProperties": false,
+   "properties": {
+    "main": {
+     "$ref": "#/$defs/color"
+    },
+    "second": {
+     "$ref": "#/$defs/color"
+    },
+    "accent": {
+     "$ref": "#/$defs/color"
+    }
+   }
+  },
+  "insignia": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "required": ["rank", "asset"],
+    "additionalProperties": false,
+    "properties": {
+     "rank": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9
+     },
+     "asset": {
+      "$ref": "#/$defs/asset"
+     },
+     "side": {
+      "enum": ["left", "right", "both"]
+     }
+    }
+   },
+   "minItems": 0,
+   "maxItems": 6
+  }
+ }
+}

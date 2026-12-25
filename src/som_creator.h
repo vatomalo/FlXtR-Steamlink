@@ -43,18 +43,23 @@ static inline int som_creator_slot(const uint8_t *ram){
 
 /* ---- pages and rows ------------------------------------------------------ */
 enum { SOM_CP_BODY,SOM_CP_FACE,SOM_CP_HAIR,SOM_CP_EYES,SOM_CP_DETAILS,SOM_CP_COLOURS,
-       SOM_CP_IDENTITY,SOM_CP_PRESETS,SOM_CP_VIEW,SOM_CP_COUNT };
+       SOM_CP_IDENTITY,SOM_CP_PRESETS,SOM_CP_VIEW,SOM_CP_PERSON,SOM_CP_CLOTHES,SOM_CP_COUNT };
 static const char *const som_creator_pages[SOM_CP_COUNT]={
-    "BODY","FACE","HAIR","EYES","DETAILS","COLOURS","IDENTITY","PRESETS","PREVIEW"};
+    "BODY","FACE","HAIR","EYES","DETAILS","COLOURS","IDENTITY","PRESETS","PREVIEW","CHARACTER","CLOTHES"};
 enum {                                            /* row kinds; arg: slot or channel */
     SOM_CR_SKIN,SOM_CR_BUILD,SOM_CR_HAIR,SOM_CR_HAIRCOL,SOM_CR_ITEM,SOM_CR_SIDE,SOM_CR_ITEMCOL,SOM_CR_CHANNEL,
     SOM_CR_CLASS,SOM_CR_PRESET,SOM_CR_SAVE,SOM_CR_LOAD,SOM_CR_EXPORT,SOM_CR_IMPORT,SOM_CR_UNDO,SOM_CR_REDO,
     SOM_CR_RANDOM,SOM_CR_RESET,SOM_CR_RANDOM_ALL,SOM_CR_RESET_ALL,
     SOM_CR_SHAPE,
-    SOM_CR_ANIM,SOM_CR_WEAPON,SOM_CR_FACING,SOM_CR_ZOOM,SOM_CR_PLAY,SOM_CR_FRAME,SOM_CR_ADJUST };
+    SOM_CR_ANIM,SOM_CR_WEAPON,SOM_CR_FACING,SOM_CR_ZOOM,SOM_CR_PLAY,SOM_CR_FRAME,SOM_CR_ADJUST,
+    SOM_CR_PERSON };                               /* arg: SOM_PR_* */
+/* The CHARACTER page: whose look this is, and what it is made from (som_character.h). The caller
+ * knows the people; the panel only asks (person_ask) and shows what it is told (person_text). */
+enum { SOM_PR_WHO,SOM_PR_BODY,SOM_PR_JOB,SOM_PR_FACTION,SOM_PR_AGE,SOM_PR_OUTFIT,SOM_PR_ALWAYS,SOM_PR_TEMPLATE,SOM_PR_SEED,SOM_PR_FORGET,SOM_PR_COUNT };
+static const char *const som_creator_person_rows[SOM_PR_COUNT]={"WHO","BODY","WORK","SIDE","AGE","OUTFIT","WEARS","TEMPLATE","NEW SEED","AS BORN"};
 enum { SOM_ADJUST_VIEW,SOM_ADJUST_MOVE,SOM_ADJUST_PICTURE };
 typedef struct { uint8_t kind,arg; } SomCreatorRow;
-#define SOM_CREATOR_ROWS 32u
+#define SOM_CREATOR_ROWS 48u
 #define SOM_CREATOR_SHOWN 9u
 #define SOM_CREATOR_PRESETS 8u
 enum { SOM_CREATOR_ASK_NONE,SOM_CREATOR_ASK_SAVE,SOM_CREATOR_ASK_LOAD,SOM_CREATOR_ASK_EXPORT,SOM_CREATOR_ASK_IMPORT };
@@ -75,6 +80,10 @@ typedef struct {
     SomAppearance look;                    /* being edited; what it wears is found and equipped in the game (som_found_gear.h) */
     SomLookHistory history;
     char message[40];unsigned message_frames;
+    /* in play: people of the world too */
+    uint8_t people,person,person_ask;int8_t person_dir;      /* people: the page is there; person: not a hero */
+    uint8_t own_build,own_hair;uint32_t slots,channels;       /* what this body can show */
+    char person_name[24],person_text[SOM_PR_COUNT][16];
     char adjust_id[SOM_LOOK_ID];int8_t adjust_dx,adjust_dy;uint8_t adjust_scope,adjust_done;   /* asks the renderer to move an asset */
 } SomCreator;
 typedef struct { int x,y,down; } SomCreatorPointer;    /* base pixels; down: pressed */
@@ -84,9 +93,30 @@ static inline const SomLookAsset *som_creator_asset(const SomLookLibrary *lib,co
     const int i=lib?som_look_find(lib,id):-1;
     return i<0?NULL:&lib->asset[i];
 }
+static inline int som_creator_page_on(const SomCreator *m,unsigned page){
+    if(page==SOM_CP_PERSON)return m->people;
+    if(page==SOM_CP_CLOTHES)return m->person;                /* a hero's clothes are found and worn in the game */
+    return !(m->person&&page==SOM_CP_IDENTITY);
+}
+static inline void som_creator_page_turn(SomCreator *m,int d){
+    do m->page=(uint8_t)((m->page+(d>0?1u:SOM_CP_COUNT-1u))%SOM_CP_COUNT);while(!som_creator_page_on(m,m->page));
+    m->row=m->top=0;m->editing=0;
+}
+/* A row for something this body does not have would do nothing: it is not offered. */
+static inline int som_creator_row_on(const SomCreator *m,SomCreatorRow r){
+    if(!m->person)return 1;
+    switch(r.kind){
+    case SOM_CR_SKIN:case SOM_CR_HAIRCOL:case SOM_CR_WEAPON:case SOM_CR_ADJUST:return 0;      /* people have tones, not numbers */
+    case SOM_CR_BUILD:case SOM_CR_SHAPE:return m->own_build;
+    case SOM_CR_HAIR:return m->own_hair;
+    case SOM_CR_ITEM:case SOM_CR_SIDE:case SOM_CR_ITEMCOL:return (int)(m->slots>>r.arg&1u);
+    case SOM_CR_CHANNEL:return (int)(m->channels>>r.arg&1u);
+    default:return 1;
+    }
+}
 static inline unsigned som_creator_rows(const SomCreator *m,const SomLookLibrary *lib,SomCreatorRow out[SOM_CREATOR_ROWS]){
     unsigned n=0;
-#define SOM_CR_ADD(k,a) do{if(n<SOM_CREATOR_ROWS){out[n].kind=(uint8_t)(k);out[n++].arg=(uint8_t)(a);}}while(0)
+#define SOM_CR_ADD(k,a) do{if(n<SOM_CREATOR_ROWS&&som_creator_row_on(m,(SomCreatorRow){(uint8_t)(k),(uint8_t)(a)})){out[n].kind=(uint8_t)(k);out[n++].arg=(uint8_t)(a);}}while(0)
 #define SOM_CR_WEAR(s) do{const SomLookAsset *t=som_creator_asset(lib,m->look.item[s].id);SOM_CR_ADD(SOM_CR_ITEM,s);\
         if(t&&t->sided&&!t->pair)SOM_CR_ADD(SOM_CR_SIDE,s);\
         if(t&&(t->colour.set||(s)==SOM_LS_FRINGE||(s)==SOM_LS_REAR||(s)==SOM_LS_LOCK))SOM_CR_ADD(SOM_CR_ITEMCOL,s);}while(0)
@@ -106,6 +136,14 @@ static inline unsigned som_creator_rows(const SomCreator *m,const SomLookLibrary
     case SOM_CP_VIEW:SOM_CR_ADD(SOM_CR_ANIM,0);SOM_CR_ADD(SOM_CR_WEAPON,0);SOM_CR_ADD(SOM_CR_FACING,0);SOM_CR_ADD(SOM_CR_ZOOM,0);
         SOM_CR_ADD(SOM_CR_PLAY,0);SOM_CR_ADD(SOM_CR_FRAME,0);
         for(unsigned s=0;s<SOM_LS_COUNT;s++)if(m->look.item[s].id[0])SOM_CR_ADD(SOM_CR_ADJUST,s);
+        return n;
+    case SOM_CP_PERSON:SOM_CR_ADD(SOM_CR_PERSON,SOM_PR_WHO);
+        for(unsigned i=SOM_PR_BODY;m->person&&i<SOM_PR_COUNT;i++)if(m->person_text[i][0])SOM_CR_ADD(SOM_CR_PERSON,i);
+        return n;
+    case SOM_CP_CLOTHES:SOM_CR_ADD(SOM_CR_PERSON,SOM_PR_OUTFIT);
+        SOM_CR_WEAR(SOM_LS_TOP);SOM_CR_WEAR(SOM_LS_LEGWEAR);SOM_CR_WEAR(SOM_LS_BOOTS);SOM_CR_WEAR(SOM_LS_GLOVES);SOM_CR_WEAR(SOM_LS_HEAD);
+        SOM_CR_WEAR(SOM_LS_NECK);SOM_CR_WEAR(SOM_LS_SHOULDER);SOM_CR_WEAR(SOM_LS_CLOAK);SOM_CR_WEAR(SOM_LS_WAIST);SOM_CR_WEAR(SOM_LS_FACE);
+        for(unsigned c=SOM_LC_HEADWEAR;c<=SOM_LC_SLEEVES;c++)SOM_CR_ADD(SOM_CR_CHANNEL,c);
         return n;
     default:break;
     }
@@ -225,7 +263,7 @@ static inline void som_creator_step(SomCreator *m,SomCreatorRow r,int d,const So
     case SOM_CR_RANDOM:som_creator_random_page(m,m->page==SOM_CP_COLOURS?SOM_CP_EYES:m->page,lib,heads);break;
     case SOM_CR_RESET:som_creator_reset_page(m,m->page);break;
     case SOM_CR_RANDOM_ALL:for(unsigned p=0;p<=SOM_CP_DETAILS;p++)som_creator_random_page(m,p,lib,heads);break;
-    case SOM_CR_RESET_ALL:{const SomAppearance was=*a;som_appearance_init(a);som_gear_keep(&was,a);break;}
+    case SOM_CR_RESET_ALL:{const SomAppearance was=*a;som_appearance_init(a);if(!m->person)som_gear_keep(&was,a);break;}
     case SOM_CR_ANIM:if(m->anims){m->anim=(uint8_t)((m->anim+(up?1u:m->anims-1u))%m->anims);m->step=0;}break;
     case SOM_CR_WEAPON:SOM_CR_WRAP(m->weapon,8u);break;
     case SOM_CR_FACING:SOM_CR_WRAP(m->facing,6u);break;
@@ -233,6 +271,7 @@ static inline void som_creator_step(SomCreator *m,SomCreatorRow r,int d,const So
     case SOM_CR_PLAY:m->paused^=1u;break;
     case SOM_CR_FRAME:m->paused=1;m->step+=up?1u:m->step?~0u:0u;break;
     case SOM_CR_ADJUST:m->editing=2;m->slider=r.arg;m->paused=1;break;
+    case SOM_CR_PERSON:m->person_ask=(uint8_t)(r.arg+1u);m->person_dir=(int8_t)(up?1:-1);break;
     default:break;
     }
 #undef SOM_CR_WRAP
@@ -275,9 +314,9 @@ static inline int som_creator_input(SomCreator *m,int slot,uint16_t buttons,cons
         return SOM_CREATOR_CAPTURE;
     }
     if(!m->seen||m->slot!=slot||(!m->active&&(pressed&SOM_CR_BIT(X)))){
-        const unsigned anims=m->anims;const uint32_t seed=m->seed;
+        const unsigned anims=m->anims;const uint32_t seed=m->seed;const uint8_t people=m->people;
         memset(m,0,sizeof(*m));
-        m->previous=buttons;m->touch=pointer&&pointer->down;m->anims=anims;m->seed=seed?seed:0x5EEDu;
+        m->previous=buttons;m->touch=pointer&&pointer->down;m->anims=anims;m->seed=seed?seed:0x5EEDu;m->people=people;
         m->slot=(uint8_t)slot;m->seen=m->active=1;m->facing=4;m->zoom=1;
         m->heads=(uint8_t)(heads?heads->count:0u);
         m->look=*applied;m->cls=(uint8_t)(cls<=SOM_DISCIPLINE_COUNT?cls:0u);
@@ -300,7 +339,7 @@ static inline int som_creator_input(SomCreator *m,int slot,uint16_t buttons,cons
     if(tapped){                                            /* mouse and touch */
         const int x=pointer->x,y=pointer->y;
         if(y>=192){if(x<92)cancel=1;else if(x>=164)accept=1;else press=1;}
-        else if(y<46&&y>=28){m->page=(uint8_t)((m->page+(x<SOM_CREATOR_LIST_X+SOM_CREATOR_LIST_W/2?SOM_CP_COUNT-1u:1u))%SOM_CP_COUNT);m->row=m->top=0;m->editing=0;return SOM_CREATOR_CAPTURE;}
+        else if(y<46&&y>=28){som_creator_page_turn(m,x<SOM_CREATOR_LIST_X+SOM_CREATOR_LIST_W/2?-1:1);return SOM_CREATOR_CAPTURE;}
         else if(x<100&&y>=46)m->facing=(uint8_t)((m->facing+1u)%6u);
         else if(x>=SOM_CREATOR_LIST_X&&y>=SOM_CREATOR_LIST_Y){
             const unsigned at=(unsigned)(y-SOM_CREATOR_LIST_Y)/SOM_CREATOR_ROW_H;
@@ -338,7 +377,7 @@ static inline int som_creator_input(SomCreator *m,int slot,uint16_t buttons,cons
         return SOM_CREATOR_CAPTURE;
     }
     if(pressed&(SOM_CR_BIT(L)|SOM_CR_BIT(R))){
-        m->page=(uint8_t)((m->page+(pressed&SOM_CR_BIT(R)?1u:SOM_CP_COUNT-1u))%SOM_CP_COUNT);m->row=m->top=0;
+        som_creator_page_turn(m,pressed&SOM_CR_BIT(R)?1:-1);
         return SOM_CREATOR_CAPTURE;
     }
     if(pressed&SOM_CR_BIT(X))m->facing=(uint8_t)((m->facing+1u)%6u);
@@ -412,6 +451,7 @@ static inline void som_creator_row_text(const SomCreator *m,SomCreatorRow r,cons
     case SOM_CR_PLAY:SOM_CR_TEXT("PLAY","%s",m->paused?"PAUSED":"RUNNING");break;
     case SOM_CR_FRAME:SOM_CR_TEXT("FRAME","%u",m->step+1u);break;
     case SOM_CR_ADJUST:SOM_CR_TEXT("ADJUST","%.13s",as?as->name:"MISSING");break;
+    case SOM_CR_PERSON:SOM_CR_TEXT(som_creator_person_rows[r.arg%SOM_PR_COUNT],"%s",m->person_text[r.arg%SOM_PR_COUNT]);break;
     default:break;
     }
 #undef SOM_CR_TEXT
@@ -446,9 +486,10 @@ static inline void som_creator_draw(const SomCreator *m,uint8_t *pixels,unsigned
     SOM_CR_FILL(6,46,92,140,panel);
     SOM_CR_FILL(SOM_CREATOR_LIST_X-2,28,SOM_CREATOR_LIST_W+2,158,panel);
     SOM_CR_FILL(SOM_CREATOR_LIST_X-2,28,SOM_CREATOR_LIST_W+2,18,bar);
-    snprintf(line,sizeof(line),"CHARACTER CREATOR - %s",actors[m->slot%3u]);
+    snprintf(line,sizeof(line),"CHARACTER CREATOR - %s",m->person?m->person_name:actors[m->slot%3u]);
+    unsigned shown=0,pages=0;for(unsigned i=0;i<SOM_CP_COUNT;i++)if(som_creator_page_on(m,i)){pages++;if(i<=m->page)shown++;}
     SOM_CR_LABEL(line,128,14,1,mint);
-    snprintf(line,sizeof(line),"< %s %u/%u >",som_creator_pages[m->page%SOM_CP_COUNT],m->page+1u,(unsigned)SOM_CP_COUNT);
+    snprintf(line,sizeof(line),"< %s %u/%u >",som_creator_pages[m->page%SOM_CP_COUNT],shown,pages);
     SOM_CR_LABEL(line,SOM_CREATOR_LIST_X+SOM_CREATOR_LIST_W/2,33,1,gold);
     SomCreatorRow rows[SOM_CREATOR_ROWS];
     const unsigned n=som_creator_rows(m,lib,rows);

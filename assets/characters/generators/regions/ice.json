@@ -1,0 +1,41 @@
+{
+ "id": "ice",
+ "name": "Snow country",
+ "maps": [228, 298, 299],
+ "schemes": [
+  ["#5A84A8", "#4A5A64", "#F0E8D8"],
+  ["#8AA8B8", "#5A5048", "#C85A4C"],
+  ["#6A7A9C", "#4A4458", "#F0E8D8"],
+  ["#A8503C", "#5A5048", "#F0E8D8"]
+ ],
+ "skins": ["#F0D0B8", "#E8C8A0", "#D89868", "#F0B888"],
+ "hair": ["#E0C070", "#C08A3C", "#8C5A2C", "#D8D4CC", "#A83E22"],
+ "occupations": {
+  "fisherman": 4,
+  "villager": 3,
+  "merchant": 1
+ },
+ "faction": "harbour",
+ "dress": [
+  {
+   "slot": "top",
+   "assets": ["top.coat"],
+   "tone": "main"
+  },
+  {
+   "slot": "legwear",
+   "assets": ["legs.trousers"],
+   "tone": "leather"
+  },
+  {
+   "slot": "boots",
+   "assets": ["boots.fur"],
+   "tone": "leather"
+  },
+  {
+   "slot": "shoulder",
+   "assets": ["shoulder.fur"],
+   "tone": "light"
+  }
+ ]
+}

@@ -1,0 +1,883 @@
+[
+ {
+  "id": "villager",
+  "name": "Villager",
+  "uniform": false,
+  "wealth": [0, 2],
+  "builds": ["native", "slim", "broad", "slender"],
+  "outfits": {
+   "work": [
+    {
+     "slot": "top",
+     "assets": ["top.tunic", "top.vest", "top.jacket"],
+     "tone": "main",
+     "for": "man"
+    },
+    {
+     "slot": "top",
+     "assets": ["top.dress", "top.tunic", "top.vest"],
+     "tone": "main",
+     "for": "woman"
+    },
+    {
+     "slot": "legwear",
+     "assets": ["legs.trousers", "legs.shorts"],
+     "tone": "second",
+     "for": "man"
+    },
+    {
+     "slot": "legwear",
+     "assets": ["legs.longskirt", "legs.skirt", "legs.trousers"],
+     "tone": "second",
+     "for": "woman"
+    },
+    {
+     "slot": "boots",
+     "assets": ["boots.low", "boots.high"],
+     "tone": "leather"
+    },
+    {
+     "slot": "waist",
+     "assets": ["waist.sash", "waist.satchel", "waist.pouch", "waist.rope", "-"],
+     "tone": "leather"
+    }
+   ],
+   "casual": [
+    {
+     "slot": "top",
+     "assets": ["top.tunic", "top.vest", "top.robe"],
+     "tone": "main",
+     "for": "man"
+    },
+    {
+     "slot": "top",
+     "assets": ["top.dress", "top.tunic"],
+     "tone": "main",
+     "for": "woman"
+    },
+    {
+     "slot": "legwear",
+     "assets": ["legs.trousers", "legs.shorts"],
+     "tone": "second",
+     "for": "man"
+    },
+    {
+     "slot": "legwear",
+     "assets": ["legs.longskirt", "legs.skirt"],
+     "tone": "second",
+     "for": "woman"
+    },
+    {
+     "slot": "boots",
+     "assets": ["boots.low", "boots.high"],
+     "tone": "leather"
+    },
+    {
+     "slot": "neck",
+     "assets": ["-", "neck.scarf", "-", "neck.pendant"],
+     "tone": "accent"
+    }
+   ],
+   "sleep": [
+    {
+     "slot": "top",
+     "assets": ["top.robe"],
+     "tone": "light"
+    },
+    {
+     "slot": "head",
+     "assets": ["head.nightcap", "-", "-"],
+     "tone": "accent"
+    }
+   ],
+   "formal": [
+    {
+     "slot": "top",
+     "assets": ["top.coat", "top.robe"],
+     "tone": "main",
+     "for": "man"
+    },
+    {
+     "slot": "top",
+     "assets": ["top.gown"],
+     "tone": "main",
+     "for": "woman"
+    },
+    {
+     "slot": "legwear",
+     "assets": ["legs.trousers"],
+     "tone": "dark",
+     "for": "man"
+    },
+    {
+     "slot": "boots",
+     "assets": ["boots.high"],
+     "tone": "dark"
+    },
+    {
+     "slot": "neck",
+     "assets": ["neck.pendant", "neck.scarf"],
+     "tone": "accent"
+    },
+    {
+     "slot": "cloak",
+     "assets": ["cloak.short"],
+     "tone": "second",
+     "wealth": [3, 4]
+    }
+   ],
+   "combat": [
+    {
+     "slot": "top",
+     "assets": ["top.jacket", "top.mail"],
+     "tone": "leather"
+    },
+    {
+     "slot": "legwear",
+     "assets": ["legs.trousers"],
+     "tone": "dark"
+    },
+    {
+     "slot": "boots",
+     "assets": ["boots.high"],
+     "tone": "leather"
+    },
+    {
+     "slot": "gloves",
+     "assets": ["gloves.short", "gloves.long"],
+     "tone": "leather"
+    },
+    {
+     "slot": "waist",
+     "assets": ["waist.sword"],
+     "tone": "metal"
+    }
+   ],
+   "regional": [
+    {
+     "slot": "top",
+     "assets": ["top.tunic", "top.vest"],
+     "tone": "main"
+    },
+    {
+     "slot": "legwear",
+     "assets": ["legs.trousers"],
+     "tone": "second",
+     "for": "man"
+    },
+    {
+     "slot": "legwear",
+     "assets": ["legs.skirt"],
+     "tone": "second",
+     "for": "woman"
+    },
+    {
+     "slot": "boots",
+     "assets": ["boots.low", "boots.high"],
+     "tone": "leather"
+    },
+    {
+     "slot": "shoulder",
+     "assets": ["shoulder.fur", "-"],
+     "tone": "leather"
+    }
+   ],
+   "disguise": [
+    {
+     "slot": "top",
+     "assets": ["top.rags", "top.coat"],
+     "tone": "dark"
+    },
+    {
+     "slot": "legwear",
+     "assets": ["legs.trousers"],
+     "tone": "dark"
+    },
+    {
+     "slot": "head",
+     "assets": ["head.hood"],
+     "tone": "dark"
+    },
+    {
+     "slot": "boots",
+     "assets": ["boots.low"],
+     "tone": "dark"
+    }
+   ]
+  }
+ },
+ {
+  "id": "blacksmith",
+  "name": "Blacksmith",
+  "like": "villager",
+  "uniform": false,
+  "wealth": [1, 2],
+  "builds": ["broad", "muscular", "stocky"],
+  "outfits": {
+   "work": [
+    {
+     "slot": "top",
+     "assets": ["top.apron"],
+     "tone": "leather"
+    },
+    {
+     "slot": "legwear",
+     "assets": ["legs.trousers"],
+     "tone": "dark"
+    },
+    {
+     "slot": "boots",
+     "assets": ["boots.high"],
+     "tone": "leather"
+    },
+    {
+     "slot": "gloves",
+     "assets": ["gloves.long", "gloves.gauntlet"],
+     "tone": "dark"
+    },
+    {
+     "slot": "head",
+     "assets": ["head.wrap", "head.goggles", "-", "head.bandana"],
+     "tone": "accent"
+    }
+   ]
+  }
+ },
+ {
+  "id": "merchant",
+  "name": "Merchant",
+  "like": "villager",
+  "uniform": false,
+  "wealth": [2, 4],
+  "builds": ["native", "heavy", "slim"],
+  "outfits": {
+   "work": [
+    {
+     "slot": "top",
+     "assets": ["top.coat", "top.vest", "top.robe"],
+     "tone": "main",
+     "for": "man"
+    },
+    {
+     "slot": "top",
+     "assets": ["top.dress", "top.vest"],
+     "tone": "main",
+     "for": "woman"
+    },
+    {
+     "slot": "legwear",
+     "assets": ["legs.trousers"],
+     "tone": "second",
+     "for": "man"
+    },
+    {
+     "slot": "legwear",
+     "assets": ["legs.longskirt"],
+     "tone": "second",
+     "for": "woman"
+    },
+    {
+     "slot": "boots",
+     "assets": ["boots.high"],
+     "tone": "leather"
+    },
+    {
+     "slot": "waist",
+     "assets": ["waist.satchel", "waist.pouch", "waist.sash"],
+     "tone": "leather"
+    },
+    {
+     "slot": "neck",
+     "assets": ["neck.scarf", "neck.pendant", "-"],
+     "tone": "accent"
+    }
+   ]
+  }
+ },
+ {
+  "id": "guard",
+  "name": "Guard",
+  "like": "villager",
+  "uniform": true,
+  "wealth": [1, 2],
+  "builds": ["native", "athletic", "broad"],
+  "outfits": {
+   "work": [
+    {
+     "slot": "top",
+     "assets": ["top.tabard", "top.mail"],
+     "tone": "main"
+    },
+    {
+     "slot": "legwear",
+     "assets": ["legs.trousers", "legs.greaves"],
+     "tone": "second"
+    },
+    {
+     "slot": "boots",
+     "assets": ["boots.high", "boots.plated"],
+     "tone": "leather"
+    },
+    {
+     "slot": "gloves",
+     "assets": ["gloves.gauntlet", "gloves.short"],
+     "tone": "leather"
+    },
+    {
+     "slot": "waist",
+     "assets": ["waist.sword", "waist.sash"],
+     "tone": "metal"
+    }
+   ],
+   "combat": [
+    {
+     "slot": "top",
+     "assets": ["top.tabard", "top.mail"],
+     "tone": "main"
+    },
+    {
+     "slot": "legwear",
+     "assets": ["legs.trousers", "legs.greaves"],
+     "tone": "second"
+    },
+    {
+     "slot": "boots",
+     "assets": ["boots.high", "boots.plated"],
+     "tone": "leather"
+    },
+    {
+     "slot": "gloves",
+     "assets": ["gloves.gauntlet", "gloves.short"],
+     "tone": "leather"
+    },
+    {
+     "slot": "waist",
+     "assets": ["waist.sword", "waist.sash"],
+     "tone": "metal"
+    },
+    {
+     "slot": "shoulder",
+     "assets": ["shoulder.plate"],
+     "tone": "metal"
+    }
+   ]
+  }
+ },
+ {
+  "id": "soldier",
+  "name": "Soldier",
+  "like": "villager",
+  "uniform": true,
+  "wealth": [1, 2],
+  "builds": ["native", "athletic", "muscular"],
+  "outfits": {
+   "work": [
+    {
+     "slot": "top",
+     "assets": ["top.plate", "top.mail"],
+     "tone": "main"
+    },
+    {
+     "slot": "legwear",
+     "assets": ["legs.greaves"],
+     "tone": "second"
+    },
+    {
+     "slot": "boots",
+     "assets": ["boots.plated", "boots.high"],
+     "tone": "dark"
+    },
+    {
+     "slot": "gloves",
+     "assets": ["gloves.gauntlet"],
+     "tone": "dark"
+    },
+    {
+     "slot": "waist",
+     "assets": ["waist.sword"],
+     "tone": "metal"
+    }
+   ],
+   "combat": [
+    {
+     "slot": "top",
+     "assets": ["top.plate"],
+     "tone": "main"
+    },
+    {
+     "slot": "legwear",
+     "assets": ["legs.greaves"],
+     "tone": "second"
+    },
+    {
+     "slot": "boots",
+     "assets": ["boots.plated"],
+     "tone": "dark"
+    },
+    {
+     "slot": "gloves",
+     "assets": ["gloves.gauntlet"],
+     "tone": "dark"
+    },
+    {
+     "slot": "shoulder",
+     "assets": ["shoulder.plate"],
+     "tone": "metal"
+    },
+    {
+     "slot": "waist",
+     "assets": ["waist.sword"],
+     "tone": "metal"
+    }
+   ]
+  }
+ },
+ {
+  "id": "farmer",
+  "name": "Farmer",
+  "like": "villager",
+  "uniform": false,
+  "wealth": [0, 1],
+  "builds": ["broad", "native", "stocky"],
+  "outfits": {
+   "work": [
+    {
+     "slot": "top",
+     "assets": ["top.vest", "top.tunic", "top.rags"],
+     "tone": "main"
+    },
+    {
+     "slot": "legwear",
+     "assets": ["legs.trousers", "legs.shorts"],
+     "tone": "leather",
+     "for": "man"
+    },
+    {
+     "slot": "legwear",
+     "assets": ["legs.skirt", "legs.trousers"],
+     "tone": "second",
+     "for": "woman"
+    },
+    {
+     "slot": "boots",
+     "assets": ["boots.high", "boots.low"],
+     "tone": "leather"
+    },
+    {
+     "slot": "head",
+     "assets": ["head.kasa", "head.bandana", "-", "-"],
+     "tone": "accent"
+    },
+    {
+     "slot": "waist",
+     "assets": ["waist.rope", "waist.pouch"],
+     "tone": "leather"
+    }
+   ]
+  }
+ },
+ {
+  "id": "fisherman",
+  "name": "Fisherman",
+  "like": "villager",
+  "uniform": false,
+  "wealth": [0, 2],
+  "builds": ["native", "broad"],
+  "outfits": {
+   "work": [
+    {
+     "slot": "top",
+     "assets": ["top.sailor", "top.vest"],
+     "tone": "main"
+    },
+    {
+     "slot": "legwear",
+     "assets": ["legs.shorts", "legs.trousers"],
+     "tone": "second"
+    },
+    {
+     "slot": "boots",
+     "assets": ["boots.high", "boots.sandals"],
+     "tone": "leather"
+    },
+    {
+     "slot": "head",
+     "assets": ["head.bandana", "-", "head.wrap"],
+     "tone": "accent"
+    },
+    {
+     "slot": "waist",
+     "assets": ["waist.rope"],
+     "tone": "leather"
+    }
+   ]
+  }
+ },
+ {
+  "id": "waiter",
+  "name": "Waiter",
+  "like": "villager",
+  "uniform": false,
+  "wealth": [1, 2],
+  "builds": ["native", "slim", "broad"],
+  "outfits": {
+   "work": [
+    {
+     "slot": "top",
+     "assets": ["top.vest"],
+     "tone": "dark",
+     "for": "man"
+    },
+    {
+     "slot": "top",
+     "assets": ["top.dress"],
+     "tone": "dark",
+     "for": "woman"
+    },
+    {
+     "slot": "legwear",
+     "assets": ["legs.trousers"],
+     "tone": "dark",
+     "for": "man"
+    },
+    {
+     "slot": "legwear",
+     "assets": ["legs.skirt"],
+     "tone": "dark",
+     "for": "woman"
+    },
+    {
+     "slot": "boots",
+     "assets": ["boots.low"],
+     "tone": "dark"
+    },
+    {
+     "slot": "waist",
+     "assets": ["waist.sash"],
+     "tone": "light"
+    },
+    {
+     "slot": "neck",
+     "assets": ["neck.scarf", "-"],
+     "tone": "accent"
+    }
+   ]
+  }
+ },
+ {
+  "id": "innkeeper",
+  "name": "Innkeeper",
+  "like": "villager",
+  "uniform": false,
+  "wealth": [1, 3],
+  "builds": ["heavy", "broad", "native"],
+  "outfits": {
+   "work": [
+    {
+     "slot": "top",
+     "assets": ["top.apron"],
+     "tone": "light"
+    },
+    {
+     "slot": "legwear",
+     "assets": ["legs.trousers"],
+     "tone": "second",
+     "for": "man"
+    },
+    {
+     "slot": "legwear",
+     "assets": ["legs.longskirt"],
+     "tone": "second",
+     "for": "woman"
+    },
+    {
+     "slot": "boots",
+     "assets": ["boots.low"],
+     "tone": "leather"
+    },
+    {
+     "slot": "waist",
+     "assets": ["waist.pouch", "waist.sash"],
+     "tone": "leather"
+    },
+    {
+     "slot": "neck",
+     "assets": ["neck.scarf", "-"],
+     "tone": "accent"
+    }
+   ]
+  }
+ },
+ {
+  "id": "cook",
+  "name": "Cook",
+  "like": "villager",
+  "uniform": false,
+  "wealth": [1, 2],
+  "builds": ["heavy", "native", "broad"],
+  "outfits": {
+   "work": [
+    {
+     "slot": "top",
+     "assets": ["top.apron"],
+     "tone": "light"
+    },
+    {
+     "slot": "legwear",
+     "assets": ["legs.trousers", "legs.shorts"],
+     "tone": "dark"
+    },
+    {
+     "slot": "boots",
+     "assets": ["boots.low"],
+     "tone": "dark"
+    },
+    {
+     "slot": "head",
+     "assets": ["head.wrap", "head.bandana"],
+     "tone": "light"
+    },
+    {
+     "slot": "gloves",
+     "assets": ["gloves.short", "-"],
+     "tone": "light"
+    }
+   ]
+  }
+ },
+ {
+  "id": "scholar",
+  "name": "Scholar",
+  "like": "villager",
+  "uniform": false,
+  "wealth": [1, 3],
+  "builds": ["slim", "slender", "native"],
+  "outfits": {
+   "work": [
+    {
+     "slot": "top",
+     "assets": ["top.robe", "top.coat"],
+     "tone": "main"
+    },
+    {
+     "slot": "boots",
+     "assets": ["boots.low"],
+     "tone": "leather"
+    },
+    {
+     "slot": "waist",
+     "assets": ["waist.scrolls", "waist.satchel", "waist.sash"],
+     "tone": "leather"
+    },
+    {
+     "slot": "neck",
+     "assets": ["neck.pendant", "-", "neck.scarf"],
+     "tone": "accent"
+    }
+   ]
+  }
+ },
+ {
+  "id": "noble",
+  "name": "Noble",
+  "like": "villager",
+  "uniform": false,
+  "wealth": [3, 4],
+  "builds": ["native", "slim", "slender"],
+  "outfits": {
+   "work": [
+    {
+     "slot": "top",
+     "assets": ["top.coat", "top.robe"],
+     "tone": "main",
+     "for": "man"
+    },
+    {
+     "slot": "top",
+     "assets": ["top.gown"],
+     "tone": "main",
+     "for": "woman"
+    },
+    {
+     "slot": "legwear",
+     "assets": ["legs.trousers"],
+     "tone": "dark",
+     "for": "man"
+    },
+    {
+     "slot": "boots",
+     "assets": ["boots.high"],
+     "tone": "dark"
+    },
+    {
+     "slot": "neck",
+     "assets": ["neck.pendant", "neck.scarf"],
+     "tone": "accent"
+    },
+    {
+     "slot": "cloak",
+     "assets": ["cloak.short"],
+     "tone": "second",
+     "wealth": [3, 4]
+    }
+   ],
+   "casual": [
+    {
+     "slot": "top",
+     "assets": ["top.coat", "top.robe"],
+     "tone": "main",
+     "for": "man"
+    },
+    {
+     "slot": "top",
+     "assets": ["top.gown", "top.dress"],
+     "tone": "main",
+     "for": "woman"
+    },
+    {
+     "slot": "legwear",
+     "assets": ["legs.trousers"],
+     "tone": "second",
+     "for": "man"
+    },
+    {
+     "slot": "boots",
+     "assets": ["boots.high"],
+     "tone": "dark"
+    },
+    {
+     "slot": "neck",
+     "assets": ["neck.pendant"],
+     "tone": "accent"
+    }
+   ]
+  }
+ },
+ {
+  "id": "adventurer",
+  "name": "Adventurer",
+  "like": "villager",
+  "uniform": false,
+  "wealth": [1, 3],
+  "builds": ["athletic", "native", "slim"],
+  "outfits": {
+   "work": [
+    {
+     "slot": "top",
+     "assets": ["top.jacket", "top.mail", "top.vest", "top.tunic"],
+     "tone": "main"
+    },
+    {
+     "slot": "legwear",
+     "assets": ["legs.trousers", "legs.shorts"],
+     "tone": "second"
+    },
+    {
+     "slot": "boots",
+     "assets": ["boots.high"],
+     "tone": "leather"
+    },
+    {
+     "slot": "gloves",
+     "assets": ["gloves.short", "gloves.long", "-"],
+     "tone": "leather"
+    },
+    {
+     "slot": "waist",
+     "assets": ["waist.sword", "waist.pouch", "waist.rope"],
+     "tone": "leather"
+    },
+    {
+     "slot": "cloak",
+     "assets": ["cloak.short", "-", "cloak.long"],
+     "tone": "accent"
+    },
+    {
+     "slot": "head",
+     "assets": ["head.bandana", "-", "-", "head.goggles"],
+     "tone": "accent"
+    }
+   ]
+  }
+ },
+ {
+  "id": "ninja",
+  "name": "Ninja",
+  "like": "villager",
+  "uniform": true,
+  "wealth": [1, 2],
+  "builds": ["slim", "athletic", "slender"],
+  "faction": "ninja",
+  "outfits": {
+   "work": [
+    {
+     "slot": "top",
+     "assets": ["top.nightvest", "top.shadowsuit", "top.gi"],
+     "tone": "main"
+    },
+    {
+     "slot": "legwear",
+     "assets": ["legs.hakama", "legs.field", "legs.trousers"],
+     "tone": "second"
+    },
+    {
+     "slot": "boots",
+     "assets": ["boots.tabi", "boots.wraps"],
+     "tone": "dark"
+    },
+    {
+     "slot": "gloves",
+     "assets": ["gloves.armguards", "gloves.wraps"],
+     "tone": "dark"
+    },
+    {
+     "slot": "waist",
+     "assets": ["waist.tanto", "waist.scrolls", "waist.pouch"],
+     "tone": "leather"
+    }
+   ]
+  }
+ },
+ {
+  "id": "fighter",
+  "name": "Arena fighter",
+  "like": "villager",
+  "uniform": false,
+  "wealth": [1, 4],
+  "builds": ["muscular", "athletic", "broad"],
+  "outfits": {
+   "work": [
+    {
+     "slot": "top",
+     "assets": ["top.gi", "top.vest", "top.mail"],
+     "tone": "main"
+    },
+    {
+     "slot": "legwear",
+     "assets": ["legs.trousers", "legs.hakama", "legs.greaves"],
+     "tone": "second"
+    },
+    {
+     "slot": "boots",
+     "assets": ["boots.high", "boots.wraps"],
+     "tone": "leather"
+    },
+    {
+     "slot": "gloves",
+     "assets": ["gloves.wraps", "gloves.gauntlet"],
+     "tone": "leather"
+    },
+    {
+     "slot": "waist",
+     "assets": ["waist.sash"],
+     "tone": "accent"
+    },
+    {
+     "slot": "shoulder",
+     "assets": ["shoulder.plate", "-", "shoulder.fur"],
+     "tone": "metal"
+    }
+   ]
+  }
+ }
+]

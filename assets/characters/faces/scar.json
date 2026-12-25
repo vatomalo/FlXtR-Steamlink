@@ -1,0 +1,60 @@
+[
+ {
+  "id": "scar.eye",
+  "name": "Scar across an eye",
+  "slot": "scar",
+  "sided": true,
+  "color": "#B0503C",
+  "views": [
+   {
+    "view": "front",
+    "socket": "eye",
+    "at": [0, -2],
+    "rows": ["m", "m", ".", ".", "m", "m"]
+   },
+   {
+    "view": "left",
+    "socket": "eye",
+    "at": [0, -2],
+    "rows": ["m", "m", ".", ".", "m", "m"]
+   },
+   {
+    "view": "right",
+    "socket": "none"
+   },
+   {
+    "view": "back",
+    "socket": "none"
+   }
+  ]
+ },
+ {
+  "id": "scar.cheek",
+  "name": "Cheek scar",
+  "slot": "scar",
+  "sided": true,
+  "color": "#B0503C",
+  "views": [
+   {
+    "view": "front",
+    "socket": "eye",
+    "at": [-1, 2],
+    "rows": [".m", "m."]
+   },
+   {
+    "view": "left",
+    "socket": "eye",
+    "at": [-1, 2],
+    "rows": [".m", "m."]
+   },
+   {
+    "view": "right",
+    "socket": "none"
+   },
+   {
+    "view": "back",
+    "socket": "none"
+   }
+  ]
+ }
+]

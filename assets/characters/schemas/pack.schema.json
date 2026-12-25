@@ -1,0 +1,67 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "title": "pack",
+ "type": "object",
+ "required": ["id", "title", "order", "assets", "heads", "headviews", "fixes"],
+ "additionalProperties": false,
+ "properties": {
+  "id": {
+   "$ref": "#/$defs/word"
+  },
+  "title": {
+   "type": "string"
+  },
+  "order": {
+   "type": "integer",
+   "minimum": 0,
+   "maximum": 99
+  },
+  "assets": {
+   "type": "array",
+   "items": {
+    "type": "string"
+   },
+   "minItems": 0,
+   "maxItems": 1000
+  },
+  "heads": {
+   "type": "array",
+   "items": {
+    "type": "string"
+   },
+   "minItems": 0,
+   "maxItems": 1000
+  },
+  "headviews": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "required": ["head", "rows"],
+    "additionalProperties": false,
+    "properties": {
+     "head": {
+      "type": "string"
+     },
+     "rows": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "minItems": 0,
+      "maxItems": 1000
+     }
+    }
+   },
+   "minItems": 0,
+   "maxItems": 1000
+  },
+  "fixes": {
+   "type": "array",
+   "items": {
+    "type": "string"
+   },
+   "minItems": 0,
+   "maxItems": 1000
+  }
+ }
+}

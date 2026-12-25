@@ -1,0 +1,50 @@
+[
+ {
+  "id": "brow.strong",
+  "name": "Strong brows",
+  "slot": "brows",
+  "mirror": "safe",
+  "views": [
+   {
+    "view": "front",
+    "socket": "face",
+    "at": [-3, -1],
+    "rows": ["HH....HH"]
+   },
+   {
+    "view": "right",
+    "socket": "face",
+    "at": [-1, -1],
+    "rows": ["HHH"]
+   },
+   {
+    "view": "back",
+    "socket": "none"
+   }
+  ]
+ },
+ {
+  "id": "brow.arched",
+  "name": "Arched brows",
+  "slot": "brows",
+  "mirror": "safe",
+  "views": [
+   {
+    "view": "front",
+    "socket": "face",
+    "at": [-3, -2],
+    "rows": [".H....H.", "H......H"]
+   },
+   {
+    "view": "right",
+    "socket": "face",
+    "at": [-1, -2],
+    "rows": [".H.", "H.H"]
+   },
+   {
+    "view": "back",
+    "socket": "none"
+   }
+  ]
+ }
+]

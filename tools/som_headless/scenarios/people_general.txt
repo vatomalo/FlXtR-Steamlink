@@ -1,0 +1,24 @@
+# A general is known by its rank: the marks of its side at the crown.
+#! expect-log PERSON slot \d+ FALK\S* .*side imperial .* beast
+#! expect-no-log cmd people\S+ -> 0
+#! start field.srm
+frames 900
+hold B 4
+frames 200
+hold B 4
+frames 200
+hold B 4
+frames 200
+hold B 4
+frames 300
+cmd arena_camp 4
+frames 700
+cmd people_show
+shot rank1
+cmd people_rank_2
+frames 20
+shot rank2
+cmd people_rank_5
+frames 20
+cmd people_show
+shot rank5

@@ -1,0 +1,41 @@
+{
+ "id": "mountain",
+ "name": "High places",
+ "maps": [64, 430, 434],
+ "schemes": [
+  ["#B4683A", "#E8DCC0", "#7A2A34"],
+  ["#8E3A34", "#C8A860", "#E8DCC0"],
+  ["#C49A3C", "#6A4428", "#8E3A34"],
+  ["#5A6470", "#B4683A", "#E8DCC0"]
+ ],
+ "skins": ["#D89868", "#B88968", "#A87048", "#E8C8A0"],
+ "hair": ["#2A2628", "#3A2A22", "#6A4024", "#50505C"],
+ "occupations": {
+  "scholar": 4,
+  "farmer": 2,
+  "villager": 2
+ },
+ "faction": "town",
+ "dress": [
+  {
+   "slot": "top",
+   "assets": ["top.gi"],
+   "tone": "main"
+  },
+  {
+   "slot": "legwear",
+   "assets": ["legs.hakama"],
+   "tone": "second"
+  },
+  {
+   "slot": "boots",
+   "assets": ["boots.wraps"],
+   "tone": "leather"
+  },
+  {
+   "slot": "shoulder",
+   "assets": ["shoulder.fur"],
+   "tone": "leather"
+  }
+ ]
+}

@@ -48,11 +48,11 @@ Baseline results are in `SOM-ULTIMATE-REGRESSIONS.md`.
 | Body builds and garments | headless-tested | S:look_bodies; 8960 shaped pictures checked by `som_look_tool check`. Weapon does not follow the body; no head size. |
 | Found gear, worn from the equip menu | headless-tested | S:gear_found (a real kill, the menu by pad, save state), S:gear_boss, S:gear_chest (world chests), S:gear_creator (new game, preset). The game's own chests, generals and arena finds: code only. 148 pieces, looks only. |
 | Outfits by occasion | headless-tested | S:look_wardrobe (combat, save state). Town, arena, night, court and wilds: unit-tested only. |
-| Townsfolk looks | headless-tested | S:npc_looks, U:test-som-npc-look. Generals, enemies, story characters: **missing**. |
+| Characters as data: villagers, merchants, guards, fighters, generals (D:SOM-CHARACTERS) | headless-tested | S:npc_looks, S:people_door, S:people_creator, S:people_file, S:people_general, U:test-som-npc-look. Generals: marks at the crown only. Story characters keep their own pictures. |
 | Look packs, PNG import, calibration | partial | `tools/som_look_import.py`, `som_look_tool`, creator ADJUST. No side-by-side calibration editor. |
 | Contextual states (wet, injured, worn), expressions by event | missing | |
 | Animation extensions (cartwheel, ukemi, flykick, clones, trails) | needs verification | S:cartwheel, S:ukemi_armour, S:bunshin*; frame packs from the ROM |
-| Cost on the Steam Link and Android | missing | Bodies, garments and townsfolk not measured on a device. |
+| Cost on the Steam Link and Android | partial | People on a village street: 0.5 to 1.6 ms a frame on the Steam Link (headless, 2026-12-25). Hero bodies and garments there, and Android: not measured. |
 
 Open defect, Night Work contract 1: when the first guard notices the hero early
 (near -19,-21) the run may not finish; 2 of 30 runs on `main` 418b787 as well.

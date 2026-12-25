@@ -1,0 +1,73 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "title": "region",
+ "type": "object",
+ "required": ["id", "name", "maps", "schemes", "skins", "hair", "occupations"],
+ "additionalProperties": false,
+ "properties": {
+  "id": {
+   "$ref": "#/$defs/word"
+  },
+  "name": {
+   "type": "string"
+  },
+  "maps": {
+   "type": "array",
+   "items": {
+    "type": "integer",
+    "minimum": 0,
+    "maximum": 511
+   },
+   "minItems": 0,
+   "maxItems": 24
+  },
+  "schemes": {
+   "type": "array",
+   "items": {
+    "type": "array",
+    "items": {
+     "$ref": "#/$defs/color"
+    },
+    "minItems": 3,
+    "maxItems": 3
+   },
+   "minItems": 4,
+   "maxItems": 8
+  },
+  "skins": {
+   "type": "array",
+   "items": {
+    "$ref": "#/$defs/color"
+   },
+   "minItems": 2,
+   "maxItems": 6
+  },
+  "hair": {
+   "type": "array",
+   "items": {
+    "$ref": "#/$defs/color"
+   },
+   "minItems": 4,
+   "maxItems": 10
+  },
+  "occupations": {
+   "type": "object",
+   "additionalProperties": {
+    "type": "integer",
+    "minimum": 1,
+    "maximum": 99
+   }
+  },
+  "faction": {
+   "$ref": "#/$defs/word"
+  },
+  "dress": {
+   "type": "array",
+   "items": {
+    "$ref": "#/$defs/rule"
+   },
+   "minItems": 0,
+   "maxItems": 1000
+  }
+ }
+}

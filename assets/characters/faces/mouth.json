@@ -1,0 +1,123 @@
+[
+ {
+  "id": "mouth.line",
+  "name": "Set",
+  "slot": "mouth",
+  "mirror": "safe",
+  "views": [
+   {
+    "view": "front",
+    "socket": "face",
+    "at": [0, 2],
+    "rows": ["kk"]
+   },
+   {
+    "view": "right",
+    "socket": "face",
+    "at": [2, 2],
+    "rows": ["k"]
+   },
+   {
+    "view": "back",
+    "socket": "none"
+   }
+  ]
+ },
+ {
+  "id": "mouth.lips",
+  "name": "Painted lips",
+  "slot": "mouth",
+  "mirror": "safe",
+  "color": "#C8404C",
+  "views": [
+   {
+    "view": "front",
+    "socket": "face",
+    "at": [0, 2],
+    "rows": ["mm"]
+   },
+   {
+    "view": "right",
+    "socket": "face",
+    "at": [2, 2],
+    "rows": ["m"]
+   },
+   {
+    "view": "back",
+    "socket": "none"
+   }
+  ]
+ },
+ {
+  "id": "mouth.open",
+  "name": "Shout",
+  "slot": "mouth",
+  "mirror": "safe",
+  "views": [
+   {
+    "view": "front",
+    "socket": "face",
+    "at": [0, 2],
+    "rows": ["or"]
+   },
+   {
+    "view": "right",
+    "socket": "face",
+    "at": [2, 2],
+    "rows": ["o"]
+   },
+   {
+    "view": "back",
+    "socket": "none"
+   }
+  ]
+ },
+ {
+  "id": "mouth.smile",
+  "name": "Smile",
+  "slot": "mouth",
+  "mirror": "safe",
+  "views": [
+   {
+    "view": "front",
+    "socket": "face",
+    "at": [-1, 2],
+    "rows": ["k..k"]
+   },
+   {
+    "view": "right",
+    "socket": "face",
+    "at": [2, 2],
+    "rows": ["k"]
+   },
+   {
+    "view": "back",
+    "socket": "none"
+   }
+  ]
+ },
+ {
+  "id": "mouth.fang",
+  "name": "Fang",
+  "slot": "mouth",
+  "mirror": "safe",
+  "views": [
+   {
+    "view": "front",
+    "socket": "face",
+    "at": [0, 2],
+    "rows": ["ow"]
+   },
+   {
+    "view": "right",
+    "socket": "face",
+    "at": [2, 2],
+    "rows": ["w"]
+   },
+   {
+    "view": "back",
+    "socket": "none"
+   }
+  ]
+ }
+]

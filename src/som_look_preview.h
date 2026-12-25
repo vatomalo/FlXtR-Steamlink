@@ -167,6 +167,7 @@ static int som_look_creator_video(const void *data,unsigned width,unsigned heigh
     const SomLookAnim *a=m->anim<look_anim_count?&look_anims[m->anim]:NULL;
     int lack=0;unsigned fit=0,at=0;const char *warning="NO PICTURE OF THIS MOVE";
 
+    if(m->person){som_people_panel(m,width,height,row,a?a->name:NULL,view);return 1;}
     if(m->facing==5u){                             /* all four sides at once, for one-sided things */
         som_creator_draw(m,overlay_frame,width,height,row,pixel_format,&look_lib,&head_pack,a?a->name:NULL,NULL);
         static const char *const names[4]={"FRONT","RIGHT","BACK","LEFT"};
@@ -264,6 +265,16 @@ static void som_creator_service(SomCreator *m){
     if(ask==SOM_CREATOR_ASK_SAVE||ask==SOM_CREATOR_ASK_LOAD)snprintf(path,sizeof(path),SOM_LOOK_PRESET,(unsigned)m->preset+1u);
     else if(ask==SOM_CREATOR_ASK_EXPORT)snprintf(path,sizeof(path),SOM_LOOK_EXPORT,names[m->slot%3u]);
     else snprintf(path,sizeof(path),"%s",SOM_LOOK_IMPORT);
+    if(ask==SOM_CREATOR_ASK_EXPORT&&m->people){                    /* in play everybody is a JSON profile, heroes too */
+        const int ok=som_people_export(m,path,sizeof(path));
+        som_creator_say(m,ok?"EXPORTED TO SOM_LOOKS":"COULD NOT WRITE IT");
+        fprintf(stderr,"[som-ai] CREATOR %s %s\n",ok?"wrote":"could not write",path);
+        return;
+    }
+    if(ask==SOM_CREATOR_ASK_IMPORT&&m->people){
+        const int ok=som_people_import(m);
+        if(ok>=0){som_creator_say(m,ok?"LOADED":"IMPORT.JSON IS NOT RIGHT");fprintf(stderr,"[som-ai] CREATOR import.json %s\n",ok?"read":"refused");return;}
+    }
     if(ask==SOM_CREATOR_ASK_SAVE||ask==SOM_CREATOR_ASK_EXPORT){
         const size_t n=som_appearance_format(&m->look,text,sizeof(text));
         const int ok=n&&som_look_file_write(path,text,n);
@@ -272,7 +283,7 @@ static void som_creator_service(SomCreator *m){
     }else{
         SomAppearance a;
         const int ok=som_look_file(path,text,sizeof(text))&&som_appearance_parse(text,&a,NULL);
-        if(ok){som_gear_keep(&m->look,&a);m->look=a;som_look_history_push(&m->history,&m->look);}
+        if(ok){if(!m->person)som_gear_keep(&m->look,&a);m->look=a;som_look_history_push(&m->history,&m->look);}
         som_creator_say(m,ok?"LOADED":ask==SOM_CREATOR_ASK_LOAD?"THIS SLOT IS EMPTY":"NO SOM_LOOKS/IMPORT.TXT");
         fprintf(stderr,"[som-ai] CREATOR %s %s\n",ok?"read":"could not read",path);
     }

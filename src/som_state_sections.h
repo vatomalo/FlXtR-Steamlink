@@ -32,7 +32,7 @@
 #include <string.h>
 
 #define SOM_SS_MAGIC "SOMSTAT2"
-enum {SOM_SS_HEADER=16,SOM_SS_FRAME=16,SOM_SS_LAYOUT_VERSION=2,SOM_SS_MAX_SECTIONS=8};
+enum {SOM_SS_HEADER=16,SOM_SS_FRAME=16,SOM_SS_LAYOUT_VERSION=2,SOM_SS_MAX_SECTIONS=12};
 
 /* One kind of section: its tag, the versions this build reads, its bound. */
 typedef struct {

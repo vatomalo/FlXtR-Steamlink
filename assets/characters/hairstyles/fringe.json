@@ -1,0 +1,87 @@
+[
+ {
+  "id": "fringe.veil",
+  "name": "Veil over one eye",
+  "slot": "fringe",
+  "sided": true,
+  "covers": "eye",
+  "views": [
+   {
+    "view": "front",
+    "socket": "eye",
+    "at": [-3, -5],
+    "rows": ["..HHHo.", ".hHgHHo", ".HgHHHo", "hHgHHho", "hHHHHho", ".hHHHo.", ".ohHHo.", "..ohho.", "...oo.."]
+   },
+   {
+    "view": "left",
+    "socket": "eye",
+    "at": [-3, -5],
+    "rows": ["..HHHHH", ".hHgHHH", "oHgHHHh", "oHgHHh.", "oHHHHh.", "ohHHHo.", ".ohHo..", "..oo..."]
+   },
+   {
+    "view": "right",
+    "socket": "face",
+    "at": [1, -4],
+    "rows": ["HHo", ".Ho", "..o"]
+   },
+   {
+    "view": "back",
+    "socket": "none"
+   }
+  ]
+ },
+ {
+  "id": "fringe.swept",
+  "name": "Swept to one side",
+  "slot": "fringe",
+  "sided": true,
+  "views": [
+   {
+    "view": "front",
+    "socket": "face",
+    "at": [-5, -5],
+    "rows": ["..hHgHHHHo..", ".hHHgHHHHHo.", ".oo.ohHHHHHo", "......oohHHo", ".........oho"]
+   },
+   {
+    "view": "left",
+    "socket": "eye",
+    "at": [-4, -5],
+    "rows": [".HHgHHHH", "oHHgHHHh", "oHHHHhoo", ".ohho..."]
+   },
+   {
+    "view": "right",
+    "socket": "face",
+    "at": [-3, -5],
+    "rows": ["hHHgHH.", ".ohHHHo", "...oooo"]
+   },
+   {
+    "view": "back",
+    "socket": "none"
+   }
+  ]
+ },
+ {
+  "id": "fringe.locks",
+  "name": "Side locks",
+  "slot": "fringe",
+  "mirror": "safe",
+  "views": [
+   {
+    "view": "front",
+    "socket": "face",
+    "at": [-5, -2],
+    "rows": [".hH......Hh.", "oHh......hHo", "oHH......HHo", "oHH......HHo", "oHh......hHo", "oHH......HHo", ".oHo....oHo.", "..o......o.."]
+   },
+   {
+    "view": "right",
+    "socket": "face",
+    "at": [-6, -2],
+    "rows": ["hHH.", "hHgo", "hHgo", "hHgo", "hHHo", ".hHo", ".oho", "..o."]
+   },
+   {
+    "view": "back",
+    "socket": "none"
+   }
+  ]
+ }
+]

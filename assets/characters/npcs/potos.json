@@ -1,0 +1,112 @@
+[
+ {
+  "id": "potos.blacksmith.01",
+  "name": "Tobin",
+  "class": "villager",
+  "bind": [
+   {
+    "map": 131,
+    "record": 9,
+    "kind": "C4"
+   }
+  ],
+  "body": "human.man",
+  "occupation": "blacksmith",
+  "skin": "#B88968",
+  "build": "broad",
+  "face": {
+   "eyes": "eyes.narrow",
+   "eye_color": "#6A4428",
+   "eyebrows": "brow.strong",
+   "beard": "beard.full"
+  },
+  "hair": {
+   "base": "head.b2",
+   "color": "#8C4A2C",
+   "highlights": "#C06A34"
+  },
+  "outfits": {
+   "work": {
+    "top": {
+     "asset": "top.apron",
+     "color": "#7A5030"
+    },
+    "legwear": {
+     "asset": "legs.trousers",
+     "color": "#4A4A5C"
+    },
+    "boots": {
+     "asset": "boots.high",
+     "color": "#50382C"
+    },
+    "head": null,
+    "gloves": {
+     "asset": "gloves.long",
+     "color": "#3E3634"
+    }
+   },
+   "casual": {
+    "top": {
+     "asset": "top.vest",
+     "color": "#5E7A34"
+    }
+   }
+  },
+  "accessories": [
+   {
+    "asset": "ear.hoop",
+    "side": "left"
+   }
+  ]
+ },
+ {
+  "id": "potos.cook.01",
+  "name": "Maren",
+  "class": "villager",
+  "bind": [
+   {
+    "map": 131,
+    "record": 7,
+    "kind": "C5"
+   }
+  ],
+  "body": "human.woman",
+  "occupation": "cook",
+  "skin": "#E8C8A0",
+  "face": {
+   "eyes": "eyes.lashes",
+   "eye_color": "#4C7E46"
+  },
+  "hair": {
+   "base": "head.81",
+   "color": "#A83E22"
+  }
+ },
+ {
+  "id": "potos.elder.01",
+  "name": "Oswin",
+  "class": "villager",
+  "bind": [
+   {
+    "map": 131,
+    "record": 2,
+    "kind": "C9"
+   }
+  ],
+  "body": "human.man",
+  "occupation": "scholar",
+  "age": "elder",
+  "hair": {
+   "base": "head.9d",
+   "color": "#D8D4CC"
+  },
+  "face": {
+   "eyebrows": "brow.strong"
+  },
+  "accessories": [
+   {
+    "asset": "face.glasses"
+   }
+  ]
+ }
+]

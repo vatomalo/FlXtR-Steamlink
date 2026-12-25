@@ -12,6 +12,9 @@ enum { SA_W=20, SA_H=13, SA_BOXES=12, SA_ITEMS=3, SA_AGENTS=2, SA_TOWN_PEOPLE=13
 enum { SA_SEARCH, SA_INSPECT, SA_HIDE, SA_TRAP, SA_DISARM, SA_DECOY, SA_STEAL, SA_TALK };
 enum { SA_GLOVE, SA_SLIME, SA_CONFETTI, SA_TRAPS };
 enum { SA_CITY_STREET, SA_CITY_PLAZA, SA_CITY_PARK, SA_CITY_BUILDING, SA_CITY_TILES };
+/* The other agent's pace in frames: a step (the player's is 8), and a look into
+ * a box. At 9 and none it had all three things and was gone in ten seconds. */
+enum { SA_AI_STEP=27, SA_AI_LOOK=90 };
 enum { SA_FOUND=8, SA_TRIGGERED, SA_EVENT_END=255 };
 typedef struct {uint8_t x,y;} SaPoint;
 typedef struct {uint8_t place,owner;SaPoint ground;} SaItem;
@@ -20,7 +23,7 @@ typedef struct {SaPoint pos;uint8_t slot,kind,direction,talked;} SaTownPerson;
 typedef struct {uint16_t map;uint8_t count,peaceful;SaTownPerson person[SA_TOWN_PEOPLE];} SaTownRoster;
 typedef struct {
     SaPoint pos;
-    uint16_t stun,cooldown,extract;
+    uint16_t stun,cooldown,extract,busy;
     uint8_t kits,selected,target,style;
     uint16_t searched,suspicious;
 } SaAgent;
@@ -341,8 +344,8 @@ static inline void sa_ai(SaSession *s){
         sa_action(s,1,SA_INSPECT,0);
         if(a->suspicious&(1u<<target))sa_action(s,1,SA_DISARM,0);
     }
-    sa_action(s,1,SA_SEARCH,0);
-    if(a->style==1&&s->ticks%72==0)sa_action(s,1,SA_TRAP,SA_GLOVE);
+    sa_action(s,1,SA_SEARCH,0);a->busy=SA_AI_LOOK;
+    if(a->style==1&&s->ticks%(8u*SA_AI_STEP)==0)sa_action(s,1,SA_TRAP,SA_GLOVE);
     a->target=SA_BOXES;
 }
 static inline int sa_exit_ready(const SaSession *s,unsigned who){
@@ -353,7 +356,8 @@ static inline int sa_exit_ready(const SaSession *s,unsigned who){
 static inline void sa_tick(SaSession *s,int extracting){
     if(s->result)return;
     s->ticks++;
-    if(s->ticks%9==0)sa_ai(s);
+    if(s->agent[1].busy)s->agent[1].busy--;
+    else if(s->ticks%SA_AI_STEP==0)sa_ai(s);
     for(unsigned i=0;i<SA_AGENTS;i++){
         SaAgent *a=&s->agent[i];
         if(a->stun)a->stun--;

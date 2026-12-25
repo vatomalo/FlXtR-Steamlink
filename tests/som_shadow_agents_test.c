@@ -2,6 +2,37 @@
 #include <stdio.h>
 #include "../src/som_shadow_agents.h"
 
+/* The race is one a person can win, and lose: somebody who walks at the pad's
+ * pace, nearest box first, and needs REACT frames to look into each. It used to
+ * be over in ten seconds, whatever the player did. */
+static unsigned race(unsigned react,int thief,unsigned end[4]){
+    memset(end,0,4u*sizeof(*end));
+    for(unsigned seed=0;seed<600;seed++){
+        SaSession s;sa_begin(&s,seed*7919u+1u,8,seed%3u);
+        SaAgent *me=&s.agent[0],*rival=&s.agent[1];unsigned looked=0,wait=0;
+        while(!s.result){
+            const int ready=sa_exit_ready(&s,0);
+            if(wait)wait--;
+            else if(!ready&&!me->stun&&s.ticks%8u==0){
+                SaPoint to=sa_exits[me->pos.x>9];
+                if(thief&&sa_have(&s,1)&&(looked==(1u<<SA_BOXES)-1u||sa_dist(me->pos,rival->pos)<=1)){
+                    to=rival->pos;                 /* two shoves: down, and what it carries */
+                    if(sa_dist(me->pos,to)<=1){sa_action(&s,0,SA_STEAL,0);to=me->pos;}
+                }else if(sa_have(&s,0)<SA_ITEMS){
+                    unsigned best=255,box=0;
+                    if(looked==(1u<<SA_BOXES)-1u)looked=0;
+                    for(unsigned i=0;i<SA_BOXES;i++)if(!(looked>>i&1u)&&sa_dist(me->pos,sa_boxes[i])<best){best=sa_dist(me->pos,sa_boxes[i]);box=i;}
+                    to=sa_boxes[box];
+                    if(best<=1){sa_action(&s,0,SA_SEARCH,0);looked|=1u<<box;wait=react;to=me->pos;}
+                }
+                if(sa_dist(me->pos,to))sa_route(&s,me,to);
+            }
+            sa_tick(&s,ready);
+        }
+        end[s.result]++;
+    }
+    return end[1];
+}
 int main(void){
     SaSession a,b;
     for(unsigned seed=0;seed<128;seed++){
@@ -51,5 +82,11 @@ int main(void){
     a.city_tiles[5][9]=SA_CITY_BUILDING;
     assert(!sa_city_visible(&a,(SaPoint){8,5},(SaPoint){10,5}));
     puts("Shadow Agents: seeded matches, extraction, inventory, traps and theft passed");
+    for(unsigned k=0;k<6;k++){
+        static const unsigned react[]={60,180,300};unsigned end[4];
+        race(react[k%3u],k>=3u,end);
+        printf("Shadow Rivalry, %3u frames for each box%s: won %u, lost %u, drawn %u of 600\n",react[k%3u],k<3u?"":", taking from the rival",end[1],end[2],end[3]);
+        assert(k<3u?end[1]>60&&end[1]<300:end[1]>400&&end[1]<590);
+    }
     return 0;
 }

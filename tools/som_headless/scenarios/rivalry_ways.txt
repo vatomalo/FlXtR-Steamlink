@@ -1,0 +1,41 @@
+# Shadow Rivalry: left at once (L+R+START), left from the pause (START, B), lost
+# to the other agent and closed with B, thrown out by a loaded state; each time
+# the party stands where it stood, can walk, and the game can be opened again.
+#! expect-log \[shadow-agents\] result=2
+#! expect-log MODE manaplay over: phase idle, ended abandon, entry 1
+#! expect-log MODE manaplay over: phase idle, ended abandon, entry 2
+#! expect-log MODE manaplay over: phase idle, ended normal, entry 3
+#! expect-log MODE info: campaign idle
+#! expect-no-log MODE .* refused
+#! start map52.state
+cmd camera_off
+frames 30
+snapshot home.state
+cmd shadow_agents 7
+frames 30
+hold L,R,START 4
+frames 60
+expect u16 00DC == 52
+cmd shadow_agents 8
+frames 30
+hold START 4
+frames 20
+hold B 4
+frames 60
+cmd shadow_agents 100
+frames 6000
+hold B 4
+frames 60
+mark
+hold RIGHT 30
+frames 4
+expect-moved 10 90
+cmd shadow_agents 9
+frames 60
+load home.state
+frames 60
+cmd mode_info
+mark
+hold RIGHT 30
+frames 4
+expect-moved 10 90

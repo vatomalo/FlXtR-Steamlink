@@ -19,7 +19,7 @@
 #include "som_arena.h"
 
 static SaSession shadow_agents;
-static unsigned shadow_action,shadow_slot,shadow_journal,shadow_paused,shadow_previous,shadow_replay;
+static unsigned shadow_action,shadow_slot,shadow_journal,shadow_paused,shadow_previous,shadow_replay,shadow_closing;
 static int shadow_chord;
 static unsigned shadow_intro_page;
 static char shadow_intro_host[32];
@@ -16095,7 +16095,7 @@ static int shadow_begin(uint32_t seed,const uint8_t *live_ram){
         fprintf(stderr,"[shadow-agents] WFC city generation failed; staying in the RPG\n");
         return 0;
     }
-    shadow_action=shadow_slot=shadow_journal=shadow_paused=shadow_previous=shadow_replay=0;
+    shadow_action=shadow_slot=shadow_journal=shadow_paused=shadow_previous=shadow_replay=shadow_closing=0;
     shadow_intro_page=0;
     som_mode_begun(SOM_MODE_MANAPLAY,live_ram,SOM_MODE_NO_TRANSITION);
     fprintf(stderr,"[shadow-agents] ENTER WFC town map=%03X people=%u seed=%08X\n",
@@ -24728,6 +24728,18 @@ static int shadow_frame(void){
     for(unsigned i=0;i<16;i++)pad|=shadow_input(i);
     unsigned pressed=pad&~shadow_previous;
     shadow_previous=pad;
+    /* Over: the buttons that closed it are let go first, or the game under it
+     * would take them (START opens the ring). L+R+START leaves at once, as in
+     * every side game. */
+    if(shadow_closing){
+        if(!pad){
+            shadow_closing=0;shadow_agents.active=0;shadow_intro_page=0;
+            som_mode_end(&mode_state,shadow_agents.result?SOM_MODE_END_NORMAL:SOM_MODE_END_ABANDON,(uint32_t)frame_number);som_mode_log("over");
+        }
+        return 1;
+    }
+    const unsigned away=(1u<<RETRO_DEVICE_ID_JOYPAD_L)|(1u<<RETRO_DEVICE_ID_JOYPAD_R)|(1u<<RETRO_DEVICE_ID_JOYPAD_START);
+    if((pad&away)==away){shadow_closing=1;return 1;}
     if(shadow_intro_page){
         if(pressed&(1u<<RETRO_DEVICE_ID_JOYPAD_A))shadow_intro_page++;
         if(shadow_intro_page>3u)shadow_intro_page=0;
@@ -24737,8 +24749,7 @@ static int shadow_frame(void){
         return 1;
     }
     if((shadow_agents.result||shadow_paused)&&(pressed&(1u<<RETRO_DEVICE_ID_JOYPAD_B))){
-        const unsigned why=shadow_agents.result?SOM_MODE_END_NORMAL:SOM_MODE_END_ABANDON;
-        shadow_agents.active=0;som_mode_end(&mode_state,why,(uint32_t)frame_number);som_mode_log("over");return 1;
+shadow_closing=1;return 1;
     }
     if((pressed&(1u<<RETRO_DEVICE_ID_JOYPAD_START))&&(pad&chord)!=chord)shadow_paused=!shadow_paused;
     if(!shadow_paused&&!shadow_agents.result){

@@ -1,0 +1,792 @@
+[
+ {
+  "id": "any.greet.stranger",
+  "speaker": "any",
+  "topic": "greet",
+  "conditions": {
+   "met": 0
+  },
+  "text": "Yes? I don't think we have met."
+ },
+ {
+  "id": "any.greet.stranger_warm",
+  "speaker": "any",
+  "topic": "greet",
+  "conditions": {
+   "met": 0,
+   "warmth_min": 7
+  },
+  "text": "Oh, a new face! Welcome, welcome."
+ },
+ {
+  "id": "any.greet.stranger_wary",
+  "speaker": "any",
+  "topic": "greet",
+  "conditions": {
+   "met": 0,
+   "suspicion_min": 6
+  },
+  "text": "I don't know you. Say what you want."
+ },
+ {
+  "id": "any.greet.stranger_formal",
+  "speaker": "any",
+  "topic": "greet",
+  "conditions": {
+   "met": 0,
+   "formality_min": 7
+  },
+  "text": "Good day. {name} is my name. How may I help you?"
+ },
+ {
+  "id": "any.greet.stranger_loud",
+  "speaker": "any",
+  "topic": "greet",
+  "conditions": {
+   "met": 0,
+   "sociability_min": 8,
+   "humour_min": 6
+  },
+  "text": "Ha! A hero, by the look of you! Sit, talk!"
+ },
+ {
+  "id": "any.greet.stranger_shy",
+  "speaker": "any",
+  "topic": "greet",
+  "conditions": {
+   "met": 0,
+   "confidence_max": 4
+  },
+  "text": "Oh. Hello. ...did you mean me?"
+ },
+ {
+  "id": "any.greet.morning",
+  "speaker": "any",
+  "topic": "greet",
+  "conditions": {
+   "met_min": 1,
+   "time": [
+    5,
+    12
+   ]
+  },
+  "text": "Good morning, {hero}."
+ },
+ {
+  "id": "any.greet.day",
+  "speaker": "any",
+  "topic": "greet",
+  "conditions": {
+   "met_min": 1,
+   "time": [
+    12,
+    18
+   ]
+  },
+  "text": "{hero}. Good to see you."
+ },
+ {
+  "id": "any.greet.evening",
+  "speaker": "any",
+  "topic": "greet",
+  "conditions": {
+   "met_min": 1,
+   "time": [
+    18,
+    23
+   ]
+  },
+  "text": "Good evening, {hero}. A long day?"
+ },
+ {
+  "id": "any.greet.night",
+  "speaker": "any",
+  "topic": "greet",
+  "conditions": {
+   "met_min": 1,
+   "time": [
+    23,
+    5
+   ]
+  },
+  "text": "Still awake, {hero}? So am I."
+ },
+ {
+  "id": "any.greet.known_dry",
+  "speaker": "any",
+  "topic": "greet",
+  "conditions": {
+   "met_min": 1,
+   "warmth_max": 4
+  },
+  "text": "You again."
+ },
+ {
+  "id": "any.greet.known_joke",
+  "speaker": "any",
+  "topic": "greet",
+  "conditions": {
+   "met_min": 2,
+   "humour_min": 7
+  },
+  "text": "{hero}! Still in one piece? Pity, I had a bet on it."
+ },
+ {
+  "id": "any.greet.known_curt",
+  "speaker": "any",
+  "topic": "greet",
+  "conditions": {
+   "met_min": 1,
+   "patience_max": 4
+  },
+  "text": "Make it short, {hero}."
+ },
+ {
+  "id": "any.greet.known_formal",
+  "speaker": "any",
+  "topic": "greet",
+  "conditions": {
+   "met_min": 1,
+   "formality_min": 7
+  },
+  "text": "{hero}. I trust you are well."
+ },
+ {
+  "id": "any.greet.away",
+  "speaker": "any",
+  "topic": "greet",
+  "conditions": {
+   "met_min": 2,
+   "away_min": 3,
+   "relationship_min": 2
+  },
+  "text": "{hero}! I haven't seen you in days. I was starting to ask around."
+ },
+ {
+  "id": "any.greet.friend",
+  "speaker": "any",
+  "topic": "greet",
+  "conditions": {
+   "relationship_min": 6
+  },
+  "text": "There you are, {hero}. I was hoping you would come by."
+ },
+ {
+  "id": "any.greet.friend_warm",
+  "speaker": "any",
+  "topic": "greet",
+  "conditions": {
+   "relationship_min": 10,
+   "warmth_min": 6
+  },
+  "text": "{hero}, my friend! Come here, let me look at you."
+ },
+ {
+  "id": "any.greet.friend_dry",
+  "speaker": "any",
+  "topic": "greet",
+  "conditions": {
+   "relationship_min": 10,
+   "warmth_max": 5
+  },
+  "text": "{hero}. I saved you the good chair. Don't tell anybody."
+ },
+ {
+  "id": "any.greet.cold",
+  "speaker": "any",
+  "topic": "greet",
+  "conditions": {
+   "relationship_max": -3
+  },
+  "text": "What do you want now?"
+ },
+ {
+  "id": "any.greet.hero_praise",
+  "speaker": "any",
+  "topic": "greet",
+  "conditions": {
+   "met_min": 1,
+   "party_min": 2
+  },
+  "text": "They say good things about you, {hero}. I hope they are true."
+ },
+ {
+  "id": "any.greet.hero_blame",
+  "speaker": "any",
+  "topic": "greet",
+  "conditions": {
+   "met_min": 1,
+   "party_max": -2
+  },
+  "text": "I heard what you did. I'm not sure I like it."
+ },
+ {
+  "id": "any.bye",
+  "speaker": "any",
+  "topic": "bye",
+  "text": "Until next time."
+ },
+ {
+  "id": "any.bye.road",
+  "speaker": "any",
+  "topic": "bye",
+  "text": "Mind the road."
+ },
+ {
+  "id": "any.bye.warm",
+  "speaker": "any",
+  "topic": "bye",
+  "conditions": {
+   "warmth_min": 7
+  },
+  "text": "Take care of yourself, {hero}."
+ },
+ {
+  "id": "any.bye.dry",
+  "speaker": "any",
+  "topic": "bye",
+  "conditions": {
+   "sociability_max": 4
+  },
+  "text": "Mm."
+ },
+ {
+  "id": "any.bye.formal",
+  "speaker": "any",
+  "topic": "bye",
+  "conditions": {
+   "formality_min": 6
+  },
+  "text": "I wish you a good {phase}."
+ },
+ {
+  "id": "any.bye.joke",
+  "speaker": "any",
+  "topic": "bye",
+  "conditions": {
+   "humour_min": 7
+  },
+  "text": "Don't do anything I would enjoy."
+ },
+ {
+  "id": "any.bye.friend",
+  "speaker": "any",
+  "topic": "bye",
+  "conditions": {
+   "relationship_min": 6
+  },
+  "text": "Come back soon, {hero}. I mean it."
+ },
+ {
+  "id": "any.bye.night",
+  "speaker": "any",
+  "topic": "bye",
+  "conditions": {
+   "time": [
+    22,
+    5
+   ]
+  },
+  "text": "Go to bed, {hero}."
+ },
+ {
+  "id": "any.news",
+  "speaker": "any",
+  "topic": "news",
+  "conditions": {
+   "news": 1
+  },
+  "text": "Have you heard? {news}"
+ },
+ {
+  "id": "any.news.wary",
+  "speaker": "any",
+  "topic": "news",
+  "conditions": {
+   "news": 1,
+   "suspicion_min": 6
+  },
+  "text": "Not so loud. {news} That is what they say."
+ },
+ {
+  "id": "any.hand",
+  "speaker": "any",
+  "topic": "hand",
+  "text": [
+   "A letter? For me?",
+   "Oh, that is from my cousin. Thank you, {hero}."
+  ]
+ },
+ {
+  "id": "any.hand.wary",
+  "speaker": "any",
+  "topic": "hand",
+  "conditions": {
+   "suspicion_min": 6
+  },
+  "text": [
+   "Who sent you?",
+   "Hm. The seal is whole. Good. You can go back and say so."
+  ]
+ },
+ {
+  "id": "any.hand.warm",
+  "speaker": "any",
+  "topic": "hand",
+  "conditions": {
+   "warmth_min": 7
+  },
+  "text": [
+   "For me? You walked all this way?",
+   "I'll read it tonight, by the fire. Thank you!"
+  ]
+ },
+ {
+  "id": "any.hail",
+  "speaker": "any",
+  "topic": "hail",
+  "conditions": {
+   "met": 0,
+   "sociability_min": 9
+  },
+  "text": "Hey, {name} has something to say!"
+ },
+ {
+  "id": "job.waiter.work",
+  "speaker": "job:waiter",
+  "topic": "work",
+  "text": "Carry, smile, count. In that order."
+ },
+ {
+  "id": "job.bartender.work",
+  "speaker": "job:bartender",
+  "topic": "work",
+  "text": "A clean mug and a closed mouth. That is the trade."
+ },
+ {
+  "id": "job.innkeeper.work",
+  "speaker": "job:innkeeper",
+  "topic": "work",
+  "text": "Fresh linen and a warm soup. The rest is talk."
+ },
+ {
+  "id": "job.cook.work",
+  "speaker": "job:cook",
+  "topic": "work",
+  "text": "If it smells right, it is nearly right."
+ },
+ {
+  "id": "job.baker.work",
+  "speaker": "job:baker",
+  "topic": "work",
+  "text": "The oven gets up first. I get up second."
+ },
+ {
+  "id": "job.shopkeeper.work",
+  "speaker": "job:shopkeeper",
+  "topic": "work",
+  "text": "I buy what comes in and sell what goes out. The rest is patience."
+ },
+ {
+  "id": "job.receptionist.work",
+  "speaker": "job:receptionist",
+  "topic": "work",
+  "text": "I know who is in, who is out, and who only says so."
+ },
+ {
+  "id": "job.bathhouse.work",
+  "speaker": "job:bathhouse",
+  "topic": "work",
+  "text": "Hot water, clean towels, no questions."
+ },
+ {
+  "id": "job.blacksmith.work",
+  "speaker": "job:blacksmith",
+  "topic": "work",
+  "text": "Heat it, hit it, look at it. Then hit it again."
+ },
+ {
+  "id": "job.carpenter.work",
+  "speaker": "job:carpenter",
+  "topic": "work",
+  "text": "Wood remembers how it grew. You have to ask it nicely."
+ },
+ {
+  "id": "job.tailor.work",
+  "speaker": "job:tailor",
+  "topic": "work",
+  "text": "Measure twice. People lie about their waist."
+ },
+ {
+  "id": "job.weaver.work",
+  "speaker": "job:weaver",
+  "topic": "work",
+  "text": "Up, down, up, down. And at the end it is a shirt."
+ },
+ {
+  "id": "job.leatherworker.work",
+  "speaker": "job:leatherworker",
+  "topic": "work",
+  "text": "Leather forgives. Only not twice in the same place."
+ },
+ {
+  "id": "job.farmer.work",
+  "speaker": "job:farmer",
+  "topic": "work",
+  "text": "Sow in hope, dig in doubt, eat in autumn."
+ },
+ {
+  "id": "job.fisherman.work",
+  "speaker": "job:fisherman",
+  "topic": "work",
+  "text": "You throw it in, you pull it out. The hard part is in between."
+ },
+ {
+  "id": "job.miner.work",
+  "speaker": "job:miner",
+  "topic": "work",
+  "text": "Dark, wet, and honest work."
+ },
+ {
+  "id": "job.lumberjack.work",
+  "speaker": "job:lumberjack",
+  "topic": "work",
+  "text": "The tree falls where it wants. You only make suggestions."
+ },
+ {
+  "id": "job.herbalist.work",
+  "speaker": "job:herbalist",
+  "topic": "work",
+  "text": "Most of the forest is medicine. The rest is why you need it."
+ },
+ {
+  "id": "job.guard.work",
+  "speaker": "job:guard",
+  "topic": "work",
+  "text": "Stand, look, walk. Stand, look, walk."
+ },
+ {
+  "id": "job.courier.work",
+  "speaker": "job:courier",
+  "topic": "work",
+  "text": "Good boots and a bad memory for secrets."
+ },
+ {
+  "id": "job.healer.work",
+  "speaker": "job:healer",
+  "topic": "work",
+  "text": "People come late, and then they are in a hurry."
+ },
+ {
+  "id": "job.librarian.work",
+  "speaker": "job:librarian",
+  "topic": "work",
+  "text": "Every book is somewhere. That is the frightening part."
+ },
+ {
+  "id": "job.teacher.work",
+  "speaker": "job:teacher",
+  "topic": "work",
+  "text": "You say it ten times. The eleventh time, they tell it to you."
+ },
+ {
+  "id": "job.administrator.work",
+  "speaker": "job:administrator",
+  "topic": "work",
+  "text": "If it is not written down, it did not happen."
+ },
+ {
+  "id": "job.investigator.work",
+  "speaker": "job:investigator",
+  "topic": "work",
+  "text": "I ask twice. The second answer is the interesting one."
+ },
+ {
+  "id": "job.musician.work",
+  "speaker": "job:musician",
+  "topic": "work",
+  "text": "The tune is easy. The silence after it has to be good."
+ },
+ {
+  "id": "job.dancer.work",
+  "speaker": "job:dancer",
+  "topic": "work",
+  "text": "It only looks light from down there."
+ },
+ {
+  "id": "job.storyteller.work",
+  "speaker": "job:storyteller",
+  "topic": "work",
+  "text": "Everything I tell is true somewhere."
+ },
+ {
+  "id": "job.arena_fighter.work",
+  "speaker": "job:arena_fighter",
+  "topic": "work",
+  "text": "Smile at the crowd, watch the feet."
+ },
+ {
+  "id": "job.trainer.work",
+  "speaker": "job:trainer",
+  "topic": "work",
+  "text": "I shout so that nobody has to scream later."
+ },
+ {
+  "id": "job.organizer.work",
+  "speaker": "job:organizer",
+  "topic": "work",
+  "text": "I put names on a list, and then people cheer."
+ },
+ {
+  "id": "job.explorer.work",
+  "speaker": "job:explorer",
+  "topic": "work",
+  "text": "I walk until the map ends, and then a bit more."
+ },
+ {
+  "id": "job.treasure_hunter.work",
+  "speaker": "job:treasure_hunter",
+  "topic": "work",
+  "text": "It is always one spade deeper."
+ },
+ {
+  "id": "job.mercenary.work",
+  "speaker": "job:mercenary",
+  "topic": "work",
+  "text": "Paid by the day. I like long days."
+ },
+ {
+  "id": "job.hunter.work",
+  "speaker": "job:hunter",
+  "topic": "work",
+  "text": "Wait. Then wait. Then don't miss."
+ },
+ {
+  "id": "job.escort.work",
+  "speaker": "job:escort",
+  "topic": "work",
+  "text": "I walk beside the cart, so the cart arrives."
+ },
+ {
+  "id": "job.guide.work",
+  "speaker": "job:guide",
+  "topic": "work",
+  "text": "I know the way. More important, I know the wrong ones."
+ },
+ {
+  "id": "job.archaeologist.work",
+  "speaker": "job:archaeologist",
+  "topic": "work",
+  "text": "With a brush, not a spade. Please."
+ },
+ {
+  "id": "job.alchemist.work",
+  "speaker": "job:alchemist",
+  "topic": "work",
+  "text": "Smoke means it is going well. Green smoke means run."
+ },
+ {
+  "id": "job.artificer.work",
+  "speaker": "job:artificer",
+  "topic": "work",
+  "text": "Small wheels, big patience."
+ },
+ {
+  "id": "job.scholar.work",
+  "speaker": "job:scholar",
+  "topic": "work",
+  "text": "I read, so that I can worry about the right things."
+ },
+ {
+  "id": "job.mage.work",
+  "speaker": "job:mage",
+  "topic": "work",
+  "text": "It is mostly homework."
+ },
+ {
+  "id": "job.martial_teacher.work",
+  "speaker": "job:martial_teacher",
+  "topic": "work",
+  "text": "You start again, every morning."
+ },
+ {
+  "id": "job.weapon_teacher.work",
+  "speaker": "job:weapon_teacher",
+  "topic": "work",
+  "text": "First the stance. Always the stance."
+ },
+ {
+  "id": "job.emissary.work",
+  "speaker": "job:emissary",
+  "topic": "work",
+  "text": "I listen for what they don't say."
+ },
+ {
+  "id": "job.broker.work",
+  "speaker": "job:broker",
+  "topic": "work",
+  "text": "Everything has a price, except bad news. That is free."
+ },
+ {
+  "id": "job.villager.work",
+  "speaker": "job:villager",
+  "topic": "work",
+  "text": "There is always something to mend."
+ },
+ {
+  "id": "job.child.work",
+  "speaker": "job:child",
+  "topic": "work",
+  "text": "I'm too small to work. I checked."
+ },
+ {
+  "id": "job.noble.work",
+  "speaker": "job:noble",
+  "topic": "work",
+  "text": "Work? I attend."
+ },
+ {
+  "id": "job.priest.work",
+  "speaker": "job:priest",
+  "topic": "work",
+  "text": "I keep a light burning. Somebody always needs it."
+ },
+ {
+  "id": "town.potos.town",
+  "speaker": "town:potos",
+  "topic": "town",
+  "text": "Small place, long memories. Stay a while and they'll remember you too."
+ },
+ {
+  "id": "town.pandora.town",
+  "speaker": "town:pandora",
+  "topic": "town",
+  "text": "The town is quieter than it was. People stand still in the middle of the street, sometimes."
+ },
+ {
+  "id": "town.kippo.town",
+  "speaker": "town:kippo",
+  "topic": "town",
+  "text": "The wind, the mill and the goats. Everything else is a visitor."
+ },
+ {
+  "id": "town.mandala.town",
+  "speaker": "town:mandala",
+  "topic": "town",
+  "text": "The village hangs on the mountain like a goat. It has never slipped."
+ },
+ {
+  "id": "town.goldcity.town",
+  "speaker": "town:goldcity",
+  "topic": "town",
+  "text": "Shiny, isn't it? You get tired of shiny."
+ },
+ {
+  "id": "town.southtown.town",
+  "speaker": "town:southtown",
+  "topic": "town",
+  "text": "Work, sleep, and a bell in between. Careful who hears you complain."
+ },
+ {
+  "id": "town.northtown.town",
+  "speaker": "town:northtown",
+  "topic": "town",
+  "text": "The palace looks down on us. We look at our shoes."
+ },
+ {
+  "id": "town.kakkara.town",
+  "speaker": "town:kakkara",
+  "topic": "town",
+  "text": "Sand in the bread, sand in the bed. You stop noticing in the second year."
+ },
+ {
+  "id": "town.tasnica.town",
+  "speaker": "town:tasnica",
+  "topic": "town",
+  "text": "A castle, a republic, and a draught in every corridor."
+ },
+ {
+  "id": "town.resort.town",
+  "speaker": "town:resort",
+  "topic": "town",
+  "text": "Warm feet and a cold nose. That is the resort."
+ },
+ {
+  "id": "town.potos.way",
+  "speaker": "town:potos",
+  "topic": "way",
+  "text": "Up the path and past the falls you come to the river. From there it is one day to Pandora."
+ },
+ {
+  "id": "town.pandora.way",
+  "speaker": "town:pandora",
+  "topic": "way",
+  "text": "North is Kippo, west is Potos, and the castle is right behind you."
+ },
+ {
+  "id": "town.kippo.way",
+  "speaker": "town:kippo",
+  "topic": "way",
+  "text": "Down the hill lies Pandora. Up the hill live the dwarves."
+ },
+ {
+  "id": "town.mandala.way",
+  "speaker": "town:mandala",
+  "topic": "way",
+  "text": "There is the lower road, and there is the cannon. I would close my eyes in both."
+ },
+ {
+  "id": "town.goldcity.way",
+  "speaker": "town:goldcity",
+  "topic": "way",
+  "text": "The ship, the cannon, or a very expensive walk."
+ },
+ {
+  "id": "town.southtown.way",
+  "speaker": "town:southtown",
+  "topic": "way",
+  "text": "Northtown is close, but the gate has moods."
+ },
+ {
+  "id": "town.northtown.way",
+  "speaker": "town:northtown",
+  "topic": "way",
+  "text": "South through the gate to Southtown. East is the old ruin. I would not."
+ },
+ {
+  "id": "town.kakkara.way",
+  "speaker": "town:kakkara",
+  "topic": "way",
+  "text": "East is stone, west is sand, and the ship sails over both."
+ },
+ {
+  "id": "town.tasnica.way",
+  "speaker": "town:tasnica",
+  "topic": "way",
+  "text": "The mountains keep us in and the others out."
+ },
+ {
+  "id": "town.resort.way",
+  "speaker": "town:resort",
+  "topic": "way",
+  "text": "Past the last palm it is ice again. Take a coat."
+ },
+ {
+  "id": "any.past",
+  "speaker": "any",
+  "topic": "past",
+  "conditions": {
+   "relationship_min": 4
+  },
+  "text": "Before the war this was all different. People say that everywhere, I know. Here it is true."
+ },
+ {
+  "id": "any.help",
+  "speaker": "any",
+  "topic": "help",
+  "conditions": {
+   "relationship_min": 5
+  },
+  "text": "If I'm honest? I sleep badly. Too many monsters on the roads."
+ }
+]

@@ -1,0 +1,267 @@
+[
+ {
+  "id": "shoulder.plate",
+  "name": "Shoulder plate",
+  "slot": "shoulder",
+  "rank": 2,
+  "sided": true,
+  "color": "#8C98A8",
+  "accent": "#D8AC4C",
+  "views": [
+   {
+    "view": "front",
+    "socket": "shoulder",
+    "at": [-3, -1],
+    "rows": [".oooo..", "olllmo.", "olmmmdo", "oMMMMMo", ".ooooo."]
+   },
+   {
+    "view": "left",
+    "socket": "shoulder",
+    "at": [-3, -1],
+    "rows": ["..ooo..", ".ollmo.", "olmmmdo", "oMMMMMo", ".ooooo."]
+   },
+   {
+    "view": "back",
+    "socket": "shoulder",
+    "at": [-3, -1],
+    "rows": ["..oooo.", ".omlllo", "odmmmlo", "oMMMMMo", ".ooooo."]
+   },
+   {
+    "view": "right",
+    "socket": "none"
+   }
+  ]
+ },
+ {
+  "id": "shoulder.fur",
+  "name": "Fur collar",
+  "slot": "shoulder",
+  "rank": 2,
+  "mirror": "safe",
+  "color": "#A08C70",
+  "views": [
+   {
+    "view": "front",
+    "socket": "neck",
+    "at": [-7, 0],
+    "flags": ["spare-hair"],
+    "rows": ["..olmlmmmmlmlo..", ".olmmllmmllmmlo.", "omlmmooooooommlo", "olmmo......ommlo", ".ooo........ooo."]
+   },
+   {
+    "view": "right",
+    "socket": "neck",
+    "at": [-7, 0],
+    "flags": ["spare-hair"],
+    "rows": ["..olmlmmlo.", ".olmmlmmmmo", "omlmmoommmo", ".ooo...ooo."]
+   },
+   {
+    "view": "back",
+    "socket": "neck",
+    "at": [-7, 0],
+    "flags": ["spare-hair"],
+    "rows": ["..omlmmllmmlmo..", ".olmmlmmmmlmmlo.", "omlmmmlmmlmmmlmo", ".olmmoooooommlo.", "..ooo......ooo.."]
+   }
+  ]
+ },
+ {
+  "id": "shoulder.sode",
+  "name": "Laced sode",
+  "slot": "shoulder",
+  "rank": 3,
+  "about": "Lacquered rows, red silk.",
+  "sided": true,
+  "color": "#30303C",
+  "accent": "#B83038",
+  "views": [
+   {
+    "view": "front",
+    "socket": "shoulder",
+    "at": [-3, -1],
+    "rows": ["ollmo", "MMMMM", "ollmo", "MMMMM", "oddmo", ".ooo."]
+   },
+   {
+    "view": "left",
+    "socket": "shoulder",
+    "at": [-2, -1],
+    "rows": ["ollmo", "MMMMM", "ollmo", "MMMMM", "oddmo", ".ooo."]
+   },
+   {
+    "view": "back",
+    "socket": "shoulder",
+    "at": [-2, -1],
+    "rows": ["ollmo", "MMMMM", "ollmo", "MMMMM", "oddmo", ".ooo."]
+   },
+   {
+    "view": "right",
+    "socket": "none"
+   }
+  ]
+ },
+ {
+  "id": "shoulder.guard",
+  "name": "White guard",
+  "slot": "shoulder",
+  "rank": 2,
+  "about": "The night corps wear these.",
+  "sided": true,
+  "color": "#E0E4EA",
+  "accent": "#8A94A4",
+  "views": [
+   {
+    "view": "front",
+    "socket": "shoulder",
+    "at": [-2, -1],
+    "rows": [".oooo", "ollmo", "olmmo", "oDDo.", ".oo.."]
+   },
+   {
+    "view": "left",
+    "socket": "shoulder",
+    "at": [-2, -1],
+    "rows": [".ooo.", "ollmo", "olmmo", "oDDDo", ".ooo."]
+   },
+   {
+    "view": "back",
+    "socket": "shoulder",
+    "at": [-3, -1],
+    "rows": ["oooo.", "omllo", "ommlo", ".oDDo", "..oo."]
+   },
+   {
+    "view": "right",
+    "socket": "none"
+   }
+  ]
+ },
+ {
+  "id": "shoulder.falcon",
+  "name": "Falcon on a pad",
+  "slot": "shoulder",
+  "rank": 4,
+  "about": "It carries letters. And grudges.",
+  "sided": true,
+  "color": "#6A5038",
+  "accent": "#E8C860",
+  "views": [
+   {
+    "view": "front",
+    "socket": "shoulder",
+    "at": [-3, -9],
+    "rows": ["..ooo...", ".omxmo..", ".owwMo..", ".omwmo..", "odmlmo..", "odmmmo..", ".oddo...", "..MM....", ".ooooo..", "oddddddo"]
+   },
+   {
+    "view": "left",
+    "socket": "shoulder",
+    "at": [-3, -9],
+    "rows": ["..ooo...", ".oxmmo..", "oMwwmo..", ".owmmo..", ".omlmdo.", ".ommmdo.", "..oddo..", "..MM....", ".ooooo..", "oddddddo"]
+   },
+   {
+    "view": "back",
+    "socket": "shoulder",
+    "at": [-3, -9],
+    "rows": ["..ooo...", ".ommmo..", ".ommmo..", ".omdmo..", "odmdmdo.", "odmdmdo.", ".oddo...", "..MM....", ".ooooo..", "oddddddo"]
+   },
+   {
+    "view": "right",
+    "socket": "none"
+   }
+  ]
+ },
+ {
+  "id": "shoulder.frog",
+  "name": "Small frog",
+  "slot": "shoulder",
+  "rank": 3,
+  "about": "It listens. It seldom agrees.",
+  "sided": true,
+  "color": "#5A9A48",
+  "accent": "#F0E4A0",
+  "views": [
+   {
+    "view": "front",
+    "socket": "shoulder",
+    "at": [-3, -5],
+    "rows": [".oo.oo.", "owxowxo", "ommmmmo", "ommMMmo", "odmmmdo", ".oo.oo."]
+   },
+   {
+    "view": "left",
+    "socket": "shoulder",
+    "at": [-3, -5],
+    "rows": [".oo....", "oxwooo.", "ommmmmo", "oMMmmmo", ".ommmdo", ".oo.oo."]
+   },
+   {
+    "view": "back",
+    "socket": "shoulder",
+    "at": [-3, -5],
+    "rows": [".oo.oo.", "ommommo", "ommmmmo", "omlmmmo", "odmmmdo", ".oo.oo."]
+   },
+   {
+    "view": "right",
+    "socket": "none"
+   }
+  ]
+ },
+ {
+  "id": "shoulder.bone",
+  "name": "Bone spurs",
+  "slot": "shoulder",
+  "rank": 3,
+  "about": "Not carved. Grown, they say.",
+  "sided": true,
+  "color": "#E0D8C4",
+  "views": [
+   {
+    "view": "front",
+    "socket": "shoulder",
+    "at": [-3, -5],
+    "rows": ["lo.....", "omo..lo", ".omoomo", ".odmmo.", "ommmmdo", ".ooooo."]
+   },
+   {
+    "view": "left",
+    "socket": "shoulder",
+    "at": [-3, -5],
+    "rows": ["..lo...", "loomo..", "omomo..", ".ommmo.", "ommmmdo", ".ooooo."]
+   },
+   {
+    "view": "back",
+    "socket": "shoulder",
+    "at": [-3, -5],
+    "rows": [".....ol", "ol..omo", "omoomo.", ".ommdo.", "odmmmmo", ".ooooo."]
+   },
+   {
+    "view": "right",
+    "socket": "none"
+   }
+  ]
+ },
+ {
+  "id": "shoulder.mane",
+  "name": "White mane",
+  "slot": "shoulder",
+  "rank": 3,
+  "about": "A long wild collar of fur.",
+  "mirror": "safe",
+  "color": "#E4E0D8",
+  "views": [
+   {
+    "view": "front",
+    "socket": "neck",
+    "at": [-8, -1],
+    "flags": ["spare-hair"],
+    "rows": ["..ollmlmmmlmlo...", ".olmlmmlmmlmmmlo.", "olmmldooooodlmmlo", "omlmo.......omlmo", ".omlo.......olmo.", "..oo.........oo.."]
+   },
+   {
+    "view": "right",
+    "socket": "neck",
+    "at": [-8, -1],
+    "flags": ["spare-hair", "sway"],
+    "rows": ["...olmlmmlo", ".oolmmlmmmo", "olmmlmoomlo", "omlmmo..oo.", ".olmlo.....", "..olo......"]
+   },
+   {
+    "view": "back",
+    "socket": "neck",
+    "at": [-8, -1],
+    "flags": ["spare-hair", "sway"],
+    "rows": ["..ollmlmmmlmlo...", ".olmlmmlmmlmmmlo.", "olmmlmmlmmlmlmmlo", "omlmmlmmlmmmlmlmo", ".omlolmmlmmloomo.", "..oo.olmlmlo.oo..", "......olmlo......", ".......olo......."]
+   }
+  ]
+ }
+]

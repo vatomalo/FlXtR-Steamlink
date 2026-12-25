@@ -1,0 +1,199 @@
+[
+ {
+  "id": "eyes.closed",
+  "name": "Closed",
+  "slot": "eyes",
+  "pair": true,
+  "views": [
+   {
+    "view": "front",
+    "socket": "eye",
+    "at": [-1, 0],
+    "rows": ["SS", "oo"]
+   },
+   {
+    "view": "left",
+    "socket": "eye",
+    "at": [-1, 0],
+    "rows": ["SS", "oo"]
+   },
+   {
+    "view": "back",
+    "socket": "none"
+   },
+   {
+    "view": "right",
+    "socket": "none"
+   }
+  ]
+ },
+ {
+  "id": "eyes.narrow",
+  "name": "Narrow",
+  "slot": "eyes",
+  "pair": true,
+  "views": [
+   {
+    "view": "front",
+    "socket": "eye",
+    "at": [-1, 0],
+    "rows": ["oo"]
+   },
+   {
+    "view": "left",
+    "socket": "eye",
+    "at": [-1, 0],
+    "rows": ["oo"]
+   },
+   {
+    "view": "back",
+    "socket": "none"
+   },
+   {
+    "view": "right",
+    "socket": "none"
+   }
+  ]
+ },
+ {
+  "id": "eyes.sleepy",
+  "name": "Sleepy",
+  "slot": "eyes",
+  "pair": true,
+  "views": [
+   {
+    "view": "front",
+    "socket": "eye",
+    "at": [-1, 0],
+    "rows": ["Kk"]
+   },
+   {
+    "view": "left",
+    "socket": "eye",
+    "at": [-1, 0],
+    "rows": ["Kk"]
+   },
+   {
+    "view": "back",
+    "socket": "none"
+   },
+   {
+    "view": "right",
+    "socket": "none"
+   }
+  ]
+ },
+ {
+  "id": "eyes.wide",
+  "name": "Wide",
+  "slot": "eyes",
+  "pair": true,
+  "views": [
+   {
+    "view": "front",
+    "socket": "eye",
+    "at": [-1, -1],
+    "rows": ["ow"]
+   },
+   {
+    "view": "left",
+    "socket": "eye",
+    "at": [-1, -1],
+    "rows": ["ow"]
+   },
+   {
+    "view": "back",
+    "socket": "none"
+   },
+   {
+    "view": "right",
+    "socket": "none"
+   }
+  ]
+ },
+ {
+  "id": "eyes.lashes",
+  "name": "Long lashes",
+  "slot": "eyes",
+  "pair": true,
+  "views": [
+   {
+    "view": "front",
+    "socket": "eye",
+    "at": [-1, -1],
+    "rows": ["ooo", "..o"]
+   },
+   {
+    "view": "left",
+    "socket": "eye",
+    "at": [-1, -1],
+    "rows": ["ooo", "..o"]
+   },
+   {
+    "view": "back",
+    "socket": "none"
+   },
+   {
+    "view": "right",
+    "socket": "none"
+   }
+  ]
+ },
+ {
+  "id": "eyes.sharp",
+  "name": "Sharp",
+  "slot": "eyes",
+  "pair": true,
+  "views": [
+   {
+    "view": "front",
+    "socket": "eye",
+    "at": [-1, -1],
+    "rows": ["..o", "o.."]
+   },
+   {
+    "view": "left",
+    "socket": "eye",
+    "at": [-1, -1],
+    "rows": ["..o", "o.."]
+   },
+   {
+    "view": "back",
+    "socket": "none"
+   },
+   {
+    "view": "right",
+    "socket": "none"
+   }
+  ]
+ },
+ {
+  "id": "eyes.glow",
+  "name": "Glowing",
+  "slot": "eyes",
+  "pair": true,
+  "color": "#5CE8D8",
+  "views": [
+   {
+    "view": "front",
+    "socket": "eye",
+    "at": [-1, 0],
+    "rows": ["ml", "ml"]
+   },
+   {
+    "view": "left",
+    "socket": "eye",
+    "at": [-1, 0],
+    "rows": ["ml", "ml"]
+   },
+   {
+    "view": "back",
+    "socket": "none"
+   },
+   {
+    "view": "right",
+    "socket": "none"
+   }
+  ]
+ }
+]

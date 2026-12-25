@@ -1,0 +1,105 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "title": "occupation",
+ "type": "object",
+ "required": ["id", "name", "uniform", "wealth", "builds"],
+ "additionalProperties": false,
+ "properties": {
+  "id": {
+   "$ref": "#/$defs/word"
+  },
+  "name": {
+   "type": "string"
+  },
+  "like": {
+   "$ref": "#/$defs/word"
+  },
+  "uniform": {
+   "type": "boolean"
+  },
+  "wealth": {
+   "type": "array",
+   "items": {
+    "type": "integer",
+    "minimum": 0,
+    "maximum": 4
+   },
+   "minItems": 2,
+   "maxItems": 2
+  },
+  "builds": {
+   "type": "array",
+   "items": {
+    "enum": ["native", "broad", "slim", "slender", "athletic", "muscular", "heavy", "compact", "tall", "stocky", "giant"]
+   },
+   "minItems": 1,
+   "maxItems": 4
+  },
+  "faction": {
+   "$ref": "#/$defs/word"
+  },
+  "outfits": {
+   "type": "object",
+   "required": [],
+   "additionalProperties": false,
+   "properties": {
+    "work": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/rule"
+     },
+     "minItems": 0,
+     "maxItems": 1000
+    },
+    "casual": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/rule"
+     },
+     "minItems": 0,
+     "maxItems": 1000
+    },
+    "sleep": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/rule"
+     },
+     "minItems": 0,
+     "maxItems": 1000
+    },
+    "formal": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/rule"
+     },
+     "minItems": 0,
+     "maxItems": 1000
+    },
+    "combat": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/rule"
+     },
+     "minItems": 0,
+     "maxItems": 1000
+    },
+    "regional": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/rule"
+     },
+     "minItems": 0,
+     "maxItems": 1000
+    },
+    "disguise": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/rule"
+     },
+     "minItems": 0,
+     "maxItems": 1000
+    }
+   }
+  }
+ }
+}

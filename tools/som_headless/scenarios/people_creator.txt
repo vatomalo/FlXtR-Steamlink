@@ -1,0 +1,98 @@
+# The creator edits people of the world: Potos's blacksmith is opened from the
+# list, gets another hairstyle and coat, is exported as JSON and read back,
+# kept, survives a save state and the core's restart, and goes back as born.
+#! expect-log PEOPLE .*character-potos.blacksmith.01.json written and read back: the same
+#! expect-log PEOPLE Tobin: kept \(1 changed people
+#! expect-log KEPT hair head
+#! expect-log KEPT item top
+#! expect-log (?s)Tobin id potos.blacksmith.01 [^\n]* look (\w+).*Tobin id [^\n]* look (?!\1)(\w+).*Tobin id [^\n]* look \1.*Tobin id [^\n]* look \2
+#! expect-no-log cmd \S+ -> 0
+#! expect-no-log NOT kept|DIFFERENT
+#! start campaign/real_potos_village_20261113.state
+cmd people_show
+cmd creator_open
+frames 10
+hold L 4
+frames 4
+shot hero_page
+cmd people_open_7
+frames 6
+shot person
+hold DOWN 4
+frames 4
+hold DOWN 4
+frames 4
+hold DOWN 4
+frames 4
+hold DOWN 4
+frames 4
+hold DOWN 4
+frames 4
+hold RIGHT 4
+frames 4
+hold RIGHT 4
+frames 4
+shot outfit
+hold LEFT 4
+frames 4
+hold LEFT 4
+frames 4
+hold R 4
+frames 4
+shot clothes
+hold DOWN 4
+frames 4
+hold RIGHT 4
+frames 4
+hold RIGHT 4
+frames 4
+hold RIGHT 4
+frames 4
+shot coat
+hold R 4
+frames 4
+hold R 4
+frames 4
+hold R 4
+frames 4
+hold RIGHT 4
+frames 4
+hold RIGHT 4
+frames 4
+hold RIGHT 4
+frames 4
+hold RIGHT 4
+frames 4
+hold RIGHT 4
+frames 4
+hold RIGHT 4
+frames 4
+hold RIGHT 4
+frames 4
+hold RIGHT 4
+frames 4
+shot hair
+hold L 4
+frames 4
+hold L 4
+frames 4
+cmd people_roundtrip
+frames 4
+shot back
+hold B 10
+frames 40
+cmd people_show
+cmd people_print
+save changed.state
+cmd people_forget
+frames 10
+cmd people_show
+load changed.state
+frames 20
+cmd people_show
+walkto 328 632 62
+walkto 328 504 158
+walkto 344 504 46
+walkto 344 424 110
+walkto 424 424 100
+shot changed

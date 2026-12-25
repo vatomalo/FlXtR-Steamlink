@@ -1,0 +1,18 @@
+# A boss always has something, and something good: the Mantis Ant beaten in the
+# game itself (its HP set to 1, the
+# last blow written the way the game writes one).
+#! expect-log GEAR found [a-z._]+ \(.*, (fine|rare|legendary)\) from a boss: 1 in all
+#! start campaign/real_mantis_ant_20261113.state
+frames 30
+peek
+cmd gear_none
+expect u8 E780 == 0x57
+# the boy's blow, as the game records it: attacker 0, 5 damage waiting
+poke E782 1
+poke E783 0
+poke E7F0 0
+poke E7F1 5
+frames 180
+shot boss_down
+frames 60
+peek

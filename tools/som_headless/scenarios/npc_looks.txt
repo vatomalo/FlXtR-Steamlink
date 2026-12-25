@@ -1,11 +1,13 @@
-# The people of Potos are persons: each has hair and clothes of their own on
-# the game's shared pictures, the same ones after the picture changed, and
-# nothing of the game is touched.
-#! expect-log PERSON slot \d+ \w+ kind [0-9A-F]{2} hair .* cloth
-#! expect-log PEOPLE looks: [1-9]\d* pixels, [1-9]\d* pictures kept, [1-9]\d* made
+# The people of Potos are persons: a blacksmith, a cook and a scholar with
+# bodies, faces and clothes of their own, the same ones after the picture
+# changed, and nothing of the game is touched.
+#! expect-log PERSON slot \d+ Tobin id potos.blacksmith.01 kind C4 body human.man job blacksmith side town wears work
+#! expect-log PERSON slot \d+ Maren id potos.cook.01 kind C5 body human.woman job cook
+#! expect-log PEOPLE map 131: [1-9]\d* seen, [1-9]\d* pictures kept, [1-9]\d* made
 #! expect-no-log cmd npc_looks -> 0
 #! start campaign/real_potos_village_20261113.state
 expect u16 00DC == 131
+frames 100
 walkto 328 632 62
 walkto 328 504 158
 walkto 344 504 46

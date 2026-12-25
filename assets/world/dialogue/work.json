@@ -1,0 +1,1629 @@
+[
+ {
+  "id": "work.waiter.offer",
+  "speaker": "hire:waiter",
+  "topic": "jobs",
+  "conditions": {
+   "job_status": "available"
+  },
+  "text": "We could use another pair of hands tonight. Interested?",
+  "choices": [
+   {
+    "text": "I'll take it",
+    "short": "I'll do it",
+    "action": "accept_job"
+   },
+   {
+    "text": "What does it pay?",
+    "short": "Pay?",
+    "next": "work.waiter.pay"
+   },
+   {
+    "text": "What would I have to do?",
+    "short": "What is it?",
+    "next": "work.waiter.details"
+   }
+  ]
+ },
+ {
+  "id": "work.waiter.pay",
+  "speaker": "hire:waiter",
+  "topic": "node",
+  "text": "{pay} gold for the evening, more if you stay on. And what is left in the kitchen.",
+  "choices": [
+   {
+    "text": "Agreed",
+    "action": "accept_job"
+   },
+   {
+    "text": "And what is it?",
+    "short": "The work?",
+    "next": "work.waiter.details"
+   },
+   {
+    "text": "Not today",
+    "action": "topics"
+   }
+  ]
+ },
+ {
+  "id": "work.waiter.details",
+  "speaker": "hire:waiter",
+  "topic": "node",
+  "text": "Take orders, carry trays, clean tables. And smile at the one who does not.",
+  "choices": [
+   {
+    "text": "I'll take it",
+    "action": "accept_job"
+   },
+   {
+    "text": "What does it pay?",
+    "short": "Pay?",
+    "next": "work.waiter.pay"
+   },
+   {
+    "text": "Not today",
+    "short": "No",
+    "action": "topics"
+   }
+  ]
+ },
+ {
+  "id": "work.waiter.start",
+  "speaker": "hire:waiter",
+  "topic": "jobs",
+  "conditions": {
+   "hired_min": 1,
+   "shift": 1
+  },
+  "text": "The room is filling up. Ready, {rank}?",
+  "choices": [
+   {
+    "text": "Let's start",
+    "action": "start_shift"
+   },
+   {
+    "text": "Not now",
+    "action": "topics"
+   },
+   {
+    "text": "I quit",
+    "action": "leave_job"
+   }
+  ]
+ },
+ {
+  "id": "work.waiter.closed",
+  "speaker": "hire:waiter",
+  "topic": "jobs",
+  "conditions": {
+   "hired_min": 1,
+   "shift": 0,
+   "errand": 0
+  },
+  "text": "Come back between {from} and {to}. That is when people are thirsty."
+ },
+ {
+  "id": "work.waiter.waiting",
+  "speaker": "hire:waiter",
+  "topic": "jobs",
+  "conditions": {
+   "hired_min": 1,
+   "errand": 2
+  },
+  "text": "Finish the round first. Then we talk about pay."
+ },
+ {
+  "id": "work.cook.offer",
+  "speaker": "hire:cook",
+  "topic": "jobs",
+  "conditions": {
+   "job_status": "available"
+  },
+  "text": "My knife has two ends and I only have one pair of hands. Can you cook?",
+  "choices": [
+   {
+    "text": "I'll take it",
+    "short": "I'll do it",
+    "action": "accept_job"
+   },
+   {
+    "text": "What does it pay?",
+    "short": "Pay?",
+    "next": "work.cook.pay"
+   },
+   {
+    "text": "What would I have to do?",
+    "short": "What is it?",
+    "next": "work.cook.details"
+   }
+  ]
+ },
+ {
+  "id": "work.cook.pay",
+  "speaker": "hire:cook",
+  "topic": "node",
+  "text": "{pay} gold, and you eat with us.",
+  "choices": [
+   {
+    "text": "Agreed",
+    "action": "accept_job"
+   },
+   {
+    "text": "And what is it?",
+    "short": "The work?",
+    "next": "work.cook.details"
+   },
+   {
+    "text": "Not today",
+    "action": "topics"
+   }
+  ]
+ },
+ {
+  "id": "work.cook.details",
+  "speaker": "hire:cook",
+  "topic": "node",
+  "text": "Peel, stir, taste. Mostly peel. After a while I let you near the salt.",
+  "choices": [
+   {
+    "text": "I'll take it",
+    "action": "accept_job"
+   },
+   {
+    "text": "What does it pay?",
+    "short": "Pay?",
+    "next": "work.cook.pay"
+   },
+   {
+    "text": "Not today",
+    "short": "No",
+    "action": "topics"
+   }
+  ]
+ },
+ {
+  "id": "work.cook.start",
+  "speaker": "hire:cook",
+  "topic": "jobs",
+  "conditions": {
+   "hired_min": 1,
+   "shift": 1
+  },
+  "text": "Apron on, {rank}. The pots are calling.",
+  "choices": [
+   {
+    "text": "Let's start",
+    "action": "start_shift"
+   },
+   {
+    "text": "Not now",
+    "action": "topics"
+   },
+   {
+    "text": "I quit",
+    "action": "leave_job"
+   }
+  ]
+ },
+ {
+  "id": "work.cook.closed",
+  "speaker": "hire:cook",
+  "topic": "jobs",
+  "conditions": {
+   "hired_min": 1,
+   "shift": 0,
+   "errand": 0
+  },
+  "text": "The kitchen is open from {from} to {to}. Come hungry, it helps."
+ },
+ {
+  "id": "work.cook.waiting",
+  "speaker": "hire:cook",
+  "topic": "jobs",
+  "conditions": {
+   "hired_min": 1,
+   "errand": 2
+  },
+  "text": "Finish the round first. Then we talk about pay."
+ },
+ {
+  "id": "work.blacksmith.offer",
+  "speaker": "hire:blacksmith",
+  "topic": "jobs",
+  "conditions": {
+   "job_status": "available"
+  },
+  "text": "You have arms. I have iron. Want to earn something?",
+  "choices": [
+   {
+    "text": "I'll take it",
+    "short": "I'll do it",
+    "action": "accept_job"
+   },
+   {
+    "text": "What does it pay?",
+    "short": "Pay?",
+    "next": "work.blacksmith.pay"
+   },
+   {
+    "text": "What would I have to do?",
+    "short": "What is it?",
+    "next": "work.blacksmith.details"
+   }
+  ]
+ },
+ {
+  "id": "work.blacksmith.pay",
+  "speaker": "hire:blacksmith",
+  "topic": "node",
+  "text": "{pay} gold a day, and the burns are free.",
+  "choices": [
+   {
+    "text": "Agreed",
+    "action": "accept_job"
+   },
+   {
+    "text": "And what is it?",
+    "short": "The work?",
+    "next": "work.blacksmith.details"
+   },
+   {
+    "text": "Not today",
+    "action": "topics"
+   }
+  ]
+ },
+ {
+  "id": "work.blacksmith.details",
+  "speaker": "hire:blacksmith",
+  "topic": "node",
+  "text": "Hold, strike, pump the bellows. If I shout, jump first and ask later.",
+  "choices": [
+   {
+    "text": "I'll take it",
+    "action": "accept_job"
+   },
+   {
+    "text": "What does it pay?",
+    "short": "Pay?",
+    "next": "work.blacksmith.pay"
+   },
+   {
+    "text": "Not today",
+    "short": "No",
+    "action": "topics"
+   }
+  ]
+ },
+ {
+  "id": "work.blacksmith.start",
+  "speaker": "hire:blacksmith",
+  "topic": "jobs",
+  "conditions": {
+   "hired_min": 1,
+   "shift": 1
+  },
+  "text": "The coal is glowing, {rank}. Grab the hammer.",
+  "choices": [
+   {
+    "text": "Let's start",
+    "action": "start_shift"
+   },
+   {
+    "text": "Not now",
+    "action": "topics"
+   },
+   {
+    "text": "I quit",
+    "action": "leave_job"
+   }
+  ]
+ },
+ {
+  "id": "work.blacksmith.closed",
+  "speaker": "hire:blacksmith",
+  "topic": "jobs",
+  "conditions": {
+   "hired_min": 1,
+   "shift": 0,
+   "errand": 0
+  },
+  "text": "The fire burns from {from} to {to}. Cold iron teaches you nothing."
+ },
+ {
+  "id": "work.blacksmith.waiting",
+  "speaker": "hire:blacksmith",
+  "topic": "jobs",
+  "conditions": {
+   "hired_min": 1,
+   "errand": 2
+  },
+  "text": "Finish the round first. Then we talk about pay."
+ },
+ {
+  "id": "work.guard.offer",
+  "speaker": "hire:guard",
+  "topic": "jobs",
+  "conditions": {
+   "job_status": "available"
+  },
+  "text": "One man, one gate, and a night full of noises. Will you walk the round for me?",
+  "choices": [
+   {
+    "text": "I'll take it",
+    "short": "I'll do it",
+    "action": "accept_job"
+   },
+   {
+    "text": "What does it pay?",
+    "short": "Pay?",
+    "next": "work.guard.pay"
+   },
+   {
+    "text": "What would I have to do?",
+    "short": "What is it?",
+    "next": "work.guard.details"
+   }
+  ]
+ },
+ {
+  "id": "work.guard.pay",
+  "speaker": "hire:guard",
+  "topic": "node",
+  "text": "{pay} gold for the round.",
+  "choices": [
+   {
+    "text": "Agreed",
+    "action": "accept_job"
+   },
+   {
+    "text": "And what is it?",
+    "short": "The work?",
+    "next": "work.guard.details"
+   },
+   {
+    "text": "Not today",
+    "action": "topics"
+   }
+  ]
+ },
+ {
+  "id": "work.guard.details",
+  "speaker": "hire:guard",
+  "topic": "node",
+  "text": "Go past every post and look twice. If you see something, whistle. If it sees you, whistle louder.",
+  "choices": [
+   {
+    "text": "I'll take it",
+    "action": "accept_job"
+   },
+   {
+    "text": "What does it pay?",
+    "short": "Pay?",
+    "next": "work.guard.pay"
+   },
+   {
+    "text": "Not today",
+    "short": "No",
+    "action": "topics"
+   }
+  ]
+ },
+ {
+  "id": "work.guard.start",
+  "speaker": "hire:guard",
+  "topic": "jobs",
+  "conditions": {
+   "hired_min": 1,
+   "shift": 1
+  },
+  "text": "The lamp is lit, {rank}. Ready for the round?",
+  "choices": [
+   {
+    "text": "Let's start",
+    "action": "start_shift"
+   },
+   {
+    "text": "Not now",
+    "action": "topics"
+   },
+   {
+    "text": "I quit",
+    "action": "leave_job"
+   }
+  ]
+ },
+ {
+  "id": "work.guard.closed",
+  "speaker": "hire:guard",
+  "topic": "jobs",
+  "conditions": {
+   "hired_min": 1,
+   "shift": 0,
+   "errand": 0
+  },
+  "text": "I need you between {from} and {to}. The rest is mine."
+ },
+ {
+  "id": "work.guard.waiting",
+  "speaker": "hire:guard",
+  "topic": "jobs",
+  "conditions": {
+   "hired_min": 1,
+   "errand": 2
+  },
+  "text": "Finish the round first. Then we talk about pay."
+ },
+ {
+  "id": "work.courier.offer",
+  "speaker": "hire:courier",
+  "topic": "jobs",
+  "conditions": {
+   "job_status": "available"
+  },
+  "text": "I have more letters than legs. Can you walk?",
+  "choices": [
+   {
+    "text": "I'll take it",
+    "short": "I'll do it",
+    "action": "accept_job"
+   },
+   {
+    "text": "What does it pay?",
+    "short": "Pay?",
+    "next": "work.courier.pay"
+   },
+   {
+    "text": "What would I have to do?",
+    "short": "What is it?",
+    "next": "work.courier.details"
+   }
+  ]
+ },
+ {
+  "id": "work.courier.pay",
+  "speaker": "hire:courier",
+  "topic": "node",
+  "text": "{pay} gold for every letter that arrives.",
+  "choices": [
+   {
+    "text": "Agreed",
+    "action": "accept_job"
+   },
+   {
+    "text": "And what is it?",
+    "short": "The work?",
+    "next": "work.courier.details"
+   },
+   {
+    "text": "Not today",
+    "action": "topics"
+   }
+  ]
+ },
+ {
+  "id": "work.courier.details",
+  "speaker": "hire:courier",
+  "topic": "node",
+  "text": "You get a letter and a name. You find the name. You don't read the letter.",
+  "choices": [
+   {
+    "text": "I'll take it",
+    "action": "accept_job"
+   },
+   {
+    "text": "What does it pay?",
+    "short": "Pay?",
+    "next": "work.courier.pay"
+   },
+   {
+    "text": "Not today",
+    "short": "No",
+    "action": "topics"
+   }
+  ]
+ },
+ {
+  "id": "work.courier.start",
+  "speaker": "hire:courier",
+  "topic": "jobs",
+  "conditions": {
+   "hired_min": 1,
+   "shift": 1
+  },
+  "text": "A letter is waiting, {rank}. Will you take it?",
+  "choices": [
+   {
+    "text": "Let's start",
+    "action": "start_shift"
+   },
+   {
+    "text": "Not now",
+    "action": "topics"
+   },
+   {
+    "text": "I quit",
+    "action": "leave_job"
+   }
+  ]
+ },
+ {
+  "id": "work.courier.closed",
+  "speaker": "hire:courier",
+  "topic": "jobs",
+  "conditions": {
+   "hired_min": 1,
+   "shift": 0,
+   "errand": 0
+  },
+  "text": "Letters go out between {from} and {to}. Come by then."
+ },
+ {
+  "id": "work.courier.waiting",
+  "speaker": "hire:courier",
+  "topic": "jobs",
+  "conditions": {
+   "hired_min": 1,
+   "errand": 2
+  },
+  "text": "You are still out on my business, aren't you? {target} is waiting."
+ },
+ {
+  "id": "work.shopkeeper.offer",
+  "speaker": "hire:shopkeeper",
+  "topic": "jobs",
+  "conditions": {
+   "job_status": "available"
+  },
+  "text": "My stock does not count itself. I tried. Would you help in the shop?",
+  "choices": [
+   {
+    "text": "I'll take it",
+    "short": "I'll do it",
+    "action": "accept_job"
+   },
+   {
+    "text": "What does it pay?",
+    "short": "Pay?",
+    "next": "work.shopkeeper.pay"
+   },
+   {
+    "text": "What would I have to do?",
+    "short": "What is it?",
+    "next": "work.shopkeeper.details"
+   }
+  ]
+ },
+ {
+  "id": "work.shopkeeper.pay",
+  "speaker": "hire:shopkeeper",
+  "topic": "node",
+  "text": "{pay} gold a day. You break it, you bought it.",
+  "choices": [
+   {
+    "text": "Agreed",
+    "action": "accept_job"
+   },
+   {
+    "text": "And what is it?",
+    "short": "The work?",
+    "next": "work.shopkeeper.details"
+   },
+   {
+    "text": "Not today",
+    "action": "topics"
+   }
+  ]
+ },
+ {
+  "id": "work.shopkeeper.details",
+  "speaker": "hire:shopkeeper",
+  "topic": "node",
+  "text": "Count what is there, carry what comes, sell what goes. And watch the door.",
+  "choices": [
+   {
+    "text": "I'll take it",
+    "action": "accept_job"
+   },
+   {
+    "text": "What does it pay?",
+    "short": "Pay?",
+    "next": "work.shopkeeper.pay"
+   },
+   {
+    "text": "Not today",
+    "short": "No",
+    "action": "topics"
+   }
+  ]
+ },
+ {
+  "id": "work.shopkeeper.start",
+  "speaker": "hire:shopkeeper",
+  "topic": "jobs",
+  "conditions": {
+   "hired_min": 1,
+   "shift": 1
+  },
+  "text": "The crates are here, {rank}. Shall we?",
+  "choices": [
+   {
+    "text": "Let's start",
+    "action": "start_shift"
+   },
+   {
+    "text": "Not now",
+    "action": "topics"
+   },
+   {
+    "text": "I quit",
+    "action": "leave_job"
+   }
+  ]
+ },
+ {
+  "id": "work.shopkeeper.closed",
+  "speaker": "hire:shopkeeper",
+  "topic": "jobs",
+  "conditions": {
+   "hired_min": 1,
+   "shift": 0,
+   "errand": 0
+  },
+  "text": "The shop needs you between {from} and {to}."
+ },
+ {
+  "id": "work.shopkeeper.waiting",
+  "speaker": "hire:shopkeeper",
+  "topic": "jobs",
+  "conditions": {
+   "hired_min": 1,
+   "errand": 2
+  },
+  "text": "Finish the round first. Then we talk about pay."
+ },
+ {
+  "id": "work.innkeeper.offer",
+  "speaker": "hire:innkeeper",
+  "topic": "jobs",
+  "conditions": {
+   "job_status": "available"
+  },
+  "text": "Six beds, two hands. Do you know how to fold a sheet?",
+  "choices": [
+   {
+    "text": "I'll take it",
+    "short": "I'll do it",
+    "action": "accept_job"
+   },
+   {
+    "text": "What does it pay?",
+    "short": "Pay?",
+    "next": "work.innkeeper.pay"
+   },
+   {
+    "text": "What would I have to do?",
+    "short": "What is it?",
+    "next": "work.innkeeper.details"
+   }
+  ]
+ },
+ {
+  "id": "work.innkeeper.pay",
+  "speaker": "hire:innkeeper",
+  "topic": "node",
+  "text": "{pay} gold, and a bed when one is free.",
+  "choices": [
+   {
+    "text": "Agreed",
+    "action": "accept_job"
+   },
+   {
+    "text": "And what is it?",
+    "short": "The work?",
+    "next": "work.innkeeper.details"
+   },
+   {
+    "text": "Not today",
+    "action": "topics"
+   }
+  ]
+ },
+ {
+  "id": "work.innkeeper.details",
+  "speaker": "hire:innkeeper",
+  "topic": "node",
+  "text": "Make the beds, fill the jugs, carry bags. And never ask a guest what is in them.",
+  "choices": [
+   {
+    "text": "I'll take it",
+    "action": "accept_job"
+   },
+   {
+    "text": "What does it pay?",
+    "short": "Pay?",
+    "next": "work.innkeeper.pay"
+   },
+   {
+    "text": "Not today",
+    "short": "No",
+    "action": "topics"
+   }
+  ]
+ },
+ {
+  "id": "work.innkeeper.start",
+  "speaker": "hire:innkeeper",
+  "topic": "jobs",
+  "conditions": {
+   "hired_min": 1,
+   "shift": 1
+  },
+  "text": "New guests, old sheets. Ready, {rank}?",
+  "choices": [
+   {
+    "text": "Let's start",
+    "action": "start_shift"
+   },
+   {
+    "text": "Not now",
+    "action": "topics"
+   },
+   {
+    "text": "I quit",
+    "action": "leave_job"
+   }
+  ]
+ },
+ {
+  "id": "work.innkeeper.closed",
+  "speaker": "hire:innkeeper",
+  "topic": "jobs",
+  "conditions": {
+   "hired_min": 1,
+   "shift": 0,
+   "errand": 0
+  },
+  "text": "Come between {from} and {to}, when the beds are empty."
+ },
+ {
+  "id": "work.innkeeper.waiting",
+  "speaker": "hire:innkeeper",
+  "topic": "jobs",
+  "conditions": {
+   "hired_min": 1,
+   "errand": 2
+  },
+  "text": "Finish the round first. Then we talk about pay."
+ },
+ {
+  "id": "work.fisherman.offer",
+  "speaker": "hire:fisherman",
+  "topic": "jobs",
+  "conditions": {
+   "job_status": "available"
+  },
+  "text": "The net is heavy and I'm not getting younger. Give me a hand?",
+  "choices": [
+   {
+    "text": "I'll take it",
+    "short": "I'll do it",
+    "action": "accept_job"
+   },
+   {
+    "text": "What does it pay?",
+    "short": "Pay?",
+    "next": "work.fisherman.pay"
+   },
+   {
+    "text": "What would I have to do?",
+    "short": "What is it?",
+    "next": "work.fisherman.details"
+   }
+  ]
+ },
+ {
+  "id": "work.fisherman.pay",
+  "speaker": "hire:fisherman",
+  "topic": "node",
+  "text": "{pay} gold, or the same in fish. Most take the gold.",
+  "choices": [
+   {
+    "text": "Agreed",
+    "action": "accept_job"
+   },
+   {
+    "text": "And what is it?",
+    "short": "The work?",
+    "next": "work.fisherman.details"
+   },
+   {
+    "text": "Not today",
+    "action": "topics"
+   }
+  ]
+ },
+ {
+  "id": "work.fisherman.details",
+  "speaker": "hire:fisherman",
+  "topic": "node",
+  "text": "Mend, throw, pull, and keep quiet. The last part is the hard one.",
+  "choices": [
+   {
+    "text": "I'll take it",
+    "action": "accept_job"
+   },
+   {
+    "text": "What does it pay?",
+    "short": "Pay?",
+    "next": "work.fisherman.pay"
+   },
+   {
+    "text": "Not today",
+    "short": "No",
+    "action": "topics"
+   }
+  ]
+ },
+ {
+  "id": "work.fisherman.start",
+  "speaker": "hire:fisherman",
+  "topic": "jobs",
+  "conditions": {
+   "hired_min": 1,
+   "shift": 1
+  },
+  "text": "The water is good, {rank}. Shall we?",
+  "choices": [
+   {
+    "text": "Let's start",
+    "action": "start_shift"
+   },
+   {
+    "text": "Not now",
+    "action": "topics"
+   },
+   {
+    "text": "I quit",
+    "action": "leave_job"
+   }
+  ]
+ },
+ {
+  "id": "work.fisherman.closed",
+  "speaker": "hire:fisherman",
+  "topic": "jobs",
+  "conditions": {
+   "hired_min": 1,
+   "shift": 0,
+   "errand": 0
+  },
+  "text": "Fish bite between {from} and {to}. After that, they laugh."
+ },
+ {
+  "id": "work.fisherman.waiting",
+  "speaker": "hire:fisherman",
+  "topic": "jobs",
+  "conditions": {
+   "hired_min": 1,
+   "errand": 2
+  },
+  "text": "Finish the round first. Then we talk about pay."
+ },
+ {
+  "id": "work.farmer.offer",
+  "speaker": "hire:farmer",
+  "topic": "jobs",
+  "conditions": {
+   "job_status": "available"
+  },
+  "text": "The field does not wait. Can you use a hoe?",
+  "choices": [
+   {
+    "text": "I'll take it",
+    "short": "I'll do it",
+    "action": "accept_job"
+   },
+   {
+    "text": "What does it pay?",
+    "short": "Pay?",
+    "next": "work.farmer.pay"
+   },
+   {
+    "text": "What would I have to do?",
+    "short": "What is it?",
+    "next": "work.farmer.details"
+   }
+  ]
+ },
+ {
+  "id": "work.farmer.pay",
+  "speaker": "hire:farmer",
+  "topic": "node",
+  "text": "{pay} gold and as many turnips as you can carry.",
+  "choices": [
+   {
+    "text": "Agreed",
+    "action": "accept_job"
+   },
+   {
+    "text": "And what is it?",
+    "short": "The work?",
+    "next": "work.farmer.details"
+   },
+   {
+    "text": "Not today",
+    "action": "topics"
+   }
+  ]
+ },
+ {
+  "id": "work.farmer.details",
+  "speaker": "hire:farmer",
+  "topic": "node",
+  "text": "Weed, water, carry. If it is green and pretty, ask first.",
+  "choices": [
+   {
+    "text": "I'll take it",
+    "action": "accept_job"
+   },
+   {
+    "text": "What does it pay?",
+    "short": "Pay?",
+    "next": "work.farmer.pay"
+   },
+   {
+    "text": "Not today",
+    "short": "No",
+    "action": "topics"
+   }
+  ]
+ },
+ {
+  "id": "work.farmer.start",
+  "speaker": "hire:farmer",
+  "topic": "jobs",
+  "conditions": {
+   "hired_min": 1,
+   "shift": 1
+  },
+  "text": "The sun is up, {rank}. So is the weed.",
+  "choices": [
+   {
+    "text": "Let's start",
+    "action": "start_shift"
+   },
+   {
+    "text": "Not now",
+    "action": "topics"
+   },
+   {
+    "text": "I quit",
+    "action": "leave_job"
+   }
+  ]
+ },
+ {
+  "id": "work.farmer.closed",
+  "speaker": "hire:farmer",
+  "topic": "jobs",
+  "conditions": {
+   "hired_min": 1,
+   "shift": 0,
+   "errand": 0
+  },
+  "text": "I work from {from} to {to}. The field works always."
+ },
+ {
+  "id": "work.farmer.waiting",
+  "speaker": "hire:farmer",
+  "topic": "jobs",
+  "conditions": {
+   "hired_min": 1,
+   "errand": 2
+  },
+  "text": "Finish the round first. Then we talk about pay."
+ },
+ {
+  "id": "work.baker.offer",
+  "speaker": "hire:baker",
+  "topic": "jobs",
+  "conditions": {
+   "job_status": "available"
+  },
+  "text": "Dough at dawn, bread at breakfast. I could use a helper.",
+  "choices": [
+   {
+    "text": "I'll take it",
+    "short": "I'll do it",
+    "action": "accept_job"
+   },
+   {
+    "text": "What does it pay?",
+    "short": "Pay?",
+    "next": "work.baker.pay"
+   },
+   {
+    "text": "What would I have to do?",
+    "short": "What is it?",
+    "next": "work.baker.details"
+   }
+  ]
+ },
+ {
+  "id": "work.baker.pay",
+  "speaker": "hire:baker",
+  "topic": "node",
+  "text": "{pay} gold, and yesterday's rolls.",
+  "choices": [
+   {
+    "text": "Agreed",
+    "action": "accept_job"
+   },
+   {
+    "text": "And what is it?",
+    "short": "The work?",
+    "next": "work.baker.details"
+   },
+   {
+    "text": "Not today",
+    "action": "topics"
+   }
+  ]
+ },
+ {
+  "id": "work.baker.details",
+  "speaker": "hire:baker",
+  "topic": "node",
+  "text": "Knead, shape, bake. And don't open the oven to look. Everybody opens the oven to look.",
+  "choices": [
+   {
+    "text": "I'll take it",
+    "action": "accept_job"
+   },
+   {
+    "text": "What does it pay?",
+    "short": "Pay?",
+    "next": "work.baker.pay"
+   },
+   {
+    "text": "Not today",
+    "short": "No",
+    "action": "topics"
+   }
+  ]
+ },
+ {
+  "id": "work.baker.start",
+  "speaker": "hire:baker",
+  "topic": "jobs",
+  "conditions": {
+   "hired_min": 1,
+   "shift": 1
+  },
+  "text": "The dough has risen, {rank}. Have you?",
+  "choices": [
+   {
+    "text": "Let's start",
+    "action": "start_shift"
+   },
+   {
+    "text": "Not now",
+    "action": "topics"
+   },
+   {
+    "text": "I quit",
+    "action": "leave_job"
+   }
+  ]
+ },
+ {
+  "id": "work.baker.closed",
+  "speaker": "hire:baker",
+  "topic": "jobs",
+  "conditions": {
+   "hired_min": 1,
+   "shift": 0,
+   "errand": 0
+  },
+  "text": "I bake from {from} to {to}. Come early."
+ },
+ {
+  "id": "work.baker.waiting",
+  "speaker": "hire:baker",
+  "topic": "jobs",
+  "conditions": {
+   "hired_min": 1,
+   "errand": 2
+  },
+  "text": "Finish the round first. Then we talk about pay."
+ },
+ {
+  "id": "work.tailor.offer",
+  "speaker": "hire:tailor",
+  "topic": "jobs",
+  "conditions": {
+   "job_status": "available"
+  },
+  "text": "I have eleven coats to finish and ten fingers. Can you sew?",
+  "choices": [
+   {
+    "text": "I'll take it",
+    "short": "I'll do it",
+    "action": "accept_job"
+   },
+   {
+    "text": "What does it pay?",
+    "short": "Pay?",
+    "next": "work.tailor.pay"
+   },
+   {
+    "text": "What would I have to do?",
+    "short": "What is it?",
+    "next": "work.tailor.details"
+   }
+  ]
+ },
+ {
+  "id": "work.tailor.pay",
+  "speaker": "hire:tailor",
+  "topic": "node",
+  "text": "{pay} gold. Thread is on me.",
+  "choices": [
+   {
+    "text": "Agreed",
+    "action": "accept_job"
+   },
+   {
+    "text": "And what is it?",
+    "short": "The work?",
+    "next": "work.tailor.details"
+   },
+   {
+    "text": "Not today",
+    "action": "topics"
+   }
+  ]
+ },
+ {
+  "id": "work.tailor.details",
+  "speaker": "hire:tailor",
+  "topic": "node",
+  "text": "Hold the pins, cut on the line, sew where I drew. Do not improvise.",
+  "choices": [
+   {
+    "text": "I'll take it",
+    "action": "accept_job"
+   },
+   {
+    "text": "What does it pay?",
+    "short": "Pay?",
+    "next": "work.tailor.pay"
+   },
+   {
+    "text": "Not today",
+    "short": "No",
+    "action": "topics"
+   }
+  ]
+ },
+ {
+  "id": "work.tailor.start",
+  "speaker": "hire:tailor",
+  "topic": "jobs",
+  "conditions": {
+   "hired_min": 1,
+   "shift": 1
+  },
+  "text": "Needles are ready, {rank}. Sit down.",
+  "choices": [
+   {
+    "text": "Let's start",
+    "action": "start_shift"
+   },
+   {
+    "text": "Not now",
+    "action": "topics"
+   },
+   {
+    "text": "I quit",
+    "action": "leave_job"
+   }
+  ]
+ },
+ {
+  "id": "work.tailor.closed",
+  "speaker": "hire:tailor",
+  "topic": "jobs",
+  "conditions": {
+   "hired_min": 1,
+   "shift": 0,
+   "errand": 0
+  },
+  "text": "I sew while there is light, from {from} to {to}."
+ },
+ {
+  "id": "work.tailor.waiting",
+  "speaker": "hire:tailor",
+  "topic": "jobs",
+  "conditions": {
+   "hired_min": 1,
+   "errand": 2
+  },
+  "text": "Finish the round first. Then we talk about pay."
+ },
+ {
+  "id": "work.librarian.offer",
+  "speaker": "hire:librarian",
+  "topic": "jobs",
+  "conditions": {
+   "job_status": "available"
+  },
+  "text": "Somebody has to put the books back. Somebody is not me, my knees are done with ladders.",
+  "choices": [
+   {
+    "text": "I'll take it",
+    "short": "I'll do it",
+    "action": "accept_job"
+   },
+   {
+    "text": "What does it pay?",
+    "short": "Pay?",
+    "next": "work.librarian.pay"
+   },
+   {
+    "text": "What would I have to do?",
+    "short": "What is it?",
+    "next": "work.librarian.details"
+   }
+  ]
+ },
+ {
+  "id": "work.librarian.pay",
+  "speaker": "hire:librarian",
+  "topic": "node",
+  "text": "{pay} gold, and you may read what you carry.",
+  "choices": [
+   {
+    "text": "Agreed",
+    "action": "accept_job"
+   },
+   {
+    "text": "And what is it?",
+    "short": "The work?",
+    "next": "work.librarian.details"
+   },
+   {
+    "text": "Not today",
+    "action": "topics"
+   }
+  ]
+ },
+ {
+  "id": "work.librarian.details",
+  "speaker": "hire:librarian",
+  "topic": "node",
+  "text": "Sort, dust, find. And if a visitor whispers, whisper back.",
+  "choices": [
+   {
+    "text": "I'll take it",
+    "action": "accept_job"
+   },
+   {
+    "text": "What does it pay?",
+    "short": "Pay?",
+    "next": "work.librarian.pay"
+   },
+   {
+    "text": "Not today",
+    "short": "No",
+    "action": "topics"
+   }
+  ]
+ },
+ {
+  "id": "work.librarian.start",
+  "speaker": "hire:librarian",
+  "topic": "jobs",
+  "conditions": {
+   "hired_min": 1,
+   "shift": 1
+  },
+  "text": "Forty books to shelve, {rank}. Shall we start?",
+  "choices": [
+   {
+    "text": "Let's start",
+    "action": "start_shift"
+   },
+   {
+    "text": "Not now",
+    "action": "topics"
+   },
+   {
+    "text": "I quit",
+    "action": "leave_job"
+   }
+  ]
+ },
+ {
+  "id": "work.librarian.closed",
+  "speaker": "hire:librarian",
+  "topic": "jobs",
+  "conditions": {
+   "hired_min": 1,
+   "shift": 0,
+   "errand": 0
+  },
+  "text": "The library is open from {from} to {to}."
+ },
+ {
+  "id": "work.librarian.waiting",
+  "speaker": "hire:librarian",
+  "topic": "jobs",
+  "conditions": {
+   "hired_min": 1,
+   "errand": 2
+  },
+  "text": "Finish the round first. Then we talk about pay."
+ },
+ {
+  "id": "work.healer.offer",
+  "speaker": "hire:healer",
+  "topic": "jobs",
+  "conditions": {
+   "job_status": "available"
+  },
+  "text": "I have two hands and a full house. Do you faint when you see blood?",
+  "choices": [
+   {
+    "text": "I'll take it",
+    "short": "I'll do it",
+    "action": "accept_job"
+   },
+   {
+    "text": "What does it pay?",
+    "short": "Pay?",
+    "next": "work.healer.pay"
+   },
+   {
+    "text": "What would I have to do?",
+    "short": "What is it?",
+    "next": "work.healer.details"
+   }
+  ]
+ },
+ {
+  "id": "work.healer.pay",
+  "speaker": "hire:healer",
+  "topic": "node",
+  "text": "{pay} gold. And somebody will thank you, which is rarer.",
+  "choices": [
+   {
+    "text": "Agreed",
+    "action": "accept_job"
+   },
+   {
+    "text": "And what is it?",
+    "short": "The work?",
+    "next": "work.healer.details"
+   },
+   {
+    "text": "Not today",
+    "action": "topics"
+   }
+  ]
+ },
+ {
+  "id": "work.healer.details",
+  "speaker": "hire:healer",
+  "topic": "node",
+  "text": "Boil the linen, mix the salve, hold a hand. The last one is the most important.",
+  "choices": [
+   {
+    "text": "I'll take it",
+    "action": "accept_job"
+   },
+   {
+    "text": "What does it pay?",
+    "short": "Pay?",
+    "next": "work.healer.pay"
+   },
+   {
+    "text": "Not today",
+    "short": "No",
+    "action": "topics"
+   }
+  ]
+ },
+ {
+  "id": "work.healer.start",
+  "speaker": "hire:healer",
+  "topic": "jobs",
+  "conditions": {
+   "hired_min": 1,
+   "shift": 1
+  },
+  "text": "They are waiting, {rank}. Wash your hands first.",
+  "choices": [
+   {
+    "text": "Let's start",
+    "action": "start_shift"
+   },
+   {
+    "text": "Not now",
+    "action": "topics"
+   },
+   {
+    "text": "I quit",
+    "action": "leave_job"
+   }
+  ]
+ },
+ {
+  "id": "work.healer.closed",
+  "speaker": "hire:healer",
+  "topic": "jobs",
+  "conditions": {
+   "hired_min": 1,
+   "shift": 0,
+   "errand": 0
+  },
+  "text": "I see people from {from} to {to}. Not that it stops them."
+ },
+ {
+  "id": "work.healer.waiting",
+  "speaker": "hire:healer",
+  "topic": "jobs",
+  "conditions": {
+   "hired_min": 1,
+   "errand": 2
+  },
+  "text": "Finish the round first. Then we talk about pay."
+ },
+ {
+  "id": "work.lumberjack.offer",
+  "speaker": "hire:lumberjack",
+  "topic": "jobs",
+  "conditions": {
+   "job_status": "available"
+  },
+  "text": "There is a trunk back there that laughs at me. Want to help me laugh back?",
+  "choices": [
+   {
+    "text": "I'll take it",
+    "short": "I'll do it",
+    "action": "accept_job"
+   },
+   {
+    "text": "What does it pay?",
+    "short": "Pay?",
+    "next": "work.lumberjack.pay"
+   },
+   {
+    "text": "What would I have to do?",
+    "short": "What is it?",
+    "next": "work.lumberjack.details"
+   }
+  ]
+ },
+ {
+  "id": "work.lumberjack.pay",
+  "speaker": "hire:lumberjack",
+  "topic": "node",
+  "text": "{pay} gold a day, and firewood.",
+  "choices": [
+   {
+    "text": "Agreed",
+    "action": "accept_job"
+   },
+   {
+    "text": "And what is it?",
+    "short": "The work?",
+    "next": "work.lumberjack.details"
+   },
+   {
+    "text": "Not today",
+    "action": "topics"
+   }
+  ]
+ },
+ {
+  "id": "work.lumberjack.details",
+  "speaker": "hire:lumberjack",
+  "topic": "node",
+  "text": "Saw, trim, haul. Look up before you look proud.",
+  "choices": [
+   {
+    "text": "I'll take it",
+    "action": "accept_job"
+   },
+   {
+    "text": "What does it pay?",
+    "short": "Pay?",
+    "next": "work.lumberjack.pay"
+   },
+   {
+    "text": "Not today",
+    "short": "No",
+    "action": "topics"
+   }
+  ]
+ },
+ {
+  "id": "work.lumberjack.start",
+  "speaker": "hire:lumberjack",
+  "topic": "jobs",
+  "conditions": {
+   "hired_min": 1,
+   "shift": 1
+  },
+  "text": "The saw has two handles, {rank}. Take one.",
+  "choices": [
+   {
+    "text": "Let's start",
+    "action": "start_shift"
+   },
+   {
+    "text": "Not now",
+    "action": "topics"
+   },
+   {
+    "text": "I quit",
+    "action": "leave_job"
+   }
+  ]
+ },
+ {
+  "id": "work.lumberjack.closed",
+  "speaker": "hire:lumberjack",
+  "topic": "jobs",
+  "conditions": {
+   "hired_min": 1,
+   "shift": 0,
+   "errand": 0
+  },
+  "text": "I cut from {from} to {to}. In the dark, the tree wins."
+ },
+ {
+  "id": "work.lumberjack.waiting",
+  "speaker": "hire:lumberjack",
+  "topic": "jobs",
+  "conditions": {
+   "hired_min": 1,
+   "errand": 2
+  },
+  "text": "Finish the round first. Then we talk about pay."
+ },
+ {
+  "id": "potos.innkeeper.work_offer",
+  "speaker": "potos.innkeeper.01",
+  "topic": "jobs",
+  "conditions": {
+   "time_after": "16:00",
+   "relationship_min": 5,
+   "job_status": "available"
+  },
+  "text": [
+   "Bruno pays his helpers late. I don't.",
+   "We could use another pair of hands tonight. Interested?"
+  ],
+  "choices": [
+   {
+    "text": "I could use some work.",
+    "short": "I could",
+    "action": "accept_job"
+   },
+   {
+    "text": "What would I have to do?",
+    "short": "What is it?",
+    "next": "work.innkeeper.details"
+   },
+   {
+    "text": "Not today.",
+    "short": "No",
+    "action": "close"
+   }
+  ]
+ }
+]

@@ -167,6 +167,7 @@ static int som_look_creator_video(const void *data,unsigned width,unsigned heigh
     const SomLookAnim *a=m->anim<look_anim_count?&look_anims[m->anim]:NULL;
     int lack=0;unsigned fit=0,at=0;const char *warning="NO PICTURE OF THIS MOVE";
 
+    if(m->person){som_people_panel(m,width,height,row,a?a->name:NULL,view);return 1;}
     if(m->facing==5u){                             /* all four sides at once, for one-sided things */
         som_creator_draw(m,overlay_frame,width,height,row,pixel_format,&look_lib,&head_pack,a?a->name:NULL,NULL);
         static const char *const names[4]={"FRONT","RIGHT","BACK","LEFT"};
@@ -204,6 +205,22 @@ static int som_look_creator_video(const void *data,unsigned width,unsigned heigh
     }
     som_present(width,height,row);
     return 1;
+}
+/* The equip menu's doll: the hero in the chosen occasion's clothes, turning. */
+static void som_gear_doll(uint8_t *pixels,unsigned width,unsigned height,size_t pitch){
+    static const unsigned order[4]={SOM_RIG_FRONT,SOM_RIG_RIGHT,SOM_RIG_BACK,SOM_RIG_LEFT};
+    static uint8_t img[SOM_RIG_BOX][SOM_RIG_BOX],blade[SOM_LOOK_PV][SOM_LOOK_PV];uint16_t five[5]={0};int behind=0;unsigned at=0;
+    const unsigned who=gear_menu.who%SOM_PARTY_MEMBERS,view=order[(frame_number/72ul)%4ul];
+    som_heads_load();som_look_load(0);som_look_anims_make();
+    if(!som_look_anim_picture(who,0,1u,view,-1,frame_number,img,blade,&behind,five,&at))return;
+    const SomAppearance a=som_gear_look(&look_own[who],&look_wardrobe[who],gear_menu.occasion);
+    som_look_preview(&a,who,som_disc_member_class(&disciplines,who),(const uint8_t(*)[SOM_RIG_BOX])img,som_look_facing_byte(view),NULL,0u,
+                     NULL,0,five,SOM_ANIM_IDLE,NULL,NULL);
+    int l=SOM_RIG_BOX,r=-1,b=0;
+    for(int y=0;y<SOM_RIG_BOX;y++)for(int x=0;x<SOM_RIG_BOX;x++)if(img[y][x]){if(x<l)l=x;if(x>r)r=x;if(y>b)b=y;}
+    uint8_t *const was=overlay_frame;overlay_frame=pixels;                 /* the page's own frame */
+    som_look_preview_blit(width,height,pitch,SOM_LOOK_PV_X+(l+r+1)/2,SOM_LOOK_PV_Y+b,210,150,2,170,46,246,172);
+    overlay_frame=was;
 }
 /* A mouse or a finger, in base pixels of the picture. 0: this frontend has none. */
 static int som_creator_pointer(SomCreatorPointer *p){
@@ -248,6 +265,16 @@ static void som_creator_service(SomCreator *m){
     if(ask==SOM_CREATOR_ASK_SAVE||ask==SOM_CREATOR_ASK_LOAD)snprintf(path,sizeof(path),SOM_LOOK_PRESET,(unsigned)m->preset+1u);
     else if(ask==SOM_CREATOR_ASK_EXPORT)snprintf(path,sizeof(path),SOM_LOOK_EXPORT,names[m->slot%3u]);
     else snprintf(path,sizeof(path),"%s",SOM_LOOK_IMPORT);
+    if(ask==SOM_CREATOR_ASK_EXPORT&&m->people){                    /* in play everybody is a JSON profile, heroes too */
+        const int ok=som_people_export(m,path,sizeof(path));
+        som_creator_say(m,ok?"EXPORTED TO SOM_LOOKS":"COULD NOT WRITE IT");
+        fprintf(stderr,"[som-ai] CREATOR %s %s\n",ok?"wrote":"could not write",path);
+        return;
+    }
+    if(ask==SOM_CREATOR_ASK_IMPORT&&m->people){
+        const int ok=som_people_import(m);
+        if(ok>=0){som_creator_say(m,ok?"LOADED":"IMPORT.JSON IS NOT RIGHT");fprintf(stderr,"[som-ai] CREATOR import.json %s\n",ok?"read":"refused");return;}
+    }
     if(ask==SOM_CREATOR_ASK_SAVE||ask==SOM_CREATOR_ASK_EXPORT){
         const size_t n=som_appearance_format(&m->look,text,sizeof(text));
         const int ok=n&&som_look_file_write(path,text,n);
@@ -256,7 +283,7 @@ static void som_creator_service(SomCreator *m){
     }else{
         SomAppearance a;
         const int ok=som_look_file(path,text,sizeof(text))&&som_appearance_parse(text,&a,NULL);
-        if(ok){m->look=a;som_look_history_push(&m->history,&m->look);}
+        if(ok){if(!m->person)som_gear_keep(&m->look,&a);m->look=a;som_look_history_push(&m->history,&m->look);}
         som_creator_say(m,ok?"LOADED":ask==SOM_CREATOR_ASK_LOAD?"THIS SLOT IS EMPTY":"NO SOM_LOOKS/IMPORT.TXT");
         fprintf(stderr,"[som-ai] CREATOR %s %s\n",ok?"read":"could not read",path);
     }
@@ -288,17 +315,17 @@ static int som_look_command(const char *c){
         for(unsigned i=0;i<3u;i++){
             const SomLookWatch *t=&look_watch[i];unsigned poses=0;
             for(unsigned p=0;p<256u;p++)poses+=t->pose[p>>3]>>(p&7u)&1u;
-            fprintf(stderr,"[som-ai] RIG WATCH %s: %lu frames, %u poses, %lu changes, %lu unknown, %lu late, %lu different, %lu left over (%lu lit or behind; party: %lu cut by the screen, %lu held)\n",
-                    som_party_names[i],t->frames,poses,t->changes,t->unknown,t->late,t->other,t->left,t->lit,rig_cut,rig_held);
+            fprintf(stderr,"[som-ai] RIG WATCH %s: %lu frames, %u poses, %lu changes, %lu unknown, %lu late, %lu different, %lu left over (%lu lit or behind; party: %lu cut by the screen, %lu torn frames)\n",
+                    som_party_names[i],t->frames,poses,t->changes,t->unknown,t->late,t->other,t->left,t->lit,rig_cut,frame.torn);
         }
         return 1;
     }
     if(!strcmp(c,"family")){                       /* which animation each hero is in, and how it was told */
         const uint8_t *ram=som_live_wram();
         for(unsigned i=0;ram&&i<SOM_PARTY_MEMBERS;i++){
-            const uint8_t *o=ram+0xE000u+0x200u*i;size_t size=0;const uint8_t *rom=som_art_rom(&size);
+            const uint8_t *o=ram+0xE000u+0x200u*i;
             if(o[0]!=1u)continue;
-            const unsigned f=som_anim_track(&look_anim[i],o,rom,size);
+            const unsigned f=frame.actor[i].family;
             fprintf(stderr,"[som-ai] LOOKS family %s %s: state %02X number %02X facing %02X frame %u script %04X; exact %lu, kept %lu, found %lu, unknown %lu\n",
                     som_party_names[i],f<SOM_ANIM_FAMILY_COUNT?som_anim_names[f]:"unknown",o[0x1C],o[0x11],o[0x10],som_word(o+0x26)>>1,som_word(o+0x16),
                     look_anim[i].exact,look_anim[i].kept,look_anim[i].found,look_anim[i].unknown);
@@ -306,7 +333,7 @@ static int som_look_command(const char *c){
         return 1;
     }
     if(!strcmp(c,"forget")){                       /* as a new start of the core: the save in play is read again */
-        memset(look_wardrobe,0,sizeof(look_wardrobe));
+        memset(look_wardrobe,0,sizeof(look_wardrobe));memset(&look_found,0,sizeof(look_found));
         for(unsigned i=0;i<SOM_PARTY_MEMBERS;i++){SomAppearance a;som_appearance_init(&a);som_look_set(i,&a);}
         prog.owner=0;prog_was_field=0;return 1;
     }
@@ -379,7 +406,7 @@ static unsigned som_look_shown(const uint8_t canvas[SOM_EDIT_BOX][SOM_EDIT_BOX],
 static void som_look_parity(unsigned width,unsigned height,size_t pitch,const uint8_t *ram,const uint8_t *oam,const uint8_t *vram,
                             const uint8_t *depth,unsigned depth_pitch){
     const int asked=look_parity_wanted;
-    if((!asked&&!look_watching)||look_parity_size<(size_t)height*pitch||ram[0xE4]!=1u||ram[0xE6]!=0x0Fu)return;
+    if((!asked&&!look_watching)||look_parity_size<(size_t)height*pitch||!frame.field||frame.light!=15u)return;
     look_parity_wanted=0;
     const unsigned sx=width>=512u?2u:1u,sy=height>=400u?2u:1u,bpp=pixel_format==1?4u:2u;
     static uint8_t cover[SOM_ARMOUR_COVER][SOM_ARMOUR_COVER],held[224][256];
@@ -388,8 +415,8 @@ static void som_look_parity(unsigned width,unsigned height,size_t pitch,const ui
         uint8_t img[SOM_ARMOUR_BOX][SOM_ARMOUR_BOX];int x0,y0;
         const uint8_t *o=ram+0xE000u+0x200u*who;
         if(o[0]!=1u||!som_armour_compose(oam,vram,who,img,&x0,&y0))continue;
-        som_rig_see(who,ram,img,&x0,&y0);
-        const SomLookDraw d=som_look_draw_of(who,ram);
+        (void)som_rig_see(who,(const uint8_t(*)[SOM_RIG_BOX])img);
+        const SomLookDraw d=som_look_draw_of(who);
         som_look_preview(&party_look[who],who,d.cls,(const uint8_t(*)[SOM_RIG_BOX])img,d.facing,d.pal,d.sway,NULL,0,NULL,d.family,NULL,NULL);
         const unsigned layer=som_owner_sprite_depth(oam,who)&31u;
         const unsigned covered=som_armour_cover(oam,vram,who,x0-8,y0-8,cover);

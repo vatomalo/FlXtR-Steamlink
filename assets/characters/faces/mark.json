@@ -1,0 +1,56 @@
+[
+ {
+  "id": "mark.tear",
+  "name": "Tear mark",
+  "slot": "mark",
+  "sided": true,
+  "color": "#3C78D8",
+  "views": [
+   {
+    "view": "front",
+    "socket": "eye",
+    "at": [0, 2],
+    "rows": ["m", "m"]
+   },
+   {
+    "view": "left",
+    "socket": "eye",
+    "at": [0, 2],
+    "rows": ["m", "m"]
+   },
+   {
+    "view": "right",
+    "socket": "none"
+   },
+   {
+    "view": "back",
+    "socket": "none"
+   }
+  ]
+ },
+ {
+  "id": "mark.stripes",
+  "name": "Cheek stripes",
+  "slot": "mark",
+  "mirror": "safe",
+  "color": "#C83C3C",
+  "views": [
+   {
+    "view": "front",
+    "socket": "face",
+    "at": [-3, 2],
+    "rows": ["mm....mm", "m......m"]
+   },
+   {
+    "view": "right",
+    "socket": "face",
+    "at": [-2, 2],
+    "rows": ["mm", ".m"]
+   },
+   {
+    "view": "back",
+    "socket": "none"
+   }
+  ]
+ }
+]

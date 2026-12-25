@@ -1,0 +1,188 @@
+[
+ {
+  "id": "native",
+  "for": "any",
+  "ages": ["child", "young", "adult"]
+ },
+ {
+  "id": "head.80",
+  "for": "any",
+  "ages": ["child", "young", "adult"]
+ },
+ {
+  "id": "head.ac",
+  "for": "any",
+  "ages": ["child", "young", "adult"]
+ },
+ {
+  "id": "head.b2",
+  "for": "man",
+  "ages": ["young", "adult"]
+ },
+ {
+  "id": "head.c0",
+  "for": "man",
+  "ages": ["young", "adult"]
+ },
+ {
+  "id": "head.c3",
+  "for": "man",
+  "ages": ["young", "adult"]
+ },
+ {
+  "id": "head.8d",
+  "for": "man",
+  "ages": ["young", "adult"]
+ },
+ {
+  "id": "head.e4",
+  "for": "man",
+  "ages": ["young", "adult"]
+ },
+ {
+  "id": "head.a7",
+  "for": "man",
+  "ages": ["child", "young", "adult"]
+ },
+ {
+  "id": "head.b5",
+  "for": "man",
+  "ages": ["child", "young", "adult"]
+ },
+ {
+  "id": "head.9d",
+  "for": "man",
+  "ages": ["elder"]
+ },
+ {
+  "id": "head.aa",
+  "for": "man",
+  "ages": ["elder"]
+ },
+ {
+  "id": "head.bb",
+  "for": "man",
+  "ages": ["elder"]
+ },
+ {
+  "id": "head.81",
+  "for": "woman",
+  "ages": ["young", "adult"]
+ },
+ {
+  "id": "head.a0",
+  "for": "woman",
+  "ages": ["young", "adult"]
+ },
+ {
+  "id": "head.b1",
+  "for": "woman",
+  "ages": ["young", "adult"]
+ },
+ {
+  "id": "head.b4",
+  "for": "woman",
+  "ages": ["young", "adult"]
+ },
+ {
+  "id": "head.ba",
+  "for": "woman",
+  "ages": ["young", "adult"]
+ },
+ {
+  "id": "head.bc",
+  "for": "woman",
+  "ages": ["young", "adult"]
+ },
+ {
+  "id": "head.c6",
+  "for": "woman",
+  "ages": ["young", "adult"]
+ },
+ {
+  "id": "head.cb",
+  "for": "woman",
+  "ages": ["young", "adult"]
+ },
+ {
+  "id": "head.e5",
+  "for": "woman",
+  "ages": ["young", "adult"]
+ },
+ {
+  "id": "head.a8",
+  "for": "woman",
+  "ages": ["young", "adult"]
+ },
+ {
+  "id": "head.ca",
+  "for": "woman",
+  "ages": ["elder"]
+ },
+ {
+  "id": "head.ae",
+  "for": "man",
+  "ages": ["elder"],
+  "hat": "own"
+ },
+ {
+  "id": "head.c9",
+  "for": "man",
+  "ages": ["elder"],
+  "hat": "own"
+ },
+ {
+  "id": "head.90",
+  "for": "man",
+  "ages": ["adult"],
+  "hat": "own"
+ },
+ {
+  "id": "head.cf",
+  "for": "man",
+  "ages": ["adult"],
+  "hat": "own"
+ },
+ {
+  "id": "head.a4",
+  "for": "woman",
+  "ages": ["adult"],
+  "hat": "own"
+ },
+ {
+  "id": "head.c5",
+  "for": "woman",
+  "ages": ["adult"],
+  "hat": "own"
+ },
+ {
+  "id": "head.a6",
+  "for": "woman",
+  "ages": ["adult"],
+  "hat": "own"
+ },
+ {
+  "id": "head.b6",
+  "for": "man",
+  "ages": ["young", "adult"],
+  "hat": "uniform"
+ },
+ {
+  "id": "head.b7",
+  "for": "man",
+  "ages": ["young", "adult"],
+  "hat": "uniform"
+ },
+ {
+  "id": "head.b9",
+  "for": "man",
+  "ages": ["young", "adult"],
+  "hat": "uniform"
+ },
+ {
+  "id": "head.bd",
+  "for": "man",
+  "ages": ["young", "adult"],
+  "hat": "uniform"
+ }
+]

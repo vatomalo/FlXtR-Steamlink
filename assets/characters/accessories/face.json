@@ -1,0 +1,399 @@
+[
+ {
+  "id": "face.patch",
+  "name": "Eyepatch",
+  "slot": "face",
+  "sided": true,
+  "covers": "eye",
+  "color": "#3C3C48",
+  "views": [
+   {
+    "view": "front",
+    "socket": "eye",
+    "at": [-5, -2],
+    "rows": ["d.......", ".dd.mmm.", "...dmlmd", "....mmm.", ".....m.."]
+   },
+   {
+    "view": "left",
+    "socket": "eye",
+    "at": [-2, -2],
+    "rows": ["....dddd", "mmmd....", "mlm.....", "mmm.....", ".m......"]
+   },
+   {
+    "view": "right",
+    "socket": "face",
+    "at": [-7, -3],
+    "rows": [".....dddd", "ddddd...."]
+   },
+   {
+    "view": "back",
+    "socket": "hair",
+    "at": [-6, -2],
+    "rows": ["........ddddd", "....dddd.....", "dddd........."]
+   }
+  ]
+ },
+ {
+  "id": "face.glasses",
+  "name": "Glasses",
+  "slot": "face",
+  "mirror": "safe",
+  "views": [
+   {
+    "view": "front",
+    "socket": "face",
+    "at": [-4, -1],
+    "rows": [".ooo..ooo.", "o...oo...o", "o...oo...o", ".ooo..ooo."]
+   },
+   {
+    "view": "right",
+    "socket": "face",
+    "at": [-5, -1],
+    "rows": ["....oooo", "ooooo..o", "....o..o", "....oooo"]
+   },
+   {
+    "view": "back",
+    "socket": "none"
+   }
+  ]
+ },
+ {
+  "id": "face.mask",
+  "name": "Cloth mask",
+  "slot": "face",
+  "mirror": "safe",
+  "color": "#4A5A86",
+  "views": [
+   {
+    "view": "front",
+    "socket": "face",
+    "at": [-4, 2],
+    "flags": ["spare-hair"],
+    "rows": ["dmlmmmmlmd", ".dmmmmmmd.", "..dddddd.."]
+   },
+   {
+    "view": "right",
+    "socket": "face",
+    "at": [-4, 2],
+    "flags": ["spare-hair"],
+    "rows": ["dmmlmmm.", ".dmmmmm.", "..dddd.."]
+   },
+   {
+    "view": "back",
+    "socket": "none"
+   }
+  ]
+ },
+ {
+  "id": "face.fox",
+  "name": "Fox mask",
+  "slot": "face",
+  "rank": 3,
+  "about": "White lacquer, red whiskers.",
+  "mirror": "safe",
+  "color": "#ECE8E0",
+  "accent": "#C03A3A",
+  "views": [
+   {
+    "view": "front",
+    "socket": "face",
+    "at": [-6, -7],
+    "rows": ["ol.........lo", "omo.......omo", "ommoooooooMmo", "ommlllmmmmmmo", "ommMmmmmmMmmo", "omxxmmmmmxxmo", "omxxmlmmmxxdo", ".MmmmlmmmmMo.", ".MMmmxxmmMMo.", "..omxmmxmdo..", "...odmmddo...", "....ooooo...."]
+   },
+   {
+    "view": "right",
+    "socket": "face",
+    "at": [-4, -7],
+    "rows": ["..lo......", "..omo.....", "oommmooo..", "ommmmmmo..", "ommmMmmo..", "ommmxxmo..", "ommmxxmmo.", ".oMMmmmmxo", ".oMMMmxxo.", "..odmmmo..", "...oooo..."]
+   },
+   {
+    "view": "back",
+    "socket": "hair",
+    "at": [-6, -4],
+    "rows": ["ddddddddddddd"]
+   }
+  ]
+ },
+ {
+  "id": "face.cat",
+  "name": "Cat mask",
+  "slot": "face",
+  "rank": 3,
+  "about": "Night watch, no name given.",
+  "mirror": "safe",
+  "color": "#ECE8E0",
+  "accent": "#4A7A5A",
+  "views": [
+   {
+    "view": "front",
+    "socket": "face",
+    "at": [-6, -7],
+    "rows": ["oo.........oo", "omo.......omo", "ommoooooooMmo", "ommllMMMmmmmo", "ommmmmMmmmmmo", "omxxmmmmmxxmo", "omxxmlmmmxxdo", ".ommmmmmmmmo.", "MMmmmxxmmmMMo", ".oMmmmmmmMdo.", "..oddmmmddo..", "....ooooo...."]
+   },
+   {
+    "view": "right",
+    "socket": "face",
+    "at": [-4, -7],
+    "rows": ["..oo......", "..omo.....", "oommmooo..", "ommmmMMo..", "ommmmmmo..", "ommmxxmo..", "ommmxxmmo.", ".ommmmmmxo", ".oMMMmmmo.", "..odmMmo..", "...oooo..."]
+   },
+   {
+    "view": "back",
+    "socket": "hair",
+    "at": [-6, -4],
+    "rows": ["ddddddddddddd"]
+   }
+  ]
+ },
+ {
+  "id": "face.hawk",
+  "name": "Hawk mask",
+  "slot": "face",
+  "rank": 3,
+  "about": "A hooked beak, no mouth.",
+  "mirror": "safe",
+  "color": "#DCD8CC",
+  "accent": "#6A4A8A",
+  "views": [
+   {
+    "view": "front",
+    "socket": "face",
+    "at": [-6, -7],
+    "rows": ["..ooooooooo..", ".ommlllmmmmo.", "ommMMlllMMmmo", "omMmmmmmmmMmo", "ommmmmmmmmmmo", "omxxmmmmmxxmo", "ommxxmLmxxmdo", ".ommmMLMmmmo.", "..omMMMMMmo..", "...odMMMdo...", "....odMdo....", ".....ooo....."]
+   },
+   {
+    "view": "right",
+    "socket": "face",
+    "at": [-4, -7],
+    "rows": ["..ooooo...", ".ommmmmo..", "ommMMMmo..", "omMmmmmo..", "ommmmmmo..", "ommmxxmo..", "ommmmxmMo.", ".ommmmMMMo", "..ommmMMMo", "...odmmoMo", "....ooo.o."]
+   },
+   {
+    "view": "back",
+    "socket": "hair",
+    "at": [-6, -4],
+    "rows": ["ddddddddddddd"]
+   }
+  ]
+ },
+ {
+  "id": "face.oni",
+  "name": "Oni half mask",
+  "slot": "face",
+  "rank": 3,
+  "about": "Only the grin shows.",
+  "mirror": "safe",
+  "color": "#A83038",
+  "accent": "#E8DCC0",
+  "views": [
+   {
+    "view": "front",
+    "socket": "face",
+    "at": [-6, -7],
+    "rows": [".............", ".............", ".............", ".............", ".............", ".............", ".............", "ommmmmommmmmo", "ommLmmdmmLmmo", ".odLLLLLLLdo.", "..odLdLdLdo..", "...ooooooo..."]
+   },
+   {
+    "view": "right",
+    "socket": "face",
+    "at": [-4, -7],
+    "rows": ["........", "........", "........", "........", "........", "........", "........", "ommmmmmo", "ommmLmmo", ".oddLLLo", "..oddLdo", "...oooo."]
+   },
+   {
+    "view": "back",
+    "socket": "hair",
+    "at": [-6, -4],
+    "rows": ["ddddddddddddd"]
+   }
+  ]
+ },
+ {
+  "id": "face.moon",
+  "name": "Moon mask",
+  "slot": "face",
+  "rank": 4,
+  "about": "A crescent and two dark holes.",
+  "mirror": "safe",
+  "color": "#D8DCEC",
+  "accent": "#5A62A8",
+  "views": [
+   {
+    "view": "front",
+    "socket": "face",
+    "at": [-6, -7],
+    "rows": ["..ooooooooo..", ".ollllmmmmmo.", "ollllMMMmmmmo", "olllMMmmmmmdo", "ommMMmmmmmmdo", "omxxMmmmmxxdo", "omxxMMmmmxxdo", ".ommMMMmmmdo.", ".ommmmMMMmdo.", "..ommmmmddo..", "...odddddo...", "....ooooo...."]
+   },
+   {
+    "view": "right",
+    "socket": "face",
+    "at": [-4, -7],
+    "rows": ["..ooooo.", ".omllmmo", "ommllmmo", "ommmmMMo", "ommmMMmo", "ommmxxmo", "ommmxxmo", ".ommMMmo", ".odmmMMo", "..oddmmo", "...oooo."]
+   },
+   {
+    "view": "back",
+    "socket": "hair",
+    "at": [-6, -4],
+    "rows": ["ddddddddddddd"]
+   }
+  ]
+ },
+ {
+  "id": "face.rebreather",
+  "name": "Rebreather",
+  "slot": "face",
+  "rank": 2,
+  "about": "For rain country and bad air.",
+  "mirror": "safe",
+  "color": "#5A626C",
+  "accent": "#C8A050",
+  "views": [
+   {
+    "view": "front",
+    "socket": "face",
+    "at": [-5, 1],
+    "flags": ["spare-hair"],
+    "rows": ["d.........d", "dmoooooooml", ".dmMMdMMmd.", "..oMMoMMo..", "...oo.oo..."]
+   },
+   {
+    "view": "right",
+    "socket": "face",
+    "at": [-4, 1],
+    "flags": ["spare-hair"],
+    "rows": ["d.......", "dmmoooo.", ".ddmMMMo", "...oMMMo", "....ooo."]
+   },
+   {
+    "view": "back",
+    "socket": "none"
+   }
+  ]
+ },
+ {
+  "id": "face.halfmask",
+  "name": "Fitted half mask",
+  "slot": "face",
+  "rank": 1,
+  "about": "Black cloth, nose to neck.",
+  "mirror": "safe",
+  "color": "#2C3040",
+  "views": [
+   {
+    "view": "front",
+    "socket": "face",
+    "at": [-5, 1],
+    "flags": ["spare-hair"],
+    "rows": [".dmlmmmmmd.", ".dmmlmmmmd.", "..dmmmmmd..", "..ddmmmdd.."]
+   },
+   {
+    "view": "right",
+    "socket": "face",
+    "at": [-4, 1],
+    "flags": ["spare-hair"],
+    "rows": ["dmmmlmmm.", ".dmmmmmm.", ".ddmmmm..", "..dddd..."]
+   },
+   {
+    "view": "back",
+    "socket": "none"
+   }
+  ]
+ },
+ {
+  "id": "face.wraps",
+  "name": "Wound wraps",
+  "slot": "face",
+  "rank": 1,
+  "about": "Only one eye stays free.",
+  "sided": true,
+  "covers": "eye",
+  "color": "#E0D8C0",
+  "accent": "#B8AC8C",
+  "views": [
+   {
+    "view": "front",
+    "socket": "face",
+    "at": [-6, -4],
+    "rows": ["..mmmmmmmmmml", "....mmmmmdddm", "......ommmmmm", "......ommmlmm", ".....mmddddm.", "..mmmmmmmmmm.", "...dddmmddd.."]
+   },
+   {
+    "view": "left",
+    "socket": "face",
+    "at": [-4, -4],
+    "rows": ["mmmmmmmmm", "mmmmddddd", "ommmmmmmm", "ommmmmlmm", "mmmmdddd.", "mmmmmmmm.", ".dddddd.."]
+   },
+   {
+    "view": "right",
+    "socket": "face",
+    "at": [-5, -4],
+    "rows": ["mmmmmmmm.", "dddddd...", "mmmm.....", "mddd.....", "mmmm.....", "dddd.....", "mmmm.....", ".dmmmmm.."]
+   },
+   {
+    "view": "back",
+    "socket": "hair",
+    "at": [-6, -4],
+    "rows": ["mmmmmmmmmmmmm.", "ddddmmmmdddddd", "mmmmmmmmmmmmm."]
+   }
+  ]
+ },
+ {
+  "id": "face.visor",
+  "name": "Night visor",
+  "slot": "face",
+  "rank": 2,
+  "about": "Smoked glass from the foundry.",
+  "mirror": "safe",
+  "color": "#3A3E4C",
+  "accent": "#50C8E0",
+  "views": [
+   {
+    "view": "front",
+    "socket": "face",
+    "at": [-6, -2],
+    "rows": ["dooooooooooo", "doDMLMMMMDod", ".oDMMMMMMDo.", "..oooooooo.."]
+   },
+   {
+    "view": "right",
+    "socket": "face",
+    "at": [-7, -2],
+    "rows": ["....oooooo.", "dddddoDMLMo", "....oDMMMo.", ".....oooo.."]
+   },
+   {
+    "view": "back",
+    "socket": "hair",
+    "at": [-6, -3],
+    "rows": ["ddddddddddddd"]
+   }
+  ]
+ },
+ {
+  "id": "face.lens",
+  "name": "Range lens",
+  "slot": "face",
+  "rank": 2,
+  "about": "Counts paces to the target.",
+  "sided": true,
+  "color": "#7A6A50",
+  "accent": "#E05050",
+  "views": [
+   {
+    "view": "front",
+    "socket": "face",
+    "at": [-7, -3],
+    "rows": [".........dddd", ".......ooood.", "......omLMmo.", "......oMMDmo.", ".......oooo.."]
+   },
+   {
+    "view": "left",
+    "socket": "face",
+    "at": [-4, -3],
+    "rows": ["..ddddddd", "oooodd...", "omLMo....", "oMDMo....", ".ooo....."]
+   },
+   {
+    "view": "right",
+    "socket": "face",
+    "at": [-7, -3],
+    "rows": ["ddddddddd"]
+   },
+   {
+    "view": "back",
+    "socket": "hair",
+    "at": [-6, -3],
+    "rows": ["ddddddddddddd"]
+   }
+  ]
+ }
+]

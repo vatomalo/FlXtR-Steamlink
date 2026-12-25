@@ -1,0 +1,538 @@
+[
+ {
+  "id": "cloak.long",
+  "name": "Long cloak",
+  "slot": "cloak",
+  "rank": 2,
+  "mirror": "safe",
+  "color": "#8A2C38",
+  "accent": "#E0B850",
+  "views": [
+   {
+    "view": "front",
+    "socket": "back",
+    "at": [-9, 0],
+    "flags": ["behind", "sway"],
+    "rows": ["...odddddddddddddo..", "..odddddddddddddddo.", ".odmdddddddddddddmdo", ".odmdddddddddddddmdo", ".odmdddddddddddddmdo", ".odmdddddddddddddmdo", ".odmdddddddddddddmdo", ".odmdddddddddddddmdo", ".odmdddddddddddddmdo", ".odddddddddddddddddo", "..oooooooooooooooooo"]
+   },
+   {
+    "view": "front",
+    "socket": "neck",
+    "at": [-6, 0],
+    "flags": ["spare-hair"],
+    "rows": ["..odmmMMmmdo..", ".odmmmLMmmmdo.", "odmmdo..odmmdo", ".ooo......ooo."]
+   },
+   {
+    "view": "back",
+    "socket": "back",
+    "at": [-6, -1],
+    "flags": ["spare-hair", "sway"],
+    "rows": ["...odmmmmmdo..", "..odmlmmlmmdo.", ".odmmlmmlmmmdo", ".odmmlmmlmmmdo", "odmmlmmmmlmmdo", "odmmlmmmmlmmdo", "odmmlmmmmlmmdo", "odmmlmmmmlmmdo", "odmmlmmmmlmmdo", "odmdlmmmmldmdo", "oddmlmdmmlmddo", ".oooooooooooo."]
+   },
+   {
+    "view": "right",
+    "socket": "back",
+    "at": [-8, -1],
+    "flags": ["spare-hair", "spare-skin", "sway"],
+    "rows": ["....odmmo", "...odmlmo", "..odmmlmo", "..odmlmmo", ".odmmlmo.", ".odmmlmo.", ".odmlmmo.", "odmmlmo..", "odmmlmo..", "odmlmmo..", ".oddddo..", "..oooo..."]
+   }
+  ]
+ },
+ {
+  "id": "cloak.short",
+  "name": "Short cape",
+  "slot": "cloak",
+  "mirror": "safe",
+  "color": "#36507E",
+  "accent": "#E0B850",
+  "views": [
+   {
+    "view": "front",
+    "socket": "neck",
+    "at": [-7, 0],
+    "flags": ["spare-hair"],
+    "rows": ["..odmmmMMmmmdo..", ".odmmlmMLmlmmdo.", "odmmlmmmmmmlmmdo", "odmlmmmmmmmmlmdo", ".oooooooooooooo."]
+   },
+   {
+    "view": "back",
+    "socket": "neck",
+    "at": [-7, 0],
+    "flags": ["spare-hair"],
+    "rows": ["..odmmmmmmmmdo..", ".odmmlmmmmlmmdo.", "odmmlmmmmmmlmmdo", "odmmlmmmmmmlmmdo", "odmlmmmmmmmmlmdo", ".oooooooooooooo."]
+   },
+   {
+    "view": "right",
+    "socket": "neck",
+    "at": [-9, 0],
+    "flags": ["spare-hair"],
+    "rows": ["...odmmmmmdo", "..odmlmmmmdo", ".odmmlmmmmdo", ".odmlmmmmmo.", "..oooooooo.."]
+   }
+  ]
+ },
+ {
+  "id": "cloak.dusk",
+  "name": "Dusk cloak",
+  "slot": "cloak",
+  "rank": 4,
+  "about": "Black, with pale moons on it.",
+  "mirror": "safe",
+  "color": "#2C2834",
+  "accent": "#D84850",
+  "views": [
+   {
+    "view": "front",
+    "socket": "back",
+    "at": [-9, 0],
+    "flags": ["behind", "sway"],
+    "rows": ["...odddddddddddddo..", "..odddddddddddddddo.", ".odmdddddddddddddmdo", ".odmdddddddddddddmdo", ".odmdddddddddddddmdo", ".odmdddddddddddddmdo", ".odmdddddddddddddmdo", ".odmdddddddddddddmdo", ".odddddddddddddddddo", "..oooooooooooooooooo"]
+   },
+   {
+    "view": "front",
+    "socket": "neck",
+    "at": [-7, -1],
+    "flags": ["spare-hair"],
+    "rows": ["..DMM.....MMD..", ".odMMD...DMMdo.", "odmdDMD.DMDmmdo", "ommddo...odmmdo", "omddo.....oddmo", ".ooo.......ooo."]
+   },
+   {
+    "view": "back",
+    "socket": "back",
+    "at": [-7, -2],
+    "flags": ["spare-hair", "sway"],
+    "rows": ["...DMMMMMMMD...", "..odMMMMMMMdo..", ".odmmmmdmmmmdo.", ".odmwwmdmmmmdo.", ".odwmmmmmmmmdo.", ".odwmmmmmwwmdo.", ".odmwwmmwmmmdo.", ".odmmmmmwmmmdo.", ".odmmmmmmwwmdo.", ".odmmdmmmdmmdo.", ".DDDDDDDDDDDDD.", ".ooooooooooooo."]
+   },
+   {
+    "view": "right",
+    "socket": "back",
+    "at": [-8, -2],
+    "flags": ["spare-hair", "spare-skin", "sway"],
+    "rows": ["....DMMMD", "...odMMMo", "..odmmdmo", "..odwwmmo", ".odwmmmo.", ".odwmmmo.", ".odmwwmo.", "odmmmmo..", "odmmmmo..", "odmmmdo..", ".DDDDD...", "..oooo..."]
+   }
+  ]
+ },
+ {
+  "id": "cloak.ember",
+  "name": "Ember-hem coat",
+  "slot": "cloak",
+  "rank": 4,
+  "about": "White, with fire along the hem.",
+  "mirror": "safe",
+  "color": "#ECEAE4",
+  "accent": "#D8542C",
+  "views": [
+   {
+    "view": "front",
+    "socket": "back",
+    "at": [-9, 0],
+    "flags": ["behind", "sway"],
+    "rows": ["...odddddddddddddo..", "..odddddddddddddddo.", ".odmdddddddddddddmdo", ".odmdddddddddddddmdo", ".odmdddddddddddddmdo", ".odmdddddddddddddmdo", ".odmdddddddddddddmdo", ".oMmddddddddddddmMdo", ".oDMMDDDDDDDDDDDMMDo", "..oooooooooooooooooo"]
+   },
+   {
+    "view": "front",
+    "socket": "neck",
+    "at": [-7, -1],
+    "flags": ["spare-hair"],
+    "rows": ["..odmm...mmdo..", ".odmmmd.dmmmdo.", "odmmo.....ommdo", "odmo.......omdo", ".oo.........oo."]
+   },
+   {
+    "view": "back",
+    "socket": "back",
+    "at": [-7, -2],
+    "flags": ["spare-hair", "sway"],
+    "rows": ["....odmmmdo....", "...odmmlmmdo...", "..odmmmlmmmdo..", ".odmmmlmmlmmdo.", ".odmmmlmmlmmdo.", ".odmmmlmmlmmdo.", ".odmmmlmmlmmdo.", ".odmmmmmmmmmdo.", ".oMmmMmmmMmmMo.", ".oMMmMMmMMmMMo.", ".oDMMDMMDMMDMo.", ".ooooooooooooo."]
+   },
+   {
+    "view": "right",
+    "socket": "back",
+    "at": [-8, -2],
+    "flags": ["spare-hair", "spare-skin", "sway"],
+    "rows": ["....odmmo", "...odmmmo", "..odmlmmo", "..odmlmmo", ".odmlmmo.", ".odmlmmo.", ".odmlmmo.", "odmmmmo..", "oMmMmmo..", "oMMMMMo..", "DDMDMDo..", ".ooooo..."]
+   }
+  ]
+ },
+ {
+  "id": "cloak.mist",
+  "name": "Mist cloak",
+  "slot": "cloak",
+  "rank": 2,
+  "about": "Torn grey cloth, hard to see.",
+  "mirror": "safe",
+  "color": "#8A98A4",
+  "views": [
+   {
+    "view": "front",
+    "socket": "back",
+    "at": [-9, 0],
+    "flags": ["behind", "sway"],
+    "rows": ["...odddddddddddddo..", "..odddddddddddddddo.", ".odmdddddddddddddmdo", ".odmdddddddddddddmdo", ".odmdddddddddddddmdo", ".odmdddddddddddddmdo", ".odmdddddddddddddmdo", ".odmdddddddddddddmdo", ".odddddddddddddddddo", "..oooooooooooooooooo"]
+   },
+   {
+    "view": "front",
+    "socket": "neck",
+    "at": [-7, -1],
+    "flags": ["spare-hair"],
+    "rows": ["..odmmmmmmmdo..", ".odmmlmmmlmmdo.", "odmmo.....ommdo", ".oo.........oo."]
+   },
+   {
+    "view": "back",
+    "socket": "back",
+    "at": [-7, -2],
+    "flags": ["spare-hair", "sway"],
+    "rows": ["....odmmmdo....", "...odmmlmmdo...", "..odmlmmmlmdo..", ".odmmlmmmlmmdo.", ".odmlmmmmmlmdo.", ".odmlmmmmmlmdo.", ".odmmmdmmmmmdo.", ".odmmmdmmdmmdo.", ".odomdodmoomdo.", "..o.oo.oo..oo.."]
+   },
+   {
+    "view": "right",
+    "socket": "back",
+    "at": [-8, -2],
+    "flags": ["spare-hair", "spare-skin", "sway"],
+    "rows": ["....odmmo", "...odmlmo", "..odmlmmo", "..odmlmmo", ".odmlmmo.", ".odmlmmo.", ".odmmmmo.", "odmmodo..", "odomo.o..", ".o.o....."]
+   }
+  ]
+ },
+ {
+  "id": "cloak.sand",
+  "name": "Dune mantle",
+  "slot": "cloak",
+  "rank": 1,
+  "about": "Sun by day, blanket by night.",
+  "mirror": "safe",
+  "color": "#C8AA74",
+  "accent": "#8A5A38",
+  "views": [
+   {
+    "view": "front",
+    "socket": "back",
+    "at": [-9, 0],
+    "flags": ["behind", "sway"],
+    "rows": ["...odddddddddddddo..", "..odddddddddddddddo.", ".odmdddddddddddddmdo", ".odmdddddddddddddmdo", ".odmdddddddddddddmdo", ".odmdddddddddddddmdo", ".odmdddddddddddddmdo", ".odmdddddddddddddmdo", ".odddddddddddddddddo", "..oooooooooooooooooo"]
+   },
+   {
+    "view": "front",
+    "socket": "neck",
+    "at": [-7, -1],
+    "flags": ["spare-hair"],
+    "rows": ["..oMmmmmmmmMo..", ".odmmlmmmlmmdo.", "odmmmmmmmmmmmdo", "odmddo...oddmdo", ".ooo.......ooo."]
+   },
+   {
+    "view": "back",
+    "socket": "back",
+    "at": [-7, -2],
+    "flags": ["spare-hair", "sway"],
+    "rows": ["....oMMMMMo....", "...odmmlmmdo...", "..odmlmmmlmdo..", ".odmmlmmmlmmdo.", ".odmlmmmmmlmdo.", ".odMMMMMMMMMdo.", ".odmmmmmmmmmdo.", ".odmmdmmmdmmdo.", "..ooooooooooo.."]
+   },
+   {
+    "view": "right",
+    "socket": "back",
+    "at": [-8, -2],
+    "flags": ["spare-hair", "spare-skin", "sway"],
+    "rows": ["....oMMMo", "...odmmmo", "..odmlmmo", "..odmlmmo", ".odmlmmo.", ".oMMMMMo.", ".odmmmmo.", "odmmmdo..", ".ooooo..."]
+   }
+  ]
+ },
+ {
+  "id": "cloak.straw",
+  "name": "Straw raincoat",
+  "slot": "cloak",
+  "rank": 1,
+  "about": "Bundled reeds, tied by hand.",
+  "mirror": "safe",
+  "color": "#B89850",
+  "views": [
+   {
+    "view": "front",
+    "socket": "back",
+    "at": [-9, 0],
+    "flags": ["behind", "sway"],
+    "rows": ["...odddddddddddddo..", "..odddddddddddddddo.", ".odmdddddddddddddmdo", ".odmdddddddddddddmdo", ".odmdddddddddddddmdo", ".odmdddddddddddddmdo", ".odmdddddddddddddmdo", ".odmdddddddddddddmdo", ".odddddddddddddddddo", "..oooooooooooooooooo"]
+   },
+   {
+    "view": "front",
+    "socket": "neck",
+    "at": [-7, -1],
+    "flags": ["spare-hair"],
+    "rows": ["..olmlmlmlmlo..", ".olmlmdmdmlmlo.", "olmlmo...omlmlo", "odmdo.....odmdo", ".o.o.......o.o."]
+   },
+   {
+    "view": "back",
+    "socket": "back",
+    "at": [-7, -2],
+    "flags": ["spare-hair", "sway"],
+    "rows": ["....olmlmlo....", "...olmlmlmlo...", "..odmdmdmdmdo..", ".olmlmlmlmlmlo.", ".olmlmlmlmlmlo.", ".odmdmdmdmdmdo.", ".olmlmlmlmlmlo.", ".olmlmlmlmlmlo.", ".odmdmdmdmdmdo.", "..o.o.o.o.o.o.."]
+   },
+   {
+    "view": "right",
+    "socket": "back",
+    "at": [-8, -2],
+    "flags": ["spare-hair", "spare-skin", "sway"],
+    "rows": ["....olmlo", "...olmlmo", "..odmdmdo", "..olmlmlo", ".olmlmlo.", ".odmdmdo.", ".olmlmlo.", "olmlmlo..", "odmdmdo..", ".o.o.o..."]
+   }
+  ]
+ },
+ {
+  "id": "cloak.greatscroll",
+  "name": "Great scroll",
+  "slot": "cloak",
+  "rank": 4,
+  "about": "Signed by many. Do not drop it.",
+  "mirror": "safe",
+  "color": "#D8C898",
+  "accent": "#7A3A2C",
+  "views": [
+   {
+    "view": "front",
+    "socket": "back",
+    "at": [-9, 1],
+    "flags": ["behind"],
+    "rows": ["MDo..............oDM", "MDo..............oDM", "MDo..............oDM", "MDo..............oDM", ".oo..............oo."]
+   },
+   {
+    "view": "front",
+    "socket": "chest",
+    "at": [-5, -4],
+    "flags": ["spare-skin", "spare-hair"],
+    "rows": ["d.........d", ".d.......d.", "..d.....d..", "...ddddd..."]
+   },
+   {
+    "view": "back",
+    "socket": "back",
+    "at": [-7, 0],
+    "rows": ["ooooooooooooooo", "MDmllmmrrmmmdMD", "MDmllmmrrmmmdMD", "MDmmmmmrrmmddMD", "MDdmmmmrrmdddMD", "ooooooooooooooo"]
+   },
+   {
+    "view": "right",
+    "socket": "back",
+    "at": [-5, 0],
+    "flags": ["spare-skin"],
+    "rows": [".oooo.", "oMMMDo", "oMLLDo", "oMLLDo", "oMDDDo", ".oooo."]
+   }
+  ]
+ },
+ {
+  "id": "cloak.warfan",
+  "name": "War fan",
+  "slot": "cloak",
+  "rank": 3,
+  "about": "Folded iron, taller than you.",
+  "mirror": "safe",
+  "color": "#3A3444",
+  "accent": "#B83C44",
+  "views": [
+   {
+    "view": "front",
+    "socket": "back",
+    "at": [-9, -8],
+    "flags": ["behind"],
+    "rows": ["..............ooo..", ".............oMMMo.", "............omMMMmo", "...........ommmmmmo", "...........odmmmmo."]
+   },
+   {
+    "view": "front",
+    "socket": "chest",
+    "at": [-5, -4],
+    "flags": ["spare-skin", "spare-hair"],
+    "rows": ["d.........", ".d........", "..dd......", "....dd....", "......dd..", "........d."]
+   },
+   {
+    "view": "back",
+    "socket": "back",
+    "at": [-7, -7],
+    "rows": ["..ooo..........", ".oMMMoo........", "ommMMMmoo......", "omlmMMMmmo.....", ".omlmmMMmmo....", ".omdmlmmmmmo...", "..omdmmlmmmo...", "...omddmmmo....", "....oommddo....", "......oomdo....", "........omdo...", ".........oMo...", "..........oo..."]
+   },
+   {
+    "view": "right",
+    "socket": "back",
+    "at": [-6, -7],
+    "flags": ["spare-skin"],
+    "rows": [".oooo...", "ommMMo..", "omlmMo..", "omlmmo..", ".omlmo..", ".odmmo..", ".odmmo..", "..odmo..", "..odmo..", "...oMo..", "....o..."]
+   }
+  ]
+ },
+ {
+  "id": "cloak.gourd",
+  "name": "Water gourd",
+  "slot": "cloak",
+  "rank": 2,
+  "about": "Heavier than it looks.",
+  "mirror": "safe",
+  "color": "#B8864C",
+  "accent": "#A83434",
+  "views": [
+   {
+    "view": "front",
+    "socket": "back",
+    "at": [1, -6],
+    "flags": ["behind"],
+    "rows": ["......ooo..", "......omo..", ".....ommmo.", "....ommmmmo", "....ommmmdo", ".....odddo."]
+   },
+   {
+    "view": "front",
+    "socket": "chest",
+    "at": [-5, -4],
+    "flags": ["spare-skin", "spare-hair"],
+    "rows": ["M.........", ".M........", "..MM......", "....MM....", "......MM..", "........M."]
+   },
+   {
+    "view": "back",
+    "socket": "back",
+    "at": [-5, -5],
+    "rows": ["..oDDo....", "..olmo....", ".ollmmo...", ".olmmmo...", "..oMMo....", ".olmmmo...", "ollmmmmo..", "olmmmmdo..", "olmmmmdo..", "ommmmddo..", ".odddoo...", "..ooo....."]
+   },
+   {
+    "view": "right",
+    "socket": "back",
+    "at": [-6, -4],
+    "flags": ["spare-skin"],
+    "rows": [".oDDo..", ".olmo..", "ollmmo.", ".oMMo..", "ollmmo.", "olmmmdo", "ommmddo", ".odddo.", "..ooo.."]
+   }
+  ]
+ },
+ {
+  "id": "cloak.blades",
+  "name": "Crossed blades",
+  "slot": "cloak",
+  "rank": 3,
+  "about": "Two hilts above the shoulders.",
+  "mirror": "safe",
+  "color": "#4A3A34",
+  "accent": "#D8B050",
+  "views": [
+   {
+    "view": "front",
+    "socket": "back",
+    "at": [-8, -9],
+    "flags": ["behind"],
+    "rows": ["oo............oo", "oMo..........oMo", ".oMo........oMo.", "..omo......omo..", "...oLo....oLo..."]
+   },
+   {
+    "view": "front",
+    "socket": "chest",
+    "at": [-5, -4],
+    "flags": ["spare-skin", "spare-hair"],
+    "rows": ["d.........d", ".d.......d.", "..d.....d..", "...d...d...", "....d.d....", ".....d....."]
+   },
+   {
+    "view": "back",
+    "socket": "back",
+    "at": [-7, -6],
+    "rows": ["oo...........oo", "oMo.........oMo", ".oMo.......oMo.", "..oLo.....oLo..", "...odo...odo...", "....odo.odo....", ".....odmdo.....", ".....odmdo.....", "....odo.odo....", "...odo...odo...", "..odo.....odo..", "..oo.......oo.."]
+   },
+   {
+    "view": "right",
+    "socket": "back",
+    "at": [-6, -7],
+    "flags": ["spare-skin"],
+    "rows": [".....oo", "....oMo", "...oMo.", "..oLo..", ".odo...", ".odo...", "odo....", "odo....", "oo....."]
+   }
+  ]
+ },
+ {
+  "id": "cloak.paperwings",
+  "name": "Paper wings",
+  "slot": "cloak",
+  "rank": 4,
+  "about": "A thousand folded sheets.",
+  "mirror": "safe",
+  "color": "#ECE8E4",
+  "accent": "#A8B0C8",
+  "views": [
+   {
+    "view": "front",
+    "socket": "back",
+    "at": [-14, -5],
+    "flags": ["behind", "sway"],
+    "rows": [".oo.......................oo.", "olmo.....................omlo", "olmmoo.................oommlo", "olmdmmoo.............oommdmlo", ".olmdmmmo...........ommmdmlo.", ".ommdmmmmo.........ommmmdmmo.", "..ommdmmmo.........ommmdmmo..", "...oommdmo.........omdmmoo...", ".....ooMMo.........oMMoo.....", ".......oo...........oo......."]
+   },
+   {
+    "view": "back",
+    "socket": "back",
+    "at": [-14, -5],
+    "flags": ["sway"],
+    "rows": [".oo.......................oo.", "olmo.....................omlo", "olmmoo.................oommlo", "olmdmmoo.............oommdmlo", ".olmdmmmoo.........oommmdmlo.", ".ommdmmmmmoo.....oommmmmdmmo.", "..ommdmmmmmmo...ommmmmmdmmo..", "...oommdmmMMmo.omMMmmdmmoo...", ".....oommMMo.o.o.oMMmmoo.....", ".......oooo.......oooo......."]
+   },
+   {
+    "view": "right",
+    "socket": "back",
+    "at": [-14, -5],
+    "flags": ["sway"],
+    "rows": ["oo............", "olmoo.........", "olmmmoo.......", ".olmdmmoo.....", ".ommdmmmmoo...", "..ommdmmmmmo..", "...oommdmMMmo.", ".....oommMMo..", ".......oooo..."]
+   }
+  ]
+ },
+ {
+  "id": "cloak.bundle",
+  "name": "Wrapped bundle",
+  "slot": "cloak",
+  "rank": 2,
+  "about": "Something in it is clicking.",
+  "mirror": "safe",
+  "color": "#C8BCA0",
+  "accent": "#6A4A78",
+  "views": [
+   {
+    "view": "front",
+    "socket": "back",
+    "at": [-8, -10],
+    "flags": ["behind"],
+    "rows": [".........oooo...", ".........ommmo..", "........oMMMMo..", "........ommmmmo.", "........ommmmmo."]
+   },
+   {
+    "view": "front",
+    "socket": "chest",
+    "at": [-5, -4],
+    "flags": ["spare-skin", "spare-hair"],
+    "rows": ["M.........", ".MM.......", "...MM.....", ".....MM...", ".......MM."]
+   },
+   {
+    "view": "back",
+    "socket": "back",
+    "at": [-4, -9],
+    "rows": [".oooo....", "ollmmo...", "oMMMMo...", "olmmmmo..", "ollmmmo..", "oMMMMMMo.", "olmmmmmo.", "ollmmmmo.", "oMMMMMMo.", "olmmmmdo.", ".ommmddo.", ".oMMMMo..", "..oddo...", "...oo...."]
+   },
+   {
+    "view": "right",
+    "socket": "back",
+    "at": [-6, -9],
+    "flags": ["spare-skin"],
+    "rows": [".oooo..", "ollmmo.", "oMMMMo.", "olmmmo.", "ollmmo.", "oMMMMo.", "olmmdo.", "oMMMMo.", ".ommdo.", ".oMMMo.", "..ooo.."]
+   }
+  ]
+ },
+ {
+  "id": "cloak.half",
+  "name": "Half cape",
+  "slot": "cloak",
+  "rank": 2,
+  "about": "Hides the drawing hand.",
+  "sided": true,
+  "color": "#4A5A48",
+  "accent": "#C8A860",
+  "views": [
+   {
+    "view": "front",
+    "socket": "shoulder",
+    "at": [-5, -2],
+    "flags": ["spare-hair", "sway"],
+    "rows": ["...oMMMM", "..odmmmo", ".odmlmmo", ".odmlmmo", ".odmlmmo", ".odmlmmo", ".odmlmmo", ".odmmmmo", "..ooooo."]
+   },
+   {
+    "view": "left",
+    "socket": "neck",
+    "at": [-5, 0],
+    "flags": ["spare-hair", "sway"],
+    "rows": [".oMMMMMo.", "odmmlmmdo", "odmlmmmdo", "odmlmmmdo", "odmlmmmdo", "odmlmmmdo", "odmlmmmdo", ".ooooooo."]
+   },
+   {
+    "view": "back",
+    "socket": "neck",
+    "at": [-7, 0],
+    "flags": ["spare-hair", "sway"],
+    "rows": ["...MMMMMM.", "..odmmlmdo", ".odmmlmmdo", ".odmlmmmdo", ".odmlmmmdo", ".odmlmmmdo", ".odmlmmmdo", "..ooooooo."]
+   },
+   {
+    "view": "right",
+    "socket": "neck",
+    "at": [-5, 0],
+    "flags": ["spare-hair"],
+    "rows": ["..MMMMM"]
+   }
+  ]
+ }
+]

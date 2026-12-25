@@ -1,0 +1,286 @@
+[
+ {
+  "id": "kakkara.watergirl.01",
+  "name": "Zahra",
+  "settlement": "kakkara",
+  "kind": "C6",
+  "occupation": "courier",
+  "personality": {
+   "warmth": 6,
+   "formality": 4,
+   "humour": 7,
+   "suspicion": 4,
+   "confidence": 6,
+   "ambition": 7,
+   "honesty": 6,
+   "sociability": 7
+  },
+  "villager": [
+   {
+    "map": 89,
+    "record": 6
+   }
+  ],
+  "workplace": "watergirl_01",
+  "schedule": "always",
+  "relationships": {
+   "kakkara.boy.01": "brother"
+  },
+  "says": {
+   "self": "I carry water and I carry news. Water is heavier. Not always.",
+   "town": "Everybody in Kakkara knows the weight of a full jar. It is how we say good morning."
+  }
+ },
+ {
+  "id": "kakkara.boy.01",
+  "name": "Idris",
+  "settlement": "kakkara",
+  "kind": "C7",
+  "occupation": "child",
+  "personality": {
+   "warmth": 8,
+   "formality": 2,
+   "humour": 7,
+   "suspicion": 2,
+   "confidence": 6,
+   "ambition": 8,
+   "honesty": 3,
+   "sociability": 7,
+   "patience": 2
+  },
+  "villager": [
+   {
+    "map": 89,
+    "record": 7
+   }
+  ],
+  "workplace": "boy_01",
+  "schedule": "always",
+  "relationships": {
+   "kakkara.watergirl.01": "sister"
+  },
+  "says": {
+   "self": "I once saw a cloud. It was that big! Nobody believes me.",
+   "family": "Zahra carries two jars. I carry one, but I sing, so it is the same."
+  }
+ },
+ {
+  "id": "kakkara.girl.01",
+  "name": "Leila",
+  "settlement": "kakkara",
+  "kind": "C8",
+  "occupation": "child",
+  "personality": {
+   "warmth": 9,
+   "formality": 3,
+   "humour": 8,
+   "suspicion": 1,
+   "confidence": 6,
+   "ambition": 8,
+   "honesty": 4,
+   "sociability": 6,
+   "patience": 2
+  },
+  "villager": [
+   {
+    "map": 89,
+    "record": 8
+   }
+  ],
+  "workplace": "girl_01",
+  "schedule": "always",
+  "relationships": {
+   "kakkara.boy.01": "friend"
+  },
+  "says": {
+   "self": "The sand keeps everything you drop. I dropped a spoon. It has it.",
+   "help": "At night the dunes hum. Grandfather says they are counting us."
+  }
+ },
+ {
+  "id": "kakkara.trader.01",
+  "name": "Rashid",
+  "settlement": "kakkara",
+  "kind": "CF",
+  "occupation": "shopkeeper",
+  "offers": "shopkeeper",
+  "personality": {
+   "humour": 7,
+   "suspicion": 4,
+   "confidence": 6,
+   "ambition": 8,
+   "sociability": 8,
+   "patience": 4
+  },
+  "villager": [
+   {
+    "map": 89,
+    "record": 5
+   }
+  ],
+  "workplace": "trader_01",
+  "schedule": "always",
+  "relationships": {
+   "kakkara.guide.01": "supplier"
+  },
+  "says": {
+   "self": "For you, a price. For your friends, a price. For the camel, a discount.",
+   "work": "I sell shade by the yard. Other people call it cloth."
+  }
+ },
+ {
+  "id": "kakkara.guide.01",
+  "name": "Hakim",
+  "settlement": "kakkara",
+  "kind": "CF",
+  "occupation": "guide",
+  "personality": {
+   "formality": 4,
+   "humour": 6,
+   "suspicion": 4,
+   "confidence": 7,
+   "ambition": 7,
+   "honesty": 6,
+   "sociability": 6,
+   "patience": 7
+  },
+  "villager": [
+   {
+    "map": 89,
+    "record": 3
+   }
+  ],
+  "workplace": "guide_01",
+  "schedule": "always",
+  "relationships": {
+   "kakkara.trader.01": "friend"
+  },
+  "says": {
+   "self": "North is where your shadow goes at noon. South is where you wish you had more water.",
+   "way": "Walk when the sand is blue, sleep when it is white. And never follow music."
+  }
+ },
+ {
+  "id": "kakkara.wellkeeper.01",
+  "name": "Samir",
+  "settlement": "kakkara",
+  "kind": "CF",
+  "occupation": "farmer",
+  "personality": {
+   "formality": 3,
+   "suspicion": 6,
+   "honesty": 6,
+   "patience": 6
+  },
+  "villager": [
+   {
+    "map": 89,
+    "record": 4
+   }
+  ],
+  "workplace": "wellkeeper_01",
+  "schedule": "always",
+  "relationships": {
+   "kakkara.innkeeper.01": "brother"
+  },
+  "says": {
+   "self": "I watch the water. It is a small job, or the only one, it depends on the year.",
+   "past": "My grandfather could lower a bucket and hear how the next ten years would go."
+  }
+ },
+ {
+  "id": "kakkara.innkeeper.01",
+  "name": "Yusuf",
+  "settlement": "kakkara",
+  "kind": "CF",
+  "occupation": "innkeeper",
+  "offers": "innkeeper",
+  "personality": {
+   "warmth": 8,
+   "humour": 6,
+   "suspicion": 3,
+   "confidence": 4,
+   "ambition": 6,
+   "honesty": 8,
+   "sociability": 7,
+   "patience": 6
+  },
+  "villager": [
+   {
+    "map": 376,
+    "record": 0
+   }
+  ],
+  "workplace": "innkeeper_01",
+  "schedule": "always",
+  "relationships": {
+   "kakkara.wellkeeper.01": "brother"
+  },
+  "says": {
+   "self": "Come in, come in. The sun has no key to this house.",
+   "town": "First you drink, then you tell me your name. That is the law of the desert, and of this inn."
+  }
+ },
+ {
+  "id": "kakkara.cook.02",
+  "name": "Samira",
+  "settlement": "kakkara",
+  "kind": "C5",
+  "occupation": "cook",
+  "personality": {
+   "warmth": 2,
+   "sociability": 2,
+   "confidence": 2
+  },
+  "home": "cook_02_home",
+  "workplace": "cook_02_home",
+  "priority": 5,
+  "schedule": "always",
+  "says": {
+   "self": "When the well was low we cooked with dates and hope. I still have the recipes.",
+   "work": "Flat bread on hot stones. In this place the sun does half of my work."
+  }
+ },
+ {
+  "id": "kakkara.scholar.02",
+  "name": "Anwar",
+  "settlement": "kakkara",
+  "kind": "C9",
+  "occupation": "scholar",
+  "personality": {
+   "honesty": 2,
+   "sociability": 2,
+   "suspicion": 2
+  },
+  "home": "scholar_02_home",
+  "workplace": "scholar_02_home",
+  "priority": 5,
+  "schedule": "always",
+  "says": {
+   "self": "The dunes move, so every map of mine is wrong by the time it is dry. I sell them as poems now.",
+   "work": "I measure how fast the desert walks. It is slow, but it never sits down."
+  }
+ },
+ {
+  "id": "kakkara.child.02",
+  "name": "Zaki",
+  "settlement": "kakkara",
+  "kind": "C7",
+  "occupation": "child",
+  "personality": {
+   "suspicion": 2,
+   "honesty": 2,
+   "formality": 2,
+   "humour": 6,
+   "confidence": 3
+  },
+  "home": "child_02_home",
+  "workplace": "child_02_home",
+  "priority": 5,
+  "schedule": "always",
+  "says": {
+   "self": "I found a sea shell in the sand! Grandfather says the desert was a sea. Who moved it?",
+   "work": "I look after the goat. The goat thinks it looks after me."
+  }
+ }
+]

@@ -1,0 +1,60 @@
+[
+ {
+  "id": "ear.stud",
+  "name": "Ear stud",
+  "slot": "ear",
+  "sided": true,
+  "accent": "#F4D060",
+  "views": [
+   {
+    "view": "front",
+    "socket": "ear",
+    "at": [0, -1],
+    "rows": ["L", "M"]
+   },
+   {
+    "view": "left",
+    "socket": "ear",
+    "at": [0, -1],
+    "rows": ["L", "M"]
+   },
+   {
+    "view": "right",
+    "socket": "none"
+   },
+   {
+    "view": "back",
+    "socket": "none"
+   }
+  ]
+ },
+ {
+  "id": "ear.hoop",
+  "name": "Hoop earring",
+  "slot": "ear",
+  "sided": true,
+  "accent": "#F4D060",
+  "views": [
+   {
+    "view": "front",
+    "socket": "ear",
+    "at": [-1, 0],
+    "rows": [".M.", "L.M", ".D."]
+   },
+   {
+    "view": "left",
+    "socket": "ear",
+    "at": [-1, 0],
+    "rows": [".M.", "L.M", ".D."]
+   },
+   {
+    "view": "right",
+    "socket": "none"
+   },
+   {
+    "view": "back",
+    "socket": "none"
+   }
+  ]
+ }
+]

@@ -1,0 +1,156 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "title": "common",
+ "$defs": {
+  "color": {
+   "type": "string",
+   "pattern": "#[0-9A-Fa-f]{6}"
+  },
+  "colorOrNone": {
+   "anyOf": [
+    {
+     "type": "string",
+     "pattern": "#[0-9A-Fa-f]{6}"
+    },
+    {
+     "type": "null"
+    }
+   ]
+  },
+  "word": {
+   "type": "string",
+   "pattern": "[a-z0-9][a-z0-9_.-]*",
+   "maxLength": 23
+  },
+  "name": {
+   "type": "string",
+   "pattern": "[^ ]+",
+   "maxLength": 15
+  },
+  "asset": {
+   "type": "string",
+   "pattern": "[a-z0-9][a-z0-9_.-]*",
+   "maxLength": 23
+  },
+  "worn": {
+   "anyOf": [
+    {
+     "$ref": "#/$defs/asset"
+    },
+    {
+     "type": "null"
+    },
+    {
+     "type": "object",
+     "required": ["asset"],
+     "additionalProperties": false,
+     "properties": {
+      "asset": {
+       "$ref": "#/$defs/asset"
+      },
+      "side": {
+       "enum": ["left", "right", "both"]
+      },
+      "color": {
+       "$ref": "#/$defs/color"
+      }
+     }
+    }
+   ]
+  },
+  "outfit": {
+   "type": "object",
+   "additionalProperties": false,
+   "properties": {
+    "replace": {
+     "type": "boolean"
+    },
+    "colors": {
+     "type": "object",
+     "additionalProperties": false,
+     "properties": {
+      "headwear": {
+       "$ref": "#/$defs/colorOrNone"
+      },
+      "upper": {
+       "$ref": "#/$defs/colorOrNone"
+      },
+      "lower": {
+       "$ref": "#/$defs/colorOrNone"
+      },
+      "feet": {
+       "$ref": "#/$defs/colorOrNone"
+      },
+      "gloves": {
+       "$ref": "#/$defs/colorOrNone"
+      },
+      "sleeves": {
+       "$ref": "#/$defs/colorOrNone"
+      }
+     }
+    },
+    "head": {
+     "$ref": "#/$defs/worn"
+    },
+    "neck": {
+     "$ref": "#/$defs/worn"
+    },
+    "shoulder": {
+     "$ref": "#/$defs/worn"
+    },
+    "cloak": {
+     "$ref": "#/$defs/worn"
+    },
+    "waist": {
+     "$ref": "#/$defs/worn"
+    },
+    "top": {
+     "$ref": "#/$defs/worn"
+    },
+    "legwear": {
+     "$ref": "#/$defs/worn"
+    },
+    "gloves": {
+     "$ref": "#/$defs/worn"
+    },
+    "boots": {
+     "$ref": "#/$defs/worn"
+    }
+   }
+  },
+  "rule": {
+   "type": "object",
+   "required": ["slot", "assets"],
+   "additionalProperties": false,
+   "properties": {
+    "slot": {
+     "enum": ["head", "neck", "shoulder", "cloak", "waist", "top", "legwear", "gloves", "boots"]
+    },
+    "assets": {
+     "type": "array",
+     "minItems": 1,
+     "maxItems": 8,
+     "items": {
+      "type": "string"
+     }
+    },
+    "tone": {
+     "enum": ["own", "main", "second", "accent", "leather", "metal", "dark", "light"]
+    },
+    "for": {
+     "enum": ["any", "man", "woman"]
+    },
+    "wealth": {
+     "type": "array",
+     "minItems": 2,
+     "maxItems": 2,
+     "items": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9
+     }
+    }
+   }
+  }
+ }
+}

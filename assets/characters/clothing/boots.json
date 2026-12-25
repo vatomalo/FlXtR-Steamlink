@@ -1,0 +1,123 @@
+[
+ {
+  "id": "boots.low",
+  "name": "Shoes",
+  "slot": "boots",
+  "color": "#5A3A28",
+  "cloth": ["feet"]
+ },
+ {
+  "id": "boots.high",
+  "name": "High boots",
+  "slot": "boots",
+  "color": "#4A3024",
+  "cloth": ["feet"],
+  "rise": 3
+ },
+ {
+  "id": "boots.plated",
+  "name": "Plated boots",
+  "slot": "boots",
+  "rank": 2,
+  "color": "#A8B0BE",
+  "cloth": ["feet"],
+  "rise": 2
+ },
+ {
+  "id": "boots.sandals",
+  "name": "Open sandals",
+  "slot": "boots",
+  "rank": 1,
+  "about": "Blue straps, bare toes.",
+  "mirror": "safe",
+  "color": "#2E4A7A",
+  "cloth": ["feet"]
+ },
+ {
+  "id": "boots.highsandals",
+  "name": "High sandals",
+  "slot": "boots",
+  "rank": 1,
+  "about": "Laced to the calf.",
+  "mirror": "safe",
+  "color": "#2A2C38",
+  "cloth": ["feet"],
+  "rise": 3
+ },
+ {
+  "id": "boots.tabi",
+  "name": "Split-toe tabi",
+  "slot": "boots",
+  "rank": 1,
+  "about": "Feel the roof tiles.",
+  "mirror": "safe",
+  "color": "#E0DCD0",
+  "cloth": ["feet"],
+  "rise": 1
+ },
+ {
+  "id": "boots.wraps",
+  "name": "Shin wraps",
+  "slot": "boots",
+  "rank": 1,
+  "about": "Linen from sole to knee.",
+  "mirror": "safe",
+  "color": "#DDD2B8",
+  "cloth": ["feet"],
+  "rise": 4
+ },
+ {
+  "id": "boots.weights",
+  "name": "Leg weights",
+  "slot": "boots",
+  "rank": 3,
+  "about": "Take them off when it matters.",
+  "mirror": "safe",
+  "color": "#D08A30",
+  "cloth": ["feet"],
+  "rise": 5
+ },
+ {
+  "id": "boots.shinplates",
+  "name": "Shin plates",
+  "slot": "boots",
+  "rank": 2,
+  "about": "Kick first.",
+  "mirror": "safe",
+  "color": "#98A2B0",
+  "cloth": ["feet"],
+  "rise": 4
+ },
+ {
+  "id": "boots.fur",
+  "name": "Snow boots",
+  "slot": "boots",
+  "rank": 1,
+  "about": "From the northern passes.",
+  "mirror": "safe",
+  "color": "#8A7458",
+  "cloth": ["feet"],
+  "rise": 3
+ },
+ {
+  "id": "boots.shadow",
+  "name": "Shadow steps",
+  "slot": "boots",
+  "rank": 4,
+  "about": "Leave no mark on fresh snow.",
+  "mirror": "safe",
+  "color": "#3A2E56",
+  "cloth": ["feet"],
+  "rise": 2
+ },
+ {
+  "id": "boots.geta",
+  "name": "Mountain geta",
+  "slot": "boots",
+  "rank": 2,
+  "about": "Wooden teeth, loud on stone.",
+  "mirror": "safe",
+  "color": "#8A5A34",
+  "cloth": ["feet"]
+ }
+]

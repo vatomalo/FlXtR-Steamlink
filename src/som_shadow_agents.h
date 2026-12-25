@@ -19,7 +19,7 @@ enum { SA_FOUND=8, SA_TRIGGERED, SA_EVENT_END=255 };
 typedef struct {uint8_t x,y;} SaPoint;
 typedef struct {uint8_t place,owner;SaPoint ground;} SaItem;
 typedef struct {uint8_t kind,owner,armed,decoy;} SaFixture;
-typedef struct {SaPoint pos;uint8_t slot,kind,direction,talked;} SaTownPerson;
+typedef struct {SaPoint pos;uint8_t slot,kind,direction,talked;uint32_t key;} SaTownPerson;     /* key: who they are everywhere else, by the caller */
 typedef struct {uint16_t map;uint8_t count,peaceful;SaTownPerson person[SA_TOWN_PEOPLE];} SaTownRoster;
 typedef struct {
     SaPoint pos;
@@ -141,7 +141,7 @@ static inline void sa_city_capture(SaTownRoster *r,const uint8_t *ram){
         if(x>=SA_W-1)x=SA_W-2;
         if(y<1)y=1;
         if(y>=SA_H-1)y=SA_H-2;
-        r->person[r->count++]=(SaTownPerson){{(uint8_t)x,(uint8_t)y},(uint8_t)slot,ram[o+0x3Du],ram[o+0x10u],0};
+        r->person[r->count++]=(SaTownPerson){{(uint8_t)x,(uint8_t)y},(uint8_t)slot,ram[o+0x3Du],ram[o+0x10u],0,0};
     }
     /* The captured residents are reachable and visible meeting points. */
     for(unsigned i=0;i<r->count;i++){

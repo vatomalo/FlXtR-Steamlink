@@ -1,0 +1,723 @@
+[
+ {
+  "id": "head.circlet",
+  "name": "Circlet",
+  "slot": "head",
+  "rank": 3,
+  "mirror": "safe",
+  "hat": true,
+  "accent": "#E8BC48",
+  "views": [
+   {
+    "view": "front",
+    "socket": "face",
+    "at": [-5, -4],
+    "rows": ["DMMMLMMLMMMD", "....DrrD...."]
+   },
+   {
+    "view": "right",
+    "socket": "face",
+    "at": [-7, -4],
+    "rows": ["DMMMLMMMLMM", ".........Dr"]
+   },
+   {
+    "view": "back",
+    "socket": "hair",
+    "at": [-6, -4],
+    "rows": ["DMMMMLLMMMMMD"]
+   }
+  ]
+ },
+ {
+  "id": "head.horns",
+  "name": "Horns",
+  "slot": "head",
+  "rank": 3,
+  "mirror": "safe",
+  "hat": true,
+  "color": "#CABFA4",
+  "views": [
+   {
+    "view": "front",
+    "socket": "crown",
+    "at": [-7, -3],
+    "rows": ["o..............o", "olo..........olo", ".olo........olo.", ".omlo......olmo.", "..ommo....ommo..", "...ooo....ooo..."]
+   },
+   {
+    "view": "back",
+    "socket": "crown",
+    "at": [-7, -3],
+    "rows": ["o..............o", "olo..........olo", ".olo........olo.", ".omlo......olmo.", "..ommo....ommo..", "...ooo....ooo..."]
+   },
+   {
+    "view": "right",
+    "socket": "crown",
+    "at": [-5, -3],
+    "rows": ["oo.....", "oloo...", ".olloo.", "..ommmo", "...odmo", "....oo."]
+   }
+  ]
+ },
+ {
+  "id": "head.feather",
+  "name": "Feather",
+  "slot": "head",
+  "sided": true,
+  "hat": true,
+  "color": "#58A8D8",
+  "views": [
+   {
+    "view": "front",
+    "socket": "ear",
+    "at": [-2, -14],
+    "rows": ["....oo.", "...olmo", "..olmmo", ".olmmo.", ".omddo.", ".omoo..", ".oo...."]
+   },
+   {
+    "view": "left",
+    "socket": "ear",
+    "at": [-2, -14],
+    "rows": ["....oo.", "...olmo", "..olmmo", ".olmmo.", ".omddo.", ".omoo..", ".oo...."]
+   },
+   {
+    "view": "back",
+    "socket": "ear",
+    "at": [-4, -14],
+    "rows": [".oo....", "omlo...", "ommlo..", ".ommlo.", ".oddmo.", "..oomo.", "....oo."]
+   },
+   {
+    "view": "right",
+    "socket": "crown",
+    "at": [-7, -3],
+    "flags": ["behind"],
+    "rows": [".oo..", "omlo.", ".omlo", "..omo"]
+   }
+  ]
+ },
+ {
+  "id": "head.hat",
+  "name": "Straw hat",
+  "slot": "head",
+  "mirror": "safe",
+  "hat": true,
+  "color": "#D8B060",
+  "accent": "#B03A34",
+  "views": [
+   {
+    "view": "front",
+    "socket": "crown",
+    "at": [-9, -2],
+    "rows": ["......oooooooo......", ".....ollmmmmmdo.....", "....olllmmmmmmdo....", "....ollmmmmmmmdo....", "....oDMMMMMMMMDo....", ".ooooDMMMMMMMMDoooo.", "ollllmmmmmmmmmmmmddo", "oddmmmmmmmmmmmmmmddo", ".oooooooooooooooooo."]
+   },
+   {
+    "view": "back",
+    "socket": "crown",
+    "at": [-9, -2],
+    "rows": ["......oooooooo......", ".....ollmmmmmdo.....", "....olllmmmmmmdo....", "....ollmmmmmmmdo....", "....oDMMMMMMMMDo....", ".ooooDMMMMMMMMDoooo.", "ollllmmmmmmmmmmmmddo", "oddmmmmmmmmmmmmmmddo", ".oooooooooooooooooo."]
+   },
+   {
+    "view": "right",
+    "socket": "crown",
+    "at": [-9, -2],
+    "rows": ["......oooooooo......", ".....ollmmmmmdo.....", "....olllmmmmmmdo....", "....ollmmmmmmmdo....", "....oDMMMMMMMMDo....", ".ooooDMMMMMMMMDoooo.", "ollllmmmmmmmmmmmmddo", "oddmmmmmmmmmmmmmmddo", ".oooooooooooooooooo."]
+   }
+  ]
+ },
+ {
+  "id": "head.goggles",
+  "name": "Goggles",
+  "slot": "head",
+  "rank": 2,
+  "mirror": "safe",
+  "hat": true,
+  "color": "#6A4630",
+  "accent": "#D8A040",
+  "views": [
+   {
+    "view": "front",
+    "socket": "face",
+    "at": [-5, -6],
+    "rows": [".oooo..oooo.", "oDwwMooDwwMo", "oDwlMooDwlMo", ".oooo..oooo."]
+   },
+   {
+    "view": "right",
+    "socket": "face",
+    "at": [-8, -6],
+    "rows": [".......oooo", "dddddddoMwo", "mmmmmmmoMwo", ".......oooo"]
+   },
+   {
+    "view": "back",
+    "socket": "hair",
+    "at": [-6, -5],
+    "rows": ["ddddddddddddd", "mmmmmmmmmmmmm"]
+   }
+  ]
+ },
+ {
+  "id": "head.hood",
+  "name": "Hood",
+  "slot": "head",
+  "color": "#4A4A5A",
+  "cloth": ["hair", "headwear"]
+ },
+ {
+  "id": "head.bandana",
+  "name": "Bandana",
+  "slot": "head",
+  "mirror": "safe",
+  "hat": true,
+  "color": "#B83A3A",
+  "cloth": ["hair"],
+  "drop": 5,
+  "views": [
+   {
+    "view": "back",
+    "socket": "hair",
+    "at": [-1, -4],
+    "rows": ["mm", "dm", "d."]
+   },
+   {
+    "view": "right",
+    "socket": "hair",
+    "at": [-7, -4],
+    "rows": [".mm", "dm.", "d.."]
+   }
+  ]
+ },
+ {
+  "id": "head.wrap",
+  "name": "Head wrap",
+  "slot": "head",
+  "mirror": "safe",
+  "hat": true,
+  "color": "#E4D8BC",
+  "accent": "#C89A3C",
+  "cloth": ["hair", "headwear"],
+  "drop": 8,
+  "views": [
+   {
+    "view": "front",
+    "socket": "crown",
+    "at": [0, 4],
+    "rows": ["AA", "AA"]
+   }
+  ]
+ },
+ {
+  "id": "head.plate",
+  "name": "Brow plate",
+  "slot": "head",
+  "rank": 1,
+  "about": "Steel on a navy band.",
+  "mirror": "safe",
+  "hat": true,
+  "color": "#2E3A6A",
+  "accent": "#B4BCC8",
+  "views": [
+   {
+    "view": "front",
+    "socket": "face",
+    "at": [-6, -6],
+    "rows": ["mmMMMMMMMMMmm", "mdMLLLMMMMDdm", "dddDDDDDDDddd"]
+   },
+   {
+    "view": "right",
+    "socket": "face",
+    "at": [-7, -6],
+    "rows": ["mmmmmmMMMMM", "ddmmmdMLLMD", ".ddddddDDDD"]
+   },
+   {
+    "view": "back",
+    "socket": "hair",
+    "at": [-6, -4],
+    "flags": ["sway"],
+    "rows": ["mmmmmmmmmmmmm", "dddddmmmddddd", ".....dmd.md..", "....dmd..dmd.", "....dd....dd."]
+   }
+  ]
+ },
+ {
+  "id": "head.plate_red",
+  "name": "Red brow plate",
+  "slot": "head",
+  "rank": 1,
+  "about": "The dye hides old stains.",
+  "mirror": "safe",
+  "hat": true,
+  "color": "#A02C34",
+  "accent": "#B4BCC8",
+  "views": [
+   {
+    "view": "front",
+    "socket": "face",
+    "at": [-6, -6],
+    "rows": ["mmMMMMMMMMMmm", "mdMLLLMMMMDdm", "dddDDDDDDDddd"]
+   },
+   {
+    "view": "right",
+    "socket": "face",
+    "at": [-7, -6],
+    "rows": ["mmmmmmMMMMM", "ddmmmdMLLMD", ".ddddddDDDD"]
+   },
+   {
+    "view": "back",
+    "socket": "hair",
+    "at": [-6, -4],
+    "flags": ["sway"],
+    "rows": ["mmmmmmmmmmmmm", "dddddmmmddddd", ".....dmd.md..", "....dmd..dmd.", "....dd....dd."]
+   }
+  ]
+ },
+ {
+  "id": "head.plate_black",
+  "name": "Black brow plate",
+  "slot": "head",
+  "rank": 2,
+  "about": "Does not shine at night.",
+  "mirror": "safe",
+  "hat": true,
+  "color": "#2C2C34",
+  "accent": "#8A92A0",
+  "views": [
+   {
+    "view": "front",
+    "socket": "face",
+    "at": [-6, -6],
+    "rows": ["mmMMMMMMMMMmm", "mdMLLLMMMMDdm", "dddDDDDDDDddd"]
+   },
+   {
+    "view": "right",
+    "socket": "face",
+    "at": [-7, -6],
+    "rows": ["mmmmmmMMMMM", "ddmmmdMLLMD", ".ddddddDDDD"]
+   },
+   {
+    "view": "back",
+    "socket": "hair",
+    "at": [-6, -4],
+    "flags": ["sway"],
+    "rows": ["mmmmmmmmmmmmm", "dddddmmmddddd", ".....dmd.md..", "....dmd..dmd.", "....dd....dd."]
+   }
+  ]
+ },
+ {
+  "id": "head.plate_scarred",
+  "name": "Scored brow plate",
+  "slot": "head",
+  "rank": 3,
+  "about": "One long cut across the steel.",
+  "mirror": "safe",
+  "hat": true,
+  "color": "#2A2E38",
+  "accent": "#B4BCC8",
+  "views": [
+   {
+    "view": "front",
+    "socket": "face",
+    "at": [-6, -6],
+    "rows": ["mmMMMMMMMMMmm", "mdMLLxxxMMDdm", "dddDDDDDDDddd"]
+   },
+   {
+    "view": "right",
+    "socket": "face",
+    "at": [-7, -6],
+    "rows": ["mmmmmmMMMMM", "ddmmmdxxxMD", ".ddddddDDDD"]
+   },
+   {
+    "view": "back",
+    "socket": "hair",
+    "at": [-6, -4],
+    "flags": ["sway"],
+    "rows": ["mmmmmmmmmmmmm", "dddddmmmddddd", ".....dmd.md..", "....dmd..dmd.", "....dd....dd."]
+   }
+  ]
+ },
+ {
+  "id": "head.plate_gold",
+  "name": "Gilded brow plate",
+  "slot": "head",
+  "rank": 4,
+  "about": "Worn by a captain of captains.",
+  "mirror": "safe",
+  "hat": true,
+  "color": "#3A2440",
+  "accent": "#E8BC48",
+  "views": [
+   {
+    "view": "front",
+    "socket": "face",
+    "at": [-6, -6],
+    "rows": ["mmMMMMMMMMMmm", "mdMLLrLLMMDdm", "dddDDDDDDDddd"]
+   },
+   {
+    "view": "right",
+    "socket": "face",
+    "at": [-7, -6],
+    "rows": ["mmmmmmMMMMM", "ddmmmdMLrMD", ".ddddddDDDD"]
+   },
+   {
+    "view": "back",
+    "socket": "hair",
+    "at": [-6, -4],
+    "flags": ["sway"],
+    "rows": ["mmmmmmmmmmmmm", "dddddmmmddddd", ".....dmd.md..", "....dmd..dmd.", "....dd....dd."]
+   }
+  ]
+ },
+ {
+  "id": "head.longband",
+  "name": "Long-tailed band",
+  "slot": "head",
+  "rank": 1,
+  "about": "The tails follow each turn.",
+  "mirror": "safe",
+  "hat": true,
+  "color": "#C8CCD4",
+  "accent": "#7A828E",
+  "views": [
+   {
+    "view": "front",
+    "socket": "face",
+    "at": [-6, -6],
+    "rows": ["mlmmmmmmmmmlm", "ddddddddddddd"]
+   },
+   {
+    "view": "right",
+    "socket": "face",
+    "at": [-7, -6],
+    "rows": ["mmmmmmmmmmm", "ddddddddddd"]
+   },
+   {
+    "view": "back",
+    "socket": "hair",
+    "at": [-6, -4],
+    "flags": ["sway"],
+    "rows": ["mmmmmmmmmmmmm", "ddddmmmmddddd", "....dmd.dmd..", "...dmd...dmd.", "...dmd...dmd.", "..dmd.....dmd", "..dmd.....dmd", "...dd.....dd."]
+   }
+  ]
+ },
+ {
+  "id": "head.slipped",
+  "name": "Slipped plate",
+  "slot": "head",
+  "rank": 3,
+  "about": "Pulled down over one eye.",
+  "sided": true,
+  "covers": "eye",
+  "hat": true,
+  "color": "#2C3454",
+  "accent": "#B4BCC8",
+  "views": [
+   {
+    "view": "front",
+    "socket": "face",
+    "at": [-6, -5],
+    "rows": ["mmmm.........", "dmMMMMMmmmm..", "..dMLLLMMmmmm", "....DMMMMDddm", "......DDDd..."]
+   },
+   {
+    "view": "left",
+    "socket": "face",
+    "at": [-3, -5],
+    "rows": ["..mmmmmmmmm", "MMMMmmmmmdd", "MLLMMdddd..", "MMMMDd.....", ".DDDd......"]
+   },
+   {
+    "view": "right",
+    "socket": "face",
+    "at": [-7, -5],
+    "rows": ["mmmmmmmmmmm", "dddddddddmm", ".........dd"]
+   },
+   {
+    "view": "back",
+    "socket": "hair",
+    "at": [-6, -4],
+    "flags": ["sway"],
+    "rows": ["mmmmmmmmmmmmm", "dddddmmmddddd", ".....dmd.md..", "....dmd..dmd."]
+   }
+  ]
+ },
+ {
+  "id": "head.platecap",
+  "name": "Plated bandana",
+  "slot": "head",
+  "rank": 2,
+  "about": "Cloth cap, steel in front.",
+  "mirror": "safe",
+  "hat": true,
+  "color": "#34406A",
+  "accent": "#B4BCC8",
+  "cloth": ["hair"],
+  "drop": 5,
+  "views": [
+   {
+    "view": "front",
+    "socket": "face",
+    "at": [-4, -6],
+    "rows": ["MMMMMMMMM", "MLLLMMMMD", "DDDDDDDDD"]
+   },
+   {
+    "view": "right",
+    "socket": "face",
+    "at": [-1, -6],
+    "rows": ["MMMMM", "MLLMD", "DDDDD"]
+   },
+   {
+    "view": "back",
+    "socket": "hair",
+    "at": [-1, -3],
+    "flags": ["sway"],
+    "rows": ["mm.", "dm.", ".dm", ".dd"]
+   }
+  ]
+ },
+ {
+  "id": "head.faceguard",
+  "name": "Steel face guard",
+  "slot": "head",
+  "rank": 3,
+  "about": "Plates down both cheeks.",
+  "mirror": "safe",
+  "hat": true,
+  "color": "#8A94A4",
+  "accent": "#B4BCC8",
+  "views": [
+   {
+    "view": "front",
+    "socket": "face",
+    "at": [-6, -6],
+    "rows": [".ollllmmmmmo.", "omllmmmmmmddo", "odooooooooodo", "omo.......odo", "omo.......odo", "omo.......odo", "odo.......odo", ".o.........o."]
+   },
+   {
+    "view": "right",
+    "socket": "face",
+    "at": [-6, -6],
+    "rows": [".ollllmmmmo", "ollmmmmmmdo", "odoooooooo.", ".oo.omo....", "....omo....", "....omo....", "....odo....", ".....o....."]
+   },
+   {
+    "view": "back",
+    "socket": "hair",
+    "at": [-6, -5],
+    "rows": ["ommmmmmmmmmdo", "odddddddddddo"]
+   }
+  ]
+ },
+ {
+  "id": "head.hornplate",
+  "name": "Horned brow plate",
+  "slot": "head",
+  "rank": 3,
+  "about": "Two short horns on the steel.",
+  "mirror": "safe",
+  "hat": true,
+  "color": "#3A3038",
+  "accent": "#C8B890",
+  "views": [
+   {
+    "view": "front",
+    "socket": "face",
+    "at": [-7, -10],
+    "rows": ["Do...........oD", "LDo.........oDL", "oLDo.......oDLo", ".oMDo.....oDMo.", "..mmMMMMMMMmm..", "..mdMLLLMMDdm..", "..dddDDDDDddd.."]
+   },
+   {
+    "view": "right",
+    "socket": "face",
+    "at": [-7, -10],
+    "rows": [".....oo.....", ".....oLDo...", "......oLDo..", ".......oMDo.", "mmmmmmmMMMMM", "ddmmmddMLLMD", ".ddddddDDDDD"]
+   },
+   {
+    "view": "back",
+    "socket": "hair",
+    "at": [-7, -8],
+    "rows": ["Do...........oD", "LDo.........oDL", "oLDo.......oDLo", ".oMDo.....oDMo.", ".mmmmmmmmmmmmm.", ".dddddddddddddd"]
+   }
+  ]
+ },
+ {
+  "id": "head.kasa",
+  "name": "Travel kasa",
+  "slot": "head",
+  "rank": 1,
+  "about": "Rain runs off, faces stay dark.",
+  "mirror": "safe",
+  "hat": true,
+  "color": "#CAA860",
+  "accent": "#A83434",
+  "views": [
+   {
+    "view": "front",
+    "socket": "crown",
+    "at": [-9, -3],
+    "rows": ["........oo........", "......oollmoo.....", "....oollmmmmdoo...", "..oollmmdmmdmmdoo.", "oollmmdmmmmdmmmddo", "oooooooooooooooooo", ".D..............D.", ".M..............M.", ".M..............M."]
+   },
+   {
+    "view": "right",
+    "socket": "crown",
+    "at": [-9, -3],
+    "rows": ["........oo........", "......oollmoo.....", "....oollmmmmdoo...", "..oollmmdmmdmmdoo.", "oollmmdmmmmdmmmddo", "oooooooooooooooooo"]
+   },
+   {
+    "view": "back",
+    "socket": "crown",
+    "at": [-9, -3],
+    "rows": ["........oo........", "......oollmoo.....", "....oollmmmmdoo...", "..oollmmdmmdmmdoo.", "oollmmdmmmmdmmmddo", "oooooooooooooooooo", ".D..............D.", ".M..............M.", ".M..............M."]
+   }
+  ]
+ },
+ {
+  "id": "head.kasa_white",
+  "name": "White kasa",
+  "slot": "head",
+  "rank": 3,
+  "about": "For those who lead a village.",
+  "mirror": "safe",
+  "hat": true,
+  "color": "#E4E2D8",
+  "accent": "#B8303C",
+  "views": [
+   {
+    "view": "front",
+    "socket": "crown",
+    "at": [-9, -3],
+    "rows": ["........oo........", "......ooMMDoo.....", "....oollMMmmdoo...", "..oollmmMMmmmmdoo.", "oollmmmmMMmmmmmddo", "oDDDDDDDDDDDDDDDDo"]
+   },
+   {
+    "view": "right",
+    "socket": "crown",
+    "at": [-9, -3],
+    "rows": ["........oo........", "......ooMMDoo.....", "....oollMMmmdoo...", "..oollmmMMmmmmdoo.", "oollmmmmMMmmmmmddo", "oDDDDDDDDDDDDDDDDo"]
+   },
+   {
+    "view": "back",
+    "socket": "crown",
+    "at": [-9, -3],
+    "rows": ["........oo........", "......ooMMDoo.....", "....oollMMmmdoo...", "..oollmmMMmmmmdoo.", "oollmmmmMMmmmmmddo", "oDDDDDDDDDDDDDDDDo"]
+   }
+  ]
+ },
+ {
+  "id": "head.foxside",
+  "name": "Fox mask, pushed up",
+  "slot": "head",
+  "rank": 2,
+  "about": "A festival mask on the side.",
+  "sided": true,
+  "hat": true,
+  "color": "#ECE8E0",
+  "accent": "#C03A3A",
+  "views": [
+   {
+    "view": "front",
+    "socket": "face",
+    "at": [2, -10],
+    "rows": [".o..o..", "omoomo.", "omllmmo", "Mmxmxdo", ".omMmo.", "..oxo.."]
+   },
+   {
+    "view": "left",
+    "socket": "crown",
+    "at": [-4, -1],
+    "rows": ["o...o.", "mo.omo", "ommllo", "oxmxmo", ".oMmMo", "..oxo."]
+   },
+   {
+    "view": "right",
+    "socket": "none"
+   },
+   {
+    "view": "back",
+    "socket": "hair",
+    "at": [-7, -7],
+    "rows": [".oo.", "odmo", "odmo", ".odo"]
+   }
+  ]
+ },
+ {
+  "id": "head.crow",
+  "name": "Crow crest",
+  "slot": "head",
+  "rank": 2,
+  "about": "Black feathers, tied behind.",
+  "mirror": "safe",
+  "hat": true,
+  "color": "#2C2C3A",
+  "accent": "#6A5AB0",
+  "views": [
+   {
+    "view": "front",
+    "socket": "crown",
+    "at": [-7, -4],
+    "rows": ["o....o...o....o", "mo..omo.omo..om", ".oMoomMoMmooMo.", "..oomoomoomoo.."]
+   },
+   {
+    "view": "back",
+    "socket": "crown",
+    "at": [-7, -4],
+    "rows": ["o....o...o....o", "mo..omo.omo..om", ".oMoomMoMmooMo.", "..oomoomoomoo.."]
+   },
+   {
+    "view": "right",
+    "socket": "crown",
+    "at": [-9, -4],
+    "rows": ["oo..oo.....", "ommoomoo...", ".oMMoommoo.", "..oomMoommo"]
+   }
+  ]
+ },
+ {
+  "id": "head.nightcap",
+  "name": "Frog cap",
+  "slot": "head",
+  "rank": 2,
+  "about": "A sleepy cap with a clasp.",
+  "mirror": "safe",
+  "hat": true,
+  "color": "#4A8A4C",
+  "accent": "#E8E0C0",
+  "cloth": ["hair"],
+  "drop": 4,
+  "views": [
+   {
+    "view": "front",
+    "socket": "crown",
+    "at": [-7, -3],
+    "rows": [".oooo.....oooo.", "owwxmooooomxwwo", "owwxmmmlmmmxwwo", ".oommllmmmmmoo.", "..odddddddddo.."]
+   },
+   {
+    "view": "right",
+    "socket": "crown",
+    "at": [-4, -3],
+    "rows": [".oooo....", "owwxmooo.", "owwxmmmmo", ".oommmmmo", "..odddddo"]
+   },
+   {
+    "view": "back",
+    "socket": "crown",
+    "at": [-7, -3],
+    "rows": [".oooo.....oooo.", "ommmmooooommmmo", "ommmmmmmmmmmmmo", ".oommmmmmmmmoo.", "..odddddddddo.."]
+   }
+  ]
+ },
+ {
+  "id": "head.radio",
+  "name": "Field radio",
+  "slot": "head",
+  "rank": 2,
+  "about": "One ear for the squad.",
+  "mirror": "safe",
+  "hat": true,
+  "color": "#3A3E48",
+  "accent": "#70D090",
+  "views": [
+   {
+    "view": "front",
+    "socket": "face",
+    "at": [-6, -5],
+    "rows": ["dd.........dd", "mm.........mm", "dm.........mo", ".o.........mo", ".........mmo."]
+   },
+   {
+    "view": "right",
+    "socket": "face",
+    "at": [-5, -4],
+    "rows": ["mmo...", "dLo...", "dmo...", ".mm...", "..mmmo"]
+   },
+   {
+    "view": "back",
+    "socket": "hair",
+    "at": [-6, -5],
+    "rows": ["mddddddddddmm", "m..........mm"]
+   }
+  ]
+ }
+]

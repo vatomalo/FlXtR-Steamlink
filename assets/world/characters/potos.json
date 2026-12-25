@@ -1,0 +1,853 @@
+[
+ {
+  "id": "potos.elder.01",
+  "name": "Oswin",
+  "settlement": "potos",
+  "kind": "C9",
+  "occupation": "scholar",
+  "personality": {
+   "warmth": 6,
+   "formality": 7,
+   "humour": 8,
+   "suspicion": 3,
+   "confidence": 4,
+   "ambition": 6,
+   "honesty": 9,
+   "patience": 6
+  },
+  "villager": [
+   {
+    "map": 131,
+    "record": 2
+   }
+  ],
+  "workplace": "elder_01",
+  "schedule": "always",
+  "relationships": {
+   "potos.teacher.01": "pupil"
+  },
+  "says": {
+   "self": "Books came to Potos in my cart, forty years ago. Half of them stayed. The mice took the other half.",
+   "work": "I write down the weather, the births and the quarrels. One day somebody will want to know.",
+   "past": "Before the falls had a bridge, the way to Pandora took three days. We talked more, back then."
+  }
+ },
+ {
+  "id": "potos.cook.01",
+  "name": "Maren",
+  "settlement": "potos",
+  "kind": "C5",
+  "occupation": "cook",
+  "offers": "cook",
+  "personality": {
+   "warmth": 8,
+   "formality": 3,
+   "humour": 4,
+   "suspicion": 2,
+   "ambition": 6,
+   "honesty": 6,
+   "sociability": 6
+  },
+  "villager": [
+   {
+    "map": 131,
+    "record": 7
+   }
+  ],
+  "workplace": "cook_01",
+  "schedule": "always",
+  "relationships": {
+   "potos.blacksmith.01": "brother"
+  },
+  "says": {
+   "self": "I cook for the inn, the elder and anybody who looks hungry. You look hungry.",
+   "family": "Tobin at the forge is my brother. He burns iron, I burn nothing.",
+   "town": "When the pond is still, the whole village can smell what I have on the fire."
+  }
+ },
+ {
+  "id": "potos.blacksmith.01",
+  "name": "Tobin",
+  "settlement": "potos",
+  "kind": "C4",
+  "occupation": "blacksmith",
+  "offers": "blacksmith",
+  "personality": {
+   "formality": 2,
+   "humour": 6,
+   "confidence": 4,
+   "ambition": 7,
+   "honesty": 7,
+   "patience": 3
+  },
+  "villager": [
+   {
+    "map": 131,
+    "record": 9
+   }
+  ],
+  "workplace": "blacksmith_01",
+  "schedule": "always",
+  "relationships": {
+   "potos.cook.01": "sister",
+   "potos.boy.01": "nephew"
+  },
+  "says": {
+   "self": "My father hit this anvil, and his father. I hit it a little harder.",
+   "family": "My sister Maren feeds me so I don't live on bread and smoke.",
+   "town": "Good iron comes over from Pandora. When the carts are late, I straighten old nails."
+  }
+ },
+ {
+  "id": "potos.widow.01",
+  "name": "Ysolde",
+  "settlement": "potos",
+  "kind": "CA",
+  "occupation": "herbalist",
+  "personality": {
+   "warmth": 7,
+   "formality": 2,
+   "confidence": 3,
+   "ambition": 3,
+   "honesty": 6,
+   "sociability": 7,
+   "patience": 7
+  },
+  "villager": [
+   {
+    "map": 131,
+    "record": 6
+   }
+  ],
+  "workplace": "widow_01",
+  "schedule": "always",
+  "relationships": {
+   "potos.midwife.01": "friend"
+  },
+  "services": [
+   {
+    "service": "heal",
+    "price": 15
+   }
+  ],
+  "says": {
+   "self": "I know every leaf between here and the falls. Most of them are bitter. Some of them help.",
+   "work": "Yarrow for cuts, mint for the stomach, patience for the rest.",
+   "past": "My man went into the woods for resin and brought me a fox cub. That was our wedding gift."
+  }
+ },
+ {
+  "id": "potos.boy.01",
+  "name": "Hob",
+  "settlement": "potos",
+  "kind": "C7",
+  "occupation": "child",
+  "personality": {
+   "warmth": 8,
+   "formality": 2,
+   "humour": 7,
+   "suspicion": 1,
+   "confidence": 8,
+   "ambition": 9,
+   "honesty": 2,
+   "sociability": 9,
+   "patience": 8
+  },
+  "villager": [
+   {
+    "map": 131,
+    "record": 8
+   }
+  ],
+  "workplace": "boy_01",
+  "schedule": "always",
+  "relationships": {
+   "potos.blacksmith.01": "uncle",
+   "potos.girl.01": "friend"
+  },
+  "says": {
+   "self": "I'm going to be a hero. Or a baker. Bakers get up early, so maybe a hero.",
+   "family": "Uncle Tobin lets me hold the small hammer. Only the small one.",
+   "help": "There's something in the well. It says hello when I say hello!"
+  }
+ },
+ {
+  "id": "potos.weaver.01",
+  "name": "Elsbeth",
+  "settlement": "potos",
+  "kind": "C5",
+  "occupation": "weaver",
+  "personality": {
+   "warmth": 7,
+   "formality": 4,
+   "suspicion": 3,
+   "ambition": 6,
+   "honesty": 7
+  },
+  "villager": [
+   {
+    "map": 257,
+    "record": 0
+   }
+  ],
+  "workplace": "weaver_01",
+  "schedule": "always",
+  "relationships": {
+   "potos.carpenter.01": "husband"
+  },
+  "says": {
+   "self": "Every shirt in this village went over my loom once. Yours too, before the holes.",
+   "work": "Red is the hard one. You need madder root, and a week when nobody asks you anything.",
+   "family": "Garran built this loom for me. It squeaks, and I will not let him mend it."
+  }
+ },
+ {
+  "id": "potos.carpenter.01",
+  "name": "Garran",
+  "settlement": "potos",
+  "kind": "C4",
+  "occupation": "carpenter",
+  "personality": {
+   "warmth": 4,
+   "formality": 4,
+   "humour": 6,
+   "confidence": 4,
+   "ambition": 6,
+   "honesty": 6,
+   "sociability": 4,
+   "patience": 3
+  },
+  "villager": [
+   {
+    "map": 258,
+    "record": 0
+   },
+   {
+    "map": 257,
+    "record": 1
+   }
+  ],
+  "workplace": "carpenter_01",
+  "schedule": "always",
+  "relationships": {
+   "potos.weaver.01": "wife"
+  },
+  "says": {
+   "self": "I built half the roofs here and patched the other half.",
+   "work": "Oak for the frame, ash for the handles. Pine for people who don't pay.",
+   "family": "Elsbeth says the loom squeaks. She says it like it was my best work."
+  }
+ },
+ {
+  "id": "potos.bartender.01",
+  "name": "Bruno",
+  "settlement": "potos",
+  "kind": "CF",
+  "occupation": "bartender",
+  "offers": "waiter",
+  "personality": {
+   "warmth": 7,
+   "formality": 4,
+   "humour": 7,
+   "suspicion": 4,
+   "ambition": 3,
+   "sociability": 8
+  },
+  "villager": [
+   {
+    "map": 257,
+    "record": 2
+   }
+  ],
+  "workplace": "bartender_01",
+  "schedule": "always",
+  "relationships": {
+   "potos.waitress.01": "daughter",
+   "potos.innkeeper.01": "rival"
+  },
+  "services": [
+   {
+    "service": "meal",
+    "price": 8
+   }
+  ],
+  "says": {
+   "self": "I hear everything said in this village, and forget it before morning. That is what a barkeeper is for.",
+   "family": "Lisbet carries the trays. My daughter. She counts better than I do.",
+   "town": "Quiet days fill the inn, bad days fill the pub. I would rather have the quiet ones."
+  }
+ },
+ {
+  "id": "potos.waitress.01",
+  "name": "Lisbet",
+  "settlement": "potos",
+  "kind": "C6",
+  "occupation": "waiter",
+  "personality": {
+   "warmth": 7,
+   "formality": 3,
+   "humour": 6,
+   "suspicion": 2,
+   "confidence": 6,
+   "ambition": 8,
+   "sociability": 8,
+   "patience": 7
+  },
+  "villager": [
+   {
+    "map": 257,
+    "record": 3
+   },
+   {
+    "map": 257,
+    "record": 4
+   }
+  ],
+  "workplace": "waitress_01",
+  "schedule": "always",
+  "relationships": {
+   "potos.bartender.01": "father",
+   "potos.courier.01": "friend"
+  },
+  "says": {
+   "self": "I can carry six mugs at once. Seven, when nobody is looking.",
+   "family": "The big one behind the counter is my father. He pretends he can cook.",
+   "town": "You learn who likes whom by who sits with their back to the door."
+  }
+ },
+ {
+  "id": "potos.merchant.01",
+  "name": "Odwin",
+  "settlement": "potos",
+  "kind": "CF",
+  "occupation": "shopkeeper",
+  "offers": "shopkeeper",
+  "personality": {
+   "warmth": 4,
+   "humour": 6,
+   "suspicion": 4,
+   "confidence": 3,
+   "ambition": 7,
+   "sociability": 7
+  },
+  "villager": [
+   {
+    "map": 257,
+    "record": 6
+   }
+  ],
+  "workplace": "merchant_01",
+  "schedule": "always",
+  "relationships": {
+   "potos.courier.01": "customer"
+  },
+  "says": {
+   "self": "Buy low, sell fair, sleep well. My mother said it, and she slept badly.",
+   "work": "The trick is not the price. The trick is having it on the day it is needed.",
+   "town": "People here pay late, but they pay. Try that in a big town."
+  }
+ },
+ {
+  "id": "potos.teacher.01",
+  "name": "Hedda",
+  "settlement": "potos",
+  "kind": "C5",
+  "occupation": "teacher",
+  "personality": {
+   "warmth": 6,
+   "formality": 8,
+   "humour": 7,
+   "suspicion": 3,
+   "ambition": 6,
+   "honesty": 9,
+   "patience": 9
+  },
+  "villager": [
+   {
+    "map": 258,
+    "record": 1
+   }
+  ],
+  "workplace": "teacher_01",
+  "schedule": "always",
+  "relationships": {
+   "potos.elder.01": "teacher",
+   "potos.girl.01": "pupil"
+  },
+  "says": {
+   "self": "I teach eleven children to read. Nine want to. That is a good year.",
+   "work": "First their own name. After that, they read everything, to see if they are in it.",
+   "past": "Oswin taught me my letters. He still corrects my commas."
+  }
+ },
+ {
+  "id": "potos.midwife.01",
+  "name": "Berthe",
+  "settlement": "potos",
+  "kind": "CA",
+  "occupation": "healer",
+  "personality": {
+   "warmth": 9,
+   "formality": 2,
+   "humour": 3,
+   "suspicion": 4,
+   "confidence": 4,
+   "ambition": 7,
+   "honesty": 8,
+   "sociability": 6,
+   "patience": 8
+  },
+  "villager": [
+   {
+    "map": 258,
+    "record": 2
+   }
+  ],
+  "workplace": "midwife_01",
+  "schedule": "always",
+  "relationships": {
+   "potos.widow.01": "friend"
+  },
+  "says": {
+   "self": "Half this village said its first word to me. It was always the same word. Aaah.",
+   "work": "Warm hands, clean linen, and nobody's mother-in-law in the room.",
+   "past": "You were small once, too. Everybody was. Don't let them tell you otherwise."
+  }
+ },
+ {
+  "id": "potos.tailor.01",
+  "name": "Anselma",
+  "settlement": "potos",
+  "kind": "C6",
+  "occupation": "tailor",
+  "personality": {
+   "humour": 6,
+   "suspicion": 4,
+   "ambition": 7,
+   "honesty": 6,
+   "patience": 6
+  },
+  "villager": [
+   {
+    "map": 258,
+    "record": 3
+   }
+  ],
+  "workplace": "tailor_01",
+  "schedule": "always",
+  "relationships": {
+   "potos.weaver.01": "friend"
+  },
+  "says": {
+   "self": "A coat tells you where somebody wants to go. Yours says far away.",
+   "work": "I measure twice and cut once. Then I let it out, because of Maren's cooking."
+  }
+ },
+ {
+  "id": "potos.girl.01",
+  "name": "Pippa",
+  "settlement": "potos",
+  "kind": "C8",
+  "occupation": "child",
+  "personality": {
+   "warmth": 9,
+   "formality": 2,
+   "humour": 8,
+   "suspicion": 1,
+   "confidence": 7,
+   "ambition": 8,
+   "honesty": 3,
+   "sociability": 8,
+   "patience": 1
+  },
+  "villager": [
+   {
+    "map": 258,
+    "record": 5
+   }
+  ],
+  "workplace": "girl_01",
+  "schedule": "always",
+  "relationships": {
+   "potos.boy.01": "friend",
+   "potos.teacher.01": "teacher"
+  },
+  "says": {
+   "self": "I can read the sign at the inn now. It says inn. I thought it would say more.",
+   "help": "Hob owes me a marble. He says a monster ate it. You could ask him."
+  }
+ },
+ {
+  "id": "potos.innkeeper.01",
+  "name": "Harbert",
+  "settlement": "potos",
+  "kind": "CF",
+  "occupation": "innkeeper",
+  "offers": "innkeeper",
+  "personality": {
+   "warmth": 8,
+   "suspicion": 3,
+   "confidence": 4,
+   "honesty": 7,
+   "sociability": 8,
+   "patience": 6
+  },
+  "villager": [
+   {
+    "map": 259,
+    "record": 0
+   }
+  ],
+  "workplace": "innkeeper_01",
+  "schedule": "always",
+  "relationships": {
+   "potos.bartender.01": "rival",
+   "potos.traveller.01": "guest"
+  },
+  "says": {
+   "self": "My guests come tired and leave rested. I come tired and stay tired.",
+   "work": "Fresh linen, a lamp in the window, and never ask where somebody is running from.",
+   "town": "Bruno says his pub is the heart of Potos. Then the inn is its pillow."
+  }
+ },
+ {
+  "id": "potos.guard.01",
+  "name": "Rolf",
+  "settlement": "potos",
+  "kind": "C4",
+  "occupation": "guard",
+  "offers": "guard",
+  "personality": {
+   "warmth": 4,
+   "formality": 4,
+   "humour": 6,
+   "suspicion": 6,
+   "confidence": 6,
+   "ambition": 7,
+   "sociability": 6
+  },
+  "home": "guard_01_home",
+  "workplace": "guard_01_work",
+  "priority": 9,
+  "schedule": [
+   [
+    6,
+    20,
+    "work"
+   ],
+   [
+    20,
+    23,
+    "pub_seat_3"
+   ],
+   [
+    23,
+    6,
+    "home"
+   ]
+  ],
+  "story": [
+   16,
+   0,
+   5
+  ],
+  "relationships": {
+   "potos.hunter.01": "friend"
+  },
+  "says": {
+   "self": "I watch the gate. Mostly it watches me back.",
+   "work": "Twice around the village by day, twice by lamp. You learn which dogs lie.",
+   "help": "Rabites got as far as the fence last night. They only looked. I did not like how they looked."
+  }
+ },
+ {
+  "id": "potos.courier.01",
+  "name": "Nessa",
+  "settlement": "potos",
+  "kind": "C6",
+  "occupation": "courier",
+  "offers": "courier",
+  "personality": {
+   "warmth": 6,
+   "formality": 3,
+   "humour": 8,
+   "suspicion": 2,
+   "confidence": 8,
+   "ambition": 7,
+   "honesty": 6,
+   "sociability": 8,
+   "patience": 2
+  },
+  "home": "courier_01_home",
+  "workplace": "courier_01_work",
+  "priority": 8,
+  "schedule": [
+   [
+    7,
+    12,
+    "work"
+   ],
+   [
+    12,
+    14,
+    "home"
+   ],
+   [
+    14,
+    18,
+    "work"
+   ],
+   [
+    18,
+    22,
+    "pub_seat_2"
+   ],
+   [
+    22,
+    7,
+    "home"
+   ]
+  ],
+  "relationships": {
+   "potos.waitress.01": "friend"
+  },
+  "says": {
+   "self": "I walk to Pandora and back before my boots are dry. Lisbet says I walk in my sleep.",
+   "work": "Never read the letter. Never. The seal knows.",
+   "way": "Over the falls and left along the river, that is the road to Pandora. Keep your blade loose."
+  }
+ },
+ {
+  "id": "potos.fisherman.01",
+  "name": "Pell",
+  "settlement": "potos",
+  "kind": "C4",
+  "occupation": "fisherman",
+  "offers": "fisherman",
+  "personality": {
+   "warmth": 6,
+   "formality": 3,
+   "humour": 4,
+   "confidence": 4,
+   "ambition": 6,
+   "honesty": 8,
+   "patience": 9
+  },
+  "home": "fisherman_01_home",
+  "workplace": "fisherman_01_work",
+  "priority": 7,
+  "schedule": [
+   [
+    5,
+    16,
+    "work"
+   ],
+   [
+    16,
+    21,
+    "pub_seat_3"
+   ],
+   [
+    21,
+    5,
+    "home"
+   ]
+  ],
+  "relationships": {
+   "potos.grandpa.01": "father"
+  },
+  "says": {
+   "self": "The fish don't know I am there. That is the whole secret. Now you made a noise.",
+   "family": "My father taught me to wait. He is so good at it, he hasn't moved since spring.",
+   "past": "I once hooked something so big, it pulled the pond a little to the left."
+  }
+ },
+ {
+  "id": "potos.hunter.01",
+  "name": "Sigrun",
+  "settlement": "potos",
+  "kind": "C5",
+  "occupation": "hunter",
+  "personality": {
+   "warmth": 4,
+   "humour": 3,
+   "suspicion": 6,
+   "confidence": 7,
+   "sociability": 4,
+   "patience": 6
+  },
+  "home": "hunter_01_home",
+  "workplace": "hunter_01_work",
+  "priority": 6,
+  "schedule": [
+   [
+    5,
+    16,
+    "work"
+   ],
+   [
+    16,
+    21,
+    "pub_seat_2"
+   ],
+   [
+    21,
+    5,
+    "home"
+   ]
+  ],
+  "relationships": {
+   "potos.guard.01": "friend"
+  },
+  "says": {
+   "self": "Tracks tell the truth. People tell stories. I like both, in that order.",
+   "work": "Never shoot the first one you see. There is always a second, and it is behind you.",
+   "way": "West of the falls the woods get thick. If the birds stop, you stop."
+  }
+ },
+ {
+  "id": "potos.musician.01",
+  "name": "Wendel",
+  "settlement": "potos",
+  "kind": "C4",
+  "occupation": "musician",
+  "personality": {
+   "warmth": 7,
+   "formality": 4,
+   "humour": 8,
+   "suspicion": 2,
+   "confidence": 6,
+   "ambition": 7,
+   "honesty": 4,
+   "sociability": 9,
+   "patience": 4
+  },
+  "home": "musician_01_home",
+  "workplace": "musician_01_work",
+  "priority": 6,
+  "schedule": [
+   [
+    12,
+    17,
+    "work"
+   ],
+   [
+    17,
+    24,
+    "musician_01_pub"
+   ],
+   [
+    0,
+    12,
+    "home"
+   ]
+  ],
+  "relationships": {
+   "potos.waitress.01": "admirer"
+  },
+  "says": {
+   "self": "I know forty songs. Thirty-nine are about leaving. The last one is about soup.",
+   "work": "You play for the one person who is not listening. When they look up, you have won."
+  }
+ },
+ {
+  "id": "potos.traveller.01",
+  "name": "Ione",
+  "settlement": "potos",
+  "kind": "C5",
+  "occupation": "explorer",
+  "personality": {
+   "formality": 4,
+   "humour": 7,
+   "suspicion": 3,
+   "confidence": 6,
+   "ambition": 8,
+   "honesty": 6,
+   "sociability": 8,
+   "patience": 6
+  },
+  "home": "traveller_01_home",
+  "workplace": "traveller_01_work",
+  "priority": 5,
+  "schedule": "lodger",
+  "relationships": {
+   "potos.innkeeper.01": "host"
+  },
+  "says": {
+   "self": "I draw maps of places nobody asked about. Somebody always asks later.",
+   "work": "The first map is always wrong. The second one is wrong in better places.",
+   "way": "There are caves behind the falls that breathe. Warm in winter. I have not found out why."
+  }
+ },
+ {
+  "id": "potos.farmer.01",
+  "name": "Dunstan",
+  "settlement": "potos",
+  "kind": "C4",
+  "occupation": "farmer",
+  "personality": {
+   "warmth": 6,
+   "formality": 3,
+   "suspicion": 3,
+   "ambition": 6,
+   "honesty": 7,
+   "sociability": 4,
+   "patience": 8
+  },
+  "home": "farmer_01_home",
+  "workplace": "farmer_01_work",
+  "priority": 5,
+  "schedule": [
+   [
+    5,
+    16,
+    "work"
+   ],
+   [
+    16,
+    21,
+    "pub_seat_1"
+   ],
+   [
+    21,
+    5,
+    "home"
+   ]
+  ],
+  "relationships": {
+   "potos.grandpa.01": "friend"
+  },
+  "says": {
+   "self": "Turnips don't complain and they don't write letters. I am a happy man.",
+   "work": "Rain on seed, sun on leaf, and a scarecrow with my wife's hat on it."
+  }
+ },
+ {
+  "id": "potos.grandpa.01",
+  "name": "Ulf",
+  "settlement": "potos",
+  "kind": "C9",
+  "occupation": "villager",
+  "personality": {
+   "warmth": 7,
+   "formality": 2,
+   "humour": 4,
+   "suspicion": 4,
+   "honesty": 6,
+   "sociability": 4,
+   "patience": 9
+  },
+  "home": "grandpa_01_home",
+  "workplace": "grandpa_01_work",
+  "priority": 3,
+  "schedule": "day",
+  "relationships": {
+   "potos.fisherman.01": "son"
+  },
+  "says": {
+   "self": "I sit here so the fire has company.",
+   "family": "Pell is my boy. He fishes like I taught him, which is slowly.",
+   "past": "We used to dance on the longest day, all of us, down to the water. My knees remember it."
+  }
+ }
+]

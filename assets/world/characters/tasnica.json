@@ -1,0 +1,286 @@
+[
+ {
+  "id": "tasnica.maid.01",
+  "name": "Violetta",
+  "settlement": "tasnica",
+  "kind": "C6",
+  "occupation": "receptionist",
+  "personality": {
+   "warmth": 6,
+   "formality": 4,
+   "humour": 7,
+   "suspicion": 2,
+   "ambition": 7,
+   "honesty": 6,
+   "sociability": 7,
+   "patience": 4
+  },
+  "villager": [
+   {
+    "map": 36,
+    "record": 6
+   }
+  ],
+  "workplace": "maid_01",
+  "schedule": "always",
+  "relationships": {
+   "tasnica.girl.01": "sister"
+  },
+  "says": {
+   "self": "Visitors to the left, petitions to the right, heroes wherever they like.",
+   "town": "The Republic has one castle and four hundred opinions about the carpets."
+  }
+ },
+ {
+  "id": "tasnica.girl.01",
+  "name": "Fiorella",
+  "settlement": "tasnica",
+  "kind": "C8",
+  "occupation": "child",
+  "personality": {
+   "warmth": 9,
+   "formality": 3,
+   "humour": 8,
+   "suspicion": 1,
+   "confidence": 7,
+   "ambition": 8,
+   "honesty": 4,
+   "sociability": 6,
+   "patience": 1
+  },
+  "villager": [
+   {
+    "map": 36,
+    "record": 7
+   }
+  ],
+  "workplace": "girl_01",
+  "schedule": "always",
+  "relationships": {
+   "tasnica.maid.01": "sister"
+  },
+  "says": {
+   "self": "I shook the commander's hand. It was sticky. I think that was me.",
+   "help": "The suits of armour move at night. One of them sneezed."
+  }
+ },
+ {
+  "id": "tasnica.archivist.01",
+  "name": "Donata",
+  "settlement": "tasnica",
+  "kind": "CA",
+  "occupation": "librarian",
+  "personality": {
+   "formality": 6,
+   "humour": 8,
+   "suspicion": 4,
+   "ambition": 7,
+   "honesty": 9,
+   "sociability": 6,
+   "patience": 8
+  },
+  "villager": [
+   {
+    "map": 36,
+    "record": 8
+   }
+  ],
+  "workplace": "archivist_01",
+  "schedule": "always",
+  "relationships": {
+   "tasnica.guard.01": "nephew"
+  },
+  "says": {
+   "self": "I never forget a face. Yours is on page nine, I think.",
+   "past": "Every promise the Republic made is in my cellar. It is a large cellar."
+  }
+ },
+ {
+  "id": "tasnica.guard.01",
+  "name": "Lorenzo",
+  "settlement": "tasnica",
+  "kind": "C4",
+  "occupation": "guard",
+  "offers": "guard",
+  "personality": {
+   "warmth": 4,
+   "humour": 6,
+   "ambition": 6,
+   "honesty": 6,
+   "patience": 6
+  },
+  "villager": [
+   {
+    "map": 37,
+    "record": 0
+   }
+  ],
+  "workplace": "guard_01",
+  "schedule": "always",
+  "relationships": {
+   "tasnica.archivist.01": "aunt"
+  },
+  "says": {
+   "self": "This castle will not fall. I checked the walls myself. I checked the doors, too.",
+   "faction": "We vote on things here. It takes longer than a king, but you sleep better after."
+  }
+ },
+ {
+  "id": "tasnica.fan.01",
+  "name": "Paolo",
+  "settlement": "tasnica",
+  "kind": "C7",
+  "occupation": "child",
+  "personality": {
+   "warmth": 9,
+   "formality": 2,
+   "humour": 9,
+   "suspicion": 1,
+   "confidence": 7,
+   "ambition": 8,
+   "honesty": 3,
+   "sociability": 7,
+   "patience": 2
+  },
+  "villager": [
+   {
+    "map": 37,
+    "record": 1
+   }
+  ],
+  "workplace": "fan_01",
+  "schedule": "always",
+  "relationships": {
+   "tasnica.florist.01": "mother"
+  },
+  "says": {
+   "self": "Can I touch the sword? Only the handle? Only with one finger?",
+   "family": "My mother says heroes wash their ears. Do you?"
+  }
+ },
+ {
+  "id": "tasnica.florist.01",
+  "name": "Bianca",
+  "settlement": "tasnica",
+  "kind": "C5",
+  "occupation": "farmer",
+  "offers": "farmer",
+  "personality": {
+   "warmth": 8,
+   "formality": 3,
+   "suspicion": 2,
+   "ambition": 6,
+   "honesty": 7,
+   "sociability": 7
+  },
+  "villager": [
+   {
+    "map": 37,
+    "record": 2
+   }
+  ],
+  "workplace": "florist_01",
+  "schedule": "always",
+  "relationships": {
+   "tasnica.fan.01": "son"
+  },
+  "says": {
+   "self": "Flowers in a fortress. The soldiers pretend not to look, and then buy two.",
+   "work": "I grow them on the south wall, where the arrows used to land. Good soil."
+  }
+ },
+ {
+  "id": "tasnica.trader.01",
+  "name": "Silvio",
+  "settlement": "tasnica",
+  "kind": "CF",
+  "occupation": "shopkeeper",
+  "offers": "shopkeeper",
+  "personality": {
+   "warmth": 4,
+   "humour": 7,
+   "suspicion": 4,
+   "ambition": 7,
+   "sociability": 7
+  },
+  "villager": [
+   {
+    "map": 37,
+    "record": 3
+   }
+  ],
+  "workplace": "trader_01",
+  "schedule": "always",
+  "relationships": {
+   "tasnica.florist.01": "neighbour"
+  },
+  "says": {
+   "self": "Republic prices, fair and written down. Haggling is on the second page.",
+   "town": "Half my customers wear armour. They are very bad at small doors and very good at paying."
+  }
+ },
+ {
+  "id": "tasnica.guard.02",
+  "name": "Falk",
+  "settlement": "tasnica",
+  "kind": "C4",
+  "occupation": "guard",
+  "personality": {
+   "formality": 3,
+   "warmth": 2,
+   "honesty": 2,
+   "suspicion": 2,
+   "confidence": 6
+  },
+  "home": "guard_02_home",
+  "workplace": "guard_02_home",
+  "priority": 5,
+  "schedule": "always",
+  "says": {
+   "self": "Twelve years at the same door. I know every hinge in this castle by its voice.",
+   "work": "If the king asks, I never sleep. If you ask, there is a very good corner behind the stairs."
+  }
+ },
+ {
+  "id": "tasnica.cook.02",
+  "name": "Brunhild",
+  "settlement": "tasnica",
+  "kind": "C5",
+  "occupation": "cook",
+  "personality": {
+   "formality": 2,
+   "warmth": 2,
+   "patience": 6,
+   "confidence": 7
+  },
+  "home": "cook_02_home",
+  "workplace": "cook_02_home",
+  "priority": 5,
+  "schedule": "always",
+  "says": {
+   "self": "Soldiers say the food is bad and come back for more. I believe their plates, not their mouths.",
+   "work": "A castle marches on soup. I have said so to the king, and he wrote it down."
+  }
+ },
+ {
+  "id": "tasnica.scholar.02",
+  "name": "Emeric",
+  "settlement": "tasnica",
+  "kind": "C9",
+  "occupation": "scholar",
+  "personality": {
+   "sociability": 7,
+   "honesty": 7,
+   "patience": 3,
+   "suspicion": 6
+  },
+  "home": "scholar_02_home",
+  "workplace": "scholar_02_home",
+  "priority": 5,
+  "schedule": "always",
+  "says": {
+   "self": "These walls were built before anybody wrote down why. That bothers me more than it should.",
+   "work": "I count the stones that do not match. Somebody mended this place in a great hurry once."
+  }
+ }
+]

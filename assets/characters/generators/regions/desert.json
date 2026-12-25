@@ -1,0 +1,49 @@
+{
+ "id": "desert",
+ "name": "Towns in the sand",
+ "maps": [89],
+ "schemes": [
+  ["#E8DCC0", "#B4683A", "#3C8E8A"],
+  ["#C8743C", "#E0D0A8", "#3A6A9C"],
+  ["#D8B878", "#8A4A34", "#2F6E5A"],
+  ["#B8484C", "#E0D0A8", "#E0B850"],
+  ["#4A7A8C", "#D8B878", "#C8603C"]
+ ],
+ "skins": ["#A86C40", "#8A5434", "#C88858", "#6A4028"],
+ "hair": ["#1E1A1C", "#3A2A22", "#5A3A24", "#2A2628"],
+ "occupations": {
+  "merchant": 4,
+  "villager": 3,
+  "cook": 1,
+  "waiter": 1,
+  "adventurer": 1
+ },
+ "faction": "town",
+ "dress": [
+  {
+   "slot": "top",
+   "assets": ["top.dunevest", "top.robe"],
+   "tone": "light"
+  },
+  {
+   "slot": "legwear",
+   "assets": ["legs.trousers"],
+   "tone": "main"
+  },
+  {
+   "slot": "boots",
+   "assets": ["boots.sandals"],
+   "tone": "leather"
+  },
+  {
+   "slot": "head",
+   "assets": ["head.wrap"],
+   "tone": "accent"
+  },
+  {
+   "slot": "cloak",
+   "assets": ["cloak.sand", "-"],
+   "tone": "light"
+  }
+ ]
+}

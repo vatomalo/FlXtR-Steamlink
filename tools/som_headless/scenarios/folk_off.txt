@@ -1,0 +1,6 @@
+# FLXTR_SOM_FOLK=0: the village as the game made it.
+#! start campaign/real_potos_village_20261113.state
+#! env FLXTR_SOM_FOLK=0
+#! expect-no-log FOLK
+frames 120
+expect u8 00BC == 10

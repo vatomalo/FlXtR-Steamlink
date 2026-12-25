@@ -31,7 +31,7 @@
     X(retro_get_memory_data) X(retro_get_memory_size) \
     X(retro_flxtr_skip_music_voices) X(retro_flxtr_main_depth) X(retro_flxtr_rom) \
     X(retro_flxtr_graphics_compose) X(retro_flxtr_environment_tiles) \
-    X(retro_flxtr_set_obj_lookup) X(retro_flxtr_set_name_skin) \
+    X(retro_flxtr_set_obj_lookup) X(retro_flxtr_set_obj_own) X(retro_flxtr_ppu) X(retro_flxtr_set_name_skin) \
     X(retro_flxtr_set_name_hair) X(retro_flxtr_name_matte) X(retro_flxtr_debug_layers)
 
 #define SOM_S9X_DECLARE(name) extern void s9x_##name(void);

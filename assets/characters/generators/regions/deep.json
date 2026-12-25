@@ -1,0 +1,20 @@
+{
+ "id": "deep",
+ "name": "Halls underground",
+ "maps": [287, 292, 293, 297],
+ "schemes": [
+  ["#A85C34", "#5A4630", "#E0B850"],
+  ["#5A6470", "#6A4428", "#E07848"],
+  ["#7A5C40", "#3E3A40", "#C8A860"],
+  ["#8E3A34", "#5A5048", "#E8DCC0"]
+ ],
+ "skins": ["#E0A070", "#C88858", "#D89868", "#A86C40"],
+ "hair": ["#A83E22", "#6A4024", "#C08A3C", "#3A2A22", "#8A8890"],
+ "occupations": {
+  "blacksmith": 5,
+  "merchant": 2,
+  "innkeeper": 1,
+  "villager": 2
+ },
+ "faction": "town"
+}

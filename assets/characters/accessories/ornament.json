@@ -1,0 +1,91 @@
+[
+ {
+  "id": "orn.clip",
+  "name": "Hair clip",
+  "slot": "ornament",
+  "sided": true,
+  "accent": "#F0C850",
+  "views": [
+   {
+    "view": "front",
+    "socket": "eye",
+    "at": [0, -5],
+    "rows": ["LM", "MD"]
+   },
+   {
+    "view": "left",
+    "socket": "eye",
+    "at": [1, -5],
+    "rows": ["LMM", "MDD"]
+   },
+   {
+    "view": "right",
+    "socket": "none"
+   },
+   {
+    "view": "back",
+    "socket": "none"
+   }
+  ]
+ },
+ {
+  "id": "orn.flower",
+  "name": "Flower",
+  "slot": "ornament",
+  "sided": true,
+  "color": "#F06A8C",
+  "accent": "#FFD860",
+  "views": [
+   {
+    "view": "front",
+    "socket": "ear",
+    "at": [-2, -9],
+    "rows": [".oooo.", "omlmmo", "olMMlo", "omMLmo", "ommlmo", ".oooo."]
+   },
+   {
+    "view": "left",
+    "socket": "ear",
+    "at": [-3, -9],
+    "rows": [".oooo.", "omlmmo", "olMMlo", "omMLmo", "ommlmo", ".oooo."]
+   },
+   {
+    "view": "back",
+    "socket": "ear",
+    "at": [-2, -9],
+    "rows": [".ooo.", "omlmo", "olmmo", "ommdo", ".ooo."]
+   },
+   {
+    "view": "right",
+    "socket": "none"
+   }
+  ]
+ },
+ {
+  "id": "orn.ribbon",
+  "name": "Big ribbon",
+  "slot": "ornament",
+  "mirror": "safe",
+  "color": "#D8344A",
+  "views": [
+   {
+    "view": "front",
+    "socket": "hair",
+    "at": [-8, -9],
+    "flags": ["behind"],
+    "rows": [".oo............oo.", "olmo..........omlo", "olmmo........ommlo", "odmmo........ommdo", ".odo..........odo."]
+   },
+   {
+    "view": "back",
+    "socket": "hair",
+    "at": [-5, -6],
+    "rows": [".oo.....oo.", "olmo.o.omlo", "olmmodommlo", "odmmodommdo", ".oddododdo.", "..odo.odo..", "..omo.omo..", "..oo...oo.."]
+   },
+   {
+    "view": "right",
+    "socket": "hair",
+    "at": [-10, -6],
+    "rows": [".oo..", "olmo.", "olmmo", "odmmo", ".odmo", ".odo.", ".oo.."]
+   }
+  ]
+ }
+]

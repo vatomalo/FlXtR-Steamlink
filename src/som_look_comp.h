@@ -238,6 +238,8 @@ static inline void som_look_garment(const SomLookAsset *a,const SomFrameRig *r,
     for(unsigned pass=0;pass<2u;pass++)for(int y=0;y<SOM_RIG_BOX;y++)for(int x=0;x<SOM_RIG_BOX;x++){
         unsigned p=q->part[y][x];
         if(p==255u)continue;
+        /* trousers reach from under the belt to the shoes, not only over the bare middle of the legs */
+        if(a->slot==SOM_LS_LEGWEAR&&((p==SOM_LC_UPPER&&y>=r->pelvis.y-1)||(p==SOM_LC_FEET&&y<=r->ground.y-3)))p=SOM_LC_LOWER;
         if(p==SOM_LC_LOWER&&a->rise&&(a->cloth>>SOM_LC_FEET&1u)&&y>=q->feet-(int)a->rise)p=SOM_LC_FEET;
         if(p==SOM_LC_SLEEVES&&a->rise&&(a->cloth>>SOM_LC_GLOVES&1u)&&q->limb[y][x]<3u+a->rise)p=SOM_LC_GLOVES;
         if(p==SOM_LC_LOWER&&a->drop&&y>r->pelvis.y+(int)a->drop)continue;
@@ -345,6 +347,10 @@ static inline void som_look_item(const SomLookInput *in,unsigned slot,SomLookPas
         unsigned cut=0;
         if(hairy&&p==head&&!p->rig.orient&&v->h>6u){
             const int hips=p->rig.pelvis.y+2,floor=p->rig.ground.y-2,last=hips<floor?hips:floor,over=sy+dy+(int)v->h-1-last;
+            cut=over<=0?0u:over>(int)v->h-6?v->h-6u:(unsigned)over;
+        }
+        if(slot==SOM_LS_CLOAK&&!p->rig.orient&&v->h>6u){                   /* a cloak ends at the ground */
+            const int over=sy+dy+(int)v->h-1-p->rig.ground.y;
             cut=over<=0?0u:over>(int)v->h-6?v->h-6u:(unsigned)over;
         }
         for(unsigned j=0;j+cut<v->h;j++)for(unsigned i=0;i<v->w;i++){

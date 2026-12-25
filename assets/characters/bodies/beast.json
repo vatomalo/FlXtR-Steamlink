@@ -1,0 +1,15 @@
+[
+ {
+  "id": "beast.common",
+  "name": "A monster: generals and fighters",
+  "skeleton": "beast",
+  "views": ["front", "back", "left", "right"],
+  "animations": ["everything the game shows"],
+  "sockets": ["crown"],
+  "slots": ["ornament", "head"],
+  "channels": [],
+  "builds": false,
+  "hairstyles": false,
+  "occlusion": "in front of the monster, behind whatever covers it"
+ }
+]

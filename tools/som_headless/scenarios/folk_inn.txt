@@ -1,0 +1,83 @@
+# The game's own words come first: Harbert asks about the bed and the save, as
+# always. Talked to again right after, he has time for more, and gives work.
+#! start campaign/real_potos_village_20261113.state
+#! expect-log FOLK potos.innkeeper.01: Harbert:
+#! expect-log FOLK the hero: Work here
+#! expect-log FOLK the hero: Let's start
+#! expect-log FOLK job innkeeper: rank 0, 1 shift
+#! expect-log FOLK gold \+\d+
+#! expect-no-log FOLK box too long
+hold UP 40
+until u16 00DC == 259 300
+until_field 900
+frames 60
+cmd folk_hour 11
+hold UP 20
+hold B 2
+until u8 00D0 != 0 60
+until u8 A170 == 0x5A 1200 B
+frames 24
+hold RIGHT 3
+frames 14
+hold B 3
+frames 30
+until u8 A170 == 0x5A 1200 B
+frames 24
+hold RIGHT 3
+frames 14
+hold B 3
+frames 30
+until_field 900
+frames 20
+expect u16 CC6A == 571
+shot a
+hold B 2
+until u8 00D0 != 0 60
+until u8 A170 == 0x5A 1200 B
+frames 24
+hold RIGHT 3
+frames 14
+hold B 3
+frames 30
+until u8 A170 == 0x5A 1200 B
+frames 24
+hold RIGHT 3
+frames 14
+hold B 3
+frames 30
+until u8 A170 == 0x5A 1200 B
+frames 24
+hold B 3
+frames 30
+until u8 A170 == 0x5A 1200 B
+frames 24
+hold B 3
+frames 30
+until u8 A170 == 0x5A 1200 B
+frames 24
+hold RIGHT 3
+frames 14
+hold B 3
+frames 30
+until u8 A170 == 0x5A 1200 B
+frames 24
+hold B 3
+frames 30
+until u8 A170 == 0x5A 1200 B
+frames 24
+hold B 3
+frames 30
+until u8 A170 == 0x5A 1200 B
+frames 24
+hold B 3
+frames 30
+until u8 A170 == 0x5A 1200 B
+frames 24
+hold B 3
+frames 30
+until_field 1500 B
+cmd folk_show
+mark
+hold DOWN 20
+frames 4
+expect-moved 8 60

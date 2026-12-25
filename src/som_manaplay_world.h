@@ -69,13 +69,19 @@ static inline void mpw_note(MpWorld *w,const char *text){
     if(n>=sizeof(w->note[0]))n=sizeof(w->note[0])-1u;
     memcpy(dst,text,n);dst[n]='\0';
 }
+/* Who stands in an object slot, for the caller to say: name and nature. 0: nobody known. */
+static int (*mpw_person)(unsigned slot,const char **name,MpTraits *nature);
+static inline int mpw_taken(const MpSeat *seats,unsigned n,const char *name){
+    for(unsigned i=0;i<n;i++)if(!strncmp(seats[i].name,name,MP_NAME-1u))return 1;
+    return 0;
+}
 /* Seats: the controlled hero first (the player), the other heroes, then the
  * villagers (their object slots). Needs 5 people (the game's minimum). */
 static inline int mpw_begin(MpWorld *w,unsigned map,unsigned player_hero,unsigned heroes,
                             const uint8_t *npc_slot,unsigned npcs,const char *const hero_names[3],
                             const char *host_name,unsigned host_slot,unsigned difficulty,uint64_t seed){
-    static const char *const names[]={"Hale","Mira","Tobin","Elsa","Rook","Faye","Corin","Lio","Wren","Dalla",
-        "Pim","Osric","Nell","Bram","Ysolde","Kett","Juno"};
+    static const char *const names[]={"Hale","Mira","Tavik","Elsa","Rook","Faye","Corin","Lio","Wren","Dalla",
+        "Pim","Osric","Nell","Bram","Ysmay","Kett","Juno"};
     MpSeat seats[MP_MAX];memset(seats,0,sizeof(seats));
     uint8_t obj[MP_MAX];unsigned n=0;
     MpRng r={seed^0xC0FFEEu};
@@ -89,11 +95,17 @@ static inline int mpw_begin(MpWorld *w,unsigned map,unsigned player_hero,unsigne
     for(unsigned i=0;i<npcs&&n<MP_MAX;i++){
         obj[n]=npc_slot[i];
         if(host_name&&host_name[0]&&npc_slot[i]==host_slot)snprintf(seats[n].name,MP_NAME,"%s",host_name);
-        else snprintf(seats[n].name,MP_NAME,"%s",names[order[named++%17u]]);
+        else{
+            const char *name=NULL;MpTraits t;
+            if(!mpw_person||!mpw_person(npc_slot[i],&name,&t)||!name||mpw_taken(seats,n,name))
+                do name=names[order[named++%17u]];while(named<17u&&mpw_taken(seats,n,name));
+            snprintf(seats[n].name,MP_NAME,"%s",name);
+        }
         seats[n].kind=MP_SEAT_VILLAGER;n++;
     }
     if(n<5u)return 0;
     for(unsigned i=0;i<n;i++)mp_traits_roll(&seats[i].traits,&r,50,35);
+    if(mpw_person)for(unsigned i=0;i<n;i++)if(!(obj[i]&MPW_HERO)){const char *name=NULL;MpTraits t;if(mpw_person(obj[i],&name,&t))seats[i].traits=t;}
     memset(w,0,sizeof(*w));
     mp_sh_setup(&w->s,seats,n,difficulty>=MP_DIFF_ADVANCED?MP_POOL_ADVANCED:difficulty?MP_POOL_STANDARD:MP_POOL_BEGINNER,difficulty,seed,NULL);
     /* In the town a round is played on foot: no standstill of a quarter hour. */

@@ -1,0 +1,25 @@
+# Up and Down walk in the arena castle, also when the ring
+# was last left on its ACT icon (7E:1809 = 2): only the open settings ring
+# keeps them for itself.
+#! expect-log HUB the arena castle
+#! start map52.state
+cmd camera_off
+frames 30
+poke CFCD 6
+until u16 00DC == 503 12000
+until_field 900
+frames 360
+poke 1809 2
+mark
+hold UP 24
+frames 4
+expect-moved 10 90
+mark
+hold DOWN 24
+frames 4
+expect-moved 10 90
+mark
+hold LEFT 24
+frames 4
+expect-moved 10 90
+shot walked

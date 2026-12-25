@@ -122,6 +122,9 @@ static inline void som_tb_update(SomTextBox *b,const uint8_t *r){
     }
     if(st==0x52u)memset(win->line,0,sizeof(win->line));
     if((st>=0x53u&&st<=0x57u)||st==0x58u){
+        /* Answers on a line that began as plain text, "(Yes No)", are typed
+         * as text: the marks in the line say what they are. */
+        const int asks=st==0x58u||(r[0xA1D4]&&memchr(r+0xA1A4u,0x5A,SOM_TB_COLS));
         if(!win->open){b->lost=1;b->state=st;return;}
         /* The pen's row says which line is being typed; the line counter
          * steps a little later than the pen at a line's end. */
@@ -152,14 +155,14 @@ static inline void som_tb_update(SomTextBox *b,const uint8_t *r){
                     memcpy(l->text+l->piece,r+0xA1A4u,len);
                 }
                 l->options=0;
-                if(st==0x58u){
+                if(asks){
                     l->options=r[0xA1D4]>SOM_TB_OPTIONS?SOM_TB_OPTIONS:r[0xA1D4];
                     memcpy(l->option,r+0xA1D7u,l->options);
                 }
                 l->shown=r[0xA17D];
             }else if(l->text[0]||l->shown){
                 l->shown=255u;
-                if(st==0x58u){l->options=r[0xA1D4]>SOM_TB_OPTIONS?SOM_TB_OPTIONS:r[0xA1D4];
+                if(asks){l->options=r[0xA1D4]>SOM_TB_OPTIONS?SOM_TB_OPTIONS:r[0xA1D4];
                               memcpy(l->option,r+0xA1D7u,l->options);}
             }
         }

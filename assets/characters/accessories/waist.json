@@ -1,0 +1,372 @@
+[
+ {
+  "id": "waist.sash",
+  "name": "Sash",
+  "slot": "waist",
+  "mirror": "safe",
+  "color": "#D0A038",
+  "views": [
+   {
+    "view": "front",
+    "socket": "waist",
+    "at": [-5, -1],
+    "flags": ["spare-skin"],
+    "rows": ["dmmlmmmmlmmd", ".dddmmdddddd", "....dmmd....", "....dmmd....", ".....dd....."]
+   },
+   {
+    "view": "right",
+    "socket": "waist",
+    "at": [-5, -1],
+    "flags": ["spare-skin"],
+    "rows": ["dmmlmmmmmd", "dddddddddd"]
+   },
+   {
+    "view": "back",
+    "socket": "waist",
+    "at": [-5, -1],
+    "flags": ["spare-skin"],
+    "rows": ["dmmlmmmmlmmd", "dddddddddddd"]
+   }
+  ]
+ },
+ {
+  "id": "waist.satchel",
+  "name": "Satchel",
+  "slot": "waist",
+  "sided": true,
+  "color": "#9A6A3C",
+  "accent": "#E0C080",
+  "views": [
+   {
+    "view": "front",
+    "socket": "chest",
+    "at": [-5, -3],
+    "flags": ["spare-skin", "spare-hair"],
+    "rows": ["dd...........", ".dd..........", "...dd........", ".....dd......", ".......ddoo..", "........ommmo", "........oMmdo", "........ommdo", ".........ooo."]
+   },
+   {
+    "view": "left",
+    "socket": "hip",
+    "at": [-3, -5],
+    "rows": ["....d..", "...d...", "...d...", ".ooooo.", "ommmmmo", "omMMmdo", "ommmddo", ".ooooo."]
+   },
+   {
+    "view": "back",
+    "socket": "back",
+    "at": [-7, -1],
+    "flags": ["spare-skin", "spare-hair"],
+    "rows": ["...........dd", "..........dd.", "........dd...", "......dd.....", "..oodd.......", "ommmo........", "odmMo........", "odmmo........", ".ooo........."]
+   },
+   {
+    "view": "right",
+    "socket": "chest",
+    "at": [-3, -3],
+    "flags": ["spare-skin", "spare-hair"],
+    "rows": ["dd....", ".dd...", "..dd..", "...dd."]
+   }
+  ]
+ },
+ {
+  "id": "waist.sword",
+  "name": "Sheathed blade",
+  "slot": "waist",
+  "rank": 2,
+  "sided": true,
+  "color": "#5A3A2C",
+  "accent": "#D8B050",
+  "views": [
+   {
+    "view": "front",
+    "socket": "hip",
+    "at": [-1, -3],
+    "rows": [".MM...", "MLLM..", ".oo...", ".odo..", "..omo.", "...odo", "....oo"]
+   },
+   {
+    "view": "left",
+    "socket": "hip",
+    "at": [-6, -2],
+    "rows": ["M...........", "LMo.........", "M.omdo......", "...oomdo....", ".....oomdo..", ".......oomdo", ".........ooo"]
+   },
+   {
+    "view": "back",
+    "socket": "hip",
+    "at": [-4, -3],
+    "rows": ["...MM.", "..MLLM", "...oo.", "..odo.", ".omo..", "odo...", "oo...."]
+   },
+   {
+    "view": "right",
+    "socket": "waist",
+    "at": [-9, 2],
+    "flags": ["behind"],
+    "rows": ["....odm", "..odmo.", "odmo...", "ooo...."]
+   }
+  ]
+ },
+ {
+  "id": "waist.pouch",
+  "name": "Kunai pouch",
+  "slot": "waist",
+  "rank": 1,
+  "about": "Six blades, one bandage.",
+  "sided": true,
+  "color": "#4A4A58",
+  "accent": "#B4BCC8",
+  "views": [
+   {
+    "view": "front",
+    "socket": "hip",
+    "at": [-2, -1],
+    "rows": [".oooo", "omlmo", "oMmmo", "ommdo", ".ooo."]
+   },
+   {
+    "view": "left",
+    "socket": "hip",
+    "at": [-3, -1],
+    "rows": [".ooooo.", "omllmmo", "odMMddo", "ommmmdo", ".ooooo."]
+   },
+   {
+    "view": "back",
+    "socket": "hip",
+    "at": [-2, -1],
+    "rows": ["oooo.", "ommmo", "oddmo", "ommdo", ".ooo."]
+   },
+   {
+    "view": "right",
+    "socket": "none"
+   }
+  ]
+ },
+ {
+  "id": "waist.rope",
+  "name": "Shrine rope",
+  "slot": "waist",
+  "rank": 3,
+  "about": "Thick straw, thrice blessed.",
+  "mirror": "safe",
+  "color": "#D8C48C",
+  "views": [
+   {
+    "view": "front",
+    "socket": "waist",
+    "at": [-6, -2],
+    "flags": ["spare-skin"],
+    "rows": [".oooooooooooo.", "omldmldmldmldo", "odmldmldmldmlo", ".ooooodmdooooo", "....odm.mdo...", "....omo.omo..."]
+   },
+   {
+    "view": "right",
+    "socket": "waist",
+    "at": [-6, -2],
+    "flags": ["spare-skin"],
+    "rows": [".oooooooooo.", "omldmldmldmo", "odmldmldmldo", ".oooooooooo."]
+   },
+   {
+    "view": "back",
+    "socket": "waist",
+    "at": [-6, -2],
+    "flags": ["spare-skin"],
+    "rows": [".oooooooooooo.", "omldmldmldmldo", "odmldmldmldmlo", ".odmdooooodmdo", "odmdo.....odmd", "omdo.......omd", ".oo.........oo"]
+   }
+  ]
+ },
+ {
+  "id": "waist.scrolls",
+  "name": "Scroll belt",
+  "slot": "waist",
+  "rank": 2,
+  "about": "Four small seals, all sealed.",
+  "mirror": "safe",
+  "color": "#6A4A38",
+  "accent": "#E0D4AC",
+  "views": [
+   {
+    "view": "front",
+    "socket": "waist",
+    "at": [-6, -1],
+    "flags": ["spare-skin"],
+    "rows": ["dddddddddddd", "moLomoLomoLo", ".oMo.oMo.oMo", ".oDo.oDo.oDo", "..o...o...o."]
+   },
+   {
+    "view": "right",
+    "socket": "waist",
+    "at": [-5, -1],
+    "flags": ["spare-skin"],
+    "rows": ["dddddddddd", "moLomoLomm", ".oMo.oMo..", ".oDo.oDo..", "..o...o..."]
+   },
+   {
+    "view": "back",
+    "socket": "waist",
+    "at": [-6, -1],
+    "flags": ["spare-skin"],
+    "rows": ["dddddddddddd", "mooooooooomm", ".oDLMMMLDo..", "..ooooooo..."]
+   }
+  ]
+ },
+ {
+  "id": "waist.bells",
+  "name": "Two bells",
+  "slot": "waist",
+  "rank": 4,
+  "about": "Take one, if you can.",
+  "sided": true,
+  "color": "#3A3A44",
+  "accent": "#E8BC48",
+  "views": [
+   {
+    "view": "front",
+    "socket": "hip",
+    "at": [-2, 0],
+    "rows": ["d.d..", "oLoLo", "oMoMo", ".o.o."]
+   },
+   {
+    "view": "left",
+    "socket": "hip",
+    "at": [-2, 0],
+    "rows": [".d.d.", "oLoLo", "oMoMo", ".o.o."]
+   },
+   {
+    "view": "back",
+    "socket": "hip",
+    "at": [-2, 0],
+    "rows": ["..d.d", "oLoLo", "oMoMo", ".o.o."]
+   },
+   {
+    "view": "right",
+    "socket": "none"
+   }
+  ]
+ },
+ {
+  "id": "waist.tanto",
+  "name": "Back tanto",
+  "slot": "waist",
+  "rank": 2,
+  "about": "Flat across the lower back.",
+  "mirror": "safe",
+  "color": "#3A3440",
+  "accent": "#D8B050",
+  "views": [
+   {
+    "view": "front",
+    "socket": "waist",
+    "at": [-9, 0],
+    "flags": ["behind"],
+    "rows": ["oMMo..............", "oMMo..............", ".oo..............."]
+   },
+   {
+    "view": "back",
+    "socket": "waist",
+    "at": [-8, -1],
+    "rows": ["oMMoLoooooooooo", "oMmoLmlmmmmmmdo", ".oooLoooooooooo"]
+   },
+   {
+    "view": "right",
+    "socket": "waist",
+    "at": [-8, -1],
+    "rows": ["oooo", "oMLo", "oMMo", ".oo."]
+   }
+  ]
+ },
+ {
+  "id": "waist.tags",
+  "name": "Paper tags",
+  "slot": "waist",
+  "rank": 2,
+  "about": "Do not hold them for long.",
+  "mirror": "safe",
+  "color": "#D8CCAC",
+  "accent": "#B83038",
+  "views": [
+   {
+    "view": "front",
+    "socket": "waist",
+    "at": [-5, 0],
+    "flags": ["spare-skin"],
+    "rows": ["dddddddddd", "omMo..omMo", "omMo..omMo", "omMo..omMo", ".oo....oo."]
+   },
+   {
+    "view": "right",
+    "socket": "waist",
+    "at": [-4, 0],
+    "flags": ["spare-skin"],
+    "rows": ["dddddddd", "..omMo..", "..omMo..", "..omMo..", "...oo..."]
+   },
+   {
+    "view": "back",
+    "socket": "waist",
+    "at": [-5, 0],
+    "flags": ["spare-skin"],
+    "rows": ["dddddddddd", "...omMo...", "...omMo...", "....oo...."]
+   }
+  ]
+ },
+ {
+  "id": "waist.wrap",
+  "name": "Hip wrap",
+  "slot": "waist",
+  "rank": 1,
+  "about": "Wide cloth, plenty of pockets.",
+  "mirror": "safe",
+  "color": "#4A5A78",
+  "accent": "#D8D0B8",
+  "cloth": ["lower"],
+  "drop": 2,
+  "skirt": "3 0 open",
+  "views": [
+   {
+    "view": "front",
+    "socket": "waist",
+    "at": [-6, -1],
+    "flags": ["spare-skin"],
+    "rows": ["MMDMMMDMMMDMM"]
+   },
+   {
+    "view": "right",
+    "socket": "waist",
+    "at": [-5, -1],
+    "flags": ["spare-skin"],
+    "rows": ["MMDMMMDMMM"]
+   },
+   {
+    "view": "back",
+    "socket": "waist",
+    "at": [-6, -1],
+    "flags": ["spare-skin"],
+    "rows": ["MMDMMMDMMMDMM"]
+   }
+  ]
+ },
+ {
+  "id": "waist.flask",
+  "name": "Travel flask",
+  "slot": "waist",
+  "rank": 1,
+  "about": "Tea. Of course it is tea.",
+  "sided": true,
+  "color": "#8A5A38",
+  "accent": "#C8CCD4",
+  "views": [
+   {
+    "view": "front",
+    "socket": "hip",
+    "at": [-2, -1],
+    "rows": [".oMo.", "olmmo", "olmdo", "ommdo", ".ooo."]
+   },
+   {
+    "view": "left",
+    "socket": "hip",
+    "at": [-2, -1],
+    "rows": [".oMo.", "olmmo", "olmdo", "ommdo", ".ooo."]
+   },
+   {
+    "view": "back",
+    "socket": "hip",
+    "at": [-2, -1],
+    "rows": [".oMo.", "ommlo", "odmlo", "odmmo", ".ooo."]
+   },
+   {
+    "view": "right",
+    "socket": "none"
+   }
+  ]
+ }
+]

@@ -1,0 +1,142 @@
+[
+ {
+  "id": "goldcity.clerk.01",
+  "name": "Dorian",
+  "class": "villager",
+  "body": "human.man",
+  "occupation": "noble",
+  "bind": [
+   {
+    "map": 113,
+    "record": 0,
+    "kind": "C4"
+   }
+  ]
+ },
+ {
+  "id": "goldcity.polisher.01",
+  "name": "Aurelia",
+  "class": "villager",
+  "body": "human.woman",
+  "occupation": "villager",
+  "bind": [
+   {
+    "map": 113,
+    "record": 1,
+    "kind": "C5"
+   }
+  ]
+ },
+ {
+  "id": "goldcity.guide.01",
+  "name": "Caspian",
+  "class": "villager",
+  "body": "human.man",
+  "occupation": "scholar",
+  "bind": [
+   {
+    "map": 113,
+    "record": 4,
+    "kind": "C9"
+   }
+  ]
+ },
+ {
+  "id": "goldcity.trader.01",
+  "name": "Midas",
+  "class": "villager",
+  "body": "folk.cf",
+  "occupation": "merchant",
+  "bind": [
+   {
+    "map": 125,
+    "record": 4,
+    "kind": "CF"
+   }
+  ]
+ },
+ {
+  "id": "goldcity.smith.01",
+  "name": "Brandt",
+  "class": "villager",
+  "body": "folk.cf",
+  "occupation": "blacksmith",
+  "bind": [
+   {
+    "map": 125,
+    "record": 5,
+    "kind": "CF"
+   }
+  ]
+ },
+ {
+  "id": "goldcity.hostess.01",
+  "name": "Verena",
+  "class": "villager",
+  "body": "folk.ca",
+  "occupation": "waiter",
+  "bind": [
+   {
+    "map": 125,
+    "record": 6,
+    "kind": "CA"
+   }
+  ]
+ },
+ {
+  "id": "goldcity.maid.01",
+  "name": "Livia",
+  "class": "villager",
+  "body": "human.woman",
+  "occupation": "waiter",
+  "bind": [
+   {
+    "map": 125,
+    "record": 7,
+    "kind": "C6"
+   }
+  ]
+ },
+ {
+  "id": "goldcity.twin.01",
+  "name": "Cressida",
+  "class": "villager",
+  "body": "human.woman",
+  "occupation": "adventurer",
+  "bind": [
+   {
+    "map": 125,
+    "record": 8,
+    "kind": "C6"
+   }
+  ]
+ },
+ {
+  "id": "goldcity.twin.02",
+  "name": "Clarissa",
+  "class": "villager",
+  "body": "human.woman",
+  "occupation": "adventurer",
+  "bind": [
+   {
+    "map": 125,
+    "record": 9,
+    "kind": "C6"
+   }
+  ]
+ },
+ {
+  "id": "goldcity.miner.01",
+  "name": "Gunnar",
+  "class": "villager",
+  "body": "human.man",
+  "occupation": "farmer"
+ },
+ {
+  "id": "goldcity.jeweller.01",
+  "name": "Ottilie",
+  "class": "villager",
+  "body": "human.woman",
+  "occupation": "blacksmith"
+ }
+]

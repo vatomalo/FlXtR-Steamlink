@@ -1,0 +1,48 @@
+{
+ "id": "harbour",
+ "name": "Trading towns by the water",
+ "maps": [257, 258, 259, 261, 262, 263, 280, 281, 335, 341, 342, 376, 448, 449],
+ "schemes": [
+  ["#3A6A9C", "#4A5A64", "#F0D890"],
+  ["#2F6E5A", "#3E4A5A", "#E8DCC0"],
+  ["#A8506C", "#4A4A5C", "#F0C8A0"],
+  ["#C49A3C", "#4A4A8C", "#E8DCC0"],
+  ["#4A4A8C", "#6A6470", "#E07848"],
+  ["#B8D0D8", "#3A5A7C", "#D8584C"],
+  ["#8E3A34", "#4A5A64", "#E8DCC0"]
+ ],
+ "skins": ["#F0B888", "#C88858", "#B88968", "#8A5838", "#E8C8A0"],
+ "hair": ["#2A2628", "#6A4024", "#8C5A2C", "#C08A3C", "#A83E22", "#E0C070", "#5A6470"],
+ "occupations": {
+  "fisherman": 4,
+  "merchant": 4,
+  "waiter": 2,
+  "cook": 2,
+  "innkeeper": 2,
+  "villager": 3,
+  "adventurer": 1
+ },
+ "faction": "harbour",
+ "dress": [
+  {
+   "slot": "top",
+   "assets": ["top.sailor"],
+   "tone": "main"
+  },
+  {
+   "slot": "legwear",
+   "assets": ["legs.shorts"],
+   "tone": "second"
+  },
+  {
+   "slot": "boots",
+   "assets": ["boots.sandals"],
+   "tone": "leather"
+  },
+  {
+   "slot": "head",
+   "assets": ["head.bandana", "-"],
+   "tone": "accent"
+  }
+ ]
+}

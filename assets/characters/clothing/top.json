@@ -1,0 +1,947 @@
+[
+ {
+  "id": "top.tunic",
+  "name": "Tunic",
+  "slot": "top",
+  "mirror": "safe",
+  "color": "#4A7A48",
+  "accent": "#7A5230",
+  "cloth": ["upper"],
+  "skirt": "3 0",
+  "views": [
+   {
+    "view": "front",
+    "socket": "waist",
+    "at": [-6, 0],
+    "flags": ["on"],
+    "rows": ["DDMMMLLMMMMDDD"]
+   },
+   {
+    "view": "right",
+    "socket": "waist",
+    "at": [-6, 0],
+    "flags": ["on"],
+    "rows": ["DDMMMLLMMMMDDD"]
+   },
+   {
+    "view": "back",
+    "socket": "waist",
+    "at": [-6, 0],
+    "flags": ["on"],
+    "rows": ["DDMMMLLMMMMDDD"]
+   }
+  ]
+ },
+ {
+  "id": "top.jacket",
+  "name": "Jacket",
+  "slot": "top",
+  "mirror": "safe",
+  "color": "#3A5A96",
+  "accent": "#ECE4D0",
+  "cloth": ["upper", "sleeves"],
+  "views": [
+   {
+    "view": "front",
+    "socket": "chest",
+    "at": [-1, -2],
+    "flags": ["on"],
+    "rows": ["dAAd", "dAAd", "oAAo", "oAAo", "oAAo", "oAAo", "oAAo", "dood"]
+   }
+  ]
+ },
+ {
+  "id": "top.robe",
+  "name": "Robe",
+  "slot": "top",
+  "rank": 2,
+  "mirror": "safe",
+  "color": "#6A4A9A",
+  "accent": "#E0BC58",
+  "cloth": ["upper", "sleeves"],
+  "skirt": "7 1",
+  "views": [
+   {
+    "view": "front",
+    "socket": "chest",
+    "at": [-1, -2],
+    "flags": ["on"],
+    "rows": ["AooA", ".AA.", ".AA.", ".AA.", ".AA.", ".AA.", "DMMD", ".AA."]
+   }
+  ]
+ },
+ {
+  "id": "top.coat",
+  "name": "Long coat",
+  "slot": "top",
+  "rank": 2,
+  "mirror": "safe",
+  "color": "#5A4A42",
+  "accent": "#D8C8A0",
+  "cloth": ["upper", "sleeves"],
+  "skirt": "6 1 open",
+  "views": [
+   {
+    "view": "front",
+    "socket": "chest",
+    "at": [-2, -2],
+    "flags": ["on"],
+    "rows": ["llAAll", ".oAAo.", ".oAAo.", ".oAAo.", ".oAAo.", ".oAAo.", ".oAAo.", ".oAAo."]
+   }
+  ]
+ },
+ {
+  "id": "top.vest",
+  "name": "Vest",
+  "slot": "top",
+  "mirror": "safe",
+  "color": "#8A4438",
+  "accent": "#ECE4D0",
+  "cloth": ["upper"],
+  "views": [
+   {
+    "view": "front",
+    "socket": "chest",
+    "at": [-2, -2],
+    "flags": ["on"],
+    "rows": ["AAAAAA", ".oAAo.", ".oAAo.", "..oo..", "..ll..", "..oo..", "..ll.."]
+   }
+  ]
+ },
+ {
+  "id": "top.dress",
+  "name": "Dress",
+  "slot": "top",
+  "rank": 2,
+  "mirror": "safe",
+  "color": "#D06A8C",
+  "accent": "#F4ECDC",
+  "cloth": ["upper"],
+  "skirt": "5 2",
+  "views": [
+   {
+    "view": "front",
+    "socket": "chest",
+    "at": [-2, -2],
+    "flags": ["on"],
+    "rows": ["AAAAAA", "..AA..", "......", "......", "......", "AAAAAA"]
+   },
+   {
+    "view": "right",
+    "socket": "waist",
+    "at": [-6, -1],
+    "flags": ["on"],
+    "rows": ["AAAAAAAAAAAAAA"]
+   },
+   {
+    "view": "back",
+    "socket": "waist",
+    "at": [-6, -1],
+    "flags": ["on"],
+    "rows": ["AAAAAAAAAAAAAA"]
+   }
+  ]
+ },
+ {
+  "id": "top.gown",
+  "name": "Gown",
+  "slot": "top",
+  "rank": 3,
+  "mirror": "safe",
+  "color": "#3E6AA8",
+  "accent": "#F0D890",
+  "cloth": ["upper", "sleeves"],
+  "skirt": "8 2",
+  "views": [
+   {
+    "view": "front",
+    "socket": "chest",
+    "at": [-2, -2],
+    "flags": ["on"],
+    "rows": ["LLLLLL", "..LL..", ".AAAA.", "..AA.."]
+   }
+  ]
+ },
+ {
+  "id": "top.mail",
+  "name": "Chain mail",
+  "slot": "top",
+  "rank": 2,
+  "mirror": "safe",
+  "color": "#9AA2B0",
+  "accent": "#6A4A30",
+  "cloth": ["upper", "sleeves"],
+  "skirt": "2 0",
+  "views": [
+   {
+    "view": "front",
+    "socket": "chest",
+    "at": [-6, -3],
+    "flags": ["on"],
+    "rows": ["d.d.d.d.d.d.d.", ".l.l.l.l.l.l.l", "d.d.d.d.d.d.d.", ".l.l.l.l.l.l.l", "d.d.d.d.d.d.d.", ".l.l.l.l.l.l.l", "d.d.d.d.d.d.d.", ".l.l.l.l.l.l.l"]
+   },
+   {
+    "view": "right",
+    "socket": "chest",
+    "at": [-6, -3],
+    "flags": ["on"],
+    "rows": ["d.d.d.d.d.d.d.", ".l.l.l.l.l.l.l", "d.d.d.d.d.d.d.", ".l.l.l.l.l.l.l", "d.d.d.d.d.d.d.", ".l.l.l.l.l.l.l", "d.d.d.d.d.d.d.", ".l.l.l.l.l.l.l"]
+   },
+   {
+    "view": "back",
+    "socket": "chest",
+    "at": [-6, -3],
+    "flags": ["on"],
+    "rows": ["d.d.d.d.d.d.d.", ".l.l.l.l.l.l.l", "d.d.d.d.d.d.d.", ".l.l.l.l.l.l.l", "d.d.d.d.d.d.d.", ".l.l.l.l.l.l.l", "d.d.d.d.d.d.d.", ".l.l.l.l.l.l.l"]
+   }
+  ]
+ },
+ {
+  "id": "top.plate",
+  "name": "Breastplate",
+  "slot": "top",
+  "rank": 3,
+  "mirror": "safe",
+  "color": "#B8C0CC",
+  "accent": "#D8A848",
+  "cloth": ["upper"],
+  "views": [
+   {
+    "view": "front",
+    "socket": "chest",
+    "at": [-4, -2],
+    "flags": ["on"],
+    "rows": ["AAAAAAAAAA", ".llmmmmll.", ".lmmddmml.", ".mmmddmmm.", ".mmddddmm.", ".dmmmmmmd.", "AAAAAAAAAA"]
+   },
+   {
+    "view": "back",
+    "socket": "chest",
+    "at": [-4, -2],
+    "flags": ["on"],
+    "rows": ["AAAAAAAAAA", ".mmmddmmm.", ".mmmddmmm.", ".mmmddmmm.", ".dmmddmmd.", ".dmmmmmmd.", "AAAAAAAAAA"]
+   },
+   {
+    "view": "right",
+    "socket": "chest",
+    "at": [-4, -2],
+    "flags": ["on"],
+    "rows": ["AAAAAAAAAA", ".dmmmmmll.", ".dmmmmmll.", ".dmmmmmll.", ".ddmmmmml.", ".dddmmmmm.", "AAAAAAAAAA"]
+   }
+  ]
+ },
+ {
+  "id": "top.gi",
+  "name": "Training gi",
+  "slot": "top",
+  "mirror": "safe",
+  "color": "#ECE8DC",
+  "accent": "#2C2A34",
+  "cloth": ["upper", "sleeves"],
+  "skirt": "2 0",
+  "views": [
+   {
+    "view": "front",
+    "socket": "chest",
+    "at": [-2, -2],
+    "flags": ["on"],
+    "rows": ["d....d", ".d..d.", "..dd..", "...d..", "....d.", "......", "AAAAAA", ".AA..."]
+   },
+   {
+    "view": "right",
+    "socket": "waist",
+    "at": [-6, -1],
+    "flags": ["on"],
+    "rows": ["AAAAAAAAAAAAAA"]
+   },
+   {
+    "view": "back",
+    "socket": "waist",
+    "at": [-6, -1],
+    "flags": ["on"],
+    "rows": ["AAAAAAAAAAAAAA"]
+   }
+  ]
+ },
+ {
+  "id": "top.apron",
+  "name": "Work apron",
+  "slot": "top",
+  "mirror": "safe",
+  "color": "#9A6A44",
+  "accent": "#E8E0CC",
+  "cloth": ["upper", "sleeves"],
+  "skirt": "4 0 open",
+  "views": [
+   {
+    "view": "front",
+    "socket": "chest",
+    "at": [-2, -1],
+    "flags": ["on"],
+    "rows": ["AAAAAA", "AAAAAA", "ADDDDA", "AAAAAA", "AAAAAA", "AAAAAA", "AAAAAA"]
+   },
+   {
+    "view": "back",
+    "socket": "waist",
+    "at": [-6, -1],
+    "flags": ["on"],
+    "rows": ["AAAAAAAAAAAAAA"]
+   }
+  ]
+ },
+ {
+  "id": "top.rags",
+  "name": "Patched rags",
+  "slot": "top",
+  "mirror": "safe",
+  "color": "#8A7A62",
+  "accent": "#5C6A54",
+  "cloth": ["upper"],
+  "skirt": "2 1",
+  "views": [
+   {
+    "view": "front",
+    "socket": "chest",
+    "at": [-4, -1],
+    "flags": ["on"],
+    "rows": ["..........", ".AAA......", ".AAA...o..", ".....o....", "......AA..", "...o..AA.."]
+   }
+  ]
+ },
+ {
+  "id": "top.tabard",
+  "name": "Tabard",
+  "slot": "top",
+  "rank": 2,
+  "mirror": "safe",
+  "color": "#B03A3A",
+  "accent": "#F0D070",
+  "cloth": ["upper"],
+  "skirt": "5 0 open",
+  "views": [
+   {
+    "view": "front",
+    "socket": "chest",
+    "at": [-2, -1],
+    "flags": ["on"],
+    "rows": ["..AA..", "AAAAAA", "..AA..", "..AA..", "......", "DDDDDD"]
+   },
+   {
+    "view": "back",
+    "socket": "waist",
+    "at": [-6, 0],
+    "flags": ["on"],
+    "rows": ["DDDDDDDDDDDDDD"]
+   }
+  ]
+ },
+ {
+  "id": "top.sailor",
+  "name": "Striped shirt",
+  "slot": "top",
+  "mirror": "safe",
+  "color": "#ECE8DC",
+  "accent": "#3A5AA0",
+  "cloth": ["upper", "sleeves"],
+  "views": [
+   {
+    "view": "front",
+    "socket": "chest",
+    "at": [-6, -2],
+    "flags": ["on"],
+    "rows": ["AAAAAAAAAAAAAA", "..............", "AAAAAAAAAAAAAA", "..............", "AAAAAAAAAAAAAA", "..............", "AAAAAAAAAAAAAA"]
+   },
+   {
+    "view": "right",
+    "socket": "chest",
+    "at": [-6, -2],
+    "flags": ["on"],
+    "rows": ["AAAAAAAAAAAAAA", "..............", "AAAAAAAAAAAAAA", "..............", "AAAAAAAAAAAAAA", "..............", "AAAAAAAAAAAAAA"]
+   },
+   {
+    "view": "back",
+    "socket": "chest",
+    "at": [-6, -2],
+    "flags": ["on"],
+    "rows": ["AAAAAAAAAAAAAA", "..............", "AAAAAAAAAAAAAA", "..............", "AAAAAAAAAAAAAA", "..............", "AAAAAAAAAAAAAA"]
+   }
+  ]
+ },
+ {
+  "id": "top.fieldvest",
+  "name": "Field vest",
+  "slot": "top",
+  "rank": 2,
+  "about": "Six pockets, padded collar.",
+  "mirror": "safe",
+  "color": "#6A7A4A",
+  "cloth": ["upper"],
+  "views": [
+   {
+    "view": "front",
+    "socket": "chest",
+    "at": [-5, -2],
+    "flags": ["on"],
+    "rows": ["llmmoommmmm", "llmmoommmmm", "olldoodlldo", "olmdoodmldo", "odddooddddo", "mmmmoommmmm", "ddddddddddd"]
+   },
+   {
+    "view": "back",
+    "socket": "chest",
+    "at": [-5, -2],
+    "flags": ["on"],
+    "rows": ["llmmmmmmmmm", "mmmmmmmmmmm", "mmmddddmmmm", "mmdmllmdmmm", "mmdmmmmdmmm", "mmmddddmmmm", "ddddddddddd"]
+   },
+   {
+    "view": "right",
+    "socket": "chest",
+    "at": [-5, -2],
+    "flags": ["on"],
+    "rows": ["mmmmmmmmmmm", "mmmdmmmmmmm", "mmmdmmllldo", "mmmdmmlmmdo", "mmmdmmddddo", "mmmdmmmmmmm", "ddddddddddd"]
+   }
+  ]
+ },
+ {
+  "id": "top.nightvest",
+  "name": "Night vest",
+  "slot": "top",
+  "rank": 2,
+  "about": "The same cut, in slate.",
+  "mirror": "safe",
+  "color": "#4A5264",
+  "cloth": ["upper"],
+  "views": [
+   {
+    "view": "front",
+    "socket": "chest",
+    "at": [-5, -2],
+    "flags": ["on"],
+    "rows": ["llmmoommmmm", "llmmoommmmm", "olldoodlldo", "olmdoodmldo", "odddooddddo", "mmmmoommmmm", "ddddddddddd"]
+   },
+   {
+    "view": "back",
+    "socket": "chest",
+    "at": [-5, -2],
+    "flags": ["on"],
+    "rows": ["llmmmmmmmmm", "mmmmmmmmmmm", "mmmddddmmmm", "mmdmllmdmmm", "mmdmmmmdmmm", "mmmddddmmmm", "ddddddddddd"]
+   },
+   {
+    "view": "right",
+    "socket": "chest",
+    "at": [-5, -2],
+    "flags": ["on"],
+    "rows": ["mmmmmmmmmmm", "mmmdmmmmmmm", "mmmdmmllldo", "mmmdmmlmmdo", "mmmdmmddddo", "mmmdmmmmmmm", "ddddddddddd"]
+   }
+  ]
+ },
+ {
+  "id": "top.dunevest",
+  "name": "Dune vest",
+  "slot": "top",
+  "rank": 2,
+  "about": "Sand cloth over boiled leather.",
+  "mirror": "safe",
+  "color": "#B89868",
+  "cloth": ["upper"],
+  "views": [
+   {
+    "view": "front",
+    "socket": "chest",
+    "at": [-5, -2],
+    "flags": ["on"],
+    "rows": ["llmmoommmmm", "llmmoommmmm", "olldoodlldo", "olmdoodmldo", "odddooddddo", "mmmmoommmmm", "ddddddddddd"]
+   },
+   {
+    "view": "back",
+    "socket": "chest",
+    "at": [-5, -2],
+    "flags": ["on"],
+    "rows": ["llmmmmmmmmm", "mmmmmmmmmmm", "mmmddddmmmm", "mmdmllmdmmm", "mmdmmmmdmmm", "mmmddddmmmm", "ddddddddddd"]
+   },
+   {
+    "view": "right",
+    "socket": "chest",
+    "at": [-5, -2],
+    "flags": ["on"],
+    "rows": ["mmmmmmmmmmm", "mmmdmmmmmmm", "mmmdmmllldo", "mmmdmmlmmdo", "mmmdmmddddo", "mmmdmmmmmmm", "ddddddddddd"]
+   }
+  ]
+ },
+ {
+  "id": "top.mesh",
+  "name": "Mesh shirt",
+  "slot": "top",
+  "rank": 1,
+  "about": "Fine wire under everything.",
+  "mirror": "safe",
+  "color": "#3A3A42",
+  "accent": "#B0A890",
+  "cloth": ["upper", "sleeves"],
+  "views": [
+   {
+    "view": "front",
+    "socket": "chest",
+    "at": [-7, -4],
+    "flags": ["on"],
+    "rows": ["M.M.M.M.M.M.M.M", ".d.d.d.d.d.d.d.", "M.M.M.M.M.M.M.M", ".d.d.d.d.d.d.d.", "M.M.M.M.M.M.M.M", ".d.d.d.d.d.d.d.", "M.M.M.M.M.M.M.M", ".d.d.d.d.d.d.d.", "M.M.M.M.M.M.M.M", ".d.d.d.d.d.d.d.", "M.M.M.M.M.M.M.M", ".d.d.d.d.d.d.d."]
+   },
+   {
+    "view": "right",
+    "socket": "chest",
+    "at": [-7, -4],
+    "flags": ["on"],
+    "rows": ["M.M.M.M.M.M.M.M", ".d.d.d.d.d.d.d.", "M.M.M.M.M.M.M.M", ".d.d.d.d.d.d.d.", "M.M.M.M.M.M.M.M", ".d.d.d.d.d.d.d.", "M.M.M.M.M.M.M.M", ".d.d.d.d.d.d.d.", "M.M.M.M.M.M.M.M", ".d.d.d.d.d.d.d.", "M.M.M.M.M.M.M.M", ".d.d.d.d.d.d.d."]
+   },
+   {
+    "view": "back",
+    "socket": "chest",
+    "at": [-7, -4],
+    "flags": ["on"],
+    "rows": ["M.M.M.M.M.M.M.M", ".d.d.d.d.d.d.d.", "M.M.M.M.M.M.M.M", ".d.d.d.d.d.d.d.", "M.M.M.M.M.M.M.M", ".d.d.d.d.d.d.d.", "M.M.M.M.M.M.M.M", ".d.d.d.d.d.d.d.", "M.M.M.M.M.M.M.M", ".d.d.d.d.d.d.d.", "M.M.M.M.M.M.M.M", ".d.d.d.d.d.d.d."]
+   }
+  ]
+ },
+ {
+  "id": "top.corps",
+  "name": "Corps armour",
+  "slot": "top",
+  "rank": 3,
+  "about": "Pale plates on black cloth.",
+  "mirror": "safe",
+  "color": "#2E323C",
+  "accent": "#D0D6DE",
+  "cloth": ["upper", "sleeves"],
+  "views": [
+   {
+    "view": "front",
+    "socket": "chest",
+    "at": [-4, -2],
+    "flags": ["on"],
+    "rows": ["LLMMoMMMLL", ".LMMMMMMD.", ".MMMMMMMD.", ".DDDDDDDD.", ".LMMMMMMD.", ".DDDDDDDD."]
+   },
+   {
+    "view": "back",
+    "socket": "chest",
+    "at": [-4, -2],
+    "flags": ["on"],
+    "rows": ["LMMMMMMMMM", ".MMMDDMMM.", ".MMMDDMMM.", ".DDDDDDDD.", ".MMMMMMMM.", ".DDDDDDDD."]
+   },
+   {
+    "view": "right",
+    "socket": "chest",
+    "at": [-4, -2],
+    "flags": ["on"],
+    "rows": ["MMMMMMMMMM", ".DMMMMMML.", ".DMMMMMML.", ".DDDDDDDD.", ".DMMMMMMM.", ".DDDDDDDD."]
+   }
+  ]
+ },
+ {
+  "id": "top.twotone",
+  "name": "Two-tone jacket",
+  "slot": "top",
+  "rank": 1,
+  "about": "Loud. Its owner was louder.",
+  "mirror": "safe",
+  "color": "#2A8A8A",
+  "accent": "#30323C",
+  "cloth": ["upper"],
+  "trim": ["sleeves"],
+  "views": [
+   {
+    "view": "front",
+    "socket": "chest",
+    "at": [-2, -3],
+    "flags": ["on"],
+    "rows": ["lwwwwl", ".woow.", "..oo..", "..oo..", "..oo..", "..oo..", "..oo..", "DDDDDD"]
+   },
+   {
+    "view": "back",
+    "socket": "chest",
+    "at": [-2, -1],
+    "flags": ["on"],
+    "rows": [".AAAA.", "AA..AA", "A....A", "AA..AA", ".AAAA."]
+   }
+  ]
+ },
+ {
+  "id": "top.openrobe",
+  "name": "Loose robe",
+  "slot": "top",
+  "rank": 2,
+  "about": "Off one shoulder, tied low.",
+  "mirror": "safe",
+  "color": "#D8D8DC",
+  "accent": "#5A4A88",
+  "cloth": ["upper", "sleeves"],
+  "skirt": "5 1 open",
+  "views": [
+   {
+    "view": "front",
+    "socket": "chest",
+    "at": [-3, -2],
+    "flags": ["on"],
+    "rows": ["mAA..AAm", "mmAAAAmm", "mmmAAmmm", "mmmAAmmm", "mmmAAmmm"]
+   },
+   {
+    "view": "back",
+    "socket": "waist",
+    "at": [-6, -2],
+    "flags": ["on"],
+    "rows": ["AAAAAAAAAAAAAA", "AAAAAAAAAAAAAA"]
+   },
+   {
+    "view": "right",
+    "socket": "waist",
+    "at": [-6, -2],
+    "flags": ["on"],
+    "rows": ["AAAAAAAAAAAAAA", "AAAAAAAAAAAAAA"]
+   }
+  ]
+ },
+ {
+  "id": "top.medic",
+  "name": "Healer coat",
+  "slot": "top",
+  "rank": 2,
+  "about": "Clean, for now.",
+  "mirror": "safe",
+  "color": "#E8ECE8",
+  "accent": "#4A9A78",
+  "cloth": ["upper", "sleeves"],
+  "skirt": "6 0 open",
+  "views": [
+   {
+    "view": "front",
+    "socket": "chest",
+    "at": [-2, -2],
+    "flags": ["on"],
+    "rows": ["AAooAA.", "..oo...", "..oo.A.", "..ooAAA", "..oo.A.", "..oo..."]
+   },
+   {
+    "view": "back",
+    "socket": "chest",
+    "at": [-2, 0],
+    "flags": ["on"],
+    "rows": ["..AA..", "..AA..", "AAAAAA", "AAAAAA", "..AA..", "..AA.."]
+   }
+  ]
+ },
+ {
+  "id": "top.puppeteer",
+  "name": "Puppeteer garb",
+  "slot": "top",
+  "rank": 2,
+  "about": "Black, with too many straps.",
+  "mirror": "safe",
+  "color": "#2C2830",
+  "accent": "#8A6A9A",
+  "cloth": ["upper", "sleeves"],
+  "skirt": "3 0",
+  "views": [
+   {
+    "view": "front",
+    "socket": "chest",
+    "at": [-4, -2],
+    "flags": ["on"],
+    "rows": ["A........A", ".A......A.", "..A....A..", "...AAAA...", "..A....A..", ".A......A."]
+   },
+   {
+    "view": "back",
+    "socket": "chest",
+    "at": [-4, -2],
+    "flags": ["on"],
+    "rows": ["A........A", ".A......A.", "..A....A..", "...AAAA...", "..A....A..", ".A......A."]
+   },
+   {
+    "view": "right",
+    "socket": "chest",
+    "at": [-5, 0],
+    "flags": ["on"],
+    "rows": ["AAAAAAAAAAAA", "............", "............", "AAAAAAAAAAAA"]
+   }
+  ]
+ },
+ {
+  "id": "top.lamellar",
+  "name": "Laced cuirass",
+  "slot": "top",
+  "rank": 3,
+  "about": "Small plates, miles of cord.",
+  "mirror": "safe",
+  "color": "#3A3C4A",
+  "accent": "#B83038",
+  "cloth": ["upper"],
+  "skirt": "4 1 open",
+  "views": [
+   {
+    "view": "front",
+    "socket": "chest",
+    "at": [-6, -3],
+    "flags": ["on"],
+    "rows": ["AAAAAAAAAAAAAA", "l.l.l.l.l.l.l.", "dddddddddddddd", "AAAAAAAAAAAAAA", "l.l.l.l.l.l.l.", "dddddddddddddd", "AAAAAAAAAAAAAA", "l.l.l.l.l.l.l.", "dddddddddddddd"]
+   },
+   {
+    "view": "right",
+    "socket": "chest",
+    "at": [-6, -3],
+    "flags": ["on"],
+    "rows": ["AAAAAAAAAAAAAA", "l.l.l.l.l.l.l.", "dddddddddddddd", "AAAAAAAAAAAAAA", "l.l.l.l.l.l.l.", "dddddddddddddd", "AAAAAAAAAAAAAA", "l.l.l.l.l.l.l.", "dddddddddddddd"]
+   },
+   {
+    "view": "back",
+    "socket": "chest",
+    "at": [-6, -3],
+    "flags": ["on"],
+    "rows": ["AAAAAAAAAAAAAA", "l.l.l.l.l.l.l.", "dddddddddddddd", "AAAAAAAAAAAAAA", "l.l.l.l.l.l.l.", "dddddddddddddd", "AAAAAAAAAAAAAA", "l.l.l.l.l.l.l.", "dddddddddddddd"]
+   }
+  ]
+ },
+ {
+  "id": "top.wraps",
+  "name": "Chest wraps",
+  "slot": "top",
+  "rank": 1,
+  "about": "Clean linen, wound tight.",
+  "mirror": "safe",
+  "color": "#E4DCC8",
+  "cloth": ["upper"],
+  "views": [
+   {
+    "view": "front",
+    "socket": "chest",
+    "at": [-6, -2],
+    "flags": ["on"],
+    "rows": ["mmmmmmmmmmmmmm", "dddmmmmdddddmm", "mmmmmmmmmmmmmm", "mmddddmmmmdddd", "mmmmmmmmmmmmmm", "dddmmmmdddddmm", "mmmmmmmmmmmmmm", "mmddddmmmmdddd"]
+   },
+   {
+    "view": "right",
+    "socket": "chest",
+    "at": [-6, -2],
+    "flags": ["on"],
+    "rows": ["mmmmmmmmmmmmmm", "dddmmmmdddddmm", "mmmmmmmmmmmmmm", "mmddddmmmmdddd", "mmmmmmmmmmmmmm", "dddmmmmdddddmm", "mmmmmmmmmmmmmm", "mmddddmmmmdddd"]
+   },
+   {
+    "view": "back",
+    "socket": "chest",
+    "at": [-6, -2],
+    "flags": ["on"],
+    "rows": ["mmmmmmmmmmmmmm", "dddmmmmdddddmm", "mmmmmmmmmmmmmm", "mmddddmmmmdddd", "mmmmmmmmmmmmmm", "dddmmmmdddddmm", "mmmmmmmmmmmmmm", "mmddddmmmmdddd"]
+   }
+  ]
+ },
+ {
+  "id": "top.highcollar",
+  "name": "High-collar shirt",
+  "slot": "top",
+  "rank": 1,
+  "about": "An old family cut.",
+  "mirror": "safe",
+  "color": "#2E3A6A",
+  "accent": "#D8D8DC",
+  "cloth": ["upper", "sleeves"],
+  "views": [
+   {
+    "view": "front",
+    "socket": "neck",
+    "at": [-4, -1],
+    "flags": ["spare-hair", "spare-skin"],
+    "rows": ["mm.....md", "dmd...dmd", ".dmd.dmd."]
+   },
+   {
+    "view": "back",
+    "socket": "neck",
+    "at": [-3, -1],
+    "flags": ["spare-hair"],
+    "rows": ["mmmmmmm", "dmmmmmd"]
+   },
+   {
+    "view": "right",
+    "socket": "neck",
+    "at": [-3, -1],
+    "flags": ["spare-hair", "spare-skin"],
+    "rows": ["mmmm..", "dmmmm.", ".dddd."]
+   },
+   {
+    "view": "back",
+    "socket": "chest",
+    "at": [-1, 0],
+    "flags": ["on"],
+    "rows": [".AA.", "AAAA", "rrrr", ".rr."]
+   }
+  ]
+ },
+ {
+  "id": "top.battledress",
+  "name": "Battle dress",
+  "slot": "top",
+  "rank": 2,
+  "about": "Slit for kicking.",
+  "mirror": "safe",
+  "color": "#B02C44",
+  "accent": "#ECDCB0",
+  "cloth": ["upper"],
+  "skirt": "5 0 open",
+  "views": [
+   {
+    "view": "front",
+    "socket": "chest",
+    "at": [-3, -2],
+    "flags": ["on"],
+    "rows": ["..AAAA..", "...AA...", "...A....", "..A.....", ".A......", "A......."]
+   },
+   {
+    "view": "back",
+    "socket": "chest",
+    "at": [0, -2],
+    "flags": ["on"],
+    "rows": ["A", "A", "A", "A", "A", "A"]
+   }
+  ]
+ },
+ {
+  "id": "top.elder",
+  "name": "Elder robe",
+  "slot": "top",
+  "rank": 4,
+  "about": "White and red, a heavy honour.",
+  "mirror": "safe",
+  "color": "#ECEAE4",
+  "accent": "#B8303C",
+  "cloth": ["upper"],
+  "trim": ["sleeves"],
+  "skirt": "7 1",
+  "views": [
+   {
+    "view": "front",
+    "socket": "chest",
+    "at": [-2, -2],
+    "flags": ["on"],
+    "rows": ["AAooAA", ".AooA.", ".AooA.", ".AooA.", ".AooA.", ".AooA.", ".AooA."]
+   },
+   {
+    "view": "back",
+    "socket": "chest",
+    "at": [-2, -2],
+    "flags": ["on"],
+    "rows": ["AAAAAA", ".AAAA.", "..AA.."]
+   }
+  ]
+ },
+ {
+  "id": "top.sagevest",
+  "name": "Sage coat",
+  "slot": "top",
+  "rank": 4,
+  "about": "Long, red, black at the seam.",
+  "mirror": "safe",
+  "color": "#B83A2C",
+  "accent": "#2C2830",
+  "cloth": ["upper"],
+  "skirt": "7 1 open",
+  "views": [
+   {
+    "view": "front",
+    "socket": "chest",
+    "at": [-2, -2],
+    "flags": ["on"],
+    "rows": ["AAooAA", ".AooA.", ".A..A.", ".A..A.", ".A..A.", ".A..A.", ".A..A."]
+   },
+   {
+    "view": "back",
+    "socket": "waist",
+    "at": [-6, 1],
+    "flags": ["on"],
+    "rows": [".AA.AA.AA.AA.A"]
+   }
+  ]
+ },
+ {
+  "id": "top.rainsuit",
+  "name": "Rain suit",
+  "slot": "top",
+  "rank": 1,
+  "about": "Waxed cloth, taped seams.",
+  "mirror": "safe",
+  "color": "#4A6A7A",
+  "accent": "#C8C0A0",
+  "cloth": ["upper", "sleeves"],
+  "trim": ["gloves"],
+  "views": [
+   {
+    "view": "front",
+    "socket": "chest",
+    "at": [-1, -2],
+    "flags": ["on"],
+    "rows": ["oAAo", "oAAo", "oAAo", "oAAo", "oAAo", "oAAo"]
+   },
+   {
+    "view": "back",
+    "socket": "waist",
+    "at": [-6, -1],
+    "flags": ["on"],
+    "rows": ["AAAAAAAAAAAAAA"]
+   },
+   {
+    "view": "right",
+    "socket": "waist",
+    "at": [-6, -1],
+    "flags": ["on"],
+    "rows": ["AAAAAAAAAAAAAA"]
+   }
+  ]
+ },
+ {
+  "id": "top.cordtunic",
+  "name": "Cord tunic",
+  "slot": "top",
+  "rank": 2,
+  "about": "Grey, with a violet cord.",
+  "mirror": "safe",
+  "color": "#8A8C94",
+  "accent": "#7A5AA8",
+  "cloth": ["upper"],
+  "trim": ["sleeves"],
+  "skirt": "4 0",
+  "views": [
+   {
+    "view": "front",
+    "socket": "waist",
+    "at": [-6, -2],
+    "flags": ["on"],
+    "rows": ["AAAAAAAAAAAAAA", ".A.AA.AA.AA.A."]
+   },
+   {
+    "view": "right",
+    "socket": "waist",
+    "at": [-6, -2],
+    "flags": ["on"],
+    "rows": ["AAAAAAAAAAAAAA", ".A.AA.AA.AA.A."]
+   },
+   {
+    "view": "back",
+    "socket": "waist",
+    "at": [-6, -2],
+    "flags": ["on"],
+    "rows": ["AAAAAAAAAAAAAA", ".A.AAAAAAA.AA."]
+   }
+  ]
+ },
+ {
+  "id": "top.shadowsuit",
+  "name": "Shadow suit",
+  "slot": "top",
+  "rank": 3,
+  "about": "One piece, no loose thread.",
+  "mirror": "safe",
+  "color": "#26262E",
+  "accent": "#5A5A70",
+  "cloth": ["upper", "sleeves", "lower"],
+  "views": [
+   {
+    "view": "front",
+    "socket": "chest",
+    "at": [0, -2],
+    "flags": ["on"],
+    "rows": ["AA", "AA", "AA", "AA", "AA", "AA"]
+   }
+  ]
+ }
+]

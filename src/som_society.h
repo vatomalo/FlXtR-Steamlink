@@ -75,9 +75,11 @@ static inline uint32_t sc_id(unsigned map,unsigned record,unsigned kind){
 }
 #define SC_NAMES 48u
 /* No two people of one map share a name: the record picks it. */
+static const char *(*sc_named)(uint32_t id);            /* somebody with a name of their own (som_character_play.h), or NULL */
 static inline const char *sc_name(uint32_t id){
-    static const char *const n[SC_NAMES]={"Hale","Mira","Tobin","Elsa","Rook","Faye","Corin","Lio","Wren","Dalla","Pim","Osric",
-        "Nell","Bram","Ysolde","Kett","Juno","Marl","Tess","Odo","Ferris","Ansa","Gil","Petra","Hob","Lena","Ruan","Sella",
+    const char *own=sc_named?sc_named(id):NULL;if(own)return own;
+    static const char *const n[SC_NAMES]={"Hale","Mira","Tavik","Elsa","Rook","Faye","Corin","Lio","Wren","Dalla","Pim","Osric",
+        "Nell","Bram","Ysmay","Kett","Juno","Marl","Tess","Odo","Ferris","Ansa","Gil","Petra","Hodge","Lena","Ruan","Sella",
         "Dorn","Ivy","Cade","Maude","Thom","Risa","Alder","Bette","Joss","Vera","Colm","Nia","Edrik","Hanna","Leif","Orla",
         "Perrin","Una","Wat","Zella"};
     id-=1u;
@@ -165,6 +167,14 @@ static inline void sc_copy(char *out,const char *in){
     size_t n=0;
     for(;in&&in[n]&&n<SC_NAME-1u;n++)out[n]=in[n]=='|'||in[n]=='\n'?' ':in[n];
     out[n]=0;
+}
+/* An event in one sentence, for a talk in the text box (src/som_folk_play.h). */
+static inline int sc_headline(const ScEvent *e,char *out,size_t cap){
+    static const char *const form[SC_KINDS]={NULL,"%s has fallen. The road is safer for it.","A party of heroes ran from %s.","There is a truce with %s, of all people.",
+        "%s backed down without a fight.","They let %s live. Imagine that.","%s fights beside the heroes now.","Somebody broke their word to %s.",
+        "%s leads the camp now.","The camp of %s has lost its stores.","Somebody smashed things here in the street."};
+    if(!e->kind||e->kind>=SC_KINDS)return 0;
+    snprintf(out,cap,form[e->kind],e->who[0]?e->who:"a chieftain");return 1;
 }
 /* Something happened. The oldest event makes room, and what people knew of
  * that one goes with it. Returns its slot. */

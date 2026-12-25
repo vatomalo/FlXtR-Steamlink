@@ -1,0 +1,160 @@
+[
+ {
+  "id": "rear.long",
+  "name": "Long, loose",
+  "slot": "rear",
+  "mirror": "safe",
+  "views": [
+   {
+    "view": "front",
+    "socket": "hair",
+    "at": [-7, 0],
+    "flags": ["behind", "sway"],
+    "rows": ["ohHHHHHHHHHHHHho", "ohHHHHHHHHHHHHho", "ohHHHHHHHHHHHHho", "ohHHHHHHHHHHHHho", "ohHHHHHHHHHHHHho", "ohHHHHHHHHHHHHho", "ohHHHHHHHHHHHHho", ".ohHHHHHHHHHHho.", ".ohhHHHHHHHHhho.", "..ohhhhhhhhhho..", "...oooooooooo..."]
+   },
+   {
+    "view": "back",
+    "socket": "hair",
+    "at": [-6, -1],
+    "flags": ["sway"],
+    "rows": [".hHHgHHHHgHHh.", "ohHHgHHHHgHHho", "ohHgHHHHHHgHho", "ohHgHHHHHHgHho", "ohHgHHhhHHgHho", "ohHHgHHHHgHHho", "ohHHgHHHHgHHho", "ohHHHgHHgHHHho", ".ohHHgHHgHHho.", ".ohHHHHHHHHho.", ".ohhHHhhHHhho.", "..ohhhoohhho..", "...ooo..ooo..."]
+   },
+   {
+    "view": "right",
+    "socket": "hair",
+    "at": [-7, -1],
+    "flags": ["sway"],
+    "rows": ["hHHHH..", "hHgHHH.", "hHgHHho", "hHgHHho", "oHgHHho", "oHgHHo.", "oHHgHo.", "ohHgHo.", "ohHHho.", ".ohHho.", ".ohho..", "..oo..."]
+   }
+  ]
+ },
+ {
+  "id": "rear.sidetail",
+  "name": "Side ponytail",
+  "slot": "rear",
+  "sided": true,
+  "accent": "#D23A4A",
+  "views": [
+   {
+    "view": "front",
+    "socket": "ear",
+    "at": [1, -6],
+    "flags": ["sway"],
+    "rows": [".oo..", "oMMo.", "oHHo.", "oHgHo", "oHgHo", "oHgHo", ".oHHo", ".ohHo", ".ohho", "..oo."]
+   },
+   {
+    "view": "left",
+    "socket": "ear",
+    "at": [-1, -6],
+    "flags": ["sway"],
+    "rows": [".oo..", "oMMo.", "oHHo.", "oHgHo", "oHgHo", "oHgHo", ".oHHo", ".ohHo", ".ohho", "..oo."]
+   },
+   {
+    "view": "back",
+    "socket": "ear",
+    "at": [-5, -6],
+    "flags": ["sway"],
+    "rows": ["..oo.", ".oMMo", ".oHHo", "oHgHo", "oHgHo", "oHgHo", "oHHo.", "oHho.", "ohho.", ".oo.."]
+   },
+   {
+    "view": "right",
+    "socket": "hair",
+    "at": [-9, 1],
+    "flags": ["behind", "sway"],
+    "rows": [".ohH", "ohHH", "ohHH", ".ohH", "..oh"]
+   }
+  ]
+ },
+ {
+  "id": "rear.braid",
+  "name": "Braid over a shoulder",
+  "slot": "rear",
+  "sided": true,
+  "accent": "#E0B850",
+  "views": [
+   {
+    "view": "front",
+    "socket": "neck",
+    "at": [2, -1],
+    "rows": ["oHHo", "ogHo", "oHgo", "ogHo", "oHgo", "ogHo", "oMMo", ".Hh.", ".oo."]
+   },
+   {
+    "view": "left",
+    "socket": "neck",
+    "at": [0, -1],
+    "rows": ["oHHo", "ogHo", "oHgo", "ogHo", "oHgo", "ogHo", "oMMo", ".Hh.", ".oo."]
+   },
+   {
+    "view": "back",
+    "socket": "neck",
+    "at": [-6, -2],
+    "rows": ["ohHHHHo", "oHHHho.", "ohHo...", ".oo...."]
+   },
+   {
+    "view": "right",
+    "socket": "none"
+   }
+  ]
+ },
+ {
+  "id": "rear.pony",
+  "name": "High ponytail",
+  "slot": "rear",
+  "mirror": "safe",
+  "accent": "#D23A4A",
+  "views": [
+   {
+    "view": "front",
+    "socket": "none"
+   },
+   {
+    "view": "back",
+    "socket": "hair",
+    "at": [-1, -5],
+    "flags": ["sway"],
+    "rows": ["MMDD", "HgHh", "gHHh", "gHhh", "HgHh", "HHhh", "HHh.", "hHh.", ".h.."]
+   },
+   {
+    "view": "right",
+    "socket": "hair",
+    "at": [-9, -5],
+    "flags": ["behind", "sway"],
+    "rows": ["..HM", ".HgM", "HgHh", "gHh.", "gHh.", "HHh.", "Hh..", "h..."]
+   }
+  ]
+ },
+ {
+  "id": "rear.twin",
+  "name": "Twin tails",
+  "slot": "rear",
+  "pair": true,
+  "accent": "#D23A4A",
+  "views": [
+   {
+    "view": "front",
+    "socket": "ear",
+    "at": [-1, -4],
+    "flags": ["behind", "sway"],
+    "rows": ["MM..", "HHh.", "gHHh", "gHHh", "HgHh", "HHh.", "hHh.", ".h.."]
+   },
+   {
+    "view": "back",
+    "socket": "ear",
+    "at": [-1, -4],
+    "flags": ["sway"],
+    "rows": ["MM..", "HHh.", "gHHh", "gHHh", "HgHh", "HHh.", "hHh.", ".h.."]
+   },
+   {
+    "view": "left",
+    "socket": "ear",
+    "at": [-2, -4],
+    "flags": ["sway"],
+    "rows": ["MM..", "HHh.", "gHHh", "gHHh", "HgHh", "HHh.", "hHh.", ".h.."]
+   },
+   {
+    "view": "right",
+    "socket": "none"
+   }
+  ]
+ }
+]

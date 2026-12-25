@@ -1,0 +1,87 @@
+[
+ {
+  "id": "preset.smith",
+  "name": "Smith",
+  "class": "template",
+  "body": "human.man",
+  "occupation": "blacksmith",
+  "build": "muscular"
+ },
+ {
+  "id": "preset.captain",
+  "name": "Captain",
+  "class": "template",
+  "body": "human.man",
+  "occupation": "guard",
+  "faction": "town",
+  "hair": {
+   "base": "head.c0",
+   "color": "#50505C"
+  },
+  "face": {
+   "scar": "scar.cheek"
+  },
+  "outfits": {
+   "work": {
+    "cloak": {
+     "asset": "cloak.short",
+     "color": "#8E3A34"
+    }
+   }
+  }
+ },
+ {
+  "id": "preset.lady",
+  "name": "Lady",
+  "class": "template",
+  "body": "human.woman",
+  "occupation": "noble",
+  "hair": {
+   "base": "head.c6",
+   "color": "#C08A3C"
+  },
+  "accessories": [
+   {
+    "asset": "orn.flower"
+   }
+  ]
+ },
+ {
+  "id": "preset.shadow",
+  "name": "Shadow",
+  "class": "template",
+  "body": "human.woman",
+  "occupation": "ninja",
+  "hair": {
+   "base": "head.a0",
+   "color": "#2A2628"
+  },
+  "accessories": [
+   {
+    "asset": "face.halfmask"
+   }
+  ]
+ },
+ {
+  "id": "preset.sage",
+  "name": "Sage",
+  "class": "template",
+  "body": "human.man",
+  "occupation": "scholar",
+  "age": "elder",
+  "hair": {
+   "base": "head.9d"
+  }
+ },
+ {
+  "id": "preset.wanderer",
+  "name": "Wanderer",
+  "class": "template",
+  "body": "human.woman",
+  "occupation": "adventurer",
+  "hair": {
+   "base": "head.a0",
+   "color": "#6A4024"
+  }
+ }
+]

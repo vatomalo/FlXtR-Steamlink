@@ -638,9 +638,16 @@ test-som-paths:
 .PHONY: test-som-look
 test-som-look:
 	mkdir -p build
-	python3 tools/som_look_embed.py --check
+	python3 tools/som_characters.py compile --check
+	python3 tools/som_world.py compile --check
 	$(CC) $(CFLAGS) tests/som_look_test.c -o build/som-look-test -lm
 	./build/som-look-test
+
+.PHONY: test-som-found-gear
+test-som-found-gear:
+	@mkdir -p build
+	$(CC) $(CFLAGS) tests/som_found_gear_test.c -o build/som-found-gear-test -lm
+	./build/som-found-gear-test
 
 .PHONY: test-som-creator
 test-som-creator:
@@ -765,11 +772,17 @@ test-som-arena-hub:
 	$(CC) $(CFLAGS) tests/som_arena_hub_test.c -o build/som-arena-hub-test
 	./build/som-arena-hub-test
 
+.PHONY: test-som-folk
+test-som-folk:
+	mkdir -p build
+	$(CC) $(CFLAGS) tests/som_folk_test.c -o build/som-folk-test -lm
+	./build/som-folk-test
+
 .PHONY: test-som-society
 test-som-npc-look:
 	@mkdir -p build
-	$(CC) $(CFLAGS) tests/som_npc_look_test.c -o build/som-npc-look-test -lm
-	./build/som-npc-look-test
+	$(CC) $(CFLAGS) tests/som_character_test.c -o build/som-character-test -lm
+	./build/som-character-test
 .PHONY: test-som-npc-look
 test-som-society:
 	mkdir -p build

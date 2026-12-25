@@ -20,8 +20,8 @@
 #include "som_anim_id.h"
 
 #define SOM_LOOK_PACK_VERSION 1u
-#define SOM_LOOK_ASSETS 160u
-#define SOM_LOOK_ART (48u*1024u)
+#define SOM_LOOK_ASSETS 320u
+#define SOM_LOOK_ART (96u*1024u)
 #define SOM_LOOK_FIXES 256u
 #define SOM_LOOK_NOTES 24u
 enum { SOM_LK_FACE, SOM_LK_EYE, SOM_LK_EAR, SOM_LK_CROWN, SOM_LK_HAIR, SOM_LK_NECK, SOM_LK_SHOULDER, SOM_LK_CHEST,
@@ -44,6 +44,8 @@ typedef struct {
     uint8_t pair;                   /* worn on both sides at once (eyes) */
     /* a garment: the parts of the body it clothes, a bit per SOM_LC_* region, in its colour and
      * its accent; how far boots and gloves rise, how far trousers reach; the hem below the waist */
+    uint8_t rank;                   /* how rare it is where gear is found (som_found_gear.h): 1 common .. 4 legendary */
+    char about[33];                 /* the equip menu's line about it */
     uint16_t cloth,trim;uint8_t rise,drop,skirt,flare,open;
     uint8_t missing;                /* views nobody drew, a bit each (SOM_RIG_*) */
     SomLookColour colour,accent;
@@ -218,7 +220,7 @@ static inline unsigned som_look_pack_parse(SomLookLibrary *l,const char *text){
             if(som_look_find(l,w1)>=0){SOM_LOOK_BAD("%s: already in another pack, kept the first",w1);continue;}
             if(l->count>=SOM_LOOK_ASSETS){SOM_LOOK_BAD("%s: too many assets",w1);continue;}
             a=&l->asset[l->count++];memset(a,0,sizeof(*a));som_look_id_set(a->id,w1);
-            a->slot=SOM_LS_COUNT;a->bodies=7u;a->pack=(uint8_t)l->packs;skip=0;
+            a->slot=SOM_LS_COUNT;a->bodies=7u;a->rank=1u;a->pack=(uint8_t)l->packs;skip=0;
             continue;
         }
         if(!strcmp(k,"head")){
@@ -273,7 +275,11 @@ static inline unsigned som_look_pack_parse(SomLookLibrary *l,const char *text){
         }
         if(!a){if(!skip)SOM_LOOK_BAD("line %u: \"%s\" outside an asset",line_no,k);continue;}
         if(!strcmp(k,"name")&&got>=2)snprintf(a->name,sizeof(a->name),"%.23s",strstr(s,w1));
-        else if(!strcmp(k,"slot")){
+        else if(!strcmp(k,"about")&&got>=2)snprintf(a->about,sizeof(a->about),"%.32s",strstr(s,w1));
+        else if(!strcmp(k,"rank")){
+            const int r=atoi(w1);
+            if(r<1||r>4)SOM_LOOK_BAD("%s: rank 1 to 4",a->id);else a->rank=(uint8_t)r;
+        }else if(!strcmp(k,"slot")){
             const int i=som_look_name_index(som_look_slot_names,SOM_LS_COUNT,w1);
             if(i<0)SOM_LOOK_BAD("%s: unknown slot %s",a->id,w1);else a->slot=(uint8_t)i;
         }else if(!strcmp(k,"sided"))a->sided=1;

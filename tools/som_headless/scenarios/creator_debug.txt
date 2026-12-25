@@ -43,10 +43,6 @@ hold R 4
 frames 4
 hold R 4
 frames 4
-hold R 4
-frames 4
-hold R 4
-frames 4
 hold RIGHT 4
 frames 4
 hold RIGHT 4

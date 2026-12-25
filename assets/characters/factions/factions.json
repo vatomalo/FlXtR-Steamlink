@@ -1,0 +1,165 @@
+[
+ {
+  "id": "town",
+  "name": "The town watch",
+  "colors": {
+   "main": "#3A6A9C",
+   "second": "#4A5A64",
+   "accent": "#E0B850"
+  },
+  "insignia": [
+   {
+    "rank": 2,
+    "asset": "shoulder.plate",
+    "side": "both"
+   }
+  ]
+ },
+ {
+  "id": "harbour",
+  "name": "The harbour watch",
+  "colors": {
+   "main": "#2F6E5A",
+   "second": "#3E4A5A",
+   "accent": "#E8DCC0"
+  },
+  "insignia": [
+   {
+    "rank": 2,
+    "asset": "shoulder.plate",
+    "side": "both"
+   }
+  ]
+ },
+ {
+  "id": "imperial",
+  "name": "The Empire",
+  "colors": {
+   "main": "#7A2A34",
+   "second": "#3A3640",
+   "accent": "#C8A860"
+  },
+  "insignia": [
+   {
+    "rank": 1,
+    "asset": "shoulder.plate",
+    "side": "both"
+   },
+   {
+    "rank": 3,
+    "asset": "cloak.short",
+    "side": "left"
+   },
+   {
+    "rank": 4,
+    "asset": "orn.clip",
+    "side": "left"
+   },
+   {
+    "rank": 2,
+    "asset": "head.circlet",
+    "side": "left"
+   }
+  ]
+ },
+ {
+  "id": "ninja",
+  "name": "The hidden village",
+  "colors": {
+   "main": "#2E3448",
+   "second": "#3A3640",
+   "accent": "#B8443C"
+  },
+  "insignia": [
+   {
+    "rank": 0,
+    "asset": "head.plate",
+    "side": "left"
+   },
+   {
+    "rank": 3,
+    "asset": "neck.scarf",
+    "side": "left"
+   }
+  ]
+ },
+ {
+  "id": "natural",
+  "name": "The wild",
+  "colors": {
+   "main": "#5E7A34",
+   "second": "#7A5C40",
+   "accent": "#E8C870"
+  },
+  "insignia": [
+   {
+    "rank": 2,
+    "asset": "orn.flower",
+    "side": "left"
+   },
+   {
+    "rank": 4,
+    "asset": "head.circlet",
+    "side": "left"
+   }
+  ]
+ },
+ {
+  "id": "goblin",
+  "name": "The goblin camps",
+  "colors": {
+   "main": "#8A5C2C",
+   "second": "#5A4630",
+   "accent": "#C8402C"
+  },
+  "insignia": [
+   {
+    "rank": 2,
+    "asset": "head.feather",
+    "side": "left"
+   },
+   {
+    "rank": 4,
+    "asset": "head.horns",
+    "side": "left"
+   }
+  ]
+ },
+ {
+  "id": "wolf",
+  "name": "The packs",
+  "colors": {
+   "main": "#5A6470",
+   "second": "#3E3A40",
+   "accent": "#D8D0BC"
+  },
+  "insignia": [
+   {
+    "rank": 2,
+    "asset": "head.feather",
+    "side": "right"
+   },
+   {
+    "rank": 4,
+    "asset": "head.horns",
+    "side": "left"
+   }
+  ]
+ },
+ {
+  "id": "undead",
+  "name": "The unburied",
+  "colors": {
+   "main": "#5A4A6C",
+   "second": "#3A3640",
+   "accent": "#9AC86A"
+  },
+  "insignia": [
+   {
+    "rank": 2,
+    "asset": "head.circlet",
+    "side": "left"
+   }
+  ]
+ }
+]

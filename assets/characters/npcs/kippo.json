@@ -1,0 +1,121 @@
+[
+ {
+  "id": "kippo.washer.01",
+  "name": "Greta",
+  "class": "villager",
+  "body": "human.woman",
+  "occupation": "villager",
+  "bind": [
+   {
+    "map": 168,
+    "record": 0,
+    "kind": "C5"
+   }
+  ]
+ },
+ {
+  "id": "kippo.woodman.01",
+  "name": "Haldor",
+  "class": "villager",
+  "body": "human.man",
+  "occupation": "farmer",
+  "bind": [
+   {
+    "map": 168,
+    "record": 1,
+    "kind": "C4"
+   }
+  ]
+ },
+ {
+  "id": "kippo.shopgirl.01",
+  "name": "Tilda",
+  "class": "villager",
+  "body": "folk.c8",
+  "occupation": "merchant",
+  "bind": [
+   {
+    "map": 168,
+    "record": 2,
+    "kind": "C8"
+   }
+  ]
+ },
+ {
+  "id": "kippo.trader.01",
+  "name": "Ragnar",
+  "class": "villager",
+  "body": "folk.cf",
+  "occupation": "merchant",
+  "bind": [
+   {
+    "map": 280,
+    "record": 0,
+    "kind": "CF"
+   }
+  ]
+ },
+ {
+  "id": "kippo.wife.01",
+  "name": "Annika",
+  "class": "villager",
+  "body": "human.woman",
+  "occupation": "cook",
+  "bind": [
+   {
+    "map": 280,
+    "record": 1,
+    "kind": "C6"
+   }
+  ]
+ },
+ {
+  "id": "kippo.innkeeper.01",
+  "name": "Sven",
+  "class": "villager",
+  "body": "folk.cf",
+  "occupation": "innkeeper",
+  "bind": [
+   {
+    "map": 281,
+    "record": 0,
+    "kind": "CF"
+   }
+  ]
+ },
+ {
+  "id": "kippo.guide.01",
+  "name": "Astrid",
+  "class": "villager",
+  "body": "human.woman",
+  "occupation": "adventurer"
+ },
+ {
+  "id": "kippo.miner.01",
+  "name": "Torvald",
+  "class": "villager",
+  "body": "human.man",
+  "occupation": "farmer"
+ },
+ {
+  "id": "kippo.shepherd.01",
+  "name": "Ylva",
+  "class": "villager",
+  "body": "human.woman",
+  "occupation": "farmer"
+ },
+ {
+  "id": "kippo.baker.02",
+  "name": "Dottie",
+  "class": "villager",
+  "body": "human.woman",
+  "occupation": "cook"
+ },
+ {
+  "id": "kippo.grandma.02",
+  "name": "Philippa",
+  "class": "villager",
+  "body": "folk.ca",
+  "occupation": "villager"
+ }
+]

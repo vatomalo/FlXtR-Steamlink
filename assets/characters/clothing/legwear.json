@@ -1,0 +1,274 @@
+[
+ {
+  "id": "legs.trousers",
+  "name": "Trousers",
+  "slot": "legwear",
+  "color": "#5A5048",
+  "cloth": ["lower"]
+ },
+ {
+  "id": "legs.shorts",
+  "name": "Shorts",
+  "slot": "legwear",
+  "color": "#6A7A4A",
+  "cloth": ["lower"],
+  "drop": 2
+ },
+ {
+  "id": "legs.skirt",
+  "name": "Skirt",
+  "slot": "legwear",
+  "color": "#A03A54",
+  "accent": "#F0E0C0",
+  "cloth": ["lower"],
+  "drop": 1,
+  "skirt": "4 1"
+ },
+ {
+  "id": "legs.longskirt",
+  "name": "Long skirt",
+  "slot": "legwear",
+  "color": "#44608A",
+  "accent": "#E8D8A8",
+  "cloth": ["lower"],
+  "skirt": "7 1"
+ },
+ {
+  "id": "legs.greaves",
+  "name": "Greaves",
+  "slot": "legwear",
+  "rank": 2,
+  "mirror": "safe",
+  "color": "#AAB2C0",
+  "cloth": ["lower"],
+  "views": [
+   {
+    "view": "front",
+    "socket": "waist",
+    "at": [-6, 1],
+    "flags": ["on"],
+    "rows": ["..............", "l.l.l..l.l.l..", "dddddddddddddd"]
+   }
+  ]
+ },
+ {
+  "id": "legs.hakama",
+  "name": "Hakama",
+  "slot": "legwear",
+  "rank": 2,
+  "color": "#34364A",
+  "cloth": ["lower"],
+  "skirt": "6 1"
+ },
+ {
+  "id": "legs.field",
+  "name": "Field trousers",
+  "slot": "legwear",
+  "rank": 1,
+  "about": "Taped at the ankle.",
+  "mirror": "safe",
+  "color": "#2E3A5A",
+  "accent": "#E0D8C0",
+  "cloth": ["lower"]
+ },
+ {
+  "id": "legs.holster",
+  "name": "Holster trousers",
+  "slot": "legwear",
+  "rank": 2,
+  "about": "A blade pouch on the thigh.",
+  "sided": true,
+  "color": "#363A46",
+  "accent": "#E0D8C0",
+  "cloth": ["lower"],
+  "views": [
+   {
+    "view": "front",
+    "socket": "hip",
+    "at": [-1, 2],
+    "flags": ["spare-skin"],
+    "rows": ["MMMM", "ommo", "omdo", ".oo."]
+   },
+   {
+    "view": "left",
+    "socket": "hip",
+    "at": [-2, 2],
+    "flags": ["spare-skin"],
+    "rows": ["MMMMM", "ommmo", "ommdo", ".ooo."]
+   },
+   {
+    "view": "back",
+    "socket": "hip",
+    "at": [-2, 2],
+    "flags": ["spare-skin"],
+    "rows": ["MMMM", "ommo", "omdo", ".oo."]
+   },
+   {
+    "view": "right",
+    "socket": "waist",
+    "at": [-5, 3],
+    "flags": ["on"],
+    "rows": ["AAAAAAAAAA"]
+   }
+  ]
+ },
+ {
+  "id": "legs.mesh",
+  "name": "Mesh leggings",
+  "slot": "legwear",
+  "rank": 1,
+  "about": "Wire below the knee.",
+  "mirror": "safe",
+  "color": "#3A3A42",
+  "accent": "#A8A090",
+  "cloth": ["lower"],
+  "views": [
+   {
+    "view": "front",
+    "socket": "waist",
+    "at": [-7, 0],
+    "flags": ["on"],
+    "rows": ["M.M.M.M.M.M.M.M", ".M.M.M.M.M.M.M.", "M.M.M.M.M.M.M.M", ".M.M.M.M.M.M.M.", "M.M.M.M.M.M.M.M", ".M.M.M.M.M.M.M.", "M.M.M.M.M.M.M.M", ".M.M.M.M.M.M.M.", "M.M.M.M.M.M.M.M", ".M.M.M.M.M.M.M."]
+   },
+   {
+    "view": "right",
+    "socket": "waist",
+    "at": [-7, 0],
+    "flags": ["on"],
+    "rows": ["M.M.M.M.M.M.M.M", ".M.M.M.M.M.M.M.", "M.M.M.M.M.M.M.M", ".M.M.M.M.M.M.M.", "M.M.M.M.M.M.M.M", ".M.M.M.M.M.M.M.", "M.M.M.M.M.M.M.M", ".M.M.M.M.M.M.M.", "M.M.M.M.M.M.M.M", ".M.M.M.M.M.M.M."]
+   },
+   {
+    "view": "back",
+    "socket": "waist",
+    "at": [-7, 0],
+    "flags": ["on"],
+    "rows": ["M.M.M.M.M.M.M.M", ".M.M.M.M.M.M.M.", "M.M.M.M.M.M.M.M", ".M.M.M.M.M.M.M.", "M.M.M.M.M.M.M.M", ".M.M.M.M.M.M.M.", "M.M.M.M.M.M.M.M", ".M.M.M.M.M.M.M.", "M.M.M.M.M.M.M.M", ".M.M.M.M.M.M.M."]
+   }
+  ]
+ },
+ {
+  "id": "legs.warskirt",
+  "name": "Split war skirt",
+  "slot": "legwear",
+  "rank": 2,
+  "about": "Four panels, free knees.",
+  "mirror": "safe",
+  "color": "#5A3A4A",
+  "accent": "#D8B868",
+  "cloth": ["lower"],
+  "skirt": "5 1 open"
+ },
+ {
+  "id": "legs.track",
+  "name": "Track trousers",
+  "slot": "legwear",
+  "rank": 1,
+  "about": "One bright stripe.",
+  "mirror": "safe",
+  "color": "#D07028",
+  "accent": "#30323C",
+  "cloth": ["lower"],
+  "views": [
+   {
+    "view": "right",
+    "socket": "waist",
+    "at": [-1, 0],
+    "flags": ["on"],
+    "rows": ["AA", "AA", "AA", "AA", "AA", "AA", "AA", "AA"]
+   },
+   {
+    "view": "front",
+    "socket": "waist",
+    "at": [-6, 0],
+    "flags": ["on"],
+    "rows": ["A.............A", "A.............A", "A.............A", "A.............A", "A.............A", "A.............A", "A.............A", "A.............A"]
+   },
+   {
+    "view": "back",
+    "socket": "waist",
+    "at": [-6, 0],
+    "flags": ["on"],
+    "rows": ["A.............A", "A.............A", "A.............A", "A.............A", "A.............A", "A.............A", "A.............A", "A.............A"]
+   }
+  ]
+ },
+ {
+  "id": "legs.plated",
+  "name": "Plated leggings",
+  "slot": "legwear",
+  "rank": 3,
+  "about": "Steel strips over padding.",
+  "mirror": "safe",
+  "color": "#3A4050",
+  "accent": "#B4BCC8",
+  "cloth": ["lower"],
+  "views": [
+   {
+    "view": "front",
+    "socket": "waist",
+    "at": [-7, 1],
+    "flags": ["on"],
+    "rows": ["AAAAAAAAAAAAAAA", "...............", "AAAAAAAAAAAAAAA", "...............", "AAAAAAAAAAAAAAA"]
+   },
+   {
+    "view": "right",
+    "socket": "waist",
+    "at": [-7, 1],
+    "flags": ["on"],
+    "rows": ["AAAAAAAAAAAAAAA", "...............", "AAAAAAAAAAAAAAA", "...............", "AAAAAAAAAAAAAAA"]
+   },
+   {
+    "view": "back",
+    "socket": "waist",
+    "at": [-7, 1],
+    "flags": ["on"],
+    "rows": ["AAAAAAAAAAAAAAA", "...............", "AAAAAAAAAAAAAAA", "...............", "AAAAAAAAAAAAAAA"]
+   }
+  ]
+ },
+ {
+  "id": "legs.bandaged",
+  "name": "Bandaged legs",
+  "slot": "legwear",
+  "rank": 1,
+  "about": "From hip to heel.",
+  "mirror": "safe",
+  "color": "#E0D8C4",
+  "cloth": ["lower"],
+  "views": [
+   {
+    "view": "front",
+    "socket": "waist",
+    "at": [-7, 0],
+    "flags": ["on"],
+    "rows": ["mmmmmmmmmmmmmmm", "ddmmmmddddmmmdd", "mmmmmmmmmmmmmmm", "ddmmmmddddmmmdd", "mmmmmmmmmmmmmmm", "ddmmmmddddmmmdd", "mmmmmmmmmmmmmmm", "ddmmmmddddmmmdd", "mmmmmmmmmmmmmmm", "ddmmmmddddmmmdd"]
+   },
+   {
+    "view": "right",
+    "socket": "waist",
+    "at": [-7, 0],
+    "flags": ["on"],
+    "rows": ["mmmmmmmmmmmmmmm", "ddmmmmddddmmmdd", "mmmmmmmmmmmmmmm", "ddmmmmddddmmmdd", "mmmmmmmmmmmmmmm", "ddmmmmddddmmmdd", "mmmmmmmmmmmmmmm", "ddmmmmddddmmmdd", "mmmmmmmmmmmmmmm", "ddmmmmddddmmmdd"]
+   },
+   {
+    "view": "back",
+    "socket": "waist",
+    "at": [-7, 0],
+    "flags": ["on"],
+    "rows": ["mmmmmmmmmmmmmmm", "ddmmmmddddmmmdd", "mmmmmmmmmmmmmmm", "ddmmmmddddmmmdd", "mmmmmmmmmmmmmmm", "ddmmmmddddmmmdd", "mmmmmmmmmmmmmmm", "ddmmmmddddmmmdd", "mmmmmmmmmmmmmmm", "ddmmmmddddmmmdd"]
+   }
+  ]
+ },
+ {
+  "id": "legs.nightweave",
+  "name": "Nightweave hakama",
+  "slot": "legwear",
+  "rank": 3,
+  "about": "Makes no sound at all.",
+  "mirror": "safe",
+  "color": "#26283A",
+  "accent": "#6A78C0",
+  "cloth": ["lower"],
+  "skirt": "7 1"
+ }
+]

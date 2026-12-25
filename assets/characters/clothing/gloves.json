@@ -1,0 +1,286 @@
+[
+ {
+  "id": "gloves.short",
+  "name": "Gloves",
+  "slot": "gloves",
+  "color": "#6A4630",
+  "cloth": ["gloves"]
+ },
+ {
+  "id": "gloves.long",
+  "name": "Long gloves",
+  "slot": "gloves",
+  "color": "#E8E4E0",
+  "cloth": ["gloves"],
+  "rise": 4
+ },
+ {
+  "id": "gloves.gauntlet",
+  "name": "Gauntlets",
+  "slot": "gloves",
+  "rank": 2,
+  "color": "#A8B0BE",
+  "cloth": ["gloves"],
+  "rise": 2
+ },
+ {
+  "id": "gloves.sleeves",
+  "name": "Long sleeves",
+  "slot": "gloves",
+  "color": "#E8E0D0",
+  "cloth": ["sleeves"]
+ },
+ {
+  "id": "gloves.plated",
+  "name": "Plate-back gloves",
+  "slot": "gloves",
+  "rank": 2,
+  "about": "Steel over the knuckles.",
+  "mirror": "safe",
+  "color": "#30343E",
+  "accent": "#B4BCC8",
+  "cloth": ["sleeves"],
+  "trim": ["gloves"]
+ },
+ {
+  "id": "gloves.wraps",
+  "name": "Fist wraps",
+  "slot": "gloves",
+  "rank": 1,
+  "about": "Wound to the elbow.",
+  "mirror": "safe",
+  "color": "#E4DCC8",
+  "cloth": ["gloves"],
+  "rise": 5
+ },
+ {
+  "id": "gloves.armguards",
+  "name": "Forearm guards",
+  "slot": "gloves",
+  "rank": 2,
+  "about": "Good for one bad block.",
+  "mirror": "safe",
+  "color": "#4A5264",
+  "cloth": ["gloves"],
+  "rise": 3
+ },
+ {
+  "id": "gloves.black",
+  "name": "Black gloves",
+  "slot": "gloves",
+  "rank": 1,
+  "about": "No prints on anything.",
+  "mirror": "safe",
+  "color": "#2A2A32",
+  "cloth": ["gloves"]
+ },
+ {
+  "id": "gloves.claws",
+  "name": "Climbing claws",
+  "slot": "gloves",
+  "rank": 3,
+  "about": "For walls. Mostly for walls.",
+  "sided": true,
+  "color": "#4A4038",
+  "accent": "#D0D6DE",
+  "cloth": ["gloves"],
+  "rise": 1,
+  "views": [
+   {
+    "view": "front",
+    "socket": "hand",
+    "at": [-1, 1],
+    "rows": ["L.L", "M.M"]
+   },
+   {
+    "view": "left",
+    "socket": "hand",
+    "at": [-1, 1],
+    "rows": ["L.L", "M.M"]
+   },
+   {
+    "view": "back",
+    "socket": "hand",
+    "at": [-1, 1],
+    "rows": ["L.L", "M.M"]
+   },
+   {
+    "view": "right",
+    "socket": "none"
+   }
+  ]
+ },
+ {
+  "id": "gloves.sealed",
+  "name": "Sealed sleeves",
+  "slot": "gloves",
+  "rank": 3,
+  "about": "Ink in rows, all the way up.",
+  "mirror": "safe",
+  "color": "#D8D0BC",
+  "accent": "#2C2830",
+  "cloth": ["sleeves", "gloves"],
+  "views": [
+   {
+    "view": "front",
+    "socket": "chest",
+    "at": [-10, -4],
+    "flags": ["on"],
+    "rows": [
+     "aaaaaaaaaaaaaaaaaaaaa",
+     "aaaaaaaaaaaaaaaaaaaaa",
+     "AAAAAAAAAAAAAAAAAAAAA",
+     "aaaaaaaaaaaaaaaaaaaaa",
+     "aaaaaaaaaaaaaaaaaaaaa",
+     "AAAAAAAAAAAAAAAAAAAAA",
+     "aaaaaaaaaaaaaaaaaaaaa",
+     "aaaaaaaaaaaaaaaaaaaaa",
+     "AAAAAAAAAAAAAAAAAAAAA",
+     "aaaaaaaaaaaaaaaaaaaaa",
+     "aaaaaaaaaaaaaaaaaaaaa",
+     "AAAAAAAAAAAAAAAAAAAAA",
+     "aaaaaaaaaaaaaaaaaaaaa",
+     "aaaaaaaaaaaaaaaaaaaaa",
+     "AAAAAAAAAAAAAAAAAAAAA"
+    ]
+   },
+   {
+    "view": "right",
+    "socket": "chest",
+    "at": [-10, -4],
+    "flags": ["on"],
+    "rows": [
+     "aaaaaaaaaaaaaaaaaaaaa",
+     "aaaaaaaaaaaaaaaaaaaaa",
+     "AAAAAAAAAAAAAAAAAAAAA",
+     "aaaaaaaaaaaaaaaaaaaaa",
+     "aaaaaaaaaaaaaaaaaaaaa",
+     "AAAAAAAAAAAAAAAAAAAAA",
+     "aaaaaaaaaaaaaaaaaaaaa",
+     "aaaaaaaaaaaaaaaaaaaaa",
+     "AAAAAAAAAAAAAAAAAAAAA",
+     "aaaaaaaaaaaaaaaaaaaaa",
+     "aaaaaaaaaaaaaaaaaaaaa",
+     "AAAAAAAAAAAAAAAAAAAAA",
+     "aaaaaaaaaaaaaaaaaaaaa",
+     "aaaaaaaaaaaaaaaaaaaaa",
+     "AAAAAAAAAAAAAAAAAAAAA"
+    ]
+   },
+   {
+    "view": "back",
+    "socket": "chest",
+    "at": [-10, -4],
+    "flags": ["on"],
+    "rows": [
+     "aaaaaaaaaaaaaaaaaaaaa",
+     "aaaaaaaaaaaaaaaaaaaaa",
+     "AAAAAAAAAAAAAAAAAAAAA",
+     "aaaaaaaaaaaaaaaaaaaaa",
+     "aaaaaaaaaaaaaaaaaaaaa",
+     "AAAAAAAAAAAAAAAAAAAAA",
+     "aaaaaaaaaaaaaaaaaaaaa",
+     "aaaaaaaaaaaaaaaaaaaaa",
+     "AAAAAAAAAAAAAAAAAAAAA",
+     "aaaaaaaaaaaaaaaaaaaaa",
+     "aaaaaaaaaaaaaaaaaaaaa",
+     "AAAAAAAAAAAAAAAAAAAAA",
+     "aaaaaaaaaaaaaaaaaaaaa",
+     "aaaaaaaaaaaaaaaaaaaaa",
+     "AAAAAAAAAAAAAAAAAAAAA"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "gloves.mesh",
+  "name": "Mesh sleeves",
+  "slot": "gloves",
+  "rank": 1,
+  "about": "Light, and it stops a needle.",
+  "mirror": "safe",
+  "color": "#4A4A52",
+  "accent": "#B0A890",
+  "cloth": ["sleeves"],
+  "views": [
+   {
+    "view": "front",
+    "socket": "chest",
+    "at": [-10, -4],
+    "flags": ["on"],
+    "rows": [
+     "A.A.A.A.A.A.A.A.A.A.A",
+     ".A.A.A.A.A.A.A.A.A.A.",
+     "A.A.A.A.A.A.A.A.A.A.A",
+     ".A.A.A.A.A.A.A.A.A.A.",
+     "A.A.A.A.A.A.A.A.A.A.A",
+     ".A.A.A.A.A.A.A.A.A.A.",
+     "A.A.A.A.A.A.A.A.A.A.A",
+     ".A.A.A.A.A.A.A.A.A.A.",
+     "A.A.A.A.A.A.A.A.A.A.A",
+     ".A.A.A.A.A.A.A.A.A.A.",
+     "A.A.A.A.A.A.A.A.A.A.A",
+     ".A.A.A.A.A.A.A.A.A.A.",
+     "A.A.A.A.A.A.A.A.A.A.A",
+     ".A.A.A.A.A.A.A.A.A.A."
+    ]
+   },
+   {
+    "view": "right",
+    "socket": "chest",
+    "at": [-10, -4],
+    "flags": ["on"],
+    "rows": [
+     "A.A.A.A.A.A.A.A.A.A.A",
+     ".A.A.A.A.A.A.A.A.A.A.",
+     "A.A.A.A.A.A.A.A.A.A.A",
+     ".A.A.A.A.A.A.A.A.A.A.",
+     "A.A.A.A.A.A.A.A.A.A.A",
+     ".A.A.A.A.A.A.A.A.A.A.",
+     "A.A.A.A.A.A.A.A.A.A.A",
+     ".A.A.A.A.A.A.A.A.A.A.",
+     "A.A.A.A.A.A.A.A.A.A.A",
+     ".A.A.A.A.A.A.A.A.A.A.",
+     "A.A.A.A.A.A.A.A.A.A.A",
+     ".A.A.A.A.A.A.A.A.A.A.",
+     "A.A.A.A.A.A.A.A.A.A.A",
+     ".A.A.A.A.A.A.A.A.A.A."
+    ]
+   },
+   {
+    "view": "back",
+    "socket": "chest",
+    "at": [-10, -4],
+    "flags": ["on"],
+    "rows": [
+     "A.A.A.A.A.A.A.A.A.A.A",
+     ".A.A.A.A.A.A.A.A.A.A.",
+     "A.A.A.A.A.A.A.A.A.A.A",
+     ".A.A.A.A.A.A.A.A.A.A.",
+     "A.A.A.A.A.A.A.A.A.A.A",
+     ".A.A.A.A.A.A.A.A.A.A.",
+     "A.A.A.A.A.A.A.A.A.A.A",
+     ".A.A.A.A.A.A.A.A.A.A.",
+     "A.A.A.A.A.A.A.A.A.A.A",
+     ".A.A.A.A.A.A.A.A.A.A.",
+     "A.A.A.A.A.A.A.A.A.A.A",
+     ".A.A.A.A.A.A.A.A.A.A.",
+     "A.A.A.A.A.A.A.A.A.A.A",
+     ".A.A.A.A.A.A.A.A.A.A."
+    ]
+   }
+  ]
+ },
+ {
+  "id": "gloves.titan",
+  "name": "Titan gauntlets",
+  "slot": "gloves",
+  "rank": 4,
+  "about": "Red iron. Knocks on mountains.",
+  "mirror": "safe",
+  "color": "#A8303A",
+  "accent": "#E8BC48",
+  "cloth": ["gloves"],
+  "rise": 4
+ }
+]

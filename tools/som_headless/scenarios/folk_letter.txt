@@ -1,0 +1,73 @@
+# Work as a runner: hired, a letter taken, a save state in between (the same
+# people stand where they stood), the letter handed over after Garran's own
+# words of the story, and the pay fetched.
+#! start campaign/real_potos_village_20261113.state
+#! expect-log FOLK job courier: rank 0, 0 shift
+#! expect-log FOLK potos.carpenter.01: Garran:A letter
+#! expect-log FOLK gold \+\d+
+#! expect-log FOLK job courier: rank 0, 1 shift
+#! expect-no-log FOLK box too long
+frames 60
+walkto 404 640 200
+hold UP 4
+hold B 2
+until u8 00D0 != 0 60
+until u8 A170 == 0x5A 1200 B
+frames 24
+hold B 3
+frames 30
+until u8 A170 == 0x5A 1200 B
+frames 24
+hold B 3
+frames 30
+until u8 A170 == 0x5A 1200 B
+frames 24
+hold RIGHT 3
+frames 14
+hold B 3
+frames 30
+until u8 A170 == 0x5A 1200 B
+frames 24
+hold B 3
+frames 30
+until_field 900 B
+frames 30
+cmd folk_show
+save folk
+cmd goto_map 257 91
+frames 30
+until_field 900
+frames 60
+load folk
+frames 60
+expect u16 00DC == 131
+cmd folk_show
+cmd goto_map 258
+frames 30
+until_field 900
+frames 60
+walkto 872 244 200
+hold UP 16
+frames 4
+hold B 2
+until u8 00D0 != 0 60
+frames 60
+until_field 1500 B
+frames 100
+until_field 1500 B
+cmd folk_show
+cmd goto_map 131
+frames 30
+until_field 900
+frames 90
+poke E002 148
+poke E003 1
+poke E004 128
+poke E005 2
+frames 20
+hold UP 6
+shot c
+hold B 2
+until u8 00D0 != 0 60
+until_field 1500 B
+cmd folk_show

@@ -1,0 +1,1846 @@
+[
+ {
+  "id": "waiter",
+  "name": "waiter",
+  "category": "service",
+  "dress": "waiter",
+  "skill": "serving",
+  "shift": [
+   16,
+   23
+  ],
+  "pay": 24,
+  "ranks": [
+   "helper",
+   "waiter",
+   "head waiter",
+   "master of the house"
+  ],
+  "tools": [
+   "tray",
+   "cloth"
+  ],
+  "does": [
+   "carry food",
+   "take orders",
+   "clean tables"
+  ],
+  "consumes": [
+   "meals",
+   "drinks"
+  ],
+  "produces": [],
+  "works_at": [
+   "pub",
+   "inn"
+  ],
+  "career": "bartender"
+ },
+ {
+  "id": "bartender",
+  "name": "barkeeper",
+  "category": "service",
+  "dress": "innkeeper",
+  "skill": "serving",
+  "shift": [
+   15,
+   24
+  ],
+  "pay": 30,
+  "ranks": [
+   "helper",
+   "barkeeper",
+   "landlord"
+  ],
+  "tools": [
+   "mugs",
+   "tap"
+  ],
+  "does": [
+   "pour drinks",
+   "listen",
+   "keep the peace"
+  ],
+  "consumes": [
+   "ale",
+   "cider"
+  ],
+  "produces": [
+   "drinks"
+  ],
+  "works_at": [
+   "pub"
+  ],
+  "career": "innkeeper"
+ },
+ {
+  "id": "innkeeper",
+  "name": "innkeeper",
+  "category": "service",
+  "dress": "innkeeper",
+  "skill": "serving",
+  "shift": [
+   10,
+   22
+  ],
+  "pay": 28,
+  "ranks": [
+   "helper",
+   "room keeper",
+   "steward",
+   "partner"
+  ],
+  "tools": [
+   "keys",
+   "linen"
+  ],
+  "does": [
+   "make beds",
+   "welcome guests",
+   "keep the book"
+  ],
+  "consumes": [
+   "linen",
+   "firewood"
+  ],
+  "produces": [
+   "rooms"
+  ],
+  "works_at": [
+   "inn"
+  ],
+  "career": null
+ },
+ {
+  "id": "cook",
+  "name": "cook",
+  "category": "service",
+  "dress": "cook",
+  "skill": "cooking",
+  "shift": [
+   9,
+   20
+  ],
+  "pay": 26,
+  "ranks": [
+   "kitchen help",
+   "cook",
+   "head cook",
+   "master cook"
+  ],
+  "tools": [
+   "knife",
+   "pot"
+  ],
+  "does": [
+   "cut",
+   "stew",
+   "season",
+   "taste"
+  ],
+  "consumes": [
+   "vegetables",
+   "fish",
+   "flour"
+  ],
+  "produces": [
+   "meals"
+  ],
+  "works_at": [
+   "pub",
+   "inn",
+   "home"
+  ],
+  "career": "bartender"
+ },
+ {
+  "id": "baker",
+  "name": "baker",
+  "category": "service",
+  "dress": "cook",
+  "skill": "cooking",
+  "shift": [
+   4,
+   12
+  ],
+  "pay": 26,
+  "ranks": [
+   "kitchen help",
+   "baker",
+   "master baker"
+  ],
+  "tools": [
+   "oven",
+   "peel"
+  ],
+  "does": [
+   "knead",
+   "bake",
+   "sell"
+  ],
+  "consumes": [
+   "flour",
+   "salt",
+   "firewood"
+  ],
+  "produces": [
+   "bread"
+  ],
+  "works_at": [
+   "shop"
+  ],
+  "career": "cook"
+ },
+ {
+  "id": "shopkeeper",
+  "name": "shopkeeper",
+  "category": "service",
+  "dress": "merchant",
+  "skill": "trade",
+  "shift": [
+   8,
+   18
+  ],
+  "pay": 26,
+  "ranks": [
+   "stock boy",
+   "clerk",
+   "keeper",
+   "partner"
+  ],
+  "tools": [
+   "scales",
+   "ledger"
+  ],
+  "does": [
+   "count stock",
+   "serve customers",
+   "bargain"
+  ],
+  "consumes": [
+   "goods"
+  ],
+  "produces": [
+   "trade"
+  ],
+  "works_at": [
+   "shop"
+  ],
+  "career": null
+ },
+ {
+  "id": "receptionist",
+  "name": "receptionist",
+  "category": "service",
+  "dress": "waiter",
+  "skill": "serving",
+  "shift": [
+   8,
+   18
+  ],
+  "pay": 24,
+  "ranks": [
+   "helper",
+   "receptionist",
+   "first desk"
+  ],
+  "tools": [
+   "book",
+   "bell"
+  ],
+  "does": [
+   "welcome",
+   "note names",
+   "show the way"
+  ],
+  "consumes": [
+   "ink"
+  ],
+  "produces": [],
+  "works_at": [
+   "inn",
+   "hall"
+  ],
+  "career": "innkeeper"
+ },
+ {
+  "id": "bathhouse",
+  "name": "bathhouse keeper",
+  "category": "service",
+  "dress": "waiter",
+  "skill": "serving",
+  "shift": [
+   8,
+   20
+  ],
+  "pay": 24,
+  "ranks": [
+   "helper",
+   "attendant",
+   "keeper"
+  ],
+  "tools": [
+   "towels",
+   "soap"
+  ],
+  "does": [
+   "heat water",
+   "fold towels"
+  ],
+  "consumes": [
+   "firewood",
+   "soap"
+  ],
+  "produces": [
+   "hot baths"
+  ],
+  "works_at": [
+   "bathhouse"
+  ],
+  "career": "innkeeper"
+ },
+ {
+  "id": "blacksmith",
+  "name": "blacksmith",
+  "category": "production",
+  "dress": "blacksmith",
+  "skill": "smithing",
+  "shift": [
+   7,
+   17
+  ],
+  "pay": 34,
+  "ranks": [
+   "striker",
+   "smith",
+   "master smith",
+   "forge master"
+  ],
+  "tools": [
+   "hammer",
+   "tongs",
+   "bellows"
+  ],
+  "does": [
+   "strike",
+   "temper",
+   "sharpen",
+   "mend"
+  ],
+  "consumes": [
+   "iron",
+   "coal"
+  ],
+  "produces": [
+   "tools",
+   "nails",
+   "blades"
+  ],
+  "works_at": [
+   "forge"
+  ],
+  "career": null
+ },
+ {
+  "id": "carpenter",
+  "name": "carpenter",
+  "category": "production",
+  "dress": "blacksmith",
+  "skill": "crafting",
+  "shift": [
+   7,
+   17
+  ],
+  "pay": 32,
+  "ranks": [
+   "hand",
+   "joiner",
+   "carpenter",
+   "master builder"
+  ],
+  "tools": [
+   "saw",
+   "plane"
+  ],
+  "does": [
+   "saw",
+   "join",
+   "mend roofs"
+  ],
+  "consumes": [
+   "timber",
+   "nails"
+  ],
+  "produces": [
+   "furniture",
+   "houses"
+  ],
+  "works_at": [
+   "workshop",
+   "street"
+  ],
+  "career": null
+ },
+ {
+  "id": "tailor",
+  "name": "tailor",
+  "category": "production",
+  "dress": "merchant",
+  "skill": "crafting",
+  "shift": [
+   8,
+   17
+  ],
+  "pay": 28,
+  "ranks": [
+   "needle hand",
+   "tailor",
+   "master tailor"
+  ],
+  "tools": [
+   "needle",
+   "shears"
+  ],
+  "does": [
+   "measure",
+   "cut",
+   "sew"
+  ],
+  "consumes": [
+   "cloth",
+   "thread"
+  ],
+  "produces": [
+   "clothes"
+  ],
+  "works_at": [
+   "shop",
+   "home"
+  ],
+  "career": null
+ },
+ {
+  "id": "weaver",
+  "name": "weaver",
+  "category": "production",
+  "dress": "villager",
+  "skill": "crafting",
+  "shift": [
+   7,
+   17
+  ],
+  "pay": 26,
+  "ranks": [
+   "hand",
+   "weaver",
+   "master weaver"
+  ],
+  "tools": [
+   "loom"
+  ],
+  "does": [
+   "spin",
+   "weave",
+   "dye"
+  ],
+  "consumes": [
+   "wool",
+   "dye"
+  ],
+  "produces": [
+   "cloth"
+  ],
+  "works_at": [
+   "home"
+  ],
+  "career": "tailor"
+ },
+ {
+  "id": "leatherworker",
+  "name": "leatherworker",
+  "category": "production",
+  "dress": "blacksmith",
+  "skill": "crafting",
+  "shift": [
+   7,
+   17
+  ],
+  "pay": 28,
+  "ranks": [
+   "hand",
+   "tanner",
+   "master tanner"
+  ],
+  "tools": [
+   "knife",
+   "awl"
+  ],
+  "does": [
+   "tan",
+   "cut",
+   "stitch"
+  ],
+  "consumes": [
+   "hides",
+   "salt"
+  ],
+  "produces": [
+   "boots",
+   "belts"
+  ],
+  "works_at": [
+   "workshop"
+  ],
+  "career": null
+ },
+ {
+  "id": "farmer",
+  "name": "farmer",
+  "category": "production",
+  "dress": "farmer",
+  "skill": "farming",
+  "shift": [
+   5,
+   17
+  ],
+  "pay": 24,
+  "ranks": [
+   "hand",
+   "farmer",
+   "steward"
+  ],
+  "tools": [
+   "hoe",
+   "cart"
+  ],
+  "does": [
+   "sow",
+   "weed",
+   "harvest",
+   "carry"
+  ],
+  "consumes": [
+   "seed",
+   "water"
+  ],
+  "produces": [
+   "vegetables",
+   "grain"
+  ],
+  "works_at": [
+   "field",
+   "street"
+  ],
+  "career": null
+ },
+ {
+  "id": "fisherman",
+  "name": "fisher",
+  "category": "production",
+  "dress": "fisherman",
+  "skill": "fishing",
+  "shift": [
+   5,
+   15
+  ],
+  "pay": 26,
+  "ranks": [
+   "net hand",
+   "fisher",
+   "boat master"
+  ],
+  "tools": [
+   "net",
+   "line"
+  ],
+  "does": [
+   "mend nets",
+   "cast",
+   "gut fish"
+  ],
+  "consumes": [
+   "bait",
+   "rope"
+  ],
+  "produces": [
+   "fish"
+  ],
+  "works_at": [
+   "street",
+   "harbour"
+  ],
+  "career": null
+ },
+ {
+  "id": "miner",
+  "name": "miner",
+  "category": "production",
+  "dress": "farmer",
+  "skill": "mining",
+  "shift": [
+   6,
+   16
+  ],
+  "pay": 36,
+  "ranks": [
+   "hauler",
+   "miner",
+   "foreman"
+  ],
+  "tools": [
+   "pick",
+   "lamp"
+  ],
+  "does": [
+   "dig",
+   "prop",
+   "haul"
+  ],
+  "consumes": [
+   "timber",
+   "oil"
+  ],
+  "produces": [
+   "ore",
+   "coal"
+  ],
+  "works_at": [
+   "mine"
+  ],
+  "career": null
+ },
+ {
+  "id": "lumberjack",
+  "name": "woodcutter",
+  "category": "production",
+  "dress": "farmer",
+  "skill": "farming",
+  "shift": [
+   6,
+   16
+  ],
+  "pay": 30,
+  "ranks": [
+   "hand",
+   "woodcutter",
+   "foreman"
+  ],
+  "tools": [
+   "axe",
+   "rope"
+  ],
+  "does": [
+   "fell",
+   "trim",
+   "haul"
+  ],
+  "consumes": [
+   "rope"
+  ],
+  "produces": [
+   "timber",
+   "firewood"
+  ],
+  "works_at": [
+   "forest"
+  ],
+  "career": "carpenter"
+ },
+ {
+  "id": "herbalist",
+  "name": "herbalist",
+  "category": "production",
+  "dress": "scholar",
+  "skill": "medicine",
+  "shift": [
+   6,
+   16
+  ],
+  "pay": 28,
+  "ranks": [
+   "gatherer",
+   "herbalist",
+   "wise one"
+  ],
+  "tools": [
+   "basket",
+   "mortar"
+  ],
+  "does": [
+   "gather",
+   "dry",
+   "grind"
+  ],
+  "consumes": [
+   "herbs"
+  ],
+  "produces": [
+   "remedies"
+  ],
+  "works_at": [
+   "home",
+   "forest"
+  ],
+  "career": "healer"
+ },
+ {
+  "id": "guard",
+  "name": "guard",
+  "category": "public",
+  "dress": "guard",
+  "skill": "watch",
+  "shift": [
+   7,
+   21
+  ],
+  "pay": 30,
+  "ranks": [
+   "watch hand",
+   "guard",
+   "sergeant",
+   "captain"
+  ],
+  "tools": [
+   "lantern",
+   "whistle"
+  ],
+  "does": [
+   "walk the round",
+   "watch the gate",
+   "help the lost"
+  ],
+  "consumes": [
+   "lamp oil"
+  ],
+  "produces": [
+   "safety"
+  ],
+  "works_at": [
+   "street",
+   "gate"
+  ],
+  "career": null
+ },
+ {
+  "id": "courier",
+  "name": "courier",
+  "category": "public",
+  "dress": "villager",
+  "skill": "travel",
+  "shift": [
+   7,
+   18
+  ],
+  "pay": 28,
+  "ranks": [
+   "runner",
+   "courier",
+   "post master"
+  ],
+  "tools": [
+   "satchel"
+  ],
+  "does": [
+   "carry letters",
+   "remember faces"
+  ],
+  "consumes": [
+   "ink",
+   "boots"
+  ],
+  "produces": [
+   "letters"
+  ],
+  "works_at": [
+   "street",
+   "inn"
+  ],
+  "career": null
+ },
+ {
+  "id": "healer",
+  "name": "healer",
+  "category": "public",
+  "dress": "scholar",
+  "skill": "medicine",
+  "shift": [
+   8,
+   20
+  ],
+  "pay": 32,
+  "ranks": [
+   "helper",
+   "healer",
+   "master healer"
+  ],
+  "tools": [
+   "bandages",
+   "salve"
+  ],
+  "does": [
+   "clean wounds",
+   "mix salves",
+   "sit with the sick"
+  ],
+  "consumes": [
+   "remedies",
+   "linen"
+  ],
+  "produces": [
+   "health"
+  ],
+  "works_at": [
+   "home",
+   "temple"
+  ],
+  "career": null
+ },
+ {
+  "id": "librarian",
+  "name": "librarian",
+  "category": "public",
+  "dress": "scholar",
+  "skill": "letters",
+  "shift": [
+   9,
+   18
+  ],
+  "pay": 28,
+  "ranks": [
+   "page",
+   "librarian",
+   "keeper of books"
+  ],
+  "tools": [
+   "ladder",
+   "ink"
+  ],
+  "does": [
+   "sort",
+   "copy",
+   "find"
+  ],
+  "consumes": [
+   "paper",
+   "ink"
+  ],
+  "produces": [
+   "copies"
+  ],
+  "works_at": [
+   "library"
+  ],
+  "career": "scholar"
+ },
+ {
+  "id": "teacher",
+  "name": "teacher",
+  "category": "public",
+  "dress": "scholar",
+  "skill": "letters",
+  "shift": [
+   8,
+   15
+  ],
+  "pay": 28,
+  "ranks": [
+   "helper",
+   "teacher",
+   "head teacher"
+  ],
+  "tools": [
+   "chalk",
+   "slate"
+  ],
+  "does": [
+   "read aloud",
+   "teach letters"
+  ],
+  "consumes": [
+   "chalk"
+  ],
+  "produces": [
+   "pupils"
+  ],
+  "works_at": [
+   "home",
+   "hall"
+  ],
+  "career": "scholar"
+ },
+ {
+  "id": "administrator",
+  "name": "town clerk",
+  "category": "public",
+  "dress": "noble",
+  "skill": "letters",
+  "shift": [
+   8,
+   17
+  ],
+  "pay": 34,
+  "ranks": [
+   "scribe",
+   "clerk",
+   "town master"
+  ],
+  "tools": [
+   "seal",
+   "ledger"
+  ],
+  "does": [
+   "count",
+   "write",
+   "settle quarrels"
+  ],
+  "consumes": [
+   "paper",
+   "ink"
+  ],
+  "produces": [
+   "order"
+  ],
+  "works_at": [
+   "hall"
+  ],
+  "career": null
+ },
+ {
+  "id": "investigator",
+  "name": "investigator",
+  "category": "public",
+  "dress": "scholar",
+  "skill": "watch",
+  "shift": [
+   9,
+   21
+  ],
+  "pay": 36,
+  "ranks": [
+   "helper",
+   "investigator",
+   "chief"
+  ],
+  "tools": [
+   "notebook",
+   "lens"
+  ],
+  "does": [
+   "ask",
+   "listen",
+   "compare"
+  ],
+  "consumes": [
+   "ink"
+  ],
+  "produces": [
+   "answers"
+  ],
+  "works_at": [
+   "street",
+   "hall"
+  ],
+  "career": null
+ },
+ {
+  "id": "musician",
+  "name": "musician",
+  "category": "entertainment",
+  "dress": "villager",
+  "skill": "music",
+  "shift": [
+   16,
+   24
+  ],
+  "pay": 24,
+  "ranks": [
+   "beginner",
+   "musician",
+   "master player"
+  ],
+  "tools": [
+   "lute",
+   "strings"
+  ],
+  "does": [
+   "tune",
+   "play",
+   "sing"
+  ],
+  "consumes": [
+   "strings"
+  ],
+  "produces": [
+   "music"
+  ],
+  "works_at": [
+   "pub",
+   "street"
+  ],
+  "career": null
+ },
+ {
+  "id": "dancer",
+  "name": "dancer",
+  "category": "entertainment",
+  "dress": "waiter",
+  "skill": "music",
+  "shift": [
+   16,
+   24
+  ],
+  "pay": 26,
+  "ranks": [
+   "beginner",
+   "dancer",
+   "first dancer"
+  ],
+  "tools": [
+   "bells",
+   "shoes"
+  ],
+  "does": [
+   "practise",
+   "dance"
+  ],
+  "consumes": [
+   "shoes"
+  ],
+  "produces": [
+   "joy"
+  ],
+  "works_at": [
+   "pub",
+   "street"
+  ],
+  "career": "trainer"
+ },
+ {
+  "id": "storyteller",
+  "name": "storyteller",
+  "category": "entertainment",
+  "dress": "scholar",
+  "skill": "letters",
+  "shift": [
+   15,
+   23
+  ],
+  "pay": 22,
+  "ranks": [
+   "listener",
+   "teller",
+   "master teller"
+  ],
+  "tools": [
+   "memory"
+  ],
+  "does": [
+   "listen",
+   "remember",
+   "tell"
+  ],
+  "consumes": [
+   "tea"
+  ],
+  "produces": [
+   "stories"
+  ],
+  "works_at": [
+   "pub",
+   "street"
+  ],
+  "career": null
+ },
+ {
+  "id": "arena_fighter",
+  "name": "arena fighter",
+  "category": "entertainment",
+  "dress": "fighter",
+  "skill": "fighting",
+  "shift": [
+   10,
+   20
+  ],
+  "pay": 50,
+  "ranks": [
+   "newcomer",
+   "fighter",
+   "favourite",
+   "champion"
+  ],
+  "tools": [
+   "practice sword"
+  ],
+  "does": [
+   "train",
+   "fight",
+   "bow"
+  ],
+  "consumes": [
+   "bandages"
+  ],
+  "produces": [
+   "crowds"
+  ],
+  "works_at": [
+   "arena"
+  ],
+  "career": "trainer"
+ },
+ {
+  "id": "trainer",
+  "name": "trainer",
+  "category": "entertainment",
+  "dress": "fighter",
+  "skill": "fighting",
+  "shift": [
+   9,
+   18
+  ],
+  "pay": 34,
+  "ranks": [
+   "helper",
+   "trainer",
+   "head trainer"
+  ],
+  "tools": [
+   "practice sword",
+   "mat"
+  ],
+  "does": [
+   "drill",
+   "correct",
+   "encourage"
+  ],
+  "consumes": [
+   "bandages"
+  ],
+  "produces": [
+   "fighters"
+  ],
+  "works_at": [
+   "arena",
+   "street"
+  ],
+  "career": null
+ },
+ {
+  "id": "organizer",
+  "name": "tournament host",
+  "category": "entertainment",
+  "dress": "merchant",
+  "skill": "trade",
+  "shift": [
+   10,
+   22
+  ],
+  "pay": 36,
+  "ranks": [
+   "runner",
+   "host",
+   "master of games"
+  ],
+  "tools": [
+   "list",
+   "bell"
+  ],
+  "does": [
+   "write lists",
+   "call names"
+  ],
+  "consumes": [
+   "paper"
+  ],
+  "produces": [
+   "tournaments"
+  ],
+  "works_at": [
+   "arena",
+   "hall"
+  ],
+  "career": null
+ },
+ {
+  "id": "explorer",
+  "name": "explorer",
+  "category": "adventure",
+  "dress": "adventurer",
+  "skill": "travel",
+  "shift": [
+   6,
+   18
+  ],
+  "pay": 34,
+  "ranks": [
+   "follower",
+   "explorer",
+   "pathfinder"
+  ],
+  "tools": [
+   "map",
+   "rope"
+  ],
+  "does": [
+   "walk",
+   "draw",
+   "note"
+  ],
+  "consumes": [
+   "paper",
+   "rations"
+  ],
+  "produces": [
+   "maps"
+  ],
+  "works_at": [
+   "road",
+   "inn"
+  ],
+  "career": null
+ },
+ {
+  "id": "treasure_hunter",
+  "name": "treasure hunter",
+  "category": "adventure",
+  "dress": "adventurer",
+  "skill": "travel",
+  "shift": [
+   8,
+   20
+  ],
+  "pay": 34,
+  "ranks": [
+   "digger",
+   "hunter",
+   "legend"
+  ],
+  "tools": [
+   "spade",
+   "rope"
+  ],
+  "does": [
+   "dig",
+   "climb",
+   "bargain"
+  ],
+  "consumes": [
+   "rations"
+  ],
+  "produces": [
+   "old things"
+  ],
+  "works_at": [
+   "road",
+   "inn"
+  ],
+  "career": null
+ },
+ {
+  "id": "mercenary",
+  "name": "mercenary",
+  "category": "adventure",
+  "dress": "adventurer",
+  "skill": "fighting",
+  "shift": [
+   8,
+   20
+  ],
+  "pay": 44,
+  "ranks": [
+   "recruit",
+   "mercenary",
+   "captain"
+  ],
+  "tools": [
+   "sword"
+  ],
+  "does": [
+   "guard",
+   "march",
+   "wait"
+  ],
+  "consumes": [
+   "bandages",
+   "rations"
+  ],
+  "produces": [
+   "safety"
+  ],
+  "works_at": [
+   "road",
+   "inn"
+  ],
+  "career": null
+ },
+ {
+  "id": "hunter",
+  "name": "hunter",
+  "category": "adventure",
+  "dress": "adventurer",
+  "skill": "travel",
+  "shift": [
+   5,
+   17
+  ],
+  "pay": 30,
+  "ranks": [
+   "tracker",
+   "hunter",
+   "master hunter"
+  ],
+  "tools": [
+   "bow",
+   "snare"
+  ],
+  "does": [
+   "track",
+   "wait",
+   "shoot"
+  ],
+  "consumes": [
+   "arrows"
+  ],
+  "produces": [
+   "meat",
+   "hides"
+  ],
+  "works_at": [
+   "forest",
+   "pub"
+  ],
+  "career": "guide"
+ },
+ {
+  "id": "escort",
+  "name": "caravan escort",
+  "category": "adventure",
+  "dress": "guard",
+  "skill": "watch",
+  "shift": [
+   7,
+   19
+  ],
+  "pay": 38,
+  "ranks": [
+   "hand",
+   "escort",
+   "caravan master"
+  ],
+  "tools": [
+   "spear",
+   "horn"
+  ],
+  "does": [
+   "walk beside the carts",
+   "watch the hills"
+  ],
+  "consumes": [
+   "rations"
+  ],
+  "produces": [
+   "safe goods"
+  ],
+  "works_at": [
+   "road"
+  ],
+  "career": null
+ },
+ {
+  "id": "guide",
+  "name": "guide",
+  "category": "adventure",
+  "dress": "adventurer",
+  "skill": "travel",
+  "shift": [
+   7,
+   18
+  ],
+  "pay": 30,
+  "ranks": [
+   "follower",
+   "guide",
+   "master guide"
+  ],
+  "tools": [
+   "staff",
+   "lamp"
+  ],
+  "does": [
+   "lead",
+   "warn",
+   "tell"
+  ],
+  "consumes": [
+   "rations"
+  ],
+  "produces": [
+   "safe travellers"
+  ],
+  "works_at": [
+   "road",
+   "street"
+  ],
+  "career": "explorer"
+ },
+ {
+  "id": "archaeologist",
+  "name": "digger of old things",
+  "category": "adventure",
+  "dress": "scholar",
+  "skill": "letters",
+  "shift": [
+   8,
+   17
+  ],
+  "pay": 32,
+  "ranks": [
+   "digger",
+   "searcher",
+   "master"
+  ],
+  "tools": [
+   "brush",
+   "spade"
+  ],
+  "does": [
+   "dig",
+   "brush",
+   "draw"
+  ],
+  "consumes": [
+   "paper"
+  ],
+  "produces": [
+   "knowledge"
+  ],
+  "works_at": [
+   "ruins",
+   "library"
+  ],
+  "career": "scholar"
+ },
+ {
+  "id": "alchemist",
+  "name": "alchemist",
+  "category": "specialized",
+  "dress": "scholar",
+  "skill": "medicine",
+  "shift": [
+   9,
+   19
+  ],
+  "pay": 38,
+  "ranks": [
+   "helper",
+   "alchemist",
+   "master"
+  ],
+  "tools": [
+   "flask",
+   "scales"
+  ],
+  "does": [
+   "measure",
+   "boil",
+   "note"
+  ],
+  "consumes": [
+   "herbs",
+   "salts"
+  ],
+  "produces": [
+   "potions"
+  ],
+  "works_at": [
+   "workshop"
+  ],
+  "career": null
+ },
+ {
+  "id": "artificer",
+  "name": "artificer",
+  "category": "specialized",
+  "dress": "blacksmith",
+  "skill": "smithing",
+  "shift": [
+   9,
+   19
+  ],
+  "pay": 42,
+  "ranks": [
+   "helper",
+   "artificer",
+   "master"
+  ],
+  "tools": [
+   "lens",
+   "files"
+  ],
+  "does": [
+   "draw",
+   "fit",
+   "test"
+  ],
+  "consumes": [
+   "brass",
+   "springs"
+  ],
+  "produces": [
+   "devices"
+  ],
+  "works_at": [
+   "workshop"
+  ],
+  "career": null
+ },
+ {
+  "id": "scholar",
+  "name": "scholar",
+  "category": "specialized",
+  "dress": "scholar",
+  "skill": "letters",
+  "shift": [
+   9,
+   18
+  ],
+  "pay": 30,
+  "ranks": [
+   "reader",
+   "scholar",
+   "master"
+  ],
+  "tools": [
+   "ink",
+   "books"
+  ],
+  "does": [
+   "read",
+   "compare",
+   "write"
+  ],
+  "consumes": [
+   "paper",
+   "ink"
+  ],
+  "produces": [
+   "knowledge"
+  ],
+  "works_at": [
+   "home",
+   "library"
+  ],
+  "career": null
+ },
+ {
+  "id": "mage",
+  "name": "mage",
+  "category": "specialized",
+  "dress": "scholar",
+  "skill": "letters",
+  "shift": [
+   10,
+   20
+  ],
+  "pay": 44,
+  "ranks": [
+   "pupil",
+   "mage",
+   "master"
+  ],
+  "tools": [
+   "staff",
+   "book"
+  ],
+  "does": [
+   "study",
+   "practise"
+  ],
+  "consumes": [
+   "candles"
+  ],
+  "produces": [
+   "wonders"
+  ],
+  "works_at": [
+   "temple",
+   "tower"
+  ],
+  "career": null
+ },
+ {
+  "id": "martial_teacher",
+  "name": "teacher of the fist",
+  "category": "specialized",
+  "dress": "fighter",
+  "skill": "fighting",
+  "shift": [
+   6,
+   16
+  ],
+  "pay": 38,
+  "ranks": [
+   "pupil",
+   "teacher",
+   "master"
+  ],
+  "tools": [
+   "mat"
+  ],
+  "does": [
+   "breathe",
+   "drill",
+   "correct"
+  ],
+  "consumes": [
+   "tea"
+  ],
+  "produces": [
+   "fighters"
+  ],
+  "works_at": [
+   "temple",
+   "street"
+  ],
+  "career": null
+ },
+ {
+  "id": "weapon_teacher",
+  "name": "weapon teacher",
+  "category": "specialized",
+  "dress": "guard",
+  "skill": "fighting",
+  "shift": [
+   8,
+   17
+  ],
+  "pay": 38,
+  "ranks": [
+   "pupil",
+   "teacher",
+   "master"
+  ],
+  "tools": [
+   "practice weapons"
+  ],
+  "does": [
+   "drill",
+   "correct"
+  ],
+  "consumes": [
+   "oil"
+  ],
+  "produces": [
+   "fighters"
+  ],
+  "works_at": [
+   "hall",
+   "street"
+  ],
+  "career": null
+ },
+ {
+  "id": "emissary",
+  "name": "emissary",
+  "category": "specialized",
+  "dress": "noble",
+  "skill": "trade",
+  "shift": [
+   9,
+   18
+  ],
+  "pay": 46,
+  "ranks": [
+   "aide",
+   "emissary",
+   "envoy"
+  ],
+  "tools": [
+   "letters",
+   "seal"
+  ],
+  "does": [
+   "visit",
+   "speak",
+   "promise"
+  ],
+  "consumes": [
+   "ink"
+  ],
+  "produces": [
+   "treaties"
+  ],
+  "works_at": [
+   "hall",
+   "inn"
+  ],
+  "career": null
+ },
+ {
+  "id": "broker",
+  "name": "seller of news",
+  "category": "specialized",
+  "dress": "merchant",
+  "skill": "trade",
+  "shift": [
+   12,
+   24
+  ],
+  "pay": 34,
+  "ranks": [
+   "ear",
+   "broker",
+   "spider"
+  ],
+  "tools": [
+   "notebook"
+  ],
+  "does": [
+   "listen",
+   "sell",
+   "forget"
+  ],
+  "consumes": [
+   "ale"
+  ],
+  "produces": [
+   "news"
+  ],
+  "works_at": [
+   "pub",
+   "inn"
+  ],
+  "career": null
+ },
+ {
+  "id": "villager",
+  "name": "villager",
+  "category": "service",
+  "dress": "villager",
+  "skill": "housework",
+  "shift": [
+   7,
+   18
+  ],
+  "pay": 18,
+  "ranks": [
+   "hand",
+   "helper"
+  ],
+  "tools": [
+   "broom"
+  ],
+  "does": [
+   "mend",
+   "sweep",
+   "cook"
+  ],
+  "consumes": [],
+  "produces": [],
+  "works_at": [
+   "home"
+  ],
+  "career": null
+ },
+ {
+  "id": "child",
+  "name": "child",
+  "category": "service",
+  "dress": "villager",
+  "skill": "play",
+  "shift": [
+   8,
+   18
+  ],
+  "pay": 2,
+  "ranks": [
+   "youngest",
+   "ringleader"
+  ],
+  "tools": [
+   "stick",
+   "ball"
+  ],
+  "does": [
+   "play",
+   "ask",
+   "run"
+  ],
+  "consumes": [
+   "sweets"
+  ],
+  "produces": [
+   "noise"
+  ],
+  "works_at": [
+   "street",
+   "home"
+  ],
+  "career": null
+ },
+ {
+  "id": "noble",
+  "name": "noble",
+  "category": "public",
+  "dress": "noble",
+  "skill": "letters",
+  "shift": [
+   10,
+   18
+  ],
+  "pay": 60,
+  "ranks": [
+   "guest",
+   "noble"
+  ],
+  "tools": [
+   "ring"
+  ],
+  "does": [
+   "visit",
+   "advise"
+  ],
+  "consumes": [],
+  "produces": [
+   "favours"
+  ],
+  "works_at": [
+   "castle"
+  ],
+  "career": null
+ },
+ {
+  "id": "priest",
+  "name": "keeper of the shrine",
+  "category": "public",
+  "dress": "scholar",
+  "skill": "letters",
+  "shift": [
+   5,
+   19
+  ],
+  "pay": 20,
+  "ranks": [
+   "novice",
+   "keeper"
+  ],
+  "tools": [
+   "bell",
+   "candles"
+  ],
+  "does": [
+   "pray",
+   "sweep",
+   "listen"
+  ],
+  "consumes": [
+   "candles"
+  ],
+  "produces": [
+   "peace"
+  ],
+  "works_at": [
+   "temple"
+  ],
+  "career": null
+ }
+]

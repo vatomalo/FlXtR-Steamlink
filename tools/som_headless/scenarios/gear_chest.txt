@@ -1,0 +1,78 @@
+# A chest of the world's own objects may have clothes in it, once: opening the
+# same lid again finds nothing more. The seed is the chest's number, so the
+# second one here is the lucky one or the first; six are opened.
+#! expect-log GEAR found [a-z._]+ \(.*\) from a chest: 1 in all
+#! expect-no-log cmd [a-z_]+ .*-> 0
+#! expect-no-log chest art not found
+#! start rabites.state
+cmd camera_off
+frames 60
+cmd class_1
+frames 30
+monster 0 -200 200
+monster 1 -200 -200
+monster 2 200 -200
+hold RIGHT 8
+frames 10
+cmd object_spawn chest rel 24 0
+frames 4
+hold L2,A 3
+frames 20
+hold L2,A 3
+frames 20
+hold L2,A 3
+frames 40
+cmd object_remove 1
+frames 4
+cmd object_spawn chest rel 24 0
+frames 4
+hold L2,A 3
+frames 20
+hold L2,A 3
+frames 20
+hold L2,A 3
+frames 40
+cmd object_remove 2
+frames 4
+cmd object_spawn chest rel 24 0
+frames 4
+hold L2,A 3
+frames 20
+hold L2,A 3
+frames 20
+hold L2,A 3
+frames 40
+cmd object_remove 3
+frames 4
+cmd object_spawn chest rel 24 0
+frames 4
+hold L2,A 3
+frames 20
+hold L2,A 3
+frames 20
+hold L2,A 3
+frames 40
+cmd object_remove 4
+frames 4
+cmd object_spawn chest rel 24 0
+frames 4
+hold L2,A 3
+frames 20
+hold L2,A 3
+frames 20
+hold L2,A 3
+frames 40
+cmd object_remove 5
+frames 4
+cmd object_spawn chest rel 24 0
+frames 4
+hold L2,A 3
+frames 20
+hold L2,A 3
+frames 20
+hold L2,A 3
+frames 40
+shot chest
+cmd object_remove 6
+frames 4
+cmd gear_list

@@ -1,0 +1,41 @@
+[
+ {
+  "id": "human.man",
+  "name": "A man (the boy's body)",
+  "skeleton": "boy",
+  "views": ["front", "back", "left", "right"],
+  "animations": ["every checked picture of that hero"],
+  "sockets": ["face", "eye", "ear", "crown", "hair", "neck", "shoulder", "back", "hip", "hand", "foot"],
+  "slots": ["fringe", "rear", "ornament", "head", "face", "brows", "beard", "mark", "scar", "ear", "neck", "shoulder", "cloak", "waist", "top", "legwear", "gloves", "boots", "lock", "eyes", "mouth"],
+  "channels": ["skin", "hair", "highlight", "eyes", "headwear", "upper", "lower", "feet", "gloves", "sleeves", "eyeright", "tips"],
+  "builds": true,
+  "hairstyles": true,
+  "occlusion": "ManaRig parts: hair behind raised arms, cloaks behind the body, item depth by slot"
+ },
+ {
+  "id": "human.woman",
+  "name": "A woman (the girl's body)",
+  "skeleton": "girl",
+  "views": ["front", "back", "left", "right"],
+  "animations": ["every checked picture of that hero"],
+  "sockets": ["face", "eye", "ear", "crown", "hair", "neck", "shoulder", "back", "hip", "hand", "foot"],
+  "slots": ["fringe", "rear", "ornament", "head", "face", "brows", "beard", "mark", "scar", "ear", "neck", "shoulder", "cloak", "waist", "top", "legwear", "gloves", "boots", "lock", "eyes", "mouth"],
+  "channels": ["skin", "hair", "highlight", "eyes", "headwear", "upper", "lower", "feet", "gloves", "sleeves", "eyeright", "tips"],
+  "builds": true,
+  "hairstyles": true,
+  "occlusion": "ManaRig parts: hair behind raised arms, cloaks behind the body, item depth by slot"
+ },
+ {
+  "id": "human.small",
+  "name": "Someone small (the sprite's body)",
+  "skeleton": "sprite",
+  "views": ["front", "back", "left", "right"],
+  "animations": ["every checked picture of that hero"],
+  "sockets": ["face", "eye", "ear", "crown", "hair", "neck", "shoulder", "back", "hip", "hand", "foot"],
+  "slots": ["fringe", "rear", "ornament", "head", "face", "brows", "beard", "mark", "scar", "ear", "neck", "shoulder", "cloak", "waist", "top", "legwear", "gloves", "boots", "lock", "eyes", "mouth"],
+  "channels": ["skin", "hair", "highlight", "eyes", "headwear", "upper", "lower", "feet", "gloves", "sleeves", "eyeright", "tips"],
+  "builds": true,
+  "hairstyles": true,
+  "occlusion": "ManaRig parts: hair behind raised arms, cloaks behind the body, item depth by slot"
+ }
+]

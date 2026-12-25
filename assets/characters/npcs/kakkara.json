@@ -1,0 +1,121 @@
+[
+ {
+  "id": "kakkara.watergirl.01",
+  "name": "Zahra",
+  "class": "villager",
+  "body": "human.woman",
+  "occupation": "villager",
+  "bind": [
+   {
+    "map": 89,
+    "record": 6,
+    "kind": "C6"
+   }
+  ]
+ },
+ {
+  "id": "kakkara.boy.01",
+  "name": "Idris",
+  "class": "villager",
+  "body": "folk.c7",
+  "occupation": "villager",
+  "bind": [
+   {
+    "map": 89,
+    "record": 7,
+    "kind": "C7"
+   }
+  ]
+ },
+ {
+  "id": "kakkara.girl.01",
+  "name": "Leila",
+  "class": "villager",
+  "body": "folk.c8",
+  "occupation": "villager",
+  "bind": [
+   {
+    "map": 89,
+    "record": 8,
+    "kind": "C8"
+   }
+  ]
+ },
+ {
+  "id": "kakkara.trader.01",
+  "name": "Rashid",
+  "class": "villager",
+  "body": "folk.cf",
+  "occupation": "merchant",
+  "bind": [
+   {
+    "map": 89,
+    "record": 5,
+    "kind": "CF"
+   }
+  ]
+ },
+ {
+  "id": "kakkara.guide.01",
+  "name": "Hakim",
+  "class": "villager",
+  "body": "folk.cf",
+  "occupation": "adventurer",
+  "bind": [
+   {
+    "map": 89,
+    "record": 3,
+    "kind": "CF"
+   }
+  ]
+ },
+ {
+  "id": "kakkara.wellkeeper.01",
+  "name": "Samir",
+  "class": "villager",
+  "body": "folk.cf",
+  "occupation": "farmer",
+  "bind": [
+   {
+    "map": 89,
+    "record": 4,
+    "kind": "CF"
+   }
+  ]
+ },
+ {
+  "id": "kakkara.innkeeper.01",
+  "name": "Yusuf",
+  "class": "villager",
+  "body": "folk.cf",
+  "occupation": "innkeeper",
+  "bind": [
+   {
+    "map": 376,
+    "record": 0,
+    "kind": "CF"
+   }
+  ]
+ },
+ {
+  "id": "kakkara.cook.02",
+  "name": "Samira",
+  "class": "villager",
+  "body": "human.woman",
+  "occupation": "cook"
+ },
+ {
+  "id": "kakkara.scholar.02",
+  "name": "Anwar",
+  "class": "villager",
+  "body": "human.man",
+  "occupation": "scholar"
+ },
+ {
+  "id": "kakkara.child.02",
+  "name": "Zaki",
+  "class": "villager",
+  "body": "folk.c7",
+  "occupation": "villager"
+ }
+]

@@ -1,0 +1,251 @@
+[
+ {
+  "id": "resort.host.01",
+  "name": "Leandro",
+  "settlement": "resort",
+  "kind": "C4",
+  "occupation": "receptionist",
+  "personality": {
+   "warmth": 8,
+   "formality": 4,
+   "humour": 6,
+   "suspicion": 1,
+   "confidence": 6,
+   "ambition": 8,
+   "sociability": 7
+  },
+  "villager": [
+   {
+    "map": 194,
+    "record": 4
+   }
+  ],
+  "workplace": "host_01",
+  "schedule": "always",
+  "relationships": {
+   "resort.settler.01": "friend"
+  },
+  "says": {
+   "self": "Welcome to summer! Mind the snow on your way in.",
+   "work": "We heat the ground with fire crystals. Somebody has to turn them. Guess who."
+  }
+ },
+ {
+  "id": "resort.settler.01",
+  "name": "Marisol",
+  "settlement": "resort",
+  "kind": "C5",
+  "occupation": "bathhouse",
+  "personality": {
+   "warmth": 7,
+   "formality": 3,
+   "suspicion": 2,
+   "ambition": 7,
+   "honesty": 7,
+   "sociability": 7,
+   "patience": 4
+  },
+  "villager": [
+   {
+    "map": 194,
+    "record": 5
+   }
+  ],
+  "workplace": "settler_01",
+  "schedule": "always",
+  "relationships": {
+   "resort.host.01": "friend"
+  },
+  "says": {
+   "self": "I came for one winter. It has been one winter for a while now.",
+   "town": "Outside, ice. Inside, melons. Do not leave the door open, the melons take it badly."
+  }
+ },
+ {
+  "id": "resort.rich.01",
+  "name": "Dolores",
+  "settlement": "resort",
+  "kind": "C6",
+  "occupation": "noble",
+  "personality": {
+   "warmth": 3,
+   "formality": 7,
+   "humour": 6,
+   "suspicion": 2,
+   "confidence": 6,
+   "ambition": 8,
+   "honesty": 2,
+   "sociability": 3,
+   "patience": 3
+  },
+  "villager": [
+   {
+    "map": 194,
+    "record": 6
+   }
+  ],
+  "workplace": "rich_01",
+  "schedule": "always",
+  "relationships": {
+   "resort.host.01": "servant"
+  },
+  "says": {
+   "self": "I am resting from Gold City. All that shine, it wears one out.",
+   "family": "My husband paid for the hut. He sleeps in the hall. The hut has only four rooms."
+  }
+ },
+ {
+  "id": "resort.husband.01",
+  "name": "Bertram",
+  "settlement": "resort",
+  "kind": "C4",
+  "occupation": "administrator",
+  "personality": {
+   "formality": 4,
+   "suspicion": 4,
+   "confidence": 4,
+   "honesty": 6,
+   "sociability": 6
+  },
+  "villager": [
+   {
+    "map": 335,
+    "record": 3
+   }
+  ],
+  "workplace": "husband_01",
+  "schedule": "always",
+  "relationships": {
+   "resort.villa.01": "wife"
+  },
+  "says": {
+   "self": "My wife saw the resort in a letter. By evening we had sold the piano.",
+   "past": "We had a small house with a crooked stair. I knew every nail in it. It was perfect."
+  }
+ },
+ {
+  "id": "resort.retired.01",
+  "name": "Leopoldo",
+  "settlement": "resort",
+  "kind": "C4",
+  "occupation": "escort",
+  "personality": {
+   "formality": 3,
+   "suspicion": 4,
+   "ambition": 6,
+   "honesty": 7,
+   "patience": 6
+  },
+  "villager": [
+   {
+    "map": 335,
+    "record": 4
+   }
+  ],
+  "workplace": "retired_01",
+  "schedule": "always",
+  "relationships": {
+   "resort.husband.01": "friend"
+  },
+  "says": {
+   "self": "I walked beside caravans all my life. Now I sit, and things walk past me.",
+   "way": "If you leave by the ice road, tie yourselves together. The snow likes to keep one."
+  }
+ },
+ {
+  "id": "resort.villa.01",
+  "name": "Esmeralda",
+  "settlement": "resort",
+  "kind": "C5",
+  "occupation": "noble",
+  "personality": {
+   "warmth": 3,
+   "formality": 6,
+   "suspicion": 3,
+   "confidence": 7,
+   "ambition": 7,
+   "honesty": 3,
+   "sociability": 4,
+   "patience": 4
+  },
+  "villager": [
+   {
+    "map": 335,
+    "record": 5
+   }
+  ],
+  "workplace": "villa_01",
+  "schedule": "always",
+  "relationships": {
+   "resort.husband.01": "husband"
+  },
+  "says": {
+   "self": "A villa, a view, and nobody important to show it to. You will have to do.",
+   "town": "The host calls it a village. I call it an address."
+  }
+ },
+ {
+  "id": "resort.host.02",
+  "name": "Marlene",
+  "settlement": "resort",
+  "kind": "C5",
+  "occupation": "innkeeper",
+  "personality": {
+   "warmth": 2,
+   "confidence": 6,
+   "patience": 6,
+   "ambition": 3
+  },
+  "home": "host_02_home",
+  "workplace": "host_02_home",
+  "priority": 5,
+  "schedule": "always",
+  "says": {
+   "self": "People come here to do nothing, and then they ask me what there is to do.",
+   "work": "Clean towels, cold drinks, warm smile. The smile is the hard one after noon."
+  }
+ },
+ {
+  "id": "resort.musician.02",
+  "name": "Fionn",
+  "settlement": "resort",
+  "kind": "C4",
+  "occupation": "musician",
+  "personality": {
+   "patience": 4,
+   "ambition": 7,
+   "sociability": 8,
+   "confidence": 8,
+   "honesty": 8
+  },
+  "home": "musician_02_home",
+  "workplace": "musician_02_home",
+  "priority": 5,
+  "schedule": "always",
+  "says": {
+   "self": "I came for one summer. That was four summers ago, if I count right. I may not.",
+   "work": "Slow songs before supper, fast ones after. Never the other way, people choke."
+  }
+ },
+ {
+  "id": "resort.healer.02",
+  "name": "Saskia",
+  "settlement": "resort",
+  "kind": "C6",
+  "occupation": "healer",
+  "personality": {
+   "patience": 4,
+   "sociability": 3,
+   "suspicion": 3,
+   "confidence": 2
+  },
+  "home": "healer_02_home",
+  "workplace": "healer_02_home",
+  "priority": 5,
+  "schedule": "always",
+  "says": {
+   "self": "Sunburn, jellyfish, and hearts broken by people who left on the morning cannon. That is my list.",
+   "work": "Cool water, shade and no advice. Most things get better if you let them."
+  }
+ }
+]

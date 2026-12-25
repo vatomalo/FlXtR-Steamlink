@@ -1,0 +1,21 @@
+# The village with its own people and two more, all known by name, nobody in
+# the way of the walk out; the hero moves on after a talk.
+#! start campaign/real_potos_village_20261113.state
+#! expect-log 9 actors, 7 known by name
+#! expect-log FOLK potos.guard.01 is here, by the gate
+frames 90
+cmd folk_show
+expect u8 00BC == 12
+walkto 404 640 200
+hold UP 4
+hold B 2
+until u8 00D0 != 0 60
+until u8 A170 == 0x5A 1200 B
+frames 24
+hold Y 3
+until_field 900
+frames 20
+mark
+hold DOWN 20
+frames 4
+expect-moved 8 60

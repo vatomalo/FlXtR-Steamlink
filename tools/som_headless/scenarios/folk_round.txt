@@ -1,0 +1,63 @@
+# Work as a guard: hired, four posts walked past, paid. A post counts by where
+# the hero is, so the scenario puts them there.
+#! start campaign/real_potos_village_20261113.state
+#! expect-log FOLK round: Post seen. Still to go: three
+#! expect-log FOLK round: Round done
+#! expect-log FOLK job guard: rank 0, 1 shift
+frames 90
+walkto 440 668 200
+hold UP 6
+hold B 2
+until u8 00D0 != 0 60
+until u8 A170 == 0x5A 1200 B
+frames 24
+hold B 3
+frames 30
+until u8 A170 == 0x5A 1200 B
+frames 24
+hold B 3
+frames 30
+until u8 A170 == 0x5A 1200 B
+frames 24
+hold RIGHT 3
+frames 14
+hold B 3
+frames 30
+until u8 A170 == 0x5A 1200 B
+frames 24
+hold B 3
+frames 30
+until_field 900 B
+frames 30
+cmd folk_show
+poke E002 120
+poke E003 1
+poke E004 120
+poke E005 2
+frames 40
+poke E002 184
+poke E003 0
+poke E004 120
+poke E005 1
+frames 40
+poke E002 40
+poke E003 2
+poke E004 8
+poke E005 2
+frames 40
+poke E002 136
+poke E003 1
+poke E004 216
+poke E005 1
+frames 40
+shot c
+poke E002 184
+poke E003 1
+poke E004 162
+poke E005 2
+frames 30
+hold UP 6
+hold B 2
+until u8 00D0 != 0 60
+until_field 1500 B
+cmd folk_show

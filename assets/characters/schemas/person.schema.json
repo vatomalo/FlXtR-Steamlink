@@ -1,0 +1,193 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "title": "person",
+ "type": "object",
+ "required": ["id", "name", "class"],
+ "additionalProperties": false,
+ "properties": {
+  "id": {
+   "type": "string",
+   "pattern": "[a-z0-9][a-z0-9_.-]*",
+   "maxLength": 31
+  },
+  "name": {
+   "$ref": "#/$defs/name"
+  },
+  "class": {
+   "enum": ["villager", "general", "fighter", "template"]
+  },
+  "bind": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "required": ["map", "record", "kind"],
+    "additionalProperties": false,
+    "properties": {
+     "map": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 511
+     },
+     "record": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 63
+     },
+     "kind": {
+      "type": "string",
+      "pattern": "[0-9A-F]{2}"
+     }
+    }
+   },
+   "minItems": 1,
+   "maxItems": 4
+  },
+  "key": {
+   "type": "string",
+   "pattern": "[0-9a-f]{1,8}"
+  },
+  "seed": {
+   "type": "string",
+   "pattern": "0x[0-9a-f]{1,8}"
+  },
+  "body": {
+   "$ref": "#/$defs/word"
+  },
+  "occupation": {
+   "$ref": "#/$defs/word"
+  },
+  "faction": {
+   "$ref": "#/$defs/word"
+  },
+  "age": {
+   "enum": ["child", "young", "adult", "elder"]
+  },
+  "skin": {
+   "$ref": "#/$defs/colorOrNone"
+  },
+  "build": {
+   "enum": ["native", "broad", "slim", "slender", "athletic", "muscular", "heavy", "compact", "tall", "stocky", "giant"]
+  },
+  "proportions": {
+   "type": "array",
+   "items": {
+    "type": "integer",
+    "minimum": -4,
+    "maximum": 4
+   },
+   "minItems": 7,
+   "maxItems": 7
+  },
+  "face": {
+   "type": "object",
+   "required": [],
+   "additionalProperties": false,
+   "properties": {
+    "eyes": {
+     "$ref": "#/$defs/worn"
+    },
+    "eyebrows": {
+     "$ref": "#/$defs/worn"
+    },
+    "beard": {
+     "$ref": "#/$defs/worn"
+    },
+    "mouth": {
+     "$ref": "#/$defs/worn"
+    },
+    "mark": {
+     "$ref": "#/$defs/worn"
+    },
+    "scar": {
+     "$ref": "#/$defs/worn"
+    },
+    "eye_color": {
+     "$ref": "#/$defs/colorOrNone"
+    },
+    "right_eye_color": {
+     "$ref": "#/$defs/colorOrNone"
+    }
+   }
+  },
+  "hair": {
+   "type": "object",
+   "required": [],
+   "additionalProperties": false,
+   "properties": {
+    "base": {
+     "$ref": "#/$defs/asset"
+    },
+    "fringe": {
+     "$ref": "#/$defs/worn"
+    },
+    "rear": {
+     "$ref": "#/$defs/worn"
+    },
+    "lock": {
+     "$ref": "#/$defs/worn"
+    },
+    "color": {
+     "$ref": "#/$defs/colorOrNone"
+    },
+    "highlights": {
+     "$ref": "#/$defs/colorOrNone"
+    },
+    "tips": {
+     "$ref": "#/$defs/colorOrNone"
+    }
+   }
+  },
+  "outfits": {
+   "type": "object",
+   "required": [],
+   "additionalProperties": false,
+   "properties": {
+    "work": {
+     "$ref": "#/$defs/outfit"
+    },
+    "casual": {
+     "$ref": "#/$defs/outfit"
+    },
+    "sleep": {
+     "$ref": "#/$defs/outfit"
+    },
+    "formal": {
+     "$ref": "#/$defs/outfit"
+    },
+    "combat": {
+     "$ref": "#/$defs/outfit"
+    },
+    "regional": {
+     "$ref": "#/$defs/outfit"
+    },
+    "disguise": {
+     "$ref": "#/$defs/outfit"
+    }
+   }
+  },
+  "accessories": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "required": ["asset"],
+    "additionalProperties": false,
+    "properties": {
+     "asset": {
+      "$ref": "#/$defs/asset"
+     },
+     "side": {
+      "enum": ["left", "right", "both"]
+     },
+     "color": {
+      "$ref": "#/$defs/color"
+     }
+    }
+   },
+   "minItems": 0,
+   "maxItems": 1000
+  },
+  "active_outfit": {
+   "enum": ["work", "casual", "sleep", "formal", "combat", "regional", "disguise"]
+  }
+ }
+}

@@ -1,0 +1,125 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "title": "asset",
+ "type": "object",
+ "required": ["id", "name", "slot"],
+ "additionalProperties": false,
+ "properties": {
+  "id": {
+   "$ref": "#/$defs/asset"
+  },
+  "name": {
+   "type": "string",
+   "maxLength": 31
+  },
+  "about": {
+   "type": "string",
+   "maxLength": 95
+  },
+  "rank": {
+   "type": "integer",
+   "minimum": 1,
+   "maximum": 4
+  },
+  "slot": {
+   "enum": ["fringe", "rear", "ornament", "head", "face", "brows", "beard", "mark", "scar", "ear", "neck", "shoulder", "cloak", "waist", "top", "legwear", "gloves", "boots", "lock", "eyes", "mouth"]
+  },
+  "sided": {
+   "type": "boolean"
+  },
+  "pair": {
+   "type": "boolean"
+  },
+  "hat": {
+   "type": "boolean"
+  },
+  "covers": {
+   "enum": ["eye"]
+  },
+  "mirror": {
+   "enum": ["safe", "missing"]
+  },
+  "color": {
+   "$ref": "#/$defs/color"
+  },
+  "accent": {
+   "$ref": "#/$defs/color"
+  },
+  "cloth": {
+   "type": "array",
+   "items": {
+    "enum": ["skin", "hair", "highlight", "eyes", "headwear", "upper", "lower", "feet", "gloves", "sleeves", "weapon", "eyeright", "tips"]
+   },
+   "minItems": 0,
+   "maxItems": 1000
+  },
+  "trim": {
+   "type": "array",
+   "items": {
+    "enum": ["skin", "hair", "highlight", "eyes", "headwear", "upper", "lower", "feet", "gloves", "sleeves", "weapon", "eyeright", "tips"]
+   },
+   "minItems": 0,
+   "maxItems": 1000
+  },
+  "rise": {
+   "type": "integer",
+   "minimum": 0,
+   "maximum": 12
+  },
+  "drop": {
+   "type": "integer",
+   "minimum": 0,
+   "maximum": 12
+  },
+  "skirt": {
+   "type": "string"
+  },
+  "bodies": {
+   "type": "string"
+  },
+  "views": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "required": ["view", "socket"],
+    "additionalProperties": false,
+    "properties": {
+     "view": {
+      "type": "string",
+      "pattern": "((boy|girl|sprite)\\.)?(front|back|left|right)"
+     },
+     "socket": {
+      "type": "string"
+     },
+     "at": {
+      "type": "array",
+      "items": {
+       "type": "integer"
+      },
+      "minItems": 2,
+      "maxItems": 2
+     },
+     "flags": {
+      "type": "array",
+      "items": {
+       "enum": ["behind", "on", "spare-hair", "spare-skin", "sway"]
+      },
+      "minItems": 0,
+      "maxItems": 1000
+     },
+     "rows": {
+      "type": "array",
+      "items": {
+       "type": "string",
+       "pattern": "[odmlDMLhHgkKSxwraA.]+"
+      },
+      "minItems": 1,
+      "maxItems": 32
+     }
+    }
+   },
+   "minItems": 0,
+   "maxItems": 1000
+  }
+ }
+}

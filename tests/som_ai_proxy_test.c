@@ -671,10 +671,10 @@ int main(void){
         assert(disciplines.level[0][3]==7);
         unsetenv("FLXTR_SOM_STATE_LAYOUT");
         {   /* layout 2 (A4.3): the same sections in checked frames */
-            static uint8_t box[16+SOM_SS_HEADER+3*SOM_SS_FRAME+SOM_PROG_TRAILER_SIZE+65536];
+            static uint8_t box[16+SOM_SS_HEADER+3*SOM_SS_FRAME+SOM_PROG_TRAILER_SIZE+131072];
             const size_t box_size=retro_serialize_size();
             assert(box_size==16+SOM_SS_HEADER+3*SOM_SS_FRAME+SOM_PROG_TRAILER_SIZE+som_world_text_bound(&world)+
-                   SOM_MODE_STATE_SIZE+SOM_SS_FRAME+SOM_LOOK_PARTY_TEXT&&box_size<=sizeof(box));
+                   SOM_MODE_STATE_SIZE+SOM_SS_FRAME+SOM_LOOK_PARTY_TEXT+SOM_SS_FRAME+SOM_PEOPLE_TEXT+SOM_SS_FRAME+FK_SAVE&&box_size<=sizeof(box));
             const unsigned objects=som_world_active_count(&world);
             {for(unsigned h_=0;h_<3u;h_++)disciplines.level[h_][3]=6;}fake_core_state[0]=43;
             assert(retro_serialize(box,box_size));
@@ -828,15 +828,15 @@ int main(void){
     {
         SomPerfWindow w;memset(&w,0,sizeof(w));w.nominal_us=16639;
         for(unsigned i=0;i<100;i++)som_perf_add(&w,SOM_PERF_RUN,i<90?1000u:20000u);
-        assert(som_perf_percentile(&w.phase[SOM_PERF_RUN],50)==1250u);
-        assert(som_perf_percentile(&w.phase[SOM_PERF_RUN],95)==20250u);
+        assert(som_perf_percentile(&w.phase[SOM_PERF_RUN],50)==1050u);
+        assert(som_perf_percentile(&w.phase[SOM_PERF_RUN],95)==20050u);
         assert(w.phase[SOM_PERF_RUN].max_us==20000u);
         som_perf_add(&w,SOM_PERF_RUN,900000u);                       /* overflow bucket */
         assert(som_perf_percentile(&w.phase[SOM_PERF_RUN],100)==900000u);
         som_perf_interval(&w,16600);som_perf_interval(&w,30000);som_perf_interval(&w,40000);
         som_perf_interval(&w,16700);som_perf_interval(&w,26000);
         assert(w.late==3&&w.late_streak_max==2&&w.late_streak==1);
-        char text[4096];
+        char text[8192];
         assert(som_perf_json(&w,text,sizeof(text),1,0.5,0.1,1,0,2,3)>0);
         assert(strstr(text,"\"late\":3")&&strstr(text,"\"run\":{\"n\":101")&&
                strstr(text,"\"nominal_fps\":60.100"));

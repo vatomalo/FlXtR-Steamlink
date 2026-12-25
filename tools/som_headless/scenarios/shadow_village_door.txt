@@ -2,6 +2,7 @@
 # walks into one stands in the doorway, may press B there, walks out again,
 # and the evening goes on. The walk fits the layout of generator version 4
 # (SBIO_VERSION); a new version needs a new walk.
+#! env FLXTR_SOM_FOLK=0
 #! start campaign/real_potos_village_20261113.state
 #! expect-log \[shadow-town\] native WFC 503 from town 131, origin 131.*biome forest
 #! expect-no-log native roster mismatch

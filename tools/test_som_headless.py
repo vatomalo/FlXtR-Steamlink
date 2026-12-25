@@ -19,7 +19,7 @@ runner = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(runner)
 SCENARIOS = sorted((ROOT / "tools/som_headless/scenarios").glob("*.txt"))
 COMMANDS = re.compile(r"^(repeat \d+|end|frames \d+|no-save|bench \d+|hold2? [A-Z0-9,]+ \d+|holdboth (-|[A-Z0-9,]+) (-|[A-Z0-9,]+) \d+|stick2? (UP|DOWN|LEFT|RIGHT) \d+|cmd \S.*|shot \S+|peek|oam|save \S+|snapshot \S+|"
-                      r"load \S+|damage \S+ \d+|reset|unload|dump \S+|audio \S+|mark|expect-moved \d+ \d+|expect u(8|16) [0-9A-Fa-f]+ "
+                      r"load \S+|damage \S+ \d+|talkto \d+ \d+|reset|unload|dump \S+|audio \S+|mark|expect-moved \d+ \d+|expect u(8|16) [0-9A-Fa-f]+ "
                       r"(==|!=|<|<=|>|>=) (0x[0-9A-Fa-f]+|\d+)|poke [0-9A-Fa-f]+ (0x[0-9A-Fa-f]+|\d+)|monster [0-2] -?\d+ -?\d+|hero [12] -?\d+ -?\d+|"
                       r"rock 0x[0-9A-Fa-f]+( [0-2])?|expect-rock (cut|intact)|"
                       r"until u(8|16) [0-9A-Fa-f]+ (==|!=|<|<=|>|>=) (0x[0-9A-Fa-f]+|\d+) \d+( [A-Z0-9,]+)?|"

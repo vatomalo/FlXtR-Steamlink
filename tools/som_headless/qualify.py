@@ -32,6 +32,8 @@ import subprocess
 import sys
 import time
 
+from suite import atlas_env
+
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
 WORKFLOW = REPO / ".github/workflows/som-combo-checks.yml"
@@ -117,7 +119,7 @@ class Lab:
             env["SOM_HEADLESS_STATIC_BACKEND"] = str(self.args.backend)
         else:
             env["FLXTR_AI_BASE_CORE"] = str(self.states / "snes9x2005_plus_x86_libretro.so")
-            env["SOM_HEADLESS_DATA"] = str(self.states / "data")
+        env["SOM_HEADLESS_DATA"] = str(self.states / "data")        # the picture packs, made from the ROM
         if stage == "asan":
             env["SOM_HEADLESS_ASAN"] = "1"
         return env
@@ -139,8 +141,11 @@ class Lab:
             shots = out / name
             command = [sys.executable, str(HERE / "run.py"), "--rom", str(self.args.rom), "--start", str(self.states / start[1]),
                        "--out", str(shots), "--timeout", str(self.args.timeout), str(HERE / "scenarios" / (name + ".txt"))]
-            got = run_logged(name, command, out / (name + ".log"), self.args.timeout + 90, env)
-            extra = {k: v for k, v in env.items() if k.startswith(("FLXTR_", "SOM_HEADLESS"))}
+            mine = dict(env)
+            if name == "sprite_atlas":
+                mine["SOM_HEADLESS_ENV"] = " ".join(atlas_env(out))
+            got = run_logged(name, command, out / (name + ".log"), self.args.timeout + 90, mine)
+            extra = {k: v for k, v in mine.items() if k.startswith(("FLXTR_", "SOM_HEADLESS"))}
             got["repeat"] = " ".join("%s=%s" % (k, shlex.quote(v)) for k, v in sorted(extra.items())) + " " + got["repeat"]
             run = shots / "run.log"
             if run.is_file():

@@ -50,6 +50,8 @@
  *                            2 px; fails after MAX frames, on a map change or event
  *   repeat N ... end         run the lines between N times ($N in them is the turn, 1..N;
  *                            not nested), and say how much memory the process holds
+ *   talkto SLOT MAX          walk after the person in object slot SLOT and press B until
+ *                            they talk (people walk about: no fixed place)
  *   poke ADDR V              write byte V to WRAM (7E/7F offset, hex)
  *   monster SLOT DX DY       move monster SLOT relative to the hero
  *   rock CODE [WHO]          give the tile kinds under a right-facing fist jab
@@ -709,6 +711,24 @@ int main(int argc,char **argv){
             buttons=0;
             fprintf(stderr,"[harness] %s line %lu: walkto %ld,%ld after %lu frames (hero %u,%u map %u)\n",
                     ok?"ok":"FAIL",line_no,tx,ty,n,u16(ram+0xE002),u16(ram+0xE004),u16(ram+0xDC));
+            failures+=!ok;
+        }
+        else if(sscanf(line,"talkto %lu %lu",&v,&k)==2&&v>=3u&&v<16u){
+            /* talkto SLOT MAX: walk after the person in object slot SLOT, who
+             * may walk too, face them and press B until the talk begins. */
+            unsigned long n=0;const uint8_t *o=ram+0xE000u+0x200u*v;
+            for(;n<k&&!ram[0xD0]&&o[0]==1u;n++){
+                const long dx=(long)u16(o+2)-(long)u16(ram+0xE002),dy=(long)u16(o+4)-(long)u16(ram+0xE004);
+                const int beside=labs(dx)>=labs(dy);
+                const uint16_t way=beside?(dx>0?1u<<7:1u<<6):(dy>0?1u<<5:1u<<4);
+                const int near=beside?labs(dx)<=22&&labs(dy)<=6:labs(dy)<=22&&labs(dx)<=6;
+                /* first in line with them, then along that line */
+                const uint16_t line_up=beside?(labs(dy)>4?(dy>0?1u<<5:1u<<4):0u):(labs(dx)>4?(dx>0?1u<<7:1u<<6):0u);
+                buttons=near?(n%30u<2u?way:n%30u>=6u&&n%30u<8u?1u:0u):(uint16_t)(way|line_up);
+                run();frame++;
+            }
+            buttons=0;const int ok=ram[0xD0]!=0u;
+            fprintf(stderr,"[harness] %s line %lu: talkto slot %lu after %lu frames\n",ok?"ok":"FAIL",line_no,v,n);
             failures+=!ok;
         }
         else if(sscanf(line,"poke %lx %li",&addr,(long*)&v)==2){

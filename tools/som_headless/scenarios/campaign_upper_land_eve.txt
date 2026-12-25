@@ -6,6 +6,7 @@
 # 2. dialogue: villager slot 3 (kind 0xC4, event 0x141) on map 144, with B.
 # The next story transition (the trip to Upper Land and the Spring Beak) is
 # far from here: requires manual verification (synthetic: campaign_upper_land).
+#! expect-no-log CAST .* at monster slot
 #! start campaign/real_house262_20261204.state
 expect u16 00DC == 262
 expect u8 CF21 == 0
@@ -16,15 +17,14 @@ expect u16 00DC == 144
 walkto 360 680 62
 walkto 360 568 142
 walkto 216 568 174
-hold UP 1
-hold B 2
+talkto 3 900
 frames 20
 expect u8 00D0 != 0
 shot villager
 until_field 3000 B
 expect u16 00DC == 144
 expect u8 CF21 == 0
-walkto 360 568 174
+walkto 360 568 400
 walkto 360 680 142
 walkto 328 680 46
 walkto 328 712 62

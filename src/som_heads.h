@@ -128,6 +128,19 @@ static inline int som_head_rig_measure(const uint8_t *e,SomHeadRig *rig){
         /* the pack's measured eyes are the authored landmark where present */
         int ex,ey;
         if(order!=0u&&som_head_eyes(e,order,&ex,&ey)&&(order==1u||e[SOM_HEAD_EYES+4u]!=0xFFu)){
+            /* the drawing outranks a mark more than two rows from every eye
+             * white that has skin beside it (81 and E5: marked in the hair) */
+            int wx=0,wy=0,wn=0,near=0;
+            for(int y=0;order==2u&&y<SOM_HEAD_SIZE;y++)for(int x=0;x<SOM_HEAD_SIZE;x++){
+                if(img[y][x]!=15u)continue;
+                int face=0;
+                for(int d=-3;d<=3;d++)face|=x+d>=0&&x+d<SOM_HEAD_SIZE&&img[y][x+d]>=5u&&img[y][x+d]<=7u;
+                if(!face)continue;
+                wx+=x;wy+=y;wn++;
+                near|=y-ey<=2&&ey-y<=2;
+            }
+            if(wn&&!near){ex=wx/wn;ey=wy/wn;f->crown.y=(int16_t)top;}
+            else if(order==2u&&!wn&&ex<5)ex=10;       /* he looks right: no eye at the back of the head (E9) */
             f->eye=(SomAnatomyPoint){(int16_t)ex,(int16_t)ey};f->skull=f->eye;
         }
         f->view=(uint8_t)hints[order];
@@ -211,6 +224,22 @@ static inline int som_head_compose(SomHairEdit *out,const uint8_t img[SOM_RIG_BO
         if(ex<0||ey<0||ex>=SOM_EDIT_BOX||ey>=SOM_EDIT_BOX)continue;
         out->px[ey][ex]=som_head_index(e,who,role,pal);out->asym[ey][ex]=1;out->any=1;
         if(stats)stats->drawn++;
+    }
+    /* 3. the bare skull shows only under or between the new hair: what sticks
+     * out in front of it (a helmet's or a hood's narrower side view) goes.
+     * The forehead rows stay, and so does a bald crown between its hair. */
+    for(int y=0;y<E-2&&y<SOM_RIG_BOX;y++){
+        const int ey=y+SOM_EDIT_MARGIN;
+        int l=SOM_EDIT_BOX,r=-1;
+        for(int x=0;x<SOM_EDIT_BOX;x++)if(out->asym[ey][x]){if(x<l)l=x;r=x;}
+        for(int x=0;x<SOM_RIG_BOX;x++){
+            const int ex=x+SOM_EDIT_MARGIN;
+            const uint8_t c=out->px[ey][ex];
+            if((c!=6u&&c!=7u)||out->asym[ey][ex]||(ex>l&&ex<r))continue;
+            int under=0;
+            for(int up=0;up<ey&&!under;up++)under=out->asym[up][ex];
+            if(!under){out->px[ey][ex]=0;if(stats&&stats->skull)stats->skull--;}
+        }
     }
     return out->any;
 }

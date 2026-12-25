@@ -5463,8 +5463,10 @@ static void som_input_poll(void){
          if((current&both)==both&&som_exp_active())ring_hidden|=1u<<RETRO_DEVICE_ID_JOYPAD_START;}
         /* The settings ring (the ACT icon) keeps the player (2026-11-27:
          * "make it so you cannot press up or down"): Up/Down would turn to
-         * the item and weapon rings. Submenus (Equip, Status) still get them. */
-        if(ring_hidden&&ring_ram[0x1809]==2u)
+         * the item and weapon rings. Submenus (Equip, Status) still get them.
+         * Only while that ring is open: other buttons are hidden in the arena,
+         * the Court and Night Work too, where the party walks. */
+        if(som_ring_open_idle(ring_ram)&&ring_ram[0x1809]==2u)
             ring_hidden|=(uint16_t)((1u<<RETRO_DEVICE_ID_JOYPAD_UP)|(1u<<RETRO_DEVICE_ID_JOYPAD_DOWN));
         const int ring_party=!ring_ai_enabled&&!som_manual_disciplines&&!menu_hold_until_release&&
             (pressed&b_bit)&&som_ring_on_classes(ring_ram);

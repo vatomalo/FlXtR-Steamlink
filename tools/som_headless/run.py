@@ -83,6 +83,13 @@ def scenario_markers(script_text):
     return out
 
 
+def scenario_without(script_text):
+    """Device data files left out of the run: '#! without NAME' lines (what a
+    phone or a PC has that never got them)."""
+    return [m.group(1) for m in (re.match(r"#!\s*without\s+(som_[A-Za-z0-9_.-]+)$", line.strip())
+                                 for line in script_text.splitlines()) if m]
+
+
 def check_log(log, checks):
     failures = []
     for want, pattern in checks:
@@ -282,7 +289,7 @@ def main(argv=None):
         # SOM_HEADLESS_DATA: a folder on the run host with newer copies
         # (e.g. a freshly built frame pack) that win over the installed ones.
         local = os.environ.get("SOM_HEADLESS_DATA")
-        for name in DEVICE_DATA:
+        for name in [n for n in DEVICE_DATA if n not in scenario_without(script)]:
             live = "/home/apps/retroarch/cores/experimental/" + name
             setup.append("[ ! -f %s ] || cp %s %s/" % (live, live, run_dir))
             if local:

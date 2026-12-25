@@ -6,6 +6,7 @@
  *   som_look_tool ROM look LOOK.txt OUT.ppm [HEADS]   one look over every animation picture
  *   som_look_tool ROM check [HEADS]               the checks; exit 1 on a failure
  *   som_look_tool ROM heads HEADS OUT.ppm [all]   the game heads whose sides differ (or all), four views, three heroes
+ *   som_look_tool ROM headpack OUT.bin             the head pack as the core makes it (compare with som_head_pack.py)
  *   som_look_tool ROM bench                       cost of a dressed picture, cached and not */
 #define _POSIX_C_SOURCE 200809L
 #include <time.h>
@@ -13,6 +14,7 @@
 #include "../src/som_heads.h"
 #include "../src/som_look_comp.h"
 #include "../src/som_look_heads.h"
+#include "../src/som_head_gen.h"
 #include "../src/som_look_base.h"
 #define BOX SOM_EDIT_BOX
 static uint8_t rom_data[8u<<20];static SomArtRom rom;static uint8_t pal[3][32];
@@ -242,6 +244,13 @@ int main(int argc,char **argv){
             row+=(k+C-1)/C;
         }
         return !sheet_write(argv[4]);
+    }
+    if(!strcmp(argv[2],"headpack")&&argc>3){
+        static uint8_t b[SOM_HEAD_GEN_SIZE];struct timespec t0,t1;
+        clock_gettime(CLOCK_MONOTONIC,&t0);const size_t n=som_head_pack_make(rom.rom,rom.size,b);clock_gettime(CLOCK_MONOTONIC,&t1);
+        FILE *f=fopen(argv[3],"wb");if(!n||!f)return 1;
+        fwrite(b,1,n,f);fclose(f);printf("%u heads, %.1f ms\n",b[8],(double)(t1.tv_sec-t0.tv_sec)*1e3+(double)(t1.tv_nsec-t0.tv_nsec)/1e6);
+        return 0;
     }
     if(!strcmp(argv[2],"heads")&&argc>4){
         load_heads(argv[3]);

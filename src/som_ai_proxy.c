@@ -96,6 +96,7 @@ static SomCombatPerception combat_perception;
 #include "som_look_comp.h"
 #include "som_look_base.h"
 #include "som_heads.h"
+#include "som_head_gen.h"
 #include "som_reaper.h"
 #include "som_lock_reach.h"
 #include "som_flight.h"
@@ -621,6 +622,7 @@ static unsigned head_tiles_used;
 #define SOM_HAIR_BALD_FILE "/home/apps/retroarch/cores/experimental/som_hair_bald.bin"
 static SomFramePack bald_frames;
 unsigned long som_frames_seen,som_frames_hit,som_frames_miss;
+static const uint8_t *som_art_rom(size_t *size);
 static void som_heads_load(void){
     if(head_pack_tried)return;
     head_pack_tried=1;
@@ -643,9 +645,15 @@ static void som_heads_load(void){
         }
     }
     FILE *f=fopen(SOM_HEADS_FILE,"rb");
-    if(!f){fprintf(stderr,"[som-ai] HEADS pack missing (%s): hair stays native\n",SOM_HEADS_FILE);return;}
     static uint8_t buf[10u+SOM_HEADS_MAX*SOM_HEAD_ENTRY];
-    const size_t n=fread(buf,1,sizeof(buf),f);fclose(f);
+    size_t n=0;
+    if(f){n=fread(buf,1,sizeof(buf),f);fclose(f);}
+    else{                                          /* no file: from the ROM in play, on every device */
+        size_t size=0;const uint8_t *rom=som_art_rom(&size);
+        n=som_head_pack_make(rom,size,buf);
+        if(!n){head_pack_tried=rom!=NULL;if(rom)fprintf(stderr,"[som-ai] HEADS none in this ROM: hair stays native\n");return;}
+        fprintf(stderr,"[som-ai] HEADS made from the ROM\n");
+    }
     if(som_heads_parse(&head_pack,buf,n)){
         unsigned rigged=0;
         for(unsigned i=0;i<head_pack.count;i++)rigged+=(unsigned)som_head_rig_measure(som_head_entry(&head_pack,i),&head_rigs[i]);

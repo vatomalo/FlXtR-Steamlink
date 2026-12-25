@@ -46,9 +46,35 @@ stays on the same eye, ear or shoulder whichever way he turns. Items without
 sides are mirrored only if their pack says `mirror safe`; otherwise a missing
 view is not drawn, and the creator says so.
 
-Twelve of the game's 39 heads differ from side to side but have one drawn
-profile. They are listed as `head KIND onesided` in the pack, flagged in the
-creator, and may name a fringe that keeps the covered eye covered.
+An item for one side hangs on that side or is not drawn: a hidden far ear or
+eye never lends its ring or patch to the near one. `covers eye` (eyepatch,
+veil) also paints out any eye white that a crouch or tumble moves from under it.
+
+## Heads
+
+A head has four views of its own (back, front, right, left), each with where
+it came from: the ROM, a mirrored profile (only when both sides are the same),
+completed by hand in the pack, or a stand-in. The ROM draws one profile, so
+the twelve heads whose sides were in doubt were looked at one by one:
+
+| Heads | Finding | Now |
+|---|---|---|
+| 80 8d 9a a7 e4 | the same on both sides | mirrored profile is right |
+| 90 | same, only the back's cap tip leans | back view turned |
+| a8 cf | left profile wrong | left view completed by hand |
+| a4 b1 b2 | hair covers his right eye | right view: stand-in under `fringe.veil` right |
+| b4 | hair covers his left eye | left view: stand-in under `fringe.veil` left |
+
+Of 156 views 113 are the game's, 36 mirrored, 3 completed, 4 stand-ins, none
+missing. A stand-in is named in the log and in the creator, with the view.
+
+    head KIND both|onesided [covers left|right] [FRINGE left|right]
+    headview KIND VIEW [from VIEW [flip]] [at X Y]
+    |rows                 # o hHg kKS w, 0-7 the head's extra colours, . keep, _ clear
+
+The core makes the heads from the ROM in play (`src/som_head_gen.h`, 5.5 ms on
+a PC), byte for byte what `tools/som_head_pack.py` writes, so phones and PCs
+have them. A `som_heads.bin`, if there is one, is used instead.
 
 ## Packs
 
@@ -80,7 +106,11 @@ or (X) in this one picture. It is saved as `som_looks/calibration.fix`:
 
     fix ID WHO VIEW FAMILY|PICTURE|* DX DY [Z] [hide]
 
-The most exact line wins: picture, then animation, direction, body.
+The most exact line wins: picture, then animation, direction, body. Families:
+idle walk run attack technique hit knockdown cast jump dodge victory scene.
+In play the family comes from the address of the game's animation script
+(`src/som_anim_id.h`); an address in no script is *unknown* and takes no family
+fix. The command `look_family` prints what was found.
 `FLXTR_SOM_LOOK_DEBUG=1` (or the command `look_debug`) shows the sockets
 (magenta: his left, cyan: his right), the box, the view and trouble.
 
@@ -88,13 +118,14 @@ The most exact line wins: picture, then animation, direction, body.
 
 `<save folder>/OWNER.look` beside the progress record, and a `LOOK` section in
 save states. The old three-byte `look1` lines are still written, and read when
-there is no look file, so older saves and older cores keep working.
+there is no look file, so older saves and older cores keep working. Files are
+written whole beside the old one and exchanged in one step (`som_data_put`).
 
 ## Tests
 
     make test-som-look test-som-creator test-som-anatomy
     build/look tool: gcc -O2 -std=c99 tools/som_look_tool.c -lm; ./a.out ROM check | sheet OUT | bench
-    suite.py look_parity look_palettes look_moves look_state look_file creator_touch look_bench
+    suite.py look_parity look_heads_rom look_family look_palettes look_moves look_state look_file creator_touch look_bench
 
 `look_parity` compares the creator's drawing of a picture with the game's
 screen, pixel for pixel; one different pixel fails. `check` dresses all 896 ROM
@@ -108,8 +139,5 @@ Steam Link, headless, 2026-12-25): about 1.1 ms a frame more than a plain party.
 - Townsfolk, generals and other enemies do not wear looks: they are other
   sprites, which have no measured body yet. So no faction, job, disguise or
   scar outfits in the Living World.
-- Animation families are not known during play, so a `family:` fix has no
-  effect there; direction and picture fixes do.
-- The game heads need `som_heads.bin`, made from the ROM and not shipped:
-  without it (Android, Windows) the own hairstyles and all items remain.
+- Heads a4, b1, b2 and b4 have no drawn picture of the side the hair covers.
 - Android speed is not measured.

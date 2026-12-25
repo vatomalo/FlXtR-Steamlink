@@ -1,0 +1,23 @@
+# Maps where the heroes wear sprite palettes 5-7 (map 128): the chosen game
+# head must reach the screen there too (the core used to swap tiles only for
+# palettes 1-3). "behind" counts sprite pixels the game did not show as made.
+#! start potos_falls.state
+#! expect-log LOOKS parity BOY: [1-9][0-9]+ pixels the same, 0 different, [0-9] behind
+#! expect-no-log LOOKS parity BOY: [0-9]+ pixels the same, [1-9]
+frames 60
+expect u16 00DC == 128
+cmd camera_off
+cmd class_0
+hero 1 -80 0
+hero 2 -80 30
+cmd look_hair_0_head.81
+cmd look_colour_0_hair_3060d0
+cmd look_item_0_face_face.patch_left
+frames 30
+cmd look_parity
+frames 2
+shot stand
+hold DOWN 8
+cmd look_parity
+frames 2
+shot down

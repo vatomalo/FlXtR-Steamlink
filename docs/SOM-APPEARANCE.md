@@ -17,7 +17,7 @@ draws itself all read that one copy and draw it with the same functions.
 
 ## Creator
 
-Pages: Body, Face, Hair, Eyes, Details, Clothes, Gear, Colours, Identity
+Pages: Body, Face, Hair, Eyes, Details, Colours, Identity
 (first class), Presets, Preview.
 
 | Control | Does |
@@ -44,9 +44,43 @@ columns, never scale; feet, face and collisions stay. Garments (`cloth`,
 `trim`, `rise`, `drop`, `skirt` in a pack) are made from the body's own
 pictures, so they follow every move.
 
-Outfits (`src/som_wardrobe.h`): the Clothes page's first row says when the
-clothes are worn: always, town, combat, arena, night (Night Work, the town
-game), court, wilds. An occasion without its own outfit wears the usual one.
+Outfits (`src/som_wardrobe.h`): the equip menu's FOR row says when the clothes
+are worn: always, town, combat, arena, night (Night Work, the town game),
+court, wilds. An occasion without its own outfit wears the usual one.
+
+## Found gear
+
+The creator makes the person: body, face, hair, eyes, marks. It dresses nobody.
+Head, face, neck, shoulder, back, body, waist, hands, legs and feet are found in
+the game (`src/som_found_gear.h` the rules, `src/som_gear_play.h` the play) and
+put on in the equip menu: ring, ACT, Gear, down past the weapons. Left and Right
+go through what is found for the slot, Y puts a one-sided piece on the other
+side, X is the next hero. One find serves the whole party. Gear is looks only:
+it changes no numbers.
+
+| From | Chance | Mostly |
+|---|---|---|
+| a monster a hero killed | 6 in 100, and always after 30 without | common |
+| a chest | 1 in 2, each chest once | common, fine |
+| an encounter general | always | fine, rare |
+| a boss | always | rare, legendary |
+| the arena: every third wave, the last, every boss | always | fine |
+
+Nothing is found twice. The other worlds (expeditions, the town games) give none.
+What is worn over the class's own headgear or outfit takes its place.
+
+Found gear is written after the looks in `OWNER.look` and in save states
+(`found N`, `own ID ..`, `end`). A file without it is from before: everything
+worn in it counts as found. A preset brings face, hair and body, never clothes.
+A new game starts with nothing.
+
+A pack gives a piece `rank 1` to `rank 4` (common, fine, rare, legendary; 1 when
+left out) and `about TEXT` (32 letters, shown in the menu). The built-in pieces
+are in `assets/som_looks/base.look` and `shinobi.look`: original drawings and
+names, nothing taken from anybody's story.
+
+Commands for tests: `gear_find_SOURCE` (kill, chest, general, boss, arena),
+`gear_due`, `gear_give_ID`, `gear_all`, `gear_none`, `gear_list`.
 
 Townsfolk (`src/som_npc_look.h`) get hair, clothes and a few pieces from who
 they are; nothing is saved. `FLXTR_SOM_NPC_LOOKS=0` turns it off.

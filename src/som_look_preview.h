@@ -205,6 +205,22 @@ static int som_look_creator_video(const void *data,unsigned width,unsigned heigh
     som_present(width,height,row);
     return 1;
 }
+/* The equip menu's doll: the hero in the chosen occasion's clothes, turning. */
+static void som_gear_doll(uint8_t *pixels,unsigned width,unsigned height,size_t pitch){
+    static const unsigned order[4]={SOM_RIG_FRONT,SOM_RIG_RIGHT,SOM_RIG_BACK,SOM_RIG_LEFT};
+    static uint8_t img[SOM_RIG_BOX][SOM_RIG_BOX],blade[SOM_LOOK_PV][SOM_LOOK_PV];uint16_t five[5]={0};int behind=0;unsigned at=0;
+    const unsigned who=gear_menu.who%SOM_PARTY_MEMBERS,view=order[(frame_number/72ul)%4ul];
+    som_heads_load();som_look_load(0);som_look_anims_make();
+    if(!som_look_anim_picture(who,0,1u,view,-1,frame_number,img,blade,&behind,five,&at))return;
+    const SomAppearance a=som_gear_look(&look_own[who],&look_wardrobe[who],gear_menu.occasion);
+    som_look_preview(&a,who,som_disc_member_class(&disciplines,who),(const uint8_t(*)[SOM_RIG_BOX])img,som_look_facing_byte(view),NULL,0u,
+                     NULL,0,five,SOM_ANIM_IDLE,NULL,NULL);
+    int l=SOM_RIG_BOX,r=-1,b=0;
+    for(int y=0;y<SOM_RIG_BOX;y++)for(int x=0;x<SOM_RIG_BOX;x++)if(img[y][x]){if(x<l)l=x;if(x>r)r=x;if(y>b)b=y;}
+    uint8_t *const was=overlay_frame;overlay_frame=pixels;                 /* the page's own frame */
+    som_look_preview_blit(width,height,pitch,SOM_LOOK_PV_X+(l+r+1)/2,SOM_LOOK_PV_Y+b,210,150,2,170,46,246,172);
+    overlay_frame=was;
+}
 /* A mouse or a finger, in base pixels of the picture. 0: this frontend has none. */
 static int som_creator_pointer(SomCreatorPointer *p){
     if(!frontend_state)return 0;
@@ -256,7 +272,7 @@ static void som_creator_service(SomCreator *m){
     }else{
         SomAppearance a;
         const int ok=som_look_file(path,text,sizeof(text))&&som_appearance_parse(text,&a,NULL);
-        if(ok){m->look=a;som_look_history_push(&m->history,&m->look);}
+        if(ok){som_gear_keep(&m->look,&a);m->look=a;som_look_history_push(&m->history,&m->look);}
         som_creator_say(m,ok?"LOADED":ask==SOM_CREATOR_ASK_LOAD?"THIS SLOT IS EMPTY":"NO SOM_LOOKS/IMPORT.TXT");
         fprintf(stderr,"[som-ai] CREATOR %s %s\n",ok?"read":"could not read",path);
     }
@@ -306,7 +322,7 @@ static int som_look_command(const char *c){
         return 1;
     }
     if(!strcmp(c,"forget")){                       /* as a new start of the core: the save in play is read again */
-        memset(look_wardrobe,0,sizeof(look_wardrobe));
+        memset(look_wardrobe,0,sizeof(look_wardrobe));memset(&look_found,0,sizeof(look_found));
         for(unsigned i=0;i<SOM_PARTY_MEMBERS;i++){SomAppearance a;som_appearance_init(&a);som_look_set(i,&a);}
         prog.owner=0;prog_was_field=0;return 1;
     }

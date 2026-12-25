@@ -1542,6 +1542,7 @@ static const char *prog_look_dir(void);
  * just made. file 0: a save state without looks, only its record counts. */
 static void som_look_restore(const SomProgress *p,uint64_t owner,int file){
     if(file&&owner&&som_look_loaded(prog_look_dir(),owner))return;
+    memset(look_wardrobe,0,sizeof(look_wardrobe));memset(&look_found,0,sizeof(look_found));
     for(unsigned who=0;who<3u;who++){
         SomAppearance a;
         if(p->look_set)som_appearance_from_look1(&a,p->look[who]);else som_appearance_init(&a);
@@ -1633,6 +1634,7 @@ static int som_prog_write(void){
     return 1;
 }
 static const char *prog_look_dir(void){return prog_dir;}
+#include "som_gear_play.h"
 /* Back from a classless game: the device's classes again. */
 static void som_disc_init_keep(void){
     som_disc_init(&disciplines);som_disc_load();
@@ -3568,6 +3570,7 @@ static void som_perks_frame(uint8_t *ram){
     som_perks_swings(ram);
     for(unsigned who=0;who<SOM_PARTY_MEMBERS;who++)som_perks_hero(ram,who);
     som_perk_rt_frame(ram);
+    som_gear_frame(ram);
     /* Battle Rhythm: the hero whose blow killed a monster (the shared
      * combat events: the last attributed blow on that occupant, the game's
      * record or the proxy's own; nobody when unknown) is healed. */
@@ -3577,6 +3580,7 @@ static void som_perks_frame(uint8_t *ram){
         while((e=som_cev_next(&combat,&kill_cursor))){
             if(e->kind!=SOM_CEV_DEFEATED||e->target<3u||e->target>=SOM_CEV_ACTORS||e->owner>=SOM_PARTY_MEMBERS)continue;
             if((int)(e->target-3u)==familiar.slot)continue;
+            som_gear_killed(ram[0xE600u+0x200u*(e->target-3u)+0x180u]);       /* it may have had something on it */
             const unsigned who=e->owner;
             uint8_t *hero=ram+0xE000u+0x200u*who;
             const unsigned heal=hero[0]==1&&som_word(hero+0x182)?
@@ -4852,9 +4856,10 @@ static void som_input_poll(void){
                 if(frontend_state(0,RETRO_DEVICE_JOYPAD,0,key))buttons|=(uint16_t)(1u<<key);
             const int was_active=sprite_creator.active;
             som_heads_load();som_look_load(0);
+            if(naming==0&&!sprite_creator.seen)som_gear_new_game();      /* the boy is named once, at the start */
             SomCreatorPointer pointer;
             const int action=som_creator_input(&sprite_creator,slot,buttons,som_creator_pointer(&pointer)?&pointer:NULL,
-                &look_own[slot>=0?slot:0],&look_wardrobe[slot>=0?slot:0],slot>=0?creator_class[slot]:0u,&look_lib,&head_pack);
+                &look_own[slot>=0?slot:0],slot>=0?creator_class[slot]:0u,&look_lib,&head_pack);
             som_creator_service(&sprite_creator);
             /* The naming page keeps the accepted look (player: "already on naming
              * screen it should be our created character"): the core tints its
@@ -4871,8 +4876,7 @@ static void som_input_poll(void){
             if(!was_active&&sprite_creator.active)
                 fprintf(stderr,"[som-ai] CREATOR opened for party slot %u\n",sprite_creator.slot+1u);
             if(action==SOM_CREATOR_CONFIRM){
-                SomAppearance chosen;som_creator_result(&sprite_creator,&chosen,&look_wardrobe[sprite_creator.slot]);
-                som_look_set(sprite_creator.slot,&chosen);
+                {const SomAppearance chosen=sprite_creator.look;som_look_set(sprite_creator.slot,&chosen);}
                 creator_class[sprite_creator.slot]=sprite_creator.cls;
                 /* the boy's at naming: when the new game starts; in play: now */
                 if(sprite_creator.slot>0u||naming<0)som_creator_class_apply(sprite_creator.slot);
@@ -5497,7 +5501,7 @@ static void som_input_poll(void){
             unsigned page=act_ai?5u+gambits.page:games_open?4u:jukebox.open?3u:gear_menu.open?2u:perk_menu.open?1u:0u;
             page=(page+((menu_pressed&(1u<<RETRO_DEVICE_ID_JOYPAD_R))?1u:pages-1u))%pages;
             if(page==1u&&!perk_menu.open){perk_menu.who=disciplines.who%SOM_PARTY_MEMBERS;perk_menu.note[0]=0;}
-            if(page==2u&&!gear_menu.open){gear_menu.who=disciplines.who%SOM_PARTY_MEMBERS;gear_menu.row=0;}
+            if(page==2u&&!gear_menu.open){gear_menu.who=disciplines.who%SOM_PARTY_MEMBERS;gear_menu.row=0;gear_menu.occasion=0;}
             disciplines.open=page==0u;perk_menu.open=page==1u;gear_menu.open=page==2u;
             jukebox.open=page==3u;games_open=page==4u;act_ai=page>=5u;
             gambits.open=gambits.resting=act_ai;
@@ -5524,7 +5528,7 @@ static void som_input_poll(void){
                 som_gear_save();
                 fprintf(stderr,"[som-ai] GEAR %s %s throws: %s\n",som_party_names[who],som_discipline_names[cls],
                         som_gear_throws[cls][gear_throw[cls]]);
-            }
+            }else if(r==SOM_GEAR_WEAR||r==SOM_GEAR_SIDE)som_gear_wear(dir,r==SOM_GEAR_SIDE);
         }else if(som_manual_disciplines && menu_pressed && perk_menu.open){
             uint16_t id=0;
             const int r=som_pmenu_press(&perk_rt,&perk_menu,menu_pressed,&id);
@@ -13123,6 +13127,7 @@ static SomObjResult som_world_do(uint8_t *ram,unsigned who,uint32_t id,SomObjAct
     fprintf(stderr,"[som-ai] WORLD %s %s object %lu (%s)%s: %s\n",som_party_names[who%3u],
             som_obj_action_names[act],(unsigned long)id,name,into,som_obj_result_names[r]);
     if(r==SOM_OBJ_OK)som_world_touch(&world);
+    if(r==SOM_OBJ_OK&&act==SOM_OBJACT_OPEN&&!som_exp_active())som_gear_box(id);
     return r;
 }
 /* The one interact button (L2 + A): whatever fits now (som_object_context). */
@@ -15284,6 +15289,7 @@ static int som_handle_command(const char *command){
     /* creator_open: the ACT menu's debug creator, for the hero pad 1 plays */
     if(!strcmp(command,"creator_open")){som_gambit_result(SOM_GAMBIT_CREATOR);return 1;}
     if(!strncmp(command,"look_",5))return som_look_command(command+5);
+    if(!strncmp(command,"gear_",5)&&som_gear_command(command+5))return 1;
     if(!strcmp(command,"npc_looks"))return som_npc_looks_show();
     /* hair_W_S_C: hero W (0 boy, 1 girl, 2 sprite) wears hair style S in
      * colour C (som_hair.h; look checks). */
@@ -19383,6 +19389,7 @@ static void som_generals_frame(void){
         }
         if(event==SOM_GEN_DEFEATED&&g->status==SOM_GEN_DEAD)som_soc_general(SC_SLAIN,g);
         else if(event==SOM_GEN_WON)som_soc_general(SC_LOST,g);
+        if(event==SOM_GEN_DEFEATED&&g->id)(void)som_gear_find(SOM_FIND_GENERAL,som_gear_seed(g->id),180u);
         if(event==SOM_GEN_DEFEATED&&g->id&&world_loaded)som_eco_drop_loot(g,l,gen_before,rank_before,
                                                                          fell_x[i],fell_y[i],fell_layer[i]);
         if(event==SOM_GEN_NONE)continue;
@@ -19628,6 +19635,7 @@ static void som_gear_menu_draw(uint8_t *pixels,unsigned width,unsigned height,si
         }
     }
 }
+static void som_gear_doll(uint8_t *pixels,unsigned width,unsigned height,size_t pitch);   /* som_look_preview.h */
 /* Every ACT page drawn like the CLASSES page (player, 2026-11-27: "make all
  * menu's similar to class menu inside ACT menu"): the Status screen's
  * background, beveled silver windows and outlined text. A top window holds
@@ -19687,6 +19695,16 @@ static void som_act_pages_draw(uint8_t *pixels,unsigned width,unsigned height,si
     }else if(gear_menu.open){
         tab=2u;
         const unsigned who=gear_menu.who%SOM_PARTY_MEMBERS,cls=som_disc_member_class(&disciplines,who);
+        if(som_gear_wearing(&gear_menu)){                  /* what is worn: found gear, and the hero in it */
+            som_look_load(0);
+            const SomAppearance a=som_gear_look(&look_own[who],&look_wardrobe[who],gear_menu.occasion);
+            (void)som_gear_line(&gear_menu,&styles,cls,0u,-1,0u,lines[0]);inks[0]=white;
+            for(n=1;n<SOM_ACT_PAGE_LINES&&som_wear_line(&look_lib,&look_found,&a,who,gear_menu.occasion,(unsigned)gear_menu.row-SOM_GEAR_ROWS,n,lines[n]);n++)
+                inks[n]=n==1u?gold:n>=2u+SOM_WEAR_ROWS?note:som_act_ink(lines[n],white);
+            som_act_page_draw(pixels,width,height,pitch,tab,lines,inks,n);
+            som_gear_doll(pixels,width,height,pitch);
+            return;
+        }
         for(;n<SOM_GEAR_LINES&&n<SOM_ACT_PAGE_LINES&&
              som_gear_line(&gear_menu,&styles,cls,cls<SOM_DISCIPLINE_COUNT?gear_throw[cls]:0u,
                            cls==SOM_DISC_NINJUTSU?(int)shuriken_pouch[who]:-1,n,lines[n]);n++)
@@ -20006,6 +20024,8 @@ static void som_arena_waves(uint8_t *ram,int bosses){
     else snprintf(text,sizeof(text),"Wave %u cleared|%u GP",arena_wave,gold);
     som_arena_say(text);
     fprintf(stderr,"[som-ai] ARENA %s\n",text);
+    if(bosses||arena_wave%3u==0u||arena_wave==SOM_ARENA_WAVE_COUNT)          /* every third wave, the last one, every boss */
+        (void)som_gear_find(bosses?SOM_FIND_BOSS:SOM_FIND_ARENA,som_gear_seed(arena_wave<<8),200u);
     if(!bosses&&arena_wave++==SOM_ARENA_WAVE_COUNT)arena_phase=3;
     else{arena_phase=0;arena_at=frame_number+(bosses?600ul:300ul);}
 }
@@ -22339,7 +22359,7 @@ RETRO_API bool retro_load_game(const struct retro_game_info *game){
     som_sprite_open();
     memset(&sprite_creator,0,sizeof(sprite_creator));
     for(unsigned who=0;who<SOM_PARTY_MEMBERS;who++){som_appearance_init(&party_look[who]);look_own[who]=party_look[who];}
-    memset(look_wardrobe,0,sizeof(look_wardrobe));memset(look_wearing,0,sizeof(look_wearing));look_first=look_second=0;
+    memset(&look_found,0,sizeof(look_found));memset(look_wardrobe,0,sizeof(look_wardrobe));memset(look_wearing,0,sizeof(look_wearing));look_first=look_second=0;
     memset(look_hair,0,sizeof(look_hair));memset(look_weapon_have,0,sizeof(look_weapon_have));
     look_lib_tried=0;
     memset(creator_class,0,sizeof(creator_class));
@@ -23087,7 +23107,7 @@ RETRO_API bool retro_unserialize(const void *data,size_t size){
                 const size_t n=sec[SOM_SEC_LOOK].status==SOM_SS_OK&&sec[SOM_SEC_LOOK].len<sizeof(text)?sec[SOM_SEC_LOOK].len:0u;
                 memcpy(text,bytes+sec[SOM_SEC_LOOK].at,n);text[n]=0;
                 memset(look_wardrobe,0,sizeof(look_wardrobe));
-                if(n&&som_party_looks_parse(text,a)==7u&&(som_wardrobe_parse(text,look_wardrobe),1))for(unsigned who=0;who<SOM_PARTY_MEMBERS;who++)som_look_set(who,&a[who]);
+                if(n&&som_party_looks_parse(text,a)==7u&&(som_wardrobe_parse(text,look_wardrobe),som_look_found_read(text,a),1))for(unsigned who=0;who<SOM_PARTY_MEMBERS;who++)som_look_set(who,&a[who]);
                 else som_look_restore(&prog,prog.owner,0);
             }
             prog_session_first=0;prog_was_field=1;

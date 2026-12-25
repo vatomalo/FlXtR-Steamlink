@@ -1,0 +1,49 @@
+# The creator dresses nobody: no page changes what is worn, a preset brings its
+# face and hair but not its clothes, and a new game starts with nothing found.
+#! start blank.srm
+#! expect-log GEAR a new game: nothing found yet
+#! expect-log CREATOR wrote .*preset-1
+#! expect-log CREATOR read .*preset-1
+#! expect-log GEAR owned 0:
+#! expect-no-log LOOK item (head|top|cloak|legwear)
+#! expect-no-log cmd [a-z_.]+ -> 0
+cmd gear_all
+cmd look_item_0_top_top.fieldvest_left
+cmd look_item_0_head_head.plate_left
+cmd look_item_1_cloak_cloak.dusk_left
+frames 900
+hold START 4
+frames 160
+hold B 4
+frames 160
+shot body
+hold R 4
+frames 4
+hold R 4
+frames 4
+hold R 4
+frames 4
+hold R 4
+frames 4
+hold R 4
+frames 4
+shot colours
+hold R 4
+frames 4
+hold R 4
+frames 4
+hold DOWN 4
+frames 4
+hold DOWN 4
+frames 4
+hold Y 4
+frames 4
+hold UP 4
+frames 4
+hold Y 4
+frames 4
+shot presets
+hold B 10
+frames 30
+cmd gear_list
+cmd look_print

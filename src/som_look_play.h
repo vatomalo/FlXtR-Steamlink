@@ -57,6 +57,9 @@ static SomClassLook som_look_class(const SomAppearance *a,unsigned cls){
     SomClassLook l=som_class_look(cls);
     if(a->outfit==SOM_OUTFIT_HIDDEN)l=som_class_look(SOM_DISCIPLINE_NONE);
     else if(a->outfit==SOM_OUTFIT_NO_HEADGEAR){l.head=-1;l.band=SOM_BAND_NONE;}
+    /* what the player put on goes over what the class wears */
+    if(a->item[SOM_LS_HEAD].id[0]){l.head=-1;l.band=SOM_BAND_NONE;}
+    if(a->item[SOM_LS_TOP].id[0]){l.torso=0;l.sash=0;l.robe=0;}
     return l;
 }
 static SomLookDraw som_look_draw_of(unsigned who,const uint8_t *ram){

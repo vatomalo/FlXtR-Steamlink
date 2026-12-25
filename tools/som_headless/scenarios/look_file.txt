@@ -4,7 +4,7 @@
 #! start field.srm
 #! expect-log CREATOR wrote .*preset-1
 #! expect-log CREATOR read .*preset-1
-#! expect-log LOOK colour upper
+#! expect-log LOOK colour eyes
 #! expect-log PROGRESS slot 1 loaded .*progression restored
 #! expect-no-log LOOKS write failed
 frames 900
@@ -31,10 +31,6 @@ frames 4
 hold SELECT 4
 frames 4
 shot made
-hold R 4
-frames 4
-hold R 4
-frames 4
 hold R 4
 frames 4
 hold R 4

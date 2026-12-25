@@ -286,6 +286,7 @@ end
 asset head.circlet
 name Circlet
 slot head
+rank 3
 mirror safe
 hat
 accent e8bc48
@@ -302,6 +303,7 @@ end
 asset head.horns
 name Horns
 slot head
+rank 3
 mirror safe
 hat
 colour cabfa4
@@ -407,6 +409,7 @@ end
 asset head.goggles
 name Goggles
 slot head
+rank 2
 mirror safe
 hat
 colour 6a4630
@@ -712,6 +715,7 @@ end
 asset shoulder.plate
 name Shoulder plate
 slot shoulder
+rank 2
 sided
 colour 8c98a8
 accent d8ac4c
@@ -739,6 +743,7 @@ end
 asset shoulder.fur
 name Fur collar
 slot shoulder
+rank 2
 mirror safe
 colour a08c70
 view front neck -7 0 spare-hair
@@ -764,6 +769,7 @@ end
 asset cloak.long
 name Long cloak
 slot cloak
+rank 2
 mirror safe
 colour 8a2c38
 accent e0b850
@@ -904,6 +910,7 @@ end
 asset waist.sword
 name Sheathed blade
 slot waist
+rank 2
 sided
 colour 5a3a2c
 accent d8b050
@@ -1014,6 +1021,7 @@ end
 asset top.robe
 name Robe
 slot top
+rank 2
 mirror safe
 colour 6a4a9a
 accent e0bc58
@@ -1033,6 +1041,7 @@ end
 asset top.coat
 name Long coat
 slot top
+rank 2
 mirror safe
 colour 5a4a42
 accent d8c8a0
@@ -1069,6 +1078,7 @@ end
 asset top.dress
 name Dress
 slot top
+rank 2
 mirror safe
 colour d06a8c
 accent f4ecdc
@@ -1090,6 +1100,7 @@ end
 asset top.gown
 name Gown
 slot top
+rank 3
 mirror safe
 colour 3e6aa8
 accent f0d890
@@ -1105,6 +1116,7 @@ end
 asset top.mail
 name Chain mail
 slot top
+rank 2
 mirror safe
 colour 9aa2b0
 accent 6a4a30
@@ -1142,6 +1154,7 @@ end
 asset top.plate
 name Breastplate
 slot top
+rank 3
 mirror safe
 colour b8c0cc
 accent d8a848
@@ -1235,6 +1248,7 @@ end
 asset top.tabard
 name Tabard
 slot top
+rank 2
 mirror safe
 colour b03a3a
 accent f0d070
@@ -1321,6 +1335,7 @@ end
 asset legs.greaves
 name Greaves
 slot legwear
+rank 2
 mirror safe
 colour aab2c0
 cloth lower
@@ -1333,6 +1348,7 @@ end
 asset legs.hakama
 name Hakama
 slot legwear
+rank 2
 colour 34364a
 cloth lower
 skirt 6 1
@@ -1356,6 +1372,7 @@ end
 asset gloves.gauntlet
 name Gauntlets
 slot gloves
+rank 2
 colour a8b0be
 cloth gloves
 rise 2
@@ -1386,6 +1403,7 @@ end
 asset boots.plated
 name Plated boots
 slot boots
+rank 2
 colour a8b0be
 cloth feet
 rise 2

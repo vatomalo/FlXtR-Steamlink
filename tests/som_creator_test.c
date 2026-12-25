@@ -7,9 +7,9 @@
 #define BIT(k) (1u<<RETRO_DEVICE_ID_JOYPAD_##k)
 static SomLookLibrary lib;
 static SomAppearance applied;
-static SomHeadPack hp;static SomWardrobe ward;
+static SomHeadPack hp;
 static int send(SomCreator *m,int slot,unsigned b,const SomCreatorPointer *p){
-    return som_creator_input(m,slot,(uint16_t)b,p,&applied,&ward,0,&lib,&hp);
+    return som_creator_input(m,slot,(uint16_t)b,p,&applied,0,&lib,&hp);
 }
 static int tap(SomCreator *m,unsigned b){const int r=send(m,0,b,NULL);send(m,m->active?0:-1,0,NULL);return r;}
 static void page(SomCreator *m,unsigned p){while(m->page!=p)tap(m,BIT(R));}
@@ -56,37 +56,40 @@ int main(void){
      }
      for(unsigned i=0;i<200u;i++)tap(&m,BIT(L2));
      som_creator_reset_page(&m,SOM_CP_BODY);}
-    /* outfits: an occasion wears the usual clothes until something is changed there; body and hair are shared */
-    {SomCreator m={0};SomAppearance got;SomWardrobe w;send(&m,0,0,NULL);
-     som_look_id_set(m.look.item[SOM_LS_TOP].id,"top.tunic");
-     page(&m,SOM_CP_CLOTHES);row(&m,SOM_CR_OCCASION,0);tap(&m,BIT(RIGHT));assert(m.occasion==SOM_WD_TOWN&&!strcmp(m.look.item[SOM_LS_TOP].id,"top.tunic"));
-     tap(&m,BIT(RIGHT));assert(m.occasion==SOM_WD_COMBAT&&!m.wardrobe.d[SOM_WD_TOWN].set);       /* only looked at: no outfit */
-     som_look_id_set(m.look.item[SOM_LS_TOP].id,"top.mail");m.look.build=2;
-     tap(&m,BIT(LEFT));assert(!strcmp(m.look.item[SOM_LS_TOP].id,"top.tunic")&&m.look.build==2&&m.wardrobe.d[SOM_WD_COMBAT].set);
-     tap(&m,BIT(RIGHT));assert(!strcmp(m.look.item[SOM_LS_TOP].id,"top.mail"));
-     {SomCreator k=m;som_creator_result(&k,&got,&w);}
-     assert(!strcmp(got.item[SOM_LS_TOP].id,"top.tunic")&&got.build==2&&w.d[SOM_WD_COMBAT].set&&!w.d[SOM_WD_TOWN].set);
-     row(&m,SOM_CR_SAME,0);tap(&m,BIT(Y));assert(!strcmp(m.look.item[SOM_LS_TOP].id,"top.tunic")&&!m.wardrobe.d[SOM_WD_COMBAT].set);
-     som_creator_result(&m,&got,&w);assert(!w.d[SOM_WD_COMBAT].set);}
+    /* clothes are found in the game: no page offers any, and nothing here takes them off or puts them on */
+    {SomCreator m={0};send(&m,0,0,NULL);m.anims=10;
+     for(unsigned p=0;p<SOM_CP_COUNT;p++){
+        m.page=(uint8_t)p;SomCreatorRow r[SOM_CREATOR_ROWS];const unsigned n=som_creator_rows(&m,&lib,r);
+        for(unsigned i=0;i<n;i++){
+            if(r[i].kind==SOM_CR_ITEM)assert(!som_gear_slot(r[i].arg));
+            if(r[i].kind==SOM_CR_CHANNEL)assert(r[i].arg<SOM_LC_HEADWEAR||r[i].arg>SOM_LC_SLEEVES);
+        }
+     }
+     som_look_id_set(m.look.item[SOM_LS_TOP].id,"top.fieldvest");som_look_id_set(m.look.item[SOM_LS_FACE].id,"face.fox");m.look.colour[SOM_LC_UPPER]=(SomLookColour){1,9,8,7};
+     const SomAppearance was=m.look;
+     for(unsigned t=0;t<40u;t++){som_creator_step(&m,(SomCreatorRow){SOM_CR_RANDOM_ALL,0},1,&lib,&hp);
+        for(unsigned i=0;i<SOM_GEAR_SLOTS;i++)assert(!memcmp(&m.look.item[som_gear_slots[i]],&was.item[som_gear_slots[i]],sizeof(SomLookItem)));}
+     som_creator_step(&m,(SomCreatorRow){SOM_CR_RESET_ALL,0},1,&lib,&hp);
+     assert(!strcmp(m.look.item[SOM_LS_TOP].id,"top.fieldvest")&&!strcmp(m.look.item[SOM_LS_FACE].id,"face.fox")&&m.look.colour[SOM_LC_UPPER].set&&!m.look.build);}
     /* undo and redo */
     {SomCreator m={0};send(&m,0,0,NULL);
      tap(&m,BIT(RIGHT));tap(&m,BIT(RIGHT));assert(m.look.skin==2);
      tap(&m,BIT(L2));assert(m.look.skin==1);tap(&m,BIT(L2));assert(m.look.skin==0);
      tap(&m,BIT(R2));tap(&m,BIT(R2));assert(m.look.skin==2);}
     /* an item with sides, its colour through the sliders */
-    {SomCreator m={0};send(&m,0,0,NULL);page(&m,SOM_CP_FACE);row(&m,SOM_CR_ITEM,SOM_LS_FACE);
-     tap(&m,BIT(RIGHT));assert(m.look.item[SOM_LS_FACE].id[0]);
-     while(strcmp(m.look.item[SOM_LS_FACE].id,"face.patch"))tap(&m,BIT(RIGHT));
-     row(&m,SOM_CR_SIDE,SOM_LS_FACE);tap(&m,BIT(RIGHT));assert(m.look.item[SOM_LS_FACE].side==SOM_SIDE_RIGHT);
-     row(&m,SOM_CR_ITEMCOL,SOM_LS_FACE);tap(&m,BIT(Y));assert(m.editing==1);
+    {SomCreator m={0};send(&m,0,0,NULL);page(&m,SOM_CP_HAIR);row(&m,SOM_CR_ITEM,SOM_LS_FRINGE);
+     tap(&m,BIT(RIGHT));assert(m.look.item[SOM_LS_FRINGE].id[0]);
+     while(strcmp(m.look.item[SOM_LS_FRINGE].id,"fringe.veil"))tap(&m,BIT(RIGHT));
+     row(&m,SOM_CR_SIDE,SOM_LS_FRINGE);tap(&m,BIT(RIGHT));assert(m.look.item[SOM_LS_FRINGE].side==SOM_SIDE_RIGHT);
+     row(&m,SOM_CR_ITEMCOL,SOM_LS_FRINGE);tap(&m,BIT(Y));assert(m.editing==1);
      tap(&m,BIT(DOWN));tap(&m,BIT(DOWN));assert(m.slider==2);
      const int v=m.hsv[2];tap(&m,BIT(RIGHT));assert(m.hsv[2]>v||v==255);
-     tap(&m,BIT(B));assert(!m.editing&&m.active&&m.look.item[SOM_LS_FACE].colour.set);}
+     tap(&m,BIT(B));assert(!m.editing&&m.active&&m.look.item[SOM_LS_FRINGE].colour.set);}
     /* random fills only its own page; reset empties it; both can be undone */
-    {SomCreator m={0};send(&m,0,0,NULL);page(&m,SOM_CP_CLOTHES);tap(&m,BIT(SELECT));
-     assert(m.look.colour[SOM_LC_UPPER].set&&!m.look.skin&&!strcmp(m.look.hair,"native"));
+    {SomCreator m={0};send(&m,0,0,NULL);page(&m,SOM_CP_EYES);tap(&m,BIT(SELECT));
+     assert(m.look.colour[SOM_LC_EYES].set&&!m.look.skin&&!strcmp(m.look.hair,"native"));
      row(&m,SOM_CR_RESET,0);tap(&m,BIT(Y));assert(som_appearance_native(&m.look));
-     tap(&m,BIT(L2));assert(m.look.colour[SOM_LC_UPPER].set);}
+     tap(&m,BIT(L2));assert(m.look.colour[SOM_LC_EYES].set);}
     /* mouse and touch: a row's arrow, the page bar, a slider, accept */
     {SomCreator m={0};send(&m,0,0,NULL);
      SomCreatorPointer t={SOM_CREATOR_LIST_X+SOM_CREATOR_LIST_W-6,SOM_CREATOR_LIST_Y+4,1},up={0,0,0};

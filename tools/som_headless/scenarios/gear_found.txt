@@ -1,0 +1,123 @@
+# Clothes are found: a Rabite cut down in the game itself has something on it,
+# the party keeps it through a save state, and the ring's GEAR page puts it on:
+# down past the weapons, Right on BODY and BACK; what it shows is what plays.
+#! expect-log GEAR found [a-z._]+ \(.*\) from a kill: 1 in all
+#! expect-log GEAR found [a-z._]+ \(.*, (fine|rare|legendary)\) from a boss: 2 in all
+#! expect-log GEAR BOY HEAD: head.plate left \(always\)
+#! expect-log GEAR BOY BODY: top.fieldvest left \(always\)
+#! expect-log LOOK item head head.plate
+#! expect-log LOOK item top top.fieldvest
+#! expect-log GEAR BOY SHOULDER: shoulder.falcon right
+#! expect-log GEAR owned 0:[\s\S]*GEAR owned 4: head.plate top.fieldvest cloak.dusk shoulder.falcon
+#! expect-log LOOK item cloak cloak.dusk
+#! expect-log LOOKS parity BOY: [1-9][0-9]+ pixels the same, 0 different
+#! expect-no-log cmd [a-z_.]+ -> 0
+#! start rabites.state
+expect u16 00DC == 130
+cmd camera_off
+frames 60
+cmd class_10
+cmd test_level_10_40
+cmd gear_due
+frames 30
+monster 1 -150 150
+monster 2 -150 -150
+hold RIGHT 2
+monster 0 20 0
+hold B 2
+frames 50
+monster 0 20 0
+hold B 2
+frames 60
+monster 0 20 0
+hold B 2
+frames 60
+monster 0 20 0
+hold B 2
+frames 60
+monster 0 20 0
+hold B 2
+frames 60
+monster 0 20 0
+hold B 2
+frames 60
+shot found
+cmd gear_find_boss
+frames 40
+shot message
+cmd gear_none
+cmd gear_give_head.plate
+cmd gear_give_top.fieldvest
+cmd gear_give_cloak.dusk
+cmd gear_give_shoulder.falcon
+frames 200
+monster 0 -150 150
+monster 1 -150 -150
+monster 2 150 150
+hold R3 2
+frames 60
+hold UP 2
+frames 40
+hold UP 2
+frames 40
+hold RIGHT 2
+frames 40
+hold B 2
+frames 20
+hold R 2
+frames 6
+hold R 2
+frames 10
+hold DOWN 2
+frames 6
+hold DOWN 2
+frames 6
+hold DOWN 2
+frames 6
+shot page
+hold DOWN 2
+frames 6
+hold RIGHT 2
+frames 6
+hold DOWN 2
+frames 6
+hold DOWN 2
+frames 6
+hold DOWN 2
+frames 6
+hold RIGHT 2
+frames 6
+hold Y 2
+frames 6
+hold DOWN 2
+frames 6
+hold RIGHT 2
+frames 6
+hold DOWN 2
+frames 6
+hold RIGHT 2
+frames 6
+shot dressed
+frames 80
+shot turned
+hold X 2
+frames 6
+hold RIGHT 2
+frames 6
+shot girl
+hold A 2
+frames 40
+shot playing
+cmd look_parity
+frames 2
+cmd look_print
+save geared
+cmd gear_none
+cmd look_reset_0
+cmd gear_list
+frames 5
+load geared
+frames 10
+cmd gear_list
+cmd look_print
+shot loaded

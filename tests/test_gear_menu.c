@@ -31,6 +31,14 @@ int main(void){
         m.row=(uint8_t)r;
         for(unsigned l=0;l<SOM_GEAR_LINES;l++){assert(som_gear_line(&m,&st,c<SOM_DISCIPLINE_COUNT?c:SOM_DISCIPLINE_NONE,0,-1,l,line));assert(strlen(line)<=32u);}
     }
+    /* past the weapons: the clothes; around the ends; X keeps the row there; a classless hero dresses too */
+    m.row=2;assert(som_gear_press(&m,BTN(DOWN),2u,&dir)==SOM_GEAR_NONE&&som_gear_wearing(&m)&&m.row==3u);
+    assert(som_gear_press(&m,BTN(RIGHT),2u,&dir)==SOM_GEAR_WEAR&&dir==1&&som_gear_press(&m,BTN(Y),2u,&dir)==SOM_GEAR_SIDE);
+    assert(som_gear_press(&m,BTN(X),2u,&dir)==SOM_GEAR_HERO&&m.row==3u&&m.who==1u);
+    m.who=0;m.row=0;som_gear_press(&m,BTN(UP),2u,&dir);assert(m.row==SOM_GEAR_ALL_ROWS-1u);som_gear_press(&m,BTN(DOWN),2u,&dir);assert(!m.row);
+    assert(som_gear_press(&m,BTN(Y),2u,&dir)==SOM_GEAR_NONE);
+    som_gear_press(&m,BTN(DOWN),SOM_DISCIPLINE_NONE,&dir);assert(som_gear_wearing(&m)&&som_gear_press(&m,BTN(LEFT),SOM_DISCIPLINE_NONE,&dir)==SOM_GEAR_WEAR&&dir==-1);
+    m.row=0;
     assert(som_gear_press(&m,BTN(X),2u,&dir)==SOM_GEAR_HERO&&m.who==1);
     assert(som_gear_press(&m,BTN(A),2u,&dir)==SOM_GEAR_CLOSED&&!m.open);
     printf("PASS: gear menu page\n");

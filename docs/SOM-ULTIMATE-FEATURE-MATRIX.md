@@ -46,6 +46,7 @@ Baseline results are in `SOM-ULTIMATE-REGRESSIONS.md`.
 | Character creator, looks, heads | headless-tested | S:creator*, S:look_*, U:test-som-look, U:test-som-creator. Device: not verified. |
 | Rig of every hero picture | headless-tested | 636 checked poses (`docs/SOM-ANATOMY-RIG.md`), S:rig_watch_*, `som_look_tool check`. Device: not verified, speed not measured. |
 | Body builds and garments | headless-tested | S:look_bodies; 8960 shaped pictures checked by `som_look_tool check`. Weapon does not follow the body; no head size. |
+| Found gear, worn from the equip menu | headless-tested | S:gear_found (a real kill, the menu by pad, save state), S:gear_boss, S:gear_chest (world chests), S:gear_creator (new game, preset). The game's own chests, generals and arena finds: code only. 148 pieces, looks only. |
 | Outfits by occasion | headless-tested | S:look_wardrobe (combat, save state). Town, arena, night, court and wilds: unit-tested only. |
 | Townsfolk looks | headless-tested | S:npc_looks, U:test-som-npc-look. Generals, enemies, story characters: **missing**. |
 | Look packs, PNG import, calibration | partial | `tools/som_look_import.py`, `som_look_tool`, creator ADJUST. No side-by-side calibration editor. |

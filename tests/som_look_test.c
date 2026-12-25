@@ -58,7 +58,7 @@ int main(void){
     {uint8_t r[3][3];SomLookColour c={1,200,40,60};som_look_ramp(&c,r);
      assert(som_look_luma(r[0])<som_look_luma(r[1])&&som_look_luma(r[1])<som_look_luma(r[2]));}
     /* the built-in pack: complete, and mirrored only as declared */
-    assert(som_look_pack_parse(&lib,som_look_base)==84u&&!lib.errors);
+    assert(som_look_pack_parse(&lib,som_look_base)==185u&&!lib.errors);
     for(unsigned i=0;i<lib.count;i++)for(unsigned who=0;who<3u;who++)for(unsigned v=0;v<4u;v++){
         const SomLookAsset *t=&lib.asset[i];int m0=0,m1=0,l0=0,l1=0;
         const SomLookView *left=som_look_view(t,who,v,0,&m0,&l0);

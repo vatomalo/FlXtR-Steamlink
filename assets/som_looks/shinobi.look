@@ -1,0 +1,2946 @@
+som-look-pack 1 FlXtR shinobi gear
+# Found gear in the manner of ninja tales: own drawings and own names, no
+# marks, names or pictures from anybody's story. rank: 1 common, 2 fine,
+# 3 rare, 4 legendary (src/som_found_gear.h). about: the equip menu's line.
+
+asset head.plate
+name Brow plate
+slot head
+rank 1
+about Steel on a navy band.
+mirror safe
+hat
+colour 2e3a6a
+accent b4bcc8
+view front face -6 -6
+|mmMMMMMMMMMmm
+|mdMLLLMMMMDdm
+|dddDDDDDDDddd
+view right face -7 -6
+|mmmmmmMMMMM
+|ddmmmdMLLMD
+|.ddddddDDDD
+view back hair -6 -4 sway
+|mmmmmmmmmmmmm
+|dddddmmmddddd
+|.....dmd.md..
+|....dmd..dmd.
+|....dd....dd.
+end
+
+asset head.plate_red
+name Red brow plate
+slot head
+rank 1
+about The dye hides old stains.
+mirror safe
+hat
+colour a02c34
+accent b4bcc8
+view front face -6 -6
+|mmMMMMMMMMMmm
+|mdMLLLMMMMDdm
+|dddDDDDDDDddd
+view right face -7 -6
+|mmmmmmMMMMM
+|ddmmmdMLLMD
+|.ddddddDDDD
+view back hair -6 -4 sway
+|mmmmmmmmmmmmm
+|dddddmmmddddd
+|.....dmd.md..
+|....dmd..dmd.
+|....dd....dd.
+end
+
+asset head.plate_black
+name Black brow plate
+slot head
+rank 2
+about Does not shine at night.
+mirror safe
+hat
+colour 2c2c34
+accent 8a92a0
+view front face -6 -6
+|mmMMMMMMMMMmm
+|mdMLLLMMMMDdm
+|dddDDDDDDDddd
+view right face -7 -6
+|mmmmmmMMMMM
+|ddmmmdMLLMD
+|.ddddddDDDD
+view back hair -6 -4 sway
+|mmmmmmmmmmmmm
+|dddddmmmddddd
+|.....dmd.md..
+|....dmd..dmd.
+|....dd....dd.
+end
+
+asset head.plate_scarred
+name Scored brow plate
+slot head
+rank 3
+about One long cut across the steel.
+mirror safe
+hat
+colour 2a2e38
+accent b4bcc8
+view front face -6 -6
+|mmMMMMMMMMMmm
+|mdMLLxxxMMDdm
+|dddDDDDDDDddd
+view right face -7 -6
+|mmmmmmMMMMM
+|ddmmmdxxxMD
+|.ddddddDDDD
+view back hair -6 -4 sway
+|mmmmmmmmmmmmm
+|dddddmmmddddd
+|.....dmd.md..
+|....dmd..dmd.
+|....dd....dd.
+end
+
+asset head.plate_gold
+name Gilded brow plate
+slot head
+rank 4
+about Worn by a captain of captains.
+mirror safe
+hat
+colour 3a2440
+accent e8bc48
+view front face -6 -6
+|mmMMMMMMMMMmm
+|mdMLLrLLMMDdm
+|dddDDDDDDDddd
+view right face -7 -6
+|mmmmmmMMMMM
+|ddmmmdMLrMD
+|.ddddddDDDD
+view back hair -6 -4 sway
+|mmmmmmmmmmmmm
+|dddddmmmddddd
+|.....dmd.md..
+|....dmd..dmd.
+|....dd....dd.
+end
+
+asset head.longband
+name Long-tailed band
+slot head
+rank 1
+about The tails follow each turn.
+mirror safe
+hat
+colour c8ccd4
+accent 7a828e
+view front face -6 -6
+|mlmmmmmmmmmlm
+|ddddddddddddd
+view right face -7 -6
+|mmmmmmmmmmm
+|ddddddddddd
+view back hair -6 -4 sway
+|mmmmmmmmmmmmm
+|ddddmmmmddddd
+|....dmd.dmd..
+|...dmd...dmd.
+|...dmd...dmd.
+|..dmd.....dmd
+|..dmd.....dmd
+|...dd.....dd.
+end
+
+asset head.slipped
+name Slipped plate
+slot head
+rank 3
+about Pulled down over one eye.
+sided
+covers eye
+hat
+colour 2c3454
+accent b4bcc8
+view front face -6 -5
+|mmmm.........
+|dmMMMMMmmmm..
+|..dMLLLMMmmmm
+|....DMMMMDddm
+|......DDDd...
+view left face -3 -5
+|..mmmmmmmmm
+|MMMMmmmmmdd
+|MLLMMdddd..
+|MMMMDd.....
+|.DDDd......
+view right face -7 -5
+|mmmmmmmmmmm
+|dddddddddmm
+|.........dd
+view back hair -6 -4 sway
+|mmmmmmmmmmmmm
+|dddddmmmddddd
+|.....dmd.md..
+|....dmd..dmd.
+end
+
+asset head.platecap
+name Plated bandana
+slot head
+rank 2
+about Cloth cap, steel in front.
+mirror safe
+hat
+colour 34406a
+accent b4bcc8
+cloth hair
+drop 5
+view front face -4 -6
+|MMMMMMMMM
+|MLLLMMMMD
+|DDDDDDDDD
+view right face -1 -6
+|MMMMM
+|MLLMD
+|DDDDD
+view back hair -1 -3 sway
+|mm.
+|dm.
+|.dm
+|.dd
+end
+
+asset head.faceguard
+name Steel face guard
+slot head
+rank 3
+about Plates down both cheeks.
+mirror safe
+hat
+colour 8a94a4
+accent b4bcc8
+view front face -6 -6
+|.ollllmmmmmo.
+|omllmmmmmmddo
+|odooooooooodo
+|omo.......odo
+|omo.......odo
+|omo.......odo
+|odo.......odo
+|.o.........o.
+view right face -6 -6
+|.ollllmmmmo
+|ollmmmmmmdo
+|odoooooooo.
+|.oo.omo....
+|....omo....
+|....omo....
+|....odo....
+|.....o.....
+view back hair -6 -5
+|ommmmmmmmmmdo
+|odddddddddddo
+end
+
+asset head.hornplate
+name Horned brow plate
+slot head
+rank 3
+about Two short horns on the steel.
+mirror safe
+hat
+colour 3a3038
+accent c8b890
+view front face -7 -10
+|Do...........oD
+|LDo.........oDL
+|oLDo.......oDLo
+|.oMDo.....oDMo.
+|..mmMMMMMMMmm..
+|..mdMLLLMMDdm..
+|..dddDDDDDddd..
+view right face -7 -10
+|.....oo.....
+|.....oLDo...
+|......oLDo..
+|.......oMDo.
+|mmmmmmmMMMMM
+|ddmmmddMLLMD
+|.ddddddDDDDD
+view back hair -7 -8
+|Do...........oD
+|LDo.........oDL
+|oLDo.......oDLo
+|.oMDo.....oDMo.
+|.mmmmmmmmmmmmm.
+|.dddddddddddddd
+end
+
+asset head.kasa
+name Travel kasa
+slot head
+rank 1
+about Rain runs off, faces stay dark.
+mirror safe
+hat
+colour caa860
+accent a83434
+view front crown -9 -3
+|........oo........
+|......oollmoo.....
+|....oollmmmmdoo...
+|..oollmmdmmdmmdoo.
+|oollmmdmmmmdmmmddo
+|oooooooooooooooooo
+|.D..............D.
+|.M..............M.
+|.M..............M.
+view right crown -9 -3
+|........oo........
+|......oollmoo.....
+|....oollmmmmdoo...
+|..oollmmdmmdmmdoo.
+|oollmmdmmmmdmmmddo
+|oooooooooooooooooo
+view back crown -9 -3
+|........oo........
+|......oollmoo.....
+|....oollmmmmdoo...
+|..oollmmdmmdmmdoo.
+|oollmmdmmmmdmmmddo
+|oooooooooooooooooo
+|.D..............D.
+|.M..............M.
+|.M..............M.
+end
+
+asset head.kasa_white
+name White kasa
+slot head
+rank 3
+about For those who lead a village.
+mirror safe
+hat
+colour e4e2d8
+accent b8303c
+view front crown -9 -3
+|........oo........
+|......ooMMDoo.....
+|....oollMMmmdoo...
+|..oollmmMMmmmmdoo.
+|oollmmmmMMmmmmmddo
+|oDDDDDDDDDDDDDDDDo
+view right crown -9 -3
+|........oo........
+|......ooMMDoo.....
+|....oollMMmmdoo...
+|..oollmmMMmmmmdoo.
+|oollmmmmMMmmmmmddo
+|oDDDDDDDDDDDDDDDDo
+view back crown -9 -3
+|........oo........
+|......ooMMDoo.....
+|....oollMMmmdoo...
+|..oollmmMMmmmmdoo.
+|oollmmmmMMmmmmmddo
+|oDDDDDDDDDDDDDDDDo
+end
+
+asset head.foxside
+name Fox mask, pushed up
+slot head
+rank 2
+about A festival mask on the side.
+sided
+hat
+colour ece8e0
+accent c03a3a
+view front face 2 -10
+|.o..o..
+|omoomo.
+|omllmmo
+|Mmxmxdo
+|.omMmo.
+|..oxo..
+view left crown -4 -1
+|o...o.
+|mo.omo
+|ommllo
+|oxmxmo
+|.oMmMo
+|..oxo.
+view right none
+view back hair -7 -7
+|.oo.
+|odmo
+|odmo
+|.odo
+end
+
+asset head.crow
+name Crow crest
+slot head
+rank 2
+about Black feathers, tied behind.
+mirror safe
+hat
+colour 2c2c3a
+accent 6a5ab0
+view front crown -7 -4
+|o....o...o....o
+|mo..omo.omo..om
+|.oMoomMoMmooMo.
+|..oomoomoomoo..
+view back crown -7 -4
+|o....o...o....o
+|mo..omo.omo..om
+|.oMoomMoMmooMo.
+|..oomoomoomoo..
+view right crown -9 -4
+|oo..oo.....
+|ommoomoo...
+|.oMMoommoo.
+|..oomMoommo
+end
+
+asset head.nightcap
+name Frog cap
+slot head
+rank 2
+about A sleepy cap with a clasp.
+mirror safe
+hat
+colour 4a8a4c
+accent e8e0c0
+cloth hair
+drop 4
+view front crown -7 -3
+|.oooo.....oooo.
+|owwxmooooomxwwo
+|owwxmmmlmmmxwwo
+|.oommllmmmmmoo.
+|..odddddddddo..
+view right crown -4 -3
+|.oooo....
+|owwxmooo.
+|owwxmmmmo
+|.oommmmmo
+|..odddddo
+view back crown -7 -3
+|.oooo.....oooo.
+|ommmmooooommmmo
+|ommmmmmmmmmmmmo
+|.oommmmmmmmmoo.
+|..odddddddddo..
+end
+
+asset head.radio
+name Field radio
+slot head
+rank 2
+about One ear for the squad.
+mirror safe
+hat
+colour 3a3e48
+accent 70d090
+view front face -6 -5
+|dd.........dd
+|mm.........mm
+|dm.........mo
+|.o.........mo
+|.........mmo.
+view right face -5 -4
+|mmo...
+|dLo...
+|dmo...
+|.mm...
+|..mmmo
+view back hair -6 -5
+|mddddddddddmm
+|m..........mm
+end
+
+asset face.fox
+name Fox mask
+slot face
+rank 3
+about White lacquer, red whiskers.
+mirror safe
+colour ece8e0
+accent c03a3a
+view front face -6 -7
+|ol.........lo
+|omo.......omo
+|ommoooooooMmo
+|ommlllmmmmmmo
+|ommMmmmmmMmmo
+|omxxmmmmmxxmo
+|omxxmlmmmxxdo
+|.MmmmlmmmmMo.
+|.MMmmxxmmMMo.
+|..omxmmxmdo..
+|...odmmddo...
+|....ooooo....
+view right face -4 -7
+|..lo......
+|..omo.....
+|oommmooo..
+|ommmmmmo..
+|ommmMmmo..
+|ommmxxmo..
+|ommmxxmmo.
+|.oMMmmmmxo
+|.oMMMmxxo.
+|..odmmmo..
+|...oooo...
+view back hair -6 -4
+|ddddddddddddd
+end
+
+asset face.cat
+name Cat mask
+slot face
+rank 3
+about Night watch, no name given.
+mirror safe
+colour ece8e0
+accent 4a7a5a
+view front face -6 -7
+|oo.........oo
+|omo.......omo
+|ommoooooooMmo
+|ommllMMMmmmmo
+|ommmmmMmmmmmo
+|omxxmmmmmxxmo
+|omxxmlmmmxxdo
+|.ommmmmmmmmo.
+|MMmmmxxmmmMMo
+|.oMmmmmmmMdo.
+|..oddmmmddo..
+|....ooooo....
+view right face -4 -7
+|..oo......
+|..omo.....
+|oommmooo..
+|ommmmMMo..
+|ommmmmmo..
+|ommmxxmo..
+|ommmxxmmo.
+|.ommmmmmxo
+|.oMMMmmmo.
+|..odmMmo..
+|...oooo...
+view back hair -6 -4
+|ddddddddddddd
+end
+
+asset face.hawk
+name Hawk mask
+slot face
+rank 3
+about A hooked beak, no mouth.
+mirror safe
+colour dcd8cc
+accent 6a4a8a
+view front face -6 -7
+|..ooooooooo..
+|.ommlllmmmmo.
+|ommMMlllMMmmo
+|omMmmmmmmmMmo
+|ommmmmmmmmmmo
+|omxxmmmmmxxmo
+|ommxxmLmxxmdo
+|.ommmMLMmmmo.
+|..omMMMMMmo..
+|...odMMMdo...
+|....odMdo....
+|.....ooo.....
+view right face -4 -7
+|..ooooo...
+|.ommmmmo..
+|ommMMMmo..
+|omMmmmmo..
+|ommmmmmo..
+|ommmxxmo..
+|ommmmxmMo.
+|.ommmmMMMo
+|..ommmMMMo
+|...odmmoMo
+|....ooo.o.
+view back hair -6 -4
+|ddddddddddddd
+end
+
+asset face.oni
+name Oni half mask
+slot face
+rank 3
+about Only the grin shows.
+mirror safe
+colour a83038
+accent e8dcc0
+view front face -6 -7
+|.............
+|.............
+|.............
+|.............
+|.............
+|.............
+|.............
+|ommmmmommmmmo
+|ommLmmdmmLmmo
+|.odLLLLLLLdo.
+|..odLdLdLdo..
+|...ooooooo...
+view right face -4 -7
+|........
+|........
+|........
+|........
+|........
+|........
+|........
+|ommmmmmo
+|ommmLmmo
+|.oddLLLo
+|..oddLdo
+|...oooo.
+view back hair -6 -4
+|ddddddddddddd
+end
+
+asset face.moon
+name Moon mask
+slot face
+rank 4
+about A crescent and two dark holes.
+mirror safe
+colour d8dcec
+accent 5a62a8
+view front face -6 -7
+|..ooooooooo..
+|.ollllmmmmmo.
+|ollllMMMmmmmo
+|olllMMmmmmmdo
+|ommMMmmmmmmdo
+|omxxMmmmmxxdo
+|omxxMMmmmxxdo
+|.ommMMMmmmdo.
+|.ommmmMMMmdo.
+|..ommmmmddo..
+|...odddddo...
+|....ooooo....
+view right face -4 -7
+|..ooooo.
+|.omllmmo
+|ommllmmo
+|ommmmMMo
+|ommmMMmo
+|ommmxxmo
+|ommmxxmo
+|.ommMMmo
+|.odmmMMo
+|..oddmmo
+|...oooo.
+view back hair -6 -4
+|ddddddddddddd
+end
+
+asset face.rebreather
+name Rebreather
+slot face
+rank 2
+about For rain country and bad air.
+mirror safe
+colour 5a626c
+accent c8a050
+view front face -5 1 spare-hair
+|d.........d
+|dmoooooooml
+|.dmMMdMMmd.
+|..oMMoMMo..
+|...oo.oo...
+view right face -4 1 spare-hair
+|d.......
+|dmmoooo.
+|.ddmMMMo
+|...oMMMo
+|....ooo.
+view back none
+end
+
+asset face.halfmask
+name Fitted half mask
+slot face
+rank 1
+about Black cloth, nose to neck.
+mirror safe
+colour 2c3040
+view front face -5 1 spare-hair
+|.dmlmmmmmd.
+|.dmmlmmmmd.
+|..dmmmmmd..
+|..ddmmmdd..
+view right face -4 1 spare-hair
+|dmmmlmmm.
+|.dmmmmmm.
+|.ddmmmm..
+|..dddd...
+view back none
+end
+
+asset face.wraps
+name Wound wraps
+slot face
+rank 1
+about Only one eye stays free.
+sided
+covers eye
+colour e0d8c0
+accent b8ac8c
+view front face -6 -4
+|..mmmmmmmmmml
+|....mmmmmdddm
+|......ommmmmm
+|......ommmlmm
+|.....mmddddm.
+|..mmmmmmmmmm.
+|...dddmmddd..
+view left face -4 -4
+|mmmmmmmmm
+|mmmmddddd
+|ommmmmmmm
+|ommmmmlmm
+|mmmmdddd.
+|mmmmmmmm.
+|.dddddd..
+view right face -5 -4
+|mmmmmmmm.
+|dddddd...
+|mmmm.....
+|mddd.....
+|mmmm.....
+|dddd.....
+|mmmm.....
+|.dmmmmm..
+view back hair -6 -4
+|mmmmmmmmmmmmm.
+|ddddmmmmdddddd
+|mmmmmmmmmmmmm.
+end
+
+asset face.visor
+name Night visor
+slot face
+rank 2
+about Smoked glass from the foundry.
+mirror safe
+colour 3a3e4c
+accent 50c8e0
+view front face -6 -2
+|dooooooooooo
+|doDMLMMMMDod
+|.oDMMMMMMDo.
+|..oooooooo..
+view right face -7 -2
+|....oooooo.
+|dddddoDMLMo
+|....oDMMMo.
+|.....oooo..
+view back hair -6 -3
+|ddddddddddddd
+end
+
+asset face.lens
+name Range lens
+slot face
+rank 2
+about Counts paces to the target.
+sided
+colour 7a6a50
+accent e05050
+view front face -7 -3
+|.........dddd
+|.......ooood.
+|......omLMmo.
+|......oMMDmo.
+|.......oooo..
+view left face -4 -3
+|..ddddddd
+|oooodd...
+|omLMo....
+|oMDMo....
+|.ooo.....
+view right face -7 -3
+|ddddddddd
+view back hair -6 -3
+|ddddddddddddd
+end
+
+asset neck.windscarf
+name Wind scarf
+slot neck
+rank 2
+about Its long ends never hang still.
+mirror safe
+colour b83438
+view front neck -6 0 spare-hair
+|.dmmlmmmmmmd.
+|dmmmmllmmmmmd
+|.dddddddddd..
+view front neck 3 1 behind sway
+|..mmm....
+|..dmmmm..
+|...dmmmmm
+|....ddmmm
+|......ddm
+view right neck -14 0 spare-hair sway
+|.........dmmlmmd.
+|......mmmmmmmmmmd
+|...mmmmmdddddddd.
+|.mmmmddd.........
+|mmmdd............
+|.dd..............
+view back neck -6 0 spare-hair sway
+|.dmmmmllmmmd.
+|dmmmmmmmmmmmd
+|.dddmmmdmmd..
+|...dmmd.dmmd.
+|...dmmd..dmmd
+|..dmmd...dmmd
+|..dmmd....dmd
+|...dd......d.
+end
+
+asset neck.plate
+name Throat plate
+slot neck
+rank 1
+about The brow plate, worn low.
+mirror safe
+colour 2e3a6a
+accent b4bcc8
+view front neck -4 0 spare-hair
+|mMMMMMMMm
+|dMLLMMMDd
+|.DDDDDDD.
+view right neck -4 0 spare-hair
+|mmmmMMMM
+|.dddMLMD
+|....DDDD
+view back neck -3 0 spare-hair
+|mmmmmmm
+|.dmddmd
+end
+
+asset neck.crystal
+name Crystal pendant
+slot neck
+rank 4
+about Older than the oldest village.
+mirror safe
+colour 6a5a48
+accent 58c8d8
+view front neck -3 1 spare-hair
+|d.....d
+|.d...d.
+|..dod..
+|..oLo..
+|..oMo..
+|...o...
+view right neck -1 1 spare-hair
+|d...
+|.d..
+|..o.
+|.oLo
+|..o.
+view back neck -3 1 spare-hair
+|ddddddd
+end
+
+asset neck.beads
+name Prayer beads
+slot neck
+rank 2
+about Big as plums, all of them.
+mirror safe
+colour c8603c
+accent e8c070
+view front neck -6 0 spare-hair
+|ol.......lo.
+|omo.....omo.
+|.olo...olo..
+|.omo.o.omo..
+|..oloMolo...
+|..omoMomo...
+|...o.o.o....
+view right neck -4 0 spare-hair
+|ol.....
+|omolo..
+|.oomolo
+|....omo
+|.....o.
+view back neck -5 0 spare-hair
+|olololololo
+|omomomomomo
+|.o.o.o.o.o.
+end
+
+asset neck.tags
+name Name tags
+slot neck
+rank 1
+about Two, in case one is lost.
+mirror safe
+accent b4bcc8
+view front neck -3 1 spare-hair
+|D.....D
+|.D...D.
+|..D.D..
+|..oMMo.
+|..oMDo.
+|...oo..
+view right neck -1 1 spare-hair
+|D...
+|.D..
+|..oM
+|..oD
+view back neck -3 1 spare-hair
+|DDDDDDD
+end
+
+asset neck.cowl
+name Desert cowl
+slot neck
+rank 1
+about Keeps sand out of the teeth.
+mirror safe
+colour c0a470
+view front neck -7 -1 spare-hair
+|..dmmmlmmmmmd..
+|.dmmllmmmmmmmd.
+|dmmmmmddddmmmmd
+|.dddddmmmmdddd.
+view right neck -6 -1 spare-hair
+|.dmmmlmmmd.
+|dmmllmmmmmd
+|dmmmmddddd.
+|.dddd......
+view back neck -7 -1 spare-hair
+|..dmmmlmmmmmd..
+|.dmmmmmmllmmmd.
+|dmmmmmmmmmmmmmd
+|.ddddddddddddd.
+end
+
+asset shoulder.sode
+name Laced sode
+slot shoulder
+rank 3
+about Lacquered rows, red silk.
+sided
+colour 30303c
+accent b83038
+view front shoulder -3 -1
+|ollmo
+|MMMMM
+|ollmo
+|MMMMM
+|oddmo
+|.ooo.
+view left shoulder -2 -1
+|ollmo
+|MMMMM
+|ollmo
+|MMMMM
+|oddmo
+|.ooo.
+view back shoulder -2 -1
+|ollmo
+|MMMMM
+|ollmo
+|MMMMM
+|oddmo
+|.ooo.
+view right none
+end
+
+asset shoulder.guard
+name White guard
+slot shoulder
+rank 2
+about The night corps wear these.
+sided
+colour e0e4ea
+accent 8a94a4
+view front shoulder -2 -1
+|.oooo
+|ollmo
+|olmmo
+|oDDo.
+|.oo..
+view left shoulder -2 -1
+|.ooo.
+|ollmo
+|olmmo
+|oDDDo
+|.ooo.
+view back shoulder -3 -1
+|oooo.
+|omllo
+|ommlo
+|.oDDo
+|..oo.
+view right none
+end
+
+asset shoulder.falcon
+name Falcon on a pad
+slot shoulder
+rank 4
+about It carries letters. And grudges.
+sided
+colour 6a5038
+accent e8c860
+view front shoulder -3 -9
+|..ooo...
+|.omxmo..
+|.owwMo..
+|.omwmo..
+|odmlmo..
+|odmmmo..
+|.oddo...
+|..MM....
+|.ooooo..
+|oddddddo
+view left shoulder -3 -9
+|..ooo...
+|.oxmmo..
+|oMwwmo..
+|.owmmo..
+|.omlmdo.
+|.ommmdo.
+|..oddo..
+|..MM....
+|.ooooo..
+|oddddddo
+view back shoulder -3 -9
+|..ooo...
+|.ommmo..
+|.ommmo..
+|.omdmo..
+|odmdmdo.
+|odmdmdo.
+|.oddo...
+|..MM....
+|.ooooo..
+|oddddddo
+view right none
+end
+
+asset shoulder.frog
+name Small frog
+slot shoulder
+rank 3
+about It listens. It seldom agrees.
+sided
+colour 5a9a48
+accent f0e4a0
+view front shoulder -3 -5
+|.oo.oo.
+|owxowxo
+|ommmmmo
+|ommMMmo
+|odmmmdo
+|.oo.oo.
+view left shoulder -3 -5
+|.oo....
+|oxwooo.
+|ommmmmo
+|oMMmmmo
+|.ommmdo
+|.oo.oo.
+view back shoulder -3 -5
+|.oo.oo.
+|ommommo
+|ommmmmo
+|omlmmmo
+|odmmmdo
+|.oo.oo.
+view right none
+end
+
+asset shoulder.bone
+name Bone spurs
+slot shoulder
+rank 3
+about Not carved. Grown, they say.
+sided
+colour e0d8c4
+view front shoulder -3 -5
+|lo.....
+|omo..lo
+|.omoomo
+|.odmmo.
+|ommmmdo
+|.ooooo.
+view left shoulder -3 -5
+|..lo...
+|loomo..
+|omomo..
+|.ommmo.
+|ommmmdo
+|.ooooo.
+view back shoulder -3 -5
+|.....ol
+|ol..omo
+|omoomo.
+|.ommdo.
+|odmmmmo
+|.ooooo.
+view right none
+end
+
+asset shoulder.mane
+name White mane
+slot shoulder
+rank 3
+about A long wild collar of fur.
+mirror safe
+colour e4e0d8
+view front neck -8 -1 spare-hair
+|..ollmlmmmlmlo...
+|.olmlmmlmmlmmmlo.
+|olmmldooooodlmmlo
+|omlmo.......omlmo
+|.omlo.......olmo.
+|..oo.........oo..
+view right neck -8 -1 spare-hair sway
+|...olmlmmlo
+|.oolmmlmmmo
+|olmmlmoomlo
+|omlmmo..oo.
+|.olmlo.....
+|..olo......
+view back neck -8 -1 spare-hair sway
+|..ollmlmmmlmlo...
+|.olmlmmlmmlmmmlo.
+|olmmlmmlmmlmlmmlo
+|omlmmlmmlmmmlmlmo
+|.omlolmmlmmloomo.
+|..oo.olmlmlo.oo..
+|......olmlo......
+|.......olo.......
+end
+
+asset cloak.dusk
+name Dusk cloak
+slot cloak
+rank 4
+about Black, with pale moons on it.
+mirror safe
+colour 2c2834
+accent d84850
+view front back -9 0 behind sway
+|...odddddddddddddo..
+|..odddddddddddddddo.
+|.odmdddddddddddddmdo
+|.odmdddddddddddddmdo
+|.odmdddddddddddddmdo
+|.odmdddddddddddddmdo
+|.odmdddddddddddddmdo
+|.odmdddddddddddddmdo
+|.odddddddddddddddddo
+|..oooooooooooooooooo
+view front neck -7 -1 spare-hair
+|..DMM.....MMD..
+|.odMMD...DMMdo.
+|odmdDMD.DMDmmdo
+|ommddo...odmmdo
+|omddo.....oddmo
+|.ooo.......ooo.
+view back back -7 -2 spare-hair sway
+|...DMMMMMMMD...
+|..odMMMMMMMdo..
+|.odmmmmdmmmmdo.
+|.odmwwmdmmmmdo.
+|.odwmmmmmmmmdo.
+|.odwmmmmmwwmdo.
+|.odmwwmmwmmmdo.
+|.odmmmmmwmmmdo.
+|.odmmmmmmwwmdo.
+|.odmmdmmmdmmdo.
+|.DDDDDDDDDDDDD.
+|.ooooooooooooo.
+view right back -8 -2 spare-hair spare-skin sway
+|....DMMMD
+|...odMMMo
+|..odmmdmo
+|..odwwmmo
+|.odwmmmo.
+|.odwmmmo.
+|.odmwwmo.
+|odmmmmo..
+|odmmmmo..
+|odmmmdo..
+|.DDDDD...
+|..oooo...
+end
+
+asset cloak.ember
+name Ember-hem coat
+slot cloak
+rank 4
+about White, with fire along the hem.
+mirror safe
+colour eceae4
+accent d8542c
+view front back -9 0 behind sway
+|...odddddddddddddo..
+|..odddddddddddddddo.
+|.odmdddddddddddddmdo
+|.odmdddddddddddddmdo
+|.odmdddddddddddddmdo
+|.odmdddddddddddddmdo
+|.odmdddddddddddddmdo
+|.oMmddddddddddddmMdo
+|.oDMMDDDDDDDDDDDMMDo
+|..oooooooooooooooooo
+view front neck -7 -1 spare-hair
+|..odmm...mmdo..
+|.odmmmd.dmmmdo.
+|odmmo.....ommdo
+|odmo.......omdo
+|.oo.........oo.
+view back back -7 -2 spare-hair sway
+|....odmmmdo....
+|...odmmlmmdo...
+|..odmmmlmmmdo..
+|.odmmmlmmlmmdo.
+|.odmmmlmmlmmdo.
+|.odmmmlmmlmmdo.
+|.odmmmlmmlmmdo.
+|.odmmmmmmmmmdo.
+|.oMmmMmmmMmmMo.
+|.oMMmMMmMMmMMo.
+|.oDMMDMMDMMDMo.
+|.ooooooooooooo.
+view right back -8 -2 spare-hair spare-skin sway
+|....odmmo
+|...odmmmo
+|..odmlmmo
+|..odmlmmo
+|.odmlmmo.
+|.odmlmmo.
+|.odmlmmo.
+|odmmmmo..
+|oMmMmmo..
+|oMMMMMo..
+|DDMDMDo..
+|.ooooo...
+end
+
+asset cloak.mist
+name Mist cloak
+slot cloak
+rank 2
+about Torn grey cloth, hard to see.
+mirror safe
+colour 8a98a4
+view front back -9 0 behind sway
+|...odddddddddddddo..
+|..odddddddddddddddo.
+|.odmdddddddddddddmdo
+|.odmdddddddddddddmdo
+|.odmdddddddddddddmdo
+|.odmdddddddddddddmdo
+|.odmdddddddddddddmdo
+|.odmdddddddddddddmdo
+|.odddddddddddddddddo
+|..oooooooooooooooooo
+view front neck -7 -1 spare-hair
+|..odmmmmmmmdo..
+|.odmmlmmmlmmdo.
+|odmmo.....ommdo
+|.oo.........oo.
+view back back -7 -2 spare-hair sway
+|....odmmmdo....
+|...odmmlmmdo...
+|..odmlmmmlmdo..
+|.odmmlmmmlmmdo.
+|.odmlmmmmmlmdo.
+|.odmlmmmmmlmdo.
+|.odmmmdmmmmmdo.
+|.odmmmdmmdmmdo.
+|.odomdodmoomdo.
+|..o.oo.oo..oo..
+view right back -8 -2 spare-hair spare-skin sway
+|....odmmo
+|...odmlmo
+|..odmlmmo
+|..odmlmmo
+|.odmlmmo.
+|.odmlmmo.
+|.odmmmmo.
+|odmmodo..
+|odomo.o..
+|.o.o.....
+end
+
+asset cloak.sand
+name Dune mantle
+slot cloak
+rank 1
+about Sun by day, blanket by night.
+mirror safe
+colour c8aa74
+accent 8a5a38
+view front back -9 0 behind sway
+|...odddddddddddddo..
+|..odddddddddddddddo.
+|.odmdddddddddddddmdo
+|.odmdddddddddddddmdo
+|.odmdddddddddddddmdo
+|.odmdddddddddddddmdo
+|.odmdddddddddddddmdo
+|.odmdddddddddddddmdo
+|.odddddddddddddddddo
+|..oooooooooooooooooo
+view front neck -7 -1 spare-hair
+|..oMmmmmmmmMo..
+|.odmmlmmmlmmdo.
+|odmmmmmmmmmmmdo
+|odmddo...oddmdo
+|.ooo.......ooo.
+view back back -7 -2 spare-hair sway
+|....oMMMMMo....
+|...odmmlmmdo...
+|..odmlmmmlmdo..
+|.odmmlmmmlmmdo.
+|.odmlmmmmmlmdo.
+|.odMMMMMMMMMdo.
+|.odmmmmmmmmmdo.
+|.odmmdmmmdmmdo.
+|..ooooooooooo..
+view right back -8 -2 spare-hair spare-skin sway
+|....oMMMo
+|...odmmmo
+|..odmlmmo
+|..odmlmmo
+|.odmlmmo.
+|.oMMMMMo.
+|.odmmmmo.
+|odmmmdo..
+|.ooooo...
+end
+
+asset cloak.straw
+name Straw raincoat
+slot cloak
+rank 1
+about Bundled reeds, tied by hand.
+mirror safe
+colour b89850
+view front back -9 0 behind sway
+|...odddddddddddddo..
+|..odddddddddddddddo.
+|.odmdddddddddddddmdo
+|.odmdddddddddddddmdo
+|.odmdddddddddddddmdo
+|.odmdddddddddddddmdo
+|.odmdddddddddddddmdo
+|.odmdddddddddddddmdo
+|.odddddddddddddddddo
+|..oooooooooooooooooo
+view front neck -7 -1 spare-hair
+|..olmlmlmlmlo..
+|.olmlmdmdmlmlo.
+|olmlmo...omlmlo
+|odmdo.....odmdo
+|.o.o.......o.o.
+view back back -7 -2 spare-hair sway
+|....olmlmlo....
+|...olmlmlmlo...
+|..odmdmdmdmdo..
+|.olmlmlmlmlmlo.
+|.olmlmlmlmlmlo.
+|.odmdmdmdmdmdo.
+|.olmlmlmlmlmlo.
+|.olmlmlmlmlmlo.
+|.odmdmdmdmdmdo.
+|..o.o.o.o.o.o..
+view right back -8 -2 spare-hair spare-skin sway
+|....olmlo
+|...olmlmo
+|..odmdmdo
+|..olmlmlo
+|.olmlmlo.
+|.odmdmdo.
+|.olmlmlo.
+|olmlmlo..
+|odmdmdo..
+|.o.o.o...
+end
+
+asset cloak.greatscroll
+name Great scroll
+slot cloak
+rank 4
+about Signed by many. Do not drop it.
+mirror safe
+colour d8c898
+accent 7a3a2c
+view front back -9 1 behind
+|MDo..............oDM
+|MDo..............oDM
+|MDo..............oDM
+|MDo..............oDM
+|.oo..............oo.
+view front chest -5 -4 spare-skin spare-hair
+|d.........d
+|.d.......d.
+|..d.....d..
+|...ddddd...
+view back back -7 0
+|ooooooooooooooo
+|MDmllmmrrmmmdMD
+|MDmllmmrrmmmdMD
+|MDmmmmmrrmmddMD
+|MDdmmmmrrmdddMD
+|ooooooooooooooo
+view right back -5 0 spare-skin
+|.oooo.
+|oMMMDo
+|oMLLDo
+|oMLLDo
+|oMDDDo
+|.oooo.
+end
+
+asset cloak.warfan
+name War fan
+slot cloak
+rank 3
+about Folded iron, taller than you.
+mirror safe
+colour 3a3444
+accent b83c44
+view front back -9 -8 behind
+|..............ooo..
+|.............oMMMo.
+|............omMMMmo
+|...........ommmmmmo
+|...........odmmmmo.
+view front chest -5 -4 spare-skin spare-hair
+|d.........
+|.d........
+|..dd......
+|....dd....
+|......dd..
+|........d.
+view back back -7 -7
+|..ooo..........
+|.oMMMoo........
+|ommMMMmoo......
+|omlmMMMmmo.....
+|.omlmmMMmmo....
+|.omdmlmmmmmo...
+|..omdmmlmmmo...
+|...omddmmmo....
+|....oommddo....
+|......oomdo....
+|........omdo...
+|.........oMo...
+|..........oo...
+view right back -6 -7 spare-skin
+|.oooo...
+|ommMMo..
+|omlmMo..
+|omlmmo..
+|.omlmo..
+|.odmmo..
+|.odmmo..
+|..odmo..
+|..odmo..
+|...oMo..
+|....o...
+end
+
+asset cloak.gourd
+name Water gourd
+slot cloak
+rank 2
+about Heavier than it looks.
+mirror safe
+colour b8864c
+accent a83434
+view front back 1 -6 behind
+|......ooo..
+|......omo..
+|.....ommmo.
+|....ommmmmo
+|....ommmmdo
+|.....odddo.
+view front chest -5 -4 spare-skin spare-hair
+|M.........
+|.M........
+|..MM......
+|....MM....
+|......MM..
+|........M.
+view back back -5 -5
+|..oDDo....
+|..olmo....
+|.ollmmo...
+|.olmmmo...
+|..oMMo....
+|.olmmmo...
+|ollmmmmo..
+|olmmmmdo..
+|olmmmmdo..
+|ommmmddo..
+|.odddoo...
+|..ooo.....
+view right back -6 -4 spare-skin
+|.oDDo..
+|.olmo..
+|ollmmo.
+|.oMMo..
+|ollmmo.
+|olmmmdo
+|ommmddo
+|.odddo.
+|..ooo..
+end
+
+asset cloak.blades
+name Crossed blades
+slot cloak
+rank 3
+about Two hilts above the shoulders.
+mirror safe
+colour 4a3a34
+accent d8b050
+view front back -8 -9 behind
+|oo............oo
+|oMo..........oMo
+|.oMo........oMo.
+|..omo......omo..
+|...oLo....oLo...
+view front chest -5 -4 spare-skin spare-hair
+|d.........d
+|.d.......d.
+|..d.....d..
+|...d...d...
+|....d.d....
+|.....d.....
+view back back -7 -6
+|oo...........oo
+|oMo.........oMo
+|.oMo.......oMo.
+|..oLo.....oLo..
+|...odo...odo...
+|....odo.odo....
+|.....odmdo.....
+|.....odmdo.....
+|....odo.odo....
+|...odo...odo...
+|..odo.....odo..
+|..oo.......oo..
+view right back -6 -7 spare-skin
+|.....oo
+|....oMo
+|...oMo.
+|..oLo..
+|.odo...
+|.odo...
+|odo....
+|odo....
+|oo.....
+end
+
+asset cloak.paperwings
+name Paper wings
+slot cloak
+rank 4
+about A thousand folded sheets.
+mirror safe
+colour ece8e4
+accent a8b0c8
+view front back -14 -5 behind sway
+|.oo.......................oo.
+|olmo.....................omlo
+|olmmoo.................oommlo
+|olmdmmoo.............oommdmlo
+|.olmdmmmo...........ommmdmlo.
+|.ommdmmmmo.........ommmmdmmo.
+|..ommdmmmo.........ommmdmmo..
+|...oommdmo.........omdmmoo...
+|.....ooMMo.........oMMoo.....
+|.......oo...........oo.......
+view back back -14 -5 sway
+|.oo.......................oo.
+|olmo.....................omlo
+|olmmoo.................oommlo
+|olmdmmoo.............oommdmlo
+|.olmdmmmoo.........oommmdmlo.
+|.ommdmmmmmoo.....oommmmmdmmo.
+|..ommdmmmmmmo...ommmmmmdmmo..
+|...oommdmmMMmo.omMMmmdmmoo...
+|.....oommMMo.o.o.oMMmmoo.....
+|.......oooo.......oooo.......
+view right back -14 -5 sway
+|oo............
+|olmoo.........
+|olmmmoo.......
+|.olmdmmoo.....
+|.ommdmmmmoo...
+|..ommdmmmmmo..
+|...oommdmMMmo.
+|.....oommMMo..
+|.......oooo...
+end
+
+asset cloak.bundle
+name Wrapped bundle
+slot cloak
+rank 2
+about Something in it is clicking.
+mirror safe
+colour c8bca0
+accent 6a4a78
+view front back -8 -10 behind
+|.........oooo...
+|.........ommmo..
+|........oMMMMo..
+|........ommmmmo.
+|........ommmmmo.
+view front chest -5 -4 spare-skin spare-hair
+|M.........
+|.MM.......
+|...MM.....
+|.....MM...
+|.......MM.
+view back back -4 -9
+|.oooo....
+|ollmmo...
+|oMMMMo...
+|olmmmmo..
+|ollmmmo..
+|oMMMMMMo.
+|olmmmmmo.
+|ollmmmmo.
+|oMMMMMMo.
+|olmmmmdo.
+|.ommmddo.
+|.oMMMMo..
+|..oddo...
+|...oo....
+view right back -6 -9 spare-skin
+|.oooo..
+|ollmmo.
+|oMMMMo.
+|olmmmo.
+|ollmmo.
+|oMMMMo.
+|olmmdo.
+|oMMMMo.
+|.ommdo.
+|.oMMMo.
+|..ooo..
+end
+
+asset cloak.half
+name Half cape
+slot cloak
+rank 2
+about Hides the drawing hand.
+sided
+colour 4a5a48
+accent c8a860
+view front shoulder -5 -2 spare-hair sway
+|...oMMMM
+|..odmmmo
+|.odmlmmo
+|.odmlmmo
+|.odmlmmo
+|.odmlmmo
+|.odmlmmo
+|.odmmmmo
+|..ooooo.
+view left neck -5 0 spare-hair sway
+|.oMMMMMo.
+|odmmlmmdo
+|odmlmmmdo
+|odmlmmmdo
+|odmlmmmdo
+|odmlmmmdo
+|odmlmmmdo
+|.ooooooo.
+view back neck -7 0 spare-hair sway
+|...MMMMMM.
+|..odmmlmdo
+|.odmmlmmdo
+|.odmlmmmdo
+|.odmlmmmdo
+|.odmlmmmdo
+|.odmlmmmdo
+|..ooooooo.
+view right neck -5 0 spare-hair
+|..MMMMM
+end
+
+asset waist.pouch
+name Kunai pouch
+slot waist
+rank 1
+about Six blades, one bandage.
+sided
+colour 4a4a58
+accent b4bcc8
+view front hip -2 -1
+|.oooo
+|omlmo
+|oMmmo
+|ommdo
+|.ooo.
+view left hip -3 -1
+|.ooooo.
+|omllmmo
+|odMMddo
+|ommmmdo
+|.ooooo.
+view back hip -2 -1
+|oooo.
+|ommmo
+|oddmo
+|ommdo
+|.ooo.
+view right none
+end
+
+asset waist.rope
+name Shrine rope
+slot waist
+rank 3
+about Thick straw, thrice blessed.
+mirror safe
+colour d8c48c
+view front waist -6 -2 spare-skin
+|.oooooooooooo.
+|omldmldmldmldo
+|odmldmldmldmlo
+|.ooooodmdooooo
+|....odm.mdo...
+|....omo.omo...
+view right waist -6 -2 spare-skin
+|.oooooooooo.
+|omldmldmldmo
+|odmldmldmldo
+|.oooooooooo.
+view back waist -6 -2 spare-skin
+|.oooooooooooo.
+|omldmldmldmldo
+|odmldmldmldmlo
+|.odmdooooodmdo
+|odmdo.....odmd
+|omdo.......omd
+|.oo.........oo
+end
+
+asset waist.scrolls
+name Scroll belt
+slot waist
+rank 2
+about Four small seals, all sealed.
+mirror safe
+colour 6a4a38
+accent e0d4ac
+view front waist -6 -1 spare-skin
+|dddddddddddd
+|moLomoLomoLo
+|.oMo.oMo.oMo
+|.oDo.oDo.oDo
+|..o...o...o.
+view right waist -5 -1 spare-skin
+|dddddddddd
+|moLomoLomm
+|.oMo.oMo..
+|.oDo.oDo..
+|..o...o...
+view back waist -6 -1 spare-skin
+|dddddddddddd
+|mooooooooomm
+|.oDLMMMLDo..
+|..ooooooo...
+end
+
+asset waist.bells
+name Two bells
+slot waist
+rank 4
+about Take one, if you can.
+sided
+colour 3a3a44
+accent e8bc48
+view front hip -2 0
+|d.d..
+|oLoLo
+|oMoMo
+|.o.o.
+view left hip -2 0
+|.d.d.
+|oLoLo
+|oMoMo
+|.o.o.
+view back hip -2 0
+|..d.d
+|oLoLo
+|oMoMo
+|.o.o.
+view right none
+end
+
+asset waist.tanto
+name Back tanto
+slot waist
+rank 2
+about Flat across the lower back.
+mirror safe
+colour 3a3440
+accent d8b050
+view front waist -9 0 behind
+|oMMo..............
+|oMMo..............
+|.oo...............
+view back waist -8 -1
+|oMMoLoooooooooo
+|oMmoLmlmmmmmmdo
+|.oooLoooooooooo
+view right waist -8 -1
+|oooo
+|oMLo
+|oMMo
+|.oo.
+end
+
+asset waist.tags
+name Paper tags
+slot waist
+rank 2
+about Do not hold them for long.
+mirror safe
+colour d8ccac
+accent b83038
+view front waist -5 0 spare-skin
+|dddddddddd
+|omMo..omMo
+|omMo..omMo
+|omMo..omMo
+|.oo....oo.
+view right waist -4 0 spare-skin
+|dddddddd
+|..omMo..
+|..omMo..
+|..omMo..
+|...oo...
+view back waist -5 0 spare-skin
+|dddddddddd
+|...omMo...
+|...omMo...
+|....oo....
+end
+
+asset waist.wrap
+name Hip wrap
+slot waist
+rank 1
+about Wide cloth, plenty of pockets.
+mirror safe
+colour 4a5a78
+accent d8d0b8
+cloth lower
+drop 2
+skirt 3 0 open
+view front waist -6 -1 spare-skin
+|MMDMMMDMMMDMM
+view right waist -5 -1 spare-skin
+|MMDMMMDMMM
+view back waist -6 -1 spare-skin
+|MMDMMMDMMMDMM
+end
+
+asset waist.flask
+name Travel flask
+slot waist
+rank 1
+about Tea. Of course it is tea.
+sided
+colour 8a5a38
+accent c8ccd4
+view front hip -2 -1
+|.oMo.
+|olmmo
+|olmdo
+|ommdo
+|.ooo.
+view left hip -2 -1
+|.oMo.
+|olmmo
+|olmdo
+|ommdo
+|.ooo.
+view back hip -2 -1
+|.oMo.
+|ommlo
+|odmlo
+|odmmo
+|.ooo.
+view right none
+end
+
+asset top.fieldvest
+name Field vest
+slot top
+rank 2
+about Six pockets, padded collar.
+mirror safe
+colour 6a7a4a
+cloth upper
+view front chest -5 -2 on
+|llmmoommmmm
+|llmmoommmmm
+|olldoodlldo
+|olmdoodmldo
+|odddooddddo
+|mmmmoommmmm
+|ddddddddddd
+view back chest -5 -2 on
+|llmmmmmmmmm
+|mmmmmmmmmmm
+|mmmddddmmmm
+|mmdmllmdmmm
+|mmdmmmmdmmm
+|mmmddddmmmm
+|ddddddddddd
+view right chest -5 -2 on
+|mmmmmmmmmmm
+|mmmdmmmmmmm
+|mmmdmmllldo
+|mmmdmmlmmdo
+|mmmdmmddddo
+|mmmdmmmmmmm
+|ddddddddddd
+end
+
+asset top.nightvest
+name Night vest
+slot top
+rank 2
+about The same cut, in slate.
+mirror safe
+colour 4a5264
+cloth upper
+view front chest -5 -2 on
+|llmmoommmmm
+|llmmoommmmm
+|olldoodlldo
+|olmdoodmldo
+|odddooddddo
+|mmmmoommmmm
+|ddddddddddd
+view back chest -5 -2 on
+|llmmmmmmmmm
+|mmmmmmmmmmm
+|mmmddddmmmm
+|mmdmllmdmmm
+|mmdmmmmdmmm
+|mmmddddmmmm
+|ddddddddddd
+view right chest -5 -2 on
+|mmmmmmmmmmm
+|mmmdmmmmmmm
+|mmmdmmllldo
+|mmmdmmlmmdo
+|mmmdmmddddo
+|mmmdmmmmmmm
+|ddddddddddd
+end
+
+asset top.dunevest
+name Dune vest
+slot top
+rank 2
+about Sand cloth over boiled leather.
+mirror safe
+colour b89868
+cloth upper
+view front chest -5 -2 on
+|llmmoommmmm
+|llmmoommmmm
+|olldoodlldo
+|olmdoodmldo
+|odddooddddo
+|mmmmoommmmm
+|ddddddddddd
+view back chest -5 -2 on
+|llmmmmmmmmm
+|mmmmmmmmmmm
+|mmmddddmmmm
+|mmdmllmdmmm
+|mmdmmmmdmmm
+|mmmddddmmmm
+|ddddddddddd
+view right chest -5 -2 on
+|mmmmmmmmmmm
+|mmmdmmmmmmm
+|mmmdmmllldo
+|mmmdmmlmmdo
+|mmmdmmddddo
+|mmmdmmmmmmm
+|ddddddddddd
+end
+
+asset top.mesh
+name Mesh shirt
+slot top
+rank 1
+about Fine wire under everything.
+mirror safe
+colour 3a3a42
+accent b0a890
+cloth upper sleeves
+view front chest -7 -4 on
+|M.M.M.M.M.M.M.M
+|.d.d.d.d.d.d.d.
+|M.M.M.M.M.M.M.M
+|.d.d.d.d.d.d.d.
+|M.M.M.M.M.M.M.M
+|.d.d.d.d.d.d.d.
+|M.M.M.M.M.M.M.M
+|.d.d.d.d.d.d.d.
+|M.M.M.M.M.M.M.M
+|.d.d.d.d.d.d.d.
+|M.M.M.M.M.M.M.M
+|.d.d.d.d.d.d.d.
+view right chest -7 -4 on
+|M.M.M.M.M.M.M.M
+|.d.d.d.d.d.d.d.
+|M.M.M.M.M.M.M.M
+|.d.d.d.d.d.d.d.
+|M.M.M.M.M.M.M.M
+|.d.d.d.d.d.d.d.
+|M.M.M.M.M.M.M.M
+|.d.d.d.d.d.d.d.
+|M.M.M.M.M.M.M.M
+|.d.d.d.d.d.d.d.
+|M.M.M.M.M.M.M.M
+|.d.d.d.d.d.d.d.
+view back chest -7 -4 on
+|M.M.M.M.M.M.M.M
+|.d.d.d.d.d.d.d.
+|M.M.M.M.M.M.M.M
+|.d.d.d.d.d.d.d.
+|M.M.M.M.M.M.M.M
+|.d.d.d.d.d.d.d.
+|M.M.M.M.M.M.M.M
+|.d.d.d.d.d.d.d.
+|M.M.M.M.M.M.M.M
+|.d.d.d.d.d.d.d.
+|M.M.M.M.M.M.M.M
+|.d.d.d.d.d.d.d.
+end
+
+asset top.corps
+name Corps armour
+slot top
+rank 3
+about Pale plates on black cloth.
+mirror safe
+colour 2e323c
+accent d0d6de
+cloth upper sleeves
+view front chest -4 -2 on
+|LLMMoMMMLL
+|.LMMMMMMD.
+|.MMMMMMMD.
+|.DDDDDDDD.
+|.LMMMMMMD.
+|.DDDDDDDD.
+view back chest -4 -2 on
+|LMMMMMMMMM
+|.MMMDDMMM.
+|.MMMDDMMM.
+|.DDDDDDDD.
+|.MMMMMMMM.
+|.DDDDDDDD.
+view right chest -4 -2 on
+|MMMMMMMMMM
+|.DMMMMMML.
+|.DMMMMMML.
+|.DDDDDDDD.
+|.DMMMMMMM.
+|.DDDDDDDD.
+end
+
+asset top.twotone
+name Two-tone jacket
+slot top
+rank 1
+about Loud. Its owner was louder.
+mirror safe
+colour 2a8a8a
+accent 30323c
+cloth upper
+trim sleeves
+view front chest -2 -3 on
+|lwwwwl
+|.woow.
+|..oo..
+|..oo..
+|..oo..
+|..oo..
+|..oo..
+|DDDDDD
+view back chest -2 -1 on
+|.AAAA.
+|AA..AA
+|A....A
+|AA..AA
+|.AAAA.
+end
+
+asset top.openrobe
+name Loose robe
+slot top
+rank 2
+about Off one shoulder, tied low.
+mirror safe
+colour d8d8dc
+accent 5a4a88
+cloth upper sleeves
+skirt 5 1 open
+view front chest -3 -2 on
+|mAA..AAm
+|mmAAAAmm
+|mmmAAmmm
+|mmmAAmmm
+|mmmAAmmm
+view back waist -6 -2 on
+|AAAAAAAAAAAAAA
+|AAAAAAAAAAAAAA
+view right waist -6 -2 on
+|AAAAAAAAAAAAAA
+|AAAAAAAAAAAAAA
+end
+
+asset top.medic
+name Healer coat
+slot top
+rank 2
+about Clean, for now.
+mirror safe
+colour e8ece8
+accent 4a9a78
+cloth upper sleeves
+skirt 6 0 open
+view front chest -2 -2 on
+|AAooAA.
+|..oo...
+|..oo.A.
+|..ooAAA
+|..oo.A.
+|..oo...
+view back chest -2 0 on
+|..AA..
+|..AA..
+|AAAAAA
+|AAAAAA
+|..AA..
+|..AA..
+end
+
+asset top.puppeteer
+name Puppeteer garb
+slot top
+rank 2
+about Black, with too many straps.
+mirror safe
+colour 2c2830
+accent 8a6a9a
+cloth upper sleeves
+skirt 3 0
+view front chest -4 -2 on
+|A........A
+|.A......A.
+|..A....A..
+|...AAAA...
+|..A....A..
+|.A......A.
+view back chest -4 -2 on
+|A........A
+|.A......A.
+|..A....A..
+|...AAAA...
+|..A....A..
+|.A......A.
+view right chest -5 0 on
+|AAAAAAAAAAAA
+|............
+|............
+|AAAAAAAAAAAA
+end
+
+asset top.lamellar
+name Laced cuirass
+slot top
+rank 3
+about Small plates, miles of cord.
+mirror safe
+colour 3a3c4a
+accent b83038
+cloth upper
+skirt 4 1 open
+view front chest -6 -3 on
+|AAAAAAAAAAAAAA
+|l.l.l.l.l.l.l.
+|dddddddddddddd
+|AAAAAAAAAAAAAA
+|l.l.l.l.l.l.l.
+|dddddddddddddd
+|AAAAAAAAAAAAAA
+|l.l.l.l.l.l.l.
+|dddddddddddddd
+view right chest -6 -3 on
+|AAAAAAAAAAAAAA
+|l.l.l.l.l.l.l.
+|dddddddddddddd
+|AAAAAAAAAAAAAA
+|l.l.l.l.l.l.l.
+|dddddddddddddd
+|AAAAAAAAAAAAAA
+|l.l.l.l.l.l.l.
+|dddddddddddddd
+view back chest -6 -3 on
+|AAAAAAAAAAAAAA
+|l.l.l.l.l.l.l.
+|dddddddddddddd
+|AAAAAAAAAAAAAA
+|l.l.l.l.l.l.l.
+|dddddddddddddd
+|AAAAAAAAAAAAAA
+|l.l.l.l.l.l.l.
+|dddddddddddddd
+end
+
+asset top.wraps
+name Chest wraps
+slot top
+rank 1
+about Clean linen, wound tight.
+mirror safe
+colour e4dcc8
+cloth upper
+view front chest -6 -2 on
+|mmmmmmmmmmmmmm
+|dddmmmmdddddmm
+|mmmmmmmmmmmmmm
+|mmddddmmmmdddd
+|mmmmmmmmmmmmmm
+|dddmmmmdddddmm
+|mmmmmmmmmmmmmm
+|mmddddmmmmdddd
+view right chest -6 -2 on
+|mmmmmmmmmmmmmm
+|dddmmmmdddddmm
+|mmmmmmmmmmmmmm
+|mmddddmmmmdddd
+|mmmmmmmmmmmmmm
+|dddmmmmdddddmm
+|mmmmmmmmmmmmmm
+|mmddddmmmmdddd
+view back chest -6 -2 on
+|mmmmmmmmmmmmmm
+|dddmmmmdddddmm
+|mmmmmmmmmmmmmm
+|mmddddmmmmdddd
+|mmmmmmmmmmmmmm
+|dddmmmmdddddmm
+|mmmmmmmmmmmmmm
+|mmddddmmmmdddd
+end
+
+asset top.highcollar
+name High-collar shirt
+slot top
+rank 1
+about An old family cut.
+mirror safe
+colour 2e3a6a
+accent d8d8dc
+cloth upper sleeves
+view front neck -4 -1 spare-hair spare-skin
+|mm.....md
+|dmd...dmd
+|.dmd.dmd.
+view back neck -3 -1 spare-hair
+|mmmmmmm
+|dmmmmmd
+view right neck -3 -1 spare-hair spare-skin
+|mmmm..
+|dmmmm.
+|.dddd.
+view back chest -1 0 on
+|.AA.
+|AAAA
+|rrrr
+|.rr.
+end
+
+asset top.battledress
+name Battle dress
+slot top
+rank 2
+about Slit for kicking.
+mirror safe
+colour b02c44
+accent ecdcb0
+cloth upper
+skirt 5 0 open
+view front chest -3 -2 on
+|..AAAA..
+|...AA...
+|...A....
+|..A.....
+|.A......
+|A.......
+view back chest 0 -2 on
+|A
+|A
+|A
+|A
+|A
+|A
+end
+
+asset top.elder
+name Elder robe
+slot top
+rank 4
+about White and red, a heavy honour.
+mirror safe
+colour eceae4
+accent b8303c
+cloth upper
+trim sleeves
+skirt 7 1
+view front chest -2 -2 on
+|AAooAA
+|.AooA.
+|.AooA.
+|.AooA.
+|.AooA.
+|.AooA.
+|.AooA.
+view back chest -2 -2 on
+|AAAAAA
+|.AAAA.
+|..AA..
+end
+
+asset top.sagevest
+name Sage coat
+slot top
+rank 4
+about Long, red, black at the seam.
+mirror safe
+colour b83a2c
+accent 2c2830
+cloth upper
+skirt 7 1 open
+view front chest -2 -2 on
+|AAooAA
+|.AooA.
+|.A..A.
+|.A..A.
+|.A..A.
+|.A..A.
+|.A..A.
+view back waist -6 1 on
+|.AA.AA.AA.AA.A
+end
+
+asset top.rainsuit
+name Rain suit
+slot top
+rank 1
+about Waxed cloth, taped seams.
+mirror safe
+colour 4a6a7a
+accent c8c0a0
+cloth upper sleeves
+trim gloves
+view front chest -1 -2 on
+|oAAo
+|oAAo
+|oAAo
+|oAAo
+|oAAo
+|oAAo
+view back waist -6 -1 on
+|AAAAAAAAAAAAAA
+view right waist -6 -1 on
+|AAAAAAAAAAAAAA
+end
+
+asset top.cordtunic
+name Cord tunic
+slot top
+rank 2
+about Grey, with a violet cord.
+mirror safe
+colour 8a8c94
+accent 7a5aa8
+cloth upper
+trim sleeves
+skirt 4 0
+view front waist -6 -2 on
+|AAAAAAAAAAAAAA
+|.A.AA.AA.AA.A.
+view right waist -6 -2 on
+|AAAAAAAAAAAAAA
+|.A.AA.AA.AA.A.
+view back waist -6 -2 on
+|AAAAAAAAAAAAAA
+|.A.AAAAAAA.AA.
+end
+
+asset top.shadowsuit
+name Shadow suit
+slot top
+rank 3
+about One piece, no loose thread.
+mirror safe
+colour 26262e
+accent 5a5a70
+cloth upper sleeves lower
+view front chest 0 -2 on
+|AA
+|AA
+|AA
+|AA
+|AA
+|AA
+end
+
+asset legs.field
+name Field trousers
+slot legwear
+rank 1
+about Taped at the ankle.
+mirror safe
+colour 2e3a5a
+accent e0d8c0
+cloth lower
+end
+
+asset legs.holster
+name Holster trousers
+slot legwear
+rank 2
+about A blade pouch on the thigh.
+sided
+colour 363a46
+accent e0d8c0
+cloth lower
+view front hip -1 2 spare-skin
+|MMMM
+|ommo
+|omdo
+|.oo.
+view left hip -2 2 spare-skin
+|MMMMM
+|ommmo
+|ommdo
+|.ooo.
+view back hip -2 2 spare-skin
+|MMMM
+|ommo
+|omdo
+|.oo.
+view right waist -5 3 on
+|AAAAAAAAAA
+end
+
+asset legs.mesh
+name Mesh leggings
+slot legwear
+rank 1
+about Wire below the knee.
+mirror safe
+colour 3a3a42
+accent a8a090
+cloth lower
+view front waist -7 0 on
+|M.M.M.M.M.M.M.M
+|.M.M.M.M.M.M.M.
+|M.M.M.M.M.M.M.M
+|.M.M.M.M.M.M.M.
+|M.M.M.M.M.M.M.M
+|.M.M.M.M.M.M.M.
+|M.M.M.M.M.M.M.M
+|.M.M.M.M.M.M.M.
+|M.M.M.M.M.M.M.M
+|.M.M.M.M.M.M.M.
+view right waist -7 0 on
+|M.M.M.M.M.M.M.M
+|.M.M.M.M.M.M.M.
+|M.M.M.M.M.M.M.M
+|.M.M.M.M.M.M.M.
+|M.M.M.M.M.M.M.M
+|.M.M.M.M.M.M.M.
+|M.M.M.M.M.M.M.M
+|.M.M.M.M.M.M.M.
+|M.M.M.M.M.M.M.M
+|.M.M.M.M.M.M.M.
+view back waist -7 0 on
+|M.M.M.M.M.M.M.M
+|.M.M.M.M.M.M.M.
+|M.M.M.M.M.M.M.M
+|.M.M.M.M.M.M.M.
+|M.M.M.M.M.M.M.M
+|.M.M.M.M.M.M.M.
+|M.M.M.M.M.M.M.M
+|.M.M.M.M.M.M.M.
+|M.M.M.M.M.M.M.M
+|.M.M.M.M.M.M.M.
+end
+
+asset legs.warskirt
+name Split war skirt
+slot legwear
+rank 2
+about Four panels, free knees.
+mirror safe
+colour 5a3a4a
+accent d8b868
+cloth lower
+skirt 5 1 open
+end
+
+asset legs.track
+name Track trousers
+slot legwear
+rank 1
+about One bright stripe.
+mirror safe
+colour d07028
+accent 30323c
+cloth lower
+view right waist -1 0 on
+|AA
+|AA
+|AA
+|AA
+|AA
+|AA
+|AA
+|AA
+view front waist -6 0 on
+|A.............A
+|A.............A
+|A.............A
+|A.............A
+|A.............A
+|A.............A
+|A.............A
+|A.............A
+view back waist -6 0 on
+|A.............A
+|A.............A
+|A.............A
+|A.............A
+|A.............A
+|A.............A
+|A.............A
+|A.............A
+end
+
+asset legs.plated
+name Plated leggings
+slot legwear
+rank 3
+about Steel strips over padding.
+mirror safe
+colour 3a4050
+accent b4bcc8
+cloth lower
+view front waist -7 1 on
+|AAAAAAAAAAAAAAA
+|...............
+|AAAAAAAAAAAAAAA
+|...............
+|AAAAAAAAAAAAAAA
+view right waist -7 1 on
+|AAAAAAAAAAAAAAA
+|...............
+|AAAAAAAAAAAAAAA
+|...............
+|AAAAAAAAAAAAAAA
+view back waist -7 1 on
+|AAAAAAAAAAAAAAA
+|...............
+|AAAAAAAAAAAAAAA
+|...............
+|AAAAAAAAAAAAAAA
+end
+
+asset legs.bandaged
+name Bandaged legs
+slot legwear
+rank 1
+about From hip to heel.
+mirror safe
+colour e0d8c4
+cloth lower
+view front waist -7 0 on
+|mmmmmmmmmmmmmmm
+|ddmmmmddddmmmdd
+|mmmmmmmmmmmmmmm
+|ddmmmmddddmmmdd
+|mmmmmmmmmmmmmmm
+|ddmmmmddddmmmdd
+|mmmmmmmmmmmmmmm
+|ddmmmmddddmmmdd
+|mmmmmmmmmmmmmmm
+|ddmmmmddddmmmdd
+view right waist -7 0 on
+|mmmmmmmmmmmmmmm
+|ddmmmmddddmmmdd
+|mmmmmmmmmmmmmmm
+|ddmmmmddddmmmdd
+|mmmmmmmmmmmmmmm
+|ddmmmmddddmmmdd
+|mmmmmmmmmmmmmmm
+|ddmmmmddddmmmdd
+|mmmmmmmmmmmmmmm
+|ddmmmmddddmmmdd
+view back waist -7 0 on
+|mmmmmmmmmmmmmmm
+|ddmmmmddddmmmdd
+|mmmmmmmmmmmmmmm
+|ddmmmmddddmmmdd
+|mmmmmmmmmmmmmmm
+|ddmmmmddddmmmdd
+|mmmmmmmmmmmmmmm
+|ddmmmmddddmmmdd
+|mmmmmmmmmmmmmmm
+|ddmmmmddddmmmdd
+end
+
+asset legs.nightweave
+name Nightweave hakama
+slot legwear
+rank 3
+about Makes no sound at all.
+mirror safe
+colour 26283a
+accent 6a78c0
+cloth lower
+skirt 7 1
+end
+
+asset gloves.plated
+name Plate-back gloves
+slot gloves
+rank 2
+about Steel over the knuckles.
+mirror safe
+colour 30343e
+accent b4bcc8
+cloth sleeves
+trim gloves
+end
+
+asset gloves.wraps
+name Fist wraps
+slot gloves
+rank 1
+about Wound to the elbow.
+mirror safe
+colour e4dcc8
+cloth gloves
+rise 5
+end
+
+asset gloves.armguards
+name Forearm guards
+slot gloves
+rank 2
+about Good for one bad block.
+mirror safe
+colour 4a5264
+cloth gloves
+rise 3
+end
+
+asset gloves.black
+name Black gloves
+slot gloves
+rank 1
+about No prints on anything.
+mirror safe
+colour 2a2a32
+cloth gloves
+end
+
+asset gloves.claws
+name Climbing claws
+slot gloves
+rank 3
+about For walls. Mostly for walls.
+sided
+colour 4a4038
+accent d0d6de
+cloth gloves
+rise 1
+view front hand -1 1
+|L.L
+|M.M
+view left hand -1 1
+|L.L
+|M.M
+view back hand -1 1
+|L.L
+|M.M
+view right none
+end
+
+asset gloves.sealed
+name Sealed sleeves
+slot gloves
+rank 3
+about Ink in rows, all the way up.
+mirror safe
+colour d8d0bc
+accent 2c2830
+cloth sleeves gloves
+view front chest -10 -4 on
+|aaaaaaaaaaaaaaaaaaaaa
+|aaaaaaaaaaaaaaaaaaaaa
+|AAAAAAAAAAAAAAAAAAAAA
+|aaaaaaaaaaaaaaaaaaaaa
+|aaaaaaaaaaaaaaaaaaaaa
+|AAAAAAAAAAAAAAAAAAAAA
+|aaaaaaaaaaaaaaaaaaaaa
+|aaaaaaaaaaaaaaaaaaaaa
+|AAAAAAAAAAAAAAAAAAAAA
+|aaaaaaaaaaaaaaaaaaaaa
+|aaaaaaaaaaaaaaaaaaaaa
+|AAAAAAAAAAAAAAAAAAAAA
+|aaaaaaaaaaaaaaaaaaaaa
+|aaaaaaaaaaaaaaaaaaaaa
+|AAAAAAAAAAAAAAAAAAAAA
+view right chest -10 -4 on
+|aaaaaaaaaaaaaaaaaaaaa
+|aaaaaaaaaaaaaaaaaaaaa
+|AAAAAAAAAAAAAAAAAAAAA
+|aaaaaaaaaaaaaaaaaaaaa
+|aaaaaaaaaaaaaaaaaaaaa
+|AAAAAAAAAAAAAAAAAAAAA
+|aaaaaaaaaaaaaaaaaaaaa
+|aaaaaaaaaaaaaaaaaaaaa
+|AAAAAAAAAAAAAAAAAAAAA
+|aaaaaaaaaaaaaaaaaaaaa
+|aaaaaaaaaaaaaaaaaaaaa
+|AAAAAAAAAAAAAAAAAAAAA
+|aaaaaaaaaaaaaaaaaaaaa
+|aaaaaaaaaaaaaaaaaaaaa
+|AAAAAAAAAAAAAAAAAAAAA
+view back chest -10 -4 on
+|aaaaaaaaaaaaaaaaaaaaa
+|aaaaaaaaaaaaaaaaaaaaa
+|AAAAAAAAAAAAAAAAAAAAA
+|aaaaaaaaaaaaaaaaaaaaa
+|aaaaaaaaaaaaaaaaaaaaa
+|AAAAAAAAAAAAAAAAAAAAA
+|aaaaaaaaaaaaaaaaaaaaa
+|aaaaaaaaaaaaaaaaaaaaa
+|AAAAAAAAAAAAAAAAAAAAA
+|aaaaaaaaaaaaaaaaaaaaa
+|aaaaaaaaaaaaaaaaaaaaa
+|AAAAAAAAAAAAAAAAAAAAA
+|aaaaaaaaaaaaaaaaaaaaa
+|aaaaaaaaaaaaaaaaaaaaa
+|AAAAAAAAAAAAAAAAAAAAA
+end
+
+asset gloves.mesh
+name Mesh sleeves
+slot gloves
+rank 1
+about Light, and it stops a needle.
+mirror safe
+colour 4a4a52
+accent b0a890
+cloth sleeves
+view front chest -10 -4 on
+|A.A.A.A.A.A.A.A.A.A.A
+|.A.A.A.A.A.A.A.A.A.A.
+|A.A.A.A.A.A.A.A.A.A.A
+|.A.A.A.A.A.A.A.A.A.A.
+|A.A.A.A.A.A.A.A.A.A.A
+|.A.A.A.A.A.A.A.A.A.A.
+|A.A.A.A.A.A.A.A.A.A.A
+|.A.A.A.A.A.A.A.A.A.A.
+|A.A.A.A.A.A.A.A.A.A.A
+|.A.A.A.A.A.A.A.A.A.A.
+|A.A.A.A.A.A.A.A.A.A.A
+|.A.A.A.A.A.A.A.A.A.A.
+|A.A.A.A.A.A.A.A.A.A.A
+|.A.A.A.A.A.A.A.A.A.A.
+view right chest -10 -4 on
+|A.A.A.A.A.A.A.A.A.A.A
+|.A.A.A.A.A.A.A.A.A.A.
+|A.A.A.A.A.A.A.A.A.A.A
+|.A.A.A.A.A.A.A.A.A.A.
+|A.A.A.A.A.A.A.A.A.A.A
+|.A.A.A.A.A.A.A.A.A.A.
+|A.A.A.A.A.A.A.A.A.A.A
+|.A.A.A.A.A.A.A.A.A.A.
+|A.A.A.A.A.A.A.A.A.A.A
+|.A.A.A.A.A.A.A.A.A.A.
+|A.A.A.A.A.A.A.A.A.A.A
+|.A.A.A.A.A.A.A.A.A.A.
+|A.A.A.A.A.A.A.A.A.A.A
+|.A.A.A.A.A.A.A.A.A.A.
+view back chest -10 -4 on
+|A.A.A.A.A.A.A.A.A.A.A
+|.A.A.A.A.A.A.A.A.A.A.
+|A.A.A.A.A.A.A.A.A.A.A
+|.A.A.A.A.A.A.A.A.A.A.
+|A.A.A.A.A.A.A.A.A.A.A
+|.A.A.A.A.A.A.A.A.A.A.
+|A.A.A.A.A.A.A.A.A.A.A
+|.A.A.A.A.A.A.A.A.A.A.
+|A.A.A.A.A.A.A.A.A.A.A
+|.A.A.A.A.A.A.A.A.A.A.
+|A.A.A.A.A.A.A.A.A.A.A
+|.A.A.A.A.A.A.A.A.A.A.
+|A.A.A.A.A.A.A.A.A.A.A
+|.A.A.A.A.A.A.A.A.A.A.
+end
+
+asset gloves.titan
+name Titan gauntlets
+slot gloves
+rank 4
+about Red iron. Knocks on mountains.
+mirror safe
+colour a8303a
+accent e8bc48
+cloth gloves
+rise 4
+end
+
+asset boots.sandals
+name Open sandals
+slot boots
+rank 1
+about Blue straps, bare toes.
+mirror safe
+colour 2e4a7a
+cloth feet
+end
+
+asset boots.highsandals
+name High sandals
+slot boots
+rank 1
+about Laced to the calf.
+mirror safe
+colour 2a2c38
+cloth feet
+rise 3
+end
+
+asset boots.tabi
+name Split-toe tabi
+slot boots
+rank 1
+about Feel the roof tiles.
+mirror safe
+colour e0dcd0
+cloth feet
+rise 1
+end
+
+asset boots.wraps
+name Shin wraps
+slot boots
+rank 1
+about Linen from sole to knee.
+mirror safe
+colour ddd2b8
+cloth feet
+rise 4
+end
+
+asset boots.weights
+name Leg weights
+slot boots
+rank 3
+about Take them off when it matters.
+mirror safe
+colour d08a30
+cloth feet
+rise 5
+end
+
+asset boots.shinplates
+name Shin plates
+slot boots
+rank 2
+about Kick first.
+mirror safe
+colour 98a2b0
+cloth feet
+rise 4
+end
+
+asset boots.fur
+name Snow boots
+slot boots
+rank 1
+about From the northern passes.
+mirror safe
+colour 8a7458
+cloth feet
+rise 3
+end
+
+asset boots.shadow
+name Shadow steps
+slot boots
+rank 4
+about Leave no mark on fresh snow.
+mirror safe
+colour 3a2e56
+cloth feet
+rise 2
+end
+
+asset boots.geta
+name Mountain geta
+slot boots
+rank 2
+about Wooden teeth, loud on stone.
+mirror safe
+colour 8a5a34
+cloth feet
+end
+fix face.wraps girl right 145704575e80cf6f 0 -3
+fix face.wraps girl left 04e2a17d34b09c17 0 -3

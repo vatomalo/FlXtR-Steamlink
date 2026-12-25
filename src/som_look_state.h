@@ -2,10 +2,11 @@
  * (after the hair and head packs). look_own is the only copy; look_hair is
  * the hairstyle's place in the packs loaded now, derived from its id. */
 #include <dirent.h>
-#include "som_wardrobe.h"
+#include "som_found_gear.h"
 static SomAppearance party_look[SOM_PARTY_MEMBERS];    /* as worn now: look_own with the occasion's outfit */
 static SomAppearance look_own[SOM_PARTY_MEMBERS];      /* the character's look, edited and saved */
 static SomWardrobe look_wardrobe[SOM_PARTY_MEMBERS];   /* outfits for occasions, edited and saved */
+static SomFoundGear look_found;                        /* clothes the party has found; the equip menu puts them on */
 static uint8_t look_first,look_second,look_wearing[SOM_PARTY_MEMBERS];   /* the occasion, what else will do, and what is on */
 static uint8_t look_hair[SOM_PARTY_MEMBERS];   /* 0 native, own styles, SOM_OWN_STYLES + n-th ROM head */
 static SomLookLibrary look_lib;
@@ -146,11 +147,19 @@ static void som_look_weapon_frame(uint8_t *ram,unsigned who){
     }
 }
 /* ---- with the save: beside the progress record, and in save states ------- */
-#define SOM_LOOK_PARTY_TEXT 24576u         /* looks and outfits; som_look_test: the longest fits */
+#define SOM_LOOK_PARTY_TEXT 28672u         /* looks, outfits and found gear; som_look_test: the longest fits */
 static size_t som_look_party_text(char *out,size_t cap){
     const size_t n=som_party_looks_format(look_own,out,cap),all=n?som_wardrobe_format(look_wardrobe,out,cap,n):0u;
     if(n&&!all)out[n]=0;
-    return all?all:n;
+    const size_t worn=all?all:n,found=worn?som_found_format(&look_found,out,cap,worn):0u;
+    if(worn&&!found)out[worn]=0;
+    return found?found:worn;
+}
+/* After the looks and outfits were read: what the party owns. */
+static void som_look_found_read(const char *text,const SomAppearance a[SOM_PARTY_MEMBERS]){
+    if(som_found_parse(text,&look_found))return;
+    som_found_adopt(&look_found,a,look_wardrobe);
+    if(look_found.n)fprintf(stderr,"[som-ai] GEAR a save from before gear was found: the %u things worn there are kept\n",look_found.n);
 }
 #define SOM_LOOK_SAVE_DIR "/home/apps/retroarch/cores/experimental/som_ai_progress"
 static void som_look_saved(const char *dir,uint64_t owner){
@@ -166,7 +175,7 @@ static int som_look_loaded(const char *dir,uint64_t owner){
     if(!som_look_file(path,text,sizeof(text)))return 0;
     SomAppearance a[SOM_PARTY_MEMBERS];
     if(som_party_looks_parse(text,a)!=7u){fprintf(stderr,"[som-ai] LOOKS %s is damaged: the older record is used\n",path);return 0;}
-    (void)som_wardrobe_parse(text,look_wardrobe);
+    (void)som_wardrobe_parse(text,look_wardrobe);som_look_found_read(text,a);
     for(unsigned who=0;who<SOM_PARTY_MEMBERS;who++)som_look_set(who,&a[who]);
     return 1;
 }

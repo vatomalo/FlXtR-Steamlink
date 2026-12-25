@@ -12,6 +12,7 @@ typedef struct {
     unsigned sway;
 } SomLookDraw;
 static int look_debug=-1;
+static SomAnimTrack look_anim[SOM_PARTY_MEMBERS];
 static SomClassLook som_look_class(const SomAppearance *a,unsigned cls){
     SomClassLook l=som_class_look(cls);
     if(a->outfit==SOM_OUTFIT_HIDDEN)l=som_class_look(SOM_DISCIPLINE_NONE);
@@ -24,7 +25,8 @@ static SomLookDraw som_look_draw_of(unsigned who,const uint8_t *ram){
     const unsigned x=som_word(o+2),y=som_word(o+4);
     if(x!=last_x[who]||y!=last_y[who]){last_x[who]=x;last_y[who]=y;moved[who]=frame_number;}
     SomLookDraw d;memset(&d,0,sizeof(d));
-    d.look=&party_look[who];d.cls=som_disc_member_class(&disciplines,who);d.facing=o[0x10];d.family=255u;
+    d.look=&party_look[who];d.cls=som_disc_member_class(&disciplines,who);d.facing=o[0x10];
+    {size_t size=0;const uint8_t *rom=som_art_rom(&size);d.family=som_anim_track(&look_anim[who],o,rom,size);}
     d.edit=own_on[who]?&own_edit[who]:NULL;
     d.pal=ram+0xDE00u+(128u+((o[0x8B]>>1)&7u)*16u)*2u;
     d.cache=&look_cache;d.play=1;

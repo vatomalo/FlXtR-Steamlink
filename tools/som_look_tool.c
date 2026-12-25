@@ -5,12 +5,14 @@
  *   som_look_tool ROM sheet OUT.ppm [PACK]        every asset on every body, four views
  *   som_look_tool ROM look LOOK.txt OUT.ppm [HEADS]   one look over every animation picture
  *   som_look_tool ROM check [HEADS]               the checks; exit 1 on a failure
+ *   som_look_tool ROM heads HEADS OUT.ppm [all]   the game heads whose sides differ (or all), four views, three heroes
  *   som_look_tool ROM bench                       cost of a dressed picture, cached and not */
 #define _POSIX_C_SOURCE 200809L
 #include <time.h>
 #include "../src/som_anatomy_rom.h"
 #include "../src/som_heads.h"
 #include "../src/som_look_comp.h"
+#include "../src/som_look_heads.h"
 #include "../src/som_look_base.h"
 #define BOX SOM_EDIT_BOX
 static uint8_t rom_data[8u<<20];static SomArtRom rom;static uint8_t pal[3][32];
@@ -80,7 +82,7 @@ static SomHeadPack heads;static SomHeadRig hrigs[SOM_HEADS_MAX];static SomHeadCa
 static void load_heads(const char *path){
     static uint8_t b[10u+SOM_HEADS_MAX*SOM_HEAD_ENTRY];FILE *f=path?fopen(path,"rb"):NULL;if(!f)return;
     const size_t n=fread(b,1,sizeof(b),f);fclose(f);
-    if(som_heads_parse(&heads,b,n))for(unsigned i=0;i<heads.count;i++)som_head_rig_measure(som_head_entry(&heads,i),&hrigs[i]);
+    if(som_heads_parse(&heads,b,n))som_look_heads_apply(&heads,&lib,hrigs);
 }
 static const SomHairEdit *head_edit(const SomAppearance *a,const uint8_t img[SOM_RIG_BOX][SOM_RIG_BOX],unsigned who,unsigned hint){
     unsigned kind=0;
@@ -155,6 +157,47 @@ static void check(void){
     printf("%lu pictures measured\n",rigs);
     printf("%lu dressed pictures: %lu with a view nobody drew, %lu with a hidden socket, %lu with nothing to show\n",dressed,lack,hidden,empty);
 }
+/* A head whose front hides an eye hides that eye in every picture that shows
+ * it, and never the other one from the front. Each head's profile is its own. */
+static void check_heads(void){
+    static uint8_t out[BOX][BOX][3],on[BOX][BOX];
+    unsigned long eyes=0,shown=0,pairs=0;
+    /* the heads with a covered eye, then every covering item on each side */
+    for(unsigned h=0;h<lib.heads+2u*lib.count;h++){
+        const SomLookHead *k=h<lib.heads?&lib.head[h]:NULL;
+        const SomLookAsset *t=k?NULL:&lib.asset[(h-lib.heads)/2u];
+        if(k?!k->covers||!heads.count:!t->covers)continue;
+        const unsigned covered=k?k->covers-1u:(h-lib.heads)&1u;
+        SomAppearance a;som_appearance_init(&a);
+        if(k)snprintf(a.hair,sizeof(a.hair),"head.%02x",(unsigned)k->kind);
+        else{som_look_id_set(a.item[t->slot].id,t->id);a.item[t->slot].side=(uint8_t)covered;}
+        for(unsigned who=0;who<3u;who++)for(unsigned i=0;i<npics[who];i++){
+            const uint8_t (*img)[SOM_RIG_BOX]=(const uint8_t(*)[SOM_RIG_BOX])pics[who][i].img;
+            const SomLookFrame *f=dress(img,who,pics[who][i].view,&a,head_edit(&a,img,who,pics[who][i].view),out,on);
+            if(!f||f->rig.orient||!f->rig.eyes)continue;
+            unsigned open=0,other=0;
+            for(int y=f->rig.skull.y-3;y<=f->rig.skull.y+3;y++)for(int x=0;x<SOM_RIG_BOX;x++){
+                if(som_rig_class_at(&img[0][0],SOM_RIG_BOX,SOM_RIG_BOX,SOM_RIG_BOX,who,x,y)!=SOM_PX_EYE)continue;
+                const unsigned v=f->rig.view;
+                if(v!=SOM_RIG_LEFT&&v!=SOM_RIG_RIGHT&&v!=SOM_RIG_FRONT)continue;
+                const int left=v==SOM_RIG_LEFT||(v==SOM_RIG_FRONT&&2*x>f->socket.x2[SOM_LK_FACE][0]);
+                const int drawn=on[y+SOM_EDIT_MARGIN][x+SOM_EDIT_MARGIN]==2;
+                if((unsigned)!left!=covered){other++;open+=!drawn;continue;}
+                eyes++;
+                if(!drawn){shown++;
+                    CHECK(0,"%s on %s: the covered %s eye shows, %s view (%016llx)",k?a.hair:t->id,som_body_templates[who].asset_id,
+                          covered?"right":"left",som_look_view_names[v],(unsigned long long)pics[who][i].fp);}
+            }
+            if(other){pairs++;CHECK(open,"%s on %s: the open %s eye is hidden, %s view (%016llx)",k?a.hair:t->id,som_body_templates[who].asset_id,
+                          covered?"left":"right",som_look_view_names[f->rig.view&3u],(unsigned long long)pics[who][i].fp);}
+        }
+    }
+    unsigned from[5]={0};
+    for(unsigned i=0;i<heads.count;i++)for(unsigned v=0;v<4u;v++)from[som_head_entry(&heads,i)[SOM_HEAD_FROM+v]%5u]++;
+    printf("heads: %u, views: %u the game's, %u mirrored (same on both sides), %u completed by hand, %u stand-ins under a fringe, %u missing\n",
+           heads.count,from[SOM_HEAD_ROM],from[SOM_HEAD_MIRROR],from[SOM_HEAD_AUTHORED],from[SOM_HEAD_STANDIN],from[SOM_HEAD_NONE]);
+    printf("covered eyes: %lu pixels looked at, %lu show; open eyes: %lu pictures\n",eyes,shown,pairs);
+}
 int main(int argc,char **argv){
     if(argc<3||!load(argv[1])){fprintf(stderr,"usage: som_look_tool ROM sheet|look|check|bench ...\n");return 2;}
     som_look_pack_parse(&lib,som_look_base);
@@ -200,6 +243,28 @@ int main(int argc,char **argv){
         }
         return !sheet_write(argv[4]);
     }
+    if(!strcmp(argv[2],"heads")&&argc>4){
+        load_heads(argv[3]);
+        const int all=argc>5,S=3,W=30*S,H=34*S,C=all?2:1;
+        unsigned list[SOM_HEADS_MAX],n=0;
+        for(unsigned i=0;i<heads.count;i++)if(all||som_look_head_of(&lib,som_head_entry(&heads,i)[0]))list[n++]=i;
+        sheet(W*12*C,H*(int)((n+(unsigned)C-1u)/(unsigned)C));
+        for(unsigned i=0;i<n;i++){
+            SomAppearance a;som_appearance_init(&a);snprintf(a.hair,sizeof(a.hair),"head.%02x",(unsigned)som_head_entry(&heads,list[i])[0]);
+            const uint8_t *e=som_head_entry(&heads,list[i]);
+            printf("%2u %s back %u front %u right %u left %u\n",i,a.hair,e[SOM_HEAD_FROM],e[SOM_HEAD_FROM+1],e[SOM_HEAD_FROM+2],e[SOM_HEAD_FROM+3]);
+            for(unsigned who=0;who<3u;who++)for(unsigned v=0;v<4u;v++){          /* front, his right, back, his left */
+                static uint8_t img[SOM_RIG_BOX][SOM_RIG_BOX];const unsigned view=(const unsigned[]){1,2,0,3}[v];
+                if(!som_rig_standing(rom.rom,rom.size,who,view,img))continue;
+                const SomLookFrame *f=dress((const uint8_t(*)[SOM_RIG_BOX])img,who,view,&a,head_edit(&a,(const uint8_t(*)[SOM_RIG_BOX])img,who,view),out,on);
+                if(!f)continue;
+                const int cx=f->rig.skull.x+SOM_EDIT_MARGIN,cy=f->rig.skull.y+SOM_EDIT_MARGIN;
+                for(int y=cy-15;y<cy+19;y++)for(int x=cx-15;x<cx+15;x++)if(x>=0&&y>=0&&x<BOX&&y<BOX&&on[y][x])
+                    rect((int)((i%(unsigned)C)*12u+who*4u+v)*W+(x-cx+15)*S,(int)(i/(unsigned)C)*H+(y-cy+15)*S,S,S,out[y][x]);
+            }
+        }
+        return !sheet_write(argv[4]);
+    }
     collect();
     if(!strcmp(argv[2],"rig")&&argc>4){              /* rig LIST OUT: pictures by "fingerprint who" lines, eye and crown marked */
         FILE *f=fopen(argv[3],"r");if(!f)return 2;
@@ -239,6 +304,8 @@ int main(int argc,char **argv){
                ((double)(t1.tv_sec-t0.tv_sec)*1e6+(double)(t1.tv_nsec-t0.tv_nsec)/1e3)/(double)m,(double)px/(double)m);
         return 0;
     }
+    if(argc>3)load_heads(argv[3]);
+    check_heads();
     check();
     printf("%s: %d failures\n",failures?"FAILED":"ok",failures);
     return failures!=0||lib.errors!=0;

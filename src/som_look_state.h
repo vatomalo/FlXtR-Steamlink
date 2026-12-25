@@ -22,15 +22,8 @@ static size_t som_look_file(const char *path,char *out,size_t cap){
     return n;
 }
 static int som_look_file_write(const char *path,const char *text,size_t n){
-    char temp[300];snprintf(temp,sizeof(temp),"%s.tmp",path);
     mkdir(SOM_LOOK_DIR,0755);
-    FILE *f=fopen(temp,"wb");
-    if(!f)return 0;
-    int ok=fwrite(text,1,n,f)==n&&fflush(f)==0;
-    ok=fclose(f)==0&&ok;
-    if(ok){unlink(path);ok=rename(temp,path)==0;}
-    if(!ok)unlink(temp);
-    return ok;
+    return som_data_put(path,text,n);
 }
 static int som_look_name_order(const void *a,const void *b){return strcmp((const char*)a,(const char*)b);}
 static void som_look_load(int again){
@@ -53,6 +46,15 @@ static void som_look_load(int again){
         fprintf(stderr,"[som-ai] LOOKS pack %s: %u assets\n",names[i],got);
     }
     if(som_look_file(SOM_LOOK_CALIBRATION,text,sizeof(text)))som_look_pack_parse(&look_lib,text);
+    som_look_heads_apply(&head_pack,&look_lib,head_rigs);
+    for(unsigned i=0;i<head_pack.count;i++){
+        const uint8_t *e=som_head_entry(&head_pack,i);const unsigned m=som_head_standins(e);
+        for(unsigned v=0;v<4u;v++)if(m>>v&1u){
+            const SomLookHead *h=som_look_head_of(&look_lib,e[0]);
+            fprintf(stderr,"[som-ai] LOOKS head.%02x: no %s view drawn, the other profile stands in%s%s\n",(unsigned)e[0],som_look_view_names[v],
+                    h&&h->fringe[0]?" under ":"",h?h->fringe:"");
+        }
+    }
     for(unsigned i=0;i<look_lib.notes;i++)fprintf(stderr,"[som-ai] LOOKS %s\n",look_lib.note[i]);
     fprintf(stderr,"[som-ai] LOOKS %u assets, %u corrections, %u refused lines\n",look_lib.count,look_lib.fixes,look_lib.errors);
 }
@@ -134,12 +136,7 @@ static void som_look_saved(const char *dir,uint64_t owner){
     char text[SOM_LOOK_PARTY_TEXT],path[300];
     const size_t n=som_party_looks_format(party_look,text,sizeof(text));
     snprintf(path,sizeof(path),"%s/%016llx.look",dir,(unsigned long long)owner);
-    char temp[300];snprintf(temp,sizeof(temp),"%s/%016llx.looktmp",dir,(unsigned long long)owner);
-    FILE *f=n?fopen(temp,"wb"):NULL;
-    int ok=f&&fwrite(text,1,n,f)==n;
-    if(f){ok=fflush(f)==0&&ok;ok=fclose(f)==0&&ok;}
-    if(ok){unlink(path);ok=rename(temp,path)==0;}
-    if(!ok)fprintf(stderr,"[som-ai] LOOKS write failed: %s\n",path);
+    if(!som_data_put(path,text,n))fprintf(stderr,"[som-ai] LOOKS write failed: %s\n",path);
 }
 /* 1: the save's look file was read. */
 static int som_look_loaded(const char *dir,uint64_t owner){

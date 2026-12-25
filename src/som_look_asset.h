@@ -17,6 +17,7 @@
 #include <stdarg.h>
 #include "som_appearance.h"
 #include "som_anatomy.h"
+#include "som_anim_id.h"
 
 #define SOM_LOOK_PACK_VERSION 1u
 #define SOM_LOOK_ASSETS 160u
@@ -38,7 +39,7 @@ enum { SOM_LF_BEHIND=1,SOM_LF_SPARE_SKIN=2,SOM_LF_SPARE_HAIR=4,SOM_LF_SWAY=8,SOM
 typedef struct { uint32_t art; uint8_t has,w,h,socket,z,flags; int8_t dx,dy; } SomLookView;
 typedef struct {
     char id[SOM_LOOK_ID],name[SOM_LOOK_ID];
-    uint8_t slot,sided,mirror_safe,mirror_missing,bodies,hat,pack;
+    uint8_t slot,sided,mirror_safe,mirror_missing,bodies,hat,covers,pack;       /* covers: the eye on its side is never seen */
     uint8_t missing;                /* views nobody drew, a bit each (SOM_RIG_*) */
     SomLookColour colour,accent;
     SomLookView view[4][4][2];      /* [any, boy, girl, sprite][SOM_RIG_*][0 over, 1 behind the body] */
@@ -50,13 +51,24 @@ typedef struct {
     uint8_t who,view,family,z,hide;  /* 255: any; z 0: the asset's */
     int8_t dx,dy;
 } SomLookFix;
-/* A game head whose art is not the same on both sides. The ROM draws one
- * profile and flips it, so its other profile is not known: onesided says so in
- * the creator, and a fringe on the side its front view covers keeps that eye
- * covered from every direction. */
-typedef struct { uint8_t kind,side;char fringe[SOM_LOOK_ID]; } SomLookHead;
-#define SOM_LOOK_HEADS 32u
+/* What is known about a game head's sides (each looked at by eye):
+ *   head KIND both                      the same on both sides, the flipped profile is right
+ *   head KIND onesided [covers SIDE] [FRINGE SIDE]
+ * onesided: the ROM's one profile is wrong for one side. covers: the front
+ * view hides that eye of the character; the fringe worn on that side hides it
+ * from every direction.
+ *   headview KIND VIEW [from VIEW [flip]] [at X Y]
+ *   |rows                               letters as in assets, digits: the head's extra colours,
+ *                                       '.' keeps what is there, '_' clears it
+ * gives a view its own picture: completed (a few rows over the picture it is
+ * made from) or whole. Such a view counts as drawn. */
+typedef struct { uint8_t kind,onesided,covers,side;char fringe[SOM_LOOK_ID]; } SomLookHead;   /* covers: 0, 1 left, 2 right */
+typedef struct { uint32_t art;uint8_t kind,view,from,flip,x,y,w,h; } SomLookHeadView;
+#define SOM_LOOK_HEADS 64u
+#define SOM_LOOK_HEAD_VIEWS 96u
 typedef struct {
+    SomLookHeadView headview[SOM_LOOK_HEAD_VIEWS];unsigned headviews;
+    unsigned family_fixes;               /* corrections for an animation family: only then does the family matter */
     SomLookHead head[SOM_LOOK_HEADS];unsigned heads;
     SomLookAsset asset[SOM_LOOK_ASSETS];unsigned count;
     SomLookFix fix[SOM_LOOK_FIXES];unsigned fixes;
@@ -76,6 +88,14 @@ static inline int som_look_find(const SomLookLibrary *l,const char *id){
 /* letters: o x outline; d m l the item's dark, mid, light; D M L its accent;
  * h H g hair dark, mid, light; k K S skin dark, mid, light; w white; r red; . nothing */
 #define SOM_LOOK_LETTERS "odmlDMLhHgkKSxwr"
+#define SOM_LOOK_HEAD_LETTERS "ohHgkKSw01234567_"
+/* The far side of a profile has no eye, ear, shoulder, hip, hand or foot to
+ * hang on. An item for one side that asks for one from there would jump to the
+ * near side, so it is hidden, and the pack is told. */
+static inline int som_look_socket_paired(unsigned socket){
+    return socket==SOM_LK_EYE||socket==SOM_LK_EAR||socket==SOM_LK_SHOULDER||socket==SOM_LK_HIP||socket==SOM_LK_HAND||
+           socket==SOM_LK_FOOT||socket==SOM_LK_WEAPON;
+}
 /* The view a character's picture needs. mirror: draw it flipped. NULL: nothing to draw;
  * *lack 1: because nobody drew it. */
 static inline int som_look_drawn(const SomLookView v[2]){return v[0].has||v[1].has;}
@@ -100,10 +120,13 @@ static inline const SomLookView *som_look_view(const SomLookAsset *a,unsigned wh
     *lack=1;
     return NULL;
 }
+static inline const SomLookHead *som_look_head_of(const SomLookLibrary *l,unsigned kind){
+    for(unsigned i=0;i<l->heads;i++)if(l->head[i].kind==kind)return &l->head[i];
+    return NULL;
+}
 static inline const SomLookHead *som_look_head(const SomLookLibrary *l,const char *hair){
     unsigned kind=0;
-    if(sscanf(hair,"head.%x",&kind)==1)for(unsigned i=0;i<l->heads;i++)if(l->head[i].kind==kind)return &l->head[i];
-    return NULL;
+    return sscanf(hair,"head.%x",&kind)==1?som_look_head_of(l,kind):NULL;
 }
 /* The item worn in a slot: the chosen one, or a one-sided head's own fringe. */
 static inline SomLookItem som_look_worn(const SomLookLibrary *l,const SomAppearance *a,unsigned slot){
@@ -130,13 +153,18 @@ static inline void som_look_asset_finish(SomLookLibrary *l,SomLookAsset *a){
             a->missing|=(uint8_t)(1u<<v);
     }
     if(!any||!a->name[0]){som_look_note(l,"%s: %s, left out",a->id,any?"no name":"no art");l->errors++;l->count--;return;}
+    if(a->sided)for(unsigned b=0;b<4u;b++)for(unsigned o=0;o<2u;o++){
+        const SomLookView *v=&a->view[b][SOM_RIG_RIGHT][o];          /* worn left, seen from his right */
+        if(v->h&&som_look_socket_paired(v->socket))
+            som_look_note(l,"%s: right view hangs on the far %s, hidden",a->id,som_look_socket_names[v->socket]);
+    }
     if(a->sided&&a->mirror_safe){som_look_note(l,"%s: sided and mirror safe exclude each other",a->id);l->errors++;a->mirror_safe=0;}
     for(unsigned v=0;v<4u;v++)if(a->missing>>v&1u)som_look_note(l,"%s: no %s view",a->id,som_look_view_names[v]);
 }
 /* Read one pack. Returns the assets added. */
 static inline unsigned som_look_pack_parse(SomLookLibrary *l,const char *text){
     const unsigned before=l->count;
-    SomLookAsset *a=NULL;SomLookView *v=NULL;
+    SomLookAsset *a=NULL;SomLookView *v=NULL;SomLookHeadView *hv=NULL;
     unsigned line_no=0;int headed=0,skip=0;
 #define SOM_LOOK_BAD(...) do{som_look_note(l,__VA_ARGS__);l->errors++;}while(0)
     for(const char *p=text;p&&*p;){
@@ -149,6 +177,14 @@ static inline unsigned som_look_pack_parse(SomLookLibrary *l,const char *text){
         if(len>=sizeof(s)){SOM_LOOK_BAD("line %u is too long",line_no);continue;}
         memcpy(s,at,len);s[len]=0;
         if(!s[0]||s[0]=='#')continue;
+        if(s[0]=='|'&&hv){                             /* a row of a head's view */
+            const size_t w=strlen(s+1);
+            if(!w||hv->x+w>16u||hv->y+hv->h>=16u||(hv->h&&w!=hv->w)||strspn(s+1,"." SOM_LOOK_HEAD_LETTERS)!=w||l->art_used+w>SOM_LOOK_ART){
+                SOM_LOOK_BAD("line %u: head %02x art row refused",line_no,hv->kind);l->headviews--;hv=NULL;continue;
+            }
+            hv->w=(uint8_t)w;memcpy(l->art+l->art_used,s+1,w);l->art_used+=(unsigned)w;hv->h++;
+            continue;
+        }
         if(s[0]=='|'){                                /* a row of the view above */
             if(!v)continue;
             const size_t w=strlen(s+1);
@@ -158,7 +194,7 @@ static inline unsigned som_look_pack_parse(SomLookLibrary *l,const char *text){
             v->w=(uint8_t)w;memcpy(l->art+l->art_used,s+1,w);l->art_used+=(unsigned)w;v->h++;v->has=1;
             continue;
         }
-        v=NULL;
+        v=NULL;hv=NULL;
         char k[16]="",w1[32]="",w2[32]="",w3[32]="";
         const int got=sscanf(s,"%15s %31s %31s %31s",k,w1,w2,w3);
         if(!headed){
@@ -178,12 +214,36 @@ static inline unsigned som_look_pack_parse(SomLookLibrary *l,const char *text){
             a->slot=SOM_LS_COUNT;a->bodies=7u;a->pack=(uint8_t)l->packs;skip=0;
             continue;
         }
-        if(!strcmp(k,"head")){                         /* head KIND onesided [FRINGE left|right] */
+        if(!strcmp(k,"head")){
             unsigned kind=0;
-            char w4[32]="";
-            if(sscanf(w1,"%x",&kind)!=1||kind>255u||strcmp(w2,"onesided")||l->heads>=SOM_LOOK_HEADS){SOM_LOOK_BAD("line %u: head line refused",line_no);continue;}
-            SomLookHead *h=&l->head[l->heads++];memset(h,0,sizeof(*h));h->kind=(uint8_t)kind;
-            if(sscanf(s,"%*s %*s %*s %31s %31s",w3,w4)==2&&som_look_id_ok(w3)){som_look_id_set(h->fringe,w3);h->side=!strcmp(w4,"right");}
+            char w4[32]="",w5[32]="",w6[32]="";
+            const int one=!strcmp(w2,"onesided");
+            if(sscanf(w1,"%x",&kind)!=1||kind>255u||(!one&&strcmp(w2,"both"))||l->heads>=SOM_LOOK_HEADS){SOM_LOOK_BAD("line %u: head line refused",line_no);continue;}
+            SomLookHead *h=&l->head[l->heads++];memset(h,0,sizeof(*h));h->kind=(uint8_t)kind;h->onesided=(uint8_t)one;
+            w3[0]=0;(void)sscanf(s,"%*s %*s %*s %31s %31s %31s %31s",w3,w4,w5,w6);
+            if(one&&!strcmp(w3,"covers")){h->covers=!strcmp(w4,"left")?1u:!strcmp(w4,"right")?2u:0u;strcpy(w3,w5);strcpy(w4,w6);
+                if(!h->covers)SOM_LOOK_BAD("line %u: covers left or covers right",line_no);}
+            if(one&&w3[0]&&som_look_id_ok(w3)&&(!strcmp(w4,"left")||!strcmp(w4,"right"))){som_look_id_set(h->fringe,w3);h->side=!strcmp(w4,"right");}
+            else if(w3[0])SOM_LOOK_BAD("line %u: head line: a fringe and its side",line_no);
+            continue;
+        }
+        if(!strcmp(k,"headview")){
+            unsigned kind=0;const int iv=som_look_name_index(som_look_view_names,4u,w2);
+            if(sscanf(w1,"%x",&kind)!=1||kind>255u||iv<0||l->headviews>=SOM_LOOK_HEAD_VIEWS){SOM_LOOK_BAD("line %u: head view refused",line_no);continue;}
+            hv=&l->headview[l->headviews++];memset(hv,0,sizeof(*hv));
+            hv->kind=(uint8_t)kind;hv->view=hv->from=(uint8_t)iv;hv->art=l->art_used;
+            const char *t=s;char word[16];int step=0,skip3=3,ok=1;
+            while(ok&&sscanf(t,"%15s%n",word,&step)==1){
+                t+=step;
+                if(skip3){skip3--;continue;}
+                int x=0,y=0;
+                if(!strcmp(word,"from")&&sscanf(t,"%15s%n",word,&step)==1&&som_look_name_index(som_look_view_names,4u,word)>=0){
+                    t+=step;hv->from=(uint8_t)som_look_name_index(som_look_view_names,4u,word);}
+                else if(!strcmp(word,"flip"))hv->flip=1;
+                else if(!strcmp(word,"at")&&sscanf(t,"%d %d%n",&x,&y,&step)==2&&x>=0&&y>=0&&x<16&&y<16){t+=step;hv->x=(uint8_t)x;hv->y=(uint8_t)y;}
+                else ok=0;
+            }
+            if(!ok){SOM_LOOK_BAD("line %u: head view: unknown word %s",line_no,word);l->headviews--;hv=NULL;}
             continue;
         }
         if(!strcmp(k,"fix")){                          /* fix ID WHO VIEW FAMILY|PICTURE|* DX DY [Z] [hide] */
@@ -196,7 +256,11 @@ static inline unsigned som_look_pack_parse(SomLookLibrary *l,const char *text){
             som_look_id_set(f->id,id);f->who=iw<0?255u:(uint8_t)iw;f->view=iv<0?255u:(uint8_t)iv;f->family=255u;
             unsigned long long fp=0;unsigned fam=0;
             if(sscanf(what,"family:%u",&fam)==1&&fam<SOM_ANIM_FAMILY_COUNT)f->family=(uint8_t)fam;
-            else if(strcmp(what,"*")&&sscanf(what,"%llx",&fp)==1)f->picture=fp;
+            else if(!strncmp(what,"family:",7u)&&som_look_name_index(som_anim_names,SOM_ANIM_FAMILY_COUNT,what+7)>=0)
+                f->family=(uint8_t)som_look_name_index(som_anim_names,SOM_ANIM_FAMILY_COUNT,what+7);
+            else if(strcmp(what,"*")&&strspn(what,"0123456789abcdefABCDEF")==strlen(what)&&sscanf(what,"%llx",&fp)==1&&fp)f->picture=fp;
+            else if(strcmp(what,"*")){SOM_LOOK_BAD("line %u: family:NAME, a picture or *",line_no);l->fixes--;continue;}
+            l->family_fixes+=f->family!=255u;
             f->dx=(int8_t)dx;f->dy=(int8_t)dy;f->z=(uint8_t)z;f->hide=!strcmp(tail,"hide");
             continue;
         }
@@ -210,7 +274,8 @@ static inline unsigned som_look_pack_parse(SomLookLibrary *l,const char *text){
             if(!strcmp(w1,"safe"))a->mirror_safe=1;
             else if(!strcmp(w1,"missing"))a->mirror_missing=1;
             else SOM_LOOK_BAD("%s: mirror safe or mirror missing",a->id);
-        }else if(!strcmp(k,"hat"))a->hat=1;             /* gives way to the class's headgear */
+        }else if(!strcmp(k,"covers")&&!strcmp(w1,"eye"))a->covers=1;
+        else if(!strcmp(k,"hat"))a->hat=1;             /* gives way to the class's headgear */
         else if(!strcmp(k,"bodies")){
             a->bodies=0;
             for(unsigned b=0;b<3u;b++)if(strstr(s,som_look_body_names[b]))a->bodies|=(uint8_t)(1u<<b);
@@ -263,21 +328,22 @@ static inline const SomLookFix *som_look_fix_find(const SomLookLibrary *l,const 
     }
     return best;
 }
-/* Exactly one line per (asset, who, view, picture): replace or add. */
-static inline SomLookFix *som_look_fix_put(SomLookLibrary *l,const char *id,unsigned who,unsigned view,uint64_t picture){
+/* Exactly one line per (asset, who, view, family, picture): replace or add. */
+static inline SomLookFix *som_look_fix_put(SomLookLibrary *l,const char *id,unsigned who,unsigned view,unsigned family,uint64_t picture){
     for(unsigned i=0;i<l->fixes;i++){
         SomLookFix *f=&l->fix[i];
-        if(f->who==who&&f->view==view&&f->picture==picture&&f->family==255u&&!strcmp(f->id,id))return f;
+        if(f->who==who&&f->view==view&&f->picture==picture&&f->family==family&&!strcmp(f->id,id))return f;
     }
     if(l->fixes>=SOM_LOOK_FIXES)return NULL;
     SomLookFix *f=&l->fix[l->fixes++];memset(f,0,sizeof(*f));
-    som_look_id_set(f->id,id);f->who=(uint8_t)who;f->view=(uint8_t)view;f->family=255u;f->picture=picture;
+    som_look_id_set(f->id,id);f->who=(uint8_t)who;f->view=(uint8_t)view;f->family=(uint8_t)family;f->picture=picture;
+    l->family_fixes+=family!=255u;
     return f;
 }
 static inline size_t som_look_fix_format(const SomLookFix *f,char *out,size_t cap){
     char what[32];
     if(f->picture)snprintf(what,sizeof(what),"%016llx",(unsigned long long)f->picture);
-    else if(f->family!=255u)snprintf(what,sizeof(what),"family:%u",(unsigned)f->family);
+    else if(f->family!=255u)snprintf(what,sizeof(what),"family:%s",f->family<SOM_ANIM_FAMILY_COUNT?som_anim_names[f->family]:"?");
     else strcpy(what,"*");
     const int n=snprintf(out,cap,"fix %s %s %s %s %d %d %u%s\n",f->id,f->who<3u?som_look_body_names[f->who]:"*",
                          f->view<4u?som_look_view_names[f->view]:"*",what,f->dx,f->dy,(unsigned)f->z,f->hide?" hide":"");

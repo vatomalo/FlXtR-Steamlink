@@ -238,8 +238,9 @@ static inline void som_look_item(const SomLookInput *in,unsigned slot,const uint
         const SomLookView *v=&pair[layer];
         if(!v->h)continue;
         const unsigned socket=v->socket;
-        /* a socket on the far side has no place of its own in a profile: the near one of the pair stands in */
-        const unsigned ss=f->socket.ok[socket][side]?side:f->socket.ok[socket][side^1u]?side^1u:2u;
+        /* An item for one side hangs on that side or not at all: the far ear's ring never shows on
+         * the near ear. An item that is the same on both sides takes the near one. */
+        const unsigned ss=f->socket.ok[socket][side]?side:!a->sided&&f->socket.ok[socket][side^1u]?side^1u:2u;
         if(ss==2u){f->hidden|=1u;continue;}
         const int x2=f->socket.x2[socket][ss],sy=f->socket.y[socket][ss];
         const int dx=v->dx+(fix?fix->dx:0),dy=v->dy+(fix?fix->dy:0);
@@ -264,11 +265,24 @@ static inline void som_look_item(const SomLookInput *in,unsigned slot,const uint
             som_look_put(c,x,y,z,rgb);
         }
         }
+        /* An eye it hides stays hidden where a crouch or a tumble moves the eye from under the drawing:
+         * eye whites on that side the item did not reach take its middle shade. */
+        const unsigned v=f->rig.view;
+        if(a->covers&&f->rig.eyes&&(v==SOM_RIG_FRONT||v==(side?SOM_RIG_RIGHT:SOM_RIG_LEFT))){
+            const unsigned z=som_look_slot_z[slot];uint8_t rgb[3];
+            const int hair=slot==SOM_LS_FRINGE||slot==SOM_LS_REAR;
+            (void)som_look_letter(in,hair,hair?'H':'m',(const uint8_t(*)[3])item,(const uint8_t(*)[3])accent,rgb);
+            for(int y=f->rig.skull.y-3;y<=f->rig.skull.y+3;y++)for(int x=0;x<SOM_RIG_BOX;x++){
+                if(y<0||y>=SOM_RIG_BOX||som_rig_class_at(&up[0][0],SOM_RIG_BOX,SOM_RIG_BOX,SOM_RIG_BOX,in->who,x,y)!=SOM_PX_EYE)continue;
+                if(v==SOM_RIG_FRONT&&(2*x>f->socket.x2[SOM_LK_FACE][0])==(side!=0u))continue;
+                if(c->z[y+SOM_EDIT_MARGIN][x+SOM_EDIT_MARGIN]<z)som_look_put(c,x,y,z,rgb);
+            }
+        }
     }
 }
 static inline uint64_t som_look_key(const SomLookInput *in,uint64_t picture,uint64_t look){
     uint64_t h=picture^look*3u;
-    const uint8_t more[8]={(uint8_t)in->hint,(uint8_t)in->worn,(uint8_t)in->sway,(uint8_t)in->family,
+    const uint8_t more[8]={(uint8_t)in->hint,(uint8_t)in->worn,(uint8_t)in->sway,(uint8_t)(in->lib->family_fixes?in->family:255u),
                            (uint8_t)in->lib->revision,(uint8_t)(in->lib->revision>>8),(uint8_t)(in->edit!=NULL),(uint8_t)in->who};
     for(unsigned i=0;i<8u;i++){h^=more[i];h*=1099511628211ull;}
     for(unsigned i=0;i<32u;i++){h^=in->pal[i];h*=1099511628211ull;}

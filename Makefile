@@ -629,6 +629,12 @@ test-som-anatomy:
 	$(CC) $(CFLAGS) tests/som_anatomy_test.c -o build/som-anatomy-test
 	./build/som-anatomy-test
 
+.PHONY: test-som-paths
+test-som-paths:
+	mkdir -p build
+	$(CC) $(CFLAGS) -D_GNU_SOURCE tests/som_paths_test.c -o build/som-paths-test
+	./build/som-paths-test
+
 .PHONY: test-som-look
 test-som-look:
 	mkdir -p build

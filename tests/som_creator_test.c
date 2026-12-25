@@ -93,7 +93,7 @@ int main(void){
     som_creator_tint(palette,0,3);
     assert(palette[10]&&palette[11]);
     /* a head pack: parse, roles, the hero's palette entry for each role */
-    static uint8_t pk[10+2*SOM_HEAD_ENTRY];
+    static uint8_t pk[10+2*SOM_HEAD_ENTRY3];
     memcpy(pk,"SOMHEAD3",8);pk[8]=2;
     uint8_t *e=pk+10;
     e[0]=0x9D;e[1]=10;e[4]=20;e[7]=30;e[10]=1;e[11]=200;e[12]=0;e[13]=0;
@@ -111,6 +111,16 @@ int main(void){
      assert(!som_head_eyes(som_head_entry(&hp,0),0,&x,&y));                     /* from behind: none */
      assert(som_head_eyes(som_head_entry(&hp,0),1,&x,&y)&&x==7&&y==11);
      x=y=0;assert(som_head_eyes(som_head_entry(&hp,0),2,&x,&y)&&x==7&&y==11);} /* side: the front's */
+    /* a version 3 file is read as four views: the left one a mirror, and says so */
+    {const uint8_t *h=som_head_entry(&hp,0);
+     assert(som_head_role(h,2,5,5)==6&&som_head_role(h,3,10,5)==6&&!som_head_role(h,3,5,5));
+     assert(h[SOM_HEAD_FROM+2]==SOM_HEAD_ROM&&h[SOM_HEAD_FROM+3]==SOM_HEAD_MIRROR&&!som_head_standins(h));
+     /* a version 4 file: its own left profile is kept as it is */
+     static uint8_t p4[10+SOM_HEAD_ENTRY];memcpy(p4,"SOMHEAD4\1\0",10);memcpy(p4+10,h,SOM_HEAD_ENTRY);
+     p4[10+SOM_HEAD_PIXELS+3*256+5*16+2]=0x83;p4[10+SOM_HEAD_FROM+3]=SOM_HEAD_AUTHORED;
+     SomHeadPack four;memset(&four,0,sizeof(four));assert(som_heads_parse(&four,p4,sizeof(p4))&&four.count==1);
+     assert(som_head_role(som_head_entry(&four,0),3,2,5)==3&&!som_head_role(som_head_entry(&four,0),2,13,5));
+     assert(!som_heads_parse(&four,p4,sizeof(p4)-1)&&!four.count);}
     uint8_t live[32]={0};
     live[2*13]=31;                                   /* entry 13: pure red */
     assert(som_head_index(e,0,6,live)==6&&som_head_index(e,1,5,live)==6&&som_head_index(e,2,7,live)==7);

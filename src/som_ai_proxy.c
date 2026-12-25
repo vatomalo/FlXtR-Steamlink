@@ -664,6 +664,7 @@ static const SomHeadRig *som_head_rig_of(const uint8_t *e){
     for(unsigned i=0;e&&i<head_pack.count;i++)if(som_head_entry(&head_pack,i)==e)return head_rigs[i].valid?&head_rigs[i]:NULL;
     return NULL;
 }
+#include "som_look_heads.h"
 #include "som_look_state.h"
 /* look_hair[w]: 0 native, 1-5 own-hair styles (som_hair_styles.h),
  * 6+ ROM heads; the leader has precompiled variants, other slots use the
@@ -21769,7 +21770,7 @@ static void som_video_refresh_inner(const void *data,unsigned width,unsigned hei
                 int ux0,uy0;
                 if(som_npc_work_compose(&ukemi_draw,ram,frame_number,&img[0][0],SOM_ARMOUR_BOX,&ux0,&uy0)){
                     SomLookDraw draw=som_look_draw_of(who,ram);
-                    draw.play=0;draw.edit=som_look_drawn_after(who,ram,(const uint8_t(*)[SOM_RIG_BOX])img,ux0,uy0,width,height,pitch);
+                    draw.play=0;draw.family=SOM_ANIM_DODGE;draw.edit=som_look_drawn_after(who,ram,(const uint8_t(*)[SOM_RIG_BOX])img,ux0,uy0,width,height,pitch);
                     som_armour_hero(overlay_frame,width,height,pitch,pixel_format,ram,oam_shown,
                         (const uint8_t*)backend_retro_get_memory_data(RETRO_MEMORY_VIDEO_RAM),
                         main_depth&&depth_pitch>=SOM_CAM_W?main_depth:NULL,depth_pitch,who,img,ux0,uy0,&draw);

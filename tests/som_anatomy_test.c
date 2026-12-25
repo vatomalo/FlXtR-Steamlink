@@ -23,14 +23,15 @@ static void draw_boy(uint8_t img[48][48],int ox,int oy,unsigned view){
 static void make_head(uint8_t *e,uint8_t kind){
     memset(e,0,SOM_HEAD_ENTRY);
     e[0]=kind;e[1]=e[2]=e[3]=40;e[4]=e[5]=e[6]=80;e[7]=e[8]=e[9]=120;
-    for(unsigned v=0;v<3u;v++){
+    for(unsigned v=0;v<4u;v++){
         uint8_t *px=e+SOM_HEAD_PIXELS+v*256u;
         for(int y=1;y<8;y++)for(int x=3;x<13;x++)px[y*16+x]=(uint8_t)(0x80|(y<3?4:3));  /* hair: rows 1-7 */
         for(int y=8;y<15;y++)for(int x=4;x<12;x++)px[y*16+x]=7;                         /* face 8-14 */
     }
     e[SOM_HEAD_EYES+0]=e[SOM_HEAD_EYES+1]=0xFF;                  /* back: none */
     e[SOM_HEAD_EYES+2]=8;e[SOM_HEAD_EYES+3]=10;                  /* front eyes 8, 10 */
-    e[SOM_HEAD_EYES+4]=10;e[SOM_HEAD_EYES+5]=10;                 /* side eye 10, 10 */
+    e[SOM_HEAD_EYES+4]=10;e[SOM_HEAD_EYES+5]=10;                 /* right profile: its eye 10, 10 */
+    e[SOM_HEAD_LEFT_EYE]=5;e[SOM_HEAD_LEFT_EYE+1]=10;            /* left: the mirror */
 }
 
 int main(void){
@@ -90,7 +91,7 @@ int main(void){
     static uint8_t e[SOM_HEAD_ENTRY];make_head(e,0xA7);
     SomHeadRig hr;assert(som_head_rig_measure(e,&hr)&&hr.valid);
     assert(hr.view[1].skull.x==8&&hr.view[1].skull.y==10);      /* front: the pack's eyes */
-    assert(hr.view[2].skull.x==10);                               /* side: its own eye */
+    assert(hr.view[2].skull.x==10&&hr.view[3].skull.x==5&&hr.view[3].skull.y==10);   /* each profile its own eye */
     assert(hr.view[0].skull.y==hr.view[0].crown.y+(10-1));        /* back: crown + its front distance */
     /* placement: socket to socket, the side mirrored with the pixels */
     draw_boy(img,10,5,SOM_RIG_FRONT);assert(som_rig_measure_hero(img,0,SOM_RIG_FRONT,&r));

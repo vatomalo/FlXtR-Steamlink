@@ -8,6 +8,7 @@ asset fringe.veil
 name Veil over one eye
 slot fringe
 sided
+covers eye
 view front eye -3 -5
 |..HHHo.
 |.hHgHHo
@@ -430,6 +431,7 @@ asset face.patch
 name Eyepatch
 slot face
 sided
+covers eye
 colour 3c3c48
 view front eye -5 -2
 |d.......
@@ -940,18 +942,36 @@ end
 fix head.hat sprite right * -3 0
 fix head.hat sprite left * -3 0
 
-# ---- the game's heads that differ from side to side ----
-# Both kinds have one profile in the ROM, flipped for the other: flagged in
-# the creator. Where the front view hides an eye, a fringe keeps it hidden.
-head 80 onesided
-head 8d onesided
-head 90 onesided
-head 9a onesided
-head a4 onesided fringe.swept right
-head a7 onesided
+# ---- the game's heads whose sides were in question ----
+# Each looked at in all its pictures (docs/SOM-APPEARANCE.md has the table).
+# The ROM has one profile per head, facing right.
+# 80 8d e4: the band's tails hang from the back of the head, both profiles show them
+head 80 both
+head 8d both
+head e4 both
+# 9a: the same on both sides, its front picture only sits one pixel aside
+head 9a both
+head a7 both
+# 90: the cap's tip falls to his left; the ROM shows the front's picture from behind
+head 90 both
+headview 90 back from back flip
+# a8: the light band crosses his right side only
 head a8 onesided
-head b1 onesided fringe.veil right
-head b2 onesided
-head b4 onesided fringe.swept left
+headview a8 left at 2 2
+|.H.H.....
+|H...H....
+|H..H.H...
+|...H..HH.
+|HH..H..HH
+# cf: the turban's knot is over his right ear
 head cf onesided
-head e4 onesided
+headview cf left at 10 6
+|.gg.
+|HHHH
+|gggg
+|.gg.
+# the front view hides an eye: the fringe hides it from the side too
+head a4 onesided covers right fringe.veil right
+head b1 onesided covers right fringe.veil right
+head b2 onesided covers right fringe.veil right
+head b4 onesided covers left fringe.veil left

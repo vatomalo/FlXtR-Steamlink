@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "../src/som_look_comp.h"
+#include "../src/som_look_heads.h"
 #include "../src/som_look_base.h"
 static SomLookLibrary lib;
 int main(void){
@@ -66,6 +67,62 @@ int main(void){
     /* companions of the game's one-sided heads */
     som_appearance_init(&a);som_look_id_set(a.hair,"head.b1");
     assert(som_look_active(&lib,&a)&&som_look_worn(&lib,&a,SOM_LS_FRINGE).side==SOM_SIDE_RIGHT);
+    /* four views of a head: completed by hand, stand-ins named, and undone by a reload */
+    {static uint8_t f[10+2*SOM_HEAD_ENTRY3];memcpy(f,"SOMHEAD3\2\0",10);
+     for(unsigned i=0;i<2u;i++){uint8_t *e=f+10+i*SOM_HEAD_ENTRY3;e[0]=(uint8_t)(0x11+i);e[37]=8;e[38]=10;e[39]=10;e[40]=10;
+        for(unsigned v=0;v<3u;v++){uint8_t *px=e+41+v*256u;for(int y=1;y<8;y++)for(int x=3;x<13;x++)px[y*16+x]=0x83;for(int y=8;y<15;y++)for(int x=4;x<12;x++)px[y*16+x]=7;}
+        e[41+2*256+4*16+12]=0x84;}                      /* a light lock at the profile's edge */
+     static SomHeadPack hp;static SomHeadRig rig[2];static SomLookLibrary hl;
+     assert(som_heads_parse(&hp,f,sizeof(f)));
+     som_look_pack_parse(&hl,"som-look-pack 1 h\nhead 11 onesided covers right\nhead 12 onesided\n"
+                             "headview 12 left at 3 4\n|h_\nheadview 12 back from back flip\nheadview 12 left sideways\nheadview 12 left at 15 0\n|hh\n");
+     assert(hl.heads==2u&&hl.headviews==2u&&hl.errors==2u&&hl.head[0].covers==2u);
+     som_look_heads_apply(&hp,&hl,rig);
+     assert(som_head_standins(som_head_entry(&hp,0))==1u<<SOM_RIG_RIGHT&&!som_head_standins(som_head_entry(&hp,1)));
+     assert(som_head_role(som_head_entry(&hp,1),3,3,4)==2&&!som_head_role(som_head_entry(&hp,1),3,4,4));
+     assert(som_head_role(som_head_entry(&hp,1),2,12,4)==4);          /* the right profile is untouched */
+     assert(rig[0].valid&&rig[0].view[3].skull.x==5&&rig[0].view[2].skull.x==10);
+     memset(&hl,0,sizeof(hl));som_look_heads_apply(&hp,&hl,rig);
+     assert(som_head_role(som_head_entry(&hp,1),3,3,4)==4&&!som_head_standins(som_head_entry(&hp,0)));}
+    /* an ear ring on the far ear does not move to the near one */
+    {static SomLookLibrary e;static uint8_t img[SOM_RIG_BOX][SOM_RIG_BOX];uint8_t pal16[32];memset(pal16,0x21,sizeof(pal16));
+     som_look_pack_parse(&e,"som-look-pack 1 e\nasset t.ring\nname RING\nslot ear\nsided\nview front ear 0 0\n|ww\nview left ear 0 0\n|ww\n"
+                            "view right ear 0 0\n|ww\nview back none\nend\n");
+     assert(e.count==1u&&e.notes==1u);                /* and the pack's author is told */
+     for(int y=8;y<20;y++)for(int x=16;x<32;x++)img[y][x]=y<15?3:7;
+     img[17][28]=15;for(int y=20;y<32;y++)for(int x=17;x<31;x++)img[y][x]=11;
+     static SomLookCache c;SomAppearance l;som_appearance_init(&l);som_look_id_set(l.item[SOM_LS_EAR].id,"t.ring");
+     for(unsigned side=0;side<2u;side++){
+        l.item[SOM_LS_EAR].side=(uint8_t)side;
+        SomLookInput in={(const uint8_t(*)[SOM_RIG_BOX])img,NULL,pal16,&l,&e,0,SOM_RIG_RIGHT,0,0,255u};
+        const SomLookFrame *fr=som_look_dress(&c,&in,0);assert(fr&&fr->rig.view==SOM_RIG_RIGHT);
+        assert(side?fr->n>0:fr->n==0&&fr->hidden);}}
+    /* which animation: the number and state, the script's frames, never a guess */
+    assert(som_anim_family(0,1)==SOM_ANIM_WALK&&som_anim_family(0x20,1)==SOM_ANIM_ATTACK&&som_anim_family(0x80,4)==SOM_ANIM_TECHNIQUE);
+    assert(som_anim_family(0x40,0x86)==SOM_ANIM_KNOCKDOWN&&som_anim_family(0,0x7F)==SOM_ANIM_UNKNOWN);
+    {static uint8_t rom[0x120000];static SomAnimTrack t;uint8_t o[0x200]={0};
+     for(unsigned a=0;a<SOM_ANIM_POSES*3u;a++){rom[0x110000+SOM_ART_POSES+2*a]=0x00;rom[0x110001+SOM_ART_POSES+2*a]=0x80;}
+     rom[0x118000]=0xFF;                               /* every pose empty, but: */
+     rom[0x110000+SOM_ART_POSES+0]=0x10;               /* standing at 8010: one step */
+     rom[0x118010]=1;rom[0x118011]=5;rom[0x118012]=0xFF;
+     rom[0x110000+SOM_ART_POSES+6]=0x20;               /* walking at 8020: two steps, then a jump to 8040 */
+     rom[0x118020]=1;rom[0x118021]=7;rom[0x118022]=1;rom[0x118023]=8;rom[0x118024]=0xF1;rom[0x118025]=0x40;rom[0x118026]=0x80;
+     rom[0x118040]=1;rom[0x118041]=9;rom[0x118042]=0xFF;
+     o[0x17]=0x80;
+     o[0x16]=0x12;assert(som_anim_track(&t,o,rom,sizeof(rom))==SOM_ANIM_IDLE&&t.exact==1);
+     o[0x11]=1;assert(som_anim_track(&t,o,rom,sizeof(rom))==SOM_ANIM_IDLE&&t.kept==1);     /* the number is a tick ahead */
+     o[0x16]=0x22;assert(som_anim_track(&t,o,rom,sizeof(rom))==SOM_ANIM_WALK);
+     o[0x16]=0x42;assert(som_anim_track(&t,o,rom,sizeof(rom))==SOM_ANIM_WALK&&t.exact==3);  /* past the jump */
+     o[0x11]=6;assert(som_anim_track(&t,o,rom,sizeof(rom))==SOM_ANIM_WALK&&t.kept==2);
+     o[0x11]=7;assert(som_anim_track(&t,o,rom,sizeof(rom))==SOM_ANIM_WALK&&t.found==1);     /* neither number: by the address */
+     o[0x16]=0x90;for(unsigned i=1;i<3u;i++)assert(som_anim_track(&t,o,rom,sizeof(rom))==SOM_ANIM_UNKNOWN&&t.unknown==i);
+     static uint8_t small[16];memset(&t,0,sizeof(t));(void)som_anim_track(&t,o,small,sizeof(small));}   /* a cut ROM: no crash */
+    /* corrections for one move */
+    {static SomLookLibrary m;som_look_pack_parse(&m,"som-look-pack 1 m\nfix t.a boy front * 1 0\nfix t.a boy front family:walk 2 0\nfix t.a boy front family:nothing 3 0\n");
+     assert(m.fixes==2u&&m.family_fixes==1u&&m.errors==1u);
+     assert(som_look_fix_find(&m,"t.a",0,1,SOM_ANIM_WALK,1)->dx==2&&som_look_fix_find(&m,"t.a",0,1,SOM_ANIM_IDLE,1)->dx==1&&
+            som_look_fix_find(&m,"t.a",0,1,SOM_ANIM_UNKNOWN,1)->dx==1);
+     char line[160];assert(som_look_fix_format(&m.fix[1],line,sizeof(line))&&strstr(line,"family:walk"));}
     puts("som_look_test ok");
     return 0;
 }

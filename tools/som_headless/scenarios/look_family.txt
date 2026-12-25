@@ -1,0 +1,26 @@
+# The look knows which animation each hero is in (som_anim_id.h), and a
+# correction for one move applies in that move only.
+#! start rabites.state
+#! expect-log LOOKS family BOY idle
+#! expect-log LOOKS family BOY walk
+#! expect-log LOOKS family BOY attack
+#! expect-no-log LOOKS family BOY unknown
+#! expect-no-log unknown [1-9]
+cmd camera_off
+frames 60
+cmd look_item_0_face_face.patch_left
+frames 5
+cmd look_family
+hold DOWN 20
+hold DOWN 1
+cmd look_family
+frames 60
+hold B 4
+frames 8
+cmd look_family
+frames 6
+cmd look_family
+frames 90
+cmd look_family
+cmd look_parity
+frames 2

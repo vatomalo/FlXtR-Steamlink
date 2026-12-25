@@ -10,7 +10,7 @@
 #include "som_overlay.h"
 #include "vendor/libretro.h"
 #include "som_hair.h"
-#include "som_heads.h"
+#include "som_look_heads.h"
 #include "som_hair_styles.h"
 #include "som_look_asset.h"
 #include "som_disciplines.h"
@@ -50,6 +50,7 @@ enum {                                            /* row kinds; arg: slot or cha
     SOM_CR_OUTFIT,SOM_CR_CLASS,SOM_CR_PRESET,SOM_CR_SAVE,SOM_CR_LOAD,SOM_CR_EXPORT,SOM_CR_IMPORT,SOM_CR_UNDO,SOM_CR_REDO,
     SOM_CR_RANDOM,SOM_CR_RESET,SOM_CR_RANDOM_ALL,SOM_CR_RESET_ALL,
     SOM_CR_ANIM,SOM_CR_WEAPON,SOM_CR_FACING,SOM_CR_ZOOM,SOM_CR_PLAY,SOM_CR_FRAME,SOM_CR_ADJUST };
+enum { SOM_ADJUST_VIEW,SOM_ADJUST_MOVE,SOM_ADJUST_PICTURE };
 typedef struct { uint8_t kind,arg; } SomCreatorRow;
 #define SOM_CREATOR_ROWS 32u
 #define SOM_CREATOR_SHOWN 9u
@@ -335,7 +336,7 @@ static inline int som_creator_input(SomCreator *m,int slot,uint16_t buttons,cons
     if(m->editing==2u){                                    /* calibration: the item follows the d-pad */
         const char *id=m->look.item[m->slider%SOM_LS_COUNT].id;
         if((step||move)&&id[0]){som_look_id_set(m->adjust_id,id);m->adjust_dx=(int8_t)step;m->adjust_dy=(int8_t)move;m->adjust_done=0;}
-        if(pressed&SOM_CR_BIT(X))m->adjust_scope^=1u;      /* this direction, or this one picture */
+        if(pressed&SOM_CR_BIT(X))m->adjust_scope=(uint8_t)((m->adjust_scope+1u)%3u);   /* this direction, this move, or this one picture */
         if(pressed&SOM_CR_BIT(L)&&m->step)m->step--;
         if(pressed&SOM_CR_BIT(R))m->step++;
         if(pressed&SOM_CR_BIT(SELECT))m->facing=(uint8_t)((m->facing+1u)%4u);
@@ -420,8 +421,14 @@ static inline void som_creator_row_text(const SomCreator *m,SomCreatorRow r,cons
     for(char *q=value;*q;q++)*q=(char)toupper((unsigned char)*q);
 }
 /* What is not right about a choice, for the line under the list. NULL: fine. */
-static inline const char *som_creator_warning(const SomCreator *m,const SomLookLibrary *lib,int lack,unsigned fit){
-    if(som_look_head(lib,m->look.hair))return "ONE PROFILE DRAWN, FLIPPED";
+static inline const char *som_creator_warning(const SomCreator *m,const SomLookLibrary *lib,const SomHeadPack *heads,unsigned view,int lack,unsigned fit){
+    const unsigned at=som_creator_hair_at(&m->look,heads);
+    if(at>=SOM_OWN_STYLES){
+        const unsigned miss=som_head_standins(som_head_entry(heads,at-SOM_OWN_STYLES));
+        static const char *const none[4]={"NO BACK VIEW OF THIS HEAD","NO FRONT VIEW OF THIS HEAD","NO RIGHT VIEW OF THIS HEAD","NO LEFT VIEW OF THIS HEAD"};
+        for(unsigned i=0;i<4u;i++){const unsigned v=(view+i)%4u;if(miss>>v&1u&&!som_look_worn(lib,&m->look,SOM_LS_FRINGE).id[0])return none[v];}
+        if(miss>>(view&3u)&1u)return "FRINGE STANDS IN HERE";
+    }
     if(!strncmp(m->look.hair,"head.",5u)&&fit)return fit==1u?"ROUGH FIT":"POOR FIT, FACE KEPT";
     for(unsigned s=0;s<SOM_LS_COUNT;s++)if(m->look.item[s].id[0]&&!som_creator_asset(lib,m->look.item[s].id))return "AN ITEM'S PACK IS MISSING";
     return lack?"NO ART FROM THIS SIDE":NULL;
@@ -476,7 +483,7 @@ static inline void som_creator_draw(const SomCreator *m,uint8_t *pixels,unsigned
         SOM_CR_LABEL(value,SOM_CREATOR_LIST_X+4,SOM_CREATOR_LIST_Y+3,0,gold);
         static const char *const help[]={"D-PAD: MOVE IT","L/R: FRAME","SELECT: TURN","X: APPLIES TO"};
         for(unsigned i=0;i<4u;i++)SOM_CR_LABEL(help[i],SOM_CREATOR_LIST_X+4,SOM_CREATOR_LIST_Y+20+(int)i*13,0,text);
-        SOM_CR_LABEL(m->adjust_scope?"  THIS ONE PICTURE":"  THIS DIRECTION",SOM_CREATOR_LIST_X+4,SOM_CREATOR_LIST_Y+72,0,mint);
+        SOM_CR_LABEL(m->adjust_scope==SOM_ADJUST_PICTURE?"  THIS ONE PICTURE":m->adjust_scope==SOM_ADJUST_MOVE?"  THIS MOVE":"  THIS DIRECTION",SOM_CREATOR_LIST_X+4,SOM_CREATOR_LIST_Y+72,0,mint);
         SOM_CR_LABEL("B DONE (SAVED)",128,206,1,mint);
         if(m->message_frames)SOM_CR_LABEL(m->message,128,193,1,gold);
         return;

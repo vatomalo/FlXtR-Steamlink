@@ -315,17 +315,17 @@ static int som_look_command(const char *c){
         for(unsigned i=0;i<3u;i++){
             const SomLookWatch *t=&look_watch[i];unsigned poses=0;
             for(unsigned p=0;p<256u;p++)poses+=t->pose[p>>3]>>(p&7u)&1u;
-            fprintf(stderr,"[som-ai] RIG WATCH %s: %lu frames, %u poses, %lu changes, %lu unknown, %lu late, %lu different, %lu left over (%lu lit or behind; party: %lu cut by the screen, %lu held)\n",
-                    som_party_names[i],t->frames,poses,t->changes,t->unknown,t->late,t->other,t->left,t->lit,rig_cut,rig_held);
+            fprintf(stderr,"[som-ai] RIG WATCH %s: %lu frames, %u poses, %lu changes, %lu unknown, %lu late, %lu different, %lu left over (%lu lit or behind; party: %lu cut by the screen, %lu torn frames)\n",
+                    som_party_names[i],t->frames,poses,t->changes,t->unknown,t->late,t->other,t->left,t->lit,rig_cut,frame.torn);
         }
         return 1;
     }
     if(!strcmp(c,"family")){                       /* which animation each hero is in, and how it was told */
         const uint8_t *ram=som_live_wram();
         for(unsigned i=0;ram&&i<SOM_PARTY_MEMBERS;i++){
-            const uint8_t *o=ram+0xE000u+0x200u*i;size_t size=0;const uint8_t *rom=som_art_rom(&size);
+            const uint8_t *o=ram+0xE000u+0x200u*i;
             if(o[0]!=1u)continue;
-            const unsigned f=som_anim_track(&look_anim[i],o,rom,size);
+            const unsigned f=frame.actor[i].family;
             fprintf(stderr,"[som-ai] LOOKS family %s %s: state %02X number %02X facing %02X frame %u script %04X; exact %lu, kept %lu, found %lu, unknown %lu\n",
                     som_party_names[i],f<SOM_ANIM_FAMILY_COUNT?som_anim_names[f]:"unknown",o[0x1C],o[0x11],o[0x10],som_word(o+0x26)>>1,som_word(o+0x16),
                     look_anim[i].exact,look_anim[i].kept,look_anim[i].found,look_anim[i].unknown);
@@ -406,7 +406,7 @@ static unsigned som_look_shown(const uint8_t canvas[SOM_EDIT_BOX][SOM_EDIT_BOX],
 static void som_look_parity(unsigned width,unsigned height,size_t pitch,const uint8_t *ram,const uint8_t *oam,const uint8_t *vram,
                             const uint8_t *depth,unsigned depth_pitch){
     const int asked=look_parity_wanted;
-    if((!asked&&!look_watching)||look_parity_size<(size_t)height*pitch||ram[0xE4]!=1u||ram[0xE6]!=0x0Fu)return;
+    if((!asked&&!look_watching)||look_parity_size<(size_t)height*pitch||!frame.field||frame.light!=15u)return;
     look_parity_wanted=0;
     const unsigned sx=width>=512u?2u:1u,sy=height>=400u?2u:1u,bpp=pixel_format==1?4u:2u;
     static uint8_t cover[SOM_ARMOUR_COVER][SOM_ARMOUR_COVER],held[224][256];
@@ -415,8 +415,8 @@ static void som_look_parity(unsigned width,unsigned height,size_t pitch,const ui
         uint8_t img[SOM_ARMOUR_BOX][SOM_ARMOUR_BOX];int x0,y0;
         const uint8_t *o=ram+0xE000u+0x200u*who;
         if(o[0]!=1u||!som_armour_compose(oam,vram,who,img,&x0,&y0))continue;
-        som_rig_see(who,ram,img,&x0,&y0);
-        const SomLookDraw d=som_look_draw_of(who,ram);
+        (void)som_rig_see(who,(const uint8_t(*)[SOM_RIG_BOX])img);
+        const SomLookDraw d=som_look_draw_of(who);
         som_look_preview(&party_look[who],who,d.cls,(const uint8_t(*)[SOM_RIG_BOX])img,d.facing,d.pal,d.sway,NULL,0,NULL,d.family,NULL,NULL);
         const unsigned layer=som_owner_sprite_depth(oam,who)&31u;
         const unsigned covered=som_armour_cover(oam,vram,who,x0-8,y0-8,cover);

@@ -238,7 +238,7 @@ static void som_people_prepare(void){
     if(people_marks){memset(people_marks,0,128);people_marks=NULL;}
     people_count=0;people_oam=NULL;
     const uint8_t *ram=on_turbo&&test_enabled&&som_people_on()?som_live_wram():NULL;
-    if(!ram||ram[0xE4]!=1u||!oam_shown_valid)return;
+    if(!ram||!frame.valid||!oam_shown_valid)return;
     if(mode_state.mode==SOM_MODE_SPY&&mode_state.phase!=SOM_MODE_IDLE)return;      /* there a uniform tells who is who */
     const unsigned map=som_word(ram+0xDCu)&0x1FFu;
     if(map!=people_map){people_map=map;people_evening=world_clock/SOM_GEN_MINUTE%20u>=15u;people_wear=0;}      /* a quarter of the time is evening */
@@ -285,7 +285,7 @@ static struct { struct { uint32_t mark;uint8_t view;uint64_t picture;uint8_t pal
 /* After the frame: colours and what reaches past the sprites. */
 static void som_people_draw(uint8_t *pixels,unsigned width,unsigned height,size_t pitch,const uint8_t *ram,
                             const uint8_t *oam,const uint8_t *vram,const uint8_t *depth,unsigned depth_pitch){
-    if(!people_count||!pixels||!ram||!oam||!vram||ram[0xE4]!=1u||ram[0xE6]!=0x0Fu)return;
+    if(!people_count||!pixels||!ram||!oam||!vram||!som_frame_lit())return;
     const unsigned sx=width>=512u?2u:1u,sy=height>=400u?2u:1u,bpp=pixel_format==1?4u:2u;
     const int W=(int)(width/sx),H=(int)(height/sy);
     people_stat.frames++;
@@ -333,7 +333,7 @@ static void som_people_draw(uint8_t *pixels,unsigned width,unsigned height,size_
             unsigned q=votes[c][1]>votes[c][0]?1u:0u;if(votes[c][2]>votes[c][q])q=2u;
             if(votes[c][q]){screen[c]=cand[c][q];known[c]=votes[c][q]>=2u;}
         }
-        unsigned lit[3];som_look_light(pixel_format,pal,screen,known,lit);
+        unsigned lit[3];som_look_light(pixel_format,pal,screen,known,lit);som_frame_undim(lit);
         const int cx=x0-8,cy=y0-8;
         static uint8_t cover[SOM_ARMOUR_COVER][SOM_ARMOUR_COVER];
         const unsigned covered=som_armour_cover_front(oam,vram,s->piece[0],cx,cy,cover);

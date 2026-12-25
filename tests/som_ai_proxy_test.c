@@ -828,15 +828,15 @@ int main(void){
     {
         SomPerfWindow w;memset(&w,0,sizeof(w));w.nominal_us=16639;
         for(unsigned i=0;i<100;i++)som_perf_add(&w,SOM_PERF_RUN,i<90?1000u:20000u);
-        assert(som_perf_percentile(&w.phase[SOM_PERF_RUN],50)==1250u);
-        assert(som_perf_percentile(&w.phase[SOM_PERF_RUN],95)==20250u);
+        assert(som_perf_percentile(&w.phase[SOM_PERF_RUN],50)==1050u);
+        assert(som_perf_percentile(&w.phase[SOM_PERF_RUN],95)==20050u);
         assert(w.phase[SOM_PERF_RUN].max_us==20000u);
         som_perf_add(&w,SOM_PERF_RUN,900000u);                       /* overflow bucket */
         assert(som_perf_percentile(&w.phase[SOM_PERF_RUN],100)==900000u);
         som_perf_interval(&w,16600);som_perf_interval(&w,30000);som_perf_interval(&w,40000);
         som_perf_interval(&w,16700);som_perf_interval(&w,26000);
         assert(w.late==3&&w.late_streak_max==2&&w.late_streak==1);
-        char text[4096];
+        char text[8192];
         assert(som_perf_json(&w,text,sizeof(text),1,0.5,0.1,1,0,2,3)>0);
         assert(strstr(text,"\"late\":3")&&strstr(text,"\"run\":{\"n\":101")&&
                strstr(text,"\"nominal_fps\":60.100"));

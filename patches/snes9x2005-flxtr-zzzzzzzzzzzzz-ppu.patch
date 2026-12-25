@@ -1,0 +1,21 @@
+diff --git a/libretro.c b/libretro.c
+--- a/libretro.c
++++ b/libretro.c
+@@ -782,6 +782,17 @@
+    return flxtr_obj_marked;
+ }
+ 
++/* What the picture is drawn from, as it is now: sprite table (544 bytes),
++ * colours (256, BGR555), brightness 0..15 (0x80: the screen is off). */
++RETRO_API const uint8_t *retro_flxtr_ppu(const uint16_t **colours, unsigned *brightness)
++{
++   if (colours)
++      *colours = PPU.CGDATA;
++   if (brightness)
++      *brightness = PPU.Brightness | (PPU.ForcedBlanking ? 0x80 : 0);
++   return PPU.OAMData;
++}
++
+ extern const uint16_t *flxtr_name_skin;
+ extern unsigned flxtr_name_layers;
+ extern unsigned flxtr_name_actor;

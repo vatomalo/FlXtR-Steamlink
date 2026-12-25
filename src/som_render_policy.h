@@ -84,6 +84,20 @@ static inline void som_render_policy_update(SomRenderPolicy *p,const uint8_t *r,
              p->context==SOM_RENDER_DIALOGUE)&&p->party_alive&&!p->transition)
         p->visible=SOM_RV_CHARACTER|SOM_RV_HAIR_ARMOUR|SOM_RV_CLASS_BARS;
 }
+/* $A170 and $1D00 tell a choice prompt, but the text engine also passes
+ * through those values for a single frame when a field message opens or
+ * closes, with no event running ($D0 clear). Believed at once, that hid the
+ * whole HUD for one frame (2026-12-25, every few item and spell names in a
+ * fight). Without an event they have to stay for SOM_RP_PROMPT_FRAMES. */
+#define SOM_RP_PROMPT_FRAMES 3u
+typedef struct { SomRenderPolicy last;unsigned held; } SomRenderSettle;
+static inline void som_render_policy_settle(SomRenderPolicy *p,SomRenderSettle *s){
+    if(p->context==SOM_RENDER_DIALOGUE&&!p->event){
+        if(s->held<SOM_RP_PROMPT_FRAMES)s->held++;
+        if(s->held<SOM_RP_PROMPT_FRAMES&&s->last.valid&&s->last.map==p->map&&!s->last.transition){*p=s->last;return;}
+    }else s->held=0;
+    s->last=*p;
+}
 static inline int som_render_policy_allows(const SomRenderPolicy *p,unsigned category){
     return p&&(p->visible&category)==category;
 }

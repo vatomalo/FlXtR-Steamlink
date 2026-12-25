@@ -170,7 +170,8 @@ OPT = os.environ.get("SOM_HEADLESS_OPT", "-Os")
 # SOM_HEADLESS_ASAN=1: build the proxy with the address checker; a write or read
 # outside its memory stops the run with the source line (local runs only).
 ASAN = os.environ.get("SOM_HEADLESS_ASAN") == "1"
-ASAN_FLAGS = " -g -fno-omit-frame-pointer -fsanitize=address" if ASAN else ""
+PROFILE = " -g" if os.environ.get("SOM_HEADLESS_KEEP_SO") else ""
+ASAN_FLAGS = PROFILE + " -g -fno-omit-frame-pointer -fsanitize=address" if ASAN else PROFILE
 
 
 def asan_env():
@@ -274,6 +275,8 @@ def main(argv=None):
         work = Path(tmp)
         if args.host or not build_cached(work, run_dir):
             build(work, run_dir, bool(args.host))
+        if os.environ.get("SOM_HEADLESS_KEEP_SO"):      # with its symbols, for profile.py
+            shutil.copy(work / "som_ai_proxy_test.so", os.environ["SOM_HEADLESS_KEEP_SO"])
         (work / "scenario.txt").write_text(script)
         start = "-" if args.start == "-" else run_dir + "/start" + (".srm" if args.start.endswith(".srm") else ".state")
         rom = run_dir + "/" + TURBO_NAME

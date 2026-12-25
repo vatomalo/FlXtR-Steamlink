@@ -23,7 +23,11 @@
  *   mix        music mixing into audio batches
  *   pump       music file read into the ring
  *   wram       WRAM / hot snapshot export for the AI
- *   proxy      run - core - video - audio - overlay - mix (proxy's own work) */
+ *   proxy      run - core - video - audio - overlay - mix (proxy's own work)
+ * Inside overlay: text (copy, HUD text lifted off), people (villagers),
+ * clothes (the party's), effects, light, camera (scaling), hud. Inside core:
+ * tiles (hair and build, while the sprites are drawn); inside tiles or
+ * clothes: rig (composing the heroes from the sprite table, finding the pose). */
 #ifndef FLXTR_SOM_PERF_H
 #define FLXTR_SOM_PERF_H
 #include <stdint.h>
@@ -32,14 +36,17 @@
 #include <time.h>
 
 #define SOM_PERF_WINDOW 600u            /* frames per report, ~10 s */
-#define SOM_PERF_BUCKET_US 250u         /* histogram resolution */
-#define SOM_PERF_BUCKETS 256u           /* 0..64 ms, then overflow */
+#define SOM_PERF_BUCKET_US 50u         /* histogram resolution */
+#define SOM_PERF_BUCKETS 1280u          /* 0..64 ms, then overflow */
 
 enum { SOM_PERF_INTERVAL, SOM_PERF_RUN, SOM_PERF_CORE, SOM_PERF_VIDEO, SOM_PERF_AUDIO,
        SOM_PERF_OVERLAY, SOM_PERF_MIX, SOM_PERF_PUMP, SOM_PERF_WRAM, SOM_PERF_PROXY,
-       SOM_PERF_TACTICS, SOM_PERF_PHASES };
+       SOM_PERF_TACTICS,
+       SOM_PERF_TILES, SOM_PERF_RIG, SOM_PERF_TEXT, SOM_PERF_PEOPLE, SOM_PERF_CLOTHES,
+       SOM_PERF_EFFECTS, SOM_PERF_LIGHT, SOM_PERF_CAMERA, SOM_PERF_HUD, SOM_PERF_PHASES };
 static const char *const som_perf_names[SOM_PERF_PHASES]={
-    "interval","run","core","video","audio","overlay","mix","pump","wram","proxy","tactics"};
+    "interval","run","core","video","audio","overlay","mix","pump","wram","proxy","tactics",
+    "tiles","rig","text","people","clothes","effects","light","camera","hud"};
 
 typedef struct {
     uint32_t hist[SOM_PERF_BUCKETS+1u];

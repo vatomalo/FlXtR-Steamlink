@@ -26,7 +26,15 @@
  *   unload                   retro_unload_game (exit-time hooks)
  *   reset                    retro_reset (the console's reset: back to the title)
  *   dump NAME                write OUTDIR/NAME.wram (128 KiB), NAME.sram and NAME.vram
- *   bench N                  run N frames and report frame timings
+ *   bench N [BTN]            run N frames and report frame timings; BTN[,BTN] held,
+ *                            BTN* tapped (6 of 12 frames), walk: round in a square
+ *   prof N [BTN]             the same with a 1 ms sampling profile (profile.py names it)
+ *   watch NAME               from here on compare every picture with the two before it
+ *   watch-end [PX]           report flicker since: pixels that change for one picture and
+ *                            change back, black pictures between others, picture size
+ *                            changes, jumps in brightness; the worst three pictures go to
+ *                            OUTDIR/NAME-1..3.ppm. Fails above PX pixels, or on a black
+ *                            picture or a size change (PX left out: only reports)
  *   trace N                  hash visible pixels after each of N frames
  *   audio NAME               from now on record the audio output (raw stereo
  *                            s16) to OUTDIR/NAME.raw
@@ -57,7 +65,11 @@
  * load error. Every line of output starts with "[harness]" so the runner
  * can separate it from the proxy's "[som-ai]" log. No ROM data is written
  * anywhere but OUTDIR. */
+#define _GNU_SOURCE
 #include <dlfcn.h>
+#include <signal.h>
+#include <sys/time.h>
+#include <ucontext.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -88,8 +100,105 @@ static int box_checked;
 static unsigned long box_open,box_wrong,box_native;
 static unsigned box_worst,box_worst_x,box_worst_y;
 static void box_frame(const void *data,unsigned w,unsigned h,size_t pitch);
+/* prof N: like bench N, with the program counter noted every millisecond of
+ * its own CPU time; the most seen addresses go to the log, relative to the
+ * library they are in. tools/som_headless/profile.py names them. */
+#define PROF_MAX 60000u
+static uintptr_t prof_pc[PROF_MAX],prof_lr[PROF_MAX];static volatile unsigned prof_n;
+static void prof_tick(int sig,siginfo_t *si,void *u){
+    (void)sig;(void)si;const ucontext_t *c=(const ucontext_t*)u;
+    if(prof_n>=PROF_MAX)return;
+#if defined(__arm__)
+    prof_pc[prof_n]=(uintptr_t)c->uc_mcontext.arm_pc;prof_lr[prof_n]=(uintptr_t)c->uc_mcontext.arm_lr;
+#elif defined(__x86_64__)
+    prof_pc[prof_n]=(uintptr_t)c->uc_mcontext.gregs[REG_RIP];prof_lr[prof_n]=0;
+#else
+    (void)c;prof_pc[prof_n]=prof_lr[prof_n]=0;
+#endif
+    prof_n++;
+}
+static void prof_run(int on){
+    struct sigaction sa;memset(&sa,0,sizeof(sa));sa.sa_sigaction=prof_tick;sa.sa_flags=SA_SIGINFO|SA_RESTART;
+    struct itimerval t;memset(&t,0,sizeof(t));
+    if(on){prof_n=0;sigaction(SIGPROF,&sa,NULL);t.it_interval.tv_usec=t.it_value.tv_usec=1000;}
+    setitimer(ITIMER_PROF,&t,NULL);
+}
+static void prof_report(unsigned long frames){
+    fprintf(stderr,"[harness] prof %u samples in %lu frames\n",prof_n,frames);
+    for(unsigned i=0;i<prof_n;i++){
+        Dl_info d,l;const int ok=dladdr((void*)prof_pc[i],&d)&&d.dli_fname,ol=dladdr((void*)prof_lr[i],&l)&&l.dli_fname;
+        const char *f=ok?strrchr(d.dli_fname,'/'):NULL,*g=ol?strrchr(l.dli_fname,'/'):NULL;
+        fprintf(stderr,"P %s %lx %s %lx\n",ok?(f?f+1:d.dli_fname):"?",(unsigned long)(prof_pc[i]-(ok?(uintptr_t)d.dli_fbase:0)),
+                ol?(g?g+1:l.dli_fname):"?",(unsigned long)(prof_lr[i]-(ol?(uintptr_t)l.dli_fbase:0)));
+    }
+}
+/* ---- consecutive pictures ------------------------------------------------ */
+#define WATCH_W 256u
+#define WATCH_H 224u
+static struct {
+    int on;char name[64];uint16_t f[3][WATCH_W*WATCH_H],worst[3][WATCH_W*WATCH_H];
+    unsigned have,w,h,worst_px,over,shakes,sizes,blanks;unsigned long n,worst_at,size_at,blank_at,jump_at,repeats;double mean[3],jump;
+} watch;
+static unsigned long frame;
+static void watch_frame(const void *data,unsigned w,unsigned h,size_t pitch){
+    if(!watch.on)return;
+    watch.n++;
+    if(!data){watch.repeats++;return;}
+    const unsigned sx=w>=512u?2u:1u,sy=h>=400u?2u:1u;
+    if(watch.w&&(w!=watch.w||h!=watch.h)){watch.sizes++;watch.size_at=frame;}
+    watch.w=w;watch.h=h;
+    memmove(watch.f[0],watch.f[1],2u*sizeof(watch.f[0]));watch.mean[0]=watch.mean[1];watch.mean[1]=watch.mean[2];
+    uint16_t *to=watch.f[2];unsigned long sum=0;
+    memset(to,0,sizeof(watch.f[2]));
+    for(unsigned y=0;y<WATCH_H&&y*sy<h;y++){
+        const uint8_t *row=(const uint8_t*)data+(size_t)y*sy*pitch;
+        for(unsigned x=0;x<WATCH_W&&x*sx<w;x++){
+            unsigned r_,g_,b_;
+            if(pixel_format==RETRO_PIXEL_FORMAT_XRGB8888){const uint32_t p=((const uint32_t*)(const void*)row)[x*sx];r_=p>>19&31u;g_=p>>11&31u;b_=p>>3&31u;}
+            else{const uint16_t p=((const uint16_t*)(const void*)row)[x*sx];b_=p&31u;
+                if(pixel_format==RETRO_PIXEL_FORMAT_RGB565){r_=p>>11&31u;g_=p>>6&31u;}else{r_=p>>10&31u;g_=p>>5&31u;}}
+            to[y*WATCH_W+x]=(uint16_t)(r_<<10|g_<<5|b_);sum+=r_+g_+b_;
+        }
+    }
+    watch.mean[2]=(double)sum/(3.0*31.0*WATCH_W*WATCH_H);
+    if(watch.have<3u)watch.have++;
+    if(watch.have>1u){double d=watch.mean[2]-watch.mean[1];if(d<0)d=-d;if(d>watch.jump){watch.jump=d;watch.jump_at=frame;}}
+    if(watch.have<3u)return;
+    if(watch.mean[1]<0.002&&watch.mean[0]>0.01&&watch.mean[2]>0.01){watch.blanks++;watch.blank_at=frame-1ul;}
+    unsigned px=0;
+    for(unsigned i=0;i<WATCH_W*WATCH_H;i++)px+=watch.f[0][i]==watch.f[2][i]&&watch.f[0][i]!=watch.f[1][i];
+    if(px>200u){       /* the whole picture moved and came back (a hit's shake, a pan over a pattern): not flicker */
+        unsigned still=0,best=0,n=0;
+        for(int dy=-4;dy<=4;dy++)for(int dx=-4;dx<=4;dx++){
+            unsigned hit=0;n=0;
+            for(int y=8;y<152;y+=5)for(int x=8;x<248;x+=5){n++;hit+=watch.f[0][(unsigned)y*WATCH_W+(unsigned)x]==watch.f[1][(unsigned)(y+dy)*WATCH_W+(unsigned)(x+dx)];}
+            if(!dx&&!dy)still=hit;else if(hit>best)best=hit;
+        }
+        if(best>still&&best*2u>n){watch.shakes++;return;}
+    }
+    watch.over+=px>200u;
+    if(px>watch.worst_px){watch.worst_px=px;watch.worst_at=frame-1ul;memcpy(watch.worst,watch.f,sizeof(watch.f));}
+}
+static int watch_end(long most){
+    int bad=0;
+    watch.on=0;
+    fprintf(stderr,"[harness] watch %s %lu pictures: worst single-picture change %u px (frame %lu), %u pictures over 200 px, %u moved, black %u, size changes %u, "
+            "largest brightness step %.3f (frame %lu), repeated %lu\n",watch.name,watch.n,watch.worst_px,watch.worst_at,watch.over,watch.shakes,watch.blanks,watch.sizes,watch.jump,watch.jump_at,watch.repeats);
+    if(most>=0&&(long)watch.worst_px>most){bad=1;fprintf(stderr,"[harness] FAIL watch %s: %u px flicker at frame %lu (allowed %ld)\n",watch.name,watch.worst_px,watch.worst_at,most);}
+    if(most>=0&&watch.blanks){bad=1;fprintf(stderr,"[harness] FAIL watch %s: a black picture at frame %lu\n",watch.name,watch.blank_at);}
+    if(most>=0&&watch.sizes){bad=1;fprintf(stderr,"[harness] FAIL watch %s: the picture size changed %u times, last at frame %lu\n",watch.name,watch.sizes,watch.size_at);}
+    for(unsigned k=0;watch.worst_px>200u&&k<3u;k++){
+        char path[640];snprintf(path,sizeof(path),"%s/%s-%u.ppm",outdir,watch.name,k+1u);
+        FILE *o=fopen(path,"wb");if(!o)continue;
+        fprintf(o,"P6\n%u %u\n255\n",WATCH_W,WATCH_H);
+        for(unsigned i=0;i<WATCH_W*WATCH_H;i++){const unsigned c=watch.worst[k][i];const uint8_t p[3]={(uint8_t)((c>>10&31u)<<3),(uint8_t)((c>>5&31u)<<3),(uint8_t)((c&31u)<<3)};fwrite(p,1,3,o);}
+        fclose(o);fprintf(stderr,"[harness] shot %s %ux%u\n",path,WATCH_W,WATCH_H);
+    }
+    return !bad;
+}
 static void video(const void *data,unsigned w,unsigned h,size_t pitch){
     if(!training)box_frame(data,w,h,pitch);
+    if(!training&&data!=RETRO_HW_FRAME_BUFFER_VALID)watch_frame(data,w,h,pitch);
     if(training||!data||data==RETRO_HW_FRAME_BUFFER_VALID)return;
     void *copy=realloc(frame_copy,h*pitch);
     if(!copy)return;
@@ -527,7 +636,7 @@ int main(int argc,char **argv){
     if(training)return 2;
     FILE *script=fopen(argv[4],"r");
     if(!script){fprintf(stderr,"[harness] FAIL cannot read script %s\n",argv[4]);return 2;}
-    char line[256];unsigned long frame=0,line_no=0;int failures=0,mark_x=0,mark_y=0;
+    char line[256];unsigned long line_no=0;int failures=0,mark_x=0,mark_y=0;
     while(fgets(line,sizeof(line),script)){
         line_no++;
         line[strcspn(line,"\r\n")]=0;
@@ -535,7 +644,13 @@ int main(int argc,char **argv){
         uint8_t *ram=(uint8_t*)mem(RETRO_MEMORY_SYSTEM_RAM);
         char a[64]={0},b[200]={0},op[4]={0};unsigned long k=0,v=0,addr=0;
         if(sscanf(line,"frames %lu",&k)==1){for(unsigned long i=0;i<k;i++){run();frame++;}}
-        else if(sscanf(line,"bench %lu",&k)==1&&k){
+        else if((sscanf(line,"bench %lu",&k)==1||sscanf(line,"prof %lu",&k)==1)&&k){
+            const int prof=line[0]=='p';
+            /* bench|prof N [BTN[,BTN]]: held; BTN* taps it, 6 frames of 12; "walk" goes round in a square */
+            a[0]=0;(void)sscanf(line,"%*s %*u %63s",a);const int walk=!strcmp(a,"walk"),tap=strchr(a,'*')!=NULL;
+            if(tap)*strchr(a,'*')=0;
+            const unsigned held=a[0]&&!walk?button_mask(a):0u;if(held==0xFFFFFFFFu)return 2;
+            char side[4][8]={"UP","RIGHT","DOWN","LEFT"};unsigned sides[4];for(unsigned i=0;i<4u;i++)sides[i]=button_mask(side[i]);
             if(k>SIZE_MAX/sizeof(double))return 2;
             double *samples=malloc(k*sizeof(*samples));
             if(!samples)return 2;
@@ -545,8 +660,10 @@ int main(int argc,char **argv){
             const double deadline=av.timing.fps>0 ? 1000.0/av.timing.fps : 0;
             double total=0;
             unsigned long misses=0;
+            if(prof)prof_run(1);
             clock_gettime(CLOCK_MONOTONIC,&begin);
             for(unsigned long i=0;i<k;i++){
+                buttons=(uint16_t)(walk?sides[i/20u%4u]:tap&&i%12u>=6u?0u:held);
                 run();frame++;
                 clock_gettime(CLOCK_MONOTONIC,&end);
                 samples[i]=elapsed_ms(begin,end);
@@ -554,6 +671,8 @@ int main(int argc,char **argv){
                 if(deadline>0&&samples[i]>deadline)misses++;
                 begin=end;
             }
+            buttons=0;
+            if(prof){prof_run(0);prof_report(k);}
             const double mean=total/k;
             double variance=0;
             for(unsigned long i=0;i<k;i++){
@@ -569,6 +688,8 @@ int main(int argc,char **argv){
                     deadline,misses,variance/k);
             free(samples);
         }
+        else if(!strncmp(line,"watch ",6)&&sscanf(line,"watch %63s",a)==1){memset(&watch,0,sizeof(watch));snprintf(watch.name,sizeof(watch.name),"%s",a);watch.on=1;}
+        else if(!strncmp(line,"watch-end",9)){long most=-1;(void)sscanf(line+9,"%ld",&most);if(!watch_end(most))failures++;}
         else if(sscanf(line,"trace %lu",&k)==1){
             for(unsigned long i=0;i<k;i++){
                 run();frame++;

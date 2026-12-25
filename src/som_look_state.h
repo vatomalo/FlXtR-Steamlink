@@ -72,6 +72,7 @@ static void som_look_dressed(unsigned who){
 static void som_look_set(unsigned who,const SomAppearance *a){
     if(who>=SOM_PARTY_MEMBERS)return;
     som_heads_load();som_look_load(0);
+    look_generation[who]+=memcmp(&look_own[who],a,sizeof(*a))!=0;
     look_own[who]=*a;som_look_dressed(who);
     look_hair[who]=(uint8_t)som_creator_hair_at(a,&head_pack);
     if(!look_hair[who]&&strcmp(a->hair,"native"))fprintf(stderr,"[som-ai] LOOKS %s: hairstyle %s is not here, own hair shown\n",som_party_names[who],a->hair);

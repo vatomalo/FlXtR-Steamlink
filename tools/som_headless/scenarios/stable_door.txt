@@ -1,0 +1,59 @@
+#! start campaign/real_potos_village_20261113.state
+#! expect-no-log LEDGER .* not dressed:
+#! expect-log LEDGER BOY: shown [0-9]+, not dressed 0,
+# Doors: the customised hero, the panels, the camera and the light fade with the picture. Before 2026-12-25 the first frames went out raw: 70 % of the screen changed for one picture.
+frames 60
+cmd look_hair_0_head.81
+cmd look_hair_1_head.a7
+cmd look_hair_2_head.a1
+cmd look_item_0_fringe_fringe.veil_right
+cmd look_item_0_face_face.patch_left
+cmd look_item_0_ear_ear.hoop_left
+cmd look_item_0_shoulder_shoulder.plate_left
+cmd look_item_0_cloak_cloak.long_both
+cmd look_item_0_waist_waist.satchel_left
+cmd look_item_0_rear_rear.braid_both
+cmd look_item_1_fringe_fringe.veil_right
+cmd look_item_1_face_face.patch_left
+cmd look_item_1_ear_ear.hoop_left
+cmd look_item_1_shoulder_shoulder.plate_left
+cmd look_item_1_cloak_cloak.long_both
+cmd look_item_1_waist_waist.satchel_left
+cmd look_item_1_rear_rear.braid_both
+cmd look_item_2_fringe_fringe.veil_right
+cmd look_item_2_face_face.patch_left
+cmd look_item_2_ear_ear.hoop_left
+cmd look_item_2_shoulder_shoulder.plate_left
+cmd look_item_2_cloak_cloak.long_both
+cmd look_item_2_waist_waist.satchel_left
+cmd look_item_2_rear_rear.braid_both
+cmd look_colour_0_upper_a02020
+cmd look_colour_0_lower_304080
+cmd look_colour_0_feet_604020
+cmd look_colour_0_gloves_c0a040
+cmd look_colour_0_eyes_30c060
+cmd look_colour_0_hair_c060a0
+cmd look_colour_1_upper_a02020
+cmd look_colour_1_lower_304080
+cmd look_colour_1_feet_604020
+cmd look_colour_1_gloves_c0a040
+cmd look_colour_1_eyes_30c060
+cmd look_colour_1_hair_c060a0
+cmd look_colour_2_upper_a02020
+cmd look_colour_2_lower_304080
+cmd look_colour_2_feet_604020
+cmd look_colour_2_gloves_c0a040
+cmd look_colour_2_eyes_30c060
+cmd look_colour_2_hair_c060a0
+frames 30
+cmd ledger_reset
+watch door
+hold UP 40
+until u16 00DC == 259 300
+until_field 900
+frames 60
+hold DOWN 120
+until_field 900
+frames 60
+watch-end 3000
+cmd ledger

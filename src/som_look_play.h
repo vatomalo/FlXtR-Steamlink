@@ -52,7 +52,6 @@ static const SomRigged *som_look_rigged(const SomLookDraw *d,unsigned who,const 
     som_rig_turn_image(&g->up[0][0],&g->stands[0][0],SOM_RIG_BOX,k);som_rig_turn_image(&g->at.at[0][0],&g->on[0][0],SOM_RIG_BOX,k);
     return g;
 }
-static SomAnimTrack look_anim[SOM_PARTY_MEMBERS];
 static SomClassLook som_look_class(const SomAppearance *a,unsigned cls){
     SomClassLook l=som_class_look(cls);
     if(a->outfit==SOM_OUTFIT_HIDDEN)l=som_class_look(SOM_DISCIPLINE_NONE);
@@ -62,16 +61,14 @@ static SomClassLook som_look_class(const SomAppearance *a,unsigned cls){
     if(a->item[SOM_LS_TOP].id[0]){l.torso=0;l.sash=0;l.robe=0;}
     return l;
 }
-static SomLookDraw som_look_draw_of(unsigned who,const uint8_t *ram){
+static SomLookDraw som_look_draw_of(unsigned who){
     static unsigned last_x[3],last_y[3];static unsigned long moved[3];
-    const uint8_t *o=ram+0xE000u+0x200u*who;
-    const unsigned x=som_word(o+2),y=som_word(o+4);
-    if(x!=last_x[who]||y!=last_y[who]){last_x[who]=x;last_y[who]=y;moved[who]=frame_number;}
+    const SomFrameActor *o=&frame.actor[who];
+    if(o->x!=last_x[who]||o->y!=last_y[who]){last_x[who]=o->x;last_y[who]=o->y;moved[who]=frame_number;}
     SomLookDraw d;memset(&d,0,sizeof(d));
-    d.look=&party_look[who];d.cls=som_disc_member_class(&disciplines,who);d.facing=o[0x10];
-    {size_t size=0;const uint8_t *rom=som_art_rom(&size);d.family=som_anim_track(&look_anim[who],o,rom,size);look_family[who]=(uint8_t)d.family;}
+    d.look=&party_look[who];d.cls=som_disc_member_class(&disciplines,who);d.facing=o->facing;d.family=o->family;
     d.edit=own_on[who]?&own_edit[who]:NULL;d.rig=own_on[who]&&body_on[who]?&body_on[who]->rig:NULL;
-    d.pal=ram+0xDE00u+(128u+((o[0x8B]>>1)&7u)*16u)*2u;
+    d.pal=o->colours;
     d.cache=&look_cache;d.play=1;
     d.sway=frame_number-moved[who]<8ul?(unsigned)(frame_number>>3)&1u:0u;   /* loose cloth moves while he does */
     return d;
@@ -152,7 +149,7 @@ static void som_look_draw_copy(uint8_t *pixels,unsigned width,unsigned height,si
     som_look_body_worn(who,img,&x0,&y0);
     const unsigned sx=width>=512u?2u:1u,sy=height>=400u?2u:1u;
     const uint8_t *pal=ram+0x0700u+32u*som_hero_pal(who);
-    const SomLookDraw d=som_look_draw_of(who,ram);
+    const SomLookDraw d=som_look_draw_of(who);
     x0+=dx;y0+=dy+1;                                     /* as som_bun_draw_copy_oam */
     for(int y=-SOM_EDIT_MARGIN;y<SOM_EDIT_BOX-SOM_EDIT_MARGIN;y++)for(int x=-SOM_EDIT_MARGIN;x<SOM_EDIT_BOX-SOM_EDIT_MARGIN;x++){
         unsigned c=x>=0&&y>=0&&x<SOM_ARMOUR_BOX&&y<SOM_ARMOUR_BOX?img[y][x]:0u;

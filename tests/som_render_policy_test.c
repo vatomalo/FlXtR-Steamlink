@@ -56,5 +56,15 @@ int main(void){
     som_render_policy_update(&policy,ram,1,1,0,0,1,131);
     assert(policy.context==SOM_RENDER_ALTERNATE&&som_render_policy_allows(&policy,SOM_RV_WORLD));
     puts("SOM render policy: contexts and visibility gates passed");
+    {   /* a prompt value for one frame, without an event, is the text engine passing through */
+        SomRenderSettle t;memset(&t,0,sizeof(t));SomRenderPolicy q;memset(&q,0,sizeof(q));
+        q.valid=1;q.map=52;q.context=SOM_RENDER_COMBAT;q.visible=SOM_RV_GAMEPLAY;som_render_policy_settle(&q,&t);
+        SomRenderPolicy d=q;d.context=SOM_RENDER_DIALOGUE;d.visible=0;
+        SomRenderPolicy x=d;som_render_policy_settle(&x,&t);assert(x.context==SOM_RENDER_COMBAT);
+        x=q;som_render_policy_settle(&x,&t);
+        x=d;som_render_policy_settle(&x,&t);x=d;som_render_policy_settle(&x,&t);assert(x.visible==SOM_RV_GAMEPLAY);
+        x=d;som_render_policy_settle(&x,&t);assert(x.context==SOM_RENDER_DIALOGUE);     /* it stays: believed */
+        x=q;som_render_policy_settle(&x,&t);x=d;x.event=1;som_render_policy_settle(&x,&t);assert(x.context==SOM_RENDER_DIALOGUE);   /* an event: at once */
+    }
     return 0;
 }

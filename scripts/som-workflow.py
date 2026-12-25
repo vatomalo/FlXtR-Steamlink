@@ -58,7 +58,7 @@ docker run --rm --cpus=6 --memory=4g --user $(id -u):$(id -g) -e HOME=/h -v {d}/
 export ANDROID_NDK_HOME=$(ls -d /opt/android-sdk/ndk/* | tail -1) SOM_CORE_COMMIT=local
 JOBS=3 bash scripts/build-som-core.sh android-armv7 >/h/armv7.log 2>&1 & a=$!
 JOBS=3 bash scripts/build-som-core.sh android-arm64 >/h/arm64.log 2>&1 & b=$!
-wait $a; x=$?; wait $b; y=$?; tail -3 /h/armv7.log /h/arm64.log; exit $((x|y))'"""
+wait $a; x=$?; wait $b; y=$?; tail -n 3 /h/armv7.log; tail -n 3 /h/arm64.log; exit $((x|y))'"""
 
 
 def steps(a):

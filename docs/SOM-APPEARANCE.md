@@ -37,6 +37,20 @@ The Preview page plays the ROM's own moves with any weapon, and steps frames.
 Presets, exports and imports are text files in the data folder's `som_looks/`
 (`preset-N.txt`, `export-NAME.txt`, `import.txt`).
 
+## Bodies, clothes, outfits, townsfolk
+
+Builds and proportions (`src/som_body_shape.h`) add or take whole rows and
+columns, never scale; feet, face and collisions stay. Garments (`cloth`,
+`trim`, `rise`, `drop`, `skirt` in a pack) are made from the body's own
+pictures, so they follow every move.
+
+Outfits (`src/som_wardrobe.h`): the Clothes page's first row says when the
+clothes are worn: always, town, combat, arena, night (Night Work, the town
+game), court, wilds. An occasion without its own outfit wears the usual one.
+
+Townsfolk (`src/som_npc_look.h`) get hair, clothes and a few pieces from who
+they are; nothing is saved. `FLXTR_SOM_NPC_LOOKS=0` turns it off.
+
 ## Sides
 
 Sides are the character's own: *left* is his left hand's side. A sided item is
@@ -156,8 +170,10 @@ Steam Link, headless, 2026-12-25): about 1.1 ms a frame more than a plain party.
 
 ## Not done
 
-- Townsfolk, generals and other enemies do not wear looks: they are other
-  sprites, which have no measured body yet. So no faction, job, disguise or
-  scar outfits in the Living World.
+- Generals, enemies and story characters do not wear looks: only the 17 kinds
+  of ordinary townsfolk do. Villagers working for the living world (drawn by
+  the proxy from a frame pack) show the game's own colours meanwhile.
+- The weapon does not move with a wider or taller body (1-2 px). Head size
+  cannot be changed, and noses are not drawn.
 - Heads a4, b1, b2 and b4 have no drawn picture of the side the hair covers.
 - Android speed is not measured.

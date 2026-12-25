@@ -43,12 +43,18 @@ Baseline results are in `SOM-ULTIMATE-REGRESSIONS.md`.
 
 | subsystem | status | evidence / gap |
 | --- | --- | --- |
-| Character creator (hair, palettes, naming) | needs verification | S:character_creator*, U:test-som-creator. Creator plus ManaRig heads deployed L:12-10. |
-| Anatomy | partial | ManaRig head socket is per picture and per hero (D:SOM-ANATOMY-RIG). Neck, hands, grips, back and feet sockets are **missing**, and so are body types and proportions. |
-| Modular equipment art | partial | Armour (Monk art), weapon masks, weapon styles, throw skins. Gloves, boots, capes and facial hair are **missing**. |
+| Character creator, looks, heads | headless-tested | S:creator*, S:look_*, U:test-som-look, U:test-som-creator. Device: not verified. |
+| Body builds and garments | headless-tested | S:look_bodies; 8960 shaped pictures checked by `som_look_tool check`. Weapon does not follow the body; no head size. |
+| Outfits by occasion | headless-tested | S:look_wardrobe (combat, save state). Town, arena, night, court and wilds: unit-tested only. |
+| Townsfolk looks | headless-tested | S:npc_looks, U:test-som-npc-look. Generals, enemies, story characters: **missing**. |
+| Look packs, PNG import, calibration | partial | `tools/som_look_import.py`, `som_look_tool`, creator ADJUST. No side-by-side calibration editor. |
+| Contextual states (wet, injured, worn), expressions by event | missing | |
 | Animation extensions (cartwheel, ukemi, flykick, clones, trails) | needs verification | S:cartwheel, S:ukemi_armour, S:bunshin*; frame packs from the ROM |
-| Creator tooling (calibration overlay, contact sheets, socket view) | partial | Anatomy tool: `tools/som_anatomy_tool.c`. No socket overlay or contact-sheet regression test. |
-| P1/P2/P3 parity of appearance | needs verification | Heads found by palette for all 3 (fd7d6d8). Not checked on every pose. |
+| Cost on the Steam Link and Android | missing | Bodies, garments and townsfolk not measured on a device. |
+
+Open defect, Night Work contract 1: when the first guard notices the hero early
+(near -19,-21) the run may not finish; 2 of 30 runs on `main` 418b787 as well.
+S:spy_play passes most runs and does not prove it fixed.
 
 ## Combat and classes
 

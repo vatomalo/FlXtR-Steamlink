@@ -268,6 +268,8 @@ static void som_super_support_frame(uint8_t *ram);
 static uint8_t super_mark_id[3][3],super_mark[3][3];
 static unsigned long super_until[3],super_seen[3];
 static int som_super_x(uint8_t *ram,unsigned who);
+static int som_super_state(unsigned who);
+static unsigned som_super_blow(unsigned who,unsigned cls);
 static int som_super_valid(unsigned cls);
 static uint8_t super_x_latch;
 static void som_super_hit(const uint8_t *ram,unsigned who,int slot,unsigned amount);
@@ -9444,8 +9446,9 @@ static unsigned long companion_skill_ready[3];
 static int som_companion_skill(uint8_t *ram,unsigned who){
     if(!som_companion_ai_owned(ram,who)||som_town_plain(ram)||
        !som_ally_idle(ram,who)||som_actor_busy()||special_suppress)return 0;
-    if((frame_number+who*7u)%21u)return 0;
-    if(frame_number<companion_skill_ready[who]&&companion_skill_ready[who]-frame_number<=240u)return 0;
+    const int full=super_meter[who]>=100u&&super_class[who]==som_disc_member_class(&disciplines,who);   /* does not wait for his turn */
+    if(!full&&(frame_number+who*7u)%21u)return 0;
+    if(!full&&frame_number<companion_skill_ready[who]&&companion_skill_ready[who]-frame_number<=240u)return 0;
     const unsigned cls=som_disc_member_class(&disciplines,who);
     if(cls>=SOM_DISCIPLINE_COUNT)return 0;
     const uint8_t *o=som_ally_obj(ram,who);
@@ -9459,8 +9462,8 @@ static int som_companion_skill(uint8_t *ram,unsigned who){
         if(d<=64)crowd++;
     }
     if(slot<0||near>112)return 0;
-    companion_skill_ready[who]=frame_number+42ul;
-    if(som_super_valid(cls)&&(!super_until[who]||frame_number>=super_until[who])&&super_meter[who]>=100u){
+    if(!full)companion_skill_ready[who]=frame_number+42ul;
+    if(full&&(!super_until[who]||frame_number>=super_until[who])&&super_meter[who]>=100u){
         if(som_super_x(ram,who)){companion_skill_ready[who]=frame_number+240ul;return 1;}
     }
     const unsigned keep=som_actor;
@@ -9508,6 +9511,19 @@ static void som_ally_tech_frame(uint8_t *ram){
         }
     }
 }
+static int som_reaper_ready(void){
+    if(reaper_art.ready)return 1;
+    size_t size=0;const uint8_t *rom=som_art_rom(&size);
+    if(som_reaper_load(&reaper_art,rom,size))return 1;
+    som_overlay_say(&overlay,"^Grim Reaper|not in this ROM",SOM_MESSAGE_FRAMES/3u);return 0;
+}
+static void som_reaper_rise(uint8_t *ram,unsigned who){
+    const uint8_t *hero=ram+0xE000u+0x200u*who;
+    reaper_on=1;reaper_start=frame_number;reaper_who=who;
+    reaper_end=frame_number+SOM_REAPER_FRAMES;reaper_next=frame_number+SOM_REAPER_STRIKE;
+    reaper_flash=0;reaper_souls=0;reaper_final=0;reaper_x=som_word(hero+2);reaper_y=som_word(hero+4);
+    reaper_map=som_word(ram+0xDC);memset(reaper_pending,0,sizeof(reaper_pending));
+}
 static int som_class_move_raw(uint8_t *ram){
     if(som_actor_locked(ram))return 0;              /* see SOM_STATUS_LOCKED */
     const unsigned d=som_actor_class();
@@ -9550,16 +9566,8 @@ static int som_class_move_raw(uint8_t *ram){
     const int hx=(int)som_bun_u16(hero+2),hy=(int)som_bun_u16(hero+4);
     unsigned hit=0;
     if(d==SOM_DISC_NECRO){
-        if(!reaper_art.ready){
-            size_t size=0;const uint8_t *rom=som_art_rom(&size);
-            if(!som_reaper_load(&reaper_art,rom,size)){
-                som_overlay_say(&overlay,"^Grim Reaper|not in this ROM",SOM_MESSAGE_FRAMES/3u);return 0;
-            }
-        }
-        reaper_on=1;reaper_start=frame_number;reaper_who=som_actor%SOM_PARTY_MEMBERS;
-        reaper_end=frame_number+SOM_REAPER_FRAMES;reaper_next=frame_number+SOM_REAPER_STRIKE;
-        reaper_flash=0;reaper_souls=0;reaper_final=0;reaper_x=hx;reaper_y=hy;reaper_map=som_word(ram+0xDC);
-        memset(reaper_pending,0,sizeof(reaper_pending));
+        if(!som_reaper_ready())return 0;
+        som_reaper_rise(ram,som_actor%SOM_PARTY_MEMBERS);
         class_move_ready=frame_number+SOM_REAPER_COOLDOWN;
         fprintf(stderr,"[som-ai] GRIM REAPER rises over %s\n",som_party_names[reaper_who]);
         char text[48];snprintf(text,sizeof(text),"^Grim Reaper!");
@@ -9660,7 +9668,8 @@ static int som_class_move_raw(uint8_t *ram){
 static void som_reaper_frame(uint8_t *ram){
     if(!reaper_on)return;
     uint8_t *hero=ram+0xE000u+0x200u*reaper_who;
-    if(frame_number<reaper_start||frame_number>=reaper_end||ram[0xE4]!=1u||
+    if(frame_number>=reaper_end&&frame_number<reaper_end+60ul)reaper_final=1;   /* he does not leave without his judgment */
+    if(frame_number<reaper_start||frame_number>=reaper_end+60ul||ram[0xE4]!=1u||
        ram[0xE6]!=0x0Fu||reaper_map!=som_word(ram+0xDC)||hero[0]!=1||!som_word(hero+0x182)){
         reaper_on=0;return;
     }
@@ -9713,7 +9722,8 @@ static void som_reaper_frame(uint8_t *ram){
     if(reaper_final){
         som_cam_finisher_near(ram,reaper_who);
         som_overlay_say(&overlay,"^Deaths Judgment",SOM_MESSAGE_FRAMES/2u);
-        reaper_on=0;reaper_final=0;
+        fprintf(stderr,"[som-ai] ULTIMATE %s GRIM REAPER ends with Deaths Judgment, %u souls\n",som_party_names[reaper_who],reaper_souls);
+        reaper_on=0;reaper_final=0;super_until[reaper_who]=0;
     }
 }
 /* L2+X (monk): Hundred Fists. */
@@ -11915,6 +11925,24 @@ static int som_mastery_start(uint8_t *ram,unsigned who){
             mode==SOM_DIRECTION_TARGET_RELATIVE?"the lock":mode==SOM_DIRECTION_ABSOLUTE?"in front":"nearest");
     return 1;
 }
+/* The strikes that never came, in one blow: a full meter does not end in nothing
+ * because a quick rival slipped the first thrust, or he was hit himself. The same
+ * monster only, alive and near; nothing when all five landed. */
+static void som_mastery_rest(uint8_t *ram,unsigned who){
+    const SomMastery *ms=&mastery[who];
+    const uint8_t *o=ram+0xE000u+0x200u*who;
+    uint8_t *m=ram+0xE600u+0x200u*ms->target;
+    const SomActorRef r={1,(uint8_t)(3u+ms->target),0,(uint16_t)combat.map,ms->gen};
+    if(ms->landed>=SOM_MASTERY_STEPS||!som_arsenal_foe(ram,o,ms->target)||!som_cev_ref_live(&combat,&r)||!som_word(m+0x182))return;
+    if(abs((int)som_word(m+2)-(int)som_word(o+2))+abs((int)som_word(m+4)-(int)som_word(o+4))>96)return;
+    const unsigned damage=som_super_blow(who,SOM_DISC_SWORD)*(SOM_MASTERY_STEPS-(unsigned)ms->landed)/SOM_MASTERY_STEPS;
+    som_queue_damage(m,damage,who,SOM_ABIL_CLASS_ATTACK);
+    monster_hit_frame[ms->target]=frame_number;monster_hit_who[ms->target]=who;
+    som_bun_boom(bunshin_booms,som_word(m+2),som_word(m+4),2,frame_number);
+    som_cam_finisher_near(ram,who);
+    som_overlay_say(&overlay,"^Cataclysm",SOM_MESSAGE_FRAMES/2u);
+    fprintf(stderr,"[som-ai] ULTIMATE %s BERSERK ends with Cataclysm: %u on monster %u\n",som_party_names[who],damage,(unsigned)ms->target);
+}
 /* After each frame: the next strike once the last is over. */
 static void som_mastery_frame(uint8_t *ram,unsigned who){
     SomMastery *ms=&mastery[who];
@@ -11922,22 +11950,22 @@ static void som_mastery_frame(uint8_t *ram,unsigned who){
     uint8_t *o=ram+0xE000u+0x200u*who;
     SomArsenalHero *a=&arsenal[who];
     if(o[0]!=1u||!som_word(o+0x182)){som_mastery_end(who,"he fell");return;}
-    if(o[0x01C]==0x40u||som_status_locked(o)){a->queued=NULL;som_mastery_end(who,"interrupted (hurt or held)");return;}
-    if(frame_number>ms->until){som_mastery_end(who,"out of time");return;}
+    if(o[0x01C]==0x40u||som_status_locked(o)){a->queued=NULL;som_mastery_rest(ram,who);som_mastery_end(who,"interrupted (hurt or held)");return;}
+    if(frame_number>ms->until){som_mastery_rest(ram,who);som_mastery_end(who,"out of time");return;}
     if(a->queued){
-        if(frame_number-ms->queued_at>SOM_MASTERY_WAIT){a->queued=NULL;som_mastery_end(who,"a strike could not start");}
+        if(frame_number-ms->queued_at>SOM_MASTERY_WAIT){a->queued=NULL;som_mastery_rest(ram,who);som_mastery_end(who,"a strike could not start");}
         return;
     }
     if(a->swinging||a->resolving||o[0x01C])return;                 /* the strike plays */
     if(ms->queued_at){                                             /* the last strike is over */
-        if(a->swing_at<ms->queued_at){som_mastery_end(who,"a strike was refused");return;}
+        if(a->swing_at<ms->queued_at){som_mastery_rest(ram,who);som_mastery_end(who,"a strike was refused");return;}
         if(a->events&SOM_AEV_HIT)ms->landed++;
-        else if(ms->step==2u){som_mastery_end(who,"the opening thrust missed");return;}
+        else if(ms->step==2u){som_mastery_rest(ram,who);som_mastery_end(who,"the opening thrust missed");return;}
     }
     if(ms->step>SOM_MASTERY_STEPS){
         fprintf(stderr,"[som-ai] MASTERY %s complete: %lu of %u strikes landed\n",som_party_names[who],
                 ms->landed,(unsigned)SOM_MASTERY_STEPS);
-        ms->step=0;return;
+        som_mastery_rest(ram,who);ms->step=0;return;
     }
     const SomActorRef r={1,(uint8_t)(3u+ms->target),0,(uint16_t)combat.map,ms->gen};
     if(!som_arsenal_foe(ram,o,ms->target)||!som_cev_ref_live(&combat,&r)||
@@ -12544,7 +12572,13 @@ static void som_style_give(unsigned who,unsigned species){
  * scaled before the hit lands, so the number on screen is the real one.
  * Combos, speed and stats are not touched. */
 /* Super modes: confirmed hits only; Flow rewards distinct weapons. */
-static int som_super_valid(unsigned cls){return cls<SOM_DISCIPLINE_COUNT&&cls!=SOM_DISC_NECRO;}
+static int som_super_valid(unsigned cls){return cls<SOM_DISCIPLINE_COUNT;}
+/* The finisher of every class strikes as hard as the Reaper's own judgment. It
+ * used to be 35 + 3 a level: about two ordinary hits for a full meter. */
+static int som_super_state(unsigned who){return frame_number<super_until[who]?2:super_meter[who]>=100u?1:0;}
+static unsigned som_super_blow(unsigned who,unsigned cls){return 60u+6u*som_lv(who,cls);}
+static void som_reaper_rise(uint8_t *ram,unsigned who);
+static void som_super_finish(uint8_t *ram,unsigned who,unsigned cls);
 static const char *const super_names[16]={"BERSERK","HUNDRED FISTS","HISATSU","ARCANE ASCENSION","DIVINE INCARNATION","ABYSSAL ASCENSION","DRAGONS DESCENT","DANCE OF STARS","LIMITLESS FLOW","SHADOW DOMINION","MUSHIN","UNLIMITED ARROW WORKS","WILD HUNT","GRIM REAPER","GRAND ARTILLERY","CHRONOSTASIS"};
 static const char *const super_finish[16]={"Cataclysm","Rising Dragon","Shadow Execution","Meteor Apocalypse","Heavens Judgment","Event Horizon","Flammies Wrath","Celestial Waltz","Thousand Weapons","Nightfall","Thousand Petal Issen","Celestial Volley","Arrowstorm","Grim Reaper","Grand Bombardment","Temporal Collapse"};
 static int som_super_extended(unsigned cls){return cls==1u||cls==2u||cls==3u||cls==4u||cls==5u||cls==7u||cls==9u||cls==10u||cls==11u;}
@@ -12572,16 +12606,19 @@ static void som_super_hit(const uint8_t *ram,unsigned who,int slot,unsigned amou
         }
         return;
     }
-    const unsigned gain=som_super_extended(cls)?(cls==11u&&w==5u?16u:12u):(cls==SOM_DISC_ARTIFICER||cls==SOM_DISC_SUMMONING)?12u:cls==SOM_DISC_HUNTER?(w==5u?16u:8u):cls==SOM_DISC_PSIONICS?12u:cls==SOM_DISC_SWORD?10u:(fresh?22u:w!=super_last_weapon[who]?12u:4u);
+    const unsigned gain=som_super_extended(cls)?(cls==11u&&w==5u?16u:12u):(cls==SOM_DISC_ARTIFICER||cls==SOM_DISC_SUMMONING)?12u:cls==SOM_DISC_HUNTER?(w==5u?16u:8u):cls==SOM_DISC_PSIONICS||cls==SOM_DISC_NECRO?12u:cls==SOM_DISC_SWORD?10u:(fresh?22u:w!=super_last_weapon[who]?12u:4u);
     super_last_weapon[who]=w;
     const unsigned old=super_meter[who];
     super_meter[who]=old+gain>100u?100u:old+gain;
-    if(old<100u&&super_meter[who]==100u)som_overlay_say(&overlay,"^MAX ready|X",SOM_MESSAGE_FRAMES/2u);
+    if(old<100u&&super_meter[who]==100u){
+        som_overlay_say(&overlay,"^MAX ready|X",SOM_MESSAGE_FRAMES/2u);
+        fprintf(stderr,"[som-ai] ULTIMATE %s %s ready\n",som_party_names[who],super_names[cls]);
+    }
 }
 static unsigned som_super_pct(unsigned who,unsigned cls,unsigned pct){
     if(who>=3u)return pct;
     som_super_sync(who,cls);
-    if(!som_super_valid(cls)||frame_number>=super_until[who])return pct;
+    if(!som_super_valid(cls)||cls==SOM_DISC_NECRO||frame_number>=super_until[who])return pct;
     unsigned n=0;for(unsigned b=super_mask[who];b;b>>=1)n+=b&1u;
     return pct*(som_super_extended(cls)?(cls==4u||cls==7u?100u:125u):cls==SOM_DISC_SWORD?125u:cls==SOM_DISC_HUNTER?125u:(cls==SOM_DISC_PSIONICS||cls==SOM_DISC_ARTIFICER||cls==SOM_DISC_SUMMONING)?100u:110u+5u*n)/100u;
 }
@@ -12598,7 +12635,7 @@ static void som_super_support_strike(uint8_t *ram,unsigned who,unsigned cls,int 
         int d=abs((int)som_word(m+2)-x)+abs((int)som_word(m+4)-y);
         if(d>192)continue;
         if(!final&&cls==SOM_DISC_ARTIFICER){if(d<best){best=d;slot=(int)k;}continue;}
-        unsigned damage=(final?40u:9u)+(final?3u:1u)*som_lv(who,cls);
+        unsigned damage=final?som_super_blow(who,cls):9u+som_lv(who,cls);
         som_queue_damage(m,damage,who,SOM_ABIL_CLASS_ATTACK);monster_hit_frame[k]=frame_number;monster_hit_who[k]=who;
         som_bun_boom(bunshin_booms,som_word(m+2),som_word(m+4),final?2:1,frame_number);
     }
@@ -12629,7 +12666,7 @@ static void som_super_extended_pulse(uint8_t *ram,unsigned who,unsigned cls,int 
         if((int)k==familiar.slot||!som_bun_monster_alive(m)||!som_word(m+0x182)||((m[0x0B]^o[0x0B])&0x80u))continue;
         int d=som_combat_pair(&combat_perception,ram,who,k).manhattan;
         if(d>((cls==3u||cls==11u)?192:96))continue;
-        unsigned damage=(final?35u:7u)+(final?3u:1u)*lv;
+        unsigned damage=final?som_super_blow(who,cls):7u+lv;
         if(cls==4u&&som_undead(m[0x180]))damage*=2u;
         som_queue_damage(m,damage,who,SOM_ABIL_CLASS_ATTACK);monster_hit_frame[k]=frame_number;monster_hit_who[k]=who;
         som_bun_boom(bunshin_booms,som_word(m+2),som_word(m+4),final?2:1,frame_number);
@@ -12637,16 +12674,40 @@ static void som_super_extended_pulse(uint8_t *ram,unsigned who,unsigned cls,int 
     }
     if(cls==5u&&total)som_queue_heal(o,total/5u);
 }
+/* A living monster the finisher would reach, or -1. */
+static int som_super_foe(const uint8_t *ram,unsigned who){
+    const uint8_t *o=ram+0xE000u+0x200u*who;int best=97,slot=-1;
+    for(unsigned k=0;k<3u;k++){
+        const uint8_t *m=ram+0xE600u+0x200u*k;
+        if((int)k==familiar.slot||!som_bun_monster_alive(m)||!som_word(m+0x182)||((m[0x0B]^o[0x0B])&0x80u))continue;
+        const int d=som_combat_pair(&combat_perception,ram,who,k).manhattan;
+        if(d<best){best=d;slot=(int)k;}
+    }
+    return slot;
+}
 static void som_super_support_frame(uint8_t *ram){
     if(!ram)return;
     for(unsigned who=0;who<3u;who++){
         const unsigned cls=som_disc_member_class(&disciplines,who);
         som_super_sync(who,cls);
         if(!som_super_valid(cls))continue;
-        if(frame_number>=super_until[who])continue;
+        if(!super_until[who]||cls==SOM_DISC_NECRO)continue;      /* the Reaper keeps his own time */
         uint8_t *o=ram+0xE000u+0x200u*who;
         if(o[0]!=1||!som_word(o+0x182)||super_map[who]!=som_word(ram+0xDC)){
+            fprintf(stderr,"[som-ai] ULTIMATE %s %s is over: %s\n",som_party_names[who],super_names[cls],
+                    super_map[who]!=som_word(ram+0xDC)?"another place":"the hero is down");
             super_until[who]=0;continue;
+        }
+        if(frame_number>=super_until[who]){
+            /* Nobody pressed X again: the finisher comes by itself, it is not lost. */
+            if(ram[0xE4]!=1||ram[0xD0]!=0||som_status_locked(o))continue;
+            if(som_super_foe(ram,who)>=0)som_super_finish(ram,who,cls);
+            else if(frame_number-super_until[who]<120ul)continue;  /* a monster on the ground or thrown off comes back */
+            if(super_until[who]){                                /* nobody near, or refused */
+                super_until[who]=0;super_meter[who]=50u;
+                fprintf(stderr,"[som-ai] ULTIMATE %s %s runs out, half the meter stays\n",som_party_names[who],super_names[cls]);
+            }
+            continue;
         }
         if(ram[0xE4]!=1||ram[0xD0]!=0||som_status_locked(o))continue;
         if(frame_number<super_pulse[who])continue;
@@ -12655,6 +12716,38 @@ static void som_super_support_frame(uint8_t *ram){
         else if(cls==SOM_DISC_ARTIFICER||cls==SOM_DISC_SUMMONING)som_super_support_strike(ram,who,cls,0);
     }
 }
+/* The second press, or the end of the ultimate's time. */
+static void som_super_finish(uint8_t *ram,unsigned who,unsigned cls){
+    uint8_t *o=ram+0xE000u+0x200u*who;
+    /* The Swordsman's finisher is Arsenal Mastery (Wave D, spec 16). */
+    if(cls==SOM_DISC_SWORD){
+        if(som_mastery_active(who))return;
+        if(!som_mastery_start(ram,who))return;                /* refused: BERSERK keeps running */
+        super_until[who]=0;super_meter[who]=super_mask[who]=0;
+        return;
+    }
+    unsigned n=0;for(unsigned b=super_mask[who];b;b>>=1)n+=b&1u;
+    unsigned damage=som_super_blow(who,cls)+(cls==SOM_DISC_WEAPON_FLOW?8u*n:0u);
+    int x=som_word(o+2),y=som_word(o+4);
+    if(cls==SOM_DISC_HUNTER||cls==SOM_DISC_PSIONICS){
+        for(unsigned k=0;k<3u;k++){
+            uint8_t *m=ram+0xE600u+0x200u*k;
+            if((int)k==familiar.slot||!super_mark[who][k]||!som_bun_monster_alive(m)||
+               m[0x180]!=super_mark_id[who][k]||((m[0x0B]^o[0x0B])&0x80u))continue;
+            unsigned d=damage+(cls==SOM_DISC_PSIONICS?super_echo[who][k]:15u);
+            som_damage_queue(m,d,who,SOM_ABIL_OTHER);
+            monster_hit_frame[k]=frame_number;monster_hit_who[k]=who;
+            som_bun_boom(bunshin_booms,som_word(m+2),som_word(m+4),2,frame_number);
+            if(cls==SOM_DISC_PSIONICS)som_time_clear_owner(&temporal,k,who,m[0x180]>=0x57u?50u:15u);
+        }
+    }else if(som_super_extended(cls))som_super_extended_pulse(ram,who,cls,1);
+    else if(cls==SOM_DISC_ARTIFICER||cls==SOM_DISC_SUMMONING)som_super_support_strike(ram,who,cls,1);
+    else som_bun_blast_by(ram,x,y,damage,familiar.slot,who,SOM_ABIL_OTHER);
+    som_cam_finisher_near(ram,who);
+    super_until[who]=0;super_meter[who]=super_mask[who]=0;
+    fprintf(stderr,"[som-ai] ULTIMATE %s %s ends with %s\n",som_party_names[who],super_names[cls],super_finish[cls]);
+    char msg[64];snprintf(msg,sizeof(msg),"^%s",super_finish[cls]);som_overlay_say(&overlay,msg,SOM_MESSAGE_FRAMES/2u);
+}
 static int som_super_x(uint8_t *ram,unsigned who){
     if(who>=3u||!ram)return 0;
     const unsigned cls=som_disc_member_class(&disciplines,who);
@@ -12662,38 +12755,14 @@ static int som_super_x(uint8_t *ram,unsigned who){
     if(!som_super_valid(cls))return 0;
     uint8_t *o=ram+0xE000u+0x200u*who;
     if(o[0]!=1||som_status_locked(o)||ram[0xE4]!=1||ram[0xD0]!=0)return 0;
-    if(frame_number<super_until[who]){
-        /* The Swordsman's finisher is Arsenal Mastery (Wave D, spec 16). */
-        if(cls==SOM_DISC_SWORD){
-            if(som_mastery_active(who))return 1;
-            if(!som_mastery_start(ram,who))return 1;              /* refused: BERSERK keeps running */
-            super_until[who]=0;super_meter[who]=super_mask[who]=0;
-            return 1;
-        }
-        unsigned n=0;for(unsigned b=super_mask[who];b;b>>=1)n+=b&1u;
-        unsigned damage=30u+3u*som_lv(who,cls)+(cls==SOM_DISC_WEAPON_FLOW?8u*n:20u);
-        int x=som_word(o+2),y=som_word(o+4);
-        if(cls==SOM_DISC_HUNTER||cls==SOM_DISC_PSIONICS){
-            for(unsigned k=0;k<3u;k++){
-                uint8_t *m=ram+0xE600u+0x200u*k;
-                if((int)k==familiar.slot||!super_mark[who][k]||!som_bun_monster_alive(m)||
-                   m[0x180]!=super_mark_id[who][k]||((m[0x0B]^o[0x0B])&0x80u))continue;
-                unsigned d=damage+(cls==SOM_DISC_PSIONICS?super_echo[who][k]:15u);
-                som_damage_queue(m,d,who,SOM_ABIL_OTHER);
-                monster_hit_frame[k]=frame_number;monster_hit_who[k]=who;
-                som_bun_boom(bunshin_booms,som_word(m+2),som_word(m+4),2,frame_number);
-                if(cls==SOM_DISC_PSIONICS)som_time_clear_owner(&temporal,k,who,m[0x180]>=0x57u?50u:15u);
-            }
-        }else if(som_super_extended(cls))som_super_extended_pulse(ram,who,cls,1);
-        else if(cls==SOM_DISC_ARTIFICER||cls==SOM_DISC_SUMMONING)som_super_support_strike(ram,who,cls,1);
-        else som_bun_blast_by(ram,x,y,damage,familiar.slot,who,SOM_ABIL_OTHER);
-        som_cam_finisher_near(ram,who);
-        super_until[who]=0;super_meter[who]=super_mask[who]=0;
-        char msg[64];snprintf(msg,sizeof(msg),"^%s",super_finish[cls]);som_overlay_say(&overlay,msg,SOM_MESSAGE_FRAMES/2u);
-        return 1;
-    }
+    if(cls==SOM_DISC_NECRO&&reaper_on&&reaper_who==who){reaper_final=1;return 1;}
+    if(cls!=SOM_DISC_NECRO&&frame_number<super_until[who]){som_super_finish(ram,who,cls);return 1;}
     if(super_meter[who]<100u)return 0;
     super_meter[who]=super_mask[who]=0;super_until[who]=frame_number+480ul;
+    if(cls==SOM_DISC_NECRO){
+        if(!som_reaper_ready()){super_until[who]=0;super_meter[who]=100u;return 0;}
+        som_reaper_rise(ram,who);super_until[who]=reaper_end;
+    }
     super_origin_x[who]=som_word(o+2);super_origin_y[who]=som_word(o+4);
     super_map[who]=som_word(ram+0xDC);super_pulse[who]=frame_number;
     memset(super_mark[who],0,sizeof(super_mark[who]));
@@ -12706,6 +12775,7 @@ static int som_super_x(uint8_t *ram,unsigned who){
             if(cls==SOM_DISC_PSIONICS)som_time_apply(&temporal,k,m[0x180]>=0x57u?50u:15u,480u,who,m[0x180],m[0x180]>=0x57u);
         }
     }
+    fprintf(stderr,"[som-ai] ULTIMATE %s %s begins\n",som_party_names[who],super_names[cls]);
     char msg[64];snprintf(msg,sizeof(msg),"^%s",super_names[cls]);som_overlay_say(&overlay,msg,SOM_MESSAGE_FRAMES/2u);
     return 1;
 }
@@ -12779,7 +12849,7 @@ static void som_style_frame(uint8_t *ram){
             st=&arm;
         }
     }
-    const unsigned pct=som_super_pct(som_actor,cls,som_class_attack_pct(cls));
+    const unsigned pct=som_super_pct(0u,cls,som_class_attack_pct(cls));
     if(!st&&pct==100u){som_style_restore_attack(hero);return;}
     const uint8_t *row=som_rom_at(0xD01000u+12u*hero[0x1E3],12u);
     if(!row||hero[0x1E3]>=72u)return;
@@ -14891,8 +14961,8 @@ static int som_handle_command(const char *command){
         }
     }
     /* Test: the pad-1 hero's super meter full (Arsenal Mastery scenarios). */
-    if(!strcmp(command,"super_full")){
-        const unsigned who=som_pad1_member();
+    if(!strncmp(command,"super_full",10)&&(!command[10]||(command[10]=='_'&&command[11]>='0'&&command[11]<='2'&&!command[12]))){
+        const unsigned who=command[10]?(unsigned)(command[11]-'0'):som_pad1_member();
         if(who>=3u)return 0;
         som_super_sync(who,som_disc_member_class(&disciplines,who));
         super_meter[who]=100u;

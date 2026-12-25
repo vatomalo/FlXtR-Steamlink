@@ -1,0 +1,138 @@
+# A companion the computer plays (the sprite) begins every ultimate by itself
+# when the meter is full and a monster is near; the finisher comes too.
+#! expect-log ULTIMATE SPRITE HUNDRED FISTS begins
+#! expect-log ULTIMATE SPRITE HISATSU begins
+#! expect-log ULTIMATE SPRITE ARCANE ASCENSION begins
+#! expect-log ULTIMATE SPRITE DIVINE INCARNATION begins
+#! expect-log ULTIMATE SPRITE ABYSSAL ASCENSION begins
+#! expect-log ULTIMATE SPRITE DRAGONS DESCENT begins
+#! expect-log ULTIMATE SPRITE DANCE OF STARS begins
+#! expect-log ULTIMATE SPRITE LIMITLESS FLOW begins
+#! expect-log ULTIMATE SPRITE SHADOW DOMINION begins
+#! expect-log ULTIMATE SPRITE MUSHIN begins
+#! expect-log ULTIMATE SPRITE UNLIMITED ARROW WORKS begins
+#! expect-log ULTIMATE SPRITE WILD HUNT begins
+#! expect-log ULTIMATE SPRITE GRIM REAPER begins
+#! expect-log ULTIMATE SPRITE GRAND ARTILLERY begins
+#! expect-log ULTIMATE SPRITE CHRONOSTASIS begins
+#! expect-log ULTIMATE SPRITE HUNDRED FISTS ends with 
+#! expect-log ULTIMATE SPRITE HISATSU ends with 
+#! expect-log ULTIMATE SPRITE ARCANE ASCENSION ends with 
+#! expect-log ULTIMATE SPRITE DIVINE INCARNATION ends with 
+#! expect-log ULTIMATE SPRITE ABYSSAL ASCENSION ends with 
+#! expect-log ULTIMATE SPRITE DRAGONS DESCENT ends with 
+#! expect-log ULTIMATE SPRITE DANCE OF STARS ends with 
+#! expect-log ULTIMATE SPRITE LIMITLESS FLOW ends with 
+#! expect-log ULTIMATE SPRITE SHADOW DOMINION ends with 
+#! expect-log ULTIMATE SPRITE MUSHIN ends with 
+#! expect-log ULTIMATE SPRITE UNLIMITED ARROW WORKS ends with 
+#! expect-log ULTIMATE SPRITE WILD HUNT ends with 
+#! expect-log ULTIMATE SPRITE GRIM REAPER ends with 
+#! expect-log ULTIMATE SPRITE GRAND ARTILLERY ends with 
+#! expect-log ULTIMATE SPRITE CHRONOSTASIS ends with 
+#! start party_field.state
+cmd camera_off
+frames 30
+snapshot base.state
+repeat 15
+load base.state
+frames 20
+cmd ally_class_2_$N
+frames 60
+monster 0 -200 200
+monster 2 200 -200
+monster 1 40 0
+poke E982 240
+poke E983 3
+cmd super_full_2
+frames 60
+monster 1 40 0
+hero 2 20 10
+poke E982 240
+poke E983 3
+peek
+frames 60
+monster 1 40 0
+hero 2 20 10
+poke E982 240
+poke E983 3
+peek
+frames 60
+monster 1 40 0
+hero 2 20 10
+poke E982 240
+poke E983 3
+peek
+frames 60
+monster 1 40 0
+hero 2 20 10
+poke E982 240
+poke E983 3
+peek
+frames 60
+monster 1 40 0
+hero 2 20 10
+poke E982 240
+poke E983 3
+peek
+frames 60
+monster 1 40 0
+hero 2 20 10
+poke E982 240
+poke E983 3
+peek
+frames 60
+monster 1 40 0
+hero 2 20 10
+poke E982 240
+poke E983 3
+peek
+frames 60
+monster 1 40 0
+hero 2 20 10
+poke E982 240
+poke E983 3
+peek
+frames 60
+monster 1 40 0
+hero 2 20 10
+poke E982 240
+poke E983 3
+peek
+frames 60
+monster 1 40 0
+hero 2 20 10
+poke E982 240
+poke E983 3
+peek
+frames 60
+monster 1 40 0
+hero 2 20 10
+poke E982 240
+poke E983 3
+peek
+frames 60
+monster 1 40 0
+hero 2 20 10
+poke E982 240
+poke E983 3
+peek
+frames 60
+monster 1 40 0
+hero 2 20 10
+poke E982 240
+poke E983 3
+peek
+frames 60
+monster 1 40 0
+hero 2 20 10
+poke E982 240
+poke E983 3
+peek
+frames 60
+monster 1 40 0
+hero 2 20 10
+poke E982 240
+poke E983 3
+peek
+end

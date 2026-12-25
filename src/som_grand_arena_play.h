@@ -821,7 +821,7 @@ static uint16_t som_gar_pilot(void){
     const SomLabView v={som_disc_member_class(&disciplines,who),(unsigned)(abs(dx)+abs(dy)),
         h[0x1E4],h[0x186],som_word(h+0x182),som_word(h+0x184),
         !h[0x1C]&&!h[0x60]&&!h[0x19B]&&!som_status_locked(h),foe[0x1C]==0x80u,
-        (abs(dx)<10||abs(dy)<10),familiar.slot>=0,away,basic};
+        (abs(dx)<10||abs(dy)<10),familiar.slot>=0,away,basic,som_super_state(who)};
     return som_lab_buttons(&gar.lab,&v,(uint32_t)(frame_number-gar.began));
 }
 /* Once a frame, however often the pad is read. */

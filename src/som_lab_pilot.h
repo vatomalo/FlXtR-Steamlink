@@ -10,13 +10,14 @@
 #define LAB_BTN(id) ((uint16_t)(1u << RETRO_DEVICE_ID_JOYPAD_##id))
 enum { LAB_BASIC_HEALED=4, LAB_BASIC=5, LAB_TACTICAL=6, LAB_TACTICAL_HEALED=7 };
 typedef struct {
-    uint32_t last, special_ready, defend_ready;
+    uint32_t last, special_ready, defend_ready, super_ready;
     unsigned sequence, count, alternate;
 } SomLabPilot;
 typedef struct {
     unsigned cls, distance, weapon, mp, hp, max_hp;
     int idle, threat, lined, familiar;
     uint16_t away, basic;
+    int super;                      /* the ultimate: 1 = the meter is full, 2 = it runs */
 } SomLabView;
 
 static inline int som_lab_hands(unsigned pilot){return pilot>=LAB_BASIC_HEALED&&pilot<=LAB_TACTICAL_HEALED;}
@@ -80,6 +81,10 @@ static inline uint16_t som_lab_buttons(SomLabPilot *p,const SomLabView *v,uint32
             p->sequence=1;return v->away|LAB_BTN(A);                /* dodge away */
         }
         p->sequence=2;p->count=11;return LAB_BTN(R2);
+    }
+    if(v->super&&now>=p->super_ready&&v->distance<=80u){            /* X, and X again for the finisher */
+        p->super_ready=now+(v->super==1?240u:90u);
+        p->special_ready=now+30u;p->sequence=1;return LAB_BTN(X);
     }
     if(now>=p->special_ready){
         const uint16_t b=som_lab_special(v,p->alternate);

@@ -1,0 +1,57 @@
+# Every class but the Swordsman (mastery.txt): a full meter (test command), X
+# begins the ultimate, X again its finisher, and that costs the monster in front
+# at least 66 of its 1008 HP (60 + 6 a level).
+#! expect-log ULTIMATE BOY HUNDRED FISTS begins
+#! expect-log ULTIMATE BOY HISATSU begins
+#! expect-log ULTIMATE BOY ARCANE ASCENSION begins
+#! expect-log ULTIMATE BOY DIVINE INCARNATION begins
+#! expect-log ULTIMATE BOY ABYSSAL ASCENSION begins
+#! expect-log ULTIMATE BOY DRAGONS DESCENT begins
+#! expect-log ULTIMATE BOY DANCE OF STARS begins
+#! expect-log ULTIMATE BOY LIMITLESS FLOW begins
+#! expect-log ULTIMATE BOY SHADOW DOMINION begins
+#! expect-log ULTIMATE BOY MUSHIN begins
+#! expect-log ULTIMATE BOY UNLIMITED ARROW WORKS begins
+#! expect-log ULTIMATE BOY WILD HUNT begins
+#! expect-log ULTIMATE BOY GRIM REAPER begins
+#! expect-log ULTIMATE BOY GRAND ARTILLERY begins
+#! expect-log ULTIMATE BOY CHRONOSTASIS begins
+#! expect-log ULTIMATE BOY HUNDRED FISTS ends with 
+#! expect-log ULTIMATE BOY HISATSU ends with 
+#! expect-log ULTIMATE BOY ARCANE ASCENSION ends with 
+#! expect-log ULTIMATE BOY DIVINE INCARNATION ends with 
+#! expect-log ULTIMATE BOY ABYSSAL ASCENSION ends with 
+#! expect-log ULTIMATE BOY DRAGONS DESCENT ends with 
+#! expect-log ULTIMATE BOY DANCE OF STARS ends with 
+#! expect-log ULTIMATE BOY LIMITLESS FLOW ends with 
+#! expect-log ULTIMATE BOY SHADOW DOMINION ends with 
+#! expect-log ULTIMATE BOY MUSHIN ends with 
+#! expect-log ULTIMATE BOY UNLIMITED ARROW WORKS ends with 
+#! expect-log ULTIMATE BOY WILD HUNT ends with 
+#! expect-log ULTIMATE BOY GRIM REAPER ends with 
+#! expect-log ULTIMATE BOY GRAND ARTILLERY ends with 
+#! expect-log ULTIMATE BOY CHRONOSTASIS ends with 
+#! start rabites.state
+cmd camera_off
+frames 30
+snapshot base.state
+repeat 15
+load base.state
+frames 20
+cmd class_$N
+frames 60
+monster 1 -200 200
+monster 2 200 -200
+monster 0 40 0
+poke E782 240
+poke E783 3
+cmd super_full
+hold X 2
+frames 30
+monster 0 40 0
+poke E782 240
+poke E783 3
+hold X 2
+frames 60
+expect u16 E782 <= 942
+end

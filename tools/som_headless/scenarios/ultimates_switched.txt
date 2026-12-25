@@ -1,0 +1,27 @@
+# Player 1 plays the girl (Select): her meter stays and her ultimate begins and
+# ends. The boy's weapon routine used to ask with his class for whoever was
+# played and wiped the meter of the girl and the sprite every frame.
+#! expect-log ULTIMATE GIRL MUSHIN begins
+#! expect-log ULTIMATE GIRL MUSHIN ends with
+#! start party_field.state
+cmd camera_off
+frames 30
+cmd ally_class_1_10
+frames 60
+monster 0 200 -200
+monster 2 -200 200
+monster 1 -200 -200
+hold SELECT 4
+frames 60
+cmd super_full_1
+frames 120
+monster 1 40 0
+hero 1 10 0
+poke E982 240
+poke E983 3
+hold X 2
+frames 30
+monster 1 40 0
+hold X 2
+frames 60
+expect u16 E982 <= 942

@@ -1,0 +1,59 @@
+# The second player: the girl on pad 2 begins and ends every ultimate with X.
+#! expect-log ULTIMATE GIRL HUNDRED FISTS begins
+#! expect-log ULTIMATE GIRL HISATSU begins
+#! expect-log ULTIMATE GIRL ARCANE ASCENSION begins
+#! expect-log ULTIMATE GIRL DIVINE INCARNATION begins
+#! expect-log ULTIMATE GIRL ABYSSAL ASCENSION begins
+#! expect-log ULTIMATE GIRL DRAGONS DESCENT begins
+#! expect-log ULTIMATE GIRL DANCE OF STARS begins
+#! expect-log ULTIMATE GIRL LIMITLESS FLOW begins
+#! expect-log ULTIMATE GIRL SHADOW DOMINION begins
+#! expect-log ULTIMATE GIRL MUSHIN begins
+#! expect-log ULTIMATE GIRL UNLIMITED ARROW WORKS begins
+#! expect-log ULTIMATE GIRL WILD HUNT begins
+#! expect-log ULTIMATE GIRL GRIM REAPER begins
+#! expect-log ULTIMATE GIRL GRAND ARTILLERY begins
+#! expect-log ULTIMATE GIRL CHRONOSTASIS begins
+#! expect-log ULTIMATE GIRL HUNDRED FISTS ends with 
+#! expect-log ULTIMATE GIRL HISATSU ends with 
+#! expect-log ULTIMATE GIRL ARCANE ASCENSION ends with 
+#! expect-log ULTIMATE GIRL DIVINE INCARNATION ends with 
+#! expect-log ULTIMATE GIRL ABYSSAL ASCENSION ends with 
+#! expect-log ULTIMATE GIRL DRAGONS DESCENT ends with 
+#! expect-log ULTIMATE GIRL DANCE OF STARS ends with 
+#! expect-log ULTIMATE GIRL LIMITLESS FLOW ends with 
+#! expect-log ULTIMATE GIRL SHADOW DOMINION ends with 
+#! expect-log ULTIMATE GIRL MUSHIN ends with 
+#! expect-log ULTIMATE GIRL UNLIMITED ARROW WORKS ends with 
+#! expect-log ULTIMATE GIRL WILD HUNT ends with 
+#! expect-log ULTIMATE GIRL GRIM REAPER ends with 
+#! expect-log ULTIMATE GIRL GRAND ARTILLERY ends with 
+#! expect-log ULTIMATE GIRL CHRONOSTASIS ends with 
+#! start party_field.state
+cmd camera_off
+frames 30
+snapshot base.state
+repeat 15
+load base.state
+frames 20
+cmd ally_class_1_$N
+frames 60
+monster 1 -200 -200
+monster 0 -200 200
+monster 2 200 -200
+hold2 START 2
+frames 150
+expect u8 00DA == 2
+cmd super_full_1
+monster 1 30 0
+hero 1 0 16
+poke E982 240
+poke E983 3
+hold2 X 2
+frames 30
+monster 1 30 0
+hero 1 0 16
+hold2 X 2
+frames 60
+expect u16 E982 <= 942
+end

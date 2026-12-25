@@ -1,0 +1,15 @@
+# Where the time goes in the heavy field scene (tools/som_headless/profile.py).
+#! start field.srm
+frames 900
+hold B 4
+frames 200
+hold B 4
+frames 200
+hold B 4
+frames 200
+hold B 4
+frames 300
+expect u8 00E4 == 1
+cmd class_0
+frames 60
+prof 800 B*

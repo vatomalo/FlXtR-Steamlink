@@ -118,7 +118,12 @@ class Lab:
         if stage == "standalone":
             env["SOM_HEADLESS_STATIC_BACKEND"] = str(self.args.backend)
         else:
-            env["FLXTR_AI_BASE_CORE"] = str(self.states / "snes9x2005_plus_x86_libretro.so")
+            core = Path(os.environ.get("FLXTR_AI_BASE_CORE") or self.states / "snes9x2005_plus_x86_libretro.so")
+            env["FLXTR_AI_BASE_CORE"] = str(core)
+            newest = max((p.stat().st_mtime for p in (REPO / "patches").glob("snes9x2005-*.patch")), default=0)
+            if core.is_file() and core.stat().st_mtime < newest:
+                print("NOTE: %s is older than the newest emulator patch; scenarios may fail for that alone "
+                      "(scripts/build-cores.sh snes-plus-host)" % core, file=sys.stderr)
         env["SOM_HEADLESS_DATA"] = str(self.states / "data")        # the picture packs, made from the ROM
         if stage == "asan":
             env["SOM_HEADLESS_ASAN"] = "1"

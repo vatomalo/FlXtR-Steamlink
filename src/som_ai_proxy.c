@@ -22889,7 +22889,7 @@ static void som_state_write_sections(uint8_t *out,size_t cap){
     }
     const size_t intr=som_mode_state_size()?som_it_state_size():0u;
     const size_t mode_tail=som_mode_state_size()?SOM_SS_FRAME+SOM_MODE_STATE_SIZE+(intr?SOM_SS_FRAME+intr:0u):0u;   /* kept for the mode record */
-    const size_t tail=(som_mapgen_state_size()?SOM_SS_FRAME+SOM_MAPGEN_STATE_SIZE:0u)+mode_tail;   /* and the region */
+    const size_t tail=(som_mapgen_state_size()?SOM_SS_FRAME+SOM_MAPGEN_STATE_SIZE:0u)+mode_tail+SOM_SS_FRAME+SOM_LOOK_PARTY_TEXT;   /* the region, and the looks */
     if(som_world_state_size()){
         size_t n=0;
         p=som_ss_payload(&w,&room);

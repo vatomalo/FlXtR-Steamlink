@@ -128,7 +128,7 @@ static void som_look_weapon_frame(uint8_t *ram,unsigned who){
     }
 }
 /* ---- with the save: beside the progress record, and in save states ------- */
-#define SOM_LOOK_PARTY_TEXT 6144u
+#define SOM_LOOK_PARTY_TEXT 4096u          /* som_look_test: the longest is 2872 */
 #define SOM_LOOK_SAVE_DIR "/home/apps/retroarch/cores/experimental/som_ai_progress"
 static void som_look_saved(const char *dir,uint64_t owner){
     char text[SOM_LOOK_PARTY_TEXT],path[300];

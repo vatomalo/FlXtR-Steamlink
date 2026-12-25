@@ -23,10 +23,10 @@ int main(void){
     p[0]=a;som_appearance_init(&p[1]);p[2]=a;p[2].skin=4;
     assert(som_party_looks_format(p,text,sizeof(text))&&som_party_looks_parse(text,q)==7u&&!memcmp(p,q,sizeof(p)));
     text[strlen(text)-20]=0;assert(som_party_looks_parse(text,q)!=7u);
-    /* a full look fits the space a save state gives it (6144) */
+    /* a full look fits the space a save state gives it (4096) */
     for(unsigned w=0;w<3u;w++){for(unsigned i=0;i<SOM_LC_COUNT;i++)p[w].colour[i].set=1;
         for(unsigned i=0;i<SOM_LS_COUNT;i++){memset(p[w].item[i].id,'x',SOM_LOOK_ID-1u);p[w].item[i].id[SOM_LOOK_ID-1u]=0;p[w].item[i].colour.set=1;}}
-    {const size_t n=som_party_looks_format(p,text,sizeof(text));printf("largest party text %zu bytes\n",n);assert(n&&n<6144u);}
+    {const size_t n=som_party_looks_format(p,text,sizeof(text));printf("largest party text %zu bytes\n",n);assert(n&&n<4096u);}
     /* the older record's three bytes */
     som_appearance_from_look1(&b,(const uint8_t[3]){1,0,2});assert(b.skin==1&&!strcmp(b.hair,"native")&&b.hair_colour==2);
     som_appearance_from_look1(&b,(const uint8_t[3]){255,255,255});           /* damaged: still something valid */

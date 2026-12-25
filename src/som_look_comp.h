@@ -27,7 +27,13 @@ typedef struct {
     SomLookPixel px[SOM_LOOK_PIXELS];
 } SomLookFrame;
 #define SOM_LOOK_WAYS 32u
-typedef struct { SomLookFrame frame[3][SOM_LOOK_WAYS];unsigned next[3];unsigned long hits,misses; } SomLookCache;
+typedef struct {
+    SomLookFrame frame[3][SOM_LOOK_WAYS];unsigned next[3];unsigned long hits,misses;
+    /* what the last hashes were made of: comparing is far cheaper than hashing
+     * (Steam Link: 78 us a hero for hashing a picture that had not changed) */
+    uint8_t img[3][SOM_RIG_BOX][SOM_RIG_BOX];uint64_t picture[3];
+    SomAppearance look[3];uint64_t look_hash[3];uint8_t known[3];
+} SomLookCache;
 typedef struct {
     const uint8_t (*img)[SOM_RIG_BOX];
     const SomHairEdit *edit;              /* the hairstyle's index edit, canvas-relative, or NULL */
@@ -260,8 +266,8 @@ static inline void som_look_item(const SomLookInput *in,unsigned slot,const uint
         }
     }
 }
-static inline uint64_t som_look_key(const SomLookInput *in,uint64_t picture){
-    uint64_t h=picture^som_appearance_hash(in->look)*3u;
+static inline uint64_t som_look_key(const SomLookInput *in,uint64_t picture,uint64_t look){
+    uint64_t h=picture^look*3u;
     const uint8_t more[8]={(uint8_t)in->hint,(uint8_t)in->worn,(uint8_t)in->sway,(uint8_t)in->family,
                            (uint8_t)in->lib->revision,(uint8_t)(in->lib->revision>>8),(uint8_t)(in->edit!=NULL),(uint8_t)in->who};
     for(unsigned i=0;i<8u;i++){h^=more[i];h*=1099511628211ull;}
@@ -271,8 +277,18 @@ static inline uint64_t som_look_key(const SomLookInput *in,uint64_t picture){
 /* picture: som_rig_fingerprint of img (the caller may have it already), 0: hash here. */
 static inline const SomLookFrame *som_look_dress(SomLookCache *cache,const SomLookInput *in,uint64_t picture){
     if(!in->img||!in->pal||!in->look||!in->lib||in->who>2u)return NULL;
-    if(!picture)picture=som_rig_fingerprint(&in->img[0][0],SOM_RIG_BOX*SOM_RIG_BOX,in->who);
-    const uint64_t key=som_look_key(in,picture);
+    const unsigned w=in->who;
+    if(!picture){
+        if(!(cache->known[w]&1u)||memcmp(cache->img[w],in->img,sizeof(cache->img[w]))){
+            memcpy(cache->img[w],in->img,sizeof(cache->img[w]));cache->known[w]|=1u;
+            cache->picture[w]=som_rig_fingerprint(&in->img[0][0],SOM_RIG_BOX*SOM_RIG_BOX,w);
+        }
+        picture=cache->picture[w];
+    }
+    if(!(cache->known[w]&2u)||memcmp(&cache->look[w],in->look,sizeof(cache->look[w]))){
+        cache->look[w]=*in->look;cache->known[w]|=2u;cache->look_hash[w]=som_appearance_hash(in->look);
+    }
+    const uint64_t key=som_look_key(in,picture,cache->look_hash[w]);
     for(unsigned i=0;i<SOM_LOOK_WAYS;i++)if(cache->frame[in->who][i].key==key){cache->hits++;return &cache->frame[in->who][i];}
     cache->misses++;
     SomLookFrame *f=&cache->frame[in->who][cache->next[in->who]++%SOM_LOOK_WAYS];

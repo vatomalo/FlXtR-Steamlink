@@ -73,7 +73,7 @@ The talk font has letters and `. / , ' ! ? : -` only: write numbers as words.
 x86, Potos street, 0.50 ms a frame without new residents: 0.54 ms with two of
 them on the screen, nothing measurable for the rest. Drawing dressed villagers
 was made about half as expensive on the way, which helps every town.
-**Not measured on the Steam Link yet.**
+Steam Link: see the end of this page.
 
 ## Not there yet
 

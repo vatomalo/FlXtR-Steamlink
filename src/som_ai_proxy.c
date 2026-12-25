@@ -1532,8 +1532,8 @@ static void som_look_store(SomProgress *p){
     p->look_set=1;
     for(unsigned who=0;who<3u;who++){
         const uint8_t *e=som_hero_head(who);
-        p->look[who][0]=party_look[who].skin;p->look[who][1]=e?e[0]:(uint8_t)som_hero_own_style(who);
-        p->look[who][2]=party_look[who].hair_colour;
+        p->look[who][0]=look_own[who].skin;p->look[who][1]=e?e[0]:(uint8_t)som_hero_own_style(who);
+        p->look[who][2]=look_own[who].hair_colour;
     }
 }
 static const char *prog_look_dir(void);
@@ -4854,7 +4854,7 @@ static void som_input_poll(void){
             som_heads_load();som_look_load(0);
             SomCreatorPointer pointer;
             const int action=som_creator_input(&sprite_creator,slot,buttons,som_creator_pointer(&pointer)?&pointer:NULL,
-                &party_look[slot>=0?slot:0],slot>=0?creator_class[slot]:0u,&look_lib,&head_pack);
+                &look_own[slot>=0?slot:0],&look_wardrobe[slot>=0?slot:0],slot>=0?creator_class[slot]:0u,&look_lib,&head_pack);
             som_creator_service(&sprite_creator);
             /* The naming page keeps the accepted look (player: "already on naming
              * screen it should be our created character"): the core tints its
@@ -4871,7 +4871,8 @@ static void som_input_poll(void){
             if(!was_active&&sprite_creator.active)
                 fprintf(stderr,"[som-ai] CREATOR opened for party slot %u\n",sprite_creator.slot+1u);
             if(action==SOM_CREATOR_CONFIRM){
-                som_look_set(sprite_creator.slot,&sprite_creator.look);
+                SomAppearance chosen;som_creator_result(&sprite_creator,&chosen,&look_wardrobe[sprite_creator.slot]);
+                som_look_set(sprite_creator.slot,&chosen);
                 creator_class[sprite_creator.slot]=sprite_creator.cls;
                 /* the boy's at naming: when the new game starts; in play: now */
                 if(sprite_creator.slot>0u||naming<0)som_creator_class_apply(sprite_creator.slot);
@@ -15290,7 +15291,7 @@ static int som_handle_command(const char *command){
         unsigned w=0,st=0,c=0;
         som_heads_load();
         if(sscanf(command+5,"%u_%u_%u",&w,&st,&c)!=3||w>2u||st>=SOM_OWN_STYLES+head_pack.count||c>=SOM_HAIR_COLOURS)return 0;
-        {SomAppearance a=party_look[w];som_creator_hair_set(&a,st,&head_pack);a.hair_colour=(uint8_t)c;som_look_set(w,&a);}
+        {SomAppearance a=look_own[w];som_creator_hair_set(&a,st,&head_pack);a.hair_colour=(uint8_t)c;som_look_set(w,&a);}
         {const uint8_t *e=som_hero_head(w);
          fprintf(stderr,"[som-ai] HAIR %s %s%02X %s\n",som_party_names[w],e?"head ":som_own_style_names[st%SOM_OWN_STYLES],
                  e?e[0]:0u,som_hair_colour_names[c]);}
@@ -22329,7 +22330,8 @@ RETRO_API bool retro_load_game(const struct retro_game_info *game){
     som_graphics_close();
     som_sprite_open();
     memset(&sprite_creator,0,sizeof(sprite_creator));
-    for(unsigned who=0;who<SOM_PARTY_MEMBERS;who++)som_appearance_init(&party_look[who]);
+    for(unsigned who=0;who<SOM_PARTY_MEMBERS;who++){som_appearance_init(&party_look[who]);look_own[who]=party_look[who];}
+    memset(look_wardrobe,0,sizeof(look_wardrobe));memset(look_wearing,0,sizeof(look_wearing));look_first=look_second=0;
     memset(look_hair,0,sizeof(look_hair));memset(look_weapon_have,0,sizeof(look_weapon_have));
     look_lib_tried=0;
     memset(creator_class,0,sizeof(creator_class));
@@ -22945,7 +22947,7 @@ static void som_state_write_sections(uint8_t *out,size_t cap){
         if(!n||!som_ss_close(&w,som_state_defs[SOM_SEC_INTR].tag,1,n))fprintf(stderr,"[som-ai] INTRIGUE did not fit in the save state\n");
     }
     if((p=som_ss_payload(&w,&room))&&room){
-        const size_t n=som_party_looks_format(party_look,(char*)p,room<SOM_LOOK_PARTY_TEXT?room:SOM_LOOK_PARTY_TEXT);
+        const size_t n=som_look_party_text((char*)p,room<SOM_LOOK_PARTY_TEXT?room:SOM_LOOK_PARTY_TEXT);
         if(!n||!som_ss_close(&w,som_state_defs[SOM_SEC_LOOK].tag,1,n))fprintf(stderr,"[som-ai] LOOKS did not fit in the save state\n");
     }
     som_ss_finish(&w);
@@ -23073,10 +23075,11 @@ RETRO_API bool retro_unserialize(const void *data,size_t size){
             if(disciplines.classless&&!loaded.classless)som_disc_init_keep();
             prog=loaded;som_banter_restore(&prog);som_prog_to_disc(&prog,&disciplines);som_perk_prog_restore(&prog);
             {
-                char text[SOM_LOOK_PARTY_TEXT];SomAppearance a[SOM_PARTY_MEMBERS];
+                static char text[SOM_LOOK_PARTY_TEXT];SomAppearance a[SOM_PARTY_MEMBERS];
                 const size_t n=sec[SOM_SEC_LOOK].status==SOM_SS_OK&&sec[SOM_SEC_LOOK].len<sizeof(text)?sec[SOM_SEC_LOOK].len:0u;
                 memcpy(text,bytes+sec[SOM_SEC_LOOK].at,n);text[n]=0;
-                if(n&&som_party_looks_parse(text,a)==7u)for(unsigned who=0;who<SOM_PARTY_MEMBERS;who++)som_look_set(who,&a[who]);
+                memset(look_wardrobe,0,sizeof(look_wardrobe));
+                if(n&&som_party_looks_parse(text,a)==7u&&(som_wardrobe_parse(text,look_wardrobe),1))for(unsigned who=0;who<SOM_PARTY_MEMBERS;who++)som_look_set(who,&a[who]);
                 else som_look_restore(&prog,prog.owner,0);
             }
             prog_session_first=0;prog_was_field=1;
@@ -24692,6 +24695,7 @@ static void som_run_frame(void){
     if(test_enabled&&on_turbo){som_enemy_scaling_frame();som_enemy_fight_frame();som_enemy_tells_frame();som_bunshin_deceive_frame();som_shadow_exchange_frame();som_stealth_frame();}
     if(on_turbo){som_goblin_patrol_frame();som_goblin_appearance_frame();}
     som_generals_frame();
+    som_look_occasion_frame();
     som_society_frame();
     if(on_turbo)som_enemy_intent_frame();        /* one resolved result per monster (Phase F-I 7) */
     /* No automatic hero VRAM caching: old monster-style snapshots garbled art. */

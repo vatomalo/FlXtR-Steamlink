@@ -7,9 +7,9 @@
 #define BIT(k) (1u<<RETRO_DEVICE_ID_JOYPAD_##k)
 static SomLookLibrary lib;
 static SomAppearance applied;
-static SomHeadPack hp;
+static SomHeadPack hp;static SomWardrobe ward;
 static int send(SomCreator *m,int slot,unsigned b,const SomCreatorPointer *p){
-    return som_creator_input(m,slot,(uint16_t)b,p,&applied,0,&lib,&hp);
+    return som_creator_input(m,slot,(uint16_t)b,p,&applied,&ward,0,&lib,&hp);
 }
 static int tap(SomCreator *m,unsigned b){const int r=send(m,0,b,NULL);send(m,m->active?0:-1,0,NULL);return r;}
 static void page(SomCreator *m,unsigned p){while(m->page!=p)tap(m,BIT(R));}
@@ -56,6 +56,18 @@ int main(void){
      }
      for(unsigned i=0;i<200u;i++)tap(&m,BIT(L2));
      som_creator_reset_page(&m,SOM_CP_BODY);}
+    /* outfits: an occasion wears the usual clothes until something is changed there; body and hair are shared */
+    {SomCreator m={0};SomAppearance got;SomWardrobe w;send(&m,0,0,NULL);
+     som_look_id_set(m.look.item[SOM_LS_TOP].id,"top.tunic");
+     page(&m,SOM_CP_CLOTHES);row(&m,SOM_CR_OCCASION,0);tap(&m,BIT(RIGHT));assert(m.occasion==SOM_WD_TOWN&&!strcmp(m.look.item[SOM_LS_TOP].id,"top.tunic"));
+     tap(&m,BIT(RIGHT));assert(m.occasion==SOM_WD_COMBAT&&!m.wardrobe.d[SOM_WD_TOWN].set);       /* only looked at: no outfit */
+     som_look_id_set(m.look.item[SOM_LS_TOP].id,"top.mail");m.look.build=2;
+     tap(&m,BIT(LEFT));assert(!strcmp(m.look.item[SOM_LS_TOP].id,"top.tunic")&&m.look.build==2&&m.wardrobe.d[SOM_WD_COMBAT].set);
+     tap(&m,BIT(RIGHT));assert(!strcmp(m.look.item[SOM_LS_TOP].id,"top.mail"));
+     {SomCreator k=m;som_creator_result(&k,&got,&w);}
+     assert(!strcmp(got.item[SOM_LS_TOP].id,"top.tunic")&&got.build==2&&w.d[SOM_WD_COMBAT].set&&!w.d[SOM_WD_TOWN].set);
+     row(&m,SOM_CR_SAME,0);tap(&m,BIT(Y));assert(!strcmp(m.look.item[SOM_LS_TOP].id,"top.tunic")&&!m.wardrobe.d[SOM_WD_COMBAT].set);
+     som_creator_result(&m,&got,&w);assert(!w.d[SOM_WD_COMBAT].set);}
     /* undo and redo */
     {SomCreator m={0};send(&m,0,0,NULL);
      tap(&m,BIT(RIGHT));tap(&m,BIT(RIGHT));assert(m.look.skin==2);

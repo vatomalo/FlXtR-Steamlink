@@ -1,8 +1,12 @@
 /* The party's looks: loading, palettes and saving. Part of som_ai_proxy.c
- * (after the hair and head packs). party_look is the only copy; look_hair is
+ * (after the hair and head packs). look_own is the only copy; look_hair is
  * the hairstyle's place in the packs loaded now, derived from its id. */
 #include <dirent.h>
-static SomAppearance party_look[SOM_PARTY_MEMBERS];
+#include "som_wardrobe.h"
+static SomAppearance party_look[SOM_PARTY_MEMBERS];    /* as worn now: look_own with the occasion's outfit */
+static SomAppearance look_own[SOM_PARTY_MEMBERS];      /* the character's look, edited and saved */
+static SomWardrobe look_wardrobe[SOM_PARTY_MEMBERS];   /* outfits for occasions, edited and saved */
+static uint8_t look_first,look_second,look_wearing[SOM_PARTY_MEMBERS];   /* the occasion, what else will do, and what is on */
 static uint8_t look_hair[SOM_PARTY_MEMBERS];   /* 0 native, own styles, SOM_OWN_STYLES + n-th ROM head */
 static SomLookLibrary look_lib;
 static int look_lib_tried;
@@ -58,11 +62,16 @@ static void som_look_load(int again){
     for(unsigned i=0;i<look_lib.notes;i++)fprintf(stderr,"[som-ai] LOOKS %s\n",look_lib.note[i]);
     fprintf(stderr,"[som-ai] LOOKS %u assets, %u corrections, %u refused lines\n",look_lib.count,look_lib.fixes,look_lib.errors);
 }
+static void som_look_dressed(unsigned who){
+    look_wearing[who]=(uint8_t)som_wardrobe_pick(&look_wardrobe[who],look_first,look_second);
+    party_look[who]=look_own[who];
+    if(look_wearing[who])som_dress_put(&look_wardrobe[who].d[look_wearing[who]],&party_look[who]);
+}
 /* The only way a look changes. */
 static void som_look_set(unsigned who,const SomAppearance *a){
     if(who>=SOM_PARTY_MEMBERS)return;
     som_heads_load();som_look_load(0);
-    party_look[who]=*a;
+    look_own[who]=*a;som_look_dressed(who);
     look_hair[who]=(uint8_t)som_creator_hair_at(a,&head_pack);
     if(!look_hair[who]&&strcmp(a->hair,"native"))fprintf(stderr,"[som-ai] LOOKS %s: hairstyle %s is not here, own hair shown\n",som_party_names[who],a->hair);
     for(unsigned s=0;s<SOM_LS_COUNT;s++)if(a->item[s].id[0]&&som_look_find(&look_lib,a->item[s].id)<0)
@@ -136,21 +145,27 @@ static void som_look_weapon_frame(uint8_t *ram,unsigned who){
     }
 }
 /* ---- with the save: beside the progress record, and in save states ------- */
-#define SOM_LOOK_PARTY_TEXT 8192u          /* som_look_test: the longest fits */
+#define SOM_LOOK_PARTY_TEXT 24576u         /* looks and outfits; som_look_test: the longest fits */
+static size_t som_look_party_text(char *out,size_t cap){
+    const size_t n=som_party_looks_format(look_own,out,cap),all=n?som_wardrobe_format(look_wardrobe,out,cap,n):0u;
+    if(n&&!all)out[n]=0;
+    return all?all:n;
+}
 #define SOM_LOOK_SAVE_DIR "/home/apps/retroarch/cores/experimental/som_ai_progress"
 static void som_look_saved(const char *dir,uint64_t owner){
-    char text[SOM_LOOK_PARTY_TEXT],path[300];
-    const size_t n=som_party_looks_format(party_look,text,sizeof(text));
+    static char text[SOM_LOOK_PARTY_TEXT];char path[300];
+    const size_t n=som_look_party_text(text,sizeof(text));
     snprintf(path,sizeof(path),"%s/%016llx.look",dir,(unsigned long long)owner);
     if(!som_data_put(path,text,n))fprintf(stderr,"[som-ai] LOOKS write failed: %s\n",path);
 }
 /* 1: the save's look file was read. */
 static int som_look_loaded(const char *dir,uint64_t owner){
-    char text[SOM_LOOK_PARTY_TEXT],path[300];
+    static char text[SOM_LOOK_PARTY_TEXT];char path[300];
     snprintf(path,sizeof(path),"%s/%016llx.look",dir,(unsigned long long)owner);
     if(!som_look_file(path,text,sizeof(text)))return 0;
     SomAppearance a[SOM_PARTY_MEMBERS];
     if(som_party_looks_parse(text,a)!=7u){fprintf(stderr,"[som-ai] LOOKS %s is damaged: the older record is used\n",path);return 0;}
+    (void)som_wardrobe_parse(text,look_wardrobe);
     for(unsigned who=0;who<SOM_PARTY_MEMBERS;who++)som_look_set(who,&a[who]);
     return 1;
 }

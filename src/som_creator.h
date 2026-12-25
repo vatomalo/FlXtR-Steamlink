@@ -13,6 +13,7 @@
 #include "som_look_heads.h"
 #include "som_hair_styles.h"
 #include "som_look_asset.h"
+#include "som_wardrobe.h"
 #include "som_disciplines.h"
 
 enum { SOM_CREATOR_PASS, SOM_CREATOR_CAPTURE, SOM_CREATOR_CONFIRM };
@@ -49,7 +50,7 @@ enum {                                            /* row kinds; arg: slot or cha
     SOM_CR_SKIN,SOM_CR_BUILD,SOM_CR_HAIR,SOM_CR_HAIRCOL,SOM_CR_ITEM,SOM_CR_SIDE,SOM_CR_ITEMCOL,SOM_CR_CHANNEL,
     SOM_CR_OUTFIT,SOM_CR_CLASS,SOM_CR_PRESET,SOM_CR_SAVE,SOM_CR_LOAD,SOM_CR_EXPORT,SOM_CR_IMPORT,SOM_CR_UNDO,SOM_CR_REDO,
     SOM_CR_RANDOM,SOM_CR_RESET,SOM_CR_RANDOM_ALL,SOM_CR_RESET_ALL,
-    SOM_CR_SHAPE,
+    SOM_CR_SHAPE,SOM_CR_OCCASION,SOM_CR_SAME,
     SOM_CR_ANIM,SOM_CR_WEAPON,SOM_CR_FACING,SOM_CR_ZOOM,SOM_CR_PLAY,SOM_CR_FRAME,SOM_CR_ADJUST };
 enum { SOM_ADJUST_VIEW,SOM_ADJUST_MOVE,SOM_ADJUST_PICTURE };
 typedef struct { uint8_t kind,arg; } SomCreatorRow;
@@ -71,7 +72,8 @@ typedef struct {
     unsigned anims;                        /* how many the renderer offers */
     int hsv[3];
     uint32_t seed;
-    SomAppearance look;                    /* being edited */
+    SomAppearance look;                    /* being edited, as worn on `occasion` */
+    uint8_t occasion;SomDress always;SomWardrobe wardrobe;    /* always: the usual clothes while an outfit is edited */
     SomLookHistory history;
     char message[40];unsigned message_frames;
     char adjust_id[SOM_LOOK_ID];int8_t adjust_dx,adjust_dy;uint8_t adjust_scope,adjust_done;   /* asks the renderer to move an asset */
@@ -99,6 +101,7 @@ static inline unsigned som_creator_rows(const SomCreator *m,const SomLookLibrary
     case SOM_CP_EYES:SOM_CR_WEAR(SOM_LS_EYES);SOM_CR_ADD(SOM_CR_CHANNEL,SOM_LC_EYES);SOM_CR_ADD(SOM_CR_CHANNEL,SOM_LC_EYE_RIGHT);SOM_CR_WEAR(SOM_LS_BROWS);break;
     case SOM_CP_DETAILS:SOM_CR_WEAR(SOM_LS_MARK);SOM_CR_WEAR(SOM_LS_SCAR);SOM_CR_WEAR(SOM_LS_EAR);SOM_CR_WEAR(SOM_LS_NECK);break;
     case SOM_CP_CLOTHES:
+        SOM_CR_ADD(SOM_CR_OCCASION,0);if(m->occasion)SOM_CR_ADD(SOM_CR_SAME,0);
         SOM_CR_WEAR(SOM_LS_TOP);SOM_CR_WEAR(SOM_LS_LEGWEAR);SOM_CR_WEAR(SOM_LS_GLOVES);SOM_CR_WEAR(SOM_LS_BOOTS);
         SOM_CR_WEAR(SOM_LS_CLOAK);SOM_CR_WEAR(SOM_LS_WAIST);
         for(unsigned c=SOM_LC_HEADWEAR;c<=SOM_LC_SLEEVES;c++)SOM_CR_ADD(SOM_CR_CHANNEL,c);
@@ -121,7 +124,27 @@ static inline unsigned som_creator_rows(const SomCreator *m,const SomLookLibrary
     return n;
 }
 static inline int som_creator_action_row(unsigned kind){
-    return (kind>=SOM_CR_SAVE&&kind<=SOM_CR_RESET_ALL)||kind==SOM_CR_ADJUST;
+    return (kind>=SOM_CR_SAVE&&kind<=SOM_CR_RESET_ALL)||kind==SOM_CR_ADJUST||kind==SOM_CR_SAME;
+}
+/* The clothes shown go back where they belong: the usual ones, or the
+ * occasion's outfit when it differs from them. */
+static inline void som_creator_stash(SomCreator *m){
+    SomDress d;som_dress_take(&m->look,&d);
+    if(!m->occasion){m->always=d;return;}
+    SomDress *o=&m->wardrobe.d[m->occasion%SOM_WD_COUNT];
+    if(o->set||memcmp(&d,&m->always,sizeof(d)))*o=d;
+}
+static inline void som_creator_occasion(SomCreator *m,unsigned to){
+    som_creator_stash(m);
+    m->occasion=(uint8_t)(to%SOM_WD_COUNT);
+    const SomDress *o=&m->wardrobe.d[m->occasion];
+    som_dress_put(m->occasion&&o->set?o:&m->always,&m->look);
+    som_look_history_start(&m->history,&m->look);          /* steps back stay within one outfit */
+}
+/* What was accepted: the look with its usual clothes, and the outfits. */
+static inline void som_creator_result(SomCreator *m,SomAppearance *look,SomWardrobe *wardrobe){
+    som_creator_occasion(m,SOM_WD_ALWAYS);
+    *look=m->look;*wardrobe=m->wardrobe;
 }
 /* the hairstyle as a list position: the own styles, then the ROM heads */
 static inline unsigned som_creator_hair_at(const SomAppearance *a,const SomHeadPack *heads){
@@ -231,6 +254,9 @@ static inline void som_creator_step(SomCreator *m,SomCreatorRow r,int d,const So
     case SOM_CR_ITEMCOL:case SOM_CR_CHANNEL:som_creator_colour_step(som_creator_row_colour(m,r),d);break;
     case SOM_CR_OUTFIT:SOM_CR_WRAP(a->outfit,(unsigned)SOM_OUTFIT_MODES);break;
     case SOM_CR_CLASS:SOM_CR_WRAP(m->cls,SOM_DISCIPLINE_COUNT+1u);break;
+    case SOM_CR_OCCASION:som_creator_occasion(m,(m->occasion+(up?1u:SOM_WD_COUNT-1u))%SOM_WD_COUNT);break;
+    case SOM_CR_SAME:if(m->occasion){memset(&m->wardrobe.d[m->occasion],0,sizeof(SomDress));som_dress_put(&m->always,&m->look);
+        som_look_history_start(&m->history,&m->look);som_creator_say(m,"THE USUAL CLOTHES AGAIN");}break;
     case SOM_CR_PRESET:SOM_CR_WRAP(m->preset,SOM_CREATOR_PRESETS);break;
     case SOM_CR_SAVE:m->ask=SOM_CREATOR_ASK_SAVE;break;
     case SOM_CR_LOAD:m->ask=SOM_CREATOR_ASK_LOAD;break;
@@ -273,7 +299,7 @@ static inline void som_creator_hsv_move(SomCreator *m,SomLookColour *c,int d){
 
 /* applied: the slot's accepted look and class, loaded when the panel opens. */
 static inline int som_creator_input(SomCreator *m,int slot,uint16_t buttons,const SomCreatorPointer *pointer,
-                                    const SomAppearance *applied,unsigned cls,const SomLookLibrary *lib,const SomHeadPack *heads){
+                                    const SomAppearance *applied,const SomWardrobe *wardrobe,unsigned cls,const SomLookLibrary *lib,const SomHeadPack *heads){
     const uint16_t pressed=(uint16_t)(buttons&~m->previous);
     m->previous=buttons;
 #define SOM_CR_BIT(k) (1u<<RETRO_DEVICE_ID_JOYPAD_##k)
@@ -296,7 +322,8 @@ static inline int som_creator_input(SomCreator *m,int slot,uint16_t buttons,cons
         m->previous=buttons;m->touch=pointer&&pointer->down;m->anims=anims;m->seed=seed?seed:0x5EEDu;
         m->slot=(uint8_t)slot;m->seen=m->active=1;m->facing=4;m->zoom=1;
         m->heads=(uint8_t)(heads?heads->count:0u);
-        m->look=*applied;m->cls=(uint8_t)(cls<=SOM_DISCIPLINE_COUNT?cls:0u);
+        m->look=*applied;if(wardrobe)m->wardrobe=*wardrobe;
+        som_dress_take(&m->look,&m->always);m->cls=(uint8_t)(cls<=SOM_DISCIPLINE_COUNT?cls:0u);
         som_look_history_start(&m->history,&m->look);
         return SOM_CREATOR_CAPTURE;
     }
@@ -410,6 +437,8 @@ static inline void som_creator_row_text(const SomCreator *m,SomCreatorRow r,cons
         else SOM_CR_TEXT(r.kind==SOM_CR_CHANNEL?channel_names[r.arg]:"  COLOUR","%s",r.kind==SOM_CR_CHANNEL?"NATIVE":"ITS OWN");
         break;
     case SOM_CR_OUTFIT:SOM_CR_TEXT("CLASS GEAR","%s",a->outfit==SOM_OUTFIT_NO_HEADGEAR?"NO HAT":som_look_outfit_names[a->outfit%SOM_OUTFIT_MODES]);break;
+    case SOM_CR_OCCASION:SOM_CR_TEXT("WORN","%s%s",m->occasion?som_wardrobe_names[m->occasion%SOM_WD_COUNT]:"always",m->wardrobe.d[m->occasion%SOM_WD_COUNT].set?" *":"");break;
+    case SOM_CR_SAME:SOM_CR_TEXT("DROP IT","WEAR THE USUAL");break;
     case SOM_CR_CLASS:SOM_CR_TEXT("CLASS","%.13s",m->cls&&m->cls<=SOM_DISCIPLINE_COUNT?som_discipline_titles[m->cls-1u]:"NONE");break;
     case SOM_CR_PRESET:SOM_CR_TEXT("PRESET","SLOT %u",(unsigned)m->preset+1u);break;
     case SOM_CR_SAVE:SOM_CR_TEXT("SAVE","TO THE SLOT");break;

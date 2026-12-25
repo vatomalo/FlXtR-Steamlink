@@ -5,6 +5,7 @@
 #include "../src/som_look_comp.h"
 #include "../src/som_look_heads.h"
 #include "../src/som_look_base.h"
+#include "../src/som_wardrobe.h"
 static SomLookLibrary lib;
 int main(void){
     char text[8192];SomAppearance a,b,p[3],q[3];
@@ -33,6 +34,22 @@ int main(void){
      s.build=SOM_BUILD_GIANT;s.shape[SOM_SH_SHOULDERS]=2;s.shape[SOM_SH_NECK]=-1;assert(som_appearance_shape(&s,v)&&v[SOM_SH_SHOULDERS]==2&&v[SOM_SH_NECK]==-1);
      assert(som_appearance_format(&s,text,sizeof(text))&&som_appearance_parse(text,&b,NULL)&&!memcmp(&s,&b,sizeof(s)));
      s.build=250u;(void)som_appearance_shape(&s,v);}
+    /* the longest wardrobe fits with the longest looks, comes back whole, and an older reader still finds the looks */
+    {static char all[24576];static SomWardrobe w[3],v[3];SomAppearance full;som_appearance_init(&full);
+     strcpy(full.hair,"abcdefghijklmnopqrstuvw");
+     for(unsigned i=0;i<SOM_LC_COUNT;i++)full.colour[i]=(SomLookColour){1,255,254,253};
+     for(unsigned i=0;i<SOM_LS_COUNT;i++){strcpy(full.item[i].id,"abcdefghijklmnopqrstuvw");full.item[i].side=SOM_SIDE_RIGHT;full.item[i].colour=(SomLookColour){1,1,2,3};}
+     for(unsigned i=0;i<3u;i++){p[i]=full;for(unsigned o=1;o<SOM_WD_COUNT;o++){som_dress_take(&full,&w[i].d[o]);w[i].d[o].outfit=(uint8_t)(o%3u);}}
+     const size_t n=som_party_looks_format(p,all,sizeof(all)),m=som_wardrobe_format(w,all,sizeof(all),n);
+     printf("longest looks and outfits %zu bytes\n",m);assert(n&&m>n&&m<20480u);
+     assert(som_wardrobe_parse(all,v)==3u*(SOM_WD_COUNT-1u)&&!memcmp(w,v,sizeof(w)));
+     assert(som_party_looks_parse(all,q)==7u&&!memcmp(p,q,sizeof(p)));
+     /* cut anywhere: whole outfits or none, never a mixture */
+     for(size_t cut=n;cut<m;cut+=37u){static char part[24576];memcpy(part,all,cut);part[cut]=0;const unsigned got=som_wardrobe_parse(part,v);unsigned same=0;
+        for(unsigned i=0;i<3u;i++)for(unsigned o=1;o<SOM_WD_COUNT;o++)if(v[i].d[o].set){same++;assert(!memcmp(&v[i].d[o],&w[i].d[o],sizeof(SomDress)));}
+        assert(same==got);}
+     assert(som_wardrobe_pick(&w[0],SOM_WD_COMBAT,SOM_WD_WILDS)==SOM_WD_COMBAT);w[0].d[SOM_WD_COMBAT].set=0;
+     assert(som_wardrobe_pick(&w[0],SOM_WD_COMBAT,SOM_WD_WILDS)==SOM_WD_WILDS&&som_wardrobe_pick(&w[0],SOM_WD_COMBAT,0)==SOM_WD_ALWAYS);}
     /* the older record's three bytes */
     som_appearance_from_look1(&b,(const uint8_t[3]){1,0,2});assert(b.skin==1&&!strcmp(b.hair,"native")&&b.hair_colour==2);
     som_appearance_from_look1(&b,(const uint8_t[3]){255,255,255});           /* damaged: still something valid */

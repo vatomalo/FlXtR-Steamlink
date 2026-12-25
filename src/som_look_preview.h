@@ -245,14 +245,15 @@ static void som_creator_service(SomCreator *m){
 }
 /* Commands for tests and content work: look_debug, look_reload, look_reset_W,
  * look_outfit_W_N, look_build_W_N, look_hair_W_ID, look_colour_W_CHANNEL_RRGGBB,
- * look_item_W_SLOT_ID_SIDE, look_parity, look_print. */
+ * look_item_W_SLOT_ID_SIDE, look_parity, look_print, look_keep_W_OCCASION,
+ * look_drop_W_OCCASION, look_wearing. */
 static int look_parity_wanted;
 static uint8_t *look_parity_base;static size_t look_parity_size;      /* the frame before anything is painted over it */
 static int som_look_command(const char *c){
     unsigned w=0,n=0;char a1[32]="",a2[32]="",a3[32]="";
     som_heads_load();som_look_load(0);
     if(!strcmp(c,"debug")){look_debug=look_debug==1?0:1;return 1;}
-    if(!strcmp(c,"reload")){som_look_load(1);for(unsigned i=0;i<SOM_PARTY_MEMBERS;i++){const SomAppearance a=party_look[i];som_look_set(i,&a);}return 1;}
+    if(!strcmp(c,"reload")){som_look_load(1);for(unsigned i=0;i<SOM_PARTY_MEMBERS;i++){const SomAppearance a=look_own[i];som_look_set(i,&a);}return 1;}
     if(!strcmp(c,"parity")){look_parity_wanted=1;return 1;}
     if(!strcmp(c,"family")){                       /* which animation each hero is in, and how it was told */
         const uint8_t *ram=som_live_wram();
@@ -267,12 +268,13 @@ static int som_look_command(const char *c){
         return 1;
     }
     if(!strcmp(c,"forget")){                       /* as a new start of the core: the save in play is read again */
+        memset(look_wardrobe,0,sizeof(look_wardrobe));
         for(unsigned i=0;i<SOM_PARTY_MEMBERS;i++){SomAppearance a;som_appearance_init(&a);som_look_set(i,&a);}
         prog.owner=0;prog_was_field=0;return 1;
     }
     if(!strcmp(c,"print")){
-        char text[SOM_LOOK_PARTY_TEXT];
-        if(!som_party_looks_format(party_look,text,sizeof(text)))return 0;
+        static char text[SOM_LOOK_PARTY_TEXT];
+        if(!som_look_party_text(text,sizeof(text)))return 0;
         for(const char *p=text;*p;){
             const size_t n=strcspn(p,"\n");
             fprintf(stderr,"[som-ai] LOOK %.*s\n",(int)n,p);
@@ -280,20 +282,35 @@ static int som_look_command(const char *c){
         }
         return 1;
     }
+    if(sscanf(c,"keep_%u_%31[a-z]",&w,a1)==2&&w<3u){   /* what is worn now becomes that occasion's outfit; "drop": it is given away */
+        const int o=som_look_name_index(som_wardrobe_names,SOM_WD_COUNT,a1);
+        if(o<=0)return 0;
+        som_dress_take(&look_own[w],&look_wardrobe[w].d[o]);som_look_dressed(w);return 1;
+    }
+    if(sscanf(c,"drop_%u_%31[a-z]",&w,a1)==2&&w<3u){
+        const int o=som_look_name_index(som_wardrobe_names,SOM_WD_COUNT,a1);
+        if(o<=0)return 0;
+        memset(&look_wardrobe[w].d[o],0,sizeof(SomDress));som_look_dressed(w);return 1;
+    }
+    if(!strcmp(c,"wearing")){
+        fprintf(stderr,"[som-ai] LOOKS occasion %s/%s:",som_wardrobe_names[look_first],som_wardrobe_names[look_second]);
+        for(unsigned i=0;i<SOM_PARTY_MEMBERS;i++)fprintf(stderr," %s %s",som_party_names[i],som_wardrobe_names[look_wearing[i]]);
+        fputc('\n',stderr);return 1;
+    }
     SomAppearance a;
     if(sscanf(c,"reset_%u",&w)==1&&w<3u){som_appearance_init(&a);som_look_set(w,&a);return 1;}
-    if(sscanf(c,"outfit_%u_%u",&w,&n)==2&&w<3u&&n<SOM_OUTFIT_MODES){a=party_look[w];a.outfit=(uint8_t)n;som_look_set(w,&a);return 1;}
-    if(sscanf(c,"build_%u_%u",&w,&n)==2&&w<3u&&n<SOM_BUILDS){a=party_look[w];a.build=(uint8_t)n;som_look_set(w,&a);return 1;}
-    if(sscanf(c,"hair_%u_%31s",&w,a1)==2&&w<3u&&som_look_id_ok(a1)){a=party_look[w];som_look_id_set(a.hair,a1);som_look_set(w,&a);return 1;}
+    if(sscanf(c,"outfit_%u_%u",&w,&n)==2&&w<3u&&n<SOM_OUTFIT_MODES){a=look_own[w];a.outfit=(uint8_t)n;som_look_set(w,&a);return 1;}
+    if(sscanf(c,"build_%u_%u",&w,&n)==2&&w<3u&&n<SOM_BUILDS){a=look_own[w];a.build=(uint8_t)n;som_look_set(w,&a);return 1;}
+    if(sscanf(c,"hair_%u_%31s",&w,a1)==2&&w<3u&&som_look_id_ok(a1)){a=look_own[w];som_look_id_set(a.hair,a1);som_look_set(w,&a);return 1;}
     if(sscanf(c,"colour_%u_%31[a-z]_%31s",&w,a1,a2)==3&&w<3u){
-        const int ch=som_look_name_index(som_look_channel_names,SOM_LC_COUNT,a1);a=party_look[w];
+        const int ch=som_look_name_index(som_look_channel_names,SOM_LC_COUNT,a1);a=look_own[w];
         if(ch<0||!som_look_rgb_parse(a2,&a.colour[ch]))return 0;
         som_look_set(w,&a);return 1;
     }
     if(sscanf(c,"item_%u_%31[a-z]_%31[a-z0-9.-]_%31s",&w,a1,a2,a3)==4&&w<3u){
         const int slot=som_look_name_index(som_look_slot_names,SOM_LS_COUNT,a1),side=som_look_name_index(som_look_side_names,SOM_SIDES,a3);
         if(slot<0||side<0||!som_look_id_ok(a2))return 0;
-        a=party_look[w];memset(&a.item[slot],0,sizeof(a.item[0]));som_look_id_set(a.item[slot].id,a2);a.item[slot].side=(uint8_t)side;
+        a=look_own[w];memset(&a.item[slot],0,sizeof(a.item[0]));som_look_id_set(a.item[slot].id,a2);a.item[slot].side=(uint8_t)side;
         som_look_set(w,&a);return 1;
     }
     return 0;

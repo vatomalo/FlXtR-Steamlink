@@ -133,6 +133,39 @@ static void som_npc_looks_draw(uint8_t *pixels,unsigned width,unsigned height,si
         }
     }
 }
+/* What the party is about to do decides which outfit it wears
+ * (som_wardrobe.h). A fight's clothes stay on for five seconds after it. */
+static void som_look_occasion_frame(void){
+    static unsigned long fought;
+    const uint8_t *ram=game_loaded&&on_turbo?som_live_wram():NULL;
+    int any=0;
+    for(unsigned who=0;who<SOM_PARTY_MEMBERS;who++)for(unsigned o=1;o<SOM_WD_COUNT;o++)any|=look_wardrobe[who].d[o].set;
+    if(!ram||(!any&&!look_first&&!look_second)||ram[0xE4]!=1u||ram[0xE6]!=0x0Fu)return;
+    const int town=!(ram[0xEDu]&0x80u);
+    if(!town){
+        const uint8_t *h=ram+0xE000u+0x200u*(som_pad1_member_in(ram)%3u);
+        for(unsigned slot=3;slot<12u;slot++){
+            const uint8_t *o=ram+0xE000u+0x200u*slot;
+            if(som_monster_live(o)&&abs((int)som_word(o+2)-(int)som_word(h+2))<=112&&abs((int)som_word(o+4)-(int)som_word(h+4))<=96){fought=frame_number+300ul;break;}
+        }
+    }
+    const int fight=!town&&frame_number<fought;
+    unsigned place=town?SOM_WD_TOWN:SOM_WD_ALWAYS;
+    switch(mode_state.phase!=SOM_MODE_IDLE?mode_state.mode:SOM_MODE_NONE){
+    case SOM_MODE_ARENA:case SOM_MODE_LISTS:place=SOM_WD_ARENA;break;
+    case SOM_MODE_SPY:case SOM_MODE_MANAPLAY:place=SOM_WD_NIGHT;break;
+    case SOM_MODE_INTRIGUE:place=SOM_WD_COURT;break;
+    case SOM_MODE_REGION:case SOM_MODE_EXPEDITION:place=SOM_WD_WILDS;break;
+    default:break;
+    }
+    const unsigned first=fight&&place!=SOM_WD_ARENA&&place!=SOM_WD_NIGHT?SOM_WD_COMBAT:place,second=first==SOM_WD_COMBAT?place:SOM_WD_ALWAYS;
+    if(first==look_first&&second==look_second)return;
+    look_first=(uint8_t)first;look_second=(uint8_t)second;
+    for(unsigned who=0;who<SOM_PARTY_MEMBERS;who++){
+        const unsigned was=look_wearing[who];som_look_dressed(who);
+        if(was!=look_wearing[who])fprintf(stderr,"[som-ai] LOOKS %s changes to the %s outfit\n",som_party_names[who],som_wardrobe_names[look_wearing[who]]);
+    }
+}
 /* Tests: "npc_looks": who stands here and what they wear. */
 static int som_npc_looks_show(void){
     const uint8_t *ram=som_live_wram();if(!ram)return 0;

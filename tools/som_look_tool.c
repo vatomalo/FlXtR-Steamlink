@@ -7,6 +7,7 @@
  *   som_look_tool ROM check [HEADS]               the checks; exit 1 on a failure
  *   som_look_tool ROM heads HEADS OUT.ppm [all]   the game heads whose sides differ (or all), four views, three heroes
  *   som_look_tool ROM bodies OUT.ppm               every build on every body, four views, standing and walking
+ *   som_look_tool ROM template boy|girl|sprite PREFIX   pictures to draw over and their sockets (tools/som_look_import.py)
  *   som_look_tool ROM headpack OUT.bin             the head pack as the core makes it (compare with som_head_pack.py)
  *   som_look_tool ROM bench                       cost of a dressed picture, cached and not */
 #define _POSIX_C_SOURCE 200809L
@@ -294,6 +295,28 @@ int main(int argc,char **argv){
             for(int y=0;y<BOX;y++)for(int x=0;x<BOX;x++)if(on[y][x])rect((int)(who*4u+v)*W+(x-cx+17)*S,(int)(2u*b+walk)*H+(y-gy+39)*S,S,S,out[y][x]);
         }
         return !sheet_write(argv[3]);
+    }
+    if(!strcmp(argv[2],"template")&&argc>4){          /* the standing body from four sides, and where its sockets are */
+        const int who=som_look_name_index(som_look_body_names,3u,argv[3]);char path[512];
+        snprintf(path,sizeof(path),"%s.txt",argv[4]);FILE *t=who>=0?fopen(path,"w"):NULL;
+        if(!t){printf("template boy|girl|sprite PREFIX\n");return 2;}
+        for(unsigned view=0;view<4u;view++){
+            SomArtRom g=rom;SomArtStep st[256];SomArtPiece p[20];static uint8_t img[SOM_RIG_BOX][SOM_RIG_BOX];
+            const unsigned dir=view==SOM_RIG_LEFT?2u:view;
+            if(!som_art_script(&g,SOM_ART_POSES,0u,dir,st)||g.bad)return 1;
+            const unsigned n=som_art_pieces(&g,(unsigned)who,0,st[0].frame,st[0].flags^(view==SOM_RIG_LEFT?0x20u:0u),p);
+            SomFrameRig r;SomLookSockets s;
+            if(!som_rig_canvas(&g,p,n,img,NULL,NULL)||!som_rig_measure_hero((const uint8_t(*)[SOM_RIG_BOX])img,(unsigned)who,view,&r))return 1;
+            som_look_sockets((const uint8_t(*)[SOM_RIG_BOX])img,(unsigned)who,&r,&s);
+            for(unsigned k=0;k<SOM_LK_COUNT;k++)if(s.ok[k][0])      /* the canvas has a margin of 8 all round */
+                fprintf(t,"socket %s %s %d %d\n",som_look_view_names[view],som_look_socket_names[k],(s.x2[k][0]>>1)+SOM_EDIT_MARGIN,s.y[k][0]+SOM_EDIT_MARGIN);
+            sheet(BOX,BOX);const uint8_t bg[3]={255,0,255};rect(0,0,BOX,BOX,bg);
+            for(int y=0;y<SOM_RIG_BOX;y++)for(int x=0;x<SOM_RIG_BOX;x++)if(img[y][x]){uint8_t c[3];som_look_pal_rgb(pal[who],img[y][x],c);rect(x+SOM_EDIT_MARGIN,y+SOM_EDIT_MARGIN,1,1,c);}
+            snprintf(path,sizeof(path),"%s-%s.ppm",argv[4],som_look_view_names[view]);
+            if(!sheet_write(path))return 1;
+            free(canvas);
+        }
+        fclose(t);return 0;
     }
     if(!strcmp(argv[2],"headpack")&&argc>3){
         static uint8_t b[SOM_HEAD_GEN_SIZE];struct timespec t0,t1;

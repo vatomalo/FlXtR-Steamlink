@@ -64,7 +64,7 @@ typedef struct {
     uint8_t cls;                           /* first class: 0 none, n: class n-1 */
     uint8_t page,row,top,preset,ask;
     uint8_t heads;                         /* game heads on offer (som_heads.h) */
-    uint8_t anim,weapon,facing,zoom,paused;/* preview; facing 0-3 or 4: turning */
+    uint8_t anim,weapon,facing,zoom,paused;/* preview; facing 0-3, 4: turning, 5: all four */
     uint8_t editing;                       /* 1: the colour sliders, 2: moving an item */
     uint8_t slider,touch;
     unsigned step;                         /* preview frame while paused */
@@ -270,7 +270,7 @@ static inline void som_creator_step(SomCreator *m,SomCreatorRow r,int d,const So
     case SOM_CR_RESET_ALL:som_appearance_init(a);break;
     case SOM_CR_ANIM:if(m->anims){m->anim=(uint8_t)((m->anim+(up?1u:m->anims-1u))%m->anims);m->step=0;}break;
     case SOM_CR_WEAPON:SOM_CR_WRAP(m->weapon,8u);break;
-    case SOM_CR_FACING:SOM_CR_WRAP(m->facing,5u);break;
+    case SOM_CR_FACING:SOM_CR_WRAP(m->facing,6u);break;
     case SOM_CR_ZOOM:SOM_CR_WRAP(m->zoom,3u);break;
     case SOM_CR_PLAY:m->paused^=1u;break;
     case SOM_CR_FRAME:m->paused=1;m->step+=up?1u:m->step?~0u:0u;break;
@@ -344,7 +344,7 @@ static inline int som_creator_input(SomCreator *m,int slot,uint16_t buttons,cons
         const int x=pointer->x,y=pointer->y;
         if(y>=192){if(x<92)cancel=1;else if(x>=164)accept=1;else press=1;}
         else if(y<46&&y>=28){m->page=(uint8_t)((m->page+(x<SOM_CREATOR_LIST_X+SOM_CREATOR_LIST_W/2?SOM_CP_COUNT-1u:1u))%SOM_CP_COUNT);m->row=m->top=0;m->editing=0;return SOM_CREATOR_CAPTURE;}
-        else if(x<100&&y>=46)m->facing=(uint8_t)((m->facing+1u)%5u);
+        else if(x<100&&y>=46)m->facing=(uint8_t)((m->facing+1u)%6u);
         else if(x>=SOM_CREATOR_LIST_X&&y>=SOM_CREATOR_LIST_Y){
             const unsigned at=(unsigned)(y-SOM_CREATOR_LIST_Y)/SOM_CREATOR_ROW_H;
             if(m->editing==1u){if(at>=1u&&at<=3u)m->slider=(uint8_t)(at-1u);}
@@ -384,7 +384,7 @@ static inline int som_creator_input(SomCreator *m,int slot,uint16_t buttons,cons
         m->page=(uint8_t)((m->page+(pressed&SOM_CR_BIT(R)?1u:SOM_CP_COUNT-1u))%SOM_CP_COUNT);m->row=m->top=0;
         return SOM_CREATOR_CAPTURE;
     }
-    if(pressed&SOM_CR_BIT(X))m->facing=(uint8_t)((m->facing+1u)%5u);
+    if(pressed&SOM_CR_BIT(X))m->facing=(uint8_t)((m->facing+1u)%6u);
     if(pressed&SOM_CR_BIT(L2))som_creator_step(m,(SomCreatorRow){SOM_CR_UNDO,0},1,lib,heads);
     if(pressed&SOM_CR_BIT(R2))som_creator_step(m,(SomCreatorRow){SOM_CR_REDO,0},1,lib,heads);
     if(pressed&SOM_CR_BIT(SELECT))som_creator_step(m,(SomCreatorRow){SOM_CR_RANDOM,0},1,lib,heads);
@@ -411,7 +411,7 @@ static inline void som_creator_row_text(const SomCreator *m,SomCreatorRow r,cons
                                         const char *anim_name,char name[12],char value[20]){
     static const char *const item_names[SOM_LS_COUNT]={"FRINGE","REAR HAIR","ORNAMENT","HEAD","EYEWEAR","BROWS","BEARD","MARK","SCAR","EARRING","NECK","SHOULDER","CLOAK","WAIST","TOP","LEGWEAR","GLOVES","FOOTWEAR","SIDELOCK","EYE SHAPE","MOUTH"};
     static const char *const channel_names[SOM_LC_COUNT]={"SKIN TONE","HAIR TONE","HIGHLIGHT","EYES","HEADBAND","OWN TOP","OWN LEGS","OWN BOOTS","OWN HANDS","OWN ARMS","WEAPON","RIGHT EYE","HAIR TIPS"};
-    static const char *const facings[5]={"FRONT","RIGHT","BACK","LEFT","TURNING"};
+    static const char *const facings[6]={"FRONT","RIGHT","BACK","LEFT","TURNING","ALL SIDES"};
     static const char *const weapons[8]={"FISTS","SWORD","AXE","SPEAR","WHIP","BOW","BOOMERANG","JAVELIN"};
     const SomAppearance *a=&m->look;
     const SomLookItem *t=&a->item[r.arg%SOM_LS_COUNT];const SomLookAsset *as=som_creator_asset(lib,t->id);
@@ -453,7 +453,7 @@ static inline void som_creator_row_text(const SomCreator *m,SomCreatorRow r,cons
     case SOM_CR_RESET_ALL:SOM_CR_TEXT("RESET","EVERYTHING");break;
     case SOM_CR_ANIM:SOM_CR_TEXT("MOVE","%.13s",anim_name?anim_name:"");break;
     case SOM_CR_WEAPON:SOM_CR_TEXT("WEAPON","%s",weapons[m->weapon%8u]);break;
-    case SOM_CR_FACING:SOM_CR_TEXT("FACING","%s",facings[m->facing%5u]);break;
+    case SOM_CR_FACING:SOM_CR_TEXT("FACING","%s",facings[m->facing%6u]);break;
     case SOM_CR_ZOOM:SOM_CR_TEXT("ZOOM","%uX",(unsigned)m->zoom+1u);break;
     case SOM_CR_PLAY:SOM_CR_TEXT("PLAY","%s",m->paused?"PAUSED":"RUNNING");break;
     case SOM_CR_FRAME:SOM_CR_TEXT("FRAME","%u",m->step+1u);break;

@@ -167,6 +167,24 @@ static int som_look_creator_video(const void *data,unsigned width,unsigned heigh
     const SomLookAnim *a=m->anim<look_anim_count?&look_anims[m->anim]:NULL;
     int lack=0;unsigned fit=0,at=0;const char *warning="NO PICTURE OF THIS MOVE";
 
+    if(m->facing==5u){                             /* all four sides at once, for one-sided things */
+        som_creator_draw(m,overlay_frame,width,height,row,pixel_format,&look_lib,&head_pack,a?a->name:NULL,NULL);
+        static const char *const names[4]={"FRONT","RIGHT","BACK","LEFT"};
+        const unsigned cls=m->cls?m->cls-1u:creator_debug?som_disc_member_class(&disciplines,who):SOM_DISCIPLINE_NONE;
+        for(unsigned i=0;i<4u;i++){
+            const int gx=8+44*(int)(i%2u),gy=48+68*(int)(i/2u);
+            if(!som_look_anim_picture(who,m->anim,m->weapon,order[i],m->paused?(long)m->step:-1,frame_number,img,blade,&behind,five,&at))continue;
+            if(!m->paused&&!i)m->step=at;
+            som_look_preview(&m->look,who,cls,(const uint8_t(*)[SOM_RIG_BOX])img,som_look_facing_byte(order[i]),NULL,0u,
+                             a&&a->attack?(const uint8_t(*)[SOM_LOOK_PV])blade:NULL,behind,five,SOM_ANIM_UNKNOWN,NULL,NULL);
+            int l=SOM_RIG_BOX,r=-1,b=0;
+            for(int y=0;y<SOM_RIG_BOX;y++)for(int x=0;x<SOM_RIG_BOX;x++)if(img[y][x]){if(x<l)l=x;if(x>r)r=x;if(y>b)b=y;}
+            som_look_preview_blit(width,height,row,SOM_LOOK_PV_X+(l+r+1)/2,SOM_LOOK_PV_Y+b,gx+22,gy+50,1,gx,gy,gx+44,gy+66);
+            som_tiny_label(overlay_frame,width,height,row,pixel_format,names[i],gx+12,gy+57,8u,som_overlay_color(pixel_format,132,225,181));
+        }
+        som_present(width,height,row);
+        return 1;
+    }
     const int have=som_look_anim_picture(who,m->anim,m->weapon,view,m->paused?(long)m->step:-1,frame_number,img,blade,&behind,five,&at);
     if(have){
         look_creator_picture=som_rig_fingerprint(&img[0][0],sizeof(img),who);look_creator_view=view;look_creator_who=who;

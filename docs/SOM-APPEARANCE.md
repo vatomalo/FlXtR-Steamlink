@@ -121,6 +121,26 @@ save states. The old three-byte `look1` lines are still written, and read when
 there is no look file, so older saves and older cores keep working. Files are
 written whole beside the old one and exchanged in one step (`som_data_put`).
 
+## Work loop
+
+    scripts/som-workflow.py quick       after an edit (about a minute)
+    scripts/som-workflow.py full        before a commit: every scenario, and the Linux, Steam Link and Android cores
+    scripts/som-workflow.py sheets      contact sheets of every item and body build, as PNG
+    scripts/som-workflow.py template boy    pictures to draw over, with their sockets
+
+Logs and pictures go to `build/som-workflow/`; the pictures hold ROM art, so
+they stay there. Nothing is pushed or installed.
+
+## Drawing an item
+
+Make a template, draw on a transparent layer of the same size over each view,
+export only that layer as PNG, then:
+
+    tools/som_look_import.py --header --id my.crown --name Crown --slot head --socket crown \
+        --template build/som-workflow/template-boy.txt --front f.png --right r.png --left l.png --none back > my.look
+
+Put `my.look` into `som_looks/`. The creator says which views nobody drew.
+
 ## Tests
 
     make test-som-look test-som-creator test-som-anatomy

@@ -1,0 +1,140 @@
+# The Monk, the meter full before every press: X while a bite is on its way is still Intercept (it
+# used to start or end the ultimate, and he took the bite); X with nothing coming
+# begins HUNDRED FISTS.
+#! expect-log ULTIMATE BOY HUNDRED FISTS begins
+#! expect-log meter full \(test\)\n((?!.*ULTIMATE).*\n)*.*INTERCEPT BOY monster 0: .*Intercept
+#! expect-log INTERCEPT BOY window: monster 0 attacks
+#! start rabites.state
+expect u16 00DC == 130
+cmd camera_off
+cmd class_1
+frames 60
+hold RIGHT 2
+frames 10
+monster 1 -150 150
+monster 2 -150 -150
+monster 0 36 0
+poke E782 240
+poke E783 3
+frames 30
+cmd super_full
+hold X 1
+frames 30
+cmd super_full
+hold X 1
+frames 30
+cmd super_full
+hold X 1
+frames 30
+cmd super_full
+hold X 1
+frames 30
+cmd super_full
+hold X 1
+frames 30
+cmd super_full
+hold X 1
+frames 30
+cmd super_full
+hold X 1
+frames 30
+cmd super_full
+hold X 1
+frames 30
+cmd super_full
+hold X 1
+frames 30
+cmd super_full
+hold X 1
+frames 30
+cmd super_full
+hold X 1
+frames 30
+cmd super_full
+hold X 1
+frames 30
+cmd super_full
+hold X 1
+frames 30
+cmd super_full
+hold X 1
+frames 30
+cmd super_full
+hold X 1
+frames 30
+cmd super_full
+hold X 1
+frames 30
+cmd super_full
+hold X 1
+frames 30
+cmd super_full
+hold X 1
+frames 30
+cmd super_full
+hold X 1
+frames 30
+cmd super_full
+hold X 1
+monster 0 36 0
+frames 30
+cmd super_full
+hold X 1
+frames 30
+cmd super_full
+hold X 1
+frames 30
+cmd super_full
+hold X 1
+frames 30
+cmd super_full
+hold X 1
+frames 30
+cmd super_full
+hold X 1
+frames 30
+cmd super_full
+hold X 1
+frames 30
+cmd super_full
+hold X 1
+frames 30
+cmd super_full
+hold X 1
+frames 30
+cmd super_full
+hold X 1
+frames 30
+cmd super_full
+hold X 1
+frames 30
+cmd super_full
+hold X 1
+frames 30
+cmd super_full
+hold X 1
+frames 30
+cmd super_full
+hold X 1
+frames 30
+cmd super_full
+hold X 1
+frames 30
+cmd super_full
+hold X 1
+frames 30
+cmd super_full
+hold X 1
+frames 30
+cmd super_full
+hold X 1
+frames 30
+cmd super_full
+hold X 1
+frames 30
+cmd super_full
+hold X 1
+frames 30
+cmd super_full
+hold X 1
+shot end

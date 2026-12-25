@@ -12676,7 +12676,9 @@ static void som_super_extended_pulse(uint8_t *ram,unsigned who,unsigned cls,int 
 }
 /* A living monster the finisher would reach, or -1. */
 static int som_super_foe(const uint8_t *ram,unsigned who){
-    const uint8_t *o=ram+0xE000u+0x200u*who;int best=97,slot=-1;
+    const uint8_t *o=ram+0xE000u+0x200u*who;
+    const unsigned cls=som_disc_member_class(&disciplines,who);int slot=-1;
+    int best=cls==3u||cls==11u||cls==SOM_DISC_HUNTER||cls==SOM_DISC_PSIONICS||cls==SOM_DISC_ARTIFICER||cls==SOM_DISC_SUMMONING?193:97;
     for(unsigned k=0;k<3u;k++){
         const uint8_t *m=ram+0xE600u+0x200u*k;
         if((int)k==familiar.slot||!som_bun_monster_alive(m)||!som_word(m+0x182)||((m[0x0B]^o[0x0B])&0x80u))continue;
@@ -12756,7 +12758,14 @@ static int som_super_x(uint8_t *ram,unsigned who){
     uint8_t *o=ram+0xE000u+0x200u*who;
     if(o[0]!=1||som_status_locked(o)||ram[0xE4]!=1||ram[0xD0]!=0)return 0;
     if(cls==SOM_DISC_NECRO&&reaper_on&&reaper_who==who){reaper_final=1;return 1;}
-    if(cls!=SOM_DISC_NECRO&&frame_number<super_until[who]){som_super_finish(ram,who,cls);return 1;}
+    /* The Monk's X is his counter first: a blow on its way is met, whatever the
+     * meter says. It used to start or end the ultimate and he took the blow. */
+    if(cls==SOM_DISC_MARTIAL&&frame_number>=icpt_party[who].locked_until&&
+       som_icpt_target_live(&icpt_party[who],ram,o,frame_number,familiar.slot)>=0)return 0;
+    if(cls!=SOM_DISC_NECRO&&frame_number<super_until[who]){
+        if(som_super_foe(ram,who)<0)return 0;                    /* nobody to finish: X is the class's own */
+        som_super_finish(ram,who,cls);return 1;
+    }
     if(super_meter[who]<100u)return 0;
     super_meter[who]=super_mask[who]=0;super_until[who]=frame_number+480ul;
     if(cls==SOM_DISC_NECRO){

@@ -340,14 +340,21 @@ static inline void som_look_item(const SomLookInput *in,unsigned slot,SomLookPas
         const int dx=v->dx+(fix?fix->dx:0),dy=v->dy+(fix?fix->dy:0);
         const unsigned z=fix&&fix->z?fix->z:v->z;
         const char *art=in->lib->art+v->art;
-        for(unsigned j=0;j<v->h;j++)for(unsigned i=0;i<v->w;i++){
+        /* Hair hangs to the hips and never past the feet: on a small hero or in a crouch it is shorter
+         * by rows out of its length, the tips stay. */
+        unsigned cut=0;
+        if(hairy&&p==head&&!p->rig.orient&&v->h>6u){
+            const int hips=p->rig.pelvis.y+2,floor=p->rig.ground.y-2,last=hips<floor?hips:floor,over=sy+dy+(int)v->h-1-last;
+            cut=over<=0?0u:over>(int)v->h-6?v->h-6u:(unsigned)over;
+        }
+        for(unsigned j=0;j+cut<v->h;j++)for(unsigned i=0;i<v->w;i++){
             uint8_t rgb[3];
-            char k=art[j*v->w+i];
+            char k=art[(j+4u+cut<v->h?j:j+cut)*v->w+i];
             if(k=='.')continue;
             const int plain=(x2>>1)+dx+(int)i;
             int x=mirror?x2-plain:plain;
             const int y=sy+dy+(int)j;
-            if((v->flags&SOM_LF_SWAY)&&in->sway&&j*2u>=v->h)x+=mirror?-1:1;  /* loose cloth and hair: the lower half moves */
+            if((v->flags&SOM_LF_SWAY)&&in->sway&&j*2u>=v->h-cut)x+=mirror?-1:1;  /* loose cloth and hair: the lower half moves */
             const int cx=x+SOM_EDIT_MARGIN,cy=y+SOM_EDIT_MARGIN;
             if(cx<0||cy<0||cx>=SOM_EDIT_BOX||cy>=SOM_EDIT_BOX)continue;
             const int inside=x>=0&&y>=0&&x<SOM_RIG_BOX&&y<SOM_RIG_BOX;
@@ -367,8 +374,9 @@ static inline void som_look_item(const SomLookInput *in,unsigned slot,SomLookPas
             }
             if(a->covers&&p==head&&p->rig.view==SOM_RIG_FRONT&&x>=0&&y>=0&&x<SOM_RIG_BOX&&y<SOM_RIG_BOX&&up[y][x]==15u&&
                p->at[y][x]==SOM_PT_FACE&&(2*x>f->socket.x2[SOM_LK_FACE][0])==(side!=0u))continue;       /* a strap runs around the open eye */
-            if(hairy&&x>=0&&y>=0&&x<SOM_RIG_BOX&&y<SOM_RIG_BOX&&(p->at[y][x]==SOM_PT_ARM||p->at[y][x]==SOM_PT_ARMLINE)){
-                continue;                                      /* an arm raised before the head is before its hair */
+            if(hairy&&x>=0&&y>=0&&x<SOM_RIG_BOX&&y<SOM_RIG_BOX&&(p->at[y][x]==SOM_PT_ARM||p->at[y][x]==SOM_PT_ARMLINE)&&
+               !(p->rig.view==SOM_RIG_BACK&&y>p->rig.skull.y)){
+                continue;                                      /* an arm raised before the head is before its hair; down his back it falls over them */
             }
             som_look_put(c,x,y,z,rgb);
         }

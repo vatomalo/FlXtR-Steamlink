@@ -319,6 +319,22 @@ static void check_motion(void){
                 left+=q.at[y][x]==SOM_PT_HAIR&&c->edit.px[a.y+SOM_EDIT_MARGIN][a.x+SOM_EDIT_MARGIN]==0xFFu;
             }
             CHECK(!left,"%s pose %d: %d pixels of his own hair beside the new (%016llx)",som_look_body_names[who],r.pose,left,(unsigned long long)fp);
+            /* nor specks of it: small pieces that hung in his hair and now float beside him */
+            static uint8_t now[SOM_EDIT_BOX][SOM_EDIT_BOX],done[SOM_EDIT_BOX][SOM_EDIT_BOX];memset(done,0,sizeof(done));
+            for(int y=0;y<SOM_EDIT_BOX;y++)for(int x=0;x<SOM_EDIT_BOX;x++){
+                const int px=x-SOM_EDIT_MARGIN,py=y-SOM_EDIT_MARGIN;
+                now[y][x]=c->edit.px[y][x]!=0xFFu?c->edit.px[y][x]:px>=0&&py>=0&&px<SOM_RIG_BOX&&py<SOM_RIG_BOX?im[py][px]:0u;
+            }
+            int specks=0;
+            for(int y=0;y<SOM_EDIT_BOX;y++)for(int x=0;x<SOM_EDIT_BOX;x++){
+                if(!now[y][x]||done[y][x])continue;
+                static int16_t st[SOM_EDIT_BOX*SOM_EDIT_BOX];int top=0,size=0;st[top++]=(int16_t)(y*SOM_EDIT_BOX+x);done[y][x]=1;
+                while(top){const int at=st[--top],ax=at%SOM_EDIT_BOX,ay=at/SOM_EDIT_BOX;size++;
+                    for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){const int nx=ax+i,ny=ay+j;
+                        if(nx>=0&&ny>=0&&nx<SOM_EDIT_BOX&&ny<SOM_EDIT_BOX&&now[ny][nx]&&!done[ny][nx]){done[ny][nx]=1;st[top++]=(int16_t)(ny*SOM_EDIT_BOX+nx);}}}
+                specks+=size<=4;
+            }
+            CHECK(!specks,"%s pose %d: %d specks of his own hair float beside the new (%016llx)",som_look_body_names[who],r.pose,specks,(unsigned long long)fp);
             /* from frame to frame as far as the eyes went */
             int x,y,k;const int seen=!r.orient&&r.view!=SOM_RIG_BACK&&drawn_eyes(im,&x,&y,&k);
             if(seen){
@@ -406,6 +422,8 @@ static int sequence(const char *prefix,unsigned who,const SomAppearance *l,char 
                 const unsigned m=som_art_pieces(&h,who,weapon,st[s].frame,st[s].flags,p);
                 if(h.bad||!som_rig_canvas(&h,p,m,img,&x0,&y0))continue;
                 const unsigned view=dir==2u?SOM_RIG_RIGHT:dir;
+                {SomFrameRig r;if(getenv("SOM_SHEET_POSES")&&som_rig_measure_hero((const uint8_t(*)[SOM_RIG_BOX])img,who,view,&r))
+                    fprintf(stderr,"%u: step %d is pose %d\n",(unsigned)(w+1)*1000u+code*10u+dir,k,r.pose);}
                 (void)dress((const uint8_t(*)[SOM_RIG_BOX])img,who,view,l,head_edit(l,(const uint8_t(*)[SOM_RIG_BOX])img,who,view),out,on);
                 blit(k*W+(x0-SOM_EDIT_MARGIN+26)*S,row*H+(y0-SOM_EDIT_MARGIN+44)*S,S,out,on);k++;
             }
@@ -557,10 +575,12 @@ int main(int argc,char **argv){
         static const char part[]=".Hh#Aa=C-";
         collect();
         for(int k=3;k<argc;k++){
-            const uint64_t want=strtoull(argv[k],NULL,16);
-            for(unsigned who=0;who<3u;who++)for(unsigned i=0;i<npics[who];i++)if(pics[who][i].fp==want){
+            const char *colon=strchr(argv[k],':');                     /* its id, or HERO:POSE */
+            uint64_t want=colon?0u:strtoull(argv[k],NULL,16);const int pose=colon?atoi(colon+1):-1;
+            for(unsigned who=0;who<3u;who++)for(unsigned i=0;i<npics[who];i++)if(colon?argv[k][0]==som_look_body_names[who][0]:pics[who][i].fp==want){
                 SomFrameRig r;static uint8_t up[SOM_RIG_BOX][SOM_RIG_BOX];static SomRigParts q;
-                if(!som_rig_measure_parts((const uint8_t(*)[SOM_RIG_BOX])pics[who][i].img,who,pics[who][i].view,&r,up,&q))continue;
+                if(!som_rig_measure_parts((const uint8_t(*)[SOM_RIG_BOX])pics[who][i].img,who,pics[who][i].view,&r,up,&q)||(colon&&r.pose!=pose))continue;
+                want=pics[who][i].fp;
                 printf("%016llx %s pose %d source %u view %s orient %u torso %u hidden %u eyes %u skull %.1f,%d neck %.1f,%d eye %d,%d pelvis %d,%d ground %d\n",(unsigned long long)want,
                        som_look_body_names[who],r.pose,r.source,som_look_view_names[r.view&3u],r.orient,r.torso,r.hidden,r.eyes,r.skull2/2.0,r.skull.y,r.neck2/2.0,r.neck.y,r.eye.x,r.eye.y,r.pelvis.x,r.pelvis.y,r.ground.y);
                 for(int y=r.opaque.t;y<=r.opaque.b;y++){

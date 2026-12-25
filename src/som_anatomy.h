@@ -446,6 +446,33 @@ static inline unsigned som_rig_orientation(const uint8_t img[SOM_RIG_BOX][SOM_RI
 enum { SOM_PT_NONE, SOM_PT_HAIR, SOM_PT_HAIRLINE, SOM_PT_FACE, SOM_PT_ARM, SOM_PT_ARMLINE, SOM_PT_BAND, SOM_PT_CLOTH, SOM_PT_LINE };
 typedef struct { uint8_t at[SOM_RIG_BOX][SOM_RIG_BOX]; } SomRigParts;
 static inline int som_rig_in(const SomRigBox *b,int x,int y){return x>=b->l&&x<=b->r&&y>=b->t&&y<=b->b;}
+/* What lies wholly in the hair is the hair's: a puff shades into the green of
+ * his clothes, his forehead shows between two strands. Told by where it lies,
+ * or it stays behind when the hair goes. lines: the outlines have their owner. */
+static inline void som_rig_enclosed(const uint8_t up[SOM_RIG_BOX][SOM_RIG_BOX],const uint8_t k[SOM_RIG_BOX][SOM_RIG_BOX],const SomFrameRig *r,SomRigParts *out,int lines){
+    enum { N=SOM_RIG_BOX };
+    if(r->hidden)return;
+    const int most=lines?2:6;
+    for(int y0=0;y0<N&&y0<=r->neck.y+(lines?0:4);y0++)for(int x0=0;x0<N;x0++){
+        const unsigned was=out->at[y0][x0];
+        if(!up[y0][x0]||k[y0][x0]==SOM_PX_OUTLINE||(lines?was!=SOM_PT_ARM&&was!=SOM_PT_CLOTH:was!=SOM_PT_NONE))continue;
+        int16_t piece[6];int size=0,alone=1,touch=0;piece[size++]=(int16_t)(y0*N+x0);
+        for(int at=0;at<size&&alone;at++){
+            const int x=piece[at]%N,y=piece[at]/N;
+            for(int j=-1;j<=1&&alone;j++)for(int i=-1;i<=1;i++){
+                if(!(i||j)||x+i<0||y+j<0||x+i>=N||y+j>=N||!up[y+j][x+i])continue;
+                const int p=(y+j)*N+x+i;const unsigned t=out->at[y+j][x+i];
+                if(t==SOM_PT_HAIR||(lines&&t==SOM_PT_HAIRLINE)){touch++;continue;}
+                if(t==SOM_PT_FACE&&k[y0][x0]==SOM_PX_SKIN&&y0<r->skull.y)continue;
+                int in=0;for(int m=0;m<size;m++)in|=piece[m]==p;
+                if(in)continue;
+                if(t!=was||k[y+j][x+i]==SOM_PX_OUTLINE||size>=most){alone=0;break;}
+                piece[size++]=(int16_t)p;
+            }
+        }
+        if(alone&&touch>=4)for(int m=0;m<size;m++)out->at[piece[m]/N][piece[m]%N]=SOM_PT_HAIR;
+    }
+}
 static inline void som_rig_parts(const uint8_t up[SOM_RIG_BOX][SOM_RIG_BOX],unsigned who,const SomFrameRig *r,SomRigParts *out){
     enum { N=SOM_RIG_BOX };
     static uint8_t k[N][N],hair[N][N];static int16_t stack[N*N];
@@ -493,7 +520,10 @@ static inline void som_rig_parts(const uint8_t up[SOM_RIG_BOX][SOM_RIG_BOX],unsi
                 else{in+=(c>=2u&&c<=4u)||hair[y+j][x+i]==9u;not_in+=c==6u||c==5u||c>=10u;}
             }
         }
-        const uint8_t v=in>not_in?8u:0u;
+        /* his shoes in a crouch, under all that hair: a puff starts higher and does not stand on the ground */
+        int low=y0;for(int at=0;at<sp;at++)if(stack[at]/N>low)low=stack[at]/N;
+        const int shoe=who==2u&&r->orient==r->torso&&y0>=r->neck.y-1&&low>=r->ground.y-3;
+        const uint8_t v=in>not_in&&!shoe?8u:0u;
         for(int at=0;at<sp;at++)hair[stack[at]/N][stack[at]%N]=v?v:6u;          /* 6: looked at, not hair */
     }
     for(int y=0;y<N;y++)for(int x=0;x<N;x++){
@@ -511,6 +541,7 @@ static inline void som_rig_parts(const uint8_t up[SOM_RIG_BOX][SOM_RIG_BOX],unsi
         for(int j=-2;j<=2;j++)for(int i=-2;i<=2;i++)
             if(SOM_AT(x+i,y+j)&&hair[y+j][x+i]&&!out->at[y+j][x+i]){out->at[y+j][x+i]=SOM_PT_HAIR;stack[sp++]=(int16_t)((y+j)*N+x+i);}
     }
+    som_rig_enclosed(up,k,r,out,0);
     /* the rest: arms, the band around the head, clothes; the body lies past the neck on the way to the pelvis */
     const int ax=2*r->pelvis.x-r->neck2,ay=2*(r->pelvis.y-r->neck.y);
     for(int y=0;y<N;y++)for(int x=0;x<N;x++){
@@ -519,6 +550,26 @@ static inline void som_rig_parts(const uint8_t up[SOM_RIG_BOX][SOM_RIG_BOX],unsi
         else if(k[y][x]!=SOM_PX_OUTLINE){
             const int along=(2*x-r->neck2)*ax+2*(y-r->neck.y)*ay;
             out->at[y][x]=who==0u&&up[y][x]>=8u&&up[y][x]<=10u&&along<0&&!r->hidden?SOM_PT_BAND:SOM_PT_CLOTH;
+        }
+    }
+    /* the sprite's trousers have the colour of his skin's shadow: a piece with no lit skin in it, thrown up beside the head, is a leg.
+     * Her curls end in the colour of her skin: a few pixels at the hair and at no sleeve are no hand */
+    if(who){
+        static uint8_t seen[N][N];memset(seen,0,sizeof(seen));
+        for(int y0=0;y0<N;y0++)for(int x0=0;x0<N;x0++){
+            if(out->at[y0][x0]!=SOM_PT_ARM||seen[y0][x0])continue;
+            int n=0,lit=0,by=0,sleeve=0;stack[n++]=(int16_t)(y0*N+x0);seen[y0][x0]=1;
+            for(int at=0;at<n;at++){
+                const int x=stack[at]%N,y=stack[at]/N;lit|=up[y][x]!=5u;
+                for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++)
+                    if(SOM_AT(x+i,y+j)){
+                        const unsigned t=out->at[y+j][x+i];
+                        by|=t==SOM_PT_HAIR;sleeve|=t==SOM_PT_CLOTH;
+                        if(t==SOM_PT_ARM&&!seen[y+j][x+i]){seen[y+j][x+i]=1;stack[n++]=(int16_t)((y+j)*N+x+i);}
+                    }
+            }
+            const int leg=who==2u&&!lit&&y0<r->neck.y,curl=who==1u&&n<=4&&by&&!sleeve&&y0<r->neck.y&&!r->hidden;
+            if(leg||curl)for(int at=0;at<n;at++)out->at[stack[at]/N][stack[at]%N]=leg?SOM_PT_CLOTH:SOM_PT_HAIR;
         }
     }
     /* a line belongs to the hair unless a body lies on it too */
@@ -538,6 +589,7 @@ static inline void som_rig_parts(const uint8_t up[SOM_RIG_BOX][SOM_RIG_BOX],unsi
         }
         if(h&&!o)out->at[y][x]=SOM_PT_HAIRLINE;
     }
+    som_rig_enclosed(up,k,r,out,1);
     #undef SOM_AT
 }
 /* ---- the checked poses ----

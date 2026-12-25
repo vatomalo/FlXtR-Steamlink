@@ -240,7 +240,7 @@ static inline int som_head_compose(SomHairEdit *out,const uint8_t up[SOM_RIG_BOX
         const uint8_t role=som_head_hair_role(e,v,hu,hv);
         if(!role)continue;
         const int x=o.x+hu,y=o.y+hv;
-        if(som_head_keeps(parts,x,y)){if(stats&&parts->at[y][x]==SOM_PT_FACE)stats->kept_face++;continue;}
+        if(som_head_keeps(parts,x,y)&&!(host->view==SOM_RIG_BACK&&y>E)){       /* down his back it falls over his arms */if(stats&&parts->at[y][x]==SOM_PT_FACE)stats->kept_face++;continue;}
         const int ex=x+SOM_EDIT_MARGIN,ey=y+SOM_EDIT_MARGIN;
         if(ex<0||ey<0||ex>=SOM_EDIT_BOX||ey>=SOM_EDIT_BOX)continue;
         out->px[ey][ex]=som_head_index(e,who,role,pal);out->asym[ey][ex]=1;out->any=1;
@@ -256,7 +256,11 @@ static inline int som_head_compose(SomHairEdit *out,const uint8_t up[SOM_RIG_BOX
         for(int x=0;x<SOM_RIG_BOX;x++){
             const int ex=x+SOM_EDIT_MARGIN;
             const uint8_t c=out->px[ey][ex];
-            if((c!=6u&&c!=7u)||out->asym[ey][ex]||(ex>l&&ex<r))continue;
+            if((c!=6u&&c!=7u)||out->asym[ey][ex])continue;
+            if(ex>l&&ex<r){                                   /* between two tufts no wider than a parting: air, not skin */
+                int a=ex,b=ex;while(a>l&&!out->asym[ey][a])a--;while(b<r&&!out->asym[ey][b])b++;
+                if(b-a>3)continue;
+            }
             int under=0;
             for(int up=0;up<ey&&!under;up++)under=out->asym[up][ex];
             if(!under){out->px[ey][ex]=0;if(stats&&stats->skull)stats->skull--;}

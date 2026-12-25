@@ -302,10 +302,10 @@ static int series_autoplay;
 enum {MENU_THEMES=6};
 #if !defined(FLXTR_DESKTOP)||defined(FLXTR_ADAPTIVE_TEST)
 #define QUALITY_CHOICES 4
-#define DEFAULT_QUALITY 3
+#define FLXTR_DEFAULT_QUALITY 3
 #else
 #define QUALITY_CHOICES 3
-#define DEFAULT_QUALITY 1
+#define FLXTR_DEFAULT_QUALITY 1
 #endif
 static int adaptive_height=720,adaptive_blocked,adaptive_previous=720,adaptive_pending;
 static double adaptive_position;
@@ -325,7 +325,7 @@ static int karaoke_ultrastar_handoff(void){
 }
 #include "ambient_effects.h"
 static int music_autoplay=1;
-static int bios_archive_confirm,bios_selected,bios_confirm,bios_on,monochrome_menu,menu_theme,settings_on,quality_setting=DEFAULT_QUALITY,buffer_setting=0,disk_setting=1,subtitle_setting=1,subtitle_scale=2,subtitle_delay;
+static int bios_archive_confirm,bios_selected,bios_confirm,bios_on,monochrome_menu,menu_theme,settings_on,quality_setting=FLXTR_DEFAULT_QUALITY,buffer_setting=0,disk_setting=1,subtitle_setting=1,subtitle_scale=2,subtitle_delay;
 static const int qualities[]={480,720,1080,720},buffer_seconds[]={15,15,20,25,30,45,60,80,128};
 #ifdef FLXTR_DESKTOP
 static const int disk_megabytes[]={64,128,256};

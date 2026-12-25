@@ -14,7 +14,6 @@ What a player may meet. What was never tried is in `docs/SOM-RELEASE-STATUS.md`.
 | Campaign | A hero made small (Pygmy) stays so until a Midge Mallet or Remedy, as in the original. Fighting alone in a side game it passes after four seconds | - |
 | Raids on towns | Off: they were fixed without a device and wait for an hour of play on one | - |
 | Luka's region | Opt-in, off by default | `docs/SOM-MAPGEN.md` |
-| Naming screen | Our party panel can show over a hero's naming screen | Harmless |
 | Town of Shadows | Loading a save state from before a round ends that round without pay | - |
 | Network player 2 | Not on Windows | Pads work |
 

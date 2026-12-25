@@ -72,7 +72,6 @@ to 2 %. `bench_world` was started from the wrong state and is left out. Making a
 | P2 | Windows on Windows; Steam Deck | no such machine here; Wine and a minimal frontend only |
 | P2 | Casters finish hard duels several times faster than fighters | measured with a test player that seldom dodges; a change needs human play first |
 | P2 | "World file refused at load", seen once in a live log | cause unknown; the world is kept, not overwritten |
-| P2 | Party panel over the naming screen | cosmetic |
 | P3 | Raids stay off; Luka's region stays opt-in | not part of this alpha |
 | P3 | Linked houses, local versus on the arena grounds, watching matches | features, frozen |
 

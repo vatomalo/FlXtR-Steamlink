@@ -268,6 +268,7 @@ static void som_super_support_frame(uint8_t *ram);
 static uint8_t super_mark_id[3][3],super_mark[3][3];
 static unsigned long super_until[3],super_seen[3];
 static int som_super_x(uint8_t *ram,unsigned who);
+static int video_words;                   /* the last picture: words of ours may stand on it */
 static int som_super_state(unsigned who);
 static unsigned som_super_blow(unsigned who,unsigned cls);
 static int som_super_valid(unsigned cls);
@@ -21541,6 +21542,7 @@ static void som_video_refresh_inner(const void *data,unsigned width,unsigned hei
     }
     /* Aiming marks, names, tells and other field labels belong to play only:
      * not over a dialogue, a choice, the ring, a shop or a cutscene. */
+    video_words=som_render_policy_allows(&video_policy,SOM_RV_BANTER);
     const int field_labels=som_render_policy_allows(&video_policy,SOM_RV_TARGETING|SOM_RV_ENEMY_LABELS|SOM_RV_COMBAT_UI);
     /* These screens must never inherit stale gameplay sprites or relocated
      * panels. Preserve native pixels; custom ACT/creator preview paths remain
@@ -22212,13 +22214,18 @@ static SomSongNames song_names;
 static unsigned song_last=0x100u;
 static void som_song_frame(const uint8_t *ram){
     if(!ram)return;
+    /* The box waits for the field: a song starts during a fade, in the opening
+     * and after a game over, where nothing of ours belongs. */
+    static char waits[64];static unsigned long waits_since;
+    if(waits[0]&&video_words){som_overlay_say(&overlay,waits,SOM_MESSAGE_FRAMES/2u);waits[0]=0;}
+    else if(waits[0]&&(frame_number<waits_since||frame_number-waits_since>600ul))waits[0]=0;
     const unsigned id=ram[0x1E05];
     if(id==song_last||id>=SOM_SONG_COUNT)return;
     song_last=id;
     char fallback[16],text[64];
     const char *name=som_song_name(&song_names,id,fallback);
     snprintf(text,sizeof(text),"Now playing|%s",name);
-    som_overlay_say(&overlay,text,SOM_MESSAGE_FRAMES/2u);
+    memcpy(waits,text,sizeof(waits));waits_since=frame_number;
     fprintf(stderr,"[som-ai] SONG 0x%02X %s (map %u)\n",id,name,
             (unsigned)((ram[0xDC]|ram[0xDD]<<8)&0x1FFu));
 }

@@ -1,0 +1,13 @@
+# A guard falls in a narrow way and leaves a chest there: the test player, who
+# does not open it, stood before it for good and the contract never ended. The
+# chest goes after ten seconds and he gets out.
+#! expect-log PLACE a chest left lying at \d+,\d+ is gone
+#! expect-log SPY contract 1 done
+#! start map52.state
+cmd camera_off
+frames 72
+cmd spy_pilot healed
+cmd spy 7
+until u16 00DC == 503 12000
+until u16 00DC == 52 24000
+frames 60

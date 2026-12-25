@@ -190,8 +190,25 @@ static int som_exp_open(unsigned at){
  * gate or foe (Night Work, coast, 2026-12-24). Whoever is two seconds with no
  * floor of the place within two tiles stands on its nearest open floor again.
  * Expedition, arena and Night Work, once a frame while they are in play. */
+/* A fallen monster's chest is an object the hero cannot walk through, and the
+ * game leaves it lying when he cannot carry what is in it. In a made place it can
+ * lie in the only way out (a Night Work contract never ended, 2026-12-25), and it
+ * holds one of the three monster places. So it stays CHEST_LIES frames, time
+ * enough to take it, and goes. Dialogue does not count. */
+#define SOM_PLACE_CHEST_LIES 600u
+static void som_place_chests(uint8_t *ram){
+    static uint16_t lies[3];
+    for(unsigned k=0;k<3u;k++){
+        uint8_t *m=ram+0xE600u+0x200u*k;
+        if((int)k==familiar.slot||m[0]!=1u||m[0x180]!=0xEAu){lies[k]=0;continue;}
+        if(ram[0xD0]||ram[0xE4]!=1u||++lies[k]<SOM_PLACE_CHEST_LIES)continue;
+        fprintf(stderr,"[som-ai] PLACE a chest left lying at %u,%u is gone\n",som_word(m+2),som_word(m+4));
+        m[0]=0;lies[k]=0;
+    }
+}
 static void som_place_keep(uint8_t *ram){
     static uint16_t out[3];
+    som_place_chests(ram);
     for(unsigned who=0;who<3u;who++){
         uint8_t *h=ram+0xE000u+0x200u*who;
         const int cx=(int)som_word(h+2)/16,cy=(int)som_word(h+4)/16;int in=h[0]!=1u||!som_word(h+0x182);

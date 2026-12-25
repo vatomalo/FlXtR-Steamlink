@@ -85,7 +85,9 @@ def steps(a):
     q["python"] = (), "PYTHONPATH=tools python3 -m unittest discover -s tools -p 'test_som_*.py'"
     q["tool"] = make_tool
     q["heads"] = ("tool",), "%s %s headpack %s" % (tool, rom, OUT / "heads.bin")
-    q["look-check"] = ("heads",), "%s %s check %s" % (tool, rom, OUT / "heads.bin")
+    for who in ("boy", "girl", "sprite"):
+        q["look-" + who] = ("heads",), "%s %s check %s %s" % (tool, rom, OUT / "heads.bin", who)
+    q["rig-db"] = (), "python3 scripts/som-rig.py check --rom " + rom
     if a.what == "quick":
         q["scenarios"] = built, scenes(look_scenes(), 9)
     else:

@@ -35,10 +35,11 @@ static int sheet_write(const char *path){
     FILE *f=fopen(path,"wb");if(!f)return 0;
     fprintf(f,"P6 %d %d 255\n",cw,ch);fwrite(canvas,3,(size_t)cw*(size_t)ch,f);fclose(f);printf("%s %dx%d\n",path,cw,ch);return 1;
 }
+static const SomFrameRig *body_rig;        /* set while a shaped body is dressed */
 /* A picture dressed exactly as play does it: index edit, then the look's pixels. */
 static const SomLookFrame *dress(const uint8_t img[SOM_RIG_BOX][SOM_RIG_BOX],unsigned who,unsigned hint,const SomAppearance *a,
                                  const SomHairEdit *edit,uint8_t out[BOX][BOX][3],uint8_t on[BOX][BOX]){
-    SomLookInput in={img,edit,pal[who],a,&lib,who,hint,0u,0u,255u};
+    SomLookInput in={img,edit,pal[who],a,&lib,who,hint,0u,0u,255u,body_rig};
     const SomLookFrame *f=som_look_dress(&cache,&in,0);
     memset(on,0,BOX*BOX);
     for(int y=0;y<BOX;y++)for(int x=0;x<BOX;x++){
@@ -74,6 +75,14 @@ static void collect(void){
             for(unsigned s=0;s<n;s++)for(unsigned m=0;m<(dir==2u?2u:1u);m++)
                 add_picture(who,weapon,st[s].frame,st[s].flags^(m?0x20u:0u),dir==2u?(m?SOM_RIG_LEFT:SOM_RIG_RIGHT):dir);
         }
+    /* the story's frames, which no animation names (som_rig_db_make.h) */
+    for(unsigned who=0;who<3u;who++)for(int weapon=0;weapon<8;weapon++)for(unsigned frame=0;frame<256u;frame++)for(unsigned m=0;m<2u;m++){
+        SomArtRom g=rom;SomArtPiece p[20];static uint8_t img[SOM_RIG_BOX][SOM_RIG_BOX];SomFrameRig r;
+        const unsigned id=som_art_w(&g,0xD1,som_art_16(&g,0x10FFD0u+2u*(unsigned)weapon)+2u*frame)>>8;
+        if(id==56u||id==57u||id==203u)continue;            /* pieces, no hero */
+        const unsigned n=som_art_pieces(&g,who,weapon,frame,m?0x20u:0u,p);
+        if(!g.bad&&som_rig_canvas(&g,p,n,img,NULL,NULL)&&som_rig_find((const uint8_t(*)[SOM_RIG_BOX])img,who,&r))add_picture(who,weapon,frame,m?0x20u:0u,r.view);
+    }
 }
 static int load(const char *path){
     FILE *f=fopen(path,"rb");if(!f)return 0;
@@ -100,11 +109,13 @@ static const SomHairEdit *head_edit(const SomAppearance *a,const uint8_t img[SOM
 }
 static int failures;
 #define CHECK(ok,...) do{if(!(ok)){failures++;if(failures<400){printf("FAIL ");printf(__VA_ARGS__);printf("\n");}}}while(0)
-static int upright(const uint8_t img[SOM_RIG_BOX][SOM_RIG_BOX],unsigned who){return som_rig_orientation(img,who)==0u;}
+static int upright(const uint8_t img[SOM_RIG_BOX][SOM_RIG_BOX],unsigned who){SomFrameRig r;return som_rig_measure_hero(img,who,SOM_RIG_RIGHT,&r)&&!r.orient;}
+/* one hero's checks can run beside the others' */
+static unsigned from,to=3u;
 static void check(void){
     static uint8_t out[BOX][BOX][3],on[BOX][BOX],out2[BOX][BOX][3],on2[BOX][BOX];
     unsigned long rigs=0,dressed=0,lack=0,hidden=0,empty=0;
-    for(unsigned who=0;who<3u;who++){
+    for(unsigned who=from;who<to;who++){
         printf("%s: %u pictures\n",som_body_templates[who].asset_id,npics[who]);
         SomAppearance plain;som_appearance_init(&plain);
         for(unsigned i=0;i<npics[who];i++){
@@ -165,7 +176,7 @@ static void check(void){
 /* Every build on every picture: the feet stay, the face keeps its pixels, nothing is torn off. */
 static void check_bodies(void){
     static SomBodyCache bodies;unsigned long shaped=0,refused=0;
-    for(unsigned who=0;who<3u;who++)for(unsigned i=0;i<npics[who];i++){
+    for(unsigned who=from;who<to;who++)for(unsigned i=0;i<npics[who];i++){
         const uint8_t (*img)[SOM_RIG_BOX]=(const uint8_t(*)[SOM_RIG_BOX])pics[who][i].img;
         SomFrameRig r,q;
         if(!som_rig_measure_hero(img,who,pics[who][i].view,&r))continue;
@@ -183,11 +194,15 @@ static void check_bodies(void){
                 const unsigned e=s->edit.px[y+SOM_EDIT_MARGIN][x+SOM_EDIT_MARGIN];cut|=(e==0xFFu?0u:e)!=o[y][x];
             }
             CHECK(!cut,"%s %s: the edit is not the picture (%016llx)",som_look_body_names[who],som_look_build_names[b],(unsigned long long)pics[who][i].fp);
-            if(r.orient)continue;
+            if(r.orient||r.torso||r.hidden)continue;
             CHECK(low-s->sy==low0,"%s %s: feet moved %d (%016llx)",som_look_body_names[who],som_look_build_names[b],low-s->sy-low0,(unsigned long long)pics[who][i].fp);
             if(r.eyes&&r.eye.y<r.neck.y)CHECK(now>=face,"%s %s: %u of %u eye pixels left (%016llx)",som_look_body_names[who],som_look_build_names[b],now,face,(unsigned long long)pics[who][i].fp);
-            if(r.eyes&&som_rig_measure_hero(o,who,pics[who][i].view,&q))
-                CHECK(q.view==r.view,"%s %s: seen from another side (%016llx)",som_look_body_names[who],som_look_build_names[b],(unsigned long long)pics[who][i].fp);
+            /* the rig went with the pixels: the same view, the skull where its eyes went, the neck between head and body */
+            q=s->rig;
+            CHECK(q.view==r.view&&q.pose==r.pose&&q.source==r.source,"%s %s: seen from another side (%016llx)",som_look_body_names[who],som_look_build_names[b],(unsigned long long)pics[who][i].fp);
+            CHECK(abs(q.skull2-2*s->sx-r.skull2)<=2&&q.neck.y-q.skull.y>=r.neck.y-r.skull.y-2&&q.neck.y-q.skull.y<=r.neck.y-r.skull.y+3,
+                  "%s %s: skull %d,%d neck %d,%d, was %d,%d %d,%d (%016llx)",som_look_body_names[who],som_look_build_names[b],q.skull2,q.skull.y,q.neck2,q.neck.y,
+                  r.skull2,r.skull.y,r.neck2,r.neck.y,(unsigned long long)pics[who][i].fp);
         }
     }
     printf("bodies: %lu shaped pictures, %lu refused\n",shaped,refused);
@@ -206,13 +221,15 @@ static void check_heads(void){
         SomAppearance a;som_appearance_init(&a);
         if(k)snprintf(a.hair,sizeof(a.hair),"head.%02x",(unsigned)k->kind);
         else{som_look_id_set(a.item[t->slot].id,t->id);a.item[t->slot].side=(uint8_t)covered;}
-        for(unsigned who=0;who<3u;who++)for(unsigned i=0;i<npics[who];i++){
+        for(unsigned who=from;who<to;who++)for(unsigned i=0;i<npics[who];i++){
             const uint8_t (*img)[SOM_RIG_BOX]=(const uint8_t(*)[SOM_RIG_BOX])pics[who][i].img;
             const SomLookFrame *f=dress(img,who,pics[who][i].view,&a,head_edit(&a,img,who,pics[who][i].view),out,on);
             if(!f||f->rig.orient||!f->rig.eyes)continue;
+            static uint8_t up[SOM_RIG_BOX][SOM_RIG_BOX];static SomRigParts at;SomFrameRig own;
+            if(!som_rig_measure_parts(img,who,pics[who][i].view,&own,up,&at))continue;
             unsigned open=0,other=0;
-            for(int y=f->rig.skull.y-3;y<=f->rig.skull.y+3;y++)for(int x=0;x<SOM_RIG_BOX;x++){
-                if(som_rig_class_at(&img[0][0],SOM_RIG_BOX,SOM_RIG_BOX,SOM_RIG_BOX,who,x,y)!=SOM_PX_EYE)continue;
+            for(int y=0;y<SOM_RIG_BOX;y++)for(int x=0;x<SOM_RIG_BOX;x++){
+                if(img[y][x]!=15u||at.at[y][x]!=SOM_PT_FACE)continue;          /* his shoes, cuffs and puffs are white too */
                 const unsigned v=f->rig.view;
                 if(v!=SOM_RIG_LEFT&&v!=SOM_RIG_RIGHT&&v!=SOM_RIG_FRONT)continue;
                 const int left=v==SOM_RIG_LEFT||(v==SOM_RIG_FRONT&&2*x>f->socket.x2[SOM_LK_FACE][0]);
@@ -227,11 +244,178 @@ static void check_heads(void){
                           covered?"left":"right",som_look_view_names[f->rig.view&3u],(unsigned long long)pics[who][i].fp);}
         }
     }
-    unsigned from[5]={0};
-    for(unsigned i=0;i<heads.count;i++)for(unsigned v=0;v<4u;v++)from[som_head_entry(&heads,i)[SOM_HEAD_FROM+v]%5u]++;
+    unsigned made[5]={0};
+    for(unsigned i=0;i<heads.count;i++)for(unsigned v=0;v<4u;v++)made[som_head_entry(&heads,i)[SOM_HEAD_FROM+v]%5u]++;
     printf("heads: %u, views: %u the game's, %u mirrored (same on both sides), %u completed by hand, %u stand-ins under a fringe, %u missing\n",
-           heads.count,from[SOM_HEAD_ROM],from[SOM_HEAD_MIRROR],from[SOM_HEAD_AUTHORED],from[SOM_HEAD_STANDIN],from[SOM_HEAD_NONE]);
+           heads.count,made[SOM_HEAD_ROM],made[SOM_HEAD_MIRROR],made[SOM_HEAD_AUTHORED],made[SOM_HEAD_STANDIN],made[SOM_HEAD_NONE]);
     printf("covered eyes: %lu pixels looked at, %lu show; open eyes: %lu pictures\n",eyes,shown,pairs);
+}
+/* The rig against the pictures themselves, not against its own numbers: his
+ * drawn eyes say where the head went from one frame of an animation to the
+ * next, the drawn collar where the neck is. A borrowed head has to go exactly
+ * as far as the eyes; the neck has to lie between head and clothes, and what
+ * is worn on it with it; none of his own hair may stay beside a new head. */
+static int drawn_eyes(const uint8_t img[SOM_RIG_BOX][SOM_RIG_BOX],int *x,int *y,int *n){
+    int l=99,r=-1,t=99,b=-1;*n=0;
+#define PX(i,j) ((i)>=0&&(j)>=0&&(i)<SOM_RIG_BOX&&(j)<SOM_RIG_BOX?img[j][i]:0u)
+    for(int j=0;j<SOM_RIG_BOX;j++)for(int i=0;i<SOM_RIG_BOX;i++){
+        if(img[j][i]!=15u)continue;
+        int skin=0,cloth=0;
+        for(int k=0;k<4;k++){const unsigned c=PX(i+(k==0)-(k==1),j+(k==2)-(k==3));skin|=c>=5u&&c<=7u;cloth|=c==13u||c==14u||c==8u||c==9u;}
+        if(!skin||cloth)continue;
+        if(i<l)l=i;
+        if(i>r)r=i;
+        if(j<t)t=j;
+        if(j>b)b=j;
+        ++*n;
+    }
+#undef PX
+    if(*n<2||r-l>9||b-t>3)return 0;                        /* closed, or something else white */
+    *x=l+r;*y=(t+b)/2;return 1;                 /* a tilted head's: the middle of the two */
+}
+static void check_motion(void){
+    static uint8_t img[SOM_RIG_BOX][SOM_RIG_BOX],out[BOX][BOX][3],on[BOX][BOX],up[SOM_RIG_BOX][SOM_RIG_BOX];static SomRigParts q;
+    unsigned long frames=0,steps=0,unknown=0,necks=0,worst=0;
+    SomAppearance l;som_appearance_init(&l);som_look_id_set(l.item[SOM_LS_NECK].id,"neck.pendant");
+    const uint8_t *e=NULL;const SomHeadRig *hr=NULL;
+    for(unsigned i=0;i<heads.count;i++)if(som_head_entry(&heads,i)[0]==0xA4u){e=som_head_entry(&heads,i);hr=&hrigs[i];}
+    if(!e)return;
+    for(unsigned who=from;who<to;who++)for(int w=-1;w<8;w++)for(unsigned code=0;code<(w<0?0x36u:40u);code++)for(unsigned dir=0;dir<4u;dir++){
+        SomArtRom g=rom;SomArtStep st[256];const int weapon=w<0?0:w;
+        const unsigned n=som_art_script(&g,w<0?SOM_ART_POSES:som_art_attacks(weapon),code,dir>2u?2u:dir,st);
+        if(g.bad)continue;
+        int had=0,ex=0,ey=0,en=0,hx=0,hy=0,view=-1;
+        for(unsigned s=0;s<n;s++){
+            SomArtPiece p[20];SomArtRom h=rom;int x0,y0;
+            const unsigned m=som_art_pieces(&h,who,weapon,st[s].frame,st[s].flags^(dir==3u?0x20u:0u),p);
+            if(h.bad||!som_rig_canvas(&h,p,m,img,&x0,&y0)){had=0;continue;}
+            const uint8_t (*im)[SOM_RIG_BOX]=(const uint8_t(*)[SOM_RIG_BOX])img;
+            const uint64_t fp=som_rig_fingerprint(&img[0][0],sizeof(img),who);
+            SomFrameRig r;
+            if(!som_rig_measure_parts(im,who,SOM_RIG_NONE,&r,up,&q))continue;
+            frames++;
+            if(r.pose<0){unknown++;CHECK(0,"%s: a picture nobody checked (%016llx)",som_look_body_names[who],(unsigned long long)fp);}
+            const SomHeadCacheEntry *c=som_head_dress(&hcache,im,who,SOM_RIG_NONE,e,hr,pal[who],NULL,0);
+            if(!c||r.hidden){had=0;continue;}
+            /* the neck between what is head and what is body, in the frame of the head */
+            int dh=99,db=99,hand=0;
+            for(int y=0;y<SOM_RIG_BOX;y++)for(int x=0;x<SOM_RIG_BOX;x++)if(up[y][x]){
+                const int d=abs(2*x-r.neck2)/2>abs(y-r.neck.y)?abs(2*x-r.neck2)/2:abs(y-r.neck.y),t=q.at[y][x];
+                if((t==SOM_PT_FACE||t==SOM_PT_HAIR||t==SOM_PT_BAND)&&d<dh)dh=d;
+                if((t==SOM_PT_CLOTH||t==SOM_PT_ARM)&&d<db)db=d;
+            }
+            {SomFrameRig o;som_rig_measure_hero(im,who,SOM_RIG_NONE,&o);const int gx=o.grip.x-(o.neck2>>1),gy=o.grip.y-o.neck.y;hand=(gx||gy)?0:1;}
+            necks++;
+            const int under=r.neck.y<SOM_RIG_BOX&&r.neck.x>=0&&r.neck.x<SOM_RIG_BOX&&q.at[r.neck.y][r.neck.x]==SOM_PT_HAIR;     /* long hair down his back */
+            CHECK(dh<=4&&db<=(under?9:4)&&!hand,"%s pose %d: neck %d from the head, %d from the body%s (%016llx)",som_look_body_names[who],r.pose,dh,db,hand?", in his hand":"",(unsigned long long)fp);
+            /* what hangs on it */
+            const SomLookFrame *f=dress(im,who,SOM_RIG_NONE,&l,NULL,out,on);
+            for(unsigned i=0;f&&i<f->n;i++){SomFrameRig o=r;som_rig_unturn(&o);
+                CHECK(abs(f->px[i].x-(o.neck2>>1))<=9&&abs(f->px[i].y-o.neck.y)<=9,"%s pose %d: a pendant's pixel at %d,%d, his neck at %d,%d (%016llx)",som_look_body_names[who],r.pose,f->px[i].x,f->px[i].y,o.neck2>>1,o.neck.y,(unsigned long long)fp);}
+            /* no hair of his own left */
+            int left=0;SomFrameRig o=r;(void)o;
+            for(int y=0;y<SOM_RIG_BOX;y++)for(int x=0;x<SOM_RIG_BOX;x++){
+                const SomAnatomyPoint a=som_rig_turn((SomAnatomyPoint){(int16_t)x,(int16_t)y},4u-r.orient,SOM_RIG_BOX);
+                left+=q.at[y][x]==SOM_PT_HAIR&&c->edit.px[a.y+SOM_EDIT_MARGIN][a.x+SOM_EDIT_MARGIN]==0xFFu;
+            }
+            CHECK(!left,"%s pose %d: %d pixels of his own hair beside the new (%016llx)",som_look_body_names[who],r.pose,left,(unsigned long long)fp);
+            /* from frame to frame as far as the eyes went */
+            int x,y,k;const int seen=!r.orient&&r.view!=SOM_RIG_BACK&&drawn_eyes(im,&x,&y,&k);
+            if(seen){
+                x+=2*x0;y+=y0;const int ax=2*(c->placed.x+x0),ay=c->placed.y+y0;
+                if(had&&view==(int)r.view&&k==en){
+                    const int dx=abs((ax-hx)-(x-ex)),dy=abs((ay-hy)-(y-ey));steps++;
+                    if((unsigned)(dx/2>dy?dx/2:dy)>worst)worst=(unsigned)(dx/2>dy?dx/2:dy);
+                    CHECK(dx<=2&&dy<=1,"%s weapon %d animation %u.%u step %u, pose %d: the eyes moved %.1f,%d, the hair %.1f,%d (%016llx)",som_look_body_names[who],w,code,dir,s,r.pose,
+                          (x-ex)/2.0,y-ey,(ax-hx)/2.0,ay-hy,(unsigned long long)fp);
+                }
+                ex=x;ey=y;en=k;hx=ax;hy=ay;view=(int)r.view;had=1;
+            }else had=0;
+        }
+    }
+    printf("motion: %lu frames of every animation, %lu unknown, %lu necks; %lu steps with the eyes in both: hair and eyes at most %lu px apart\n",frames,unknown,necks,steps,worst);
+}
+/* ---- the workbench ---- */
+static void mark(int ox,int oy,int s,double x,int y,const uint8_t c[3]){rect(ox+(int)(s*(x+SOM_EDIT_MARGIN)),oy+s*(y+SOM_EDIT_MARGIN),s,s,c);}
+static void mark_rig(int ox,int oy,int s,const uint8_t img[SOM_RIG_BOX][SOM_RIG_BOX],unsigned who,const SomFrameRig *r){
+    static const uint8_t line[3]={255,240,60},skull[3]={255,40,200},neck[3]={40,255,255},hand[3]={255,140,0},hip[3]={160,255,80},grip[3]={255,255,255},arm[3]={60,140,255};
+    for(int y=0;y<SOM_RIG_BOX;y++)for(int x=0;x<SOM_RIG_BOX;x++)if(img[y][x]){
+        uint8_t c[3];som_look_pal_rgb(pal[who],img[y][x],c);for(int i=0;i<3;i++)c[i]=(uint8_t)(c[i]/2u+20u);
+        rect(ox+s*(x+SOM_EDIT_MARGIN),oy+s*(y+SOM_EDIT_MARGIN),s,s,c);
+    }
+    if(r->hidden)return;
+    const double x0=r->neck2/2.0,x1=r->skull2/2.0;
+    for(int k=0;k<=24;k++)rect(ox+(int)(s*(x0+(x1-x0)*k/24+SOM_EDIT_MARGIN+.25)),oy+(int)(s*(r->neck.y+(r->skull.y-r->neck.y)*k/24.0+SOM_EDIT_MARGIN+.25)),1,1,line);
+    mark(ox,oy,s,r->shoulder_l.x,r->shoulder_l.y,arm);mark(ox,oy,s,r->shoulder_r.x,r->shoulder_r.y,arm);
+    mark(ox,oy,s,r->hand_l.x,r->hand_l.y,hand);mark(ox,oy,s,r->hand_r.x,r->hand_r.y,hand);mark(ox,oy,s,r->pelvis.x,r->pelvis.y,hip);
+    mark(ox,oy,s,r->grip.x,r->grip.y,grip);mark(ox,oy,s,x0,r->neck.y,neck);mark(ox,oy,s,x1,r->skull.y,skull);
+}
+static void digits(int x,int y,unsigned v){                                   /* 3 x 5 figures, for the pose's number */
+    static const uint16_t f[10]={075557,026222,071747,071717,055711,074717,074757,071111,075757,075717};
+    static const uint8_t c[3]={255,255,255};char t[12];snprintf(t,sizeof(t),"%u",v);
+    for(int k=0;t[k];k++)for(int j=0;j<5;j++)for(int i=0;i<3;i++)if(f[t[k]-'0']>>(14-3*j-i)&1u)rect(x+k*8+2*i,y+2*j,2,2,c);
+}
+static int workbench(const char *prefix,unsigned who,const SomAppearance *l,char **only,int onlys){
+    static uint8_t out[BOX][BOX][3],on[BOX][BOX];static SomHairEdit own;
+    collect();
+    const char *big=getenv("SOM_SHEET_SCALE");const int S=big&&atoi(big)>1?atoi(big):2,C=S>3?2:3,N=S>3?8:36,P=50*S,panels=7,rows=(N+C-1)/C;int n=0,page=0;char path[512];
+    static uint8_t seen[256];memset(seen,0,sizeof(seen));
+    for(unsigned pose=0;pose<256u;pose++)for(unsigned i=0;i<npics[who];i++){
+        const uint8_t (*img)[SOM_RIG_BOX]=(const uint8_t(*)[SOM_RIG_BOX])pics[who][i].img;
+        SomFrameRig r,q;
+        if(seen[pose]||!som_rig_measure_hero(img,who,pics[who][i].view,&r)||r.pose!=(int)pose)continue;
+        if(only){int wanted=0;for(int k=0;k<onlys;k++)wanted|=atoi(only[k])==(int)pose;if(!wanted)continue;}
+        seen[pose]=1;
+        if(n%N==0){if(n){snprintf(path,sizeof(path),"%s-%d.ppm",prefix,page++);if(!sheet_write(path))return 1;free(canvas);}sheet(P*panels*C,P*rows);}
+        const int x=(n%N%C)*P*panels-S*7,y=(n%N/C)*P-S*7;n++;
+        SomAppearance plain;som_appearance_init(&plain);
+        (void)dress(img,who,pics[who][i].view,&plain,NULL,out,on);blit(x,y,S,out,on);
+        digits(x+S*8,y+S*8,pose);
+        if(som_rig_measure_hero(img,who,pics[who][i].view|SOM_RIG_GUESS,&q))mark_rig(x+P,y,S,img,who,&q);
+        mark_rig(x+2*P,y,S,img,who,&r);
+        const unsigned facing=(const unsigned[]){0u,1u,2u,0x82u}[r.view&3u];
+        for(unsigned k=0;k<2u;k++){
+            const int any=som_hair_style_edit(k?SOM_OWN_PONYTAIL:SOM_OWN_LONG,who,img,0,0,facing,&own);
+            (void)dress(img,who,pics[who][i].view,&plain,any?&own:NULL,out,on);blit(x+(3+(int)k)*P,y,S,out,on);
+        }
+        (void)dress(img,who,pics[who][i].view,l,head_edit(l,img,who,pics[who][i].view),out,on);blit(x+5*P,y,S,out,on);
+        for(int b=0;b<BOX;b++)for(int a=0;a<BOX;a++){
+            const int px=a-SOM_EDIT_MARGIN,py=b-SOM_EDIT_MARGIN,was=px>=0&&py>=0&&px<SOM_RIG_BOX&&py<SOM_RIG_BOX&&img[py][px];
+            static const uint8_t both[3]={225,225,225},gone[3]={220,60,60},new_[3]={60,120,255};
+            if(was||on[b][a])rect(x+6*P+S*a,y+S*b,S,S,was&&on[b][a]?both:was?gone:new_);
+        }
+    }
+    if(!n)return 1;
+    snprintf(path,sizeof(path),"%s-%d.ppm",prefix,page);return !sheet_write(path);
+}
+static int sequence(const char *prefix,unsigned who,const SomAppearance *l,char **only,int onlys){
+    static uint8_t out[BOX][BOX][3],on[BOX][BOX],img[SOM_RIG_BOX][SOM_RIG_BOX];
+    const int S=2,W=52*S,H=52*S,C=18,R=30;int row=0,page=0;char path[512];
+    for(int w=-1;w<8;w++){
+        if(only){int wanted=0;for(int k=0;k<onlys;k++)wanted|=atoi(only[k])==w;if(!wanted)continue;}
+        for(unsigned code=0;code<(w<0?0x36u:40u);code++)for(unsigned dir=0;dir<3u;dir++){
+            SomArtRom g=rom;SomArtStep st[256];const int weapon=w<0?0:w;
+            const unsigned n=som_art_script(&g,w<0?SOM_ART_POSES:som_art_attacks(weapon),code,dir,st);
+            if(g.bad||n<2u)continue;
+            if(row==0)sheet(W*C,H*R);
+            int k=0,last=-1;
+            for(unsigned s=0;s<n&&k<C;s++){
+                if((int)(st[s].frame|st[s].flags<<16)==last)continue;
+                last=(int)(st[s].frame|st[s].flags<<16);
+                SomArtPiece p[20];SomArtRom h=rom;int x0,y0;
+                const unsigned m=som_art_pieces(&h,who,weapon,st[s].frame,st[s].flags,p);
+                if(h.bad||!som_rig_canvas(&h,p,m,img,&x0,&y0))continue;
+                const unsigned view=dir==2u?SOM_RIG_RIGHT:dir;
+                (void)dress((const uint8_t(*)[SOM_RIG_BOX])img,who,view,l,head_edit(l,(const uint8_t(*)[SOM_RIG_BOX])img,who,view),out,on);
+                blit(k*W+(x0-SOM_EDIT_MARGIN+26)*S,row*H+(y0-SOM_EDIT_MARGIN+44)*S,S,out,on);k++;
+            }
+            if(!k)continue;
+            digits(2,row*H+2,(unsigned)(w+1)*1000u+code*10u+dir);
+            if(++row==R){snprintf(path,sizeof(path),"%s-%d.ppm",prefix,page++);if(!sheet_write(path))return 1;free(canvas);row=0;}
+        }
+    }
+    if(row){snprintf(path,sizeof(path),"%s-%d.ppm",prefix,page);return !sheet_write(path);}
+    return 0;
 }
 int main(int argc,char **argv){
     if(argc<3||!load(argv[1])){fprintf(stderr,"usage: som_look_tool ROM sheet|look|check|bench ...\n");return 2;}
@@ -289,7 +473,9 @@ int main(int argc,char **argv){
             if(!som_rig_canvas(&g,p,m,img,NULL,NULL))continue;
             SomAppearance a;som_appearance_init(&a);
             const SomBodyShaped *s=b?som_body_shape(&bodies,som_look_builds[b],who,view,(const uint8_t(*)[SOM_RIG_BOX])img,NULL,b):NULL;
+            body_rig=s?&s->rig:NULL;
             const SomLookFrame *f=dress(s?(const uint8_t(*)[SOM_RIG_BOX])s->img:(const uint8_t(*)[SOM_RIG_BOX])img,who,view,&a,s?&s->edit:NULL,out,on);
+            body_rig=NULL;
             if(!f)continue;
             const int cx=(f->socket.x2[SOM_LK_WAIST][0]>>1)+SOM_EDIT_MARGIN,gy=f->rig.ground.y+SOM_EDIT_MARGIN;
             for(int y=0;y<BOX;y++)for(int x=0;x<BOX;x++)if(on[y][x])rect((int)(who*4u+v)*W+(x-cx+17)*S,(int)(2u*b+walk)*H+(y-gy+39)*S,S,S,out[y][x]);
@@ -306,8 +492,9 @@ int main(int argc,char **argv){
             if(!som_art_script(&g,SOM_ART_POSES,0u,dir,st)||g.bad)return 1;
             const unsigned n=som_art_pieces(&g,(unsigned)who,0,st[0].frame,st[0].flags^(view==SOM_RIG_LEFT?0x20u:0u),p);
             SomFrameRig r;SomLookSockets s;
-            if(!som_rig_canvas(&g,p,n,img,NULL,NULL)||!som_rig_measure_hero((const uint8_t(*)[SOM_RIG_BOX])img,(unsigned)who,view,&r))return 1;
-            som_look_sockets((const uint8_t(*)[SOM_RIG_BOX])img,(unsigned)who,&r,&s);
+            if(!som_rig_canvas(&g,p,n,img,NULL,NULL))return 1;
+            static uint8_t up[SOM_RIG_BOX][SOM_RIG_BOX];static SomRigParts q;if(!som_rig_measure_parts((const uint8_t(*)[SOM_RIG_BOX])img,(unsigned)who,view,&r,up,&q))return 1;
+            memset(&s,0,sizeof(s));som_look_sockets_of(1,(const uint8_t(*)[SOM_RIG_BOX])q.at,(unsigned)who,&r,&s);som_look_sockets_of(0,(const uint8_t(*)[SOM_RIG_BOX])q.at,(unsigned)who,&r,&s);
             for(unsigned k=0;k<SOM_LK_COUNT;k++)if(s.ok[k][0])      /* the canvas has a margin of 8 all round */
                 fprintf(t,"socket %s %s %d %d\n",som_look_view_names[view],som_look_socket_names[k],(s.x2[k][0]>>1)+SOM_EDIT_MARGIN,s.y[k][0]+SOM_EDIT_MARGIN);
             sheet(BOX,BOX);const uint8_t bg[3]={255,0,255};rect(0,0,BOX,BOX,bg);
@@ -317,6 +504,74 @@ int main(int argc,char **argv){
             free(canvas);
         }
         fclose(t);return 0;
+    }
+    if((!strcmp(argv[2],"workbench")||!strcmp(argv[2],"sequence"))&&argc>5){
+        /* workbench PREFIX HEADS HERO [LOOK [POSE ..]]: every pose: as the game draws it | what the measurement alone
+         *   finds | the checked rig, neck to skull | long hair | ponytail | LOOK's head and neckwear | silhouettes
+         * sequence PREFIX HEADS HERO [LOOK [WEAPON ..]]: every attack and pose animation, frame after frame */
+        const int who=som_look_name_index(som_look_body_names,3u,argv[5]),bench=argv[2][0]=='w';
+        if(who<0)return 2;
+        load_heads(argv[4]);
+        SomAppearance l;som_appearance_init(&l);
+        if(argc>6&&strcmp(argv[6],"-")){
+            static char t[65536];FILE *f=fopen(argv[6],"rb");SomAppearance all[3];for(unsigned i=0;i<3u;i++)som_appearance_init(&all[i]);
+            if(!f)return 2;
+            t[fread(t,1,sizeof(t)-1u,f)]=0;fclose(f);
+            if(som_party_looks_parse(t,all))l=all[who];else if(!som_appearance_parse(t,&l,NULL))return 2;
+        }else{
+            snprintf(l.hair,sizeof(l.hair),"head.a4");som_look_id_set(l.item[SOM_LS_NECK].id,"neck.scarf");
+        }
+        return bench?workbench(argv[3],(unsigned)who,&l,argc>7?argv+7:NULL,argc>7?argc-7:0):sequence(argv[3],(unsigned)who,&l,argc>7?argv+7:NULL,argc>7?argc-7:0);
+    }
+    if(!strcmp(argv[2],"logged")){                    /* pictures play did not know, against the ones that are checked */
+        collect();
+        for(int k=3;k<argc;k++){
+            FILE *f=fopen(argv[k],"r");char line[128];unsigned long long fp;unsigned who,family,facing;
+            if(!f){perror(argv[k]);return 2;}
+            while(fgets(line,sizeof(line),f)){
+                static uint8_t img[SOM_RIG_BOX][SOM_RIG_BOX],up[SOM_RIG_BOX][SOM_RIG_BOX];static SomRigParts q;SomFrameRig r;
+                if(sscanf(line,"picture %llx %u %u %x",&fp,&who,&family,&facing)!=4||who>2u)continue;
+                for(int y=0;y<SOM_RIG_BOX&&fgets(line,sizeof(line),f);y++)for(int x=0;x<SOM_RIG_BOX&&line[x]>' ';x++)
+                    img[y][x]=(uint8_t)(line[x]<='9'?line[x]-'0':line[x]-'A'+10);
+                if(!som_rig_measure_parts((const uint8_t(*)[SOM_RIG_BOX])img,who,SOM_RIG_HINT(som_rig_hint(facing),family),&r,up,&q))continue;
+                int best=9999,pose=-1;
+                for(unsigned i=0;i<npics[who];i++){
+                    SomFrameRig o;if(!som_rig_measure_hero((const uint8_t(*)[SOM_RIG_BOX])pics[who][i].img,who,pics[who][i].view,&o))continue;
+                    for(int dy=-3;dy<=3;dy++)for(int dx=-3;dx<=3;dx++){
+                        int off=0;
+                        for(int y=0;y<SOM_RIG_BOX&&off<best;y++)for(int x=0;x<SOM_RIG_BOX;x++){
+                            const int u=x+dx,v=y+dy;off+=img[y][x]!=(u>=0&&v>=0&&u<SOM_RIG_BOX&&v<SOM_RIG_BOX?pics[who][i].img[v][u]:0u);
+                        }
+                        if(off<best){best=off;pose=o.pose;}
+                    }
+                }
+                printf("%016llx %s family %u facing %02X: nearest pose %d, %d pixels off; skull %.1f,%d neck %.1f,%d view %s turn %u source %u\n",fp,som_look_body_names[who],
+                       family,facing,pose,best,r.skull2/2.0,r.skull.y,r.neck2/2.0,r.neck.y,som_look_view_names[r.view&3u],r.orient,r.source);
+                for(int y=r.opaque.t;y<=r.opaque.b;y++){printf("  ");for(int x=r.opaque.l;x<=r.opaque.r;x++)putchar(up[y][x]?"0123456789ABCDEF"[up[y][x]&15u]:'.');putchar('\n');}
+            }
+            fclose(f);
+        }
+        return 0;
+    }
+    if(!strcmp(argv[2],"picture")){                   /* a picture's colours, parts and rig, by its id */
+        static const char part[]=".Hh#Aa=C-";
+        collect();
+        for(int k=3;k<argc;k++){
+            const uint64_t want=strtoull(argv[k],NULL,16);
+            for(unsigned who=0;who<3u;who++)for(unsigned i=0;i<npics[who];i++)if(pics[who][i].fp==want){
+                SomFrameRig r;static uint8_t up[SOM_RIG_BOX][SOM_RIG_BOX];static SomRigParts q;
+                if(!som_rig_measure_parts((const uint8_t(*)[SOM_RIG_BOX])pics[who][i].img,who,pics[who][i].view,&r,up,&q))continue;
+                printf("%016llx %s pose %d source %u view %s orient %u torso %u hidden %u eyes %u skull %.1f,%d neck %.1f,%d eye %d,%d pelvis %d,%d ground %d\n",(unsigned long long)want,
+                       som_look_body_names[who],r.pose,r.source,som_look_view_names[r.view&3u],r.orient,r.torso,r.hidden,r.eyes,r.skull2/2.0,r.skull.y,r.neck2/2.0,r.neck.y,r.eye.x,r.eye.y,r.pelvis.x,r.pelvis.y,r.ground.y);
+                for(int y=r.opaque.t;y<=r.opaque.b;y++){
+                    printf("%2d ",y);
+                    for(int x=r.opaque.l;x<=r.opaque.r;x++)putchar(up[y][x]?"0123456789ABCDEF"[up[y][x]&15u]:'.');
+                    printf("   ");for(int x=r.opaque.l;x<=r.opaque.r;x++)putchar(part[q.at[y][x]<sizeof(part)-1u?q.at[y][x]:0]);
+                    putchar('\n');
+                }
+            }
+        }
+        return 0;
     }
     if(!strcmp(argv[2],"headpack")&&argc>3){
         static uint8_t b[SOM_HEAD_GEN_SIZE];struct timespec t0,t1;
@@ -370,7 +625,7 @@ int main(int argc,char **argv){
         struct timespec t0,t1;unsigned long n=0;
         clock_gettime(CLOCK_MONOTONIC,&t0);
         for(unsigned r=0;r<4u;r++)for(unsigned who=0;who<3u;who++)for(unsigned i=0;i<npics[who];i++){
-            SomLookInput in={(const uint8_t(*)[SOM_RIG_BOX])pics[who][i].img,NULL,pal[who],&l,&lib,who,pics[who][i].view,0,0,255u};
+            SomLookInput in={(const uint8_t(*)[SOM_RIG_BOX])pics[who][i].img,NULL,pal[who],&l,&lib,who,pics[who][i].view,0,0,255u,NULL};
             n+=som_look_dress(&cache,&in,0)!=NULL;
         }
         clock_gettime(CLOCK_MONOTONIC,&t1);
@@ -378,7 +633,7 @@ int main(int argc,char **argv){
         clock_gettime(CLOCK_MONOTONIC,&t0);unsigned long px=0,m=0;
         for(unsigned r=0;r<20000u;r++)for(unsigned who=0;who<3u;who++){
             const Pic *p=&pics[who][r%8u];
-            SomLookInput in={(const uint8_t(*)[SOM_RIG_BOX])p->img,NULL,pal[who],&l,&lib,who,p->view,0,0,255u};
+            SomLookInput in={(const uint8_t(*)[SOM_RIG_BOX])p->img,NULL,pal[who],&l,&lib,who,p->view,0,0,255u,NULL};
             const SomLookFrame *f=som_look_dress(&cache,&in,0);if(f){px+=f->n;m++;}
         }
         clock_gettime(CLOCK_MONOTONIC,&t1);
@@ -387,7 +642,9 @@ int main(int argc,char **argv){
         return 0;
     }
     if(argc>3)load_heads(argv[3]);
+    if(argc>4){const int who=som_look_name_index(som_look_body_names,3u,argv[4]);if(who<0){fprintf(stderr,"check HEADS boy|girl|sprite\n");return 2;}from=(unsigned)who;to=from+1u;}
     check_heads();
+    check_motion();
     check_bodies();
     check();
     printf("%s: %d failures\n",failures?"FAILED":"ok",failures);

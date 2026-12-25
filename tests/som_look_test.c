@@ -116,7 +116,7 @@ int main(void){
      static SomLookCache c;SomAppearance l;som_appearance_init(&l);som_look_id_set(l.item[SOM_LS_EAR].id,"t.ring");
      for(unsigned side=0;side<2u;side++){
         l.item[SOM_LS_EAR].side=(uint8_t)side;
-        SomLookInput in={(const uint8_t(*)[SOM_RIG_BOX])img,NULL,pal16,&l,&e,0,SOM_RIG_RIGHT,0,0,255u};
+        SomLookInput in={(const uint8_t(*)[SOM_RIG_BOX])img,NULL,pal16,&l,&e,0,SOM_RIG_RIGHT,0,0,255u,NULL};
         const SomLookFrame *fr=som_look_dress(&c,&in,0);assert(fr&&fr->rig.view==SOM_RIG_RIGHT);
         assert(side?fr->n>0:fr->n==0&&fr->hidden);}}
     /* which animation: the number and state, the script's frames, never a guess */

@@ -10,8 +10,48 @@ typedef struct {
     SomLookCache *cache;
     int play;                             /* 1: the game's own sprite this frame; 0: a preview or drawn art */
     unsigned sway;
+    const SomFrameRig *rig;               /* a shaped body's rig, moved with it; NULL: the picture's own */
 } SomLookDraw;
 static int look_debug=-1;
+/* A picture nobody checked: said once, and with FLXTR_SOM_RIG_LOG=FILE kept
+ * for `scripts/som-rig.py logged FILE`, from where it gets its line in poses.txt. */
+static void som_look_unknown(unsigned who,const uint8_t img[SOM_RIG_BOX][SOM_RIG_BOX],const SomLookDraw *d,const SomFrameRig *r){
+    static uint64_t seen[256];static unsigned n;
+    const uint64_t key=som_rig_fingerprint(&img[0][0],SOM_RIG_BOX*SOM_RIG_BOX,who);
+    for(unsigned i=0;i<n;i++)if(seen[i]==key)return;
+    if(n>=256u)return;
+    seen[n++]=key;
+    fprintf(stderr,"[som-ai] ANATOMY unknown picture %016llx: %s family %u facing %02X, rig %s\n",(unsigned long long)key,som_party_names[who],
+            d->family,d->facing,r->source==SOM_RIG_SOURCE_FAMILY?"from its animation":"from its pixels");
+    const char *to=getenv("FLXTR_SOM_RIG_LOG");FILE *f=to&&*to?fopen(to,"a"):NULL;
+    if(!f)return;
+    fprintf(f,"picture %016llx %u %u %02X\n",(unsigned long long)key,who,d->family,d->facing);
+    for(int y=0;y<SOM_RIG_BOX;y++){for(int x=0;x<SOM_RIG_BOX;x++)fputc("0123456789ABCDEF"[img[y][x]&15u],f);fputc('\n',f);}
+    fclose(f);
+}
+/* A hero's picture with its rig, twice: the head upright (up, at, head) and the
+ * body upright (stands, on, body). Class outfits, headgear and the overlay use it. */
+typedef struct {
+    uint8_t valid,none,img[SOM_RIG_BOX][SOM_RIG_BOX],up[SOM_RIG_BOX][SOM_RIG_BOX],stands[SOM_RIG_BOX][SOM_RIG_BOX],on[SOM_RIG_BOX][SOM_RIG_BOX];
+    SomRigParts at;SomFrameRig head,body;
+} SomRigged;
+static const SomRigged *som_look_rigged(const SomLookDraw *d,unsigned who,const uint8_t img[SOM_RIG_BOX][SOM_RIG_BOX]){
+    static SomRigged cache[3][8];static unsigned next[3];
+    if(who>2u)return NULL;
+    for(unsigned i=0;i<8u;i++){SomRigged *g=&cache[who][i];if(g->valid&&!memcmp(g->img,img,sizeof(g->img)))return g->none?NULL:g;}
+    SomRigged *g=&cache[who][next[who]++%8u];
+    memcpy(g->img,img,sizeof(g->img));g->valid=1;g->none=0;
+    if(d->rig){
+        g->head=*d->rig;static uint8_t up[SOM_RIG_BOX][SOM_RIG_BOX];
+        som_rig_turn_image(&img[0][0],&up[0][0],SOM_RIG_BOX,g->head.orient);som_rig_turn_rig(&g->head,g->head.orient);
+        som_rig_parts((const uint8_t(*)[SOM_RIG_BOX])up,who,&g->head,&g->at);memcpy(g->up,up,sizeof(g->up));
+    }else if(!som_rig_measure_parts(img,who,SOM_RIG_HINT(som_rig_hint(d->facing),d->family),&g->head,g->up,&g->at)){g->none=1;return NULL;}
+    else if(g->head.source<SOM_RIG_SOURCE_POSE)som_look_unknown(who,img,d,&g->head);
+    const unsigned k=(g->head.torso-g->head.orient)&3u;
+    g->body=g->head;som_rig_turn_rig(&g->body,k);
+    som_rig_turn_image(&g->up[0][0],&g->stands[0][0],SOM_RIG_BOX,k);som_rig_turn_image(&g->at.at[0][0],&g->on[0][0],SOM_RIG_BOX,k);
+    return g;
+}
 static SomAnimTrack look_anim[SOM_PARTY_MEMBERS];
 static SomClassLook som_look_class(const SomAppearance *a,unsigned cls){
     SomClassLook l=som_class_look(cls);
@@ -26,8 +66,8 @@ static SomLookDraw som_look_draw_of(unsigned who,const uint8_t *ram){
     if(x!=last_x[who]||y!=last_y[who]){last_x[who]=x;last_y[who]=y;moved[who]=frame_number;}
     SomLookDraw d;memset(&d,0,sizeof(d));
     d.look=&party_look[who];d.cls=som_disc_member_class(&disciplines,who);d.facing=o[0x10];
-    {size_t size=0;const uint8_t *rom=som_art_rom(&size);d.family=som_anim_track(&look_anim[who],o,rom,size);}
-    d.edit=own_on[who]?&own_edit[who]:NULL;
+    {size_t size=0;const uint8_t *rom=som_art_rom(&size);d.family=som_anim_track(&look_anim[who],o,rom,size);look_family[who]=(uint8_t)d.family;}
+    d.edit=own_on[who]?&own_edit[who]:NULL;d.rig=own_on[who]&&body_on[who]?&body_on[who]->rig:NULL;
     d.pal=ram+0xDE00u+(128u+((o[0x8B]>>1)&7u)*16u)*2u;
     d.cache=&look_cache;d.play=1;
     d.sway=frame_number-moved[who]<8ul?(unsigned)(frame_number>>3)&1u:0u;   /* loose cloth moves while he does */
@@ -35,7 +75,7 @@ static SomLookDraw som_look_draw_of(unsigned who,const uint8_t *ram){
 }
 static const SomLookFrame *som_look_frame_of(const SomLookDraw *d,unsigned who,const uint8_t img[SOM_RIG_BOX][SOM_RIG_BOX]){
     const SomClassLook c=som_look_class(d->look,d->cls);
-    SomLookInput in={img,d->edit,d->pal,d->look,&look_lib,who,som_rig_hint(d->facing),0u,d->sway,d->family};
+    SomLookInput in={img,d->edit,d->pal,d->look,&look_lib,who,SOM_RIG_HINT(som_rig_hint(d->facing),d->family),0u,d->sway,d->family,d->rig};
     in.worn=(c.head>=0?SOM_WORN_HEADGEAR:0u)|(c.torso||(who==0u&&c.sash)?SOM_WORN_TORSO:0u)|(who==0u&&c.band?SOM_WORN_BAND:0u);
     return som_look_dress(d->cache,&in,0);
 }
@@ -47,13 +87,15 @@ static void som_look_unpack(int format,uint32_t v,unsigned rgb[3]){
 /* How the screen shows this hero's palette now (256: as it is): the drawn
  * parts fade and darken with him. */
 static void som_look_light(int format,const uint8_t *pal,const uint32_t screen[16],const uint8_t known[16],unsigned lit[3]){
-    unsigned want[3]={0,0,0},have[3]={0,0,0},plain=0;
+    unsigned want[3]={0,0,0},have[3]={0,0,0},plain=0,bright=0,near=0,all=0;
     for(unsigned c=1;c<16u;c++)if(known[c]){
         uint8_t p[3];unsigned s[3];som_look_pal_rgb(pal,c,p);som_look_unpack(format,screen[c],s);
         for(unsigned i=0;i<3u;i++){want[i]+=p[i];have[i]+=s[i];}
-        plain+=p[0]+p[1]+p[2]>=96&&abs((int)s[0]-p[0])<=8&&abs((int)s[1]-p[1])<=8&&abs((int)s[2]-p[2])<=8;
+        const unsigned same=abs((int)s[0]-p[0])<=8&&abs((int)s[1]-p[1])<=8&&abs((int)s[2]-p[2])<=8;
+        const unsigned light=p[0]+p[1]+p[2]>=96;
+        plain+=same&&light;bright+=light;near+=same;all++;
     }
-    if(plain>=2u){lit[0]=lit[1]=lit[2]=256u;return;}   /* unlit colours show: the others are somebody standing over him */
+    if(plain>=2u||(plain&&2u*plain>=bright)||near==all){lit[0]=lit[1]=lit[2]=256u;return;}   /* unlit colours show: the others are somebody standing over him */
     for(unsigned i=0;i<3u;i++){
         lit[i]=want[i]>=16u?have[i]*256u/want[i]:256u;
         if(lit[i]>=228u&&lit[i]<=284u)lit[i]=256u;      /* the same colour, only expanded differently */
@@ -166,8 +208,9 @@ static void som_look_drawn_before(const SomNpcWorkState *s,const uint8_t *ram,un
         if(ox>=0&&oy>=0&&ox<(int)width&&oy<(int)height)memcpy(&look_ground.px[y][x],overlay_frame+(size_t)oy*pitch+(size_t)ox*bpp,bpp);
     }
 }
-static const SomHairEdit *som_look_drawn_after(unsigned who,const uint8_t *ram,uint8_t img[SOM_RIG_BOX][SOM_RIG_BOX],int *x0,int *y0,
+static const SomHairEdit *som_look_drawn_after(unsigned who,const uint8_t *ram,uint8_t img[SOM_RIG_BOX][SOM_RIG_BOX],int *x0,int *y0,const SomFrameRig **rig,
                                                unsigned width,unsigned height,size_t pitch){
+    *rig=NULL;
     if(!look_ground.on||*x0-SOM_EDIT_MARGIN!=look_ground.x||*y0-SOM_EDIT_MARGIN!=look_ground.y)return NULL;
     look_ground.on=0;
     const uint8_t *o=ram+0xE000u+0x200u*who,*pal=ram+0xDE00u+(128u+((o[0x8B]>>1)&7u)*16u)*2u;
@@ -186,6 +229,6 @@ static const SomHairEdit *som_look_drawn_after(unsigned who,const uint8_t *ram,u
         }else if(x>=mx&&y>=my)for(unsigned j=0;j<sy;j++)for(unsigned i=0;i<sx;i++)
             memcpy(overlay_frame+((size_t)oy*sy+j)*pitch+((size_t)ox*sx+i)*bpp,&look_ground.px[(unsigned)(y-my)*sy+j][(unsigned)(x-mx)*sx+i],bpp);
     }
-    if(b){memcpy(img,b->img,sizeof(b->img));*x0-=mx;*y0-=my;}
+    if(b){memcpy(img,b->img,sizeof(b->img));*x0-=mx;*y0-=my;*rig=&b->rig;}
     return e;
 }

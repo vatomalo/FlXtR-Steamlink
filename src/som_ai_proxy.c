@@ -15386,6 +15386,10 @@ static int som_handle_command(const char *command){
                 return som_equip_weapon(backend_retro_get_memory_data?
                     (uint8_t*)backend_retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM):NULL,t);
     }
+    /* ally_equip_<1|2>_<weapon>: a companion's, for the rig scenarios */
+    if(!strncmp(command,"ally_equip_",11)&&(command[11]=='1'||command[11]=='2')&&command[12]=='_'){
+        for(unsigned t=0;t<8u;t++)if(!strcmp(command+13,som_weapon_types[t]))return som_equip_ally_weapon(som_live_wram(),(unsigned)(command[11]-'0'),t)==SOM_EQUIP_OK;
+    }
     /* Tool-only: apply the preserved device-wide levels to the save in play. */
     if(!strcmp(command,"progress_claim_legacy"))return som_prog_claim_legacy();
     if(!strcmp(command,"next_weapon"))
@@ -19706,6 +19710,7 @@ static void som_act_pages_draw(uint8_t *pixels,unsigned width,unsigned height,si
  * shadow and VRAM now are what the core draws next (oam_shown). */
 /* The heroes' head edits for the frame being drawn (see som_heads_prepare):
  * called once, from the core's first sprite tile lookup of the frame. */
+#include "som_rig_play.h"
 static void som_heads_build(void){
     struct timespec t0,t1;
     clock_gettime(CLOCK_MONOTONIC,&t0);
@@ -19717,35 +19722,15 @@ static void som_heads_build(void){
     memset(head_tiles.has,0,sizeof(head_tiles.has));
     for(unsigned who=0;who<SOM_PARTY_MEMBERS;who++){
         const uint8_t *o=ram+0xE000u+0x200u*who;
+        som_rig_number(who,o);
         int8_t shape[SOM_SH_COUNT];
         const int shaped=som_appearance_shape(&party_look[who],shape);
         if(o[0]!=1u||(!look_hair[who]&&!shaped))continue;
-        const unsigned own_style=som_hero_own_style(who);
-        const uint8_t *borrowed_head=som_hero_head(who);
-        unsigned prepared_style=0;
-        int has_prepared_style=0;
-        if(own_style==SOM_OWN_BALD)has_prepared_style=1;
-        else if(borrowed_head){
-            prepared_style=(unsigned)look_hair[who]-(unsigned)SOM_OWN_STYLES+1u;
-            has_prepared_style=1;
-        }
-        if(who==0u&&!borrowed_head&&bald_frames.count&&has_prepared_style&&!som_look_on(who)&&
-           som_frames_has_style(&bald_frames,prepared_style)){
-            /* These pose-specific bald/head composites are compiled from ROM
-             * frames. Gameplay does one keyed lookup; it never aligns or
-             * composes the hairstyle here. */
-            head_tiles_used+=som_frames_hero(&head_tiles,&bald_frames,who,shown,vram,prepared_style);
-            static int dbg=-1;
-            if(dbg<0){const char *e=getenv("FLXTR_SOM_HAIR_DEBUG");dbg=e&&!strcmp(e,"1");}
-            if(dbg&&frame_number%300u==0u&&som_frames_seen)
-                fprintf(stderr,"[som-ai] HAIR frames: pieces %lu, prepared %lu, hair pieces missed %lu\n",
-                        som_frames_seen,som_frames_hit,som_frames_miss);
-            continue;
-        }
         /* the frame itself says which way he faces (the byte lags in turns) */
         static uint8_t img[SOM_ARMOUR_BOX][SOM_ARMOUR_BOX];
         int x0,y0;
         if(!som_armour_compose(shown,vram,who,img,&x0,&y0))continue;
+        som_rig_see(who,ram,img,&x0,&y0);
         own_edit[who].full=0;
         if(shaped){                                     /* body and hairstyle in one edit (som_body_shape.h) */
             const uint8_t *pal=ram+0xDE00u+(128u+((o[0x8B]>>1)&7u)*16u)*2u;
@@ -19772,7 +19757,7 @@ static void som_heads_build(void){
          * beside them. The facing byte only decides a picture without eyes. */
         const uint8_t *pal=ram+0xDE00u+(128u+((o[0x8B]>>1)&7u)*16u)*2u;
         const SomHeadCacheEntry *c=som_head_dress(&head_cache,(const uint8_t(*)[SOM_RIG_BOX])img,who,
-                                                  som_rig_hint(o[0x10]),e,rig,pal,rig_overrides,rig_override_count);
+                                                  SOM_RIG_HINT(som_rig_hint(o[0x10]),look_family[who]),e,rig,pal,rig_overrides,rig_override_count);
         if(!c)continue;
         head_dressed[who]=c;
         own_edit[who]=c->edit;own_edit[who].x0=x0-SOM_EDIT_MARGIN;own_edit[who].y0=y0-SOM_EDIT_MARGIN;
@@ -20732,8 +20717,20 @@ static void som_armour_hero(uint8_t *pixels,unsigned width,unsigned height,size_
     const SomOutfit *outfit=&som_outfits[look.torso<SOM_OUTFITS?look.torso:SOM_OUTFIT_NONE];
     const unsigned layer=oam?som_owner_sprite_depth(oam,who)&31u:0u;
     static uint8_t cover[SOM_ARMOUR_COVER][SOM_ARMOUR_COVER];
-    const SomArmourGeometry *geom=som_armour_geometry(img,who);
+    /* everything the class wears lies on the picture's rig: hats and bands in
+     * the frame the head stands in (AT_HEAD), cloth in the body's (AT_BODY) */
+    const SomRigged *rigged=som_look_rigged(draw,who,(const uint8_t(*)[SOM_RIG_BOX])img);
+    if(!rigged)return;
+    const uint8_t (*up)[SOM_RIG_BOX]=rigged->up,(*lies)[SOM_RIG_BOX]=rigged->stands;
+    const SomFrameRig *hr=&rigged->head;
+    const SomArmourParts worn_on={rigged->on,SOM_PT_CLOTH,SOM_PT_BAND,SOM_PT_ARM,rigged->body.neck.y};
+    const SomArmourGeometry *geom=som_armour_geometry_of(lies,who,&worn_on);
     if(!geom)return;
+#define SOM_AT_FRAME(turn,u_,v_) const SomAnatomyPoint at_=som_rig_turn((SomAnatomyPoint){(int16_t)(u_),(int16_t)(v_)},4u-(turn),SOM_RIG_BOX);const int ox=x0+at_.x,oy=y0+at_.y
+#define SOM_AT_HEAD(u_,v_) SOM_AT_FRAME(hr->orient,u_,v_)
+#define SOM_AT_BODY(u_,v_) SOM_AT_FRAME(hr->torso,u_,v_)
+    static const uint8_t facing_of[4]={0x00u,0x01u,0x02u,0x82u};
+    const unsigned facing=facing_of[hr->view&3u];
     const int from=look.torso&&geom->count?geom->from:0;
     do{
         {   /* FLXTR_SOM_ARMOUR_DUMP=1: print the composed hero's palette indices once a second */
@@ -20760,10 +20757,15 @@ static void som_armour_hero(uint8_t *pixels,unsigned width,unsigned height,size_
         /* screen colour per index: up to four candidates, majority wins */
         uint32_t cand[16][4];uint16_t votes[16][4];
         memset(votes,0,sizeof(votes));
+        unsigned drawn=0,seen=0;
         for(int y=0;y<SOM_ARMOUR_BOX;y++)for(int x=0;x<SOM_ARMOUR_BOX;x++){
             const unsigned c=img[y][x];
             const int ox=x0+x,oy=y0+y;
+            drawn+=c!=0;
             if(!c||ox<0||oy<0||ox>=(int)(width/sx)||oy>=(int)(height/sy))continue;
+            /* whoever stands before him, or new hair, says nothing about his colours */
+            if(SOM_IN_FRONT(ox,oy)||(draw->edit&&draw->edit->px[y+SOM_EDIT_MARGIN][x+SOM_EDIT_MARGIN]!=0xFFu))continue;
+            seen++;
             uint32_t actual=0;memcpy(&actual,pixels+(size_t)oy*sy*pitch+(size_t)ox*sx*bpp,bpp);
             unsigned k=0;
             while(k<4u&&votes[c][k]&&cand[c][k]!=actual)k++;
@@ -20778,9 +20780,9 @@ static void som_armour_hero(uint8_t *pixels,unsigned width,unsigned height,size_
         if(look.torso&&geom->count)
         for(int y=from;y<geom->to;y++)for(int x=0;x<SOM_ARMOUR_BOX;x++){
             if(!geom->mask[y][x])continue;
-            const int ox=x0+x,oy=y0+y;
+            SOM_AT_BODY(x,y);
             if(ox<0||oy<0||ox>=(int)(width/sx)||oy>=(int)(height/sy))continue;
-            const unsigned c=img[y][x];
+            const unsigned c=lies[y][x];
             uint32_t actual=0;memcpy(&actual,pixels+(size_t)oy*sy*pitch+(size_t)ox*sx*bpp,bpp);
             if(!known[c]||actual!=screen[c]||SOM_IN_FRONT(ox,oy))continue;  /* covered: leave it */
             const uint8_t *col=geom->mask[y][x]==2u?outfit->layer[SOM_SLOT_TORSO].rgb[(y-from)&1]:   /* sode: banded */
@@ -20791,8 +20793,8 @@ static void som_armour_hero(uint8_t *pixels,unsigned width,unsigned height,size_
         /* The boy's bandana repainted, and the sash: palette work on his own
          * pixels, so every pose the game draws carries them. */
         SomMonkHead mh;
-        if(who==0u&&look.bald&&known[1]&&(known[5]||known[6]||known[7])&&
-           som_monk_head(img,draw->facing,&mh)){
+        if(who==0u&&look.bald&&!hr->hidden&&known[1]&&(known[5]||known[6]||known[7])){
+            som_monk_head(hr->view,hr->skull2,hr->skull.y,&mh);
             /* the shaved head: drawn art in his own skin shades; the hair it
              * does not cover is cut away (filled with the ground beside the
              * sprite). Decided on the untouched frame, then painted. */
@@ -20804,14 +20806,13 @@ static void som_armour_hero(uint8_t *pixels,unsigned width,unsigned height,size_
             static uint8_t has[SOM_ARMOUR_BOX][SOM_ARMOUR_BOX+16];
             memset(has,0,sizeof(has));
             const int bx=mh.x<0?mh.x:0;              /* art may start left of the box */
-            const int top=geom->top;
-            const int last=mh.y+mh.h;                /* rows top..last-1 are the head */
-            for(int y=top;y<last&&y<SOM_ARMOUR_BOX;y++){
-                if(y<0)continue;
+            const int last=mh.y+mh.h;                /* rows ..last-1 are the head */
+            for(int y=0;y<last&&y<SOM_ARMOUR_BOX;y++){
                 for(int x=bx;x<SOM_ARMOUR_BOX&&x-bx<SOM_ARMOUR_BOX+16;x++){
-                    const unsigned c=x>=0?img[y][x]:0u;
+                    const unsigned c=x>=0?up[y][x]:0u,part=x>=0?rigged->at.at[y][x]:0u;
+                    if(part==SOM_PT_ARM||part==SOM_PT_ARMLINE)continue;      /* an arm before his head */
                     const char k=som_monk_head_at(&mh,x-mh.x,y-mh.y,frame_number);
-                    const int ox=x0+x,oy=y0+y;
+                    SOM_AT_HEAD(x,y);
                     if(ox<0||oy<0||ox>=(int)(width/sx)||oy>=(int)(height/sy))continue;
                     uint32_t actual=0;memcpy(&actual,pixels+(size_t)oy*sy*pitch+(size_t)ox*sx*bpp,bpp);
                     if(SOM_IN_FRONT(ox,oy))continue;
@@ -20830,7 +20831,7 @@ static void som_armour_hero(uint8_t *pixels,unsigned width,unsigned height,size_
                         else continue;
                         break;
                     default:                         /* '.' or outside the art: cut the game's pixel */
-                        if(!c)continue;
+                        if(part!=SOM_PT_HAIR&&part!=SOM_PT_HAIRLINE&&part!=SOM_PT_BAND)continue;
                         cut=1;v=0;break;
                     }
                     if(k=='H'&&format==1){            /* the scalp's shine: light skin half way to white */
@@ -20838,33 +20839,33 @@ static void som_armour_hero(uint8_t *pixels,unsigned width,unsigned height,size_
                         v=(m&0xFF000000u)|(((m>>16&255u)+255u)/2u<<16)|(((m>>8&255u)+255u)/2u<<8)|(((m&255u)+255u)/2u);
                     }
                     if(cut){                          /* the nearest ground in the row, outside sprite and art */
-                        int gx=-1;
+                        int gx=-1,gy=0;
                         for(int d=1;d<SOM_ARMOUR_BOX&&gx<0;d++)for(int sgn=-1;sgn<=1&&gx<0;sgn+=2){
                             const int xx=x+sgn*d;
-                            if(xx>=0&&xx<SOM_ARMOUR_BOX&&img[y][xx])continue;
+                            if(xx>=0&&xx<SOM_ARMOUR_BOX&&up[y][xx])continue;
                             const char kk=som_monk_head_at(&mh,xx-mh.x,y-mh.y,frame_number);
                             if(kk!=' '&&kk!='.')continue;
-                            if(x0+xx<0||x0+xx>=(int)(width/sx))continue;
-                            gx=x0+xx;
+                            const SomAnatomyPoint g=som_rig_turn((SomAnatomyPoint){(int16_t)xx,(int16_t)y},4u-hr->orient,SOM_RIG_BOX);
+                            if(x0+g.x<0||x0+g.x>=(int)(width/sx)||y0+g.y<0||y0+g.y>=(int)(height/sy))continue;
+                            gx=x0+g.x;gy=y0+g.y;
                         }
                         if(gx<0)continue;
-                        memcpy(&v,pixels+(size_t)oy*sy*pitch+(size_t)gx*sx*bpp,bpp);
+                        memcpy(&v,pixels+(size_t)gy*sy*pitch+(size_t)gx*sx*bpp,bpp);
                     }
                     put[y][x-bx]=v;has[y][x-bx]=1;
                 }
             }
             for(int y=0;y<SOM_ARMOUR_BOX;y++)for(int i=0;i<SOM_ARMOUR_BOX+16;i++){
                 if(!has[y][i])continue;
-                const int ox=x0+i+bx,oy=y0+y;
+                SOM_AT_HEAD(i+bx,y);
                 for(unsigned yy=0;yy<sy;yy++)for(unsigned xx=0;xx<sx;xx++)
                     memcpy(pixels+((size_t)oy*sy+yy)*pitch+((size_t)ox*sx+xx)*bpp,&put[y][i],bpp);
             }
         }
         if(who==0u&&(look.band||look.sash)){
-            const int top=geom->top;
+            const int top=hr->skull.y-12;                 /* his crown, wherever the head is */
             const int ta=geom->from,tz=geom->to;
             const int torso=look.sash&&geom->torso_valid;
-            const unsigned facing=draw->facing;
             /* the Monk's robe: saffron cloth (the shirt's own light, mid and dark),
              * a maroon kasaya over one shoulder between gold hems, a dark sash belt */
             static const uint8_t robe[3][3]={{255,184,60},{232,136,32},{170,84,22}};
@@ -20872,24 +20873,26 @@ static void som_armour_hero(uint8_t *pixels,unsigned width,unsigned height,size_
             static const uint8_t hem[3]={236,196,72},belt[2][3]={{112,60,30},{70,36,18}};
             static const uint8_t plate[4][3]={{0,0,0},{168,176,190},{232,238,246},{84,88,104}};
             int bl=SOM_ARMOUR_BOX,br=-1;                 /* the bandana's columns this frame */
-            if(look.band==SOM_BAND_HAGANE&&top>=0)
-                for(int y=top;y<top+SOM_BAND_ROWS&&y<SOM_ARMOUR_BOX;y++)
+            if(look.band==SOM_BAND_HAGANE)
+                for(int y=top<0?0:top;y<top+SOM_BAND_ROWS&&y<SOM_ARMOUR_BOX;y++)
                     for(int x=0;x<SOM_ARMOUR_BOX;x++)
-                        if(img[y][x]>=8u&&img[y][x]<=10u){if(x<bl)bl=x;if(x>br)br=x;}
-            for(int y=top<0?SOM_ARMOUR_BOX:top;y<SOM_ARMOUR_BOX;y++){
+                        if(rigged->at.at[y][x]==SOM_PT_BAND){if(x<bl)bl=x;if(x>br)br=x;}
+            for(int part=0;part<2;part++)for(int y=0;y<SOM_ARMOUR_BOX;y++){          /* the band on the head, then the body */
                 const int l=geom->solid_left[y]<0?SOM_ARMOUR_BOX:geom->solid_left[y];
                 const int r=geom->solid_right[y];
                 for(int x=0;x<SOM_ARMOUR_BOX;x++){
-                    const unsigned c=img[y][x];
+                    const unsigned c=part?lies[y][x]:up[y][x];
                     if(c<2u)continue;
                     const uint8_t *col=NULL;
-                    if(y<top+SOM_BAND_ROWS){
+                    if(!part){
+                        if(hr->hidden||rigged->at.at[y][x]!=SOM_PT_BAND||y>=top+SOM_BAND_ROWS)continue;
                         col=som_band_colour(look.band,c);
                         if(col&&look.band==SOM_BAND_HAGANE){
                             const int k=som_hagane_plate_at(x,bl,br,facing);
                             if(k)col=plate[k];
                         }
                     }
+                    else if(rigged->on[y][x]!=SOM_PT_CLOTH&&rigged->on[y][x]!=SOM_PT_BAND)continue;
                     else if(torso&&y>=ta&&y<tz&&c!=15u&&(c<5u||c>7u)){
                         const int k=som_sash_at(x,y-ta,l,r,facing);
                         if(k==2)col=hem;
@@ -20899,7 +20902,7 @@ static void som_armour_hero(uint8_t *pixels,unsigned width,unsigned height,size_
                     }
                     else if(torso&&y>=tz&&c>=10u&&c<=12u)col=robe[c==10u?1:2];   /* trousers: the robe's shade */
                     if(!col)continue;
-                    const int ox=x0+x,oy=y0+y;
+                    SOM_AT_FRAME(part?hr->torso:hr->orient,x,y);
                     if(ox<0||oy<0||ox>=(int)(width/sx)||oy>=(int)(height/sy))continue;
                     uint32_t actual=0;memcpy(&actual,pixels+(size_t)oy*sy*pitch+(size_t)ox*sx*bpp,bpp);
                     if(!known[c]||actual!=screen[c]||SOM_IN_FRONT(ox,oy))continue;
@@ -20920,10 +20923,10 @@ static void som_armour_hero(uint8_t *pixels,unsigned width,unsigned height,size_
             for(int y=rz>2?rz-2:0;y<=bottom-2;y++){
                 const int l=geom->left[y],r=geom->right[y];
                 for(int x=l+1;l>=0&&x<r;){
-                    if(img[y][x]){x++;continue;}
-                    int e=x;while(e<r&&!img[y][e])e++;
+                    if(lies[y][x]){x++;continue;}
+                    int e=x;while(e<r&&!lies[y][e])e++;
                     if(e-x<=8)for(int k=x;k<e;k++){
-                        const int ox=x0+k,oy=y0+y;
+                        SOM_AT_BODY(k,y);
                         if(ox<0||oy<0||ox>=(int)(width/sx)||oy>=(int)(height/sy)||SOM_IN_FRONT(ox,oy))continue;
                         som_overlay_fill(pixels,pitch,format,(unsigned)ox*sx,(unsigned)oy*sy,sx,sy,
                                          k==(x+e-1)/2&&e-x>2?fold:cloth);
@@ -20953,8 +20956,11 @@ static void som_armour_hero(uint8_t *pixels,unsigned width,unsigned height,size_
          * lit as the hero is this frame (a fade, night, a flash) */
         if(som_look_active(&look_lib,draw->look)){
             const SomLookFrame *lf=som_look_frame_of(draw,who,(const uint8_t(*)[SOM_RIG_BOX])img);
+            /* a hero nearly all behind somebody shows too few colours to tell: the light he had */
+            static unsigned had[SOM_PARTY_MEMBERS][3]={{256u,256u,256u},{256u,256u,256u},{256u,256u,256u}};
             unsigned lit[3];
-            som_look_light(format,draw->pal,screen,known,lit);
+            if(4u*seen>=drawn){som_look_light(format,draw->pal,screen,known,lit);memcpy(had[who],lit,sizeof(lit));}
+            else memcpy(lit,had[who],sizeof(lit));
             for(unsigned i=0;lf&&i<lf->n;i++){
                 const SomLookPixel *q=&lf->px[i];
                 const int ox=x0+q->x,oy=y0+q->y;
@@ -21004,8 +21010,8 @@ static void som_armour_hero(uint8_t *pixels,unsigned width,unsigned height,size_
         }
         /* The class's headgear, on top of the head this frame. */
         int kx,ky;
-        if(look.head>=0&&som_head_place(img,&kx,&ky)){
-            const unsigned facing=draw->facing;
+        if(look.head>=0&&!hr->hidden){
+            som_head_place(who,hr->view,hr->skull2,hr->skull.y,&kx,&ky);
             /* Hagane should sit within the hero's 16-pixel head, rather
              * than stretching past both sides like the larger hats. */
             const int hagane=look.head==SOM_HEAD_NINJA;
@@ -21017,7 +21023,7 @@ static void som_armour_hero(uint8_t *pixels,unsigned width,unsigned height,size_
                 static const uint8_t glint[3]={255,250,226};
                 const uint8_t *col=(k=='G'||k=='a')&&som_head_glint(art_u,frame_number)?glint:
                                    som_head_colour((unsigned)look.head,k);
-                const int ox=x0+kx+u,oy=y0+ky+v;
+                SOM_AT_HEAD(kx+u,ky+v);
                 if(!col||ox<0||oy<0||ox>=(int)(width/sx)||oy>=(int)(height/sy)||SOM_IN_FRONT(ox,oy))continue;
                 som_overlay_fill(pixels,pitch,format,(unsigned)ox*sx,(unsigned)oy*sy,sx,sy,
                                  som_overlay_color(format,col[0],col[1],col[2]));
@@ -21033,6 +21039,7 @@ static void som_bushido_armour(uint8_t *pixels,unsigned width,unsigned height,si
     if(measured<0){const char *e=getenv("FLXTR_SOM_LOOK_PERF");measured=e&&!strcmp(e,"1");}
     if(measured)clock_gettime(CLOCK_MONOTONIC,&t0);
     for(unsigned who=0;who<3u;who++){
+        som_rig_number(who,ram+0xE000u+0x200u*who);
         if(sprite_atlas_visible&(1u<<who))continue;
         const SomLookDraw draw=som_look_draw_of(who,ram);
         const SomClassLook look=som_look_class(draw.look,draw.cls);
@@ -21040,6 +21047,7 @@ static void som_bushido_armour(uint8_t *pixels,unsigned width,unsigned height,si
         uint8_t img[SOM_ARMOUR_BOX][SOM_ARMOUR_BOX];
         int x0,y0;
         if(!som_armour_compose(oam,vram,who,img,&x0,&y0))continue;
+        som_rig_see(who,ram,img,&x0,&y0);
         som_look_body_worn(who,img,&x0,&y0);
         som_armour_hero(pixels,width,height,pitch,format,ram,oam,vram,depth,depth_pitch,who,img,x0,y0,&draw);
     }
@@ -21799,7 +21807,7 @@ static void som_video_refresh_inner(const void *data,unsigned width,unsigned hei
                 int ux0,uy0;
                 if(som_npc_work_compose(&ukemi_draw,ram,frame_number,&img[0][0],SOM_ARMOUR_BOX,&ux0,&uy0)){
                     SomLookDraw draw=som_look_draw_of(who,ram);
-                    draw.play=0;draw.family=SOM_ANIM_DODGE;draw.edit=som_look_drawn_after(who,ram,img,&ux0,&uy0,width,height,pitch);
+                    draw.play=0;draw.family=SOM_ANIM_DODGE;draw.edit=som_look_drawn_after(who,ram,img,&ux0,&uy0,&draw.rig,width,height,pitch);
                     som_armour_hero(overlay_frame,width,height,pitch,pixel_format,ram,oam_shown,
                         (const uint8_t*)backend_retro_get_memory_data(RETRO_MEMORY_VIDEO_RAM),
                         main_depth&&depth_pitch>=SOM_CAM_W?main_depth:NULL,depth_pitch,who,img,ux0,uy0,&draw);

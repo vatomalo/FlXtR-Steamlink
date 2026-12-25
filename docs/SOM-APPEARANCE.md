@@ -158,11 +158,13 @@ Put `my.look` into `som_looks/`. The creator says which views nobody drew.
 ## Tests
 
     make test-som-look test-som-creator test-som-anatomy
+    scripts/som-rig.py check            every checked pose against the ROM
     build/look tool: gcc -O2 -std=c99 tools/som_look_tool.c -lm; ./a.out ROM check | sheet OUT | bench
     suite.py look_parity look_heads_rom look_family look_palettes look_moves look_state look_file creator_touch look_bench
+             rig_watch_boy rig_watch_girl rig_watch_sprite
 
 `look_parity` compares the creator's drawing of a picture with the game's
-screen, pixel for pixel; one different pixel fails. `check` dresses all 896 ROM
+screen, pixel for pixel; one different pixel fails. `check` dresses all 1139 ROM
 pictures of the three heroes with every item on every side.
 
 Cost, whole party dressed (three game heads, seven items and six colours each;

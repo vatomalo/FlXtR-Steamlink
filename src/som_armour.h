@@ -267,7 +267,7 @@ static inline unsigned som_armour_sode(const uint8_t img[SOM_ARMOUR_BOX][SOM_ARM
  * can move, change palette, or pass behind another actor without invalidation.
  * Exact image comparison also handles custom sprites and savestate loads. */
 typedef struct {
-    uint8_t valid,torso_valid;
+    uint8_t valid,torso_valid,rigged;
     int from,to,top,bottom;
     int8_t left[SOM_ARMOUR_BOX],right[SOM_ARMOUR_BOX];
     int8_t solid_left[SOM_ARMOUR_BOX],solid_right[SOM_ARMOUR_BOX];
@@ -276,17 +276,20 @@ typedef struct {
     unsigned count;
 } SomArmourGeometry;
 
-static inline const SomArmourGeometry *som_armour_geometry(
-    const uint8_t img[SOM_ARMOUR_BOX][SOM_ARMOUR_BOX],unsigned who){
+/* What is cloth and what is an arm, and the row the neck is on, as the rig
+ * tells it (som_anatomy.h); img then stands on its feet. NULL: from colours. */
+typedef struct { const uint8_t (*at)[SOM_ARMOUR_BOX];uint8_t cloth,band,arm;int neck; } SomArmourParts;
+static inline const SomArmourGeometry *som_armour_geometry_of(
+    const uint8_t img[SOM_ARMOUR_BOX][SOM_ARMOUR_BOX],unsigned who,const SomArmourParts *parts){
     static SomArmourGeometry cache[3][4];
     static unsigned next[3];
     if(who>=3u)return NULL;
     for(unsigned i=0;i<4u;i++){
         SomArmourGeometry *g=&cache[who][i];
-        if(g->valid&&!memcmp(g->image,img,sizeof(g->image)))return g;
+        if(g->valid&&g->rigged==(parts!=NULL)&&!memcmp(g->image,img,sizeof(g->image)))return g;
     }
     SomArmourGeometry *g=&cache[who][next[who]++&3u];
-    memset(g,0,sizeof(*g));g->valid=1;g->top=g->bottom=-1;
+    memset(g,0,sizeof(*g));g->valid=1;g->rigged=parts!=NULL;g->top=g->bottom=-1;
     memcpy(g->image,img,sizeof(g->image));
     for(int y=0;y<SOM_ARMOUR_BOX;y++){
         int l=-1,r=-1,sl=-1,sr=-1;
@@ -298,12 +301,26 @@ static inline const SomArmourGeometry *som_armour_geometry(
         g->solid_left[y]=(int8_t)sl;g->solid_right[y]=(int8_t)sr;
         if(l>=0){if(g->top<0)g->top=y;g->bottom=y;}
     }
+    if(parts){
+        const SomArmourBody *b=&som_armour_body[who];
+        g->from=parts->neck>0?parts->neck-1:0;g->to=g->from+b->height>SOM_ARMOUR_BOX?SOM_ARMOUR_BOX:g->from+b->height;
+        g->torso_valid=g->from<SOM_ARMOUR_BOX;
+        for(int y=g->from;y<g->to;y++)for(int x=0;x<SOM_ARMOUR_BOX;x++){
+            const unsigned c=img[y][x],t=parts->at[y][x];
+            if((t==parts->cloth||t==parts->band)&&(b->torso_mask>>c&1u)){g->mask[y][x]=1;g->count++;}
+            else if(t==parts->arm&&y<g->from+SOM_ARMOUR_SODE_ROWS&&(som_armour_sode_mask[who]>>c&1u)){g->mask[y][x]=2;g->count++;}
+        }
+        return g;
+    }
     g->torso_valid=(uint8_t)som_armour_torso_rows(img,who,&g->from,&g->to);
     if(g->torso_valid){
         g->count=som_armour_torso_mask(img,who,g->mask,&g->from);
         if(g->count)g->count+=som_armour_sode(img,who,g->from,g->mask);
     }
     return g;
+}
+static inline const SomArmourGeometry *som_armour_geometry(const uint8_t img[SOM_ARMOUR_BOX][SOM_ARMOUR_BOX],unsigned who){
+    return som_armour_geometry_of(img,who,NULL);
 }
 /* Headgear (player, 2026-11-26: "might look better with a kabuto", then
  * "do more armors"): drawn art per class, front / back / side (left = the
@@ -380,18 +397,13 @@ static inline const uint8_t *som_head_colour(unsigned head,char k){
     for(unsigned i=0;i<8u;i++)if(letters[i]==k)return som_head_rgb[head][i];
     return NULL;
 }
-/* Where the headgear goes in the composed image: its top-left (*kx, *ky). */
-static inline int som_head_place(const uint8_t img[SOM_ARMOUR_BOX][SOM_ARMOUR_BOX],int *kx,int *ky){
-    int top=-1;
-    for(int y=0;y<SOM_ARMOUR_BOX&&top<0;y++)
-        for(int x=0;x<SOM_ARMOUR_BOX;x++)if(img[y][x]){top=y;break;}
-    if(top<0)return 0;
-    int l=SOM_ARMOUR_BOX,r=-1;
-    for(int y=top;y<top+6&&y<SOM_ARMOUR_BOX;y++)
-        for(int x=0;x<SOM_ARMOUR_BOX;x++)if(img[y][x]){if(x<l)l=x;if(x>r)r=x;}
-    if(r<l)return 0;
-    *kx=(l+r+1)/2-SOM_HEAD_W/2;*ky=top-SOM_HEAD_TOP;
-    return 1;
+/* Where the headgear goes on an upright head seen from view (0 away, 1 to us,
+ * 2 right, 3 left) with its skull at skull2 / 2, skull_y: its top-left. */
+static inline void som_head_place(unsigned who,unsigned view,int skull2,int skull_y,int *kx,int *ky){
+    static const int8_t up[3][4]={{15,15,14,14},{16,16,17,17},{15,15,15,15}},behind[3]={1,2,3};
+    const unsigned w=who<3u?who:0u;
+    const int middle=((skull2+1+128)>>1)-64+(view==2u?-behind[w]:view==3u?behind[w]:0);
+    *kx=middle-SOM_HEAD_W/2;*ky=skull_y-up[w][view&3u];
 }
 /* The headgear's letter at (u, v) for a hero facing `facing` (+0x10) at
  * frame `frame` (fluttering rows sway). */
@@ -531,44 +543,19 @@ static const char som_monk_back[SOM_MONK_BACK_H][17]={    /* the band on rows 9-
     "..oooT...ooo.",
 };
 typedef struct { const char (*art)[17]; int w,h,x,y,mirror; } SomMonkHead;
-/* Where the Monk's head goes in the composed image this frame: the art's
- * top-left (x, y; may lie outside the box) and its orientation. Chosen from
- * the sprite itself (the facing byte lags behind the drawn pose while he
- * turns): two eyes front, one eye side, none from behind. */
-static inline int som_monk_head(const uint8_t img[SOM_ARMOUR_BOX][SOM_ARMOUR_BOX],unsigned facing,SomMonkHead *h){
-    (void)facing;
-    int top=-1;
-    for(int y=0;y<SOM_ARMOUR_BOX&&top<0;y++)
-        for(int x=0;x<SOM_ARMOUR_BOX;x++)if(img[y][x]){top=y;break;}
-    if(top<0)return 0;
-    const int lim=top+18<SOM_ARMOUR_BOX?top+18:SOM_ARMOUR_BOX;
-    int ey=-1,fl=SOM_ARMOUR_BOX,fr=-1;
-    for(int y=top;y<lim&&ey<0;y++)
-        for(int x=0;x<SOM_ARMOUR_BOX;x++)if(img[y][x]==15u){ey=y;if(x<fl)fl=x;if(x>fr)fr=x;}
+/* Where the Monk's head goes on an upright head, as som_head_place: the art's
+ * top-left (x, y; may lie outside the box) and its orientation. */
+static inline void som_monk_head(unsigned view,int skull2,int skull_y,SomMonkHead *h){
+    const int middle=((skull2+1+128)>>1)-64;
     memset(h,0,sizeof(*h));
-    if(ey<0){                                            /* from behind: the bandana's top row */
-        int b=-1;
-        for(int y=top+4;y<lim&&b<0;y++)
-            for(int x=0;x<SOM_ARMOUR_BOX;x++)if(img[y][x]>=8u&&img[y][x]<=10u){b=y;break;}
-        if(b<0)return 0;
-        int l=SOM_ARMOUR_BOX,r=-1;
-        for(int x=0;x<SOM_ARMOUR_BOX;x++)if(img[b-1][x]){if(x<l)l=x;if(x>r)r=x;}
-        if(r<l)return 0;
-        h->art=som_monk_back;h->w=SOM_MONK_BACK_W;h->h=SOM_MONK_BACK_H;
-        h->x=(l+r+1)/2-SOM_MONK_BACK_W/2;h->y=b-9;
-        return 1;
+    if(view==0u){
+        h->art=som_monk_back;h->w=SOM_MONK_BACK_W;h->h=SOM_MONK_BACK_H;h->x=middle-SOM_MONK_BACK_W/2;h->y=skull_y-12;
+    }else if(view==1u){
+        h->art=som_monk_front;h->w=SOM_MONK_FRONT_W;h->h=SOM_MONK_FRONT_H;h->x=middle-SOM_MONK_FRONT_W/2;h->y=skull_y-9;
+    }else{
+        h->art=som_monk_side;h->w=SOM_MONK_SIDE_W;h->h=SOM_MONK_SIDE_H;h->mirror=view==3u;
+        h->x=h->mirror?middle-(SOM_MONK_SIDE_W-1-11):middle-11;h->y=skull_y-10;
     }
-    if(fr-fl>=3){                                        /* two eyes: front */
-        h->art=som_monk_front;h->w=SOM_MONK_FRONT_W;h->h=SOM_MONK_FRONT_H;
-        h->x=(fl+fr+1)/2-SOM_MONK_FRONT_W/2;h->y=ey-9;
-        return 1;
-    }
-    int l=SOM_ARMOUR_BOX,r=-1;                           /* one eye: side, toward the eye */
-    for(int y=top;y<ey;y++)for(int x=0;x<SOM_ARMOUR_BOX;x++)if(img[y][x]){if(x<l)l=x;if(x>r)r=x;}
-    h->art=som_monk_side;h->w=SOM_MONK_SIDE_W;h->h=SOM_MONK_SIDE_H;
-    h->mirror=2*fl<l+r;
-    h->x=h->mirror?fl-(SOM_MONK_SIDE_W-1-11):fl-11;h->y=ey-9;
-    return 1;
 }
 /* The art's letter at (u, v); tails stream back and forth with the frame. */
 static inline char som_monk_head_at(const SomMonkHead *h,int u,int v,unsigned long frame){

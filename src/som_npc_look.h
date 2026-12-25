@@ -106,7 +106,7 @@ static inline int som_npc_dress(const uint8_t raw[SOM_RIG_BOX][SOM_RIG_BOX],cons
     }
     static uint8_t seen[SOM_EDIT_BOX][SOM_EDIT_BOX];memset(seen,0,sizeof(seen));
     if(som_look_active(lib,&p->look)){
-        SomLookInput in={(const uint8_t(*)[SOM_RIG_BOX])img,NULL,mine,&p->look,lib,0u,hint,0u,sway,255u};
+        SomLookInput in={(const uint8_t(*)[SOM_RIG_BOX])img,NULL,mine,&p->look,lib,0u,hint,0u,sway,255u,NULL};
         memset(cache.known,0,sizeof(cache.known));
         const SomLookFrame *d=som_look_dress(&cache,&in,0);
         for(unsigned i=0;d&&i<d->n&&f->n<SOM_NPC_PIXELS;i++){

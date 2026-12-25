@@ -79,6 +79,7 @@ static void som_look_set(unsigned who,const SomAppearance *a){
 }
 /* the shaped picture of this frame (som_heads_build), or NULL: the body as the game drew it */
 static const SomBodyShaped *body_on[SOM_PARTY_MEMBERS];
+static uint8_t look_family[SOM_PARTY_MEMBERS];         /* the animation each hero was last seen in, for a picture nobody checked */
 static SomBodyCache body_cache;
 static int som_look_shaped(unsigned who){int8_t s[SOM_SH_COUNT];return who<SOM_PARTY_MEMBERS&&som_appearance_shape(&party_look[who],s);}
 static const SomBodyShaped *som_look_body(SomBodyCache *cache,const SomAppearance *a,unsigned who,const uint8_t img[SOM_RIG_BOX][SOM_RIG_BOX],

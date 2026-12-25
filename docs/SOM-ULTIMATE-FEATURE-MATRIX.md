@@ -44,6 +44,7 @@ Baseline results are in `SOM-ULTIMATE-REGRESSIONS.md`.
 | subsystem | status | evidence / gap |
 | --- | --- | --- |
 | Character creator, looks, heads | headless-tested | S:creator*, S:look_*, U:test-som-look, U:test-som-creator. Device: not verified. |
+| Rig of every hero picture | headless-tested | 636 checked poses (`docs/SOM-ANATOMY-RIG.md`), S:rig_watch_*, `som_look_tool check`. Device: not verified, speed not measured. |
 | Body builds and garments | headless-tested | S:look_bodies; 8960 shaped pictures checked by `som_look_tool check`. Weapon does not follow the body; no head size. |
 | Outfits by occasion | headless-tested | S:look_wardrobe (combat, save state). Town, arena, night, court and wilds: unit-tested only. |
 | Townsfolk looks | headless-tested | S:npc_looks, U:test-som-npc-look. Generals, enemies, story characters: **missing**. |

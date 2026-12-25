@@ -136,6 +136,7 @@ typedef struct {
     uint8_t valid,hair_top[4],hair_l[4],hair_r[4],hair_bottom[4];
     unsigned revision;                   /* of the pack: a changed head is composed again */
     SomFrameRig view[4];                 /* SOM_RIG_* */
+    int16_t skull2[4];                    /* each view's skull, x in half pixels */
 } SomHeadRig;
 static inline int som_head_rig_measure(const uint8_t *e,SomHeadRig *rig){
     memset(rig,0,sizeof(*rig));
@@ -181,6 +182,15 @@ static inline int som_head_rig_measure(const uint8_t *e,SomHeadRig *rig){
         }
         f->view=(uint8_t)order;
         f->source=SOM_RIG_SOURCE_AUTHORED;
+        {   /* the middle of the head in half pixels: between the eyes, else the hair's own */
+            int wl=99,wr=-1;
+            for(int y=f->skull.y-2;y<=f->skull.y+2;y++)for(int x=0;x<SOM_HEAD_SIZE;x++)
+                if(y>=0&&y<SOM_HEAD_SIZE&&img[y][x]==15u&&som_rig_class_at(&img[0][0],SOM_HEAD_SIZE,SOM_HEAD_SIZE,SOM_HEAD_SIZE,SOM_RIG_DONOR,x,y)==SOM_PX_EYE){
+                    if(x<wl)wl=x;
+                    if(x>wr)wr=x;
+                }
+            rig->skull2[order]=(int16_t)(side?2*(flip?SOM_HEAD_SIZE-1-f->skull.x:f->skull.x):order==1u&&wr>wl?wl+wr:l+r);
+        }
         if(flip){
             SomAnatomyPoint *pts[]={&f->crown,&f->eye,&f->skull,&f->chin,&f->neck,&f->ground,&f->pelvis,
                                     &f->shoulder_l,&f->shoulder_r,&f->hand_l,&f->hand_r};
@@ -205,60 +215,32 @@ static inline SomAnatomyOrigin som_head_origin(const SomFrameRig *host,SomAnatom
     return som_anatomy_attach((SomAnatomyOrigin){0,0},host_socket,s);
 }
 typedef struct { unsigned drawn,kept_face,removed,skull; } SomHeadStats;
-/* Compose a ROM head's hairstyle onto picture img (canvas at screen bx0,
- * by0) as an edit (som_hair_styles.h): the hero's own hair above the chin
- * goes (skin inside the skull under the new hair, clear outside), the new
- * hair is drawn in the hero's palette, and the hero's face (skin and eye
- * whites from the brows down) is never covered. The new hair is marked
- * asymmetric: the proxy paints it where a tile is drawn twice mirrored.
- * One function for play, the creator preview and the offline tool. */
-static inline int som_head_compose(SomHairEdit *out,const uint8_t img[SOM_RIG_BOX][SOM_RIG_BOX],int bx0,int by0,
-                                   unsigned who,const SomFrameRig *host,SomAnatomyPoint socket,
+/* Compose a ROM head's hairstyle onto the upright picture up as an edit
+ * (som_hair_styles.h): the hero's own hair goes (som_head_strip), the new hair
+ * is drawn in his palette, and neither his face nor an arm before it is
+ * covered. The new hair is marked asymmetric: the proxy paints it where a tile
+ * is drawn twice mirrored. One function for play, the creator and the tools. */
+static inline int som_head_compose(SomHairEdit *out,const uint8_t up[SOM_RIG_BOX][SOM_RIG_BOX],unsigned who,
+                                   const SomFrameRig *host,const SomRigParts *parts,int socket2,int socket_y,
                                    const uint8_t *e,const SomHeadRig *head,const uint8_t pal[32],
                                    SomAnatomyOrigin *placed,SomHeadStats *stats){
     memset(out->px,0xFF,sizeof(out->px));memset(out->asym,0,sizeof(out->asym));out->any=0;
-    out->x0=bx0-SOM_EDIT_MARGIN;out->y0=by0-SOM_EDIT_MARGIN;
+    out->x0=-SOM_EDIT_MARGIN;out->y0=-SOM_EDIT_MARGIN;
     if(stats)memset(stats,0,sizeof(*stats));
-    if(!e||!head||!head->valid||!host||!host->valid||who>2u)return 0;
+    if(!e||!head||!head->valid||!host||!host->valid||host->hidden||who>2u)return 0;
     const unsigned v=som_head_view_of(host->view);
-    const SomAnatomyOrigin o=som_head_origin(host,socket,head,SOM_ATTACH_SKULL);
+    /* skull to skull, in half pixels: a face's middle lies between two */
+    const SomAnatomyOrigin o={(socket2-head->skull2[v]+256)/2-128,socket_y-head->view[v].skull.y};
     if(placed)*placed=o;
-    const int E=socket.y,cx=socket.x,a=host->skull_half;
-    const int new_top=o.y+head->hair_top[v];
-    const int chin=host->chin.y,back=host->view==SOM_RIG_BACK;
-    /* 1. the hero's own hair, and its outline, down to the chin */
-    for(int y=0;y<SOM_RIG_BOX&&y<=chin+(back?2:0);y++)for(int x=0;x<SOM_RIG_BOX;x++){
-        const unsigned k=som_rig_class_at(&img[0][0],SOM_RIG_BOX,SOM_RIG_BOX,SOM_RIG_BOX,who,x,y);
-        int old=k==SOM_PX_HAIR||k==SOM_PX_HAIR_EXTRA;
-        if(!old&&k==SOM_PX_OUTLINE&&y<E-2){
-            for(int dy=-1;dy<=1&&!old;dy++)for(int dx=-1;dx<=1;dx++){
-                const int nx=x+dx,ny=y+dy;
-                if(nx<0||ny<0||nx>=SOM_RIG_BOX||ny>=SOM_RIG_BOX)continue;
-                const unsigned n=som_rig_class_at(&img[0][0],SOM_RIG_BOX,SOM_RIG_BOX,SOM_RIG_BOX,who,nx,ny);
-                if(n==SOM_PX_HAIR||n==SOM_PX_HAIR_EXTRA){old=1;break;}
-            }
-        }
-        if(!old)continue;
-        /* the skull: rows from the new hair's top to the brows (to the neck
-         * from behind), a half ellipse as wide as the face */
-        const int bottom=back?E+2:E-2,dx=x-cx<0?cx-x:x-cx;
-        const int h=bottom-new_top>0?bottom-new_top:1;
-        const int in=y>=new_top&&y<=bottom&&(y>=E-3||dx*dx*h*h+(E-2-y)*(E-2-y)*a*a<=a*a*h*h)&&dx<=a;
-        uint8_t c=0;
-        if(in){c=(uint8_t)(dx>=a-1||y<=new_top?6u:7u);if(stats)stats->skull++;}
-        som_edit_put(out,x,y,c);
-        if(stats)stats->removed++;
-    }
-    /* 2. the new hair */
+    const int E=socket_y;
+    SomHeadStrip off={0,0,0};
+    som_head_strip(out,up,who,host,parts,o.y+head->hair_top[v],&off);
+    if(stats){stats->removed=off.removed;stats->skull=off.skull;}
     for(int hv=0;hv<SOM_HEAD_SIZE;hv++)for(int hu=0;hu<SOM_HEAD_SIZE;hu++){
         const uint8_t role=som_head_hair_role(e,v,hu,hv);
         if(!role)continue;
         const int x=o.x+hu,y=o.y+hv;
-        if(x>=0&&y>=0&&x<SOM_RIG_BOX&&y<SOM_RIG_BOX&&y>=E-1){
-            const unsigned k=som_rig_class_at(&img[0][0],SOM_RIG_BOX,SOM_RIG_BOX,SOM_RIG_BOX,who,x,y);
-            const int dx=x-host->skull.x<0?host->skull.x-x:x-host->skull.x;
-            if(k==SOM_PX_EYE||(k==SOM_PX_SKIN&&y<=chin&&dx<=a+1)){if(stats)stats->kept_face++;continue;}
-        }
+        if(som_head_keeps(parts,x,y)){if(stats&&parts->at[y][x]==SOM_PT_FACE)stats->kept_face++;continue;}
         const int ex=x+SOM_EDIT_MARGIN,ey=y+SOM_EDIT_MARGIN;
         if(ex<0||ey<0||ex>=SOM_EDIT_BOX||ey>=SOM_EDIT_BOX)continue;
         out->px[ey][ex]=som_head_index(e,who,role,pal);out->asym[ey][ex]=1;out->any=1;
@@ -312,6 +294,7 @@ typedef struct {
     SomHeadCacheEntry entry[3][SOM_HEAD_CACHE_WAYS];
     unsigned next[3];
     unsigned long hits,misses;
+    uint8_t img[3][SOM_RIG_BOX][SOM_RIG_BOX],known[3];uint64_t picture[3];
 } SomHeadCache;
 static inline uint64_t som_head_cache_key(uint64_t fingerprint,unsigned hint,unsigned revision,
                                           const uint8_t *e,const uint8_t pal[32],const SomRigOverride *fix){
@@ -330,32 +313,28 @@ static inline const SomHeadCacheEntry *som_head_dress(SomHeadCache *cache,
         const uint8_t *e,const SomHeadRig *head,const uint8_t pal[32],
         const SomRigOverride *overrides,size_t override_count){
     if(who>2u||!e||!head)return NULL;
-    const uint64_t fp=som_rig_fingerprint(&img[0][0],SOM_RIG_BOX*SOM_RIG_BOX,who);
+    /* the same picture as last frame: comparing is far cheaper than hashing */
+    if(!cache->known[who]||memcmp(cache->img[who],img,sizeof(cache->img[who]))){
+        memcpy(cache->img[who],img,sizeof(cache->img[who]));cache->known[who]=(uint8_t)(1u+(unsigned)som_rig_known(img,who));
+        cache->picture[who]=som_rig_fingerprint(&img[0][0],SOM_RIG_BOX*SOM_RIG_BOX,who);
+    }
+    const uint64_t fp=cache->picture[who];
     const SomRigOverride *fix=som_rig_override_find(overrides,override_count,fp,who);
-    const uint64_t key=som_head_cache_key(fp,hint,head->revision,e,pal,fix);
+    const uint64_t key=som_head_cache_key(fp,cache->known[who]>1u?SOM_RIG_NONE:hint,head->revision,e,pal,fix);
     for(unsigned i=0;i<SOM_HEAD_CACHE_WAYS;i++)
         if(cache->entry[who][i].key==key){cache->hits++;return &cache->entry[who][i];}
     cache->misses++;
     SomHeadCacheEntry *c=&cache->entry[who][cache->next[who]++%SOM_HEAD_CACHE_WAYS];
     c->key=0;
-    uint8_t up[SOM_RIG_BOX][SOM_RIG_BOX];
-    if(!som_rig_measure_upright(img,who,hint,&c->rig,up))return NULL;
-    if(fix)c->rig.source=SOM_RIG_SOURCE_AUTHORED;
-    const SomAnatomyPoint socket=som_rig_socket(&c->rig,SOM_ATTACH_SKULL,fix);
-    if(!c->rig.orient){
-        som_head_compose(&c->edit,img,0,0,who,&c->rig,socket,e,head,pal,&c->placed,&c->stats);
-    }else{
-        /* lying: dress the upright picture, turn the edit back */
-        static SomHairEdit turned;
-        som_head_compose(&turned,up,0,0,who,&c->rig,socket,e,head,pal,&c->placed,&c->stats);
-        const unsigned back=(4u-c->rig.orient)&3u;
-        memset(c->edit.px,0xFF,sizeof(c->edit.px));memset(c->edit.asym,0,sizeof(c->edit.asym));
-        for(int y=0;y<SOM_EDIT_BOX;y++)for(int x=0;x<SOM_EDIT_BOX;x++){
-            const SomAnatomyPoint t=som_rig_turn((SomAnatomyPoint){(int16_t)x,(int16_t)y},back,SOM_EDIT_BOX);
-            c->edit.px[t.y][t.x]=turned.px[y][x];c->edit.asym[t.y][t.x]=turned.asym[y][x];
-        }
-        c->edit.x0=turned.x0;c->edit.y0=turned.y0;c->edit.any=turned.any;
-        const SomAnatomyPoint p=som_rig_turn((SomAnatomyPoint){(int16_t)c->placed.x,(int16_t)c->placed.y},back,SOM_RIG_BOX);
+    static uint8_t up[SOM_RIG_BOX][SOM_RIG_BOX];static SomRigParts parts;static SomHairEdit turned;
+    if(!som_rig_measure_parts(img,who,hint,&c->rig,up,&parts))return NULL;
+    int sx2=c->rig.skull2,sy=c->rig.skull.y;
+    if(fix){c->rig.source=SOM_RIG_SOURCE_AUTHORED;sx2+=2*fix->dx;sy+=fix->dy;}
+    SomHairEdit *to=c->rig.orient?&turned:&c->edit;
+    som_head_compose(to,(const uint8_t(*)[SOM_RIG_BOX])up,who,&c->rig,&parts,sx2,sy,e,head,pal,&c->placed,&c->stats);
+    if(c->rig.orient){                                   /* the edit turns back with the head */
+        som_edit_turn(&turned,&c->edit,4u-c->rig.orient);
+        const SomAnatomyPoint p=som_rig_turn((SomAnatomyPoint){(int16_t)c->placed.x,(int16_t)c->placed.y},4u-c->rig.orient,SOM_RIG_BOX);
         c->placed=(SomAnatomyOrigin){p.x,p.y};
     }
     som_rig_unturn(&c->rig);

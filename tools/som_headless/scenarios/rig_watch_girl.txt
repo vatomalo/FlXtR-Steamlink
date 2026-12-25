@@ -1,0 +1,435 @@
+# Every weapon in every direction, the charged blow, every class's string, dodge and
+# spell of the girl, with long hair and a scarf, then a borrowed one-sided head and a
+# pendant. Every frame of it: a checked rig, the very picture that is on the screen,
+# no hair of the game's left beside the new, nothing drawn elsewhere than the creator does.
+#! start party_field.state
+#! expect-log RIG WATCH BOY: [0-9]+ frames, [0-9]+ poses, [0-9]+ changes, 0 unknown, 0 late, 0 different, 0 left over
+#! expect-log RIG WATCH GIRL: [0-9]+ frames, ([3-9][0-9]|1[0-9][0-9]) poses, [0-9]+ changes, 0 unknown, 0 late, 0 different, 0 left over
+#! expect-log RIG WATCH SPRITE: [0-9]+ frames, [0-9]+ poses, [0-9]+ changes, 0 unknown, 0 late, 0 different, 0 left over
+#! expect-no-log ANATOMY unknown
+#! expect-no-log cmd look_.* -> 0
+cmd camera_off
+frames 30
+hold SELECT 2
+frames 40
+cmd look_hair_0_own.long
+cmd look_item_0_neck_neck.scarf_both
+cmd look_item_0_cloak_cloak.short_both
+cmd look_hair_1_own.long
+cmd look_item_1_neck_neck.scarf_both
+cmd look_item_1_cloak_cloak.short_both
+cmd look_hair_2_own.long
+cmd look_item_2_neck_neck.scarf_both
+cmd look_item_2_cloak_cloak.short_both
+frames 20
+cmd look_watch_on
+cmd give_glove
+frames 4
+cmd ally_equip_1_glove
+frames 40
+hold DOWN 6
+hold B 2
+frames 34
+hold RIGHT 6
+hold B 2
+frames 34
+hold UP 6
+hold B 2
+frames 34
+hold LEFT 6
+hold B 2
+frames 34
+hold B 90
+frames 60
+cmd give_sword
+frames 4
+cmd ally_equip_1_sword
+frames 40
+hold DOWN 6
+hold B 2
+frames 34
+hold RIGHT 6
+hold B 2
+frames 34
+hold UP 6
+hold B 2
+frames 34
+hold LEFT 6
+hold B 2
+frames 34
+hold B 90
+frames 60
+cmd give_axe
+frames 4
+cmd ally_equip_1_axe
+frames 40
+hold DOWN 6
+hold B 2
+frames 34
+hold RIGHT 6
+hold B 2
+frames 34
+hold UP 6
+hold B 2
+frames 34
+hold LEFT 6
+hold B 2
+frames 34
+hold B 90
+frames 60
+cmd give_spear
+frames 4
+cmd ally_equip_1_spear
+frames 40
+hold DOWN 6
+hold B 2
+frames 34
+hold RIGHT 6
+hold B 2
+frames 34
+hold UP 6
+hold B 2
+frames 34
+hold LEFT 6
+hold B 2
+frames 34
+hold B 90
+frames 60
+shot swings
+cmd look_hair_0_head.a4
+cmd look_item_0_neck_neck.pendant_both
+cmd look_hair_1_head.a7
+cmd look_item_1_neck_neck.pendant_both
+cmd look_hair_2_head.a1
+cmd look_item_2_neck_neck.pendant_both
+cmd give_whip
+frames 4
+cmd ally_equip_1_whip
+frames 40
+hold DOWN 6
+hold B 2
+frames 34
+hold RIGHT 6
+hold B 2
+frames 34
+hold UP 6
+hold B 2
+frames 34
+hold LEFT 6
+hold B 2
+frames 34
+hold B 90
+frames 60
+cmd give_bow
+frames 4
+cmd ally_equip_1_bow
+frames 40
+hold DOWN 6
+hold B 2
+frames 34
+hold RIGHT 6
+hold B 2
+frames 34
+hold UP 6
+hold B 2
+frames 34
+hold LEFT 6
+hold B 2
+frames 34
+hold B 90
+frames 60
+cmd give_boomerang
+frames 4
+cmd ally_equip_1_boomerang
+frames 40
+hold DOWN 6
+hold B 2
+frames 34
+hold RIGHT 6
+hold B 2
+frames 34
+hold UP 6
+hold B 2
+frames 34
+hold LEFT 6
+hold B 2
+frames 34
+hold B 90
+frames 60
+cmd give_javelin
+frames 4
+cmd ally_equip_1_javelin
+frames 40
+hold DOWN 6
+hold B 2
+frames 34
+hold RIGHT 6
+hold B 2
+frames 34
+hold UP 6
+hold B 2
+frames 34
+hold LEFT 6
+hold B 2
+frames 34
+hold B 90
+frames 60
+cmd ally_class_1_00
+frames 30
+hold DOWN 4
+hold B 2
+frames 12
+hold B 2
+frames 12
+hold B 2
+frames 12
+hold B 2
+frames 12
+frames 20
+hold A 1
+frames 40
+hold X 2
+frames 50
+cmd ally_class_1_01
+frames 30
+hold RIGHT 4
+hold B 2
+frames 12
+hold B 2
+frames 12
+hold B 2
+frames 12
+hold B 2
+frames 12
+frames 20
+hold A 1
+frames 40
+hold X 2
+frames 50
+cmd ally_class_1_02
+frames 30
+hold UP 4
+hold B 2
+frames 12
+hold B 2
+frames 12
+hold B 2
+frames 12
+hold B 2
+frames 12
+frames 20
+hold A 1
+frames 40
+hold X 2
+frames 50
+cmd ally_class_1_03
+frames 30
+hold LEFT 4
+hold B 2
+frames 12
+hold B 2
+frames 12
+hold B 2
+frames 12
+hold B 2
+frames 12
+frames 20
+hold A 1
+frames 40
+hold X 2
+frames 50
+cmd ally_class_1_04
+frames 30
+hold DOWN 4
+hold B 2
+frames 12
+hold B 2
+frames 12
+hold B 2
+frames 12
+hold B 2
+frames 12
+frames 20
+hold A 1
+frames 40
+hold X 2
+frames 50
+cmd ally_class_1_05
+frames 30
+hold RIGHT 4
+hold B 2
+frames 12
+hold B 2
+frames 12
+hold B 2
+frames 12
+hold B 2
+frames 12
+frames 20
+hold A 1
+frames 40
+hold X 2
+frames 50
+cmd ally_class_1_06
+frames 30
+hold UP 4
+hold B 2
+frames 12
+hold B 2
+frames 12
+hold B 2
+frames 12
+hold B 2
+frames 12
+frames 20
+hold A 1
+frames 40
+hold X 2
+frames 50
+cmd ally_class_1_07
+frames 30
+hold LEFT 4
+hold B 2
+frames 12
+hold B 2
+frames 12
+hold B 2
+frames 12
+hold B 2
+frames 12
+frames 20
+hold A 1
+frames 40
+hold X 2
+frames 50
+cmd ally_class_1_08
+frames 30
+hold DOWN 4
+hold B 2
+frames 12
+hold B 2
+frames 12
+hold B 2
+frames 12
+hold B 2
+frames 12
+frames 20
+hold A 1
+frames 40
+hold X 2
+frames 50
+cmd ally_class_1_09
+frames 30
+hold RIGHT 4
+hold B 2
+frames 12
+hold B 2
+frames 12
+hold B 2
+frames 12
+hold B 2
+frames 12
+frames 20
+hold A 1
+frames 40
+hold X 2
+frames 50
+cmd ally_class_1_10
+frames 30
+hold UP 4
+hold B 2
+frames 12
+hold B 2
+frames 12
+hold B 2
+frames 12
+hold B 2
+frames 12
+frames 20
+hold A 1
+frames 40
+hold X 2
+frames 50
+cmd ally_class_1_11
+frames 30
+hold LEFT 4
+hold B 2
+frames 12
+hold B 2
+frames 12
+hold B 2
+frames 12
+hold B 2
+frames 12
+frames 20
+hold A 1
+frames 40
+hold X 2
+frames 50
+cmd ally_class_1_12
+frames 30
+hold DOWN 4
+hold B 2
+frames 12
+hold B 2
+frames 12
+hold B 2
+frames 12
+hold B 2
+frames 12
+frames 20
+hold A 1
+frames 40
+hold X 2
+frames 50
+cmd ally_class_1_13
+frames 30
+hold RIGHT 4
+hold B 2
+frames 12
+hold B 2
+frames 12
+hold B 2
+frames 12
+hold B 2
+frames 12
+frames 20
+hold A 1
+frames 40
+hold X 2
+frames 50
+cmd ally_class_1_14
+frames 30
+hold UP 4
+hold B 2
+frames 12
+hold B 2
+frames 12
+hold B 2
+frames 12
+hold B 2
+frames 12
+frames 20
+hold A 1
+frames 40
+hold X 2
+frames 50
+cmd ally_class_1_15
+frames 30
+hold LEFT 4
+hold B 2
+frames 12
+hold B 2
+frames 12
+hold B 2
+frames 12
+hold B 2
+frames 12
+frames 20
+hold A 1
+frames 40
+hold X 2
+frames 50
+shot classes
+cmd look_watch_off
+frames 2

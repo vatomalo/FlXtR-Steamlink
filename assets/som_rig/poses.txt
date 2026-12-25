@@ -1,0 +1,648 @@
+# The rig of every hero picture, checked by eye on contact sheets (docs/SOM-ANATOMY-RIG.md).
+# hero  pose  view  then sockets in the picture's own pixels, x in halves, (0,0) its first drawn column and row
+#   pose    the piece list the game's animation frames name (bank D1, high byte); the same number for all three
+#   view    where the face points: B away, F to us, R right, L left. The game mirrors a picture; so does the rig.
+#   skull   the eye line at the middle of the face (F, B) or at the eye (R, L)
+#   neck    where the head meets the body
+#   turn    quarter turns clockwise that stand the head upright;  torso  the same for the body (as the head when absent)
+#   hidden  the head cannot be seen: nothing is worn on it
+#   eyel eyer chin pelvis shl shr handl handr grip ground   corrections of what is otherwise measured (l, r: on the screen)
+#   behind l,t,r,b   hair-coloured pixels in this box are not hair;  arm l,t,r,b   what is in this box is before the head
+#   hand/seen        skull and neck set by hand / found by the measurement and looked at
+# After an edit: scripts/som-rig.py (makes src/som_rig_db.h and the sheets).
+boy      0 F skull 7.5,12 neck 7.5,16 seen
+boy      1 B skull 7.5,12 neck 7.5,16 hand
+boy      2 R skull 8,11 neck 6,15 seen
+boy      3 F skull 8.5,12 neck 8.5,16 seen
+boy      4 F skull 8.5,13 neck 8.5,17 seen
+boy      5 B skull 9,12 neck 9,16 hand
+boy      6 B skull 9,12 neck 9,16 hand
+boy      7 R skull 14,12 neck 12,16 seen
+boy      8 R skull 11,11 neck 9,15 seen
+boy      9 R skull 9,10 neck 7,14 seen
+boy     10 R skull 13,10 neck 11,14 seen
+boy     11 F skull 11.5,13 neck 11.5,17 seen
+boy     12 B skull 10,11 neck 10,15 hand
+boy     13 R skull 21,10 neck 17,10 hand
+boy     14 R skull 10,11 neck 8,15 seen
+boy     15 R skull 9,10 neck 7,14 seen
+boy     16 R skull 16,11 neck 12,14 hand
+boy     17 F skull 7,12 neck 11,12 hand
+boy     18 B skull 13,6 neck 9,6 turn 3 hand
+boy     19 F skull 13,7 neck 9,7 turn 3 hand
+boy     20 B skull 7.5,13 neck 7.5,17 hand
+boy     21 B skull 7.5,13 neck 7.5,17 hand
+boy     22 R skull 11,11 neck 9,15 seen
+boy     23 R skull 10,10 neck 8,14 seen
+boy     24 F skull 7.5,12 neck 7.5,16 seen
+boy     25 F skull 7.5,12 neck 7.5,16 seen
+boy     26 B skull 9,12 neck 9,16 hand
+boy     27 B skull 9,12 neck 9,16 hand
+boy     28 R skull 12,12 neck 10,16 seen
+boy     29 R skull 13,12 neck 11,16 seen
+boy     31 F skull 7.5,12 neck 7.5,16 seen
+boy     33 B skull 10,12 neck 10,16 hand
+boy     35 R skull 12,12 neck 10,16 seen
+boy     36 F skull 7.5,12 neck 7.5,16 seen
+boy     37 F skull 7.5,12 neck 7.5,16 seen
+boy     38 B skull 9,12 neck 9,16 hand
+boy     39 B skull 10,12 neck 10,16 hand
+boy     40 R skull 12,12 neck 10,16 seen
+boy     41 R skull 12,12 neck 10,16 seen
+boy     42 R skull 17,12 neck 14,14 hand
+boy     43 R skull 11,10 neck 9,14 seen
+boy     44 B skull 13,11 neck 9,12 hand
+boy     45 B skull 8,8 neck 7,10 hand
+boy     46 F skull 6.5,12 neck 9.5,16 seen
+boy     47 F skull 11.5,12 neck 11.5,16 seen
+boy     48 R skull 14,9 neck 10,12 hand
+boy     49 R skull 7,11 neck 5,15 seen
+boy     50 R skull 7,9 neck 5,13 seen
+boy     51 F skull 13,6 neck 17,6 turn 1 hand
+boy     52 R skull 10,10 neck 12,13 torso 1 hand
+boy     53 B skull 6,9 neck 8,13 hand
+boy     54 R skull 9,11 neck 8,14 hand arm 10,0,14,11
+boy     55 R skull 9,11 neck 8,14 hand arm 10,0,14,11
+boy     58 F skull 7.5,12 neck 7.5,16 seen
+boy     59 B skull 7.5,12 neck 7.5,16 hand
+boy     60 R skull 8,11 neck 6,15 seen
+boy     61 R skull 14,9 neck 10,12 hand
+boy     62 R skull 7,9 neck 5,13 seen
+boy     63 B skull 10,6 neck 10,3 turn 2 torso 1 hand
+boy     64 F skull 11.5,12 neck 11.5,16 seen
+boy     65 B skull 12,7 neck 8,8 turn 3 torso 0 hand
+boy     66 F skull 6,11 neck 9,15 hand
+boy     67 B skull 12,11 neck 10,14 hand
+boy     68 R skull 14,8 neck 11,12 hand
+boy     69 R skull 19,11 neck 16,14 hand
+boy     70 R skull 18,10 neck 14,11 hand
+boy     71 R skull 18,10 neck 14,11 hand
+boy     72 F skull 9.5,14 neck 9.5,18 seen
+boy     73 F skull 7.5,11 neck 10.5,15 seen
+boy     74 F skull 7.5,11 neck 10.5,15 hand
+boy     75 B skull 7,12 neck 8,15 hand
+boy     76 B skull 11,13 neck 9,15 hand
+boy     77 B skull 12,8 neck 9,9 hand
+boy     78 B skull 23,7 neck 19,9 torso 3 hand
+boy     79 B skull 24,5 neck 18,8 torso 3 hand
+boy     80 B skull 20,6 neck 16,6 turn 3 hand
+boy     81 B skull 7.5,6 neck 7.5,8 hand
+boy     82 B skull 11,7 neck 9,9 hand
+boy     83 B skull 7.5,3 neck 7.5,5 hidden hand
+boy     84 F skull 7.5,17 neck 7.5,21 torso 2 seen
+boy     85 R skull 4,17 neck 0,15 turn 3 torso 2 hand
+boy     86 F skull 8,13 neck 8,9 turn 2 seen
+boy     87 R skull 8,10 neck 6,14 seen
+boy     88 F skull 12.5,11 neck 11.5,15 hand
+boy     89 B skull 6,15 neck 7,18 hand
+boy     90 R skull 11,12 neck 9,16 seen
+boy     91 B skull 12,4 neck 11,6 hand
+boy     92 F skull 16.5,12 neck 13.5,16 seen
+boy     93 F skull 15.5,16 neck 12.5,20 seen
+boy     94 B skull 6,9 neck 8,12 hand
+boy     95 B skull 7,17 neck 9,19 hand
+boy     96 R skull 11,10 neck 9,14 hand
+boy     97 F skull 13.5,13 neck 12.5,17 hand
+boy     98 B skull 5,10 neck 8,11 hand
+boy     99 F skull 13,11 neck 13,15 hand
+boy    100 B skull 7,10 neck 7,12 hand
+boy    101 B skull 6,15 neck 7,18 hand
+boy    103 F skull 6,11 neck 9,15 hand
+boy    104 B skull 12,11 neck 10,14 hand
+boy    105 R skull 14,8 neck 11,12 hand
+boy    118 R skull 9,13 neck 7,17 seen
+boy    119 R skull 9,13 neck 7,17 hand
+boy    120 R skull 8,13 neck 6,17 seen
+boy    121 F skull 7.5,12 neck 7.5,16 seen
+boy    122 F skull 9.5,12 neck 9.5,16 seen
+boy    123 F skull 6.5,12 neck 6.5,16 seen
+boy    124 B skull 7,11 neck 6,14 hand
+boy    125 B skull 11,11 neck 11,14 hand
+boy    126 B skull 7,11 neck 6,14 hand
+boy    127 R skull 9,10 neck 6,12 hand
+boy    128 R skull 14,9 neck 10,7 turn 3 hand
+boy    129 L skull 10,10 neck 13,12 hand
+boy    130 L skull 9,9 neck 13,7 turn 1 hand
+boy    131 F skull 7.5,12 neck 7.5,16 hand
+boy    132 F skull 7.5,12 neck 7.5,16 hand
+boy    133 B skull 7.5,11 neck 7.5,8 turn 2 hand
+boy    134 B skull 7.5,15 neck 7.5,17 torso 2 hidden hand
+boy    135 F skull 7.5,12 neck 7.5,16 hand
+boy    136 F skull 7.5,12 neck 7.5,16 hand
+boy    137 B skull 7.5,11 neck 7.5,8 turn 2 hand
+boy    138 B skull 7.5,15 neck 7.5,17 torso 2 hidden hand
+boy    139 R skull 18,10 neck 14,11 hand
+boy    140 F skull 7.5,11 neck 10.5,15 seen
+boy    141 B skull 11,10 neck 8,12 hand
+boy    142 R skull 8,13 neck 6,17 seen
+boy    143 R skull 9,13 neck 7,17 seen
+boy    144 R skull 9,13 neck 7,17 seen
+boy    145 F skull 7.5,12 neck 7.5,16 seen
+boy    146 F skull 7.5,12 neck 7.5,16 seen
+boy    147 F skull 7.5,12 neck 7.5,16 seen
+boy    148 B skull 8,11 neck 7,14 hand
+boy    149 B skull 7,11 neck 6,14 hand
+boy    150 B skull 7,11 neck 6,14 hand
+boy    151 R skull 10,11 neck 8,15 hand
+boy    152 R skull 14,10 neck 10,12 hand
+boy    153 F skull 7.5,10 neck 7.5,14 seen
+boy    154 F skull 7.5,13 neck 7.5,17 seen
+boy    155 R skull 13,11 neck 11,15 seen
+boy    156 R skull 18,10 neck 14,11 hand
+boy    157 R skull 18,10 neck 14,11 hand
+boy    158 F skull 6,11 neck 9,15 hand
+boy    159 F skull 6.5,12 neck 9.5,16 seen
+boy    160 F skull 6.5,12 neck 9.5,16 seen
+boy    161 B skull 13,12 neck 9,14 hand
+boy    162 B skull 13,11 neck 9,13 hand
+boy    163 B skull 18,10 neck 14,10 hand
+boy    164 R skull 14,10 neck 12,14 seen
+boy    165 R skull 19,9 neck 16,10 hand
+boy    166 R skull 19,9 neck 15,10 hand
+boy    167 F skull 6.5,12 neck 9.5,16 seen
+boy    168 F skull 6.5,12 neck 9.5,16 seen
+boy    169 F skull 7.5,11 neck 10.5,15 seen
+boy    170 B skull 13,11 neck 9,13 hand
+boy    171 B skull 9,11 neck 8,14 hand
+boy    172 B skull 15,11 neck 13,14 hand
+boy    173 R skull 10,11 neck 8,15 hand
+boy    174 R skull 21,10 neck 18,11 hand
+boy    175 R skull 14,10 neck 12,14 seen
+boy    176 F skull 7.5,10 neck 7.5,14 seen
+boy    177 F skull 6.5,14 neck 9.5,18 seen
+boy    178 F skull 6.5,12 neck 9.5,16 seen
+boy    179 B skull 5,10 neck 6,12 hand
+boy    180 B skull 6,10 neck 5,12 hand
+boy    181 B skull 8,7 neck 6,9 hand
+boy    182 R skull 14,10 neck 12,14 seen
+boy    183 R skull 17,10 neck 14,11 hand
+boy    184 R skull 19,11 neck 16,13 hand
+boy    185 F skull 6.5,12 neck 9.5,16 seen
+boy    186 F skull 6.5,12 neck 9.5,16 seen
+boy    187 F skull 10.5,10 neck 7,13 hand
+boy    188 B skull 11,11 neck 9,13 hand
+boy    189 B skull 7,7 neck 6,10 hand
+boy    190 B skull 14,10 neck 13,13 hand
+boy    191 F skull 7.5,10 neck 7.5,14 seen
+boy    192 F skull 6.5,10 neck 6.5,14 seen
+boy    193 B skull 5,10 neck 6,12 hand
+boy    194 B skull 5,10 neck 6,12 hand
+boy    195 R skull 8,10 neck 7,13 hand
+boy    196 R skull 8,9 neck 7,12 hand
+boy    197 R skull 17,10 neck 14,11 hand
+boy    198 R skull 23,11 neck 20,13 hand
+boy    199 F skull 6.5,16 neck 6.5,20 seen
+boy    200 F skull 6.5,12 neck 9.5,16 seen
+boy    201 B skull 11,10 neck 8,11 hand
+boy    202 B skull 6,9 neck 6,12 hand
+boy    204 R skull 8,11 neck 6,15 seen
+boy    205 F skull 7,10 neck 7,14 seen
+boy    206 F skull 7.5,12 neck 7.5,16 hand
+boy    207 F skull 7.5,11 neck 7.5,15 seen
+boy    208 F skull 6.5,12 neck 6.5,16 hand
+boy    209 F skull 7,12 neck 7,16 hand
+boy    210 F skull 7.5,12 neck 7.5,16 hand
+boy    211 F skull 9.5,13 neck 9.5,17 seen
+boy    212 F skull 8.5,13 neck 8.5,17 seen
+boy    213 F skull 7.5,13 neck 7.5,17 seen
+boy    214 B skull 7.5,13 neck 7.5,17 hand
+boy    215 B skull 7.5,13 neck 7.5,17 hand
+boy    216 F skull 7.5,13 neck 7.5,17 seen
+boy    217 B skull 8,12 neck 8,16 hand
+boy    218 B skull 7.5,12 neck 7.5,16 hand
+boy    219 R skull 7,11 neck 5,15 seen
+boy    220 R skull 15,12 neck 13,16 seen
+boy    221 F skull 7.5,13 neck 7.5,17 seen
+boy    222 L skull 6,11 neck 8,15 hand
+boy    223 R skull 10,11 neck 8,15 hand
+boy    224 R skull 10,11 neck 8,15 hand
+boy    225 L skull 6,11 neck 8,15 hand
+boy    226 F skull 6.5,12 neck 6.5,16 hand
+boy    227 B skull 7.5,12 neck 7.5,16 hand
+boy    228 F skull 7,12 neck 7,16 hand
+boy    229 B skull 9,10 neck 9,14 hand
+boy    230 R skull 12,11 neck 10,14 hand
+girl     0 F skull 7.5,13 neck 7.5,16 seen
+girl     1 B skull 7.5,13 neck 7.5,16 hand
+girl     2 R skull 9,14 neck 7,17 seen
+girl     3 F skull 6.5,13 neck 6.5,16 seen
+girl     4 F skull 7.5,13 neck 7.5,16 seen
+girl     5 B skull 9,13 neck 9,16 hand
+girl     6 B skull 8.5,13 neck 8.5,16 hand
+girl     7 R skull 10,14 neck 8,17 seen
+girl     8 R skull 11,14 neck 9,17 seen
+girl     9 R skull 13,14 neck 11,17 seen
+girl    10 R skull 10,14 neck 8,17 seen
+girl    11 F skull 9.5,14 neck 9.5,17 seen
+girl    12 B skull 8.5,12 neck 8.5,15 hand
+girl    13 R skull 18,15 neck 15,18 hand
+girl    14 R skull 11,14 neck 9,17 seen
+girl    15 R skull 13,14 neck 11,17 seen
+girl    16 R skull 16,14 neck 13,17 hand
+girl    17 F skull 9,12 neck 14,13 hand
+girl    18 B skull 15,9 neck 11,9 turn 3 hand
+girl    19 R skull 13,12 neck 10,15 hand
+girl    20 B skull 7.5,14 neck 7.5,17 hand
+girl    21 B skull 7.5,14 neck 7.5,17 hand
+girl    22 R skull 11,14 neck 9,17 seen
+girl    23 R skull 13,14 neck 11,17 seen
+girl    24 F skull 7.5,13 neck 7.5,16 seen
+girl    25 F skull 7.5,13 neck 7.5,16 seen
+girl    26 B skull 7.5,13 neck 7.5,16 hand
+girl    27 B skull 7.5,13 neck 7.5,16 hand
+girl    28 R skull 10,14 neck 8,17 seen
+girl    29 R skull 11,14 neck 9,17 seen
+girl    31 F skull 7.5,13 neck 7.5,16 seen
+girl    33 B skull 7.5,13 neck 7.5,16 hand
+girl    35 R skull 12,14 neck 10,17 seen
+girl    36 F skull 7.5,13 neck 7.5,16 seen
+girl    37 F skull 7.5,13 neck 7.5,16 seen
+girl    38 B skull 7.5,13 neck 7.5,16 hand
+girl    39 B skull 7,13 neck 7,16 hand
+girl    40 R skull 11,14 neck 9,17 seen
+girl    41 R skull 12,14 neck 10,17 seen
+girl    42 R skull 15,11 neck 13,14 seen
+girl    43 R skull 15,11 neck 14,14 hand
+girl    44 B skull 13,10 neck 10,12 hand
+girl    45 B skull 8.5,10 neck 9.5,13 hand
+girl    46 F skull 7.5,20 neck 10.5,23 seen
+girl    47 F skull 11.5,12 neck 11.5,15 seen
+girl    48 R skull 14,13 neck 11,11 turn 3 torso 0 hand
+girl    49 R skull 9,13 neck 7,16 seen
+girl    50 R skull 10,13 neck 8,16 hand
+girl    51 F skull 14,8 neck 17,8 turn 1 hand
+girl    52 R skull 12,13 neck 14,15 torso 1 hand
+girl    53 B skull 7,9 neck 10,13 hand
+girl    54 R skull 10,12 neck 8,15 hand arm 11,0,14,11
+girl    55 R skull 10,12 neck 8,15 hand arm 11,0,14,11
+girl    58 F skull 7.5,13 neck 7.5,16 seen
+girl    59 B skull 7.5,13 neck 7.5,16 hand
+girl    60 R skull 9,13 neck 7,16 seen
+girl    61 R skull 14,13 neck 11,11 turn 3 torso 0 hand
+girl    62 R skull 10,13 neck 8,16 hand
+girl    63 B skull 9,6 neck 12,3 turn 2 torso 1 hand
+girl    64 F skull 11.5,13 neck 11.5,16 seen
+girl    65 B skull 11,5 neck 15,6 turn 1 torso 0 hand
+girl    66 R skull 11,12 neck 11,16 hand
+girl    67 B skull 6,15 neck 7,18 hand
+girl    68 R skull 14,10 neck 11,14 hand
+girl    69 R skull 20,9 neck 17,12 hand
+girl    70 R skull 18,11 neck 14,12 hand
+girl    71 R skull 18,11 neck 14,12 hand
+girl    72 F skull 9.5,15 neck 9.5,18 seen
+girl    73 F skull 6.5,14 neck 9.5,17 seen
+girl    74 F skull 6.5,14 neck 9.5,17 seen
+girl    75 B skull 10,14 neck 9,18 hand
+girl    76 B skull 6,14 neck 7,18 hand
+girl    77 B skull 6,10 neck 7,14 hand
+girl    78 B skull 23,8 neck 18,11 torso 3 hand
+girl    79 B skull 24,7 neck 19,10 torso 3 hand
+girl    80 B skull 21,8 neck 18,6 turn 3 hand
+girl    81 B skull 7.5,8 neck 7.5,11 hand
+girl    82 B skull 10,9 neck 8,11 hand
+girl    83 B skull 7.5,5 neck 7.5,7 hidden hand
+girl    84 F skull 7.5,16 neck 7.5,19 torso 2 seen
+girl    85 R skull 4,17 neck 1,15 turn 3 torso 2 hand
+girl    86 F skull 7.5,13 neck 7.5,10 turn 2 hand
+girl    87 R skull 16,14 neck 18,17 hand
+girl    88 F skull 11.5,15 neck 11.5,18 hand
+girl    89 B skull 8,16 neck 11,19 hand
+girl    90 R skull 13,10 neck 13,13 hand
+girl    91 B skull 12,11 neck 14,12 hand
+girl    92 F skull 12.5,15 neck 9.5,18 seen
+girl    93 F skull 12.5,13 neck 9.5,16 seen
+girl    94 B skull 8,12 neck 12,14 hand
+girl    95 B skull 8,16 neck 10,19 hand
+girl    96 R skull 15,11 neck 14,14 hand
+girl    97 F skull 12.5,13 neck 12,16 hand
+girl    98 B skull 6,10 neck 10,12 hand
+girl    99 F skull 11.5,15 neck 11.5,18 hand
+girl   100 B skull 15,12 neck 17,14 hand
+girl   101 B skull 8,16 neck 9,19 hand
+girl   103 R skull 11,12 neck 11,16 hand
+girl   104 B skull 6,15 neck 7,18 hand
+girl   105 R skull 14,10 neck 11,14 hand
+girl   118 R skull 11,14 neck 9,17 hand
+girl   119 R skull 9,13 neck 8,16 hand
+girl   120 R skull 8,13 neck 7,16 hand
+girl   121 F skull 7.5,13 neck 7.5,16 seen
+girl   122 F skull 8.5,13 neck 8.5,16 seen
+girl   123 F skull 7.5,13 neck 7.5,16 seen
+girl   124 B skull 7.5,13 neck 7.5,16 hand
+girl   125 B skull 11,13 neck 11,16 hand
+girl   126 B skull 8,12 neck 8,15 hand
+girl   127 R skull 12,11 neck 9,13 hand
+girl   128 R skull 11,12 neck 9,9 turn 3 hand
+girl   129 L skull 7,11 neck 10,13 hand
+girl   130 L skull 11,12 neck 13,9 turn 1 hand
+girl   131 F skull 7.5,13 neck 7.5,16 hand
+girl   132 F skull 7.5,14 neck 7.5,17 hand
+girl   133 B skull 7.5,10 neck 7.5,7 turn 2 hand
+girl   134 B skull 7.5,15 neck 7.5,17 torso 2 hidden hand
+girl   135 F skull 7.5,13 neck 7.5,16 hand
+girl   136 F skull 7.5,14 neck 7.5,17 hand
+girl   137 B skull 7.5,10 neck 7.5,7 turn 2 hand
+girl   138 B skull 7.5,15 neck 7.5,17 torso 2 hidden hand
+girl   139 R skull 18,11 neck 14,12 hand
+girl   140 F skull 6.5,14 neck 9.5,17 seen
+girl   141 B skull 6,12 neck 7,15 hand
+girl   142 R skull 10,14 neck 8,17 seen
+girl   143 R skull 9,14 neck 7,17 seen
+girl   144 R skull 9,14 neck 7,17 seen
+girl   145 F skull 7.5,13 neck 7.5,16 seen
+girl   146 F skull 7.5,13 neck 7.5,16 seen
+girl   147 F skull 7.5,13 neck 7.5,16 seen
+girl   148 B skull 7,13 neck 7,16 hand
+girl   149 B skull 7.5,12 neck 8.5,15 hand
+girl   150 B skull 7.5,12 neck 8.5,15 hand
+girl   151 R skull 10,12 neck 9,15 hand
+girl   152 R skull 14,11 neck 10,13 hand
+girl   153 F skull 6.5,11 neck 6.5,14 seen
+girl   154 F skull 7.5,21 neck 7.5,24 seen
+girl   155 R skull 11,15 neck 9,18 seen
+girl   156 R skull 18,11 neck 14,12 hand
+girl   157 R skull 18,11 neck 14,12 hand
+girl   158 R skull 11,12 neck 11,16 hand
+girl   159 F skull 6.5,20 neck 9.5,23 seen
+girl   160 F skull 6.5,15 neck 9.5,18 seen
+girl   161 B skull 11,14 neck 8,15 hand
+girl   162 B skull 11,14 neck 8,15 hand
+girl   163 B skull 15,17 neck 12,17 hand
+girl   164 R skull 14,17 neck 12,20 seen
+girl   165 R skull 18,11 neck 14,12 hand
+girl   166 R skull 18,11 neck 14,12 hand
+girl   167 F skull 6.5,14 neck 9.5,17 seen
+girl   168 F skull 6.5,14 neck 9.5,17 seen
+girl   169 F skull 11.5,14 neck 14.5,17 seen
+girl   170 B skull 11,14 neck 8,15 hand
+girl   171 B skull 9,12 neck 8,15 hand
+girl   172 B skull 13,11 neck 12,14 hand
+girl   173 R skull 10,13 neck 9,16 hand
+girl   174 R skull 17,16 neck 14,19 hand
+girl   175 R skull 14,17 neck 12,20 seen
+girl   176 F skull 6.5,11 neck 6.5,14 seen
+girl   177 F skull 6.5,15 neck 9.5,18 seen
+girl   178 F skull 6.5,20 neck 9.5,23 seen
+girl   179 B skull 7,10 neck 9,13 hand
+girl   180 B skull 11,7 neck 10,11 hand
+girl   181 B skull 11,15 neck 8,17 hand
+girl   182 R skull 14,14 neck 12,17 seen
+girl   183 R skull 14,17 neck 12,20 seen
+girl   184 R skull 19,13 neck 16,16 hand
+girl   185 F skull 6.5,20 neck 9.5,23 seen
+girl   186 F skull 6.5,15 neck 9.5,18 seen
+girl   187 F skull 18.5,12 neck 17,15 hand
+girl   188 B skull 10,15 neck 8,18 hand
+girl   189 B skull 10,9 neck 9,12 hand
+girl   190 B skull 13,8 neck 14,11 hand
+girl   191 F skull 6.5,11 neck 6.5,14 seen
+girl   192 F skull 7.5,11 neck 7.5,14 seen
+girl   193 B skull 7,10 neck 9,13 hand
+girl   194 B skull 7,10 neck 9,13 hand
+girl   195 R skull 9,12 neck 8,16 hand
+girl   196 R skull 9,12 neck 8,16 hand
+girl   197 R skull 21,15 neck 17,18 hand
+girl   198 R skull 23,13 neck 20,16 hand
+girl   199 F skull 6.5,15 neck 6.5,18 seen
+girl   200 F skull 6.5,20 neck 9.5,23 seen
+girl   201 B skull 10,9 neck 9,12 hand
+girl   202 B skull 7.5,13 neck 7.5,16 hand
+girl   204 R skull 10,14 neck 9,17 hand
+girl   205 F skull 7.5,11 neck 7.5,14 seen
+girl   206 F skull 8,11 neck 8,15 hand
+girl   207 F skull 7.5,11 neck 7.5,14 hand
+girl   208 F skull 8,11 neck 8,15 hand
+girl   209 R skull 13,15 neck 12,18 hand
+girl   210 R skull 12,15 neck 11,18 hand
+girl   211 F skull 9.5,13 neck 9.5,16 seen
+girl   212 F skull 8.5,13 neck 8.5,16 seen
+girl   213 F skull 10.5,14 neck 10.5,17 seen
+girl   214 B skull 7.5,14 neck 7.5,17 hand
+girl   215 B skull 7.5,14 neck 7.5,17 hand
+girl   216 F skull 7.5,14 neck 7.5,17 seen
+girl   217 B skull 7.5,14 neck 7.5,17 hand
+girl   218 B skull 7.5,14 neck 7.5,17 hand
+girl   219 R skull 9,13 neck 7,16 seen
+girl   220 R skull 13,14 neck 11,17 seen
+girl   221 F skull 7.5,14 neck 7.5,17 seen
+girl   222 L skull 8,14 neck 8,17 hand
+girl   223 R skull 9,14 neck 10,17 hand
+girl   224 R skull 13,10 neck 9,15 hand
+girl   225 L skull 3,10 neck 8,15 hand
+girl   226 F skull 7.5,13 neck 7.5,16 hand
+girl   227 R skull 11,10 neck 9,15 hand
+girl   228 F skull 7.5,14 neck 7.5,17 hand
+girl   229 B skull 7.5,15 neck 7.5,18 hand
+girl   230 R skull 11,14 neck 9,17 hand
+sprite   0 F skull 9.5,12 neck 9.5,16 seen
+sprite   1 B skull 9.5,12 neck 9.5,16 hand
+sprite   2 R skull 11,12 neck 8,16 seen
+sprite   3 F skull 7.5,11 neck 7.5,15 seen
+sprite   4 F skull 10.5,11 neck 10.5,15 seen
+sprite   5 B skull 11,11 neck 10,15 hand
+sprite   6 B skull 10.5,12 neck 10,16 hand
+sprite   7 R skull 13,7 neck 10,11 seen
+sprite   8 R skull 12,9 neck 9,13 seen
+sprite   9 R skull 12,10 neck 9,14 seen
+sprite  10 R skull 14,9 neck 11,13 seen
+sprite  11 F skull 10.5,14 neck 10.5,18 seen
+sprite  12 B skull 11,10 neck 10,13 hand
+sprite  13 R skull 14,10 neck 11,14 seen
+sprite  14 R skull 12,9 neck 9,13 seen
+sprite  15 R skull 12,10 neck 9,14 seen
+sprite  16 R skull 16,9 neck 13,13 seen
+sprite  17 F skull 10.5,12 neck 10.5,16 hand
+sprite  18 B skull 12,7 neck 9,11 hand
+sprite  19 R skull 16,11 neck 11,13 hand
+sprite  20 B skull 9.5,14 neck 9.5,18 hand
+sprite  21 B skull 9.5,14 neck 9.5,18 hand
+sprite  22 R skull 12,9 neck 9,13 seen
+sprite  23 R skull 12,10 neck 9,14 seen
+sprite  24 F skull 7.5,12 neck 7.5,16 seen
+sprite  25 F skull 7.5,12 neck 7.5,16 seen
+sprite  26 B skull 8.5,12 neck 8.5,16 hand
+sprite  27 B skull 8.5,12 neck 8.5,16 hand
+sprite  28 R skull 11,10 neck 8,14 seen
+sprite  29 R skull 14,10 neck 11,14 seen
+sprite  31 F skull 7.5,11 neck 7.5,15 seen
+sprite  33 B skull 8.5,12 neck 8.5,16 hand
+sprite  35 R skull 14,10 neck 11,14 seen
+sprite  36 F skull 7.5,12 neck 7.5,16 seen
+sprite  37 F skull 7.5,12 neck 7.5,16 seen
+sprite  38 B skull 8.5,12 neck 8.5,16 hand
+sprite  39 B skull 8.5,12 neck 8.5,16 hand
+sprite  40 R skull 11,10 neck 8,14 seen
+sprite  41 R skull 14,10 neck 11,14 seen
+sprite  42 R skull 15,9 neck 11,12 hand
+sprite  43 R skull 16,9 neck 13,13 seen
+sprite  44 B skull 10.5,11 neck 11,15 hand
+sprite  45 B skull 10.5,10 neck 9,13 hand
+sprite  46 F skull 6.5,12 neck 9.5,16 seen
+sprite  47 F skull 10.5,14 neck 10.5,18 seen
+sprite  48 R skull 11,13 neck 8,16 hand
+sprite  49 R skull 12,12 neck 9,16 hand
+sprite  50 R skull 12,12 neck 9,16 hand
+sprite  51 F skull 12,9 neck 16,10 turn 1 hand
+sprite  52 R skull 14,11 neck 14,15 hand
+sprite  53 R skull 12,8 neck 12,12 hand
+sprite  54 R skull 11,9 neck 8,13 hand arm 14,0,18,6
+sprite  55 R skull 11,9 neck 8,13 hand arm 14,0,18,6
+sprite  58 F skull 9.5,12 neck 9.5,16 seen
+sprite  59 B skull 9.5,12 neck 9.5,16 hand
+sprite  60 R skull 11,12 neck 8,16 seen
+sprite  61 R skull 11,13 neck 8,16 hand
+sprite  62 R skull 10,7 neck 9,11 hand
+sprite  63 B skull 11,8 neck 11,5 turn 2 torso 1 hand
+sprite  64 F skull 11.5,12 neck 11.5,16 seen
+sprite  65 B skull 6,7 neck 11,4 turn 1 hand
+sprite  66 F skull 10.5,11 neck 14,15 hand
+sprite  67 B skull 14,13 neck 12,17 hand
+sprite  68 R skull 15,12 neck 12,16 seen
+sprite  69 R skull 16,7 neck 13,11 seen
+sprite  70 R skull 17,11 neck 14,15 seen
+sprite  71 R skull 17,11 neck 14,15 seen
+sprite  72 F skull 11.5,16 neck 11.5,20 seen
+sprite  73 F skull 8.5,16 neck 11.5,20 seen
+sprite  74 F skull 8.5,16 neck 11.5,20 seen
+sprite  75 B skull 9,14 neck 8,18 hand
+sprite  76 B skull 11,14 neck 12,18 hand
+sprite  77 B skull 11.5,9 neck 12,13 hand
+sprite  78 R skull 20,10 neck 17,12 torso 3 hand
+sprite  79 B skull 20,5 neck 17,8 torso 3 hand
+sprite  80 B skull 20,8 neck 17,11 torso 3 hand
+sprite  81 B skull 7.5,11 neck 7.5,15 hand
+sprite  82 B skull 13,9 neck 9,10 hand
+sprite  83 B skull 7.5,5 neck 7.5,7 hidden hand
+sprite  84 F skull 7.5,17 neck 7.5,21 torso 2 seen
+sprite  85 R skull 4,16 neck 0,13 turn 3 torso 2 hand
+sprite  86 F skull 7.5,14 neck 7.5,10 turn 2 hand
+sprite  87 R skull 14,8 neck 11,12 seen
+sprite  88 F skull 14.5,12 neck 11.5,16 hand
+sprite  89 B skull 8,14 neck 12,15 hand
+sprite  90 R skull 12,8 neck 9,12 seen
+sprite  91 R skull 14,8 neck 11,12 seen
+sprite  92 F skull 12.5,12 neck 9.5,16 seen
+sprite  93 F skull 14.5,12 neck 11.5,16 seen
+sprite  94 B skull 9,8 neck 11,11 hand
+sprite  95 B skull 8,14 neck 12,15 hand
+sprite  96 R skull 12,8 neck 9,12 hand
+sprite  97 F skull 14.5,15 neck 13,18 hand
+sprite  98 B skull 11,13 neck 12,16 hand
+sprite  99 F skull 15,15 neck 12,18 hand
+sprite 100 B skull 10,9 neck 14,12 torso 1 hand
+sprite 101 B skull 8,16 neck 12,17 hand
+sprite 103 F skull 10.5,11 neck 14,15 hand
+sprite 104 B skull 14,13 neck 12,17 hand
+sprite 105 R skull 15,12 neck 12,16 seen
+sprite 118 R skull 10,11 neck 7,15 seen
+sprite 119 R skull 11,11 neck 8,15 hand
+sprite 120 R skull 9,10 neck 6,14 seen
+sprite 121 F skull 7.5,12 neck 7.5,16 seen
+sprite 122 F skull 10.5,12 neck 10.5,16 seen
+sprite 123 F skull 7.5,12 neck 7.5,16 seen
+sprite 124 B skull 8.5,12 neck 8.5,16 hand
+sprite 125 B skull 11.5,12 neck 11.5,16 hand
+sprite 126 B skull 8,12 neck 8,16 hand
+sprite 127 R skull 12,12 neck 9,16 seen
+sprite 128 R skull 9,12 neck 5,9 turn 3 seen
+sprite 129 L skull 9,12 neck 12,16 hand
+sprite 130 L skull 11,13 neck 15,10 turn 1 seen
+sprite 131 F skull 7.5,15 neck 7.5,18 hand
+sprite 132 B skull 7.5,8 neck 7.5,4 turn 2 hand
+sprite 133 F skull 7.5,7 neck 7.5,9 hidden hand
+sprite 134 F skull 7.5,10 neck 7.5,14 hand
+sprite 135 F skull 7.5,7 neck 7.5,9 hidden hand
+sprite 136 F skull 7.5,10 neck 7.5,14 hand
+sprite 137 F skull 7.5,15 neck 7.5,18 hand
+sprite 138 B skull 7.5,8 neck 7.5,4 turn 2 hand
+sprite 139 R skull 17,11 neck 14,15 seen
+sprite 140 F skull 12.5,16 neck 15.5,20 seen
+sprite 141 B skull 11,12 neck 12,16 hand
+sprite 142 R skull 11,10 neck 8,14 seen
+sprite 143 R skull 11,10 neck 8,14 seen
+sprite 144 R skull 12,10 neck 9,14 seen
+sprite 145 F skull 7.5,12 neck 7.5,16 seen
+sprite 146 F skull 7.5,12 neck 7.5,16 seen
+sprite 147 F skull 7.5,12 neck 7.5,16 seen
+sprite 148 B skull 8.5,12 neck 8.5,16 hand
+sprite 149 B skull 8.5,12 neck 8.5,16 hand
+sprite 150 B skull 8.5,12 neck 8.5,16 hand
+sprite 151 R skull 10,9 neck 11,13 hand
+sprite 152 R skull 15,12 neck 10,14 hand
+sprite 153 F skull 7.5,11 neck 7.5,15 hand
+sprite 154 F skull 7.5,14 neck 7.5,18 seen
+sprite 155 R skull 12,12 neck 9,16 seen
+sprite 156 R skull 17,11 neck 14,15 seen
+sprite 157 R skull 17,11 neck 14,15 seen
+sprite 158 F skull 10.5,11 neck 14,15 hand
+sprite 159 F skull 6.5,12 neck 9.5,16 seen
+sprite 160 F skull 6.5,12 neck 9.5,16 seen
+sprite 161 B skull 14,13 neck 12,17 hand
+sprite 162 B skull 14,9 neck 12,13 hand
+sprite 163 B skull 13,13 neck 11,14 hand
+sprite 164 R skull 15,9 neck 11,12 hand
+sprite 165 R skull 17,8 neck 14,12 seen
+sprite 166 R skull 15,9 neck 12,13 seen
+sprite 167 F skull 6.5,11 neck 9.5,15 grip 8,17 seen
+sprite 168 F skull 7.5,11 neck 10.5,15 seen
+sprite 169 F skull 6.5,11 neck 9.5,15 seen
+sprite 170 B skull 14,9 neck 12,13 hand
+sprite 171 B skull 10,14 neck 11,17 hand
+sprite 172 B skull 13,10 neck 14,13 hand
+sprite 173 R skull 12,8 neck 9,12 seen
+sprite 174 R skull 16,7 neck 13,11 seen
+sprite 175 R skull 15,9 neck 11,12 hand
+sprite 176 F skull 7.5,11 neck 7.5,15 hand
+sprite 177 F skull 6.5,12 neck 9.5,16 seen
+sprite 178 F skull 6.5,12 neck 9.5,16 seen
+sprite 179 B skull 7,14 neck 8,18 hand
+sprite 180 B skull 14,9 neck 12,12 hand
+sprite 181 B skull 13,12 neck 8,13 hand
+sprite 182 R skull 13,9 neck 10,13 seen
+sprite 183 R skull 17,8 neck 14,12 seen
+sprite 184 R skull 16,8 neck 13,11 hand
+sprite 185 F skull 6.5,12 neck 9.5,16 seen
+sprite 186 F skull 6.5,12 neck 9.5,16 seen
+sprite 187 F skull 9.5,11 neck 12,15 hand
+sprite 188 B skull 14,8 neck 12,12 hand
+sprite 189 B skull 8,10 neck 9,14 hand
+sprite 190 B skull 12,10 neck 11,14 hand
+sprite 191 F skull 10.5,11 neck 14,15 hand
+sprite 192 F skull 10.5,11 neck 14,15 hand
+sprite 193 B skull 8,15 neck 8,19 hand
+sprite 194 B skull 8,15 neck 8,19 hand
+sprite 195 R skull 12,12 neck 9,16 seen
+sprite 196 R skull 12,12 neck 9,16 seen
+sprite 197 R skull 14,10 neck 11,14 seen
+sprite 198 R skull 16,9 neck 13,13 seen
+sprite 199 F skull 9.5,17 neck 9.5,21 seen
+sprite 200 F skull 9.5,17 neck 12.5,21 seen
+sprite 201 B skull 12,10 neck 13,13 hand
+sprite 202 B skull 7.5,15 neck 8,19 hand
+sprite 204 R skull 9,10 neck 6,14 seen
+sprite 205 F skull 9.5,12 neck 9.5,16 hand
+sprite 206 F skull 10.5,9 neck 10.5,16 hand
+sprite 207 F skull 9.5,12 neck 9.5,16 hand
+sprite 208 F skull 10.5,9 neck 10.5,16 hand
+sprite 209 F skull 11.5,9 neck 11.5,13 hand
+sprite 210 F skull 11.5,9 neck 11.5,13 hand
+sprite 211 F skull 11.5,11 neck 11.5,15 seen
+sprite 212 F skull 12.5,11 neck 12.5,15 seen
+sprite 213 F skull 12.5,14 neck 12.5,18 seen
+sprite 214 B skull 9.5,14 neck 9.5,18 hand
+sprite 215 B skull 9.5,14 neck 9.5,18 hand
+sprite 216 F skull 8.5,15 neck 8.5,19 seen
+sprite 217 B skull 10.5,14 neck 10.5,18 hand
+sprite 218 B skull 9.5,14 neck 9.5,18 hand
+sprite 219 R skull 12,12 neck 9,16 hand
+sprite 220 R skull 14,10 neck 11,13 hand
+sprite 221 F skull 8.5,15 neck 8.5,19 seen
+sprite 222 L skull 6,11 neck 7.5,16 hand
+sprite 223 R skull 12,11 neck 9.5,16 hand
+sprite 224 B skull 10,13 neck 9,17 hand
+sprite 225 B skull 8,13 neck 9,17 hand
+sprite 226 F skull 10,11 neck 10,15 hand
+sprite 227 B skull 10.5,12 neck 8,15 hand
+sprite 228 F skull 9.5,12 neck 9.5,16 hand
+sprite 229 B skull 8.5,12 neck 8.5,16 hand
+sprite 230 R skull 10,13 neck 7,17 seen

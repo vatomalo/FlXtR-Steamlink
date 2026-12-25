@@ -12,6 +12,7 @@ Convergence, 2026-12-25 (real-ROM and unit; not played on a device):
   by the two classes.
 - New: the towns hear how arena matches, treks, Night Work and games came out.
   After a theft nobody knows it was you, unless you say so.
+- New: barrels, crates and chests can be pushed: just keep walking.
 - New: 164 residents with homes, work and talks of their own.
 - Fixed: the girl and the sprite never got their ultimate. Every class has one
   that counts; companions use theirs.

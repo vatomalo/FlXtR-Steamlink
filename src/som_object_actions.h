@@ -301,6 +301,35 @@ typedef struct {
     int (*monster)(void *ctx,int x,int y,unsigned layer);
     int (*hero)(void *ctx,int x,int y,unsigned layer);   /* an enemy's throw (o->foe): the hero struck, -1 */
 } SomObjEnv;
+/* Pushing: a solid thing in the way slides one pixel before whoever leans on
+ * it, as long as its whole foot fits: floor under every corner, no other solid
+ * thing, nobody standing there. Much heavier than what one can lift still
+ * slides; what is built in (no MOVABLE) does not. Returns the object moved. */
+#define SOM_OBJ_PUSH_EXTRA 80u
+static inline SomWorldObject *som_world_push(SomWorld *w,const SomObjActor *a,int dx,int dy,const SomObjEnv *env){
+    SomWorldObject *o=NULL;
+    if(!(dx!=0)==!(dy!=0)||dx<-1||dx>1||dy<-1||dy>1||!env||!env->open)return NULL;      /* straight only */
+    for(unsigned i=0;i<SOM_OBJ_MAX&&!o;i++){
+        SomWorldObject *t=&w->obj[i];
+        if(t->state==SOM_OBJ_FREE||t->where!=SOM_AT_GROUND||t->map!=a->map||t->layer!=a->layer||!som_obj_live(t)||t->ignore)continue;
+        for(int k=1;k<=2;k++)if(som_obj_foot_inside(t,a->x+k*dx,a->y+k*dy)){o=t;break;}
+    }
+    if(!o)return NULL;
+    const SomObjDef *d=som_obj_def(o->kind);
+    if((d->caps&(SOM_OBJ_SOLID|SOM_OBJ_MOVABLE))!=(SOM_OBJ_SOLID|SOM_OBJ_MOVABLE)||d->weight>a->strength+SOM_OBJ_PUSH_EXTRA)return NULL;
+    const int nx=(int)o->x+dx,ny=(int)o->y+dy;
+    for(int ex=-1;ex<=1;ex++)for(int ey=0;ey<=1;ey++){
+        const int px=nx+ex*(int)d->foot_w,py=ey?ny+(int)d->foot_down:ny-(int)d->foot_up;
+        if(!env->open(env->ctx,px,py,o->layer)||(env->monster&&env->monster(env->ctx,px,py,o->layer)>=0))return NULL;
+    }
+    for(unsigned i=0;i<SOM_OBJ_MAX;i++){
+        const SomWorldObject *t=&w->obj[i];const SomObjDef *e=som_obj_def(t->kind);
+        if(t==o||t->state==SOM_OBJ_FREE||t->where!=SOM_AT_GROUND||t->map!=o->map||t->layer!=o->layer||!(e->caps&SOM_OBJ_SOLID)||!som_obj_live(t))continue;
+        if(abs((int)t->x-nx)<(int)(d->foot_w+e->foot_w)&&ny-(int)d->foot_up<(int)t->y+(int)e->foot_down&&(int)t->y-(int)e->foot_up<ny+(int)d->foot_down)return NULL;
+    }
+    o->x+=dx;o->y+=dy;som_world_touch(w);
+    return o;
+}
 enum {SOM_FLY_LANDED=1u,SOM_FLY_WALL=2u,SOM_FLY_MONSTER=4u,SOM_FLY_OBJECT=8u,SOM_FLY_BROKE=16u,SOM_FLY_HERO=32u};
 typedef struct {
     uint32_t object;        /* the thrown object */

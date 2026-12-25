@@ -1,0 +1,22 @@
+# Walking on against a barrel pushes it; a short bump
+# first moves nothing.
+#! expect-log WORLD BOY pushes object \d+ \(barrel\)
+#! start rabites.state
+cmd camera_off
+frames 60
+monster 0 -200 200
+monster 1 -200 -200
+monster 2 200 -200
+hold LEFT 8
+frames 10
+cmd object_spawn barrel rel -30 0
+frames 4
+shot before
+hold LEFT 12
+frames 10
+mark
+hold LEFT 70
+expect-moved 30 90
+shot after
+cmd object_debug on
+frames 4

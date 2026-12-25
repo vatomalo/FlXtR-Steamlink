@@ -34,7 +34,29 @@ static SomObjActor actor(unsigned who,int32_t x,int32_t y,int dx,int dy,unsigned
 }
 
 static int test_open_tk(void *ctx,int x,int y,unsigned layer){(void)ctx;(void)y;(void)layer;return x<300||x>302;}
+static int push_wall=400;
+static int push_open(void *c,int x,int y,unsigned l){(void)c;(void)y;(void)l;return x<push_wall;}
+static int push_nobody(void *c,int x,int y,unsigned l){(void)c;(void)l;return x>=350&&x<360&&y>90&&y<110?1:-1;}
+static void test_push(void){
+    static SomWorld w;memset(&w,0,sizeof(w));const SomObjEnv env={NULL,push_open,NULL,NULL},crowd={NULL,push_open,push_nobody,NULL};
+    SomWorldObject *b=som_world_spawn(&w,SOM_OBJ_KIND_BARREL,5,0,300,100,0);assert(b);
+    SomObjActor a;memset(&a,0,sizeof(a));a.map=5;a.x=289;a.y=100;a.dx=1;a.strength=120;
+    assert(som_world_push(&w,&a,1,0,&env)==b&&b->x==301&&b->y==100);
+    assert(!som_world_push(&w,&a,0,1,&env)&&!som_world_push(&w,&a,1,1,&env)&&!som_world_push(&w,&a,0,0,&env)&&b->x==301);
+    for(int i=0;i<300;i++){a.x=b->x-11;(void)som_world_push(&w,&a,1,0,&env);}
+    assert(b->x+10==push_wall-1);                                    /* up to the wall, not into it */
+    b->x=300;for(int i=0;i<300;i++){a.x=b->x-11;(void)som_world_push(&w,&a,1,0,&crowd);}
+    assert(b->x+10<350);                                             /* not onto a monster */
+    b->x=300;SomWorldObject *c=som_world_spawn(&w,SOM_OBJ_KIND_CHEST,5,0,340,100,0);assert(c);
+    for(int i=0;i<300;i++){a.x=b->x-11;(void)som_world_push(&w,&a,1,0,&env);}
+    assert(b->x+10<=340-11&&c->x==340);                              /* not into another thing */
+    a.map=6;a.x=289;b->x=300;assert(!som_world_push(&w,&a,1,0,&env));
+    a.map=5;a.strength=20;assert(!som_world_push(&w,&a,1,0,&env));   /* too weak */
+    SomWorldObject *f=som_world_spawn(&w,SOM_OBJ_KIND_CAMPFIRE,5,0,200,100,0);assert(f);
+    a.strength=255;a.x=191;assert(!som_world_push(&w,&a,1,0,&env)&&f->x==200);     /* built in */
+}
 int main(void){
+    test_push();
     Ring ring;memset(&ring,0,sizeof(ring));
     const SomObjBridge bridge={&ring,ring_give};
     SomWorld w;som_world_init(&w);

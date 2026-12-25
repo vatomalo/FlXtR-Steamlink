@@ -13728,6 +13728,29 @@ static void som_world_gather_frame(uint8_t *ram){
         return;                                       /* one a tick */
     }
 }
+/* A played hero who keeps walking into a barrel, crate or chest pushes it. The
+ * walk itself says so (the game moved the hero, the thing held the hero back), so it
+ * is the same for every pad. */
+static void som_world_lean(uint8_t *ram,int lean[3][2]){
+    static struct {int dx,dy;unsigned n;unsigned long at;uint32_t id;} push[3];
+    for(unsigned who=0;who<3u;who++){
+        const uint8_t *h=ram+0xE000u+0x200u*who;
+        const int dx=lean[who][0],dy=lean[who][1],ux=(dx>0)-(dx<0),uy=(dy>0)-(dy<0);
+        if(frame_number<push[who].at||frame_number-push[who].at>6ul)push[who].n=0;
+        if(h[0]!=1u||!world.pvalid[who]||!som_word(h+0x182)||(who!=som_pad1_member_in(ram)&&who!=som_pad2_member(ram))||
+           som_world_held(&world,who)||ram[0xD0])continue;
+        if(!ux==!uy||abs(dx)>4||abs(dy)>4)continue;
+        if((int)som_word(h+2)-(int)world.px[who]==dx&&(int)som_word(h+4)-(int)world.py[who]==dy)continue;     /* nothing held them */
+        if(push[who].dx!=ux||push[who].dy!=uy)push[who].n=0;
+        push[who].dx=ux;push[who].dy=uy;push[who].at=frame_number;
+        if(++push[who].n<14u||push[who].n&1u)continue;
+        const SomObjActor a=som_world_actor_of(ram,who);
+        const SomObjEnv env={ram,som_world_env_open,som_world_env_monster,NULL};
+        SomWorldObject *o=som_world_push(&world,&a,ux,uy,&env);
+        if(o&&o->id!=push[who].id){char buf[40];push[who].id=o->id;
+            fprintf(stderr,"[som-ai] WORLD %s pushes object %lu (%s) from %ld,%ld\n",som_party_names[who],(unsigned long)o->id,som_world_name(o,buf,sizeof(buf)),(long)o->x-ux,(long)o->y-uy);}
+    }
+}
 static void som_world_frame_after(void){
     som_world_load_watch();
     uint8_t *ram=som_world_ram();
@@ -13753,7 +13776,11 @@ static void som_world_frame_after(void){
         if(h[0]==1u)som_world_carry(&world,who,map,(h[0x0B]&0x80u)?1u:0u,(int32_t)som_word(h+2),(int32_t)som_word(h+4));
     }
     som_world_semantics(ram,map);
+    int lean[3][2];
+    for(unsigned who=0;who<3u;who++){const uint8_t *h=ram+0xE000u+0x200u*who;
+        lean[who][0]=(int)som_word(h+2)-(int)world.px[who];lean[who][1]=(int)som_word(h+4)-(int)world.py[who];}
     som_world_collide(&world,ram,map);
+    som_world_lean(ram,lean);
     for(unsigned who=0;who<SOM_PARTY_MEMBERS;who++){
         SomEnvAttack a;
         const unsigned cls=som_disc_member_class(&disciplines,who);

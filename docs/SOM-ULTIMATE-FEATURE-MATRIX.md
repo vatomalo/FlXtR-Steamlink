@@ -180,6 +180,7 @@ Headless on the real ROM; nothing here was played on a device.
 | Modes and towns share one chronicle | new | see World |
 | Tandem techniques | new | see AI |
 | Frame time on the Steam Link after the merge with the residents | unverified | not measured |
-| Inventory verbs beyond pick up, throw, use (Combine, Give, Push, Pull) | missing | |
+| Push: walking on against a barrel, crate or chest slides it | new, headless-tested | U:test-som-object-actions, S:object_push |
+| Combine, Give; pull without a class technique | missing | Hunter's chain and Mentalist's grip do pull |
 | Economy: goods between trades | missing | D:SOM-FOLK "Not there yet" |
 | One schema for heroes, residents, generals, rivals | partial | residents and looks as data (D:SOM-CHARACTERS); generals and arena rivals are still C tables |

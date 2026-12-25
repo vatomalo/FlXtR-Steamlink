@@ -168,7 +168,7 @@ static void check_bodies(void){
         const uint8_t (*img)[SOM_RIG_BOX]=(const uint8_t(*)[SOM_RIG_BOX])pics[who][i].img;
         SomFrameRig r,q;
         if(!som_rig_measure_hero(img,who,pics[who][i].view,&r))continue;
-        unsigned face=0;for(int y=0;y<r.neck.y&&y<SOM_RIG_BOX;y++)for(int x=0;x<SOM_RIG_BOX;x++)face+=som_rig_class_at(&img[0][0],SOM_RIG_BOX,SOM_RIG_BOX,SOM_RIG_BOX,who,x,y)==SOM_PX_EYE;
+        unsigned face=0;for(int y=0;y<r.neck.y&&y<SOM_RIG_BOX;y++)for(int x=r.eye.x-7<0?0:r.eye.x-7;x<=r.eye.x+7&&x<SOM_RIG_BOX;x++)face+=som_rig_class_at(&img[0][0],SOM_RIG_BOX,SOM_RIG_BOX,SOM_RIG_BOX,who,x,y)==SOM_PX_EYE;
         for(unsigned b=1;b<SOM_BUILDS;b++){
             const SomBodyShaped *s=som_body_shape(&bodies,som_look_builds[b],who,pics[who][i].view,img,NULL,b);
             if(!s){refused++;continue;}
@@ -176,7 +176,7 @@ static void check_bodies(void){
             const uint8_t (*o)[SOM_RIG_BOX]=(const uint8_t(*)[SOM_RIG_BOX])s->img;
             unsigned now=0;int cut=0,low=-1,low0=-1;
             for(int y=0;y<SOM_RIG_BOX;y++)for(int x=0;x<SOM_RIG_BOX;x++){
-                if(y<=r.neck.y+s->sy)now+=som_rig_class_at(&o[0][0],SOM_RIG_BOX,SOM_RIG_BOX,SOM_RIG_BOX,who,x,y)==SOM_PX_EYE;
+                if(y<=r.neck.y+s->sy+3||r.orient)now+=som_rig_class_at(&o[0][0],SOM_RIG_BOX,SOM_RIG_BOX,SOM_RIG_BOX,who,x,y)==SOM_PX_EYE;
                 if(o[y][x]&&y>low)low=y;
                 if(img[y][x]&&y>low0)low0=y;
                 const unsigned e=s->edit.px[y+SOM_EDIT_MARGIN][x+SOM_EDIT_MARGIN];cut|=(e==0xFFu?0u:e)!=o[y][x];

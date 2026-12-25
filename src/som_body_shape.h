@@ -31,15 +31,11 @@ static inline void som_body_warp_make(const uint8_t up[SOM_RIG_BOX][SOM_RIG_BOX]
     if(legs>0&&leg_room<1)legs=0;
     if(torso<0&&-torso>torso_room)torso=torso_room>0?-torso_room:0;
     if(torso>0&&torso_room<1)torso=0;
-    int face=neck;                                     /* the last row of the face: a bowed head's eyes lie below its neck */
+    int face=neck,eyes=0;                              /* the last row of the face: a bowed head's eyes lie below its neck */
     for(int y=0;y<SOM_RIG_BOX;y++)for(int x=0;x<SOM_RIG_BOX;x++)
-        if(y+m>face&&som_rig_class_at(&up[0][0],SOM_RIG_BOX,SOM_RIG_BOX,SOM_RIG_BOX,who,x,y)==SOM_PX_EYE)face=y+m;
-    if(face>neck)nk=torso=0;
-    if(nk<0){                                          /* a neck is there to take: not an eye of a bowed head, not the lap */
-        if(torso_room<0||r->eye.y+2>=r->neck.y)nk=0;
-        for(int x=0;x<SOM_RIG_BOX;x++)if(r->neck.y<0||r->neck.y>=SOM_RIG_BOX||
-            som_rig_class_at(&up[0][0],SOM_RIG_BOX,SOM_RIG_BOX,SOM_RIG_BOX,who,x,r->neck.y)==SOM_PX_EYE){nk=0;break;}
-    }
+        if(som_rig_class_at(&up[0][0],SOM_RIG_BOX,SOM_RIG_BOX,SOM_RIG_BOX,who,x,y)==SOM_PX_EYE&&y+m>eyes)eyes=y+m;
+    if(eyes>face){face=eyes;nk=torso=0;}
+    if(nk<0&&(torso_room<0||eyes+2>=neck))nk=0;        /* the row taken is the one above the neck: not an eye, nor the skin under it */
     int y=SOM_EDIT_BOX-1;
     for(int from=SOM_EDIT_BOX-1;y>=0;){
         w->row[y--]=from;

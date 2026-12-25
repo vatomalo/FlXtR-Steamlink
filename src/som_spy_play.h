@@ -136,6 +136,7 @@ static void som_spy_failed(uint8_t *ram,const char *why){
     spy_record.failed++;som_spy_record_save();
     gar.benched=0;gar.boy_down=0;(void)ram;          /* the way home stands everybody up */
     for(unsigned who=1;who<3u;who++){uint8_t *o=ram+0xE000u+0x200u*who;if(!o[0]&&som_word(o+0x184))o[0]=1;}
+    som_soc_news(SC_PROWLER,0,som_land_said(spy_job.land),"",spy.origin);
     som_arena_say("The job is lost|Neko drags you out by the collar");
     spy.phase=SPV_OUT;
     fprintf(stderr,"[som-ai] SPY contract %lu lost (%s)\n",(unsigned long)spy_job.number+1ul,why);
@@ -394,6 +395,7 @@ static void som_spy_frame(void){
             fprintf(stderr,"[som-ai] SPY contract %lu done: %s, score %u, %u GP; silent %u, open %u, alarms %u, wondered %u, %lu frames\n",
                     (unsigned long)spy_job.number+1ul,spy_rank_names[spy_rank(&spy_job)],spy_score(&spy_job),gp,spy_job.silent,spy_job.open,
                     spy_job.alarms,spy_job.wondered,(unsigned long)spy_job.frames);
+            som_soc_news(SC_THEFT,0,som_land_said(spy_job.land),"",spy.origin);
             spy.phase=SPV_PAY;spy.until=frame_number+200ul;
         }
         return;

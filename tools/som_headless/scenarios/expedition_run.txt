@@ -15,6 +15,7 @@
 #! expect-log EXPEDITION over \(normal\): depth 2
 #! expect-log MODE expedition over: phase idle, ended normal
 #! expect-no-log EXPEDITION place not made
+#! expect-log SOCIETY news \d+: travel \S.* \(map 52\)
 #! start map52.state
 cmd camera_off
 frames 30

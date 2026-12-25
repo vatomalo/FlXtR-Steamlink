@@ -1,5 +1,6 @@
 # A complete round in the native town, day and night to the end: the pay, the
 # question for another round (Home), and the way back to the campaign map.
+#! expect-log SOCIETY news \d+: game Shadows
 #! start potos_house.state
 #! expect-log TOWN game over: winner
 #! expect-log SHADOWS round 1 recorded: [0-9]+ GP

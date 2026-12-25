@@ -3,6 +3,7 @@
 #! expect-log SPY contract 1 lost \(down\)
 #! expect-log MODE spy: HP and MP as at entry
 #! expect-log SPY over \(defeat\): 0 jobs done, 1 lost
+#! expect-log SOCIETY news \d+: prowler \S.* \(map 52\)
 #! start map52.state
 cmd camera_off
 frames 30

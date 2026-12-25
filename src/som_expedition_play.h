@@ -80,6 +80,8 @@ static void som_exp_finish(const char *how){
     exp_record.runs++;exp_record.finished+=expedition.ended==1u;exp_record.kills+=exp_run.kills;exp_record.gold+=exp_run.gold;
     exp_record.lands|=exp_run.seen;
     som_exp_record_save();
+    if(expedition.ended==1u||mode_state.ended==SOM_MODE_END_DEFEAT||exp_run.depth>1u)       /* turned back at the first gate: no story */
+        som_soc_news(mode_state.ended==SOM_MODE_END_DEFEAT?SC_CARRIED:SC_TRAVEL,0,som_land_said(exp_run.here.biome),"",expedition.origin);
     fprintf(stderr,"[som-ai] EXPEDITION over (%s): depth %u, %u monsters, %u GP; runs %lu, finished %lu\n",how,exp_run.depth,
             exp_run.kills,exp_run.gold,(unsigned long)exp_record.runs,(unsigned long)exp_record.finished);
     memset(&expedition,0,sizeof(expedition));

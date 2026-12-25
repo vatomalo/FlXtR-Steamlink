@@ -44,9 +44,14 @@
 #define SC_TEXT 6144u               /* bytes sc_format needs at most */
 
 /* ---- the chronicle ------------------------------------------------------ */
-enum {SC_NONE,SC_SLAIN,SC_LOST,SC_TRUCE,SC_COWED,SC_MERCY,SC_ALLY,SC_BROKEN,SC_HEIR,SC_STORES,SC_SMASHED,SC_KINDS};
+enum {SC_NONE,SC_SLAIN,SC_LOST,SC_TRUCE,SC_COWED,SC_MERCY,SC_ALLY,SC_BROKEN,SC_HEIR,SC_STORES,SC_SMASHED,
+      /* what the party did elsewhere, in the other modes */
+      SC_FEAT,SC_FELL,SC_TRAVEL,SC_CARRIED,SC_THEFT,SC_PROWLER,SC_GAME,SC_KINDS};
+/* Nobody knows who it was (Night Work), or it was no deed of the party's (a
+ * new chief): hearing of it says nothing about the party. */
+static inline int sc_nameless(unsigned kind){return kind==SC_HEIR||kind==SC_THEFT||kind==SC_PROWLER;}
 static const char *const sc_kind_names[SC_KINDS]={"none","slain","lost","truce","cowed","mercy","ally","broken word",
-    "heir","stores","smashed"};
+    "heir","stores","smashed","feat","fell","travel","carried","theft","prowler","game"};
 typedef struct {
     uint8_t kind,faction;uint16_t map;uint32_t at,serial;
     char who[SC_NAME],other[SC_NAME];          /* the general; its predecessor, or the thing smashed */
@@ -172,7 +177,9 @@ static inline void sc_copy(char *out,const char *in){
 static inline int sc_headline(const ScEvent *e,char *out,size_t cap){
     static const char *const form[SC_KINDS]={NULL,"%s has fallen. The road is safer for it.","A party of heroes ran from %s.","There is a truce with %s, of all people.",
         "%s backed down without a fight.","They let %s live. Imagine that.","%s fights beside the heroes now.","Somebody broke their word to %s.",
-        "%s leads the camp now.","The camp of %s has lost its stores.","Somebody smashed things here in the street."};
+        "%s leads the camp now.","The camp of %s has lost its stores.","Somebody smashed things here in the street.",
+        "The heroes beat %s in the arena.","The heroes lost to %s in the arena.","The heroes came back from %s.","The heroes were carried home from %s.",
+        "Something was stolen in %s. No trace.","A prowler was driven off in %s.","The heroes are good at %s, they say."};
     if(!e->kind||e->kind>=SC_KINDS)return 0;
     snprintf(out,cap,form[e->kind],e->who[0]?e->who:"a chieftain");return 1;
 }
@@ -242,6 +249,10 @@ static inline int sc_stance(ScWorld *w,uint32_t id,unsigned ev){
     case SC_BROKEN:v=T(AGGRESSION)+T(DECEPTION)-T(HONESTY)-T(LOYALTY)-0.2f;break;
     case SC_HEIR:v=T(COURAGE)-T(CAUTION);break;
     case SC_STORES:v=T(AGGRESSION)+T(RISK)-T(EMPATHY)-T(CAUTION)+0.1f;break;
+    case SC_FEAT:v=T(COURAGE)+T(CONFIDENCE)-T(CAUTION);break;
+    case SC_FELL:case SC_CARRIED:v=T(EMPATHY)+T(LOYALTY)-T(SUSPICION)-T(AGGRESSION);break;
+    case SC_TRAVEL:v=T(COURAGE)+T(RISK)-T(CAUTION)-T(SUSPICION)+0.3f;break;
+    case SC_GAME:v=T(EMPATHY)+sc_sociable(&t)-T(SUSPICION)-0.1f;break;
     default:v=T(RISK)+T(AGGRESSION)-T(HONESTY)-T(CAUTION)-0.4f;break;
     }
 #undef T
@@ -255,7 +266,7 @@ static inline void sc_learn(ScWorld *w,uint32_t id,unsigned ev,uint32_t now){
     ScPerson *p=sc_person(w,id,now);
     if((p->told|p->saw)>>ev&1u)return;
     p->told|=1u<<ev;
-    if(w->event[ev].kind!=SC_HEIR)sc_step(&p->party,sc_stance(w,id,ev));
+    if(!sc_nameless(w->event[ev].kind))sc_step(&p->party,sc_stance(w,id,ev));
 }
 
 /* ---- words -------------------------------------------------------------- */
@@ -297,7 +308,7 @@ static inline void sc_say(const ScWorld *w,ScTalk *t,const char *text){
     sc_say(w,t,v_[sc_pick(w,(group),(unsigned)(sizeof(v_)/sizeof(v_[0])))]);}while(0)
 enum {SC_G_OPEN=1,SC_G_COLD,SC_G_KNEW,SC_G_NEW,SC_G_DOUBT,SC_G_SAW,SC_G_ROAD,SC_G_TOLD,SC_G_AGREE,SC_G_OBJECT,SC_G_CUT,SC_G_SIDE,
       SC_G_BLAME,SC_G_GIVE,SC_G_MIDDLE,SC_G_QUARREL,SC_G_PART,SC_G_ACCEPT,SC_G_REFUSE,SC_G_QUIET,SC_G_HUSH,SC_G_HELLO,SC_G_WARY,
-      SC_G_AGAIN,SC_G_MEND,SC_G_SHORT,SC_G_TELL=32,SC_G_JUDGE=48,SC_G_REMARK=80};
+      SC_G_AGAIN,SC_G_MEND,SC_G_SHORT,SC_G_TELL=32,SC_G_JUDGE=64,SC_G_REMARK=128};
 static const char *const sc_tell[SC_KINDS][2]={{"",""},
     {"The travellers killed %W, the %F.","%W, the %F, is dead. The travellers did it."},
     {"The travellers fought %W, the %F, and lost.","%W, the %F, beat the travellers."},
@@ -307,8 +318,15 @@ static const char *const sc_tell[SC_KINDS][2]={{"",""},
     {"%W, the %F, fought beside the travellers.","The travellers and %W, the %F, are allies now."},
     {"The travellers broke their word to %W, the %F.","%W, the %F, gave them passage. They struck anyway."},
     {"%O is dead, but %W leads that camp now.","That camp has a new %F: %W."},
-    {"The travellers wrecked the stores of %W, the %F.","%W, the %F, lost the camp's stores to the travellers."},
-    {"The travellers smashed a %O, right here.","Someone broke the %O. It was the travellers."}};
+    {"The travellers wrecked the stores of %W, the %F.","%W, the %F, lost the stores to the travellers."},
+    {"The travellers smashed a %O, right here.","Someone broke the %O. It was the travellers."},
+    {"The travellers beat %W in the arena.","%W lost to the travellers. The whole arena saw it."},
+    {"%W beat the travellers in the arena.","The travellers fought %W in the arena, and lost."},
+    {"The travellers walked through %W and came back.","They were in %W, and all three are home again."},
+    {"The travellers were carried home from %W.","%W was too much for the travellers."},
+    {"There was a theft in %W. Nobody saw a face.","Someone robbed the guards in %W, at night."},
+    {"The guards in %W drove off a prowler.","A prowler was caught in %W, and got away."},
+    {"The travellers won at %W!","Nobody beats those three at %W."}};
 static const char *const sc_judge[SC_KINDS][2][2]={{{"",""},{"",""}},          /* [0] against, [1] for */
     {{"Another will come, and an angry one.","Killing brings more killing."},{"Good. The road is safer.","About time somebody did it."}},
     {{"Then who will keep us safe?","They should have stayed away."},{"At least they tried.","I hope they are not badly hurt."}},
@@ -319,7 +337,14 @@ static const char *const sc_judge[SC_KINDS][2][2]={{{"",""},{"",""}},          /
     {{"Then what is their word to us worth?","Shameful. A promise is a promise."},{"Nobody owes that kind a promise.","War is war."}},
     {{"So it starts all over again.","Will it never end?"},{"New ones make mistakes.","We got through the last one."}},
     {{"Hungry raiders come to our doors.","And who will they rob now?"},{"No stores, no raids.","Let them go hungry for once."}},
-    {{"And who will pay for it?","Have they no manners?"},{"It was old anyway.","Nobody was hurt. Let it be."}}};
+    {{"And who will pay for it?","Have they no manners?"},{"It was old anyway.","Nobody was hurt. Let it be."}},
+    {{"Fighting for show. What for?","All that noise for a few medals."},{"I would have paid to see that!","Then they can look after themselves."}},
+    {{"So they are not that strong.","Pride comes before a fall."},{"To stand up there takes courage.","They will win the next one."}},
+    {{"Who knows what follows them home?","Better to stay where one belongs."},{"Then the road is open again.","I would like to hear that story."}},
+    {{"I said that place is no good.","They should have turned back."},{"Good that they are alive.","I will bring them some soup."}},
+    {{"Lock your doors tonight.","So nothing is safe any more."},{"The guards had it coming.","Clever, whoever it was."}},
+    {{"It will try our doors next.","Prowlers never come alone."},{"Good. The guards are awake.","Then we can sleep."}},
+    {{"Have they nothing better to do?","They must have cheated."},{"I want to play them once.","It is good to hear laughter."}}};
 static const char *const sc_remark[SC_KINDS][2]={{"",""},
     {"You killed %W. I hope you know what you began.","You felled %W! Well done!"},
     {"%W beat you. Will you lead them here?","I heard about %W. Are you all right?"},
@@ -330,7 +355,14 @@ static const char *const sc_remark[SC_KINDS][2]={{"",""},
     {"I know what your word is worth. Ask %W.","You fooled %W? Clever."},
     {"%W leads that camp now. Be careful.","A new chief, %W. You can take that one."},
     {"The camp of %W is hungry now. Thanks to you.","No stores for %W. Good work!"},
-    {"You broke that %O. I saw you.","Mind the %O next time!"}};
+    {"You broke that %O. I saw you.","Mind the %O next time!"},
+    {"Do not start with me as with %W.","You beat %W! I heard all of it."},
+    {"%W was too strong for you?","Next time you will beat %W."},
+    {"You bring the dust of %W in here.","You were in %W? Tell me of it!"},
+    {"%W is no place for you. You saw it.","You are on your feet again. Good."},
+    {"There are thieves about. I watch everyone.","Mind your purse. There are thieves about."},
+    {"Out at night, were you?","The guards caught a prowler, they say."},
+    {"You and your games.","One game of %W with me, some day?"}};
 
 /* ---- one conversation ---------------------------------------------------- */
 static inline const ScActor *sc_actor(const ScActor *c,unsigned n,uint32_t id){
@@ -464,7 +496,7 @@ static inline int sc_line(ScWorld *w,ScTalk *t,uint32_t now,uint32_t frame){
         if(push+(t->sided?0.35f:0.0f)+0.08f*(float)p->bond>hold+0.1f){
             ScPerson *m=sc_person(w,t->id[turn],now);
             m->swayed^=bit;                                    /* and stays changed */
-            if(w->event[ev].kind!=SC_HEIR)sc_step(&m->party,sc_stance(w,t->id[turn],ev));
+            if(!sc_nameless(w->event[ev].kind))sc_step(&m->party,sc_stance(w,t->id[turn],ev));
             sc_step(&p->bond,1);
             SC_SAY(SC_G_GIVE,"Hm. Perhaps you are right.","I had not seen it that way.","Fair enough. You win.");
         }else if(TA(EMPATHY)+TB(EMPATHY)>0.9f){
@@ -649,6 +681,9 @@ static inline unsigned sc_question(const ScWorld *w,uint32_t id,unsigned ev,char
     Q(SC_SLAIN,"Did you kill %s?");Q(SC_LOST,"Did %s really beat you?");Q(SC_TRUCE,"You made peace with %s?");
     Q(SC_COWED,"Did %s flee from you?");Q(SC_MERCY,"You let %s live?");Q(SC_ALLY,"Is %s your friend now?");
     Q(SC_BROKEN,"Did you break your word to %s?");Q(SC_STORES,"Did you wreck the stores of %s?");
+    Q(SC_FEAT,"Did you beat %s in the arena?");Q(SC_FELL,"Did %s beat you in the arena?");Q(SC_TRAVEL,"Were you really in %s?");
+    Q(SC_CARRIED,"Were you hurt in %s?");Q(SC_THEFT,"The theft in %s. Was it you?");Q(SC_PROWLER,"The prowler in %s. Was it you?");
+    Q(SC_GAME,"Did you win at %s?");
     default:snprintf(q,sizeof(q),"Did you break the %s here?",who);break;
 #undef Q
     }

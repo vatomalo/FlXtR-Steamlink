@@ -302,6 +302,9 @@ static void som_it_over(void){
     fprintf(stderr,"[som-ai] INTRIGUE game %lu over: %s, %s, grade %u, %u GP; %lu ticks, %lu acts, %lu talks, %lu lines, %lu boxes; %.3f ms a frame, worst %.3f\n",
             (unsigned long)it_game.number,it_ending_name(it_game.mode,it_ending(&it_game)),it_game.end.won?"won":"not won",it_game.end.grade,gp,(unsigned long)it_game.tick,
             (unsigned long)it_game.stats.use,(unsigned long)it_game.stats.talk,(unsigned long)it_game.stats.said,itv.boxes,itv.costs?itv.cost/(double)itv.costs:0.0,itv.worst);
+    if(it_game.end.won){
+        static const char *const known_as[IT_MODES]={"the Court","the Guild","the Mystery","the Hunt"};
+        som_soc_news(SC_GAME,0,known_as[it_game.mode%IT_MODES],"",itv.origin);}
     char say[90];snprintf(say,sizeof(say),"%s|%u GP",it_game.end.won?it_game.end.grade>=3u?"Splendid!":"You did it!":"Not this time",gp);
     som_overlay_say(&overlay,say,240u);
 }

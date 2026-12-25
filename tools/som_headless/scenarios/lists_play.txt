@@ -4,6 +4,7 @@
 #! expect-log LISTS over \(normal\): 2 match
 #! expect-no-log called back
 #! expect-no-log LISTS nobody came
+#! expect-log SOCIETY news \d+: feat \S.* \(map 361\)
 #! start map52.state
 frames 30
 cmd lists_pilot healed 2

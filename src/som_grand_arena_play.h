@@ -495,6 +495,8 @@ static void som_gar_settle(void){
     {const unsigned c=som_disc_member_class(&disciplines,gar.hero);gar.out.cls=c<SGA_CLASSES?c:SGA_CLASSES;}
     gar.got=sga_settle(&gar_book,&gar.m,&gar.out);
     if(gar.got.done)som_gar_book_save();
+    if(gar.got.done&&gar.m.format!=SGA_PRACTICE)             /* once per match, as the purse */
+        som_soc_news(gar.out.won?SC_FEAT:SC_FELL,0,gar.m.format==SGA_SURVIVAL?"the waves":gar.m.format==SGA_GAUNTLET?"the gauntlet":som_gar_foe_name(0),"",SOM_ARENA_MAP);
     gar.played++;
     fprintf(stderr,"[som-ai] LISTS match %lu settled: %s, rating %d (%+d), %u GP, %u medals, dealt %lu, taken %lu, %lu frames\n",
             (unsigned long)gar.m.number,gar.out.won?"won":"lost",som_gar_career()->rating,gar.got.delta,gar.got.gold,gar.got.medals,

@@ -1409,6 +1409,18 @@ static uint32_t world_clock;
  * frames in which speech may be shown. */
 static ScWorld society;static uint32_t soc_clock;
 static void som_soc_event(unsigned kind,unsigned faction,const char *who,const char *other,unsigned map);
+/* A land as people call it (at most 15 letters). */
+static const char *som_land_said(unsigned land){
+    static const char *const said[SBIO_COUNT]={
+        [SBIO_FOREST]="the forest",[SBIO_JUNGLE]="the jungle",[SBIO_SNOW]="the snow",[SBIO_DESERT]="the desert",[SBIO_SWAMP]="the swamp",
+        [SBIO_MOUNTAIN]="the mountains",[SBIO_VOLCANIC]="the fire land",[SBIO_COASTAL]="the coast",[SBIO_RUINS]="the ruins",[SBIO_IMPERIAL]="Empire land",
+        [SBIO_BLOSSOM]="blossom land",[SBIO_CAVERN]="the caverns",[SBIO_SPRINGS]="the springs",[SBIO_ICECAVE]="the ice caves",[SBIO_TEMPLE]="the temple",
+        [SBIO_CASTLE]="the castle",[SBIO_SUBWAY]="the old tunnels",[SBIO_FORTRESS]="the fortress",[SBIO_SHIP]="the great ship",
+        [SBIO_FROSTWOOD]="the frost wood",[SBIO_PALACE]="the palace",[SBIO_ROYAL]="the royal court",[SBIO_MOONLIT]="moonlit woods"};
+    return land<SBIO_COUNT&&said[land]?said[land]:"far lands";
+}
+/* How a mode came out: the towns hear of it (roles played in a mode stay there). */
+static void som_soc_news(unsigned kind,unsigned faction,const char *who,const char *other,unsigned map);
 static void som_soc_general(unsigned kind,const SomGeneral *g);
 static void som_soc_broken(const SomWorldObject *o);
 static int som_soc_command(const char *command);
@@ -4673,6 +4685,7 @@ static void som_shadows_frame(uint8_t *ram){
     if(!town.active){
         town.night=0;
         fprintf(stderr,"[som-ai] TOWN game over: winner %u, you %s\n",town.s.winner,town.s.winners&1u?"won":"lost");
+        if(town.s.winners&1u)som_soc_news(SC_GAME,0,"Shadows","",som_word(ram+0xDCu)&0x1FFu);
         shadow_after.gp=ssr_finish(&shadow_record,&town,shadow_land,&shadow_after.fresh);
         shadow_after.step=SHA_PAY;shadow_after.until=frame_number+900ul;
         som_shadow_record_save();
@@ -19314,12 +19327,15 @@ static void som_soc_quiet(void){
     sc_hush(&society);society.map=0xFFFFu;soc_cast_n=0;
     memset(&soc_ask,0,sizeof(soc_ask));memset(soldier_say,0,sizeof(soldier_say));
 }
-static void som_soc_event(unsigned kind,unsigned faction,const char *who,const char *other,unsigned map){
-    if(som_mode_busy(&mode_state)||town.active)return;          /* a mode's fights are its own */
+static void som_soc_news(unsigned kind,unsigned faction,const char *who,const char *other,unsigned map){
     const uint32_t serial=society.serial;
     const unsigned at=sc_event(&society,kind,faction,map,who,other,world_clock);
     if(at<SC_EVENTS&&society.serial!=serial)
         fprintf(stderr,"[som-ai] SOCIETY news %u: %s %s%s%s (map %u)\n",at,sc_kind_names[kind],who,other&&other[0]?" / ":"",other?other:"",map);
+}
+static void som_soc_event(unsigned kind,unsigned faction,const char *who,const char *other,unsigned map){
+    if(som_mode_busy(&mode_state)||town.active)return;          /* a mode's fights are its own */
+    som_soc_news(kind,faction,who,other,map);
 }
 static void som_soc_general(unsigned kind,const SomGeneral *g){
     char name[24];
@@ -19463,7 +19479,7 @@ static int som_soc_command(const char *command){
     unsigned kind;char who[16]="Gruk";
     if(strncmp(command,"society_",8))return -1;
     if(!test_enabled)return 0;
-    if(sscanf(command,"society_event %u %15s",&kind,who)>=1&&kind&&kind<SC_SMASHED){
+    if(sscanf(command,"society_event %u %15s",&kind,who)>=1&&kind&&kind<SC_KINDS&&kind!=SC_SMASHED){
         som_soc_event(kind,SOM_FAC_GOBLIN,who,kind==SC_HEIR?"Mogg":"",23u);return 1;
     }
     if(!strcmp(command,"society_show")){

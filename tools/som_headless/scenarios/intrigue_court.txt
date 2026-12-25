@@ -6,6 +6,7 @@
 #! expect-log INTRIGUE game 1 over:
 #! expect-log INTRIGUE visit over
 #! expect-no-log too long
+#! expect-log SOCIETY news \d+: game the Court \(map 52\)
 #! start map52.state
 cmd camera_off
 frames 30

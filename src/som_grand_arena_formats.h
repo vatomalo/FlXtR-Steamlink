@@ -240,7 +240,7 @@ static void som_rush_settle(int won){
     {const unsigned c=som_disc_member_class(&disciplines,rush.hero);rush.out.cls=c<SGA_CLASSES?c:SGA_CLASSES;}
     som_rush_purse(-1);
     const SgaSettled s=sga_settle(&gar_book,&rush.m,&rush.out);
-    if(s.done)(void)som_gar_book_save();
+    if(s.done){(void)som_gar_book_save();som_soc_news(won?SC_FEAT:SC_FELL,0,"the old bosses","",SOM_ARENA_MAP);}
     rush.pay=1;
     fprintf(stderr,"[som-ai] LISTS match %lu settled: %s, %u of %u bosses in %lu frames, %u GP, %u medals\n",(unsigned long)rush.m.number,won?"won":"lost",
             rush.stage,rush.count,(unsigned long)rush.out.frames,s.gold,s.medals);

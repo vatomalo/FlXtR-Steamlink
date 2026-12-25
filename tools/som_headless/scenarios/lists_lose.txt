@@ -5,6 +5,7 @@
 #! expect-log LISTS match 1 settled: lost, rating 7
 #! expect-log LISTS info: phase 0, next 2, settled 1, owed 0, medals 0
 #! expect-no-log MODE lists defeat
+#! expect-log SOCIETY news \d+: fell \S.* \(map 361\)
 #! start map52.state
 cmd camera_off
 frames 30

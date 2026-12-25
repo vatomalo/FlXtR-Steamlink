@@ -2,6 +2,7 @@
 # round behind the guards.
 #! expect-log SPY contract 1 done
 #! expect-log SPY guard [0-9] down without a sound
+#! expect-log SOCIETY news \d+: theft \S.* \(map 52\)
 #! start map52.state
 cmd camera_off
 frames 30

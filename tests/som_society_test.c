@@ -70,6 +70,19 @@ int main(void){
             assert(sc_question_about(&w,c[i].id,31000u)!=q);
         }
     }
+    /* a deed nobody saw: hearing of it changes no opinion, owning up may */
+    for(unsigned k=1;k<SC_KINDS;k++){
+        unsigned moved=0,owned=0;
+        for(unsigned i=0;i<60u;i++){
+            const uint32_t id=sc_id(7,i,0xC4);char s[100];
+            sc_reset(&w,k+1u);sc_event(&w,k,1,7,"Ashen Bone","Ashen Bone",100u);
+            const int before=sc_person(&w,id,100u)->party;
+            sc_learn(&w,id,0,200u);moved+=sc_person(&w,id,200u)->party!=before;
+            const int heard=sc_person(&w,id,200u)->party;
+            sc_answer(&w,id,0,0,300u,s,sizeof(s));owned+=sc_person(&w,id,300u)->party>heard;
+        }
+        assert((moved==0u)==(k==SC_HEIR||k==SC_THEFT||k==SC_PROWLER));assert(owned);
+    }
     /* a full book: the largest text fits, the oldest news makes room */
     sc_reset(&w,3);
     for(unsigned i=0;i<SC_EVENTS;i++)sc_event(&w,SC_STORES,5,511,"Fifteen letters","Fifteen letters",0xF0000000u+i*30000u);

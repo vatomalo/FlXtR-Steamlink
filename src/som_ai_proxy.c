@@ -8744,6 +8744,7 @@ static int som_kawarimi_one(uint8_t *ram,unsigned who){
  * dodge does it (som_evade_shield) but without giving HP back. */
 static SomSecondWind second_wind[SOM_PARTY_MEMBERS];
 static uint8_t second_wind_on;
+static SomAlone hero_alone[SOM_PARTY_MEMBERS];
 static void som_second_wind_shield(uint8_t *ram){
     for(unsigned who=0;who<SOM_PARTY_MEMBERS;who++){
         uint8_t *h=ram+0xE000u+0x200u*who;
@@ -8753,6 +8754,16 @@ static void som_second_wind_shield(uint8_t *ram){
         if(due)som_combat_rebase(h);
     }
 }
+/* In a side game, with nobody else standing who could help. */
+static int som_fights_alone(const uint8_t *ram,unsigned who){
+    if(!som_mode_busy(&mode_state))return 0;
+    for(unsigned k=0;k<SOM_PARTY_MEMBERS;k++){
+        const uint8_t *h=ram+0xE000u+0x200u*k;
+        const int up=h[0]==1u&&som_word(h+0x182)>0u;
+        if(up!=(k==who))return 0;
+    }
+    return 1;
+}
 static void som_second_wind_frame(uint8_t *ram){
     second_wind_on=0;
     if(!ram)return;
@@ -8760,6 +8771,12 @@ static void som_second_wind_frame(uint8_t *ram){
     for(unsigned who=0;who<SOM_PARTY_MEMBERS;who++){
         const uint8_t *h=ram+0xE000u+0x200u*who;
         const int down=h[0x1C]==0x40u&&(h[0x11]==0x8Du||h[0x11]==0x86u),striking=h[0x1C]==0x20u||h[0x1C]==0x80u;
+        if(field&&sail_frame(&hero_alone[who],som_fights_alone(ram,who),som_word(h+0x190))){
+            uint8_t *me=ram+0xE000u+0x200u*who;
+            me[0x191]=(uint8_t)(me[0x191]&~(SAIL_BITS>>8));me[0x1FA]|=2u;     /* as Remedy does; the game then draws the hero again */
+            if(who==som_pad1_member_in(ram))som_overlay_say(&overlay,"^You shake it off!",60u);
+            fprintf(stderr,"[som-ai] ALONE %s: small or barrelled for long enough, it passes\n",som_party_names[who]);
+        }
         const int r=swind_frame(&second_wind[who],(uint32_t)frame_number,field&&h[0]==1u&&som_word(h+0x182)>0u,down,striking);
         if(r)second_wind_on|=(uint8_t)(1u<<who);
         if(r!=2)continue;
@@ -15522,7 +15539,7 @@ static uint32_t snt_seed_for(unsigned town,unsigned count,const SomVenue *v){
 }
 static void snt_cache_path(const SntJob *j,char *out,size_t size){
     char rel[256];
-    snprintf(rel,sizeof(rel),SNT_CACHE_DIR "/%016llx-v%u-%s-%s%u-%03u-%u-%08lx.town",(unsigned long long)prog_rom,
+    snprintf(rel,sizeof(rel),SNT_CACHE_DIR "/%016llx-v%u-%s-%s%u-%03u-%u-%08lx-b.town",(unsigned long long)prog_rom,
              SBIO_VERSION,som_biomes[j->biome%SBIO_COUNT].name,j->rooms?"run":"town",j->rooms,j->source,j->count,(unsigned long)j->seed);
     const char *p=som_data_path(rel,out,size);
     if(p!=out)snprintf(out,size,"%s",p);
@@ -20567,7 +20584,7 @@ static void som_panel_portrait(unsigned width,unsigned height,size_t pitch,int x
 static const struct {uint16_t bit;char text[4];uint8_t r,g,b;} som_status_tags[]={
     {0x2000u,"PSN",150,230,90},   {0x4000u,"ENG",120,200,255},  {0x0040u,"STN",190,180,160},
     {0x0020u,"FRZ",140,220,255},  {0x0010u,"SLP",170,160,255},  {0x0100u,"BAL",255,150,200},
-    {0x0200u,"MOG",255,235,170},  {0x1000u,"PYG",255,200,120},  {0x0080u,"SIL",200,200,210},
+    {0x0200u,"PYG",255,200,120},  {0x1000u,"MOG",255,235,170},  {0x0080u,"SIL",200,200,210},
     {0x0004u,"SLO",255,170,110},  {0x0008u,"AGI",255,170,110},
 };
 static unsigned som_status_tag_list(uint16_t status,int hidden,int shield,const char **text,uint32_t *ink,unsigned max){

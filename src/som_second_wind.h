@@ -35,4 +35,22 @@ static inline int swind_frame(SomSecondWind *s,uint32_t now,int able,int down,in
     if(s->on&&striking)s->struck=1;
     return s->on?1+begun:0;
 }
+/* Pygmy and Barrel have no timer in the game: a Midge Mallet, Remedy or a
+ * friend ends them. A hero who fights alone has none of these, and a pygmy's
+ * blows do nothing: a duel stood still for minutes or ended in one bite of
+ * 253 (measured 2026-12-25, Marrow). Alone, they pass after four seconds and
+ * cannot come back for eight. With the party at hand nothing changes. */
+#define SAIL_BITS 0x0600u
+#define SAIL_LASTS 240u
+#define SAIL_REST 480u
+typedef struct {uint16_t held,rest;} SomAlone;
+/* One frame of a hero. 1: take the ailment away now. */
+static inline int sail_frame(SomAlone *a,int alone,unsigned status){
+    if(!alone){a->held=a->rest=0;return 0;}
+    if(a->rest)a->rest--;
+    if(!(status&SAIL_BITS)){a->held=0;return 0;}
+    if(!a->rest&&++a->held<SAIL_LASTS)return 0;
+    if(!a->rest)a->rest=SAIL_REST;
+    a->held=0;return 1;
+}
 #endif

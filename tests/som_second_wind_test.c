@@ -25,6 +25,11 @@ int main(void){
         if(++shot>=72u){shot=0;if(!g&&!down)down=65;}
     }
     assert(longest>=SWIND_CHANCE);
+    /* alone: a pygmy for four seconds, not again for eight, then as before */
+    SomAlone a={0};unsigned small=0,shrunk=0;
+    for(unsigned f=0;f<SAIL_LASTS+SAIL_REST;f++){small+=shrunk;if(sail_frame(&a,1,0x0200u))shrunk=0;else shrunk=1;}
+    assert(small<=SAIL_LASTS&&small>=SAIL_LASTS-2u);
+    a=(SomAlone){0};for(unsigned f=0;f<3600u;f++)assert(!sail_frame(&a,0,0x0200u)&&!sail_frame(&a,1,0x2000u)&&!sail_frame(&a,0,0));
     puts("PASS second wind: one knockdown as ever, a pin gives one way out");
     return 0;
 }

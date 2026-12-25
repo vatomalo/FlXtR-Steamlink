@@ -1,0 +1,31 @@
+# A hero who duels alone cannot be cured: Pygmy (0x0200) passes after four
+# seconds, does not come back for eight, and the hero is drawn and hits as
+# before. In the campaign, with the party, it stays the game's own.
+#! expect-log ALONE BOY: small or barrelled for long enough, it passes
+#! expect-no-log MODE .* refused
+#! start map52.state
+cmd camera_off
+frames 30
+poke E191 2
+frames 400
+expect u8 E191 == 2
+poke E191 0
+poke E1FA 2
+frames 60
+cmd lists_pilot wins 1
+cmd lists duel 3 springs
+until u16 00DC == 503 12000
+until_field 900
+frames 200
+shot before
+poke E191 2
+frames 60
+expect u8 E191 == 2
+shot small
+frames 260
+expect u8 E191 == 0
+shot after
+poke E191 2
+frames 10
+expect u8 E191 == 0
+frames 600

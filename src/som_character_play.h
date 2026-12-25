@@ -46,7 +46,8 @@ static const char *som_people_named(uint32_t id){
 static const char *som_people_named(uint32_t id);
 static int som_cast_load(void){
     if(!cast_tried){
-        cast_tried=1;som_cast_parse(&cast,som_character_base);sc_named=som_people_named;
+        cast_tried=1;{static char own[SOM_CC_LINES];const size_t n=som_look_file(SOM_LOOK_DIR "/characters.cast",own,sizeof(own));
+            if(!n||(som_cast_parse(&cast,own),cast.errors||!cast.bodies))som_cast_parse(&cast,som_character_base);}sc_named=som_people_named;
         fprintf(stderr,"[som-ai] PEOPLE %u bodies, %u occupations, %u factions, %u regions, %u written people%s%s\n",cast.bodies,cast.jobs,cast.factions,cast.regions,cast.people,cast.errors?", bad: ":"",cast.note);
     }
     return cast.bodies&&cast.jobs&&cast.regions;
@@ -56,7 +57,7 @@ static int som_people_on(void){
     return npc_looks_on;
 }
 static SomCharSpec som_people_villager(unsigned map,unsigned record,unsigned kind){
-    const uint32_t id=sc_id(map,record,kind);MpTraits t;sc_traits(id,&t);
+    const uint32_t id=som_who(map,record,kind);MpTraits t;sc_traits(id,&t);
     SomCharSpec s={id,0,SOM_PC_VILLAGER,(uint8_t)kind,SOM_CC_NONE,SOM_CC_NONE,SOM_CC_NONE,SOM_CC_NONE,0,0,(uint16_t)map,(uint16_t)record,mp_tr(&t,MP_T_CONFIDENCE),NULL};
     return s;
 }
@@ -103,6 +104,7 @@ static unsigned som_people_context(const SomCharSpec *s){
     const SomCKind *k=som_cast_kind(&cast,s->kind);
     const int guard=k&&k->job<cast.jobs&&cast.job[k->job].uniform;
     if(mode_state.phase!=SOM_MODE_IDLE&&mode_state.mode==SOM_MODE_INTRIGUE)return guard?SOM_CT_WORK:SOM_CT_FORMAL;
+    if(!people_wear){const unsigned d=som_folk_dress(s->key);if(d)return d==1u?SOM_CT_WORK:d==3u?SOM_CT_SLEEP:SOM_CT_CASUAL;}
     return people_evening&&!guard?SOM_CT_CASUAL:SOM_CT_WORK;
 }
 static int som_people_actor(const uint8_t *ram,unsigned slot,SomCharSpec *s,uint8_t *beast){
@@ -241,7 +243,7 @@ static void som_people_prepare(void){
     if(!ram||!frame.valid||!oam_shown_valid)return;
     if(mode_state.mode==SOM_MODE_SPY&&mode_state.phase!=SOM_MODE_IDLE)return;      /* there a uniform tells who is who */
     const unsigned map=som_word(ram+0xDCu)&0x1FFu;
-    if(map!=people_map){people_map=map;people_evening=world_clock/SOM_GEN_MINUTE%20u>=15u;people_wear=0;}      /* a quarter of the time is evening */
+    if(map!=people_map){people_map=map;people_evening=fk_hour(world_clock)>=19u||fk_hour(world_clock)<6u;people_wear=0;}      /* the same clock as the people's day */
     int anybody=0;
     for(unsigned slot=3;slot<12u&&!anybody;slot++){const uint8_t *o=ram+0xE000u+0x200u*slot;anybody=o[0]==1u&&(o[0x3Du]>=0x80u||slot<6u);}
     if(!anybody||!som_cast_load())return;
@@ -389,11 +391,13 @@ static void som_look_occasion_frame(void){
 /* ---- with the save ------------------------------------------------------- */
 static size_t som_people_text(char *out,size_t cap){if(!people.n)som_people_reset(&people);if(people.n+1u>cap)return 0;memcpy(out,people.text,people.n+1u);return people.n;}
 static void som_people_saved(const char *dir,uint64_t owner){
+    som_folk_saved(dir,owner);
     char path[300];snprintf(path,sizeof(path),"%s/%016llx.people",dir,(unsigned long long)owner);
     if(!people.count&&access(path,F_OK)!=0)return;            /* nobody was changed: no file */
     if(!som_data_put(path,people.text,people.n))fprintf(stderr,"[som-ai] PEOPLE write failed: %s\n",path);
 }
 static void som_people_loaded(const char *dir,uint64_t owner){
+    som_folk_loaded(dir,owner);
     static char text[SOM_PEOPLE_TEXT];char path[300];snprintf(path,sizeof(path),"%s/%016llx.people",dir,(unsigned long long)owner);
     const size_t n=owner?som_look_file(path,text,sizeof(text)):0u;
     som_people_read(&people,n?text:NULL);

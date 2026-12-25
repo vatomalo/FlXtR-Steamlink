@@ -639,6 +639,7 @@ test-som-paths:
 test-som-look:
 	mkdir -p build
 	python3 tools/som_characters.py compile --check
+	python3 tools/som_world.py compile --check
 	$(CC) $(CFLAGS) tests/som_look_test.c -o build/som-look-test -lm
 	./build/som-look-test
 
@@ -770,6 +771,12 @@ test-som-arena-hub:
 	mkdir -p build
 	$(CC) $(CFLAGS) tests/som_arena_hub_test.c -o build/som-arena-hub-test
 	./build/som-arena-hub-test
+
+.PHONY: test-som-folk
+test-som-folk:
+	mkdir -p build
+	$(CC) $(CFLAGS) tests/som_folk_test.c -o build/som-folk-test -lm
+	./build/som-folk-test
 
 .PHONY: test-som-society
 test-som-npc-look:

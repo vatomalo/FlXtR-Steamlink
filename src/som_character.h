@@ -25,9 +25,9 @@
 #define SOM_CC_JOBS 32u
 #define SOM_CC_FITS 640u
 #define SOM_CC_FACTIONS 16u
-#define SOM_CC_PEOPLE 96u
+#define SOM_CC_PEOPLE 256u
 #define SOM_CC_PRESETS 32u
-#define SOM_CC_LINES (48u*1024u)
+#define SOM_CC_LINES (96u*1024u)
 #define SOM_CC_NONE 255u
 enum { SOM_CT_WORK,SOM_CT_CASUAL,SOM_CT_SLEEP,SOM_CT_FORMAL,SOM_CT_COMBAT,SOM_CT_REGIONAL,SOM_CT_DISGUISE,SOM_CT_COUNT };
 static const char *const som_ct_names[SOM_CT_COUNT]={"work","casual","sleep","formal","combat","regional","disguise"};

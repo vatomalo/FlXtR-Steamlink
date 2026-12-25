@@ -1,0 +1,170 @@
+[
+ {
+  "id": "mandala.monk.01",
+  "name": "Tenzo",
+  "class": "villager",
+  "body": "human.man",
+  "occupation": "fighter",
+  "bind": [
+   {
+    "map": 63,
+    "record": 2,
+    "kind": "C9"
+   }
+  ]
+ },
+ {
+  "id": "mandala.climber.01",
+  "name": "Sanja",
+  "class": "villager",
+  "body": "folk.ca",
+  "occupation": "villager",
+  "bind": [
+   {
+    "map": 63,
+    "record": 3,
+    "kind": "CA"
+   }
+  ]
+ },
+ {
+  "id": "mandala.herder.01",
+  "name": "Dorje",
+  "class": "villager",
+  "body": "human.man",
+  "occupation": "farmer",
+  "bind": [
+   {
+    "map": 63,
+    "record": 5,
+    "kind": "C4"
+   }
+  ]
+ },
+ {
+  "id": "mandala.wife.01",
+  "name": "Pema",
+  "class": "villager",
+  "body": "human.woman",
+  "occupation": "cook",
+  "bind": [
+   {
+    "map": 63,
+    "record": 4,
+    "kind": "C5"
+   }
+  ]
+ },
+ {
+  "id": "mandala.novice.01",
+  "name": "Rinchen",
+  "class": "villager",
+  "body": "folk.c7",
+  "occupation": "villager",
+  "bind": [
+   {
+    "map": 63,
+    "record": 6,
+    "kind": "C7"
+   }
+  ]
+ },
+ {
+  "id": "mandala.keeper.01",
+  "name": "Lobsang",
+  "class": "villager",
+  "body": "human.man",
+  "occupation": "scholar",
+  "bind": [
+   {
+    "map": 64,
+    "record": 4,
+    "kind": "C9"
+   }
+  ]
+ },
+ {
+  "id": "mandala.flower.01",
+  "name": "Yangchen",
+  "class": "villager",
+  "body": "folk.ca",
+  "occupation": "scholar",
+  "bind": [
+   {
+    "map": 64,
+    "record": 5,
+    "kind": "CA"
+   }
+  ]
+ },
+ {
+  "id": "mandala.bellgirl.01",
+  "name": "Kesang",
+  "class": "villager",
+  "body": "folk.c8",
+  "occupation": "villager",
+  "bind": [
+   {
+    "map": 64,
+    "record": 6,
+    "kind": "C8"
+   }
+  ]
+ },
+ {
+  "id": "mandala.innkeeper.01",
+  "name": "Jampa",
+  "class": "villager",
+  "body": "folk.cf",
+  "occupation": "innkeeper",
+  "bind": [
+   {
+    "map": 341,
+    "record": 0,
+    "kind": "CF"
+   }
+  ]
+ },
+ {
+  "id": "mandala.trader.01",
+  "name": "Norbu",
+  "class": "villager",
+  "body": "folk.cf",
+  "occupation": "merchant",
+  "bind": [
+   {
+    "map": 342,
+    "record": 0,
+    "kind": "CF"
+   }
+  ]
+ },
+ {
+  "id": "mandala.host.01",
+  "name": "Karma",
+  "class": "villager",
+  "body": "human.man",
+  "occupation": "waiter",
+  "bind": [
+   {
+    "map": 342,
+    "record": 1,
+    "kind": "C9"
+   }
+  ]
+ },
+ {
+  "id": "mandala.hostess.01",
+  "name": "Diki",
+  "class": "villager",
+  "body": "folk.ca",
+  "occupation": "scholar",
+  "bind": [
+   {
+    "map": 342,
+    "record": 2,
+    "kind": "CA"
+   }
+  ]
+ }
+]

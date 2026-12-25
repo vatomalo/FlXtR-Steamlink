@@ -1,0 +1,336 @@
+[
+ {
+  "id": "goldcity.clerk.01",
+  "name": "Dorian",
+  "settlement": "goldcity",
+  "kind": "C4",
+  "occupation": "administrator",
+  "personality": {
+   "warmth": 3,
+   "formality": 8,
+   "confidence": 6,
+   "ambition": 7,
+   "honesty": 4,
+   "sociability": 4,
+   "patience": 6
+  },
+  "villager": [
+   {
+    "map": 113,
+    "record": 0
+   }
+  ],
+  "workplace": "clerk_01",
+  "schedule": "always",
+  "relationships": {
+   "goldcity.guide.01": "rival"
+  },
+  "says": {
+   "self": "Everything here is gold, and everything here is counted. Please wipe your feet.",
+   "faction": "We belong to the Empire. It says so on the coins, in case we forget."
+  }
+ },
+ {
+  "id": "goldcity.polisher.01",
+  "name": "Aurelia",
+  "settlement": "goldcity",
+  "kind": "C5",
+  "occupation": "villager",
+  "personality": {
+   "formality": 4,
+   "suspicion": 3,
+   "ambition": 6,
+   "honesty": 6,
+   "sociability": 4,
+   "patience": 7
+  },
+  "villager": [
+   {
+    "map": 113,
+    "record": 1
+   }
+  ],
+  "workplace": "polisher_01",
+  "schedule": "always",
+  "relationships": {
+   "goldcity.maid.01": "sister"
+  },
+  "says": {
+   "self": "I polish the street. Yes, the street. It takes a year, and then it is dull again.",
+   "town": "On sunny days we all walk around with our eyes shut. That is how I met my husband."
+  }
+ },
+ {
+  "id": "goldcity.guide.01",
+  "name": "Caspian",
+  "settlement": "goldcity",
+  "kind": "C9",
+  "occupation": "scholar",
+  "personality": {
+   "warmth": 4,
+   "formality": 6,
+   "suspicion": 4,
+   "confidence": 6,
+   "ambition": 7,
+   "honesty": 7,
+   "sociability": 6,
+   "patience": 8
+  },
+  "villager": [
+   {
+    "map": 113,
+    "record": 4
+   }
+  ],
+  "workplace": "guide_01",
+  "schedule": "always",
+  "relationships": {
+   "goldcity.clerk.01": "rival"
+  },
+  "says": {
+   "self": "The tower was a palace of light once. Now it is a palace of scaffolding.",
+   "past": "My father saw it shine by itself, without a lamp. He was not a man who made things up."
+  }
+ },
+ {
+  "id": "goldcity.trader.01",
+  "name": "Midas",
+  "settlement": "goldcity",
+  "kind": "CF",
+  "occupation": "shopkeeper",
+  "offers": "shopkeeper",
+  "personality": {
+   "warmth": 3,
+   "formality": 4,
+   "humour": 8,
+   "suspicion": 3,
+   "confidence": 6,
+   "ambition": 9,
+   "honesty": 4,
+   "sociability": 6,
+   "patience": 4
+  },
+  "villager": [
+   {
+    "map": 125,
+    "record": 4
+   }
+  ],
+  "workplace": "trader_01",
+  "schedule": "always",
+  "relationships": {
+   "goldcity.jeweller.01": "supplier"
+  },
+  "says": {
+   "self": "Cheap? In this city? Friend, the word costs extra.",
+   "work": "I sell plain iron pots. You cannot imagine what people here pay for something plain."
+  }
+ },
+ {
+  "id": "goldcity.smith.01",
+  "name": "Brandt",
+  "settlement": "goldcity",
+  "kind": "CF",
+  "occupation": "artificer",
+  "personality": {
+   "warmth": 4,
+   "formality": 4,
+   "humour": 6,
+   "ambition": 6,
+   "honesty": 6,
+   "patience": 6
+  },
+  "villager": [
+   {
+    "map": 125,
+    "record": 5
+   }
+  ],
+  "workplace": "smith_01",
+  "schedule": "always",
+  "relationships": {
+   "goldcity.miner.01": "friend"
+  },
+  "says": {
+   "self": "Gold is a terrible metal for armour. I say so. They order it anyway.",
+   "work": "I put steel under the shine. Don't tell the customers, they would want it off again."
+  }
+ },
+ {
+  "id": "goldcity.hostess.01",
+  "name": "Verena",
+  "settlement": "goldcity",
+  "kind": "CA",
+  "occupation": "receptionist",
+  "personality": {
+   "warmth": 3,
+   "formality": 8,
+   "humour": 6,
+   "confidence": 4,
+   "honesty": 8,
+   "sociability": 3
+  },
+  "villager": [
+   {
+    "map": 125,
+    "record": 6
+   }
+  ],
+  "workplace": "hostess_01",
+  "schedule": "always",
+  "relationships": {
+   "goldcity.maid.01": "employee"
+  },
+  "says": {
+   "self": "Welcome, or whatever I am supposed to say this week.",
+   "town": "Everybody went north to the new resort. They will be back when the ice gets boring."
+  }
+ },
+ {
+  "id": "goldcity.maid.01",
+  "name": "Livia",
+  "settlement": "goldcity",
+  "kind": "C6",
+  "occupation": "waiter",
+  "offers": "waiter",
+  "personality": {
+   "warmth": 6,
+   "formality": 3,
+   "humour": 6,
+   "suspicion": 2,
+   "ambition": 7,
+   "honesty": 6,
+   "sociability": 7
+  },
+  "villager": [
+   {
+    "map": 125,
+    "record": 7
+   }
+  ],
+  "workplace": "maid_01",
+  "schedule": "always",
+  "relationships": {
+   "goldcity.polisher.01": "sister"
+  },
+  "says": {
+   "self": "The master owns nineteen golden spoons, and he counts them after I leave.",
+   "family": "My sister polishes the street. Our mother says we both shine at something."
+  }
+ },
+ {
+  "id": "goldcity.twin.01",
+  "name": "Cressida",
+  "settlement": "goldcity",
+  "kind": "C6",
+  "occupation": "treasure_hunter",
+  "personality": {
+   "warmth": 4,
+   "formality": 3,
+   "humour": 8,
+   "confidence": 8,
+   "ambition": 9,
+   "honesty": 3,
+   "sociability": 4,
+   "patience": 2
+  },
+  "villager": [
+   {
+    "map": 125,
+    "record": 8
+   }
+  ],
+  "workplace": "twin_01",
+  "schedule": "always",
+  "relationships": {
+   "goldcity.twin.02": "sister"
+  },
+  "says": {
+   "self": "The king will share his riches, I feel it. I have felt it for nine weeks.",
+   "way": "There is an old tower outside of town. If the king doesn't pay, the tower might."
+  }
+ },
+ {
+  "id": "goldcity.twin.02",
+  "name": "Clarissa",
+  "settlement": "goldcity",
+  "kind": "C6",
+  "occupation": "treasure_hunter",
+  "personality": {
+   "formality": 3,
+   "humour": 8,
+   "suspicion": 2,
+   "confidence": 8,
+   "ambition": 9,
+   "honesty": 3,
+   "patience": 2
+  },
+  "villager": [
+   {
+    "map": 125,
+    "record": 9
+   }
+  ],
+  "workplace": "twin_02",
+  "schedule": "always",
+  "relationships": {
+   "goldcity.twin.01": "sister"
+  },
+  "says": {
+   "self": "A ring, a necklace, a small island. I am not greedy, I am organised.",
+   "family": "Cressida has the plans. I have the shovel. She does not talk about the shovel."
+  }
+ },
+ {
+  "id": "goldcity.miner.01",
+  "name": "Gunnar",
+  "settlement": "goldcity",
+  "kind": "C4",
+  "occupation": "miner",
+  "personality": {
+   "formality": 3,
+   "suspicion": 6,
+   "confidence": 4,
+   "honesty": 6,
+   "sociability": 4
+  },
+  "home": "miner_01_home",
+  "workplace": "miner_01_work",
+  "priority": 7,
+  "schedule": "early2",
+  "relationships": {
+   "goldcity.smith.01": "friend"
+  },
+  "says": {
+   "self": "The gold runs thin down there. Nobody up here wants to hear it, so I tell strangers.",
+   "work": "Eight hours in the dark for the brightest city in the world. I find that funny. Some days."
+  }
+ },
+ {
+  "id": "goldcity.jeweller.01",
+  "name": "Ottilie",
+  "settlement": "goldcity",
+  "kind": "C5",
+  "occupation": "artificer",
+  "personality": {
+   "warmth": 4,
+   "humour": 7,
+   "suspicion": 3,
+   "confidence": 6,
+   "ambition": 7,
+   "honesty": 7,
+   "patience": 7
+  },
+  "home": "jeweller_01_home",
+  "workplace": "jeweller_01_work",
+  "priority": 6,
+  "schedule": "day",
+  "relationships": {
+   "goldcity.trader.01": "customer"
+  },
+  "says": {
+   "self": "I fix things too small to see for people too rich to look.",
+   "work": "Hold your breath, set the stone, breathe. I have not breathed properly since spring."
+  }
+ }
+]

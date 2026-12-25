@@ -1,0 +1,357 @@
+[
+ {
+  "id": "pandora.clerk.01",
+  "name": "Merrin",
+  "class": "villager",
+  "body": "human.man",
+  "occupation": "noble",
+  "bind": [
+   {
+    "map": 144,
+    "record": 1,
+    "kind": "C4"
+   }
+  ]
+ },
+ {
+  "id": "pandora.baker.01",
+  "name": "Isolde",
+  "class": "villager",
+  "body": "human.woman",
+  "occupation": "cook",
+  "bind": [
+   {
+    "map": 144,
+    "record": 2,
+    "kind": "C5"
+   }
+  ]
+ },
+ {
+  "id": "pandora.grandma.01",
+  "name": "Oda",
+  "class": "villager",
+  "body": "folk.ca",
+  "occupation": "scholar",
+  "bind": [
+   {
+    "map": 144,
+    "record": 4,
+    "kind": "CA"
+   }
+  ]
+ },
+ {
+  "id": "pandora.smith.01",
+  "name": "Harl",
+  "class": "villager",
+  "body": "folk.cf",
+  "occupation": "blacksmith",
+  "bind": [
+   {
+    "map": 261,
+    "record": 0,
+    "kind": "CF"
+   }
+  ]
+ },
+ {
+  "id": "pandora.trader.01",
+  "name": "Quentin",
+  "class": "villager",
+  "body": "folk.cf",
+  "occupation": "merchant",
+  "bind": [
+   {
+    "map": 261,
+    "record": 1,
+    "kind": "CF"
+   }
+  ]
+ },
+ {
+  "id": "pandora.father.01",
+  "name": "Alaric",
+  "class": "villager",
+  "body": "human.man",
+  "occupation": "blacksmith",
+  "bind": [
+   {
+    "map": 261,
+    "record": 2,
+    "kind": "C4"
+   }
+  ]
+ },
+ {
+  "id": "pandora.mother.01",
+  "name": "Rowena",
+  "class": "villager",
+  "body": "human.woman",
+  "occupation": "villager",
+  "bind": [
+   {
+    "map": 261,
+    "record": 3,
+    "kind": "C5"
+   }
+  ]
+ },
+ {
+  "id": "pandora.son.01",
+  "name": "Edwy",
+  "class": "villager",
+  "body": "folk.c7",
+  "occupation": "villager",
+  "bind": [
+   {
+    "map": 261,
+    "record": 4,
+    "kind": "C7"
+   }
+  ]
+ },
+ {
+  "id": "pandora.girl.02",
+  "name": "Minna",
+  "class": "villager",
+  "body": "folk.c8",
+  "occupation": "villager",
+  "bind": [
+   {
+    "map": 261,
+    "record": 5,
+    "kind": "C8"
+   }
+  ]
+ },
+ {
+  "id": "pandora.cobbler.01",
+  "name": "Lucan",
+  "class": "villager",
+  "body": "human.man",
+  "occupation": "blacksmith",
+  "bind": [
+   {
+    "map": 261,
+    "record": 6,
+    "kind": "C4"
+   }
+  ]
+ },
+ {
+  "id": "pandora.grandpa.01",
+  "name": "Aldous",
+  "class": "villager",
+  "body": "human.man",
+  "occupation": "farmer",
+  "bind": [
+   {
+    "map": 261,
+    "record": 7,
+    "kind": "C9"
+   }
+  ]
+ },
+ {
+  "id": "pandora.seer.01",
+  "name": "Morwen",
+  "class": "villager",
+  "body": "folk.ca",
+  "occupation": "scholar",
+  "bind": [
+   {
+    "map": 261,
+    "record": 8,
+    "kind": "CA"
+   },
+   {
+    "map": 261,
+    "record": 10,
+    "kind": "CA"
+   }
+  ]
+ },
+ {
+  "id": "pandora.innkeeper.01",
+  "name": "Bertil",
+  "class": "villager",
+  "body": "folk.cf",
+  "occupation": "innkeeper",
+  "bind": [
+   {
+    "map": 262,
+    "record": 0,
+    "kind": "CF"
+   }
+  ]
+ },
+ {
+  "id": "pandora.maid.01",
+  "name": "Coralie",
+  "class": "villager",
+  "body": "human.woman",
+  "occupation": "waiter",
+  "bind": [
+   {
+    "map": 263,
+    "record": 0,
+    "kind": "C5"
+   }
+  ]
+ },
+ {
+  "id": "pandora.page.01",
+  "name": "Rosalind",
+  "class": "villager",
+  "body": "human.woman",
+  "occupation": "villager",
+  "bind": [
+   {
+    "map": 264,
+    "record": 2,
+    "kind": "C6"
+   }
+  ]
+ },
+ {
+  "id": "pandora.squire.01",
+  "name": "Tam",
+  "class": "villager",
+  "body": "folk.c7",
+  "occupation": "villager",
+  "bind": [
+   {
+    "map": 264,
+    "record": 3,
+    "kind": "C7"
+   }
+  ]
+ },
+ {
+  "id": "pandora.girl.03",
+  "name": "Linnet",
+  "class": "villager",
+  "body": "folk.c8",
+  "occupation": "villager",
+  "bind": [
+   {
+    "map": 264,
+    "record": 4,
+    "kind": "C8"
+   }
+  ]
+ },
+ {
+  "id": "pandora.soldier.01",
+  "name": "Baldric",
+  "class": "villager",
+  "body": "human.man",
+  "occupation": "guard",
+  "bind": [
+   {
+    "map": 264,
+    "record": 5,
+    "kind": "C4"
+   }
+  ]
+ },
+ {
+  "id": "pandora.cook.01",
+  "name": "Philippa",
+  "class": "villager",
+  "body": "human.woman",
+  "occupation": "cook",
+  "bind": [
+   {
+    "map": 264,
+    "record": 6,
+    "kind": "C5"
+   }
+  ]
+ },
+ {
+  "id": "pandora.porter.01",
+  "name": "Emmet",
+  "class": "villager",
+  "body": "human.man",
+  "occupation": "farmer",
+  "bind": [
+   {
+    "map": 265,
+    "record": 6,
+    "kind": "C4"
+   }
+  ]
+ },
+ {
+  "id": "pandora.nobleman.01",
+  "name": "Averil",
+  "class": "villager",
+  "body": "human.man",
+  "occupation": "noble",
+  "bind": [
+   {
+    "map": 267,
+    "record": 2,
+    "kind": "C9"
+   }
+  ]
+ },
+ {
+  "id": "pandora.lady.01",
+  "name": "Mathilde",
+  "class": "villager",
+  "body": "human.woman",
+  "occupation": "noble",
+  "bind": [
+   {
+    "map": 283,
+    "record": 3,
+    "kind": "C5"
+   }
+  ]
+ },
+ {
+  "id": "pandora.librarian.01",
+  "name": "Sidonie",
+  "class": "villager",
+  "body": "human.woman",
+  "occupation": "scholar"
+ },
+ {
+  "id": "pandora.healer.01",
+  "name": "Gisela",
+  "class": "villager",
+  "body": "human.woman",
+  "occupation": "scholar"
+ },
+ {
+  "id": "pandora.guard.01",
+  "name": "Konrad",
+  "class": "villager",
+  "body": "human.man",
+  "occupation": "guard"
+ },
+ {
+  "id": "pandora.storyteller.01",
+  "name": "Fabian",
+  "class": "villager",
+  "body": "human.man",
+  "occupation": "scholar"
+ },
+ {
+  "id": "pandora.dancer.01",
+  "name": "Mirelle",
+  "class": "villager",
+  "body": "human.woman",
+  "occupation": "waiter"
+ },
+ {
+  "id": "pandora.scholar.01",
+  "name": "Benedikt",
+  "class": "villager",
+  "body": "human.man",
+  "occupation": "scholar"
+ }
+]

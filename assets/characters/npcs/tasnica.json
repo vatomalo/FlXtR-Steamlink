@@ -1,0 +1,100 @@
+[
+ {
+  "id": "tasnica.maid.01",
+  "name": "Violetta",
+  "class": "villager",
+  "body": "human.woman",
+  "occupation": "waiter",
+  "bind": [
+   {
+    "map": 36,
+    "record": 6,
+    "kind": "C6"
+   }
+  ]
+ },
+ {
+  "id": "tasnica.girl.01",
+  "name": "Fiorella",
+  "class": "villager",
+  "body": "folk.c8",
+  "occupation": "villager",
+  "bind": [
+   {
+    "map": 36,
+    "record": 7,
+    "kind": "C8"
+   }
+  ]
+ },
+ {
+  "id": "tasnica.archivist.01",
+  "name": "Donata",
+  "class": "villager",
+  "body": "folk.ca",
+  "occupation": "scholar",
+  "bind": [
+   {
+    "map": 36,
+    "record": 8,
+    "kind": "CA"
+   }
+  ]
+ },
+ {
+  "id": "tasnica.guard.01",
+  "name": "Lorenzo",
+  "class": "villager",
+  "body": "human.man",
+  "occupation": "guard",
+  "bind": [
+   {
+    "map": 37,
+    "record": 0,
+    "kind": "C4"
+   }
+  ]
+ },
+ {
+  "id": "tasnica.fan.01",
+  "name": "Paolo",
+  "class": "villager",
+  "body": "folk.c7",
+  "occupation": "villager",
+  "bind": [
+   {
+    "map": 37,
+    "record": 1,
+    "kind": "C7"
+   }
+  ]
+ },
+ {
+  "id": "tasnica.florist.01",
+  "name": "Bianca",
+  "class": "villager",
+  "body": "human.woman",
+  "occupation": "farmer",
+  "bind": [
+   {
+    "map": 37,
+    "record": 2,
+    "kind": "C5"
+   }
+  ]
+ },
+ {
+  "id": "tasnica.trader.01",
+  "name": "Silvio",
+  "class": "villager",
+  "body": "folk.cf",
+  "occupation": "merchant",
+  "bind": [
+   {
+    "map": 37,
+    "record": 3,
+    "kind": "CF"
+   }
+  ]
+ }
+]

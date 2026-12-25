@@ -48,6 +48,8 @@ int main(void){
     type(0x53,1,4,2,"");type(0x53,1,4,9,"you");assert(b.win[0].line[0].text[0]==0x88&&b.win[0].line[1].shown==9);
     r[0xA1D4]=2;r[0xA1D7]=2;r[0xA1D8]=8;
     type(0x58,2,6,9,">yes>no<");assert(b.win[0].line[2].options==2);
+    b.win[0].line[2].options=0;type(0x53,2,6,9,"a>yes>no<");assert(b.win[0].line[2].options==2);   /* "(Yes No)" is typed as text */
+    type(0x53,2,6,9,">yes>no<");type(0x58,2,6,9,">yes>no<");
     r[0xA173]=8;type(0x5A,2,8,2,">yes>no<");
     assert(b.choosing&&b.choice==8&&b.win[0].line[2].shown==255&&!som_tb_native(&b));
     const unsigned one=covered(256,224),two=covered(512,448);

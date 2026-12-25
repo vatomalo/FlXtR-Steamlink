@@ -1,0 +1,340 @@
+[
+ {
+  "id": "southtown.porter.01",
+  "name": "Bettina",
+  "settlement": "southtown",
+  "kind": "C5",
+  "occupation": "escort",
+  "personality": {
+   "formality": 4,
+   "ambition": 6,
+   "honesty": 6,
+   "patience": 6
+  },
+  "villager": [
+   {
+    "map": 114,
+    "record": 3
+   }
+  ],
+  "workplace": "porter_01",
+  "schedule": "always",
+  "relationships": {
+   "southtown.dockman.01": "husband"
+  },
+  "says": {
+   "self": "I bring the carts from Northtown down. The carts bring the dust.",
+   "way": "There is a way under the streets to Northtown. You did not hear that from me."
+  }
+ },
+ {
+  "id": "southtown.gossip.01",
+  "name": "Ludger",
+  "settlement": "southtown",
+  "kind": "C4",
+  "occupation": "broker",
+  "personality": {
+   "formality": 4,
+   "humour": 7,
+   "suspicion": 7,
+   "confidence": 6,
+   "ambition": 8,
+   "honesty": 2,
+   "sociability": 9,
+   "patience": 4
+  },
+  "villager": [
+   {
+    "map": 114,
+    "record": 4
+   }
+  ],
+  "workplace": "gossip_01",
+  "schedule": "always",
+  "relationships": {
+   "southtown.boy.01": "runner"
+  },
+  "services": [
+   {
+    "service": "news",
+    "price": 10
+   }
+  ],
+  "says": {
+   "self": "I sell what people say. What they mean costs more.",
+   "help": "Fewer lamps at night, more boots. Put that together yourself, it is safer."
+  }
+ },
+ {
+  "id": "southtown.boy.01",
+  "name": "Fips",
+  "settlement": "southtown",
+  "kind": "C7",
+  "occupation": "child",
+  "personality": {
+   "warmth": 7,
+   "formality": 2,
+   "humour": 8,
+   "suspicion": 2,
+   "confidence": 7,
+   "ambition": 9,
+   "honesty": 3,
+   "sociability": 6,
+   "patience": 2
+  },
+  "villager": [
+   {
+    "map": 114,
+    "record": 5
+   }
+  ],
+  "workplace": "boy_01",
+  "schedule": "always",
+  "relationships": {
+   "southtown.gossip.01": "employer"
+  },
+  "says": {
+   "self": "I run and I listen, and I forget for a sweet.",
+   "town": "The rats have a town under our town. It has better roads."
+  }
+ },
+ {
+  "id": "southtown.grandpa.01",
+  "name": "Konstantin",
+  "settlement": "southtown",
+  "kind": "C9",
+  "occupation": "teacher",
+  "personality": {
+   "formality": 7,
+   "suspicion": 6,
+   "confidence": 4,
+   "ambition": 7,
+   "honesty": 8,
+   "patience": 8
+  },
+  "villager": [
+   {
+    "map": 114,
+    "record": 6
+   }
+  ],
+  "workplace": "grandpa_01",
+  "schedule": "always",
+  "relationships": {
+   "southtown.nurse.01": "daughter"
+  },
+  "says": {
+   "self": "I taught history here, until it was tidied up.",
+   "past": "We had a fair with lanterns on the water, before all the marching. I still keep one lantern."
+  }
+ },
+ {
+  "id": "southtown.innkeeper.01",
+  "name": "Agathe",
+  "settlement": "southtown",
+  "kind": "CF",
+  "occupation": "innkeeper",
+  "offers": "innkeeper",
+  "personality": {
+   "suspicion": 6,
+   "confidence": 4,
+   "ambition": 6,
+   "honesty": 6,
+   "sociability": 6
+  },
+  "villager": [
+   {
+    "map": 127,
+    "record": 0
+   }
+  ],
+  "workplace": "innkeeper_01",
+  "schedule": "always",
+  "relationships": {
+   "southtown.grandpa.01": "friend"
+  },
+  "says": {
+   "self": "I don't ask names. The book asks names. The book has a lot of Smiths in it.",
+   "town": "Southtown fixes what Northtown breaks. We are never out of work."
+  }
+ },
+ {
+  "id": "southtown.trader.01",
+  "name": "Emmerich",
+  "settlement": "southtown",
+  "kind": "CF",
+  "occupation": "shopkeeper",
+  "offers": "shopkeeper",
+  "personality": {
+   "warmth": 4,
+   "formality": 4,
+   "suspicion": 6,
+   "ambition": 7,
+   "patience": 4
+  },
+  "villager": [
+   {
+    "map": 127,
+    "record": 1
+   }
+  ],
+  "workplace": "trader_01",
+  "schedule": "always",
+  "relationships": {
+   "southtown.gossip.01": "supplier"
+  },
+  "says": {
+   "self": "Good boots, no badge. Come in. Bad boots and a badge get the other price.",
+   "work": "Three soldiers a day look into my crates. I started packing them neatly, out of pity."
+  }
+ },
+ {
+  "id": "southtown.dockman.01",
+  "name": "Ruprecht",
+  "settlement": "southtown",
+  "kind": "C4",
+  "occupation": "carpenter",
+  "personality": {
+   "warmth": 4,
+   "formality": 4,
+   "humour": 4,
+   "suspicion": 6,
+   "ambition": 6,
+   "honesty": 6,
+   "sociability": 4
+  },
+  "villager": [
+   {
+    "map": 124,
+    "record": 1
+   }
+  ],
+  "workplace": "dockman_01",
+  "schedule": "always",
+  "relationships": {
+   "southtown.porter.01": "wife"
+  },
+  "says": {
+   "self": "I mend carts, doors, and once a general's chair. I left one leg short.",
+   "family": "Bettina walks beside the carts, and I make sure they arrive with wheels."
+  }
+ },
+ {
+  "id": "southtown.seamstress.01",
+  "name": "Friederike",
+  "settlement": "southtown",
+  "kind": "C6",
+  "occupation": "tailor",
+  "offers": "tailor",
+  "personality": {
+   "formality": 4,
+   "humour": 6,
+   "ambition": 7,
+   "honesty": 6
+  },
+  "villager": [
+   {
+    "map": 124,
+    "record": 2
+   }
+  ],
+  "workplace": "seamstress_01",
+  "schedule": "always",
+  "relationships": {
+   "southtown.dockman.01": "neighbour"
+  },
+  "says": {
+   "self": "Uniforms by day, dresses by candle. Guess which ones I sew well.",
+   "work": "A uniform has eleven pockets, and not one of them is for bread."
+  }
+ },
+ {
+  "id": "southtown.nurse.01",
+  "name": "Walburga",
+  "settlement": "southtown",
+  "kind": "C5",
+  "occupation": "healer",
+  "offers": "healer",
+  "personality": {
+   "warmth": 8,
+   "formality": 3,
+   "suspicion": 6,
+   "confidence": 4,
+   "ambition": 6,
+   "honesty": 8,
+   "sociability": 6,
+   "patience": 8
+  },
+  "home": "nurse_01_home",
+  "workplace": "nurse_01_work",
+  "priority": 7,
+  "schedule": "day",
+  "relationships": {
+   "southtown.grandpa.01": "father"
+  },
+  "services": [
+   {
+    "service": "heal",
+    "price": 20
+   }
+  ],
+  "says": {
+   "self": "Everybody pays what they can. Today somebody paid with a goose.",
+   "work": "I ask how it happened. If the answer is stairs, I nod. This town has few stairs."
+  }
+ },
+ {
+  "id": "southtown.inspector.01",
+  "name": "Severin",
+  "settlement": "southtown",
+  "kind": "C4",
+  "occupation": "investigator",
+  "personality": {
+   "warmth": 3,
+   "formality": 7,
+   "humour": 7,
+   "suspicion": 7,
+   "ambition": 7,
+   "honesty": 8,
+   "patience": 7
+  },
+  "home": "inspector_01_home",
+  "workplace": "inspector_01_work",
+  "priority": 6,
+  "schedule": "day",
+  "relationships": {
+   "southtown.gossip.01": "quarrel"
+  },
+  "says": {
+   "self": "Papers? No? Good, I was only practising. It is my evening off.",
+   "work": "Everybody lies about something small first. It is like clearing the throat."
+  }
+ },
+ {
+  "id": "southtown.busker.01",
+  "name": "Jorin",
+  "settlement": "southtown",
+  "kind": "C4",
+  "occupation": "musician",
+  "personality": {
+   "warmth": 6,
+   "formality": 4,
+   "humour": 8,
+   "suspicion": 3,
+   "ambition": 8,
+   "sociability": 7,
+   "patience": 4
+  },
+  "home": "busker_01_home",
+  "workplace": "busker_01_work",
+  "priority": 5,
+  "schedule": "player2",
+  "relationships": {
+   "southtown.innkeeper.01": "host"
+  },
+  "says": {
+   "self": "Marches are forbidden to be played slowly. So I play them slowly.",
+   "past": "I played in the Emperor's court for one evening. The soup was cold and nobody danced."
+  }
+ }
+]

@@ -405,6 +405,13 @@ def cmd_compile(a):
           "up to date" if a.check else "changed: " + (", ".join(old) or "nothing"))
 
 
+def cmd_cast(a):
+    """The people as a file a core reads from its som_looks folder, no new build."""
+    c = gather(); text = compiled(c)
+    if errors: finish()
+    Path(a.output).write_text(text); print(a.output, len(text), "bytes")
+
+
 def cmd_validate(a):
     c = gather(); targets(c)
     print(f"checked {len(c.items)} assets, {len(c.people)} people, {len(c.jobs)} occupations: {len(errors)} errors, {len(warnings)} warnings")
@@ -581,7 +588,7 @@ def main():
     add("csv-export", cmd_csv_export, m, ("-o", {})); add("csv-import", cmd_csv_import, ("file", {}))
     add("generate", cmd_generate, m, ("--write", dict(action="store_true"))); add("bulk", cmd_bulk, ("field", {}), ("value", {}), w)
     add("regen", cmd_regen, ("category", dict(nargs="+", choices="hair face skin outfits accessories body seed".split())), w)
-    add("duplicates", cmd_duplicates, m); add("sheet", cmd_sheet, m, ("-o", dict(required=True)), ("--outfit", dict(default="work", choices=CONTEXTS)), ("--rom", {}))
+    add("cast", cmd_cast, ("-o", dict(dest="output", required=True))); add("duplicates", cmd_duplicates, m); add("sheet", cmd_sheet, m, ("-o", dict(required=True)), ("--outfit", dict(default="work", choices=CONTEXTS)), ("--rom", {}))
     add("look", cmd_look, ("file", {})); add("profile", cmd_profile, ("file", {}))
     a = ap.parse_args(); a.how(a)
 

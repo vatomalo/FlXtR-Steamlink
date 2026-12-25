@@ -168,6 +168,14 @@ static inline void sc_copy(char *out,const char *in){
     for(;in&&in[n]&&n<SC_NAME-1u;n++)out[n]=in[n]=='|'||in[n]=='\n'?' ':in[n];
     out[n]=0;
 }
+/* An event in one sentence, for a talk in the text box (src/som_folk_play.h). */
+static inline int sc_headline(const ScEvent *e,char *out,size_t cap){
+    static const char *const form[SC_KINDS]={NULL,"%s has fallen. The road is safer for it.","A party of heroes ran from %s.","There is a truce with %s, of all people.",
+        "%s backed down without a fight.","They let %s live. Imagine that.","%s fights beside the heroes now.","Somebody broke their word to %s.",
+        "%s leads the camp now.","The camp of %s has lost its stores.","Somebody smashed things here in the street."};
+    if(!e->kind||e->kind>=SC_KINDS)return 0;
+    snprintf(out,cap,form[e->kind],e->who[0]?e->who:"a chieftain");return 1;
+}
 /* Something happened. The oldest event makes room, and what people knew of
  * that one goes with it. Returns its slot. */
 static inline unsigned sc_event(ScWorld *w,unsigned kind,unsigned faction,unsigned map,const char *who,const char *other,uint32_t now){

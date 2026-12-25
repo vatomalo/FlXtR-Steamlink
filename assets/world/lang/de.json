@@ -1,0 +1,30 @@
+{
+ "language": "Deutsch",
+ "ui": {
+  "topic.jobs": "Arbeit",
+  "topic.service": "Dienste",
+  "topic.work": "Beruf",
+  "topic.self": "Du",
+  "topic.family": "Familie",
+  "topic.town": "Ort",
+  "topic.news": "Neues",
+  "topic.way": "Wege",
+  "option.more": "Mehr",
+  "option.bye": "Ade",
+  "option.no": "Nein",
+  "option.yes": "Ja",
+  "option.other": "Sonst?",
+  "ask.topic": "Worum geht es?",
+  "ask.else": "Sonst noch etwas?",
+  "ask.answer": "Was sagst du?",
+  "ask.task": "Wie machst du es?"
+ },
+ "nodes": {
+  "any.greet.morning": {
+   "text": "Guten Morgen."
+  },
+  "any.bye": {
+   "text": "Bis bald."
+  }
+ }
+}

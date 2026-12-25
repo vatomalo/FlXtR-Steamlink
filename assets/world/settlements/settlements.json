@@ -1,0 +1,1619 @@
+[
+ {
+  "id": "potos",
+  "name": "Potos",
+  "places": [
+   {
+    "id": "elder_01",
+    "name": "by the elder's steps",
+    "map": 131,
+    "x": 36,
+    "y": 19,
+    "kind": "work",
+    "native": true
+   },
+   {
+    "id": "cook_01",
+    "name": "near the pond",
+    "map": 131,
+    "x": 20,
+    "y": 31,
+    "kind": "work",
+    "native": true
+   },
+   {
+    "id": "blacksmith_01",
+    "name": "at the forge",
+    "map": 131,
+    "x": 33,
+    "y": 37,
+    "kind": "work",
+    "native": true
+   },
+   {
+    "id": "widow_01",
+    "name": "on the west lane",
+    "map": 131,
+    "x": 10,
+    "y": 21,
+    "kind": "work",
+    "native": true
+   },
+   {
+    "id": "boy_01",
+    "name": "by the green door",
+    "map": 131,
+    "x": 29,
+    "y": 25,
+    "kind": "work",
+    "native": true
+   },
+   {
+    "id": "weaver_01",
+    "name": "in the house by the lane",
+    "map": 257,
+    "x": 13,
+    "y": 13,
+    "kind": "work",
+    "native": true
+   },
+   {
+    "id": "carpenter_01",
+    "name": "at the elder's house",
+    "map": 257,
+    "x": 16,
+    "y": 13,
+    "kind": "work",
+    "native": true
+   },
+   {
+    "id": "bartender_01",
+    "name": "in the pub",
+    "map": 257,
+    "x": 15,
+    "y": 31,
+    "kind": "work",
+    "native": true
+   },
+   {
+    "id": "waitress_01",
+    "name": "in the pub",
+    "map": 257,
+    "x": 9,
+    "y": 35,
+    "kind": "work",
+    "native": true
+   },
+   {
+    "id": "merchant_01",
+    "name": "in the shop",
+    "map": 257,
+    "x": 31,
+    "y": 13,
+    "kind": "work",
+    "native": true
+   },
+   {
+    "id": "teacher_01",
+    "name": "at the elder's house",
+    "map": 258,
+    "x": 52,
+    "y": 14,
+    "kind": "work",
+    "native": true
+   },
+   {
+    "id": "midwife_01",
+    "name": "at the elder's house",
+    "map": 258,
+    "x": 50,
+    "y": 12,
+    "kind": "work",
+    "native": true
+   },
+   {
+    "id": "tailor_01",
+    "name": "at the elder's house",
+    "map": 258,
+    "x": 51,
+    "y": 14,
+    "kind": "work",
+    "native": true
+   },
+   {
+    "id": "girl_01",
+    "name": "upstairs at the elder's",
+    "map": 258,
+    "x": 49,
+    "y": 32,
+    "kind": "work",
+    "native": true
+   },
+   {
+    "id": "innkeeper_01",
+    "name": "at the inn",
+    "map": 259,
+    "x": 20,
+    "y": 11,
+    "kind": "work",
+    "native": true
+   },
+   {
+    "id": "guard_01_home",
+    "name": "at home",
+    "map": 259,
+    "x": 11,
+    "y": 13,
+    "kind": "home",
+    "face": "down"
+   },
+   {
+    "id": "guard_01_work",
+    "name": "by the gate",
+    "map": 131,
+    "x": 27,
+    "y": 40,
+    "kind": "work",
+    "face": "down"
+   },
+   {
+    "id": "beat_1",
+    "name": "about town",
+    "map": 131,
+    "x": 23,
+    "y": 39,
+    "kind": "beat",
+    "face": "down"
+   },
+   {
+    "id": "beat_2",
+    "name": "about town",
+    "map": 131,
+    "x": 11,
+    "y": 23,
+    "kind": "beat",
+    "face": "down"
+   },
+   {
+    "id": "beat_3",
+    "name": "about town",
+    "map": 131,
+    "x": 34,
+    "y": 32,
+    "kind": "beat",
+    "face": "down"
+   },
+   {
+    "id": "beat_4",
+    "name": "about town",
+    "map": 131,
+    "x": 24,
+    "y": 29,
+    "kind": "beat",
+    "face": "down"
+   },
+   {
+    "id": "courier_01_home",
+    "name": "at home",
+    "map": 259,
+    "x": 15,
+    "y": 13,
+    "kind": "home",
+    "face": "down"
+   },
+   {
+    "id": "courier_01_work",
+    "name": "near the pond",
+    "map": 131,
+    "x": 25,
+    "y": 38,
+    "kind": "work",
+    "face": "down"
+   },
+   {
+    "id": "fisherman_01_home",
+    "name": "at home",
+    "map": 257,
+    "x": 8,
+    "y": 14,
+    "kind": "home",
+    "face": "down"
+   },
+   {
+    "id": "fisherman_01_work",
+    "name": "by the water",
+    "map": 131,
+    "x": 17,
+    "y": 32,
+    "kind": "work",
+    "face": "down"
+   },
+   {
+    "id": "hunter_01_home",
+    "name": "at home",
+    "map": 257,
+    "x": 18,
+    "y": 35,
+    "kind": "home",
+    "face": "down"
+   },
+   {
+    "id": "hunter_01_work",
+    "name": "by the trees",
+    "map": 131,
+    "x": 37,
+    "y": 28,
+    "kind": "work",
+    "face": "down"
+   },
+   {
+    "id": "musician_01_home",
+    "name": "at home",
+    "map": 259,
+    "x": 7,
+    "y": 13,
+    "kind": "home",
+    "face": "down"
+   },
+   {
+    "id": "musician_01_work",
+    "name": "in the square",
+    "map": 131,
+    "x": 29,
+    "y": 33,
+    "kind": "work",
+    "face": "down"
+   },
+   {
+    "id": "musician_01_pub",
+    "name": "in the pub",
+    "map": 257,
+    "x": 20,
+    "y": 35,
+    "kind": "public",
+    "face": "down"
+   },
+   {
+    "id": "traveller_01_home",
+    "name": "at home",
+    "map": 259,
+    "x": 13,
+    "y": 13,
+    "kind": "home",
+    "face": "down"
+   },
+   {
+    "id": "traveller_01_work",
+    "name": "by the inn",
+    "map": 131,
+    "x": 35,
+    "y": 28,
+    "kind": "work",
+    "face": "down"
+   },
+   {
+    "id": "farmer_01_home",
+    "name": "at home",
+    "map": 257,
+    "x": 18,
+    "y": 14,
+    "kind": "home",
+    "face": "down"
+   },
+   {
+    "id": "farmer_01_work",
+    "name": "by the flower beds",
+    "map": 131,
+    "x": 27,
+    "y": 36,
+    "kind": "work",
+    "face": "down"
+   },
+   {
+    "id": "grandpa_01_home",
+    "name": "at home",
+    "map": 257,
+    "x": 8,
+    "y": 12,
+    "kind": "home",
+    "face": "down"
+   },
+   {
+    "id": "grandpa_01_work",
+    "name": "by the hearth",
+    "map": 257,
+    "x": 11,
+    "y": 11,
+    "kind": "work",
+    "face": "down"
+   },
+   {
+    "id": "pub_seat_1",
+    "name": "in the pub",
+    "map": 257,
+    "x": 16,
+    "y": 35,
+    "kind": "public",
+    "face": "up"
+   },
+   {
+    "id": "pub_seat_2",
+    "name": "in the pub",
+    "map": 257,
+    "x": 11,
+    "y": 34,
+    "kind": "public",
+    "face": "up"
+   },
+   {
+    "id": "pub_seat_3",
+    "name": "in the pub",
+    "map": 257,
+    "x": 19,
+    "y": 33,
+    "kind": "public",
+    "face": "up"
+   }
+  ]
+ },
+ {
+  "id": "pandora",
+  "name": "Pandora",
+  "places": [
+   {
+    "id": "clerk_01",
+    "name": "by the west houses",
+    "map": 144,
+    "x": 13,
+    "y": 34,
+    "kind": "work",
+    "native": true
+   },
+   {
+    "id": "baker_01",
+    "name": "on the market street",
+    "map": 144,
+    "x": 28,
+    "y": 52,
+    "kind": "work",
+    "native": true
+   },
+   {
+    "id": "grandma_01",
+    "name": "by the east houses",
+    "map": 144,
+    "x": 52,
+    "y": 40,
+    "kind": "work",
+    "native": true
+   },
+   {
+    "id": "smith_01",
+    "name": "in the armour shop",
+    "map": 261,
+    "x": 67,
+    "y": 32,
+    "kind": "work",
+    "native": true
+   },
+   {
+    "id": "trader_01",
+    "name": "in the shop at the south end",
+    "map": 261,
+    "x": 14,
+    "y": 78,
+    "kind": "work",
+    "native": true
+   },
+   {
+    "id": "father_01",
+    "name": "in the family house",
+    "map": 261,
+    "x": 17,
+    "y": 53,
+    "kind": "work",
+    "native": true
+   },
+   {
+    "id": "mother_01",
+    "name": "in the family house",
+    "map": 261,
+    "x": 16,
+    "y": 57,
+    "kind": "work",
+    "native": true
+   },
+   {
+    "id": "son_01",
+    "name": "in the family house",
+    "map": 261,
+    "x": 16,
+    "y": 60,
+    "kind": "work",
+    "native": true
+   },
+   {
+    "id": "girl_02",
+    "name": "in the house next door",
+    "map": 261,
+    "x": 26,
+    "y": 55,
+    "kind": "work",
+    "native": true
+   },
+   {
+    "id": "cobbler_01",
+    "name": "upstairs on the east street",
+    "map": 261,
+    "x": 47,
+    "y": 17,
+    "kind": "work",
+    "native": true
+   },
+   {
+    "id": "grandpa_01",
+    "name": "in the old house",
+    "map": 261,
+    "x": 41,
+    "y": 56,
+    "kind": "work",
+    "native": true
+   },
+   {
+    "id": "seer_01",
+    "name": "in the south house",
+    "map": 261,
+    "x": 51,
+    "y": 58,
+    "kind": "work",
+    "native": true
+   },
+   {
+    "id": "innkeeper_01",
+    "name": "at the inn",
+    "map": 262,
+    "x": 20,
+    "y": 11,
+    "kind": "work",
+    "native": true
+   },
+   {
+    "id": "maid_01",
+    "name": "in the manor hall",
+    "map": 263,
+    "x": 10,
+    "y": 12,
+    "kind": "work",
+    "native": true
+   },
+   {
+    "id": "page_01",
+    "name": "in the castle hall",
+    "map": 264,
+    "x": 6,
+    "y": 26,
+    "kind": "work",
+    "native": true
+   },
+   {
+    "id": "squire_01",
+    "name": "in the castle hall",
+    "map": 264,
+    "x": 12,
+    "y": 23,
+    "kind": "work",
+    "native": true
+   },
+   {
+    "id": "girl_03",
+    "name": "in the castle hall",
+    "map": 264,
+    "x": 28,
+    "y": 26,
+    "kind": "work",
+    "native": true
+   },
+   {
+    "id": "soldier_01",
+    "name": "in the castle hall",
+    "map": 264,
+    "x": 12,
+    "y": 8,
+    "kind": "work",
+    "native": true
+   },
+   {
+    "id": "cook_01",
+    "name": "in the castle hall",
+    "map": 264,
+    "x": 28,
+    "y": 9,
+    "kind": "work",
+    "native": true
+   },
+   {
+    "id": "porter_01",
+    "name": "in the castle yard",
+    "map": 265,
+    "x": 14,
+    "y": 34,
+    "kind": "work",
+    "native": true
+   },
+   {
+    "id": "nobleman_01",
+    "name": "in the upper hall",
+    "map": 267,
+    "x": 11,
+    "y": 13,
+    "kind": "work",
+    "native": true
+   },
+   {
+    "id": "lady_01",
+    "name": "near the throne",
+    "map": 283,
+    "x": 79,
+    "y": 34,
+    "kind": "work",
+    "native": true
+   },
+   {
+    "id": "librarian_01_home",
+    "name": "at home",
+    "map": 261,
+    "x": 51,
+    "y": 56,
+    "kind": "home",
+    "face": "down"
+   },
+   {
+    "id": "librarian_01_work",
+    "name": "in the castle library",
+    "map": 264,
+    "x": 20,
+    "y": 24,
+    "kind": "work",
+    "face": "down"
+   },
+   {
+    "id": "healer_01_home",
+    "name": "at home",
+    "map": 261,
+    "x": 44,
+    "y": 59,
+    "kind": "home",
+    "face": "down"
+   },
+   {
+    "id": "healer_01_work",
+    "name": "in the south house",
+    "map": 261,
+    "x": 47,
+    "y": 59,
+    "kind": "work",
+    "face": "down"
+   },
+   {
+    "id": "guard_01_home",
+    "name": "at home",
+    "map": 262,
+    "x": 15,
+    "y": 13,
+    "kind": "home",
+    "face": "down"
+   },
+   {
+    "id": "guard_01_work",
+    "name": "on the market street",
+    "map": 144,
+    "x": 28,
+    "y": 60,
+    "kind": "work",
+    "face": "down"
+   },
+   {
+    "id": "beat_1",
+    "name": "about town",
+    "map": 144,
+    "x": 29,
+    "y": 35,
+    "kind": "beat",
+    "face": "down"
+   },
+   {
+    "id": "beat_2",
+    "name": "about town",
+    "map": 144,
+    "x": 16,
+    "y": 45,
+    "kind": "beat",
+    "face": "down"
+   },
+   {
+    "id": "beat_3",
+    "name": "about town",
+    "map": 144,
+    "x": 40,
+    "y": 36,
+    "kind": "beat",
+    "face": "down"
+   },
+   {
+    "id": "beat_4",
+    "name": "about town",
+    "map": 144,
+    "x": 44,
+    "y": 26,
+    "kind": "beat",
+    "face": "down"
+   },
+   {
+    "id": "storyteller_01_home",
+    "name": "at home",
+    "map": 262,
+    "x": 11,
+    "y": 13,
+    "kind": "home",
+    "face": "down"
+   },
+   {
+    "id": "storyteller_01_work",
+    "name": "at the inn",
+    "map": 144,
+    "x": 39,
+    "y": 59,
+    "kind": "work",
+    "face": "down"
+   },
+   {
+    "id": "dancer_01_home",
+    "name": "at home",
+    "map": 261,
+    "x": 18,
+    "y": 57,
+    "kind": "home",
+    "face": "down"
+   },
+   {
+    "id": "dancer_01_work",
+    "name": "on the market street",
+    "map": 144,
+    "x": 45,
+    "y": 30,
+    "kind": "work",
+    "face": "down"
+   },
+   {
+    "id": "scholar_01_home",
+    "name": "at home",
+    "map": 261,
+    "x": 20,
+    "y": 56,
+    "kind": "home",
+    "face": "down"
+   },
+   {
+    "id": "scholar_01_work",
+    "name": "on the market street",
+    "map": 144,
+    "x": 28,
+    "y": 50,
+    "kind": "work",
+    "face": "down"
+   }
+  ]
+ },
+ {
+  "id": "kippo",
+  "name": "Kippo",
+  "places": [
+   {
+    "id": "washer_01",
+    "name": "by the south path",
+    "map": 168,
+    "x": 25,
+    "y": 38,
+    "kind": "work",
+    "native": true
+   },
+   {
+    "id": "woodman_01",
+    "name": "by the west houses",
+    "map": 168,
+    "x": 11,
+    "y": 24,
+    "kind": "work",
+    "native": true
+   },
+   {
+    "id": "shopgirl_01",
+    "name": "by the shop",
+    "map": 168,
+    "x": 15,
+    "y": 37,
+    "kind": "work",
+    "native": true
+   },
+   {
+    "id": "trader_01",
+    "name": "in the shop",
+    "map": 280,
+    "x": 42,
+    "y": 32,
+    "kind": "work",
+    "native": true
+   },
+   {
+    "id": "wife_01",
+    "name": "in the big house",
+    "map": 280,
+    "x": 53,
+    "y": 13,
+    "kind": "work",
+    "native": true
+   },
+   {
+    "id": "innkeeper_01",
+    "name": "at the inn",
+    "map": 281,
+    "x": 20,
+    "y": 11,
+    "kind": "work",
+    "native": true
+   },
+   {
+    "id": "guide_01_home",
+    "name": "at home",
+    "map": 281,
+    "x": 11,
+    "y": 13,
+    "kind": "home",
+    "face": "down"
+   },
+   {
+    "id": "guide_01_work",
+    "name": "by the north road",
+    "map": 168,
+    "x": 25,
+    "y": 15,
+    "kind": "work",
+    "face": "down"
+   },
+   {
+    "id": "miner_01_home",
+    "name": "at home",
+    "map": 280,
+    "x": 20,
+    "y": 12,
+    "kind": "home",
+    "face": "down"
+   },
+   {
+    "id": "miner_01_work",
+    "name": "by the north road",
+    "map": 168,
+    "x": 30,
+    "y": 26,
+    "kind": "work",
+    "face": "down"
+   },
+   {
+    "id": "shepherd_01_home",
+    "name": "at home",
+    "map": 280,
+    "x": 11,
+    "y": 11,
+    "kind": "home",
+    "face": "down"
+   },
+   {
+    "id": "shepherd_01_work",
+    "name": "by the west houses",
+    "map": 168,
+    "x": 14,
+    "y": 26,
+    "kind": "work",
+    "face": "down"
+   }
+  ]
+ },
+ {
+  "id": "mandala",
+  "name": "Mandala",
+  "places": [
+   {
+    "id": "monk_01",
+    "name": "on the upper path",
+    "map": 63,
+    "x": 10,
+    "y": 18,
+    "kind": "work",
+    "native": true
+   },
+   {
+    "id": "climber_01",
+    "name": "on the high ledge",
+    "map": 63,
+    "x": 15,
+    "y": 9,
+    "kind": "work",
+    "native": true
+   },
+   {
+    "id": "herder_01",
+    "name": "by the lower path",
+    "map": 63,
+    "x": 32,
+    "y": 30,
+    "kind": "work",
+    "native": true
+   },
+   {
+    "id": "wife_01",
+    "name": "by the lower houses",
+    "map": 63,
+    "x": 22,
+    "y": 29,
+    "kind": "work",
+    "native": true
+   },
+   {
+    "id": "novice_01",
+    "name": "by the stairs",
+    "map": 63,
+    "x": 25,
+    "y": 24,
+    "kind": "work",
+    "native": true
+   },
+   {
+    "id": "keeper_01",
+    "name": "in the prayer hall",
+    "map": 64,
+    "x": 25,
+    "y": 44,
+    "kind": "work",
+    "native": true
+   },
+   {
+    "id": "flower_01",
+    "name": "by the altar",
+    "map": 64,
+    "x": 13,
+    "y": 55,
+    "kind": "work",
+    "native": true
+   },
+   {
+    "id": "bellgirl_01",
+    "name": "in the prayer hall",
+    "map": 64,
+    "x": 12,
+    "y": 44,
+    "kind": "work",
+    "native": true
+   },
+   {
+    "id": "innkeeper_01",
+    "name": "at the inn",
+    "map": 341,
+    "x": 20,
+    "y": 11,
+    "kind": "work",
+    "native": true
+   },
+   {
+    "id": "trader_01",
+    "name": "in the shop",
+    "map": 342,
+    "x": 31,
+    "y": 13,
+    "kind": "work",
+    "native": true
+   },
+   {
+    "id": "host_01",
+    "name": "in the guest house",
+    "map": 342,
+    "x": 16,
+    "y": 9,
+    "kind": "work",
+    "native": true
+   },
+   {
+    "id": "hostess_01",
+    "name": "in the guest house",
+    "map": 342,
+    "x": 13,
+    "y": 12,
+    "kind": "work",
+    "native": true
+   }
+  ]
+ },
+ {
+  "id": "goldcity",
+  "name": "Gold City",
+  "places": [
+   {
+    "id": "clerk_01",
+    "name": "on the south street",
+    "map": 113,
+    "x": 35,
+    "y": 41,
+    "kind": "work",
+    "native": true
+   },
+   {
+    "id": "polisher_01",
+    "name": "on the main street",
+    "map": 113,
+    "x": 25,
+    "y": 29,
+    "kind": "work",
+    "native": true
+   },
+   {
+    "id": "guide_01",
+    "name": "on the north street",
+    "map": 113,
+    "x": 41,
+    "y": 17,
+    "kind": "work",
+    "native": true
+   },
+   {
+    "id": "trader_01",
+    "name": "in the shop",
+    "map": 125,
+    "x": 24,
+    "y": 32,
+    "kind": "work",
+    "native": true
+   },
+   {
+    "id": "smith_01",
+    "name": "in the armour shop",
+    "map": 125,
+    "x": 40,
+    "y": 50,
+    "kind": "work",
+    "native": true
+   },
+   {
+    "id": "hostess_01",
+    "name": "in the visitors' hall",
+    "map": 125,
+    "x": 46,
+    "y": 32,
+    "kind": "work",
+    "native": true
+   },
+   {
+    "id": "maid_01",
+    "name": "in the east house",
+    "map": 125,
+    "x": 66,
+    "y": 34,
+    "kind": "work",
+    "native": true
+   },
+   {
+    "id": "twin_01",
+    "name": "at the palace door",
+    "map": 125,
+    "x": 16,
+    "y": 13,
+    "kind": "work",
+    "native": true
+   },
+   {
+    "id": "twin_02",
+    "name": "at the palace door",
+    "map": 125,
+    "x": 13,
+    "y": 16,
+    "kind": "work",
+    "native": true
+   },
+   {
+    "id": "miner_01_home",
+    "name": "at home",
+    "map": 125,
+    "x": 44,
+    "y": 52,
+    "kind": "home",
+    "face": "down"
+   },
+   {
+    "id": "miner_01_work",
+    "name": "on the main street",
+    "map": 113,
+    "x": 32,
+    "y": 33,
+    "kind": "work",
+    "face": "down"
+   },
+   {
+    "id": "jeweller_01_home",
+    "name": "at home",
+    "map": 125,
+    "x": 23,
+    "y": 30,
+    "kind": "home",
+    "face": "down"
+   },
+   {
+    "id": "jeweller_01_work",
+    "name": "in the visitors' hall",
+    "map": 113,
+    "x": 28,
+    "y": 29,
+    "kind": "work",
+    "face": "down"
+   }
+  ]
+ },
+ {
+  "id": "southtown",
+  "name": "Southtown",
+  "places": [
+   {
+    "id": "porter_01",
+    "name": "by the west houses",
+    "map": 114,
+    "x": 34,
+    "y": 26,
+    "kind": "work",
+    "native": true
+   },
+   {
+    "id": "gossip_01",
+    "name": "on the south street",
+    "map": 114,
+    "x": 26,
+    "y": 54,
+    "kind": "work",
+    "native": true
+   },
+   {
+    "id": "boy_01",
+    "name": "on the south street",
+    "map": 114,
+    "x": 35,
+    "y": 50,
+    "kind": "work",
+    "native": true
+   },
+   {
+    "id": "grandpa_01",
+    "name": "by the east wall",
+    "map": 114,
+    "x": 49,
+    "y": 54,
+    "kind": "work",
+    "native": true
+   },
+   {
+    "id": "innkeeper_01",
+    "name": "at the inn",
+    "map": 127,
+    "x": 24,
+    "y": 12,
+    "kind": "work",
+    "native": true
+   },
+   {
+    "id": "trader_01",
+    "name": "in the shop",
+    "map": 127,
+    "x": 52,
+    "y": 57,
+    "kind": "work",
+    "native": true
+   },
+   {
+    "id": "dockman_01",
+    "name": "in the workers' house",
+    "map": 124,
+    "x": 37,
+    "y": 69,
+    "kind": "work",
+    "native": true
+   },
+   {
+    "id": "seamstress_01",
+    "name": "in the workers' house",
+    "map": 124,
+    "x": 43,
+    "y": 70,
+    "kind": "work",
+    "native": true
+   },
+   {
+    "id": "nurse_01_home",
+    "name": "at home",
+    "map": 124,
+    "x": 40,
+    "y": 72,
+    "kind": "home",
+    "face": "down"
+   },
+   {
+    "id": "nurse_01_work",
+    "name": "in the workers' house",
+    "map": 114,
+    "x": 30,
+    "y": 55,
+    "kind": "work",
+    "face": "down"
+   },
+   {
+    "id": "inspector_01_home",
+    "name": "at home",
+    "map": 127,
+    "x": 16,
+    "y": 14,
+    "kind": "home",
+    "face": "down"
+   },
+   {
+    "id": "inspector_01_work",
+    "name": "on the south street",
+    "map": 114,
+    "x": 28,
+    "y": 54,
+    "kind": "work",
+    "face": "down"
+   },
+   {
+    "id": "busker_01_home",
+    "name": "at home",
+    "map": 127,
+    "x": 11,
+    "y": 14,
+    "kind": "home",
+    "face": "down"
+   },
+   {
+    "id": "busker_01_work",
+    "name": "at the inn",
+    "map": 114,
+    "x": 27,
+    "y": 52,
+    "kind": "work",
+    "face": "down"
+   }
+  ]
+ },
+ {
+  "id": "northtown",
+  "name": "Northtown",
+  "places": [
+   {
+    "id": "widow_01",
+    "name": "on the main street",
+    "map": 115,
+    "x": 36,
+    "y": 43,
+    "kind": "work",
+    "native": true
+   },
+   {
+    "id": "baker_01",
+    "name": "on the main street",
+    "map": 115,
+    "x": 42,
+    "y": 39,
+    "kind": "work",
+    "native": true
+   },
+   {
+    "id": "herald_01",
+    "name": "by the palace road",
+    "map": 115,
+    "x": 31,
+    "y": 30,
+    "kind": "work",
+    "native": true
+   },
+   {
+    "id": "candygirl_01",
+    "name": "by the ruins",
+    "map": 115,
+    "x": 43,
+    "y": 27,
+    "kind": "work",
+    "native": true
+   },
+   {
+    "id": "kid_01",
+    "name": "on the south side",
+    "map": 115,
+    "x": 46,
+    "y": 50,
+    "kind": "work",
+    "native": true
+   },
+   {
+    "id": "hostess_01",
+    "name": "in the cafe",
+    "map": 123,
+    "x": 77,
+    "y": 35,
+    "kind": "work",
+    "native": true
+   },
+   {
+    "id": "runner_01",
+    "name": "behind the cafe",
+    "map": 123,
+    "x": 70,
+    "y": 37,
+    "kind": "work",
+    "native": true
+   },
+   {
+    "id": "regular_01",
+    "name": "in the cafe",
+    "map": 123,
+    "x": 73,
+    "y": 54,
+    "kind": "work",
+    "native": true
+   },
+   {
+    "id": "oldman_01",
+    "name": "in the cafe",
+    "map": 123,
+    "x": 87,
+    "y": 64,
+    "kind": "work",
+    "native": true
+   },
+   {
+    "id": "lookout_01",
+    "name": "by the cafe window",
+    "map": 123,
+    "x": 92,
+    "y": 57,
+    "kind": "work",
+    "native": true
+   },
+   {
+    "id": "cook_01",
+    "name": "in the cafe",
+    "map": 123,
+    "x": 79,
+    "y": 59,
+    "kind": "work",
+    "native": true
+   },
+   {
+    "id": "innkeeper_01",
+    "name": "at the inn",
+    "map": 126,
+    "x": 24,
+    "y": 12,
+    "kind": "work",
+    "native": true
+   },
+   {
+    "id": "armourer_01",
+    "name": "in the armour shop",
+    "map": 126,
+    "x": 93,
+    "y": 35,
+    "kind": "work",
+    "native": true
+   },
+   {
+    "id": "sailor_01",
+    "name": "in the guest house",
+    "map": 126,
+    "x": 67,
+    "y": 34,
+    "kind": "work",
+    "native": true
+   },
+   {
+    "id": "optimist_01",
+    "name": "in the guest house",
+    "map": 126,
+    "x": 89,
+    "y": 17,
+    "kind": "work",
+    "native": true
+   },
+   {
+    "id": "bath_01",
+    "name": "in the bath rooms",
+    "map": 126,
+    "x": 62,
+    "y": 17,
+    "kind": "work",
+    "native": true
+   },
+   {
+    "id": "niece_01",
+    "name": "in the big house",
+    "map": 138,
+    "x": 75,
+    "y": 10,
+    "kind": "work",
+    "native": true
+   },
+   {
+    "id": "quill_01",
+    "name": "in the row house",
+    "map": 138,
+    "x": 26,
+    "y": 31,
+    "kind": "work",
+    "native": true
+   },
+   {
+    "id": "mother_01",
+    "name": "in the row house",
+    "map": 138,
+    "x": 11,
+    "y": 31,
+    "kind": "work",
+    "native": true
+   },
+   {
+    "id": "son_01",
+    "name": "in the row house",
+    "map": 138,
+    "x": 15,
+    "y": 37,
+    "kind": "work",
+    "native": true
+   },
+   {
+    "id": "professor_01",
+    "name": "in the study",
+    "map": 138,
+    "x": 59,
+    "y": 9,
+    "kind": "work",
+    "native": true
+   },
+   {
+    "id": "singer_01_home",
+    "name": "at home",
+    "map": 126,
+    "x": 17,
+    "y": 14,
+    "kind": "home",
+    "face": "down"
+   },
+   {
+    "id": "singer_01_work",
+    "name": "in the cafe",
+    "map": 115,
+    "x": 40,
+    "y": 44,
+    "kind": "work",
+    "face": "down"
+   },
+   {
+    "id": "veteran_01_home",
+    "name": "at home",
+    "map": 126,
+    "x": 12,
+    "y": 14,
+    "kind": "home",
+    "face": "down"
+   },
+   {
+    "id": "veteran_01_work",
+    "name": "on the main street",
+    "map": 115,
+    "x": 42,
+    "y": 43,
+    "kind": "work",
+    "face": "down"
+   }
+  ]
+ },
+ {
+  "id": "kakkara",
+  "name": "Kakkara",
+  "places": [
+   {
+    "id": "watergirl_01",
+    "name": "by the west palms",
+    "map": 89,
+    "x": 11,
+    "y": 11,
+    "kind": "work",
+    "native": true
+   },
+   {
+    "id": "boy_01",
+    "name": "by the oasis",
+    "map": 89,
+    "x": 24,
+    "y": 23,
+    "kind": "work",
+    "native": true
+   },
+   {
+    "id": "girl_01",
+    "name": "on the south side",
+    "map": 89,
+    "x": 17,
+    "y": 40,
+    "kind": "work",
+    "native": true
+   },
+   {
+    "id": "trader_01",
+    "name": "at the market tent",
+    "map": 89,
+    "x": 33,
+    "y": 25,
+    "kind": "work",
+    "native": true
+   },
+   {
+    "id": "guide_01",
+    "name": "by the east road",
+    "map": 89,
+    "x": 29,
+    "y": 33,
+    "kind": "work",
+    "native": true
+   },
+   {
+    "id": "wellkeeper_01",
+    "name": "by the oasis",
+    "map": 89,
+    "x": 33,
+    "y": 14,
+    "kind": "work",
+    "native": true
+   },
+   {
+    "id": "innkeeper_01",
+    "name": "at the inn",
+    "map": 376,
+    "x": 20,
+    "y": 11,
+    "kind": "work",
+    "native": true
+   }
+  ]
+ },
+ {
+  "id": "tasnica",
+  "name": "Tasnica",
+  "places": [
+   {
+    "id": "maid_01",
+    "name": "in the west wing",
+    "map": 36,
+    "x": 8,
+    "y": 32,
+    "kind": "work",
+    "native": true
+   },
+   {
+    "id": "girl_01",
+    "name": "in the east wing",
+    "map": 36,
+    "x": 36,
+    "y": 33,
+    "kind": "work",
+    "native": true
+   },
+   {
+    "id": "archivist_01",
+    "name": "in the west wing",
+    "map": 36,
+    "x": 19,
+    "y": 15,
+    "kind": "work",
+    "native": true
+   },
+   {
+    "id": "guard_01",
+    "name": "on the castle square",
+    "map": 37,
+    "x": 25,
+    "y": 83,
+    "kind": "work",
+    "native": true
+   },
+   {
+    "id": "fan_01",
+    "name": "on the castle square",
+    "map": 37,
+    "x": 31,
+    "y": 80,
+    "kind": "work",
+    "native": true
+   },
+   {
+    "id": "florist_01",
+    "name": "on the castle square",
+    "map": 37,
+    "x": 23,
+    "y": 83,
+    "kind": "work",
+    "native": true
+   },
+   {
+    "id": "trader_01",
+    "name": "on the castle square",
+    "map": 37,
+    "x": 38,
+    "y": 81,
+    "kind": "work",
+    "native": true
+   }
+  ]
+ },
+ {
+  "id": "resort",
+  "name": "the Ice Resort",
+  "places": [
+   {
+    "id": "host_01",
+    "name": "by the warm pool",
+    "map": 194,
+    "x": 23,
+    "y": 27,
+    "kind": "work",
+    "native": true
+   },
+   {
+    "id": "settler_01",
+    "name": "by the west huts",
+    "map": 194,
+    "x": 10,
+    "y": 17,
+    "kind": "work",
+    "native": true
+   },
+   {
+    "id": "rich_01",
+    "name": "by the west huts",
+    "map": 194,
+    "x": 9,
+    "y": 29,
+    "kind": "work",
+    "native": true
+   },
+   {
+    "id": "husband_01",
+    "name": "in the north hut",
+    "map": 335,
+    "x": 38,
+    "y": 12,
+    "kind": "work",
+    "native": true
+   },
+   {
+    "id": "retired_01",
+    "name": "in the south hut",
+    "map": 335,
+    "x": 41,
+    "y": 58,
+    "kind": "work",
+    "native": true
+   },
+   {
+    "id": "villa_01",
+    "name": "in the south hut",
+    "map": 335,
+    "x": 52,
+    "y": 56,
+    "kind": "work",
+    "native": true
+   }
+  ]
+ }
+]

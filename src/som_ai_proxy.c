@@ -1409,6 +1409,7 @@ static void som_soc_event(unsigned kind,unsigned faction,const char *who,const c
 static void som_soc_general(unsigned kind,const SomGeneral *g);
 static void som_soc_broken(const SomWorldObject *o);
 static int som_soc_command(const char *command);
+static int som_folk_command(const char *c);
 static void som_generals_save(void);
 static unsigned som_eco_destroy_supplies(unsigned n);
 static void som_world_on_save(uint64_t fp){
@@ -1561,6 +1562,9 @@ static void som_look_store(SomProgress *p){
 static const char *prog_look_dir(void);
 static void som_people_saved(const char *dir,uint64_t owner);          /* som_character_play.h */
 static void som_people_loaded(const char *dir,uint64_t owner);
+static void som_folk_saved(const char *dir,uint64_t owner);            /* som_folk_play.h */
+static void som_folk_loaded(const char *dir,uint64_t owner);
+static uint32_t som_who(unsigned map,unsigned record,unsigned kind);   /* everybody's identity: som_folk_play.h */
 /* The save's own look file; without one (saves before it), the record's
  * "look1" lines become looks. keep: a new game keeps what the naming page
  * just made. file 0: a save state without looks, only its record counts. */
@@ -14879,6 +14883,7 @@ static int som_handle_command(const char *command){
         return 1;
     }
     {const int r=som_soc_command(command);if(r>=0)return r;}
+    {const int r=som_folk_command(command);if(r>=0)return r;}
     {   /* "parley_roll <0-3>" (tests): fixes the dice of the generals' answers */
         int roll=0;
         if(sscanf(command,"parley_roll %d",&roll)==1){som_parley_test_roll(roll);return 1;}
@@ -19218,7 +19223,7 @@ static unsigned som_soc_people(const uint8_t *ram,ScActor *out,int ox,int oy,int
         const uint8_t *o=ram+0xE000u+0x200u*slot;
         const int x=(int)som_word(o+2),y=(int)som_word(o+4);
         if(o[0]!=1u||!sc_calling(o[0x3Du])||abs(x-ox)>rx||abs(y-oy)>ry)continue;
-        out[n++]=(ScActor){sc_id(map,som_word(o+0x34u)>>4,o[0x3Du]),x,y,(uint8_t)slot,(uint8_t)(abs(x-ox)>120||abs(y-oy)>100?2u:0u)};
+        out[n++]=(ScActor){som_who(map,som_word(o+0x34u)>>4&63u,o[0x3Du]),x,y,(uint8_t)slot,(uint8_t)(abs(x-ox)>120||abs(y-oy)>100?2u:0u)};
     }
     return n;
 }
@@ -19260,7 +19265,7 @@ static void som_soc_ask_frame(uint8_t *ram){
         if(npc<0x600u||npc>=0x1800u||(npc&0x1FFu))return;
         const uint8_t *o=ram+0xE000u+npc;size_t size=0;const uint8_t *rom=som_art_rom(&size);
         if(o[0]!=1u||!sc_calling(o[0x3Du])||mp_host_kind(rom,size,o[0x3Du],som_word(o+0x3Eu)&0x7FFu))return;
-        const uint32_t id=sc_id(map,som_word(o+0x34u)>>4,o[0x3Du]);
+        const uint32_t id=som_who(map,som_word(o+0x34u)>>4&63u,o[0x3Du]);
         const unsigned ev=sc_question_about(&society,id,world_clock);
         if(ev>=SC_EVENTS)return;
         soc_ask.stage=SOC_Q_TALK;soc_ask.ev=ev;soc_ask.serial=society.event[ev].serial;soc_ask.id=id;soc_ask.map=map;soc_ask.slot=npc>>9;return;
@@ -19358,7 +19363,7 @@ static int som_soc_command(const char *command){
         for(unsigned slot=3;ram&&slot<12u;slot++){
             const uint8_t *o=ram+0xE000u+0x200u*slot;
             if(o[0]!=1u||!sc_calling(o[0x3Du]))continue;
-            const uint32_t id=sc_id(som_word(ram+0xDCu)&0x1FFu,som_word(o+0x34u)>>4,o[0x3Du]);
+            const uint32_t id=som_who(som_word(ram+0xDCu)&0x1FFu,som_word(o+0x34u)>>4&63u,o[0x3Du]);
             const ScPerson *p=sc_find(&society,id);
             fprintf(stderr,"[som-ai] SOCIETY slot %u kind %02X %s at %u,%u: knows %04lX, saw %04lX, opinion %d, met %u\n",slot,o[0x3Du],sc_name(id),
                     som_word(o+2),som_word(o+4),(unsigned long)sc_known(&society,id,world_clock),(unsigned long)(p?p->saw:0u),p?p->party:0,p?p->met:0u);
@@ -19367,6 +19372,7 @@ static int som_soc_command(const char *command){
     }
     return 0;
 }
+#include "som_folk_play.h"
 static void som_generals_frame(void){
     if((!generals_on&&!ecology_applied&&!som_gar_active())||!game_loaded||!on_turbo||!backend_retro_get_memory_data||
        backend_retro_get_memory_size(RETRO_MEMORY_SYSTEM_RAM)!=SOM_WRAM_SIZE)return;
@@ -22212,7 +22218,7 @@ static void som_video_refresh_inner(const void *data,unsigned width,unsigned hei
     som_banter_view(hud_ram,cam_look,width,height,pitch,menu||overlay.frames_left||camera.window||town.active);
     if(!menu&&som_render_policy_allows(&video_policy,SOM_RV_BANTER))som_shadows_view(hud_ram,cam_look,width,height,pitch);
     if(!menu&&som_render_policy_allows(&video_policy,SOM_RV_BANTER)){som_exp_view(hud_ram,width,height,pitch);som_gar_view(hud_ram,width,height,pitch);som_hub_view(hud_ram,cam_look,width,height,pitch);som_spy_view(hud_ram,width,height,pitch);if(som_it_active())som_it_view(som_live_wram(),cam_look,width,height,pitch);}
-    if(!menu&&som_render_policy_allows(&video_policy,SOM_RV_BANTER)){som_parley_view(hud_ram,cam_look,width,height,pitch);som_society_view(hud_ram,cam_look,width,height,pitch);}
+    if(!menu&&som_render_policy_allows(&video_policy,SOM_RV_BANTER)){som_parley_view(hud_ram,cam_look,width,height,pitch);som_folk_view(hud_ram,cam_look,width,height,pitch);som_society_view(hud_ram,cam_look,width,height,pitch);}
     if(cam_look&&cam_texts)
         som_cam_composite_ui(overlay_frame,cam_bytes,cam_text,cam_texts,
                              width==2u*SOM_CAM_W&&height==2u*SOM_CAM_H);
@@ -22975,7 +22981,7 @@ static size_t som_env_state_size(void){
  * Layout 2: a container after the core's bytes, one checked frame per
  * section. Layout 1 (main before A4.3) is still read, and written when
  * FLXTR_SOM_STATE_LAYOUT=1 (tests: states as the previous build made them). */
-enum {SOM_SEC_PROG,SOM_SEC_ENV,SOM_SEC_WORLD,SOM_SEC_GENS,SOM_SEC_MAPGEN,SOM_SEC_MODE,SOM_SEC_INTR,SOM_SEC_LOOK,SOM_SEC_PEOPLE,SOM_SEC_N};
+enum {SOM_SEC_PROG,SOM_SEC_ENV,SOM_SEC_WORLD,SOM_SEC_GENS,SOM_SEC_MAPGEN,SOM_SEC_MODE,SOM_SEC_INTR,SOM_SEC_LOOK,SOM_SEC_PEOPLE,SOM_SEC_FOLK,SOM_SEC_N};
 static const SomStateSectionDef som_state_defs[SOM_SEC_N]={
     {"PROG","progression",2,2,SOM_PROG_TRAILER_SIZE},
     {"ENVI","environment",1,1,SOM_ENV_SAVE_SIZE},
@@ -22986,13 +22992,14 @@ static const SomStateSectionDef som_state_defs[SOM_SEC_N]={
     {"INTR","intrigue",1,1,1u<<20},               /* som_intrigue_play.h: only while such a game runs */
     {"LOOK","looks",1,1,SOM_LOOK_PARTY_TEXT},      /* som_party_looks_format; older cores skip it */
     {"PEOP","people",1,1,SOM_PEOPLE_TEXT},         /* som_character.h: who was changed; older cores skip it */
+    {"FOLK","folk",1,1,FK_SAVE},                  /* som_folk.h: who was met, work, skills; older cores skip it */
 };
 static const SomStateLegacy som_state_legacy={
     SOM_PROG_TRAILER_SIZE,SOM_ENV_SAVE_SIZE,SOM_WORLD_STATE_MAGIC,SOM_GEN_STATE_MAGIC,SOM_MAPGEN_STATE_MAGIC,
     SOM_MAPGEN_STATE_SIZE,1u,1u,SOM_SEC_PROG,SOM_SEC_ENV,SOM_SEC_WORLD,SOM_SEC_GENS,SOM_SEC_MAPGEN};
 /* What the runtime keeps when a section is unusable (one line names it). */
 static const char *const som_state_kept[SOM_SEC_N]={"progression kept","surfaces cleared","world kept as it was",
-                                                    "generals kept","treated as absent","no mode record","the party goes home","the progression record's","nobody changed"};
+                                                    "generals kept","treated as absent","no mode record","the party goes home","the progression record's","nobody changed","nobody met yet"};
 static int som_state_legacy_layout(void){
     const char *v=getenv("FLXTR_SOM_STATE_LAYOUT");
     return v&&!strcmp(v,"1");
@@ -23011,6 +23018,7 @@ static void som_state_bounds(size_t len[SOM_SEC_N]){
     len[SOM_SEC_INTR]=som_mode_state_size()?som_it_state_size():0u;
     len[SOM_SEC_LOOK]=SOM_LOOK_PARTY_TEXT;
     len[SOM_SEC_PEOPLE]=SOM_PEOPLE_TEXT;
+    len[SOM_SEC_FOLK]=FK_SAVE;
 }
 RETRO_API size_t retro_serialize_size(void){
     load_backend();
@@ -23089,6 +23097,10 @@ static void som_state_write_sections(uint8_t *out,size_t cap){
     if((p=som_ss_payload(&w,&room))&&room){
         const size_t n=som_people_text((char*)p,room);
         if(!n||!som_ss_close(&w,som_state_defs[SOM_SEC_PEOPLE].tag,1,n))fprintf(stderr,"[som-ai] PEOPLE did not fit in the save state\n");
+    }
+    if((p=som_ss_payload(&w,&room))&&room){
+        const size_t n=som_folk_state((char*)p,room);
+        if(n&&!som_ss_close(&w,som_state_defs[SOM_SEC_FOLK].tag,1,n))fprintf(stderr,"[som-ai] FOLK did not fit in the save state\n");
     }
     som_ss_finish(&w);
 }
@@ -23225,6 +23237,10 @@ RETRO_API bool retro_unserialize(const void *data,size_t size){
                     static char who[SOM_PEOPLE_TEXT];const size_t k=sec[SOM_SEC_PEOPLE].len;
                     memcpy(who,bytes+sec[SOM_SEC_PEOPLE].at,k);who[k]=0;som_people_read(&people,who);
                 }else som_people_loaded(prog_look_dir(),prog.owner);          /* a state from before: the save's own file */
+                if(sec[SOM_SEC_FOLK].status==SOM_SS_OK&&sec[SOM_SEC_FOLK].len<FK_SAVE){
+                    static char met[FK_SAVE];const size_t k=sec[SOM_SEC_FOLK].len;
+                    memcpy(met,bytes+sec[SOM_SEC_FOLK].at,k);met[k]=0;som_folk_restore(met);
+                }else som_folk_restore(NULL);
             }
             prog_session_first=0;prog_was_field=1;
             fprintf(stderr,"[som-ai] PROGRESS restored from the save state (slot %u): class %u (classless %u)\n",
@@ -24842,6 +24858,7 @@ static void som_run_frame(void){
     if(on_turbo){som_goblin_patrol_frame();som_goblin_appearance_frame();}
     som_generals_frame();
     som_look_occasion_frame();
+    som_folk_frame();
     som_society_frame();
     if(on_turbo)som_enemy_intent_frame();        /* one resolved result per monster (Phase F-I 7) */
     /* No automatic hero VRAM caching: old monster-style snapshots garbled art. */

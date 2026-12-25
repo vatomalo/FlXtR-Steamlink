@@ -1,0 +1,269 @@
+[
+ {
+  "id": "kippo.washer.01",
+  "name": "Greta",
+  "settlement": "kippo",
+  "kind": "C5",
+  "occupation": "villager",
+  "personality": {
+   "warmth": 7,
+   "formality": 3,
+   "suspicion": 1,
+   "ambition": 6,
+   "honesty": 8,
+   "sociability": 6
+  },
+  "villager": [
+   {
+    "map": 168,
+    "record": 0
+   }
+  ],
+  "workplace": "washer_01",
+  "schedule": "always",
+  "relationships": {
+   "kippo.shopgirl.01": "niece"
+  },
+  "says": {
+   "self": "You are drying in my laundry's light. No, stay, you look like you need the sun too.",
+   "town": "Four chimneys, one road, no secrets. Kippo is a small pot with a loose lid."
+  }
+ },
+ {
+  "id": "kippo.woodman.01",
+  "name": "Haldor",
+  "settlement": "kippo",
+  "kind": "C4",
+  "occupation": "lumberjack",
+  "offers": "lumberjack",
+  "personality": {
+   "formality": 4,
+   "humour": 3,
+   "suspicion": 6,
+   "confidence": 4,
+   "honesty": 6,
+   "sociability": 3,
+   "patience": 6
+  },
+  "villager": [
+   {
+    "map": 168,
+    "record": 1
+   }
+  ],
+  "workplace": "woodman_01",
+  "schedule": "always",
+  "relationships": {
+   "kippo.washer.01": "wife"
+  },
+  "says": {
+   "self": "I cut where the hill allows it. Hills hold a grudge.",
+   "way": "The dwarves live up in the cave to the north. They pay for timber in good iron."
+  }
+ },
+ {
+  "id": "kippo.shopgirl.01",
+  "name": "Tilda",
+  "settlement": "kippo",
+  "kind": "C8",
+  "occupation": "shopkeeper",
+  "personality": {
+   "warmth": 8,
+   "formality": 3,
+   "humour": 7,
+   "suspicion": 1,
+   "confidence": 7,
+   "ambition": 8,
+   "sociability": 7,
+   "patience": 3
+  },
+  "villager": [
+   {
+    "map": 168,
+    "record": 2
+   }
+  ],
+  "workplace": "shopgirl_01",
+  "schedule": "always",
+  "relationships": {
+   "kippo.trader.01": "father"
+  },
+  "says": {
+   "self": "Dad says I'm the best sign he ever put up.",
+   "work": "You have to say the price fast and the smile slow. I practise on the goat."
+  }
+ },
+ {
+  "id": "kippo.trader.01",
+  "name": "Ragnar",
+  "settlement": "kippo",
+  "kind": "CF",
+  "occupation": "shopkeeper",
+  "offers": "shopkeeper",
+  "personality": {
+   "formality": 4,
+   "humour": 6,
+   "suspicion": 4,
+   "ambition": 7,
+   "sociability": 7
+  },
+  "villager": [
+   {
+    "map": 280,
+    "record": 0
+   }
+  ],
+  "workplace": "trader_01",
+  "schedule": "always",
+  "relationships": {
+   "kippo.shopgirl.01": "daughter"
+  },
+  "says": {
+   "self": "If I don't have it, you don't need it. If you need it, it comes on market day.",
+   "town": "We are the last shop before the caves. That is why the bandages are by the door."
+  }
+ },
+ {
+  "id": "kippo.wife.01",
+  "name": "Annika",
+  "settlement": "kippo",
+  "kind": "C6",
+  "occupation": "baker",
+  "personality": {
+   "warmth": 7,
+   "formality": 4,
+   "suspicion": 2,
+   "ambition": 6,
+   "honesty": 7,
+   "sociability": 6,
+   "patience": 6
+  },
+  "villager": [
+   {
+    "map": 280,
+    "record": 1
+   }
+  ],
+  "workplace": "wife_01",
+  "schedule": "always",
+  "relationships": {
+   "kippo.washer.01": "friend"
+  },
+  "says": {
+   "self": "My husband's brothers eat like a landslide. I bake in shifts.",
+   "work": "Rye, water, salt, and a cloth that nobody uses for anything else. Nobody!"
+  }
+ },
+ {
+  "id": "kippo.innkeeper.01",
+  "name": "Sven",
+  "settlement": "kippo",
+  "kind": "CF",
+  "occupation": "innkeeper",
+  "offers": "innkeeper",
+  "personality": {
+   "warmth": 6,
+   "humour": 4,
+   "suspicion": 3,
+   "confidence": 4,
+   "ambition": 6,
+   "honesty": 7,
+   "sociability": 6
+  },
+  "villager": [
+   {
+    "map": 281,
+    "record": 0
+   }
+  ],
+  "workplace": "innkeeper_01",
+  "schedule": "always",
+  "relationships": {
+   "kippo.guide.01": "guest"
+  },
+  "says": {
+   "self": "Beds for dwarves, beds for people. I had one of each length once. Now I have a saw.",
+   "town": "Guests come down from the mountain very quiet and very hungry. I like them."
+  }
+ },
+ {
+  "id": "kippo.guide.01",
+  "name": "Astrid",
+  "settlement": "kippo",
+  "kind": "C5",
+  "occupation": "guide",
+  "personality": {
+   "formality": 4,
+   "humour": 6,
+   "suspicion": 4,
+   "confidence": 7,
+   "ambition": 7,
+   "honesty": 6,
+   "sociability": 6,
+   "patience": 6
+  },
+  "home": "guide_01_home",
+  "workplace": "guide_01_work",
+  "priority": 7,
+  "schedule": "round2",
+  "relationships": {
+   "kippo.innkeeper.01": "host"
+  },
+  "says": {
+   "self": "I take people up to the caves, and usually the same number back.",
+   "way": "Stay left in the caves until you hear hammers. Right is where the hammers stopped."
+  }
+ },
+ {
+  "id": "kippo.miner.01",
+  "name": "Torvald",
+  "settlement": "kippo",
+  "kind": "C4",
+  "occupation": "miner",
+  "personality": {
+   "warmth": 4,
+   "formality": 3,
+   "suspicion": 6,
+   "confidence": 4,
+   "honesty": 6,
+   "sociability": 4
+  },
+  "home": "miner_01_home",
+  "workplace": "miner_01_work",
+  "priority": 5,
+  "schedule": "early2",
+  "relationships": {
+   "kippo.woodman.01": "friend"
+  },
+  "says": {
+   "self": "The dwarves let me dig in the bad corner. It is a very good bad corner.",
+   "work": "Listen to the props. Wood sings before it breaks. Iron only breaks."
+  }
+ },
+ {
+  "id": "kippo.shepherd.01",
+  "name": "Ylva",
+  "settlement": "kippo",
+  "kind": "C6",
+  "occupation": "farmer",
+  "personality": {
+   "warmth": 7,
+   "formality": 2,
+   "suspicion": 3,
+   "ambition": 6,
+   "honesty": 7,
+   "patience": 9
+  },
+  "home": "shepherd_01_home",
+  "workplace": "shepherd_01_work",
+  "priority": 5,
+  "schedule": "early2",
+  "relationships": {
+   "kippo.washer.01": "aunt"
+  },
+  "says": {
+   "self": "Eleven sheep. Twelve if you count the one that thinks it is a dog.",
+   "work": "You don't lead sheep. You walk where they were going anyway, and look sure of it."
+  }
+ }
+]

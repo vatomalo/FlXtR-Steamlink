@@ -1,0 +1,86 @@
+[
+ {
+  "id": "resort.host.01",
+  "name": "Leandro",
+  "class": "villager",
+  "body": "human.man",
+  "occupation": "waiter",
+  "bind": [
+   {
+    "map": 194,
+    "record": 4,
+    "kind": "C4"
+   }
+  ]
+ },
+ {
+  "id": "resort.settler.01",
+  "name": "Marisol",
+  "class": "villager",
+  "body": "human.woman",
+  "occupation": "waiter",
+  "bind": [
+   {
+    "map": 194,
+    "record": 5,
+    "kind": "C5"
+   }
+  ]
+ },
+ {
+  "id": "resort.rich.01",
+  "name": "Dolores",
+  "class": "villager",
+  "body": "human.woman",
+  "occupation": "noble",
+  "bind": [
+   {
+    "map": 194,
+    "record": 6,
+    "kind": "C6"
+   }
+  ]
+ },
+ {
+  "id": "resort.husband.01",
+  "name": "Bertram",
+  "class": "villager",
+  "body": "human.man",
+  "occupation": "noble",
+  "bind": [
+   {
+    "map": 335,
+    "record": 3,
+    "kind": "C4"
+   }
+  ]
+ },
+ {
+  "id": "resort.retired.01",
+  "name": "Leopoldo",
+  "class": "villager",
+  "body": "human.man",
+  "occupation": "guard",
+  "bind": [
+   {
+    "map": 335,
+    "record": 4,
+    "kind": "C4"
+   }
+  ]
+ },
+ {
+  "id": "resort.villa.01",
+  "name": "Esmeralda",
+  "class": "villager",
+  "body": "human.woman",
+  "occupation": "noble",
+  "bind": [
+   {
+    "map": 335,
+    "record": 5,
+    "kind": "C5"
+   }
+  ]
+ }
+]

@@ -1,0 +1,897 @@
+[
+ {
+  "id": "pandora.clerk.01",
+  "name": "Merrin",
+  "settlement": "pandora",
+  "kind": "C4",
+  "occupation": "administrator",
+  "personality": {
+   "formality": 6,
+   "suspicion": 4,
+   "confidence": 4,
+   "ambition": 7,
+   "honesty": 6,
+   "patience": 6
+  },
+  "villager": [
+   {
+    "map": 144,
+    "record": 1
+   }
+  ],
+  "workplace": "clerk_01",
+  "schedule": "always",
+  "relationships": {
+   "pandora.mother.01": "friend"
+  },
+  "says": {
+   "self": "I count the carts, the barrels and the people. The barrels are the honest ones.",
+   "town": "The market used to shout. Now it mumbles. I put that in the ledger too, under losses."
+  }
+ },
+ {
+  "id": "pandora.baker.01",
+  "name": "Isolde",
+  "settlement": "pandora",
+  "kind": "C5",
+  "occupation": "baker",
+  "offers": "baker",
+  "personality": {
+   "warmth": 8,
+   "formality": 3,
+   "humour": 4,
+   "suspicion": 1,
+   "ambition": 7,
+   "honesty": 7,
+   "sociability": 7
+  },
+  "villager": [
+   {
+    "map": 144,
+    "record": 2
+   }
+  ],
+  "workplace": "baker_01",
+  "schedule": "always",
+  "relationships": {
+   "pandora.cook.01": "customer"
+  },
+  "says": {
+   "self": "Up before the sun, asleep before the song. My whole life smells of crust.",
+   "town": "When people buy white bread, there is good news. This week I bake a lot of rye."
+  }
+ },
+ {
+  "id": "pandora.grandma.01",
+  "name": "Oda",
+  "settlement": "pandora",
+  "kind": "CA",
+  "occupation": "storyteller",
+  "personality": {
+   "warmth": 7,
+   "formality": 2,
+   "humour": 6,
+   "suspicion": 3,
+   "confidence": 4,
+   "ambition": 6,
+   "sociability": 9,
+   "patience": 7
+  },
+  "villager": [
+   {
+    "map": 144,
+    "record": 4
+   }
+  ],
+  "workplace": "grandma_01",
+  "schedule": "always",
+  "relationships": {
+   "pandora.girl.02": "grandchild"
+  },
+  "says": {
+   "self": "I have a story for every step of this street, and I walk slowly.",
+   "past": "There was a queen here who swept her own stairs. Nobody dared leave a crumb in the whole town."
+  }
+ },
+ {
+  "id": "pandora.smith.01",
+  "name": "Harl",
+  "settlement": "pandora",
+  "kind": "CF",
+  "occupation": "blacksmith",
+  "offers": "blacksmith",
+  "personality": {
+   "warmth": 4,
+   "formality": 4,
+   "ambition": 6,
+   "honesty": 6,
+   "sociability": 4,
+   "patience": 3
+  },
+  "villager": [
+   {
+    "map": 261,
+    "record": 0
+   }
+  ],
+  "workplace": "smith_01",
+  "schedule": "always",
+  "relationships": {
+   "pandora.guard.01": "customer"
+  },
+  "says": {
+   "self": "Plate for the rich, leather for the clever, and a good look at the door for everybody else.",
+   "work": "If it does not pinch when you try it on, it will pinch when you need it."
+  }
+ },
+ {
+  "id": "pandora.trader.01",
+  "name": "Quentin",
+  "settlement": "pandora",
+  "kind": "CF",
+  "occupation": "shopkeeper",
+  "offers": "shopkeeper",
+  "personality": {
+   "humour": 6,
+   "suspicion": 4,
+   "confidence": 6,
+   "ambition": 8,
+   "sociability": 7
+  },
+  "villager": [
+   {
+    "map": 261,
+    "record": 1
+   }
+  ],
+  "workplace": "trader_01",
+  "schedule": "always",
+  "relationships": {
+   "pandora.clerk.01": "quarrel"
+  },
+  "says": {
+   "self": "I sell candy to heroes and rope to their friends. Both come back for more.",
+   "town": "The clerk taxes my candles by weight. So I sell them lit."
+  }
+ },
+ {
+  "id": "pandora.father.01",
+  "name": "Alaric",
+  "settlement": "pandora",
+  "kind": "C4",
+  "occupation": "carpenter",
+  "personality": {
+   "warmth": 6,
+   "formality": 3,
+   "honesty": 6,
+   "patience": 6
+  },
+  "villager": [
+   {
+    "map": 261,
+    "record": 2
+   }
+  ],
+  "workplace": "father_01",
+  "schedule": "always",
+  "relationships": {
+   "pandora.mother.01": "wife",
+   "pandora.son.01": "son"
+  },
+  "says": {
+   "self": "I made that table, those beds, and most of the noise in this house.",
+   "family": "My boy wants to be a knight. I made him a wooden sword. The table has not been the same."
+  }
+ },
+ {
+  "id": "pandora.mother.01",
+  "name": "Rowena",
+  "settlement": "pandora",
+  "kind": "C5",
+  "occupation": "weaver",
+  "personality": {
+   "warmth": 8,
+   "formality": 3,
+   "humour": 4,
+   "suspicion": 3,
+   "ambition": 6,
+   "honesty": 8,
+   "sociability": 6,
+   "patience": 7
+  },
+  "villager": [
+   {
+    "map": 261,
+    "record": 3
+   }
+  ],
+  "workplace": "mother_01",
+  "schedule": "always",
+  "relationships": {
+   "pandora.father.01": "husband",
+   "pandora.son.01": "son"
+  },
+  "says": {
+   "self": "Four people, one loom, no door that shuts. I weave at night.",
+   "family": "If my son told you he is a knight, please ask the knight to wash his hands."
+  }
+ },
+ {
+  "id": "pandora.son.01",
+  "name": "Edwy",
+  "settlement": "pandora",
+  "kind": "C7",
+  "occupation": "child",
+  "personality": {
+   "warmth": 8,
+   "formality": 1,
+   "humour": 9,
+   "suspicion": 1,
+   "confidence": 8,
+   "ambition": 9,
+   "honesty": 2,
+   "sociability": 7,
+   "patience": 1
+  },
+  "villager": [
+   {
+    "map": 261,
+    "record": 4
+   }
+  ],
+  "workplace": "son_01",
+  "schedule": "always",
+  "relationships": {
+   "pandora.father.01": "father"
+  },
+  "says": {
+   "self": "Halt! Who goes there! ...was that good? The guard at the castle says it lower.",
+   "help": "My sister says the ruins talk at night. I told her stones can't. Can they?"
+  }
+ },
+ {
+  "id": "pandora.girl.02",
+  "name": "Minna",
+  "settlement": "pandora",
+  "kind": "C8",
+  "occupation": "child",
+  "personality": {
+   "warmth": 9,
+   "formality": 3,
+   "humour": 7,
+   "suspicion": 2,
+   "confidence": 6,
+   "ambition": 7,
+   "sociability": 8,
+   "patience": 1
+  },
+  "villager": [
+   {
+    "map": 261,
+    "record": 5
+   }
+  ],
+  "workplace": "girl_02",
+  "schedule": "always",
+  "relationships": {
+   "pandora.grandma.01": "grandmother"
+  },
+  "says": {
+   "self": "Grandma Oda walks so slow, I hear every story twice.",
+   "help": "My cat went to the castle. She lives there now. She is fat and has a better name."
+  }
+ },
+ {
+  "id": "pandora.cobbler.01",
+  "name": "Lucan",
+  "settlement": "pandora",
+  "kind": "C4",
+  "occupation": "leatherworker",
+  "personality": {
+   "warmth": 4,
+   "formality": 4,
+   "suspicion": 4,
+   "ambition": 7,
+   "honesty": 6,
+   "patience": 6
+  },
+  "villager": [
+   {
+    "map": 261,
+    "record": 6
+   }
+  ],
+  "workplace": "cobbler_01",
+  "schedule": "always",
+  "relationships": {
+   "pandora.dancer.01": "customer"
+  },
+  "says": {
+   "self": "You walked here from far away, on the outside of your left foot.",
+   "work": "A boot is two hides that trust each other. I introduce them."
+  }
+ },
+ {
+  "id": "pandora.grandpa.01",
+  "name": "Aldous",
+  "settlement": "pandora",
+  "kind": "C9",
+  "occupation": "miner",
+  "personality": {
+   "warmth": 6,
+   "formality": 3,
+   "humour": 4,
+   "confidence": 4,
+   "honesty": 8,
+   "sociability": 4,
+   "patience": 8
+  },
+  "villager": [
+   {
+    "map": 261,
+    "record": 7
+   }
+  ],
+  "workplace": "grandpa_01",
+  "schedule": "always",
+  "relationships": {
+   "pandora.librarian.01": "friend"
+  },
+  "says": {
+   "self": "Thirty years under the hills. I still duck when I go through a door.",
+   "past": "We never took the last lump out of a seam. You leave one, for the hill. That was manners."
+  }
+ },
+ {
+  "id": "pandora.seer.01",
+  "name": "Morwen",
+  "settlement": "pandora",
+  "kind": "CA",
+  "occupation": "herbalist",
+  "personality": {
+   "warmth": 6,
+   "formality": 1,
+   "humour": 4,
+   "suspicion": 7,
+   "confidence": 6,
+   "ambition": 4,
+   "sociability": 6,
+   "patience": 6
+  },
+  "villager": [
+   {
+    "map": 261,
+    "record": 8
+   },
+   {
+    "map": 261,
+    "record": 10
+   }
+  ],
+  "workplace": "seer_01",
+  "schedule": "always",
+  "relationships": {
+   "pandora.healer.01": "rival"
+  },
+  "services": [
+   {
+    "service": "heal",
+    "price": 20
+   }
+  ],
+  "says": {
+   "self": "People come for my tea and stay for what I don't say.",
+   "work": "Wormwood in the window keeps out moths, and most tax men."
+  }
+ },
+ {
+  "id": "pandora.innkeeper.01",
+  "name": "Bertil",
+  "settlement": "pandora",
+  "kind": "CF",
+  "occupation": "innkeeper",
+  "offers": "innkeeper",
+  "personality": {
+   "warmth": 7,
+   "suspicion": 3,
+   "confidence": 4,
+   "honesty": 7,
+   "sociability": 7,
+   "patience": 6
+  },
+  "villager": [
+   {
+    "map": 262,
+    "record": 0
+   }
+  ],
+  "workplace": "innkeeper_01",
+  "schedule": "always",
+  "relationships": {
+   "pandora.storyteller.01": "guest"
+  },
+  "says": {
+   "self": "Knights, merchants, pilgrims. They all snore in the same language.",
+   "town": "If the castle has guests, I have their servants. The servants pay better."
+  }
+ },
+ {
+  "id": "pandora.maid.01",
+  "name": "Coralie",
+  "settlement": "pandora",
+  "kind": "C5",
+  "occupation": "receptionist",
+  "personality": {
+   "formality": 8,
+   "humour": 6,
+   "suspicion": 2,
+   "ambition": 6,
+   "honesty": 7,
+   "patience": 7
+  },
+  "villager": [
+   {
+    "map": 263,
+    "record": 0
+   }
+  ],
+  "workplace": "maid_01",
+  "schedule": "always",
+  "relationships": {
+   "pandora.nobleman.01": "employer"
+  },
+  "says": {
+   "self": "The master is upstairs, the mistress is out, and the answer is probably no. Good day!",
+   "work": "You learn to open a door so that people already feel thrown out. It is an art."
+  }
+ },
+ {
+  "id": "pandora.page.01",
+  "name": "Rosalind",
+  "settlement": "pandora",
+  "kind": "C6",
+  "occupation": "courier",
+  "offers": "courier",
+  "personality": {
+   "warmth": 6,
+   "formality": 4,
+   "humour": 7,
+   "suspicion": 2,
+   "confidence": 6,
+   "ambition": 7,
+   "honesty": 6,
+   "sociability": 8,
+   "patience": 2
+  },
+  "villager": [
+   {
+    "map": 264,
+    "record": 2
+   }
+  ],
+  "workplace": "page_01",
+  "schedule": "always",
+  "relationships": {
+   "pandora.nobleman.01": "employer"
+  },
+  "says": {
+   "self": "I run messages up the stairs, and answers down them. Down is faster.",
+   "work": "Eighty-one steps to the throne. I know each one by its creak."
+  }
+ },
+ {
+  "id": "pandora.squire.01",
+  "name": "Tam",
+  "settlement": "pandora",
+  "kind": "C7",
+  "occupation": "child",
+  "personality": {
+   "warmth": 7,
+   "formality": 3,
+   "humour": 8,
+   "suspicion": 3,
+   "confidence": 7,
+   "ambition": 7,
+   "honesty": 4,
+   "sociability": 8,
+   "patience": 2
+  },
+  "villager": [
+   {
+    "map": 264,
+    "record": 3
+   }
+  ],
+  "workplace": "squire_01",
+  "schedule": "always",
+  "relationships": {
+   "pandora.guard.01": "hero"
+  },
+  "says": {
+   "self": "I polish boots. Sir says that is how every knight starts. Sir has a lot of boots.",
+   "help": "Somebody ate the pie that was cooling in the window. It was not me. Mostly."
+  }
+ },
+ {
+  "id": "pandora.girl.03",
+  "name": "Linnet",
+  "settlement": "pandora",
+  "kind": "C8",
+  "occupation": "child",
+  "personality": {
+   "warmth": 8,
+   "formality": 3,
+   "humour": 6,
+   "suspicion": 2,
+   "confidence": 6,
+   "ambition": 8,
+   "honesty": 4,
+   "sociability": 7,
+   "patience": 2
+  },
+  "villager": [
+   {
+    "map": 264,
+    "record": 4
+   }
+  ],
+  "workplace": "girl_03",
+  "schedule": "always",
+  "relationships": {
+   "pandora.cook.01": "mother"
+  },
+  "says": {
+   "self": "My mother cooks for the king! He leaves the peas. I know because I get the peas.",
+   "town": "The castle has two hundred windows. I waved from all of them once."
+  }
+ },
+ {
+  "id": "pandora.soldier.01",
+  "name": "Baldric",
+  "settlement": "pandora",
+  "kind": "C4",
+  "occupation": "weapon_teacher",
+  "personality": {
+   "warmth": 4,
+   "humour": 7,
+   "ambition": 7,
+   "honesty": 7
+  },
+  "villager": [
+   {
+    "map": 264,
+    "record": 5
+   }
+  ],
+  "workplace": "soldier_01",
+  "schedule": "always",
+  "relationships": {
+   "pandora.squire.01": "pupil"
+  },
+  "services": [
+   {
+    "service": "train",
+    "price": 40,
+    "skill": "fighting"
+   }
+  ],
+  "says": {
+   "self": "Hold the sword like a small bird. Then hit somebody with the bird.",
+   "past": "I was at the border fifteen years ago. I teach so that nobody has to learn it there."
+  }
+ },
+ {
+  "id": "pandora.cook.01",
+  "name": "Philippa",
+  "settlement": "pandora",
+  "kind": "C5",
+  "occupation": "cook",
+  "offers": "cook",
+  "personality": {
+   "warmth": 8,
+   "formality": 3,
+   "suspicion": 2,
+   "ambition": 7,
+   "honesty": 6,
+   "sociability": 7
+  },
+  "villager": [
+   {
+    "map": 264,
+    "record": 6
+   }
+  ],
+  "workplace": "cook_01",
+  "schedule": "always",
+  "relationships": {
+   "pandora.girl.03": "daughter"
+  },
+  "says": {
+   "self": "A king, forty guards and one kitchen. Somebody is always disappointed. Usually the king.",
+   "work": "Salt early, pepper late, and never tell a duke what is in the sausage."
+  }
+ },
+ {
+  "id": "pandora.porter.01",
+  "name": "Emmet",
+  "settlement": "pandora",
+  "kind": "C4",
+  "occupation": "lumberjack",
+  "personality": {
+   "warmth": 4,
+   "humour": 3,
+   "suspicion": 6,
+   "confidence": 4,
+   "honesty": 6,
+   "sociability": 3
+  },
+  "villager": [
+   {
+    "map": 265,
+    "record": 6
+   }
+  ],
+  "workplace": "porter_01",
+  "schedule": "always",
+  "relationships": {
+   "pandora.soldier.01": "friend"
+  },
+  "says": {
+   "self": "I bring the wood in. It is the same wood every year, it only looks different.",
+   "way": "The road north climbs to Kippo. Nice village. They will tell you so themselves."
+  }
+ },
+ {
+  "id": "pandora.nobleman.01",
+  "name": "Averil",
+  "settlement": "pandora",
+  "kind": "C9",
+  "occupation": "noble",
+  "personality": {
+   "warmth": 2,
+   "formality": 9,
+   "confidence": 7,
+   "ambition": 6,
+   "honesty": 3,
+   "sociability": 4,
+   "patience": 8
+  },
+  "villager": [
+   {
+    "map": 267,
+    "record": 2
+   }
+  ],
+  "workplace": "nobleman_01",
+  "schedule": "always",
+  "relationships": {
+   "pandora.maid.01": "servant"
+  },
+  "says": {
+   "self": "You may speak. Briefly. I have been bored by experts today.",
+   "faction": "Pandora keeps faith with its neighbours. Its neighbours keep faith with whoever is winning."
+  }
+ },
+ {
+  "id": "pandora.lady.01",
+  "name": "Mathilde",
+  "settlement": "pandora",
+  "kind": "C5",
+  "occupation": "emissary",
+  "personality": {
+   "formality": 7,
+   "humour": 6,
+   "suspicion": 3,
+   "ambition": 8,
+   "honesty": 8,
+   "sociability": 6
+  },
+  "villager": [
+   {
+    "map": 283,
+    "record": 3
+   }
+  ],
+  "workplace": "lady_01",
+  "schedule": "always",
+  "relationships": {
+   "pandora.nobleman.01": "quarrel"
+  },
+  "says": {
+   "self": "I carry words between people who will not share a room. The trick is to spill some.",
+   "faction": "Tasnica writes long letters. The Empire writes short ones. Mind the short ones."
+  }
+ },
+ {
+  "id": "pandora.librarian.01",
+  "name": "Sidonie",
+  "settlement": "pandora",
+  "kind": "C5",
+  "occupation": "librarian",
+  "offers": "librarian",
+  "personality": {
+   "formality": 7,
+   "humour": 8,
+   "suspicion": 3,
+   "ambition": 7,
+   "honesty": 9,
+   "sociability": 6,
+   "patience": 9
+  },
+  "home": "librarian_01_home",
+  "workplace": "librarian_01_work",
+  "priority": 6,
+  "schedule": "day",
+  "relationships": {
+   "pandora.grandpa.01": "friend",
+   "pandora.scholar.01": "rival"
+  },
+  "says": {
+   "self": "Return the book, and I will forget your face. Keep it, and I never will.",
+   "work": "They ask for the blue one. Nobody remembers a title. I shelve them by colour, in secret."
+  }
+ },
+ {
+  "id": "pandora.healer.01",
+  "name": "Gisela",
+  "settlement": "pandora",
+  "kind": "C5",
+  "occupation": "healer",
+  "offers": "healer",
+  "personality": {
+   "warmth": 8,
+   "formality": 4,
+   "suspicion": 3,
+   "confidence": 4,
+   "ambition": 7,
+   "honesty": 8,
+   "sociability": 6,
+   "patience": 8
+  },
+  "home": "healer_01_home",
+  "workplace": "healer_01_work",
+  "priority": 6,
+  "schedule": "day",
+  "relationships": {
+   "pandora.seer.01": "rival"
+  },
+  "services": [
+   {
+    "service": "heal",
+    "price": 25
+   }
+  ],
+  "says": {
+   "self": "Sit. Breathe. Now tell me what really happened.",
+   "work": "Most wounds close if you keep them clean and keep the patient from being brave."
+  }
+ },
+ {
+  "id": "pandora.guard.01",
+  "name": "Konrad",
+  "settlement": "pandora",
+  "kind": "C4",
+  "occupation": "guard",
+  "offers": "guard",
+  "personality": {
+   "warmth": 3,
+   "humour": 6,
+   "suspicion": 6,
+   "confidence": 6,
+   "sociability": 6
+  },
+  "home": "guard_01_home",
+  "workplace": "guard_01_work",
+  "priority": 9,
+  "schedule": [
+   [
+    6,
+    20,
+    "work"
+   ],
+   [
+    20,
+    23,
+    "home"
+   ],
+   [
+    23,
+    6,
+    "home"
+   ]
+  ],
+  "relationships": {
+   "pandora.squire.01": "pupil"
+  },
+  "says": {
+   "self": "I stand here so that nothing happens. You see how well I do it.",
+   "help": "Two men asked me about the old ruins this week. Different coats, same boots."
+  }
+ },
+ {
+  "id": "pandora.storyteller.01",
+  "name": "Fabian",
+  "settlement": "pandora",
+  "kind": "C9",
+  "occupation": "storyteller",
+  "personality": {
+   "warmth": 7,
+   "formality": 3,
+   "humour": 7,
+   "suspicion": 2,
+   "confidence": 6,
+   "ambition": 9,
+   "honesty": 6,
+   "sociability": 9,
+   "patience": 4
+  },
+  "home": "storyteller_01_home",
+  "workplace": "storyteller_01_work",
+  "priority": 5,
+  "schedule": "player2",
+  "relationships": {
+   "pandora.innkeeper.01": "host"
+  },
+  "says": {
+   "self": "I sell the same dragon every night. He gets a little bigger.",
+   "work": "Stop one sentence early. They will buy you a cup for the rest."
+  }
+ },
+ {
+  "id": "pandora.dancer.01",
+  "name": "Mirelle",
+  "settlement": "pandora",
+  "kind": "C6",
+  "occupation": "dancer",
+  "personality": {
+   "warmth": 6,
+   "formality": 4,
+   "humour": 8,
+   "suspicion": 2,
+   "confidence": 8,
+   "ambition": 8,
+   "sociability": 7,
+   "patience": 3
+  },
+  "home": "dancer_01_home",
+  "workplace": "dancer_01_work",
+  "priority": 6,
+  "schedule": "day",
+  "relationships": {
+   "pandora.cobbler.01": "shoemaker"
+  },
+  "says": {
+   "self": "My shoes last nine days. Lucan makes them out of spite.",
+   "work": "Count to eight, forget the eight, and smile at somebody's grandfather."
+  }
+ },
+ {
+  "id": "pandora.scholar.01",
+  "name": "Benedikt",
+  "settlement": "pandora",
+  "kind": "C9",
+  "occupation": "archaeologist",
+  "personality": {
+   "warmth": 3,
+   "formality": 6,
+   "humour": 6,
+   "suspicion": 4,
+   "confidence": 6,
+   "ambition": 7,
+   "honesty": 7,
+   "sociability": 4,
+   "patience": 7
+  },
+  "home": "scholar_01_home",
+  "workplace": "scholar_01_work",
+  "priority": 5,
+  "schedule": "day",
+  "relationships": {
+   "pandora.librarian.01": "rival"
+  },
+  "says": {
+   "self": "The ruins south of town are older than the word for old. I looked it up.",
+   "past": "I found half a plate there. My rival found the other half. We do not speak."
+  }
+ }
+]

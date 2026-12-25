@@ -1,0 +1,135 @@
+[
+ {
+  "id": "southtown.porter.01",
+  "name": "Bettina",
+  "class": "villager",
+  "body": "human.woman",
+  "occupation": "guard",
+  "bind": [
+   {
+    "map": 114,
+    "record": 3,
+    "kind": "C5"
+   }
+  ]
+ },
+ {
+  "id": "southtown.gossip.01",
+  "name": "Ludger",
+  "class": "villager",
+  "body": "human.man",
+  "occupation": "merchant",
+  "bind": [
+   {
+    "map": 114,
+    "record": 4,
+    "kind": "C4"
+   }
+  ]
+ },
+ {
+  "id": "southtown.boy.01",
+  "name": "Fips",
+  "class": "villager",
+  "body": "folk.c7",
+  "occupation": "villager",
+  "bind": [
+   {
+    "map": 114,
+    "record": 5,
+    "kind": "C7"
+   }
+  ]
+ },
+ {
+  "id": "southtown.grandpa.01",
+  "name": "Konstantin",
+  "class": "villager",
+  "body": "human.man",
+  "occupation": "scholar",
+  "bind": [
+   {
+    "map": 114,
+    "record": 6,
+    "kind": "C9"
+   }
+  ]
+ },
+ {
+  "id": "southtown.innkeeper.01",
+  "name": "Agathe",
+  "class": "villager",
+  "body": "folk.cf",
+  "occupation": "innkeeper",
+  "bind": [
+   {
+    "map": 127,
+    "record": 0,
+    "kind": "CF"
+   }
+  ]
+ },
+ {
+  "id": "southtown.trader.01",
+  "name": "Emmerich",
+  "class": "villager",
+  "body": "folk.cf",
+  "occupation": "merchant",
+  "bind": [
+   {
+    "map": 127,
+    "record": 1,
+    "kind": "CF"
+   }
+  ]
+ },
+ {
+  "id": "southtown.dockman.01",
+  "name": "Ruprecht",
+  "class": "villager",
+  "body": "human.man",
+  "occupation": "blacksmith",
+  "bind": [
+   {
+    "map": 124,
+    "record": 1,
+    "kind": "C4"
+   }
+  ]
+ },
+ {
+  "id": "southtown.seamstress.01",
+  "name": "Friederike",
+  "class": "villager",
+  "body": "human.woman",
+  "occupation": "merchant",
+  "bind": [
+   {
+    "map": 124,
+    "record": 2,
+    "kind": "C6"
+   }
+  ]
+ },
+ {
+  "id": "southtown.nurse.01",
+  "name": "Walburga",
+  "class": "villager",
+  "body": "human.woman",
+  "occupation": "scholar"
+ },
+ {
+  "id": "southtown.inspector.01",
+  "name": "Severin",
+  "class": "villager",
+  "body": "human.man",
+  "occupation": "scholar"
+ },
+ {
+  "id": "southtown.busker.01",
+  "name": "Jorin",
+  "class": "villager",
+  "body": "human.man",
+  "occupation": "villager"
+ }
+]

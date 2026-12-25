@@ -39,7 +39,8 @@ int main(void){
     /* guards: one uniform, different people */
     const unsigned guard=som_cast_job(&cast,"guard");assert(guard<cast.jobs);
     unsigned same=0,faces=0;static SomCharacter g[12];
-    for(unsigned i=0;i<12u;i++){SomCharSpec s=villager(113,i,0xC4);s.job=(uint8_t)guard;som_char_resolve(&cast,&lib,s,NULL,&g[i]);}
+    for(unsigned i=0;i<12u;i++){SomCharSpec s=villager(505,i,0xC4);s.job=(uint8_t)guard;   /* a place of nobody we know */
+        som_char_resolve(&cast,&lib,s,NULL,&g[i]);}
     for(unsigned i=1;i<12u;i++){
         same+=!memcmp(&g[i].dress[SOM_CT_WORK].colour[som_dress_channel_of(SOM_LC_UPPER)],&g[0].dress[SOM_CT_WORK].colour[som_dress_channel_of(SOM_LC_UPPER)],sizeof(SomLookColour));
         faces+=strcmp(g[i].look.hair,g[0].look.hair)||memcmp(&g[i].look.colour[SOM_LC_HAIR],&g[0].look.colour[SOM_LC_HAIR],sizeof(SomLookColour));

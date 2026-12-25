@@ -1,0 +1,397 @@
+[
+ {
+  "id": "mandala.monk.01",
+  "name": "Tenzo",
+  "settlement": "mandala",
+  "kind": "C9",
+  "occupation": "martial_teacher",
+  "personality": {
+   "warmth": 6,
+   "formality": 6,
+   "suspicion": 4,
+   "ambition": 6,
+   "honesty": 9,
+   "sociability": 6,
+   "patience": 9
+  },
+  "villager": [
+   {
+    "map": 63,
+    "record": 2
+   }
+  ],
+  "workplace": "monk_01",
+  "schedule": "always",
+  "relationships": {
+   "mandala.novice.01": "pupil"
+  },
+  "services": [
+   {
+    "service": "train",
+    "price": 45,
+    "skill": "fighting"
+   }
+  ],
+  "says": {
+   "self": "The mountain does not climb you. Sit, and find out who is tired.",
+   "work": "First the breath, then the foot, then the fist. Most of you begin with the shouting."
+  }
+ },
+ {
+  "id": "mandala.climber.01",
+  "name": "Sanja",
+  "settlement": "mandala",
+  "kind": "CA",
+  "occupation": "weaver",
+  "personality": {
+   "warmth": 7,
+   "formality": 2,
+   "suspicion": 4,
+   "ambition": 6,
+   "honesty": 8,
+   "sociability": 7,
+   "patience": 7
+  },
+  "villager": [
+   {
+    "map": 63,
+    "record": 3
+   }
+  ],
+  "workplace": "climber_01",
+  "schedule": "always",
+  "relationships": {
+   "mandala.monk.01": "neighbour"
+  },
+  "says": {
+   "self": "I come up here for the quiet. Then I tell it everything.",
+   "past": "We carried the great bell up on our backs. It rang the whole way. So did we."
+  }
+ },
+ {
+  "id": "mandala.herder.01",
+  "name": "Dorje",
+  "settlement": "mandala",
+  "kind": "C4",
+  "occupation": "farmer",
+  "personality": {
+   "formality": 3,
+   "humour": 4,
+   "suspicion": 4,
+   "honesty": 7,
+   "patience": 7
+  },
+  "villager": [
+   {
+    "map": 63,
+    "record": 5
+   }
+  ],
+  "workplace": "herder_01",
+  "schedule": "always",
+  "relationships": {
+   "mandala.wife.01": "wife"
+  },
+  "says": {
+   "self": "Yaks know two roads, up and home. I envy the yak.",
+   "way": "Do not take the lower road after snow. It looks at you, and then it leaves."
+  }
+ },
+ {
+  "id": "mandala.wife.01",
+  "name": "Pema",
+  "settlement": "mandala",
+  "kind": "C5",
+  "occupation": "cook",
+  "personality": {
+   "warmth": 8,
+   "formality": 3,
+   "humour": 4,
+   "suspicion": 2,
+   "ambition": 6,
+   "honesty": 8,
+   "sociability": 6,
+   "patience": 6
+  },
+  "villager": [
+   {
+    "map": 63,
+    "record": 4
+   }
+  ],
+  "workplace": "wife_01",
+  "schedule": "always",
+  "relationships": {
+   "mandala.herder.01": "husband"
+  },
+  "says": {
+   "self": "Butter tea. No, you don't have to like it. You only have to finish it.",
+   "family": "Dorje talks to the yaks more than to me. The yaks say I should be glad."
+  }
+ },
+ {
+  "id": "mandala.novice.01",
+  "name": "Rinchen",
+  "settlement": "mandala",
+  "kind": "C7",
+  "occupation": "child",
+  "personality": {
+   "warmth": 8,
+   "formality": 3,
+   "humour": 6,
+   "suspicion": 1,
+   "confidence": 6,
+   "ambition": 8,
+   "honesty": 3,
+   "sociability": 7,
+   "patience": 1
+  },
+  "villager": [
+   {
+    "map": 63,
+    "record": 6
+   }
+  ],
+  "workplace": "novice_01",
+  "schedule": "always",
+  "relationships": {
+   "mandala.monk.01": "master"
+  },
+  "says": {
+   "self": "I have to sweep nine hundred steps. Then the wind sweeps them back.",
+   "help": "Master says a silent mind hears everything. I only hear my stomach."
+  }
+ },
+ {
+  "id": "mandala.keeper.01",
+  "name": "Lobsang",
+  "settlement": "mandala",
+  "kind": "C9",
+  "occupation": "priest",
+  "personality": {
+   "formality": 7,
+   "humour": 6,
+   "suspicion": 4,
+   "confidence": 4,
+   "ambition": 6,
+   "honesty": 9,
+   "sociability": 6,
+   "patience": 9
+  },
+  "villager": [
+   {
+    "map": 64,
+    "record": 4
+   }
+  ],
+  "workplace": "keeper_01",
+  "schedule": "always",
+  "relationships": {
+   "mandala.flower.01": "helper"
+  },
+  "says": {
+   "self": "You may whisper. The walls are old and they startle.",
+   "work": "I light sixty candles. When the last one burns, the first one needs me."
+  }
+ },
+ {
+  "id": "mandala.flower.01",
+  "name": "Yangchen",
+  "settlement": "mandala",
+  "kind": "CA",
+  "occupation": "herbalist",
+  "personality": {
+   "warmth": 8,
+   "formality": 2,
+   "humour": 3,
+   "suspicion": 3,
+   "confidence": 4,
+   "ambition": 7,
+   "honesty": 9,
+   "sociability": 7,
+   "patience": 8
+  },
+  "villager": [
+   {
+    "map": 64,
+    "record": 5
+   }
+  ],
+  "workplace": "flower_01",
+  "schedule": "always",
+  "relationships": {
+   "mandala.keeper.01": "friend"
+  },
+  "services": [
+   {
+    "service": "heal",
+    "price": 15
+   }
+  ],
+  "says": {
+   "self": "Flowers for the altar, roots for the sick. The bees get the rest.",
+   "past": "This robe was red when I was young. We faded together, very politely."
+  }
+ },
+ {
+  "id": "mandala.bellgirl.01",
+  "name": "Kesang",
+  "settlement": "mandala",
+  "kind": "C8",
+  "occupation": "child",
+  "personality": {
+   "warmth": 9,
+   "formality": 3,
+   "humour": 8,
+   "suspicion": 1,
+   "confidence": 7,
+   "ambition": 8,
+   "honesty": 4,
+   "sociability": 6,
+   "patience": 1
+  },
+  "villager": [
+   {
+    "map": 64,
+    "record": 6
+   }
+  ],
+  "workplace": "bellgirl_01",
+  "schedule": "always",
+  "relationships": {
+   "mandala.keeper.01": "grandfather"
+  },
+  "says": {
+   "self": "I'm allowed to ring the little bell. The big one rings you!",
+   "town": "If you shout from the ledge, the valley answers. It is a bit rude."
+  }
+ },
+ {
+  "id": "mandala.innkeeper.01",
+  "name": "Jampa",
+  "settlement": "mandala",
+  "kind": "CF",
+  "occupation": "innkeeper",
+  "offers": "innkeeper",
+  "personality": {
+   "warmth": 7,
+   "formality": 6,
+   "suspicion": 3,
+   "confidence": 4,
+   "ambition": 6,
+   "honesty": 8,
+   "sociability": 7,
+   "patience": 6
+  },
+  "villager": [
+   {
+    "map": 341,
+    "record": 0
+   }
+  ],
+  "workplace": "innkeeper_01",
+  "schedule": "always",
+  "relationships": {
+   "mandala.trader.01": "brother"
+  },
+  "says": {
+   "self": "The air is thin, so the blankets are thick.",
+   "town": "Guests ask for a room with a view. I say, all right, but hold on to something."
+  }
+ },
+ {
+  "id": "mandala.trader.01",
+  "name": "Norbu",
+  "settlement": "mandala",
+  "kind": "CF",
+  "occupation": "shopkeeper",
+  "offers": "shopkeeper",
+  "personality": {
+   "humour": 6,
+   "suspicion": 4,
+   "ambition": 7,
+   "honesty": 6,
+   "sociability": 7,
+   "patience": 6
+  },
+  "villager": [
+   {
+    "map": 342,
+    "record": 0
+   }
+  ],
+  "workplace": "trader_01",
+  "schedule": "always",
+  "relationships": {
+   "mandala.innkeeper.01": "brother"
+  },
+  "says": {
+   "self": "Everything here was carried up by somebody who complained. That is what you pay for.",
+   "work": "I sell rope by the arm. My arm. We can argue about whose arm."
+  }
+ },
+ {
+  "id": "mandala.host.01",
+  "name": "Karma",
+  "settlement": "mandala",
+  "kind": "C9",
+  "occupation": "bathhouse",
+  "personality": {
+   "warmth": 7,
+   "formality": 4,
+   "humour": 6,
+   "suspicion": 3,
+   "ambition": 6,
+   "honesty": 8,
+   "sociability": 6,
+   "patience": 7
+  },
+  "villager": [
+   {
+    "map": 342,
+    "record": 1
+   }
+  ],
+  "workplace": "host_01",
+  "schedule": "always",
+  "relationships": {
+   "mandala.hostess.01": "wife"
+  },
+  "says": {
+   "self": "Hot stones, cold water, and nobody speaks until they mean it.",
+   "work": "The spring comes out of the rock warm. We only taught it manners."
+  }
+ },
+ {
+  "id": "mandala.hostess.01",
+  "name": "Diki",
+  "settlement": "mandala",
+  "kind": "CA",
+  "occupation": "storyteller",
+  "personality": {
+   "warmth": 7,
+   "formality": 3,
+   "humour": 6,
+   "suspicion": 3,
+   "ambition": 7,
+   "honesty": 7,
+   "sociability": 9,
+   "patience": 7
+  },
+  "villager": [
+   {
+    "map": 342,
+    "record": 2
+   }
+  ],
+  "workplace": "hostess_01",
+  "schedule": "always",
+  "relationships": {
+   "mandala.host.01": "husband"
+  },
+  "says": {
+   "self": "Sit by me. I am old, I don't mind if you interrupt.",
+   "past": "A dragon slept under this mountain once, my mother said. Under the bath house, by the heat of it."
+  }
+ }
+]

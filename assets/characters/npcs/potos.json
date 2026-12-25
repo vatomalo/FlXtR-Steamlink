@@ -3,13 +3,6 @@
   "id": "potos.blacksmith.01",
   "name": "Tobin",
   "class": "villager",
-  "bind": [
-   {
-    "map": 131,
-    "record": 9,
-    "kind": "C4"
-   }
-  ],
   "body": "human.man",
   "occupation": "blacksmith",
   "skin": "#B88968",
@@ -57,19 +50,19 @@
     "asset": "ear.hoop",
     "side": "left"
    }
+  ],
+  "bind": [
+   {
+    "map": 131,
+    "record": 9,
+    "kind": "C4"
+   }
   ]
  },
  {
   "id": "potos.cook.01",
   "name": "Maren",
   "class": "villager",
-  "bind": [
-   {
-    "map": 131,
-    "record": 7,
-    "kind": "C5"
-   }
-  ],
   "body": "human.woman",
   "occupation": "cook",
   "skin": "#E8C8A0",
@@ -80,19 +73,19 @@
   "hair": {
    "base": "head.81",
    "color": "#A83E22"
-  }
+  },
+  "bind": [
+   {
+    "map": 131,
+    "record": 7,
+    "kind": "C5"
+   }
+  ]
  },
  {
   "id": "potos.elder.01",
   "name": "Oswin",
   "class": "villager",
-  "bind": [
-   {
-    "map": 131,
-    "record": 2,
-    "kind": "C9"
-   }
-  ],
   "body": "human.man",
   "occupation": "scholar",
   "age": "elder",
@@ -107,6 +100,247 @@
    {
     "asset": "face.glasses"
    }
+  ],
+  "bind": [
+   {
+    "map": 131,
+    "record": 2,
+    "kind": "C9"
+   }
   ]
+ },
+ {
+  "id": "potos.widow.01",
+  "name": "Ysolde",
+  "class": "villager",
+  "body": "folk.ca",
+  "occupation": "scholar",
+  "bind": [
+   {
+    "map": 131,
+    "record": 6,
+    "kind": "CA"
+   }
+  ]
+ },
+ {
+  "id": "potos.boy.01",
+  "name": "Hob",
+  "class": "villager",
+  "body": "folk.c7",
+  "occupation": "villager",
+  "bind": [
+   {
+    "map": 131,
+    "record": 8,
+    "kind": "C7"
+   }
+  ]
+ },
+ {
+  "id": "potos.weaver.01",
+  "name": "Elsbeth",
+  "class": "villager",
+  "body": "human.woman",
+  "occupation": "villager",
+  "bind": [
+   {
+    "map": 257,
+    "record": 0,
+    "kind": "C5"
+   }
+  ]
+ },
+ {
+  "id": "potos.carpenter.01",
+  "name": "Garran",
+  "class": "villager",
+  "body": "human.man",
+  "occupation": "blacksmith",
+  "bind": [
+   {
+    "map": 258,
+    "record": 0,
+    "kind": "C4"
+   },
+   {
+    "map": 257,
+    "record": 1,
+    "kind": "C4"
+   }
+  ]
+ },
+ {
+  "id": "potos.bartender.01",
+  "name": "Bruno",
+  "class": "villager",
+  "body": "folk.cf",
+  "occupation": "innkeeper",
+  "bind": [
+   {
+    "map": 257,
+    "record": 2,
+    "kind": "CF"
+   }
+  ]
+ },
+ {
+  "id": "potos.waitress.01",
+  "name": "Lisbet",
+  "class": "villager",
+  "body": "human.woman",
+  "occupation": "waiter",
+  "bind": [
+   {
+    "map": 257,
+    "record": 3,
+    "kind": "C6"
+   },
+   {
+    "map": 257,
+    "record": 4,
+    "kind": "C6"
+   }
+  ]
+ },
+ {
+  "id": "potos.merchant.01",
+  "name": "Odwin",
+  "class": "villager",
+  "body": "folk.cf",
+  "occupation": "merchant",
+  "bind": [
+   {
+    "map": 257,
+    "record": 6,
+    "kind": "CF"
+   }
+  ]
+ },
+ {
+  "id": "potos.teacher.01",
+  "name": "Hedda",
+  "class": "villager",
+  "body": "human.woman",
+  "occupation": "scholar",
+  "bind": [
+   {
+    "map": 258,
+    "record": 1,
+    "kind": "C5"
+   }
+  ]
+ },
+ {
+  "id": "potos.midwife.01",
+  "name": "Berthe",
+  "class": "villager",
+  "body": "folk.ca",
+  "occupation": "scholar",
+  "bind": [
+   {
+    "map": 258,
+    "record": 2,
+    "kind": "CA"
+   }
+  ]
+ },
+ {
+  "id": "potos.tailor.01",
+  "name": "Anselma",
+  "class": "villager",
+  "body": "human.woman",
+  "occupation": "merchant",
+  "bind": [
+   {
+    "map": 258,
+    "record": 3,
+    "kind": "C6"
+   }
+  ]
+ },
+ {
+  "id": "potos.girl.01",
+  "name": "Pippa",
+  "class": "villager",
+  "body": "folk.c8",
+  "occupation": "villager",
+  "bind": [
+   {
+    "map": 258,
+    "record": 5,
+    "kind": "C8"
+   }
+  ]
+ },
+ {
+  "id": "potos.innkeeper.01",
+  "name": "Harbert",
+  "class": "villager",
+  "body": "folk.cf",
+  "occupation": "innkeeper",
+  "bind": [
+   {
+    "map": 259,
+    "record": 0,
+    "kind": "CF"
+   }
+  ]
+ },
+ {
+  "id": "potos.guard.01",
+  "name": "Rolf",
+  "class": "villager",
+  "body": "human.man",
+  "occupation": "guard"
+ },
+ {
+  "id": "potos.courier.01",
+  "name": "Nessa",
+  "class": "villager",
+  "body": "human.woman",
+  "occupation": "villager"
+ },
+ {
+  "id": "potos.fisherman.01",
+  "name": "Pell",
+  "class": "villager",
+  "body": "human.man",
+  "occupation": "fisherman"
+ },
+ {
+  "id": "potos.hunter.01",
+  "name": "Sigrun",
+  "class": "villager",
+  "body": "human.woman",
+  "occupation": "adventurer"
+ },
+ {
+  "id": "potos.musician.01",
+  "name": "Wendel",
+  "class": "villager",
+  "body": "human.man",
+  "occupation": "villager"
+ },
+ {
+  "id": "potos.traveller.01",
+  "name": "Ione",
+  "class": "villager",
+  "body": "human.woman",
+  "occupation": "adventurer"
+ },
+ {
+  "id": "potos.farmer.01",
+  "name": "Dunstan",
+  "class": "villager",
+  "body": "human.man",
+  "occupation": "farmer"
+ },
+ {
+  "id": "potos.grandpa.01",
+  "name": "Ulf",
+  "class": "villager",
+  "body": "human.man",
+  "occupation": "villager"
  }
 ]

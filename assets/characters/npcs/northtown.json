@@ -1,0 +1,310 @@
+[
+ {
+  "id": "northtown.widow.01",
+  "name": "Elfriede",
+  "class": "villager",
+  "body": "human.woman",
+  "occupation": "villager",
+  "bind": [
+   {
+    "map": 115,
+    "record": 0,
+    "kind": "C6"
+   }
+  ]
+ },
+ {
+  "id": "northtown.baker.01",
+  "name": "Kunigunde",
+  "class": "villager",
+  "body": "human.woman",
+  "occupation": "cook",
+  "bind": [
+   {
+    "map": 115,
+    "record": 1,
+    "kind": "C5"
+   }
+  ]
+ },
+ {
+  "id": "northtown.herald.01",
+  "name": "Leopold",
+  "class": "villager",
+  "body": "human.man",
+  "occupation": "noble",
+  "bind": [
+   {
+    "map": 115,
+    "record": 2,
+    "kind": "C4"
+   }
+  ]
+ },
+ {
+  "id": "northtown.candygirl.01",
+  "name": "Trudi",
+  "class": "villager",
+  "body": "folk.c8",
+  "occupation": "villager",
+  "bind": [
+   {
+    "map": 115,
+    "record": 3,
+    "kind": "C8"
+   }
+  ]
+ },
+ {
+  "id": "northtown.kid.01",
+  "name": "Benno",
+  "class": "villager",
+  "body": "folk.c7",
+  "occupation": "villager",
+  "bind": [
+   {
+    "map": 115,
+    "record": 4,
+    "kind": "C7"
+   }
+  ]
+ },
+ {
+  "id": "northtown.hostess.01",
+  "name": "Leonie",
+  "class": "villager",
+  "body": "human.woman",
+  "occupation": "waiter",
+  "bind": [
+   {
+    "map": 123,
+    "record": 3,
+    "kind": "C5"
+   }
+  ]
+ },
+ {
+  "id": "northtown.runner.01",
+  "name": "Till",
+  "class": "villager",
+  "body": "folk.c7",
+  "occupation": "villager",
+  "bind": [
+   {
+    "map": 123,
+    "record": 4,
+    "kind": "C7"
+   }
+  ]
+ },
+ {
+  "id": "northtown.regular.01",
+  "name": "Anton",
+  "class": "villager",
+  "body": "human.man",
+  "occupation": "scholar",
+  "bind": [
+   {
+    "map": 123,
+    "record": 7,
+    "kind": "C4"
+   }
+  ]
+ },
+ {
+  "id": "northtown.oldman.01",
+  "name": "Friedbert",
+  "class": "villager",
+  "body": "human.man",
+  "occupation": "scholar",
+  "bind": [
+   {
+    "map": 123,
+    "record": 8,
+    "kind": "C9"
+   }
+  ]
+ },
+ {
+  "id": "northtown.lookout.01",
+  "name": "Mila",
+  "class": "villager",
+  "body": "folk.c8",
+  "occupation": "villager",
+  "bind": [
+   {
+    "map": 123,
+    "record": 9,
+    "kind": "C8"
+   }
+  ]
+ },
+ {
+  "id": "northtown.cook.01",
+  "name": "Adelheid",
+  "class": "villager",
+  "body": "human.woman",
+  "occupation": "cook",
+  "bind": [
+   {
+    "map": 123,
+    "record": 10,
+    "kind": "C5"
+   }
+  ]
+ },
+ {
+  "id": "northtown.innkeeper.01",
+  "name": "Gottlieb",
+  "class": "villager",
+  "body": "folk.cf",
+  "occupation": "innkeeper",
+  "bind": [
+   {
+    "map": 126,
+    "record": 0,
+    "kind": "CF"
+   }
+  ]
+ },
+ {
+  "id": "northtown.armourer.01",
+  "name": "Hartmut",
+  "class": "villager",
+  "body": "folk.cf",
+  "occupation": "blacksmith",
+  "bind": [
+   {
+    "map": 126,
+    "record": 1,
+    "kind": "CF"
+   }
+  ]
+ },
+ {
+  "id": "northtown.sailor.01",
+  "name": "Matthias",
+  "class": "villager",
+  "body": "human.man",
+  "occupation": "fisherman",
+  "bind": [
+   {
+    "map": 126,
+    "record": 2,
+    "kind": "C9"
+   }
+  ]
+ },
+ {
+  "id": "northtown.optimist.01",
+  "name": "Ignatius",
+  "class": "villager",
+  "body": "human.man",
+  "occupation": "scholar",
+  "bind": [
+   {
+    "map": 126,
+    "record": 3,
+    "kind": "C9"
+   }
+  ]
+ },
+ {
+  "id": "northtown.bath.01",
+  "name": "Henriette",
+  "class": "villager",
+  "body": "human.woman",
+  "occupation": "waiter",
+  "bind": [
+   {
+    "map": 126,
+    "record": 5,
+    "kind": "C5"
+   }
+  ]
+ },
+ {
+  "id": "northtown.niece.01",
+  "name": "Ulrike",
+  "class": "villager",
+  "body": "folk.c8",
+  "occupation": "villager",
+  "bind": [
+   {
+    "map": 138,
+    "record": 1,
+    "kind": "C8"
+   }
+  ]
+ },
+ {
+  "id": "northtown.quill.01",
+  "name": "Reinhold",
+  "class": "villager",
+  "body": "human.man",
+  "occupation": "scholar",
+  "bind": [
+   {
+    "map": 138,
+    "record": 2,
+    "kind": "C4"
+   }
+  ]
+ },
+ {
+  "id": "northtown.mother.01",
+  "name": "Theresia",
+  "class": "villager",
+  "body": "human.woman",
+  "occupation": "cook",
+  "bind": [
+   {
+    "map": 138,
+    "record": 3,
+    "kind": "C5"
+   }
+  ]
+ },
+ {
+  "id": "northtown.son.01",
+  "name": "Lukas",
+  "class": "villager",
+  "body": "folk.c7",
+  "occupation": "villager",
+  "bind": [
+   {
+    "map": 138,
+    "record": 4,
+    "kind": "C7"
+   }
+  ]
+ },
+ {
+  "id": "northtown.professor.01",
+  "name": "Eberhard",
+  "class": "villager",
+  "body": "human.man",
+  "occupation": "scholar",
+  "bind": [
+   {
+    "map": 138,
+    "record": 5,
+    "kind": "C9"
+   }
+  ]
+ },
+ {
+  "id": "northtown.singer.01",
+  "name": "Ottavia",
+  "class": "villager",
+  "body": "human.woman",
+  "occupation": "villager"
+ },
+ {
+  "id": "northtown.veteran.01",
+  "name": "Wolfram",
+  "class": "villager",
+  "body": "human.man",
+  "occupation": "adventurer"
+ }
+]

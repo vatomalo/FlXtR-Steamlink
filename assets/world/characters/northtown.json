@@ -1,0 +1,713 @@
+[
+ {
+  "id": "northtown.widow.01",
+  "name": "Elfriede",
+  "settlement": "northtown",
+  "kind": "C6",
+  "occupation": "weaver",
+  "personality": {
+   "formality": 4,
+   "suspicion": 6,
+   "confidence": 4,
+   "ambition": 6,
+   "honesty": 6,
+   "patience": 7
+  },
+  "villager": [
+   {
+    "map": 115,
+    "record": 0
+   }
+  ],
+  "workplace": "widow_01",
+  "schedule": "always",
+  "relationships": {
+   "northtown.baker.01": "friend"
+  },
+  "says": {
+   "self": "I weave grey cloth for grey coats. At home, all my curtains are yellow.",
+   "past": "My father took his good hat to the war. He said he would need it for coming home."
+  }
+ },
+ {
+  "id": "northtown.baker.01",
+  "name": "Kunigunde",
+  "settlement": "northtown",
+  "kind": "C5",
+  "occupation": "baker",
+  "offers": "baker",
+  "personality": {
+   "warmth": 7,
+   "formality": 3,
+   "humour": 4,
+   "suspicion": 4,
+   "ambition": 6,
+   "honesty": 7,
+   "sociability": 6
+  },
+  "villager": [
+   {
+    "map": 115,
+    "record": 1
+   }
+  ],
+  "workplace": "baker_01",
+  "schedule": "always",
+  "relationships": {
+   "northtown.widow.01": "friend"
+  },
+  "says": {
+   "self": "The court orders white rolls, the street orders brown. The ovens don't care.",
+   "town": "If you want to know how the Empire is doing, ask a baker how thin the slices are."
+  }
+ },
+ {
+  "id": "northtown.herald.01",
+  "name": "Leopold",
+  "settlement": "northtown",
+  "kind": "C4",
+  "occupation": "administrator",
+  "personality": {
+   "warmth": 3,
+   "formality": 8,
+   "ambition": 7,
+   "honesty": 4,
+   "sociability": 4,
+   "patience": 6
+  },
+  "villager": [
+   {
+    "map": 115,
+    "record": 2
+   }
+  ],
+  "workplace": "herald_01",
+  "schedule": "always",
+  "relationships": {
+   "northtown.quill.01": "colleague"
+  },
+  "says": {
+   "self": "Announcements at noon. Applause is voluntary, and expected.",
+   "faction": "The Four Arbiters stand beside the throne. I read their names out loudly, and quickly."
+  }
+ },
+ {
+  "id": "northtown.candygirl.01",
+  "name": "Trudi",
+  "settlement": "northtown",
+  "kind": "C8",
+  "occupation": "child",
+  "personality": {
+   "warmth": 9,
+   "formality": 3,
+   "humour": 8,
+   "suspicion": 1,
+   "confidence": 6,
+   "ambition": 8,
+   "honesty": 3,
+   "patience": 1
+  },
+  "villager": [
+   {
+    "map": 115,
+    "record": 3
+   }
+  ],
+  "workplace": "candygirl_01",
+  "schedule": "always",
+  "relationships": {
+   "northtown.kid.01": "friend"
+  },
+  "says": {
+   "self": "I found a button from a general! It is in my secret box. Now you know about the box.",
+   "help": "Grown-ups go into the ruins with a face, and come out without one. I mean it!"
+  }
+ },
+ {
+  "id": "northtown.kid.01",
+  "name": "Benno",
+  "settlement": "northtown",
+  "kind": "C7",
+  "occupation": "child",
+  "personality": {
+   "warmth": 8,
+   "formality": 2,
+   "humour": 7,
+   "suspicion": 2,
+   "confidence": 7,
+   "ambition": 9,
+   "honesty": 3,
+   "sociability": 7,
+   "patience": 2
+  },
+  "villager": [
+   {
+    "map": 115,
+    "record": 4
+   }
+  ],
+  "workplace": "kid_01",
+  "schedule": "always",
+  "relationships": {
+   "northtown.candygirl.01": "friend"
+  },
+  "says": {
+   "self": "I'm playing guard. You're under arrest. You can go, but you're under arrest.",
+   "town": "The palace wall has a loose stone. I can see one boot through it."
+  }
+ },
+ {
+  "id": "northtown.hostess.01",
+  "name": "Leonie",
+  "settlement": "northtown",
+  "kind": "C5",
+  "occupation": "waiter",
+  "offers": "waiter",
+  "personality": {
+   "warmth": 6,
+   "formality": 4,
+   "humour": 7,
+   "suspicion": 4,
+   "confidence": 6,
+   "ambition": 7,
+   "honesty": 6,
+   "sociability": 7
+  },
+  "villager": [
+   {
+    "map": 123,
+    "record": 3
+   }
+  ],
+  "workplace": "hostess_01",
+  "schedule": "always",
+  "relationships": {
+   "northtown.regular.01": "customer"
+  },
+  "says": {
+   "self": "One coffee, one cake, no politics before noon.",
+   "work": "A tray in front of you, and nobody sees you. It is the best disguise there is."
+  }
+ },
+ {
+  "id": "northtown.runner.01",
+  "name": "Till",
+  "settlement": "northtown",
+  "kind": "C7",
+  "occupation": "courier",
+  "personality": {
+   "warmth": 6,
+   "formality": 3,
+   "humour": 7,
+   "suspicion": 3,
+   "confidence": 6,
+   "ambition": 8,
+   "sociability": 6,
+   "patience": 3
+  },
+  "villager": [
+   {
+    "map": 123,
+    "record": 4
+   }
+  ],
+  "workplace": "runner_01",
+  "schedule": "always",
+  "relationships": {
+   "northtown.hostess.01": "cousin"
+  },
+  "says": {
+   "self": "I know nine ways to the harbour wall. Six of them are roofs.",
+   "help": "If somebody asks about the cellar, we sell cheese. We don't sell cheese."
+  }
+ },
+ {
+  "id": "northtown.regular.01",
+  "name": "Anton",
+  "settlement": "northtown",
+  "kind": "C4",
+  "occupation": "scholar",
+  "personality": {
+   "warmth": 4,
+   "formality": 6,
+   "humour": 6,
+   "suspicion": 6,
+   "ambition": 7,
+   "honesty": 6,
+   "patience": 6
+  },
+  "villager": [
+   {
+    "map": 123,
+    "record": 7
+   }
+  ],
+  "workplace": "regular_01",
+  "schedule": "always",
+  "relationships": {
+   "northtown.hostess.01": "admirer"
+  },
+  "says": {
+   "self": "I come for the coffee. The coffee is terrible. I come every day.",
+   "faction": "Four Arbiters, one Emperor, and not one of them ever laughs. I keep a list."
+  }
+ },
+ {
+  "id": "northtown.oldman.01",
+  "name": "Friedbert",
+  "settlement": "northtown",
+  "kind": "C9",
+  "occupation": "archaeologist",
+  "personality": {
+   "warmth": 4,
+   "formality": 6,
+   "suspicion": 6,
+   "ambition": 8,
+   "honesty": 7,
+   "patience": 7
+  },
+  "villager": [
+   {
+    "map": 123,
+    "record": 8
+   }
+  ],
+  "workplace": "oldman_01",
+  "schedule": "always",
+  "relationships": {
+   "northtown.regular.01": "friend"
+  },
+  "says": {
+   "self": "I dug in those ruins when they were only old.",
+   "past": "We found a stair that went down, and down. We put the floor back. Everybody agreed on that."
+  }
+ },
+ {
+  "id": "northtown.lookout.01",
+  "name": "Mila",
+  "settlement": "northtown",
+  "kind": "C8",
+  "occupation": "child",
+  "personality": {
+   "warmth": 7,
+   "formality": 2,
+   "humour": 9,
+   "suspicion": 3,
+   "confidence": 8,
+   "ambition": 8,
+   "honesty": 3,
+   "sociability": 6,
+   "patience": 2
+  },
+  "villager": [
+   {
+    "map": 123,
+    "record": 9
+   }
+  ],
+  "workplace": "lookout_01",
+  "schedule": "always",
+  "relationships": {
+   "northtown.runner.01": "brother"
+  },
+  "says": {
+   "self": "Password! ...no, that is last week's. You can stay anyway, you have a nice face.",
+   "family": "Till is my brother. He says he is brave. He is afraid of geese."
+  }
+ },
+ {
+  "id": "northtown.cook.01",
+  "name": "Adelheid",
+  "settlement": "northtown",
+  "kind": "C5",
+  "occupation": "cook",
+  "offers": "cook",
+  "personality": {
+   "warmth": 7,
+   "formality": 4,
+   "suspicion": 4,
+   "ambition": 7,
+   "honesty": 6,
+   "sociability": 6,
+   "patience": 6
+  },
+  "villager": [
+   {
+    "map": 123,
+    "record": 10
+   }
+  ],
+  "workplace": "cook_01",
+  "schedule": "always",
+  "relationships": {
+   "northtown.hostess.01": "friend"
+  },
+  "says": {
+   "self": "Cake is flour and hope. In a bad year, mostly hope.",
+   "work": "I bake a file into a loaf now and then. Only for special customers."
+  }
+ },
+ {
+  "id": "northtown.innkeeper.01",
+  "name": "Gottlieb",
+  "settlement": "northtown",
+  "kind": "CF",
+  "occupation": "innkeeper",
+  "offers": "innkeeper",
+  "personality": {
+   "formality": 6,
+   "confidence": 4,
+   "ambition": 6,
+   "honesty": 7,
+   "sociability": 6
+  },
+  "villager": [
+   {
+    "map": 126,
+    "record": 0
+   }
+  ],
+  "workplace": "innkeeper_01",
+  "schedule": "always",
+  "relationships": {
+   "northtown.bath.01": "wife"
+  },
+  "says": {
+   "self": "Officers on the first floor, everybody else on the quiet floor.",
+   "town": "The court has not given a ball in months. My best rooms are full of cousins."
+  }
+ },
+ {
+  "id": "northtown.armourer.01",
+  "name": "Hartmut",
+  "settlement": "northtown",
+  "kind": "CF",
+  "occupation": "blacksmith",
+  "offers": "blacksmith",
+  "personality": {
+   "warmth": 3,
+   "suspicion": 6,
+   "ambition": 6,
+   "honesty": 6,
+   "patience": 4
+  },
+  "villager": [
+   {
+    "map": 126,
+    "record": 1
+   }
+  ],
+  "workplace": "armourer_01",
+  "schedule": "always",
+  "relationships": {
+   "northtown.herald.01": "customer"
+  },
+  "says": {
+   "self": "The army takes the good steel. I make better steel out of what they leave.",
+   "work": "I stamp my mark on the inside, where only the wearer finds it."
+  }
+ },
+ {
+  "id": "northtown.sailor.01",
+  "name": "Matthias",
+  "settlement": "northtown",
+  "kind": "C9",
+  "occupation": "fisherman",
+  "personality": {
+   "formality": 4,
+   "humour": 6,
+   "confidence": 6,
+   "ambition": 6,
+   "honesty": 7,
+   "sociability": 7,
+   "patience": 6
+  },
+  "villager": [
+   {
+    "map": 126,
+    "record": 2
+   }
+  ],
+  "workplace": "sailor_01",
+  "schedule": "always",
+  "relationships": {
+   "northtown.innkeeper.01": "friend"
+  },
+  "says": {
+   "self": "Coral, gold, ghosts, I have heard it all. The sea keeps things because we drop them.",
+   "past": "We rowed out for a wreck once and came back with a table. Best table I ever had."
+  }
+ },
+ {
+  "id": "northtown.optimist.01",
+  "name": "Ignatius",
+  "settlement": "northtown",
+  "kind": "C9",
+  "occupation": "priest",
+  "personality": {
+   "warmth": 9,
+   "formality": 2,
+   "humour": 6,
+   "suspicion": 2,
+   "confidence": 3,
+   "ambition": 8,
+   "honesty": 9,
+   "sociability": 7,
+   "patience": 9
+  },
+  "villager": [
+   {
+    "map": 126,
+    "record": 3
+   }
+  ],
+  "workplace": "optimist_01",
+  "schedule": "always",
+  "relationships": {
+   "northtown.sailor.01": "friend"
+  },
+  "says": {
+   "self": "Cheer up. If it gets worse, today was one of the good days.",
+   "work": "I listen to people. Most of them only need somebody who doesn't write it down."
+  }
+ },
+ {
+  "id": "northtown.bath.01",
+  "name": "Henriette",
+  "settlement": "northtown",
+  "kind": "C5",
+  "occupation": "bathhouse",
+  "personality": {
+   "warmth": 7,
+   "suspicion": 3,
+   "ambition": 6,
+   "honesty": 8,
+   "sociability": 6,
+   "patience": 6
+  },
+  "villager": [
+   {
+    "map": 126,
+    "record": 5
+   }
+  ],
+  "workplace": "bath_01",
+  "schedule": "always",
+  "relationships": {
+   "northtown.innkeeper.01": "husband"
+  },
+  "says": {
+   "self": "Hang up the sword, please. It rusts, and it frightens the towels.",
+   "work": "An officer without his boots is just a man with cold feet. I have seen them all."
+  }
+ },
+ {
+  "id": "northtown.niece.01",
+  "name": "Ulrike",
+  "settlement": "northtown",
+  "kind": "C8",
+  "occupation": "child",
+  "personality": {
+   "warmth": 8,
+   "formality": 3,
+   "humour": 7,
+   "suspicion": 2,
+   "confidence": 6,
+   "ambition": 8,
+   "honesty": 4,
+   "sociability": 6,
+   "patience": 2
+  },
+  "villager": [
+   {
+    "map": 138,
+    "record": 1
+   }
+  ],
+  "workplace": "niece_01",
+  "schedule": "always",
+  "relationships": {
+   "northtown.quill.01": "father"
+  },
+  "says": {
+   "self": "My sister wears her ball dress to breakfast. There was jam. There were tears.",
+   "town": "From our roof you can see the whole palace. It looks like a cake nobody may eat."
+  }
+ },
+ {
+  "id": "northtown.quill.01",
+  "name": "Reinhold",
+  "settlement": "northtown",
+  "kind": "C4",
+  "occupation": "scholar",
+  "personality": {
+   "warmth": 4,
+   "formality": 6,
+   "humour": 6,
+   "suspicion": 6,
+   "ambition": 6,
+   "honesty": 7,
+   "sociability": 4,
+   "patience": 7
+  },
+  "villager": [
+   {
+    "map": 138,
+    "record": 2
+   }
+  ],
+  "workplace": "quill_01",
+  "schedule": "always",
+  "relationships": {
+   "northtown.herald.01": "colleague"
+  },
+  "says": {
+   "self": "I copy decrees. I read them only afterwards, it is better for the handwriting.",
+   "help": "I copied the word war nine times this week. It used to be a rare word."
+  }
+ },
+ {
+  "id": "northtown.mother.01",
+  "name": "Theresia",
+  "settlement": "northtown",
+  "kind": "C5",
+  "occupation": "cook",
+  "personality": {
+   "warmth": 8,
+   "formality": 4,
+   "ambition": 6,
+   "honesty": 6,
+   "sociability": 6,
+   "patience": 7
+  },
+  "villager": [
+   {
+    "map": 138,
+    "record": 3
+   }
+  ],
+  "workplace": "mother_01",
+  "schedule": "always",
+  "relationships": {
+   "northtown.son.01": "son"
+  },
+  "says": {
+   "self": "Seven mouths, one pot. I add water and say it is soup.",
+   "family": "The loudest one is mine. So are the other six, but you will meet the loudest first."
+  }
+ },
+ {
+  "id": "northtown.son.01",
+  "name": "Lukas",
+  "settlement": "northtown",
+  "kind": "C7",
+  "occupation": "child",
+  "personality": {
+   "warmth": 8,
+   "formality": 1,
+   "humour": 8,
+   "suspicion": 1,
+   "confidence": 6,
+   "ambition": 8,
+   "honesty": 2,
+   "sociability": 6,
+   "patience": 1
+  },
+  "villager": [
+   {
+    "map": 138,
+    "record": 4
+   }
+  ],
+  "workplace": "son_01",
+  "schedule": "always",
+  "relationships": {
+   "northtown.mother.01": "mother"
+  },
+  "says": {
+   "self": "Is it supper? You look like somebody who knows if it's supper.",
+   "family": "I have six brothers and sisters and half a bed. The good half!"
+  }
+ },
+ {
+  "id": "northtown.professor.01",
+  "name": "Eberhard",
+  "settlement": "northtown",
+  "kind": "C9",
+  "occupation": "scholar",
+  "personality": {
+   "warmth": 3,
+   "formality": 6,
+   "humour": 7,
+   "suspicion": 7,
+   "ambition": 7,
+   "honesty": 8,
+   "patience": 7
+  },
+  "villager": [
+   {
+    "map": 138,
+    "record": 5
+   }
+  ],
+  "workplace": "professor_01",
+  "schedule": "always",
+  "relationships": {
+   "northtown.oldman.01": "friend"
+  },
+  "says": {
+   "self": "The dead should stay dead. I wrote a paper on it. It was not printed.",
+   "past": "I counted the heartbeats of the old Empire. Then somebody told it to hold its breath."
+  }
+ },
+ {
+  "id": "northtown.singer.01",
+  "name": "Ottavia",
+  "settlement": "northtown",
+  "kind": "C5",
+  "occupation": "musician",
+  "personality": {
+   "warmth": 6,
+   "humour": 7,
+   "suspicion": 3,
+   "ambition": 7,
+   "sociability": 8,
+   "patience": 4
+  },
+  "home": "singer_01_home",
+  "workplace": "singer_01_work",
+  "priority": 7,
+  "schedule": "day",
+  "relationships": {
+   "northtown.hostess.01": "friend"
+  },
+  "says": {
+   "self": "I sing with the window shut. The song gets out anyway, they always do.",
+   "work": "The high note is easy. The rest after it, that is where people cry."
+  }
+ },
+ {
+  "id": "northtown.veteran.01",
+  "name": "Wolfram",
+  "settlement": "northtown",
+  "kind": "C4",
+  "occupation": "mercenary",
+  "personality": {
+   "warmth": 4,
+   "formality": 4,
+   "suspicion": 6,
+   "honesty": 6
+  },
+  "home": "veteran_01_home",
+  "workplace": "veteran_01_work",
+  "priority": 7,
+  "schedule": "round2",
+  "relationships": {
+   "northtown.armourer.01": "friend"
+  },
+  "says": {
+   "self": "I fought for the Empire, then for pay, then for a reason. The pay was regular.",
+   "work": "You guard the cart, not the driver. The driver will tell you otherwise."
+  }
+ }
+]

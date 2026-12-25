@@ -1,0 +1,634 @@
+[
+ {
+  "id": "task.waiter.spill",
+  "job": "waiter",
+  "task": "choice",
+  "text": "A guest knocks over his mug. It runs across the table, towards a letter.",
+  "choices": [
+   {
+    "text": "Save the letter",
+    "skill": 0,
+    "good": "The guest holds it to his chest. You get a coin and a nod.",
+    "bad": ""
+   },
+   {
+    "text": "Wipe it up",
+    "skill": 1,
+    "good": "One sweep of the cloth, and nothing drips. Neat.",
+    "bad": "You wipe the ink as well. The guest sighs for a long time."
+   }
+  ]
+ },
+ {
+  "id": "task.waiter.orders",
+  "job": "waiter",
+  "task": "choice",
+  "text": "Nine people order at once. Two of them change their minds.",
+  "choices": [
+   {
+    "text": "Repeat it all",
+    "skill": 1,
+    "good": "You say it back, name by name. They clap.",
+    "bad": "By the fifth name you are guessing. Everybody gets soup."
+   },
+   {
+    "text": "Bring soup",
+    "skill": 0,
+    "good": "Nobody ordered soup, and everybody eats it.",
+    "bad": ""
+   }
+  ]
+ },
+ {
+  "id": "task.waiter.song",
+  "job": "waiter",
+  "task": "choice",
+  "text": "Two tables sing two different songs. It is getting loud.",
+  "choices": [
+   {
+    "text": "Join in",
+    "skill": 2,
+    "good": "You find a third song that fits both. The room roars.",
+    "bad": "Now there are three songs. The dog leaves."
+   },
+   {
+    "text": "More bread",
+    "skill": 0,
+    "good": "It is hard to sing with a full mouth. Peace.",
+    "bad": ""
+   }
+  ]
+ },
+ {
+  "id": "task.waiter.pay",
+  "job": "waiter",
+  "task": "choice",
+  "text": "The man in the corner stands up without paying.",
+  "choices": [
+   {
+    "text": "Hold his coat",
+    "skill": 0,
+    "good": "You help him into his coat, very slowly, until he remembers his purse.",
+    "bad": ""
+   },
+   {
+    "text": "Say it aloud",
+    "skill": 2,
+    "good": "Your voice is friendly and very clear. He pays double.",
+    "bad": "He turns red, pays, and does not come back."
+   }
+  ]
+ },
+ {
+  "id": "task.cook.salt",
+  "job": "cook",
+  "task": "choice",
+  "text": "The stew tastes of nothing. The guests are already sitting.",
+  "choices": [
+   {
+    "text": "Add salt",
+    "skill": 1,
+    "good": "A pinch, a stir, a pinch. Now it sings.",
+    "bad": "It was sugar. Now it is a pudding with onions."
+   },
+   {
+    "text": "Add an onion",
+    "skill": 0,
+    "good": "Fried brown and stirred in. Nobody asks for the salt.",
+    "bad": ""
+   }
+  ]
+ },
+ {
+  "id": "task.cook.knife",
+  "job": "cook",
+  "task": "choice",
+  "text": "A mountain of carrots, and one blunt knife.",
+  "choices": [
+   {
+    "text": "Sharpen it",
+    "skill": 1,
+    "good": "Ten strokes on the stone. After that they fall apart by themselves.",
+    "bad": "You make it blunter. It takes until noon."
+   },
+   {
+    "text": "Just start",
+    "skill": 0,
+    "good": "It takes long, but every piece ends up in the pot.",
+    "bad": ""
+   }
+  ]
+ },
+ {
+  "id": "task.cook.fire",
+  "job": "cook",
+  "task": "choice",
+  "text": "The fire is too hot, the pot too full, and somebody is at the door.",
+  "choices": [
+   {
+    "text": "Move the pot",
+    "skill": 0,
+    "good": "Off the flame first. Then the door. Nothing burns.",
+    "bad": ""
+   },
+   {
+    "text": "Stir faster",
+    "skill": 2,
+    "good": "You stir with one hand and open with the other. Show-off.",
+    "bad": "You stir very fast. The floor gets most of it."
+   }
+  ]
+ },
+ {
+  "id": "task.blacksmith.bellows",
+  "job": "blacksmith",
+  "task": "choice",
+  "text": "The coal goes dull while the iron waits.",
+  "choices": [
+   {
+    "text": "Pump slowly",
+    "skill": 0,
+    "good": "Long, even strokes. The fire turns white.",
+    "bad": ""
+   },
+   {
+    "text": "Pump hard",
+    "skill": 1,
+    "good": "Sparks up to the roof, and the iron glows at once.",
+    "bad": "Sparks up to the roof. Also in your hair."
+   }
+  ]
+ },
+ {
+  "id": "task.blacksmith.blade",
+  "job": "blacksmith",
+  "task": "choice",
+  "text": "A farmer brings a sickle with a crack.",
+  "choices": [
+   {
+    "text": "Weld it",
+    "skill": 2,
+    "good": "Two heats, nine blows, and the crack is gone.",
+    "bad": "It holds until he waves with it."
+   },
+   {
+    "text": "Say it is done for",
+    "skill": 0,
+    "good": "He grumbles, then buys a new one. He'll be glad of it.",
+    "bad": ""
+   }
+  ]
+ },
+ {
+  "id": "task.blacksmith.nails",
+  "job": "blacksmith",
+  "task": "choice",
+  "text": "A hundred nails, before noon.",
+  "choices": [
+   {
+    "text": "Find a rhythm",
+    "skill": 0,
+    "good": "Tap, tap, turn. You stop counting and they are done.",
+    "bad": ""
+   },
+   {
+    "text": "Two at a time",
+    "skill": 2,
+    "good": "Two at a time. There is a small silence of respect.",
+    "bad": "Two at a time, both bent. You start again."
+   }
+  ]
+ },
+ {
+  "id": "task.shopkeeper.count",
+  "job": "shopkeeper",
+  "task": "choice",
+  "text": "The list says twelve jars. You see eleven.",
+  "choices": [
+   {
+    "text": "Count again",
+    "skill": 0,
+    "good": "One was behind the flour. It always is.",
+    "bad": ""
+   },
+   {
+    "text": "Check the list",
+    "skill": 1,
+    "good": "Somebody wrote the same crate twice. You found it.",
+    "bad": "Now it is thirteen jars, and nobody knows why."
+   }
+  ]
+ },
+ {
+  "id": "task.shopkeeper.haggle",
+  "job": "shopkeeper",
+  "task": "choice",
+  "text": "A woman wants the rope for half the price.",
+  "choices": [
+   {
+    "text": "Meet halfway",
+    "skill": 0,
+    "good": "You both look a little unhappy. That is a fair price.",
+    "bad": ""
+   },
+   {
+    "text": "Add a hook",
+    "skill": 2,
+    "good": "You add a hook and keep the price. She leaves delighted.",
+    "bad": "She takes the hook and still pays half."
+   }
+  ]
+ },
+ {
+  "id": "task.shopkeeper.crate",
+  "job": "shopkeeper",
+  "task": "choice",
+  "text": "A heavy crate has to go up on the shelf.",
+  "choices": [
+   {
+    "text": "Unpack it",
+    "skill": 0,
+    "good": "Piece by piece. Slow, and nothing breaks.",
+    "bad": ""
+   },
+   {
+    "text": "Lift it",
+    "skill": 1,
+    "good": "Knees, back, breath. It slides in like a drawer.",
+    "bad": "It goes up. Then it comes down. You find the broom."
+   }
+  ]
+ },
+ {
+  "id": "task.innkeeper.beds",
+  "job": "innkeeper",
+  "task": "choice",
+  "text": "Four beds, and the guests are on the stairs.",
+  "choices": [
+   {
+    "text": "Smooth them",
+    "skill": 0,
+    "good": "From the door you can't tell. They fall in and snore.",
+    "bad": ""
+   },
+   {
+    "text": "Fresh sheets",
+    "skill": 1,
+    "good": "Four sheets in four breaths. The corners are perfect.",
+    "bad": "You are inside the third sheet when they come in."
+   }
+  ]
+ },
+ {
+  "id": "task.innkeeper.bag",
+  "job": "innkeeper",
+  "task": "choice",
+  "text": "A guest's bag is moving.",
+  "choices": [
+   {
+    "text": "Tell the guest",
+    "skill": 0,
+    "good": "It is a hen. He is very embarrassed. You get an egg.",
+    "bad": ""
+   },
+   {
+    "text": "Look away",
+    "skill": 1,
+    "good": "You put it by the warm stove and say nothing. He tips you well.",
+    "bad": "At midnight there is a hen in the hall."
+   }
+  ]
+ },
+ {
+  "id": "task.innkeeper.quarrel",
+  "job": "innkeeper",
+  "task": "choice",
+  "text": "Two guests want the bed by the window.",
+  "choices": [
+   {
+    "text": "Toss a coin",
+    "skill": 0,
+    "good": "The coin decides, and nobody can be angry with a coin.",
+    "bad": ""
+   },
+   {
+    "text": "Talk to them",
+    "skill": 2,
+    "good": "By the end each of them insists that the other one takes it.",
+    "bad": "By the end they both want your bed."
+   }
+  ]
+ },
+ {
+  "id": "task.fisherman.net",
+  "job": "fisherman",
+  "task": "choice",
+  "text": "There is a hole in the net, as big as a pike.",
+  "choices": [
+   {
+    "text": "Mend it",
+    "skill": 1,
+    "good": "Knot, pull, knot. It is stronger than before.",
+    "bad": "You knot it to your sleeve. The fish are amused."
+   },
+   {
+    "text": "Fold it over",
+    "skill": 0,
+    "good": "Smaller net, no hole. It'll do for today.",
+    "bad": ""
+   }
+  ]
+ },
+ {
+  "id": "task.fisherman.bite",
+  "job": "fisherman",
+  "task": "choice",
+  "text": "The line jerks. It is heavy.",
+  "choices": [
+   {
+    "text": "Give it line",
+    "skill": 0,
+    "good": "It runs, it tires, and then it is yours.",
+    "bad": ""
+   },
+   {
+    "text": "Pull!",
+    "skill": 2,
+    "good": "One pull, and it lands at your feet, astonished.",
+    "bad": "The line snaps. You sit in the water."
+   }
+  ]
+ },
+ {
+  "id": "task.fisherman.quiet",
+  "job": "fisherman",
+  "task": "choice",
+  "text": "Nothing bites. For a long time.",
+  "choices": [
+   {
+    "text": "Wait",
+    "skill": 0,
+    "good": "You wait. Then you have three, one after the other.",
+    "bad": ""
+   },
+   {
+    "text": "Move along",
+    "skill": 1,
+    "good": "Under the willow the water is dark. That is where they are.",
+    "bad": "They were just about to bite, says the old man."
+   }
+  ]
+ },
+ {
+  "id": "task.farmer.weeds",
+  "job": "farmer",
+  "task": "choice",
+  "text": "Turnip or weed? They look the same at that size.",
+  "choices": [
+   {
+    "text": "Ask first",
+    "skill": 0,
+    "good": "That one, not that one. Now you know it.",
+    "bad": ""
+   },
+   {
+    "text": "Smell it",
+    "skill": 1,
+    "good": "Rub a leaf, and the nose knows. The row is clean.",
+    "bad": "You smell all of them. Then you pull out all of them."
+   }
+  ]
+ },
+ {
+  "id": "task.farmer.cart",
+  "job": "farmer",
+  "task": "choice",
+  "text": "The cart is stuck in the mud.",
+  "choices": [
+   {
+    "text": "Unload it",
+    "skill": 0,
+    "good": "It takes a while, and then it rolls by itself.",
+    "bad": ""
+   },
+   {
+    "text": "Push",
+    "skill": 1,
+    "good": "One, two, and it jumps free. So do you.",
+    "bad": "The cart is free. Your boots are not."
+   }
+  ]
+ },
+ {
+  "id": "task.baker.dough",
+  "job": "baker",
+  "task": "choice",
+  "text": "The dough does not rise.",
+  "choices": [
+   {
+    "text": "Wait longer",
+    "skill": 0,
+    "good": "By the stove, under a cloth. There it goes.",
+    "bad": ""
+   },
+   {
+    "text": "Knead again",
+    "skill": 1,
+    "good": "Warm hands. You feel it wake up.",
+    "bad": "Now it is flat and also offended."
+   }
+  ]
+ },
+ {
+  "id": "task.baker.oven",
+  "job": "baker",
+  "task": "choice",
+  "text": "Something smells of nearly.",
+  "choices": [
+   {
+    "text": "Out with it",
+    "skill": 0,
+    "good": "Golden, one breath before brown.",
+    "bad": ""
+   },
+   {
+    "text": "A bit more",
+    "skill": 2,
+    "good": "You count to ten. It is the best crust of the week.",
+    "bad": "You count to ten. Then you count the black ones."
+   }
+  ]
+ },
+ {
+  "id": "task.tailor.seam",
+  "job": "tailor",
+  "task": "choice",
+  "text": "The left sleeve is longer than the right one.",
+  "choices": [
+   {
+    "text": "Measure again",
+    "skill": 0,
+    "good": "It is the customer who is crooked. You sew it to fit.",
+    "bad": ""
+   },
+   {
+    "text": "Trim it",
+    "skill": 2,
+    "good": "One clean cut, and both hang the same.",
+    "bad": "Now the right one is longer."
+   }
+  ]
+ },
+ {
+  "id": "task.tailor.button",
+  "job": "tailor",
+  "task": "choice",
+  "text": "A coat with nine holes and eight buttons.",
+  "choices": [
+   {
+    "text": "Move one",
+    "skill": 0,
+    "good": "Nobody will ever look at the lowest one.",
+    "bad": ""
+   },
+   {
+    "text": "Carve one",
+    "skill": 1,
+    "good": "From bone, in the same colour. You can't tell them apart.",
+    "bad": "It looks like a tooth. It is a button."
+   }
+  ]
+ },
+ {
+  "id": "task.librarian.lost",
+  "job": "librarian",
+  "task": "choice",
+  "text": "A man looks for a book. It is thick, he says.",
+  "choices": [
+   {
+    "text": "Ask more",
+    "skill": 0,
+    "good": "It was about bees. You find it, and it is thin.",
+    "bad": ""
+   },
+   {
+    "text": "Fetch the blue one",
+    "skill": 1,
+    "good": "It is always the blue one. He is amazed.",
+    "bad": "He takes the blue one, out of politeness."
+   }
+  ]
+ },
+ {
+  "id": "task.librarian.dust",
+  "job": "librarian",
+  "task": "choice",
+  "text": "A shelf nobody has touched for years.",
+  "choices": [
+   {
+    "text": "Bottom first",
+    "skill": 0,
+    "good": "You sneeze, but you find a letter between two books.",
+    "bad": ""
+   },
+   {
+    "text": "Top first",
+    "skill": 1,
+    "good": "The dust falls where you have not cleaned yet. Clever.",
+    "bad": "The dust falls. The shelf also falls."
+   }
+  ]
+ },
+ {
+  "id": "task.healer.child",
+  "job": "healer",
+  "task": "choice",
+  "text": "A child won't show you the cut.",
+  "choices": [
+   {
+    "text": "Show yours",
+    "skill": 0,
+    "good": "You show a scar and tell the story. Then the child shows theirs.",
+    "bad": ""
+   },
+   {
+    "text": "Tell a joke",
+    "skill": 1,
+    "good": "The child laughs, and you are done before it is over.",
+    "bad": "The child doesn't laugh. The father does."
+   }
+  ]
+ },
+ {
+  "id": "task.healer.salve",
+  "job": "healer",
+  "task": "choice",
+  "text": "The salve is too thin.",
+  "choices": [
+   {
+    "text": "More wax",
+    "skill": 0,
+    "good": "Slowly, over warm water. That is how it has to be.",
+    "bad": ""
+   },
+   {
+    "text": "Stir on",
+    "skill": 1,
+    "good": "Your arm hurts, but it turns to cream.",
+    "bad": "Your arm hurts. So does the patient's."
+   }
+  ]
+ },
+ {
+  "id": "task.lumberjack.saw",
+  "job": "lumberjack",
+  "task": "choice",
+  "text": "The saw is stuck in the trunk.",
+  "choices": [
+   {
+    "text": "Drive a wedge",
+    "skill": 0,
+    "good": "Two blows, the cut opens, and the saw is free.",
+    "bad": ""
+   },
+   {
+    "text": "Pull",
+    "skill": 2,
+    "good": "A twist, a pull, and out it comes singing.",
+    "bad": "Out it comes. In two parts."
+   }
+  ]
+ },
+ {
+  "id": "task.lumberjack.fall",
+  "job": "lumberjack",
+  "task": "choice",
+  "text": "The tree creaks. It leans the wrong way.",
+  "choices": [
+   {
+    "text": "Step back",
+    "skill": 0,
+    "good": "Everybody back. It falls, and nobody is under it.",
+    "bad": ""
+   },
+   {
+    "text": "Use the rope",
+    "skill": 1,
+    "good": "You pull it round. It lands exactly on the path.",
+    "bad": "It lands exactly on the lunch."
+   }
+  ]
+ },
+ {
+  "id": "task.courier.letter",
+  "job": "courier",
+  "task": "deliver",
+  "text": "This one is for {target}, {where}. Bring it over, then come back to me for your pay."
+ },
+ {
+  "id": "task.guard.round",
+  "job": "guard",
+  "task": "patrol",
+  "text": "Walk past every post in the streets, then come back to me. Take your time and look at the dark corners."
+ }
+]

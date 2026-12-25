@@ -38,6 +38,8 @@ What it cannot say: frame rate on a device, how it looks on a television, how it
 feels, whether a person understands it. Host timings are never device timings.
 Those stay open in `docs/SOM-RELEASE-STATUS.md` until somebody has done them.
 
+`python3 tools/som_package_check.py ROM PACKAGE...` says whether a package holds any game data.
+
 ## By hand, before a release
 
 | Check | How |

@@ -6,6 +6,28 @@ device-verified without a play session.
 
 ## 0.9.0-alpha.1 (Christmas alpha candidate)
 
+Qualification, 2026-12-25 (real-ROM and unit; not played on a device):
+- Fixed: companions cast attack spells at villagers and shopkeepers.
+- Fixed: a hero fighting alone who was made small could do nothing for minutes;
+  alone in a side game Pygmy and Barrel now pass after four seconds.
+- Fixed: the hero could arrive in a generated land hidden under trees or behind a wall.
+- Fixed: the rival in Shadow Rivalry won within ten seconds, always.
+- Fixed: the tags PYG and MOG were swapped.
+- L + R + START leaves every side game, the arena castle and Shadow Rivalry too.
+- A message at the start when the ROM is not the supported one.
+- The updater refuses to go back to a damaged core.
+
+New since 2026-12-24:
+- Four intrigue games with the merchant (Games): Royal Court, Impostor's Guild,
+  Mysteries, Treasure Hunters.
+- People talk to each other about what really happened; generals say the orders
+  they give. In writing, no voices.
+- UPDATE SOM CORE, automatic check and previous core in FlXtR's ROM SETTINGS.
+- R1 locks onto any monster on the screen.
+- 23 lands: frost wood, moonlit, palace and royal are new.
+- The arena's hub is a castle.
+- The emulator skips the game's waiting loop.
+
 - Fixed: the party HUD, target marks and combat effects could stay away for a
   whole session when the opening was skipped before a save was loaded.
 - Night Work: Neko sends one hero sneaking, for a scroll or a captain. Guards
@@ -15,10 +37,10 @@ device-verified without a play session.
 - Town of Shadows: START asks Stay / Leave at any moment. Shopkeepers offer it;
   Neko no longer does.
 - The Grand Arena: Watts' first answer. Duels, team and tag battles, free
-  for all, faction war, survival, a gauntlet, cups, leagues and practice on generated ground in nineteen lands,
+  for all, faction war, survival, a gauntlet, cups, leagues and practice on generated ground in many lands,
   against 24 named fighters who keep a record and remember you; ratings and
   eight divisions; a boss rush in Watts' room.
-- The arena village, where Watts sends you: registrar, tournament master,
+- The arena castle, where Watts sends you: registrar, tournament master,
   trainer, records, goods for medals, rivals to challenge. Not in it yet:
   local versus on these grounds, watching other matches. (real-ROM; not played on a device)
 - Trek (Watts): five generated lands with relics, roads and dangers.
@@ -26,7 +48,7 @@ device-verified without a play session.
 - Town of Shadows: your answers count in the generated town (they never did),
   complete rounds with pay, challenges, record, another round, pace and level.
 - Residents walk by day and go home at night; wait by a house to see who comes.
-- Nineteen lands for the Shadows town. Generals speak, bargain and yield.
+- Many lands for the Shadows town. Generals speak, bargain and yield.
 - Our own blue text box, always on top.
 - First standalone core: the patched Snes9x 2005 Plus is linked inside the
   SOM Ultimate core (its libretro symbols renamed), so no backend core,

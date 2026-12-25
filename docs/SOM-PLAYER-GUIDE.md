@@ -48,6 +48,8 @@ a match or a Trek. A game you walk out of is not paid; nothing is taken from you
   what a guard sees; the glow round you shows how loud you are. Walk, strike from
   behind, swing at the air to lure. An open fight can be won too, but costs you.
 - **Town of Shadows**: somebody in town is not who they say. Ask, compare, vote.
+- **Shadow Rivalry**: be first to find the seal, the scroll and the permit, then hold A
+  at an exit. SHOVE the rival twice to take what they carry. START pauses, B then leaves.
 - **Royal Court**: votes, purses and letters. Get your one secret aim.
 - **Impostor's Guild**: keep the place running, find who breaks it.
 - **Mysteries of Mana**: evidence never lies, people may. Every case can be solved

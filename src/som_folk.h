@@ -43,6 +43,7 @@
 #define FK_HOUR 3000u               /* frames of field play: a day is twenty minutes */
 #define FK_SAVE (16u*1024u)
 #define FK_LIVE 9u                  /* the game's actor slots 3..11 */
+#define FK_ONMAP 24u                /* residents of one map at one hour, near and far */
 
 enum {FK_T_GREET,FK_T_JOBS,FK_T_SERVICE,FK_T_WORK,FK_T_SELF,FK_T_FAMILY,FK_T_TOWN,FK_T_NEWS,FK_T_WAY,FK_T_TRADE,FK_T_FACTION,
       FK_T_PAST,FK_T_HELP,FK_T_BYE,FK_T_HAIL,FK_T_HAND,FK_T_BACK,FK_T_NODE,FK_TOPICS};

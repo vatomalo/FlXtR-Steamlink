@@ -353,5 +353,26 @@
   "class": "villager",
   "body": "human.man",
   "occupation": "scholar"
+ },
+ {
+  "id": "pandora.alchemist.02",
+  "name": "Severin",
+  "class": "villager",
+  "body": "human.man",
+  "occupation": "scholar"
+ },
+ {
+  "id": "pandora.clerk.02",
+  "name": "Veronika",
+  "class": "villager",
+  "body": "human.woman",
+  "occupation": "noble"
+ },
+ {
+  "id": "pandora.page.02",
+  "name": "Tilo",
+  "class": "villager",
+  "body": "folk.c7",
+  "occupation": "villager"
  }
 ]

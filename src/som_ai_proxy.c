@@ -468,7 +468,7 @@ static const SomCloneMap native_town_clone={"Town of Shadows",SNT_MAP,SOMG_TEMPL
 static struct {
     unsigned stage,origin,count,host_index;
     unsigned long deadline;
-    uint8_t kind[SNT_MAX],x[SNT_MAX],y[SNT_MAX];
+    uint8_t kind[SNT_MAX],x[SNT_MAX],y[SNT_MAX];uint32_t who[SNT_MAX];
     uint16_t previous;
     char host[32];
 } native_town;
@@ -478,7 +478,7 @@ static unsigned snt_place_biome=SBIO_NONE;       /* what stands in the shared ma
 /* An accepted invitation waits here for its town (never on the gameplay thread). */
 static struct {
     int active;unsigned source,count,origin,map,host_index;uint32_t seed;double deadline;SomVenue venue;
-    SntResident res[SNT_MAX];char host[32];
+    SntResident res[SNT_MAX];uint32_t who[SNT_MAX];char host[32];
 } snt_pending;
 static struct {
     uint32_t seed;
@@ -1565,6 +1565,10 @@ static void som_people_loaded(const char *dir,uint64_t owner);
 static void som_folk_saved(const char *dir,uint64_t owner);            /* som_folk_play.h */
 static void som_folk_loaded(const char *dir,uint64_t owner);
 static uint32_t som_who(unsigned map,unsigned record,unsigned kind);   /* everybody's identity: som_folk_play.h */
+static const char *som_who_name(const uint8_t *ram,unsigned slot);
+static int som_who_known(const uint8_t *ram,unsigned slot);
+static void som_who_roster(SaTownRoster *r,const uint8_t *ram);
+static void som_who_seats(unsigned map,const SaTownRoster *here,const SaTownRoster *before,const uint8_t *ram,const SntResident *res,unsigned count,uint32_t *who);
 /* The save's own look file; without one (saves before it), the record's
  * "look1" lines become looks. keep: a new game keeps what the naming page
  * just made. file 0: a save state without looks, only its record counts. */
@@ -4564,6 +4568,7 @@ static void som_shadows_start(uint8_t *ram,unsigned host,const char *host_name,u
     town.host=(uint8_t)host;town_menu_live=0;town_quit.stage=0;
     fprintf(stderr,"[som-ai] TOWN Shadows begins on map %u: %u people, you are the %s\n",
             map,town.s.n,mp_sh_roles[town.s.truth.role[0]].name);
+    fprintf(stderr,"[som-ai] TOWN people:");for(unsigned i=0;i<town.s.n;i++)fprintf(stderr," %s",town.s.seat[i].name);fprintf(stderr,"\n");
     som_mode_begun(SOM_MODE_MANAPLAY,ram,SOM_MODE_NO_TRANSITION);
 }
 static int som_shadows_menu_open(uint8_t *ram,unsigned seat,uint32_t event_at){
@@ -4752,7 +4757,7 @@ static void som_town_stop(const char *why){
 static void som_mp_offers(uint8_t *ram){
     const uint8_t d0=ram[0xD0u];
     if(native_town.stage||shadow_request.choice||snt_pending.active)return; /* native venue/request owns the handoff */
-    if(!d0&&(frame_number%30u==0u||!shadow_roster.seen||shadow_roster.current.map!=(som_word(ram+0xDCu)&0x1FFu)))swt_observe(&shadow_roster,ram);
+    if(!d0&&(frame_number%30u==0u||!shadow_roster.seen||shadow_roster.current.map!=(som_word(ram+0xDCu)&0x1FFu))){swt_observe(&shadow_roster,ram);som_who_roster(&shadow_roster.current,ram);}
     /* FLXTR_SOM_MANAPLAY_ASK: 0 = no invitations, after = Neko and merchants
      * also ask after their talk (tests), always = every villager asks. */
     static int mode=-1;
@@ -4760,7 +4765,6 @@ static void som_mp_offers(uint8_t *ram){
         mode=!e?1:!strcmp(e,"0")?0:!strcmp(e,"after")?2:!strcmp(e,"always")?3:1;}
     if(!mode)return;
     if(town.active){som_shadows_frame(ram);mp_offer.d0_was=d0;return;}
-    static const char *const vnames[]={"Hale","Mira","Tobin","Elsa","Rook","Faye","Corin","Wren"};
     if(!mp_offer.d0_was&&d0&&!mp_offer.live){
         const unsigned npc=ram[0x3Au]|(unsigned)ram[0x3Bu]<<8;
         if(npc>=0x600u&&npc<0x2000u&&!(npc&0x1FFu)){
@@ -4774,7 +4778,7 @@ static void som_mp_offers(uint8_t *ram){
                 if(host){
                     /* their own talk opens with the choice; Shop goes on with it */
                     mp_offer.host=(uint8_t)host;
-                    snprintf(mp_offer.name,MP_NAME,"%s",host==MP_HOST_NEKO?"Neko":"Trader");
+                    snprintf(mp_offer.name,MP_NAME,"%s",host==MP_HOST_NEKO?"Neko":som_who_known(ram,npc>>9)?som_who_name(ram,npc>>9):"Trader");
                     if(mode!=2&&mp_invite_build(&mp_offer.script,host,mp_offer.name,event)&&
                        mp_invite_run(ram,&mp_offer.script,mp_event_pointer(rom,size,event))){
                         mp_offer.live=1;
@@ -4787,7 +4791,7 @@ static void som_mp_offers(uint8_t *ram){
                     }
                 }else if(mode==3){               /* tests only: in play Neko and the shopkeepers offer it, nobody else */
                     mp_offer.pending=1;mp_offer.host=MP_HOST_VILLAGER;
-                    snprintf(mp_offer.name,MP_NAME,"%s",vnames[(mp_offer.rng>>8)%8u]);
+                    snprintf(mp_offer.name,MP_NAME,"%s",som_who_name(ram,npc>>9));
                     fprintf(stderr,"[som-ai] MANAPLAY villager %s will ask after the talk\n",mp_offer.name);
                 }
                 mp_offer.npc=(uint16_t)npc;
@@ -15728,7 +15732,7 @@ static int shadow_town_begin(uint32_t seed,const uint8_t *ram,const char *host,u
     unsigned heroes=0;
     for(unsigned h=0;h<3u;h++)heroes+=ram[0xE000u+0x200u*h]==1u;
     const unsigned origin=som_word(ram+0xDC)&0x1ffu;
-    SaTownRoster current;sa_city_capture(&current,ram);
+    SaTownRoster current;sa_city_capture(&current,ram);som_who_roster(&current,ram);
     if(!current.peaceful||origin>=SOMG_MAP){
         fprintf(stderr,"[shadow-town] native venue needs a peaceful campaign map\n");
         som_overlay_set(&overlay,"Shadows needs a peaceful town",SOM_MESSAGE_FRAMES);return 0;
@@ -15781,7 +15785,7 @@ static int shadow_town_begin(uint32_t seed,const uint8_t *ram,const char *host,u
     snt_pending.venue=snt_venue(source);
     snt_pending.map=origin;snt_pending.host_index=selected_host;snt_pending.seed=snt_seed_for(source,count,&snt_pending.venue);
     snt_pending.deadline=snt_now_ms()+SNT_WAIT_MS;
-    memcpy(snt_pending.res,res,sizeof(res));
+    memcpy(snt_pending.res,res,sizeof(res));som_who_seats(source,&current,source==current.map?NULL:&shadow_roster.previous,ram,res,count,snt_pending.who);
     snprintf(snt_pending.host,sizeof(snt_pending.host),"%s",host?host:"");
     fprintf(stderr,"[shadow-town] waiting for town %u (%u residents, seed %08lX, biome %s, sample %u)\n",source,count,
             (unsigned long)snt_pending.seed,som_biomes[snt_pending.venue.biome].name,snt_pending.venue.sample);
@@ -15930,7 +15934,7 @@ static void snt_pending_frame(void){
     else snt_put_place(live,venue,snt_pending.venue.biome,snt_pending.venue.sample!=source);
     native_town.stage=1;native_town.origin=origin;native_town.count=count;
     native_town.host_index=selected_host;native_town.deadline=frame_number+300u;
-    for(unsigned i=0;i<count;i++)native_town.kind[i]=res[i].kind;
+    for(unsigned i=0;i<count;i++){native_town.kind[i]=res[i].kind;native_town.who[i]=snt_pending.who[i];}
     snprintf(native_town.host,sizeof(native_town.host),"%s",host?host:"");
     som_clone_pending=&native_town_clone;som_clone_origin=origin;som_clone_deadline=frame_number+180u;
     fprintf(stderr,"[shadow-town] native WFC %u from town %u, origin %u, %u residents, seed %08X, biome %s\n",SNT_MAP,source,origin,count,seed,
@@ -20956,7 +20960,7 @@ static void som_armour_hero(uint8_t *pixels,unsigned width,unsigned height,size_
                             gx=x0+g.x;gy=y0+g.y;
                         }
                         if(gx<0)continue;
-                        memcpy(&v,pixels+(size_t)gy*sy*pitch+(size_t)gx*sx*bpp,bpp);
+                        v=som_overlay_read(pixels+(size_t)gy*sy*pitch+(size_t)gx*sx*bpp,bpp);
                     }
                     put[y][x-bx]=v;has[y][x-bx]=1;
                 }
@@ -21104,7 +21108,7 @@ static void som_armour_hero(uint8_t *pixels,unsigned width,unsigned height,size_
                 for(int y=y0-4;y<y0+52;y++)for(int x=x0-4;x<x0+52;x++){
                     uint8_t rgb[3]={0,0,0};
                     if(x>=0&&y>=0&&x<(int)(width/sx)&&y<(int)(height/sy)){
-                        uint32_t v=0;memcpy(&v,pixels+(size_t)y*sy*pitch+(size_t)x*sx*bpp,bpp);
+                        uint32_t v=som_overlay_read(pixels+(size_t)y*sy*pitch+(size_t)x*sx*bpp,bpp);
                         if(format==1){rgb[0]=(uint8_t)(v>>16);rgb[1]=(uint8_t)(v>>8);rgb[2]=(uint8_t)v;}
                         else{rgb[0]=(uint8_t)((v>>11&31u)<<3);rgb[1]=(uint8_t)((v>>5&63u)<<2);rgb[2]=(uint8_t)((v&31u)<<3);}
                     }
@@ -21831,7 +21835,7 @@ static void som_video_refresh_inner(const void *data,unsigned width,unsigned hei
                         const unsigned k=pic[y][x];
                         const int px=x0+x,py=y0+y;
                         if(!k||px<0||py<0||px>=(int)(width/sx)||py>=(int)(height/sy))continue;
-                        uint32_t v=0;memcpy(&v,overlay_frame+(size_t)py*sy*pitch+(size_t)px*sx*bpp,bpp);
+                        uint32_t v=som_overlay_read(overlay_frame+(size_t)py*sy*pitch+(size_t)px*sx*bpp,bpp);
                         unsigned r,g,b;
                         if(bpp==4){r=(v>>19)&31u;g=(v>>11)&31u;b=(v>>3)&31u;}
                         else{r=(v>>11)&31u;g=((v>>5)&63u)>>1;b=v&31u;}

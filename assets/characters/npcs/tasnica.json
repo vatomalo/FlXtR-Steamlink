@@ -96,5 +96,26 @@
     "kind": "CF"
    }
   ]
+ },
+ {
+  "id": "tasnica.guard.02",
+  "name": "Falk",
+  "class": "villager",
+  "body": "human.man",
+  "occupation": "guard"
+ },
+ {
+  "id": "tasnica.cook.02",
+  "name": "Brunhild",
+  "class": "villager",
+  "body": "human.woman",
+  "occupation": "cook"
+ },
+ {
+  "id": "tasnica.scholar.02",
+  "name": "Emeric",
+  "class": "villager",
+  "body": "human.man",
+  "occupation": "scholar"
  }
 ]

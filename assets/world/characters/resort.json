@@ -183,5 +183,69 @@
    "self": "A villa, a view, and nobody important to show it to. You will have to do.",
    "town": "The host calls it a village. I call it an address."
   }
+ },
+ {
+  "id": "resort.host.02",
+  "name": "Marlene",
+  "settlement": "resort",
+  "kind": "C5",
+  "occupation": "innkeeper",
+  "personality": {
+   "warmth": 2,
+   "confidence": 6,
+   "patience": 6,
+   "ambition": 3
+  },
+  "home": "host_02_home",
+  "workplace": "host_02_home",
+  "priority": 5,
+  "schedule": "always",
+  "says": {
+   "self": "People come here to do nothing, and then they ask me what there is to do.",
+   "work": "Clean towels, cold drinks, warm smile. The smile is the hard one after noon."
+  }
+ },
+ {
+  "id": "resort.musician.02",
+  "name": "Fionn",
+  "settlement": "resort",
+  "kind": "C4",
+  "occupation": "musician",
+  "personality": {
+   "patience": 4,
+   "ambition": 7,
+   "sociability": 8,
+   "confidence": 8,
+   "honesty": 8
+  },
+  "home": "musician_02_home",
+  "workplace": "musician_02_home",
+  "priority": 5,
+  "schedule": "always",
+  "says": {
+   "self": "I came for one summer. That was four summers ago, if I count right. I may not.",
+   "work": "Slow songs before supper, fast ones after. Never the other way, people choke."
+  }
+ },
+ {
+  "id": "resort.healer.02",
+  "name": "Saskia",
+  "settlement": "resort",
+  "kind": "C6",
+  "occupation": "healer",
+  "personality": {
+   "patience": 4,
+   "sociability": 3,
+   "suspicion": 3,
+   "confidence": 2
+  },
+  "home": "healer_02_home",
+  "workplace": "healer_02_home",
+  "priority": 5,
+  "schedule": "always",
+  "says": {
+   "self": "Sunburn, jellyfish, and hearts broken by people who left on the morning cannon. That is my list.",
+   "work": "Cool water, shade and no advice. Most things get better if you let them."
+  }
  }
 ]

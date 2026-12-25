@@ -709,5 +709,91 @@
    "self": "I fought for the Empire, then for pay, then for a reason. The pay was regular.",
    "work": "You guard the cart, not the driver. The driver will tell you otherwise."
   }
+ },
+ {
+  "id": "northtown.carpenter.02",
+  "name": "Bertram",
+  "settlement": "northtown",
+  "kind": "C4",
+  "occupation": "carpenter",
+  "personality": {
+   "confidence": 3,
+   "formality": 2,
+   "ambition": 6,
+   "sociability": 7,
+   "patience": 8
+  },
+  "home": "carpenter_02_home",
+  "workplace": "carpenter_02_home",
+  "priority": 5,
+  "schedule": "always",
+  "says": {
+   "self": "I made half of the chairs in this street. The good half. Do sit down.",
+   "work": "You listen to the wood, and it tells you where it will crack. People do that too."
+  }
+ },
+ {
+  "id": "northtown.tailor.02",
+  "name": "Odette",
+  "settlement": "northtown",
+  "kind": "C5",
+  "occupation": "tailor",
+  "personality": {
+   "suspicion": 6,
+   "confidence": 3,
+   "honesty": 2,
+   "warmth": 3
+  },
+  "home": "tailor_02_home",
+  "workplace": "tailor_02_home",
+  "priority": 5,
+  "schedule": "always",
+  "says": {
+   "self": "Everyone here wore grey while the empire watched. Now they want colours, all at once!",
+   "work": "I take in, let out, and never tell anybody which it was."
+  }
+ },
+ {
+  "id": "northtown.teacher.02",
+  "name": "Ambros",
+  "settlement": "northtown",
+  "kind": "C9",
+  "occupation": "teacher",
+  "personality": {
+   "honesty": 2,
+   "suspicion": 2,
+   "humour": 2,
+   "confidence": 6,
+   "sociability": 7
+  },
+  "home": "teacher_02_home",
+  "workplace": "teacher_02_home",
+  "priority": 5,
+  "schedule": "always",
+  "says": {
+   "self": "My pupils ask better questions than the governors. The governors have better chairs.",
+   "work": "Letters in the morning, sums before supper. In between I look for whoever climbed out."
+  }
+ },
+ {
+  "id": "northtown.child.02",
+  "name": "Mina",
+  "settlement": "northtown",
+  "kind": "C8",
+  "occupation": "child",
+  "personality": {
+   "patience": 8,
+   "humour": 4,
+   "suspicion": 8,
+   "honesty": 4
+  },
+  "home": "child_02_home",
+  "workplace": "child_02_home",
+  "priority": 5,
+  "schedule": "always",
+  "says": {
+   "self": "I am learning to whistle. Everyone says I should learn it outside.",
+   "work": "I help with the washing. I mostly help the bubbles."
+  }
  }
 ]

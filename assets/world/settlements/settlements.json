@@ -701,6 +701,33 @@
     "y": 50,
     "kind": "work",
     "face": "down"
+   },
+   {
+    "id": "alchemist_02_home",
+    "name": "by the flasks",
+    "map": 262,
+    "x": 8,
+    "y": 13,
+    "kind": "home",
+    "face": "down"
+   },
+   {
+    "id": "clerk_02_home",
+    "name": "at the ledger",
+    "map": 263,
+    "x": 7,
+    "y": 12,
+    "kind": "home",
+    "face": "down"
+   },
+   {
+    "id": "page_02_home",
+    "name": "in the hall",
+    "map": 265,
+    "x": 9,
+    "y": 30,
+    "kind": "home",
+    "face": "down"
    }
   ]
  },
@@ -814,6 +841,24 @@
     "x": 14,
     "y": 26,
     "kind": "work",
+    "face": "down"
+   },
+   {
+    "id": "baker_02_home",
+    "name": "by the oven",
+    "map": 281,
+    "x": 8,
+    "y": 13,
+    "kind": "home",
+    "face": "down"
+   },
+   {
+    "id": "grandma_02_home",
+    "name": "in the soft chair",
+    "map": 281,
+    "x": 11,
+    "y": 16,
+    "kind": "home",
     "face": "down"
    }
   ]
@@ -929,6 +974,60 @@
     "y": 12,
     "kind": "work",
     "native": true
+   },
+   {
+    "id": "cook_02_home",
+    "name": "in the kitchen",
+    "map": 341,
+    "x": 19,
+    "y": 13,
+    "kind": "home",
+    "face": "down"
+   },
+   {
+    "id": "scholar_02_home",
+    "name": "by the shelves",
+    "map": 341,
+    "x": 17,
+    "y": 12,
+    "kind": "home",
+    "face": "down"
+   },
+   {
+    "id": "seer_02_home",
+    "name": "on the mat",
+    "map": 341,
+    "x": 14,
+    "y": 11,
+    "kind": "home",
+    "face": "down"
+   },
+   {
+    "id": "weaver_02_home",
+    "name": "at the loom",
+    "map": 342,
+    "x": 11,
+    "y": 11,
+    "kind": "home",
+    "face": "down"
+   },
+   {
+    "id": "child_02_home",
+    "name": "under the table",
+    "map": 342,
+    "x": 12,
+    "y": 14,
+    "kind": "home",
+    "face": "down"
+   },
+   {
+    "id": "guard_02_home",
+    "name": "by the temple path",
+    "map": 64,
+    "x": 10,
+    "y": 43,
+    "kind": "home",
+    "face": "down"
    }
   ]
  },
@@ -1184,6 +1283,33 @@
     "y": 52,
     "kind": "work",
     "face": "down"
+   },
+   {
+    "id": "baker_02_home",
+    "name": "by the oven",
+    "map": 124,
+    "x": 34,
+    "y": 69,
+    "kind": "home",
+    "face": "down"
+   },
+   {
+    "id": "mender_02_home",
+    "name": "in the corner",
+    "map": 124,
+    "x": 36,
+    "y": 71,
+    "kind": "home",
+    "face": "down"
+   },
+   {
+    "id": "regular_02_home",
+    "name": "at the back table",
+    "map": 127,
+    "x": 8,
+    "y": 14,
+    "kind": "home",
+    "face": "down"
    }
   ]
  },
@@ -1415,6 +1541,42 @@
     "y": 43,
     "kind": "work",
     "face": "down"
+   },
+   {
+    "id": "carpenter_02_home",
+    "name": "at the bench",
+    "map": 126,
+    "x": 10,
+    "y": 13,
+    "kind": "home",
+    "face": "down"
+   },
+   {
+    "id": "tailor_02_home",
+    "name": "by the mirror",
+    "map": 126,
+    "x": 14,
+    "y": 13,
+    "kind": "home",
+    "face": "down"
+   },
+   {
+    "id": "teacher_02_home",
+    "name": "at the long table",
+    "map": 138,
+    "x": 12,
+    "y": 33,
+    "kind": "home",
+    "face": "down"
+   },
+   {
+    "id": "child_02_home",
+    "name": "by the bed",
+    "map": 138,
+    "x": 12,
+    "y": 37,
+    "kind": "home",
+    "face": "down"
    }
   ]
  },
@@ -1484,6 +1646,33 @@
     "y": 11,
     "kind": "work",
     "native": true
+   },
+   {
+    "id": "cook_02_home",
+    "name": "by the hearth",
+    "map": 376,
+    "x": 19,
+    "y": 13,
+    "kind": "home",
+    "face": "down"
+   },
+   {
+    "id": "scholar_02_home",
+    "name": "by the lamp",
+    "map": 376,
+    "x": 17,
+    "y": 12,
+    "kind": "home",
+    "face": "down"
+   },
+   {
+    "id": "child_02_home",
+    "name": "on the rug",
+    "map": 376,
+    "x": 14,
+    "y": 11,
+    "kind": "home",
+    "face": "down"
    }
   ]
  },
@@ -1553,6 +1742,33 @@
     "y": 81,
     "kind": "work",
     "native": true
+   },
+   {
+    "id": "guard_02_home",
+    "name": "in the lower hall",
+    "map": 37,
+    "x": 20,
+    "y": 83,
+    "kind": "home",
+    "face": "down"
+   },
+   {
+    "id": "cook_02_home",
+    "name": "by the stairs",
+    "map": 37,
+    "x": 22,
+    "y": 85,
+    "kind": "home",
+    "face": "down"
+   },
+   {
+    "id": "scholar_02_home",
+    "name": "near the old wall",
+    "map": 37,
+    "x": 23,
+    "y": 80,
+    "kind": "home",
+    "face": "down"
    }
   ]
  },
@@ -1613,6 +1829,33 @@
     "y": 56,
     "kind": "work",
     "native": true
+   },
+   {
+    "id": "host_02_home",
+    "name": "at the desk",
+    "map": 335,
+    "x": 49,
+    "y": 12,
+    "kind": "home",
+    "face": "down"
+   },
+   {
+    "id": "musician_02_home",
+    "name": "in the lounge",
+    "map": 335,
+    "x": 43,
+    "y": 57,
+    "kind": "home",
+    "face": "down"
+   },
+   {
+    "id": "healer_02_home",
+    "name": "by the window",
+    "map": 335,
+    "x": 40,
+    "y": 60,
+    "kind": "home",
+    "face": "down"
    }
   ]
  }

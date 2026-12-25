@@ -220,5 +220,67 @@
    "self": "Come in, come in. The sun has no key to this house.",
    "town": "First you drink, then you tell me your name. That is the law of the desert, and of this inn."
   }
+ },
+ {
+  "id": "kakkara.cook.02",
+  "name": "Samira",
+  "settlement": "kakkara",
+  "kind": "C5",
+  "occupation": "cook",
+  "personality": {
+   "warmth": 2,
+   "sociability": 2,
+   "confidence": 2
+  },
+  "home": "cook_02_home",
+  "workplace": "cook_02_home",
+  "priority": 5,
+  "schedule": "always",
+  "says": {
+   "self": "When the well was low we cooked with dates and hope. I still have the recipes.",
+   "work": "Flat bread on hot stones. In this place the sun does half of my work."
+  }
+ },
+ {
+  "id": "kakkara.scholar.02",
+  "name": "Anwar",
+  "settlement": "kakkara",
+  "kind": "C9",
+  "occupation": "scholar",
+  "personality": {
+   "honesty": 2,
+   "sociability": 2,
+   "suspicion": 2
+  },
+  "home": "scholar_02_home",
+  "workplace": "scholar_02_home",
+  "priority": 5,
+  "schedule": "always",
+  "says": {
+   "self": "The dunes move, so every map of mine is wrong by the time it is dry. I sell them as poems now.",
+   "work": "I measure how fast the desert walks. It is slow, but it never sits down."
+  }
+ },
+ {
+  "id": "kakkara.child.02",
+  "name": "Zaki",
+  "settlement": "kakkara",
+  "kind": "C7",
+  "occupation": "child",
+  "personality": {
+   "suspicion": 2,
+   "honesty": 2,
+   "formality": 2,
+   "humour": 6,
+   "confidence": 3
+  },
+  "home": "child_02_home",
+  "workplace": "child_02_home",
+  "priority": 5,
+  "schedule": "always",
+  "says": {
+   "self": "I found a sea shell in the sand! Grandfather says the desert was a sea. Who moved it?",
+   "work": "I look after the goat. The goat thinks it looks after me."
+  }
  }
 ]

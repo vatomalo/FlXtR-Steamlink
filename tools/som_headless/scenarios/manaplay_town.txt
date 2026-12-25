@@ -3,7 +3,7 @@
 # (map 257, five villagers): everyone in the room plays; their words appear
 # over their heads, talking to one of them opens the game's own menu, night
 # darkens the room, the dead leave.
-#! expect-log TOWN Shadows begins on map 257: 8 people
+#! expect-log TOWN Shadows begins on map 257: 9 people
 #! expect-log TOWN talk to
 #! expect-log TOWN says: The lanterns are lit
 #! expect-log PARTY menu opened from the ring

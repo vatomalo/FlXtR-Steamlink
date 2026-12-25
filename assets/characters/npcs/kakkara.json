@@ -96,5 +96,26 @@
     "kind": "CF"
    }
   ]
+ },
+ {
+  "id": "kakkara.cook.02",
+  "name": "Samira",
+  "class": "villager",
+  "body": "human.woman",
+  "occupation": "cook"
+ },
+ {
+  "id": "kakkara.scholar.02",
+  "name": "Anwar",
+  "class": "villager",
+  "body": "human.man",
+  "occupation": "scholar"
+ },
+ {
+  "id": "kakkara.child.02",
+  "name": "Zaki",
+  "class": "villager",
+  "body": "folk.c7",
+  "occupation": "villager"
  }
 ]

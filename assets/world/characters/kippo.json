@@ -265,5 +265,47 @@
    "self": "Eleven sheep. Twelve if you count the one that thinks it is a dog.",
    "work": "You don't lead sheep. You walk where they were going anyway, and look sure of it."
   }
+ },
+ {
+  "id": "kippo.baker.02",
+  "name": "Dottie",
+  "settlement": "kippo",
+  "kind": "C5",
+  "occupation": "baker",
+  "personality": {
+   "formality": 3,
+   "confidence": 7,
+   "sociability": 6,
+   "suspicion": 8
+  },
+  "home": "baker_02_home",
+  "workplace": "baker_02_home",
+  "priority": 5,
+  "schedule": "always",
+  "says": {
+   "self": "A village as small as ours smells of one thing at a time. In the mornings, that is me.",
+   "work": "Honey cakes on market days. On other days, cakes that would like to be honey cakes."
+  }
+ },
+ {
+  "id": "kippo.grandma.02",
+  "name": "Philippa",
+  "settlement": "kippo",
+  "kind": "CA",
+  "occupation": "villager",
+  "personality": {
+   "confidence": 2,
+   "formality": 2,
+   "warmth": 6,
+   "suspicion": 3
+  },
+  "home": "grandma_02_home",
+  "workplace": "grandma_02_home",
+  "priority": 5,
+  "schedule": "always",
+  "says": {
+   "self": "I have buried two husbands and one very good dog. Ask me about the dog.",
+   "work": "I knit. It is never for anybody. Then winter comes, and it always is."
+  }
  }
 ]

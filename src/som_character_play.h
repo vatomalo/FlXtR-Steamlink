@@ -23,7 +23,7 @@ static int npc_looks_on=-1;
 typedef struct { uint32_t key;uint8_t cls,kind,rank,scars,context,used;unsigned revision;unsigned long seen;SomCharacter who;SomAppearance look;uint32_t mark; } SomPerson;
 static SomPerson people_kept[SOM_PP_KEPT];static uint32_t people_mark;
 typedef struct {
-    uint32_t mark;uint8_t move,view,step;unsigned long seen;uint8_t pal[32];
+    uint32_t mark,serial;uint8_t move,view,step;unsigned long seen;uint8_t pal[32];
     SomCharPicture p;uint8_t index[SOM_CHAR_BOX][SOM_CHAR_BOX];       /* the nearest of the actor's own colours */
 } SomPersonPicture;
 static SomPersonPicture people_pictures[SOM_PP_PICTURES];
@@ -151,7 +151,9 @@ static void som_people_body_palette(SomArtRom *g,unsigned kind,uint8_t pal[32]){
     if(kind<3u&&!g->bad){memcpy(kept[kind],pal,32);have|=(uint8_t)(1u<<kind);}
 }
 static SomCharArt som_people_art(void){return (SomCharArt){&look_lib,&head_pack,head_rigs,rig_overrides,rig_override_count};}
+static uint32_t people_serial;                       /* a number of its own for every list of pixels made */
 static void som_people_index(SomPersonPicture *k,const uint8_t pal[32]){
+    k->serial=++people_serial;
     uint8_t rgb[16][3];uint32_t last=0xFFFFFFFFu;uint8_t at=1;
     memcpy(k->pal,pal,32);
     for(unsigned c=0;c<16u;c++)som_look_pal_rgb(pal,c,rgb[c]);
@@ -283,7 +285,39 @@ static int som_people_compose(const SomSeen *s,const uint8_t *oam,const uint8_t 
     *x0=l;*y0=t;return 1;
 }
 #define SOM_PP_WAYS 6u
-static struct { struct { uint32_t mark;uint8_t view;uint64_t picture;uint8_t pal[32];SomNpcFrame frame; } way[SOM_PP_WAYS];unsigned next; } people_own[SOM_PP_SLOTS];
+static struct { struct { uint32_t mark,serial;uint8_t view;uint64_t picture;uint8_t pal[32];SomNpcFrame frame; } way[SOM_PP_WAYS];unsigned next; } people_own[SOM_PP_SLOTS];
+/* Kept until the pose, the palette or the light changes: which pixels somebody with a human body
+ * has under and beside their sprites, and everybody's colours as the screen wants them. */
+static struct { uint32_t of,serial;uint8_t pieces;int16_t at[SOM_PP_PIECES][2];SomNpcFrame frame; } people_list[SOM_PP_SLOTS];
+static struct { uint32_t serial;unsigned lit[3];int format;uint32_t ink[SOM_NPC_PIXELS]; } people_ink[SOM_PP_SLOTS];
+static const SomNpcFrame *som_people_pixels(const SomSeen *s,const uint8_t *oam,uint32_t *serial){
+    int16_t at[SOM_PP_PIECES][2];memset(at,0,sizeof(at));
+    for(unsigned k=0;k<s->pieces;k++){at[k][0]=(int16_t)(som_people_entry_x(oam,s->piece[k])-s->left);at[k][1]=(int16_t)(oam[4u*s->piece[k]+1u]-s->top);}
+    SomNpcFrame *f=&people_list[s->slot-3u].frame;
+#define PL people_list[s->slot-3u]
+    if(!PL.serial||PL.of!=s->picture->serial||PL.pieces!=s->pieces||memcmp(PL.at,at,sizeof(at))){
+        static uint8_t boxed[SOM_CHAR_BOX][SOM_CHAR_BOX];memset(boxed,0,sizeof(boxed));
+        for(unsigned k=0;k<s->pieces;k++)
+            for(int y=at[k][1]<0?0:at[k][1];y<at[k][1]+16&&y<(int)SOM_CHAR_BOX;y++)for(int x=at[k][0]<0?0:at[k][0];x<at[k][0]+16&&x<(int)SOM_CHAR_BOX;x++)boxed[y][x]=1;
+        f->n=0;
+        for(unsigned y=0;y<SOM_CHAR_BOX;y++)for(unsigned x=0;x<SOM_CHAR_BOX;x++)if(s->picture->p.on[y][x]&&f->n<SOM_NPC_PIXELS){
+            const uint8_t *c=s->picture->p.rgb[y][x];f->px[f->n++]=(SomNpcPixel){(int8_t)x,(int8_t)y,c[0],c[1],c[2],boxed[y][x]?s->picture->index[y][x]:0u};}
+        PL.of=s->picture->serial;PL.pieces=s->pieces;memcpy(PL.at,at,sizeof(at));PL.serial=++people_serial;
+    }
+    *serial=PL.serial;return f;
+#undef PL
+}
+static const uint32_t *som_people_inks(unsigned slot,const SomNpcFrame *f,uint32_t serial,const unsigned lit[3]){
+    if(people_ink[slot].serial!=serial||people_ink[slot].format!=(int)pixel_format||memcmp(people_ink[slot].lit,lit,sizeof(people_ink[slot].lit))){
+        for(unsigned k=0;k<f->n;k++){
+            const SomNpcPixel *p=&f->px[k];unsigned c[3]={p->r*lit[0]>>8,p->g*lit[1]>>8,p->b*lit[2]>>8};
+            for(unsigned q=0;q<3u;q++)if(c[q]>255u)c[q]=255u;
+            people_ink[slot].ink[k]=som_overlay_color(pixel_format,c[0],c[1],c[2]);
+        }
+        people_ink[slot].serial=serial;people_ink[slot].format=(int)pixel_format;memcpy(people_ink[slot].lit,lit,sizeof(people_ink[slot].lit));
+    }
+    return people_ink[slot].ink;
+}
 /* After the frame: colours and what reaches past the sprites. */
 static void som_people_draw(uint8_t *pixels,unsigned width,unsigned height,size_t pitch,const uint8_t *ram,
                             const uint8_t *oam,const uint8_t *vram,const uint8_t *depth,unsigned depth_pitch){
@@ -295,26 +329,18 @@ static void som_people_draw(uint8_t *pixels,unsigned width,unsigned height,size_
         const SomSeen *s=&people_seen[i];
         if(!s->pieces||!s->who->used)continue;
         const uint8_t *pal=ram+0xDE00u+(128u+s->pal*16u)*2u,*front=oam+4u*s->piece[0];
-        static SomNpcFrame human;const SomNpcFrame *f=NULL;static uint8_t img[SOM_RIG_BOX][SOM_RIG_BOX];int x0=0,y0=0;
+        const SomNpcFrame *f=NULL;uint32_t serial=0;static uint8_t img[SOM_RIG_BOX][SOM_RIG_BOX];int x0=0,y0=0;
         if(s->picture){                                       /* a human body: every pixel, and which went through a sprite */
-            static uint8_t boxed[SOM_CHAR_BOX][SOM_CHAR_BOX];memset(boxed,0,sizeof(boxed));
-            for(unsigned k=0;k<s->pieces;k++){
-                const int px=som_people_entry_x(oam,s->piece[k])-s->left,py=oam[4u*s->piece[k]+1u]-s->top;
-                for(int y=py<0?0:py;y<py+16&&y<(int)SOM_CHAR_BOX;y++)for(int x=px<0?0:px;x<px+16&&x<(int)SOM_CHAR_BOX;x++)boxed[y][x]=1;
-            }
-            human.n=0;x0=s->left;y0=s->top;
-            for(unsigned y=0;y<SOM_CHAR_BOX;y++)for(unsigned x=0;x<SOM_CHAR_BOX;x++)if(s->picture->p.on[y][x]&&human.n<SOM_NPC_PIXELS){
-                const uint8_t *c=s->picture->p.rgb[y][x];human.px[human.n++]=(SomNpcPixel){(int8_t)x,(int8_t)y,c[0],c[1],c[2],boxed[y][x]?s->picture->index[y][x]:0u};}
-            f=&human;
+            x0=s->left;y0=s->top;f=som_people_pixels(s,oam,&serial);
         }else{
             if(!s->beast&&cast.body[s->who->who.body].who<3u)continue;               /* its picture is not ready: the game's stands in */
             if(!som_people_compose(s,oam,vram,img,&x0,&y0))continue;
             const uint64_t picture=som_rig_fingerprint(&img[0][0],sizeof(img),3u);
             for(unsigned w=0;w<SOM_PP_WAYS&&!f;w++)if(people_own[s->slot-3u].way[w].mark==s->who->mark&&people_own[s->slot-3u].way[w].view==s->view&&people_own[s->slot-3u].way[w].picture==picture&&
-                                                     !memcmp(people_own[s->slot-3u].way[w].pal,pal,32)){f=&people_own[s->slot-3u].way[w].frame;people_stat.hits++;}
+                                                     !memcmp(people_own[s->slot-3u].way[w].pal,pal,32)){f=&people_own[s->slot-3u].way[w].frame;serial=people_own[s->slot-3u].way[w].serial;people_stat.hits++;}
             if(!f){
                 const unsigned w=people_own[s->slot-3u].next++%SOM_PP_WAYS;SomNpcFrame *to=&people_own[s->slot-3u].way[w].frame;
-                people_own[s->slot-3u].way[w].mark=s->who->mark;people_own[s->slot-3u].way[w].view=s->view;people_own[s->slot-3u].way[w].picture=picture;memcpy(people_own[s->slot-3u].way[w].pal,pal,32);
+                serial=people_own[s->slot-3u].way[w].serial=++people_serial;people_own[s->slot-3u].way[w].mark=s->who->mark;people_own[s->slot-3u].way[w].view=s->view;people_own[s->slot-3u].way[w].picture=picture;memcpy(people_own[s->slot-3u].way[w].pal,pal,32);
                 if(s->beast){const SomCharArt art=som_people_art();som_char_crest(&art,&s->who->look,s->view,&img[0][0],SOM_RIG_BOX,SOM_RIG_BOX,to);}
                 else{SomNpcPerson p;som_char_folk(&s->who->look,&p);som_npc_dress((const uint8_t(*)[SOM_RIG_BOX])img,pal,cast.body[s->who->who.body].role,s->view,0u,&p,&look_lib,to);}
                 people_stat.made++;f=to;
@@ -326,7 +352,7 @@ static void som_people_draw(uint8_t *pixels,unsigned width,unsigned height,size_
         for(unsigned k=0;k<f->n;k++){
             const SomNpcPixel *p=&f->px[k];const int ox=x0+p->x,oy=y0+p->y;
             if(!p->native||ox<0||oy<0||ox>=W||oy>=H)continue;
-            uint32_t v=0;memcpy(&v,pixels+(size_t)oy*sy*pitch+(size_t)ox*sx*bpp,bpp);
+            const uint32_t v=som_overlay_read(pixels+(size_t)oy*sy*pitch+(size_t)ox*sx*bpp,bpp);
             unsigned q=0;while(q<3u&&votes[p->native][q]&&cand[p->native][q]!=v)q++;
             if(q<3u){cand[p->native][q]=v;votes[p->native][q]++;}
         }
@@ -336,6 +362,7 @@ static void som_people_draw(uint8_t *pixels,unsigned width,unsigned height,size_
             if(votes[c][q]){screen[c]=cand[c][q];known[c]=votes[c][q]>=2u;}
         }
         unsigned lit[3];som_look_light(pixel_format,pal,screen,known,lit);som_frame_undim(lit);
+        const uint32_t *ink=som_people_inks(s->slot-3u,f,serial,lit);
         const int cx=x0-8,cy=y0-8;
         static uint8_t cover[SOM_ARMOUR_COVER][SOM_ARMOUR_COVER];
         const unsigned covered=som_armour_cover_front(oam,vram,s->piece[0],cx,cy,cover);
@@ -344,13 +371,15 @@ static void som_people_draw(uint8_t *pixels,unsigned width,unsigned height,size_
             const SomNpcPixel *p=&f->px[k];const int ox=x0+p->x,oy=y0+p->y;
             if(ox<0||oy<0||ox>=W||oy>=H)continue;
             if(p->native){
-                uint32_t v=0;memcpy(&v,pixels+(size_t)oy*sy*pitch+(size_t)ox*sx*bpp,bpp);
+                const uint32_t v=som_overlay_read(pixels+(size_t)oy*sy*pitch+(size_t)ox*sx*bpp,bpp);
                 if(!known[p->native]||v!=screen[p->native])continue;
             }else if(depth&&(depth[(size_t)oy*depth_pitch+(size_t)ox]&31u)>layer)continue;
             if(covered&&ox-cx>=0&&oy-cy>=0&&ox-cx<SOM_ARMOUR_COVER&&oy-cy<SOM_ARMOUR_COVER&&cover[oy-cy][ox-cx])continue;
-            unsigned c[3]={p->r*lit[0]>>8,p->g*lit[1]>>8,p->b*lit[2]>>8};
-            for(unsigned q=0;q<3u;q++)if(c[q]>255u)c[q]=255u;
-            som_overlay_fill(pixels,pitch,pixel_format,(unsigned)ox*sx,(unsigned)oy*sy,sx,sy,som_overlay_color(pixel_format,c[0],c[1],c[2]));
+            uint8_t *d=pixels+(size_t)oy*sy*pitch+(size_t)ox*sx*bpp;
+            for(unsigned q=0;q<sy;q++,d+=pitch){
+                if(bpp==4u){memcpy(d,&ink[k],4u);if(sx==2u)memcpy(d+4,&ink[k],4u);}
+                else{const uint16_t v=(uint16_t)ink[k];memcpy(d,&v,2u);if(sx==2u)memcpy(d+2,&v,2u);}
+            }
             people_stat.drawn++;
         }
     }

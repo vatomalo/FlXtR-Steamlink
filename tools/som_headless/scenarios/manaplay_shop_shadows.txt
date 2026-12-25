@@ -2,8 +2,9 @@
 # venue is a village of the land outside, never the shop's own floor.
 #! expect-log native WFC 503 from town 257.*biome forest
 #! expect-no-log native roster mismatch
-#! expect-log MANAPLAY invitation from Trader accepted
+#! expect-log MANAPLAY invitation from \w+ accepted
 #! expect-log TOWN Shadows begins on map 503
+#! expect-log TOWN people:.* Odwin .*Elsbeth
 #! start campaign/real_potos_village_20261113.state
 cmd camera_off
 frames 60

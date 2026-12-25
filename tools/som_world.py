@@ -162,6 +162,10 @@ def compiled(w, lang="en"):
         out.append("\t".join(map(str, ["J", i, letters(j["name"], i), sk.index(j["skill"]), *j["shift"], j["pay"], *(letters(r, i) for r in j["ranks"])])))
         if len(j["ranks"]) > 4: bad(i, "more than four ranks")
     seen, names = {}, {}
+    for h, start in (("som_society.h", "n[SC_NAMES]={"), ("som_manaplay_world.h", "names[]={")):     # what people nobody wrote about are called
+        c = (root / "src" / h).read_text(); c = c[c.index(start):]
+        for f in w.folk.values():
+            if f'"{f["name"]}"' in c[:c.index("};")]: bad(f["id"], f"{f['name']} is in the list of names for strangers, src/{h}")
     for i, f in w.folk.items():
         where = f"{f['file']} {i}"; town = f["settlement"]
         if town not in w.towns: bad(where, f"no settlement {town}"); continue

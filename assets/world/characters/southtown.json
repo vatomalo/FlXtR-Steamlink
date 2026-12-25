@@ -336,5 +336,71 @@
    "self": "Marches are forbidden to be played slowly. So I play them slowly.",
    "past": "I played in the Emperor's court for one evening. The soup was cold and nobody danced."
   }
+ },
+ {
+  "id": "southtown.baker.02",
+  "name": "Oskar",
+  "settlement": "southtown",
+  "kind": "C4",
+  "occupation": "baker",
+  "personality": {
+   "humour": 4,
+   "sociability": 7,
+   "ambition": 4,
+   "confidence": 3,
+   "honesty": 6
+  },
+  "home": "baker_02_home",
+  "workplace": "baker_02_home",
+  "priority": 5,
+  "schedule": "always",
+  "says": {
+   "self": "I get up when the thieves go to bed. We nod to each other. It is a polite town.",
+   "work": "Bread is only flour that somebody believed in. And salt. Do not forget the salt."
+  }
+ },
+ {
+  "id": "southtown.mender.02",
+  "name": "Lisbet",
+  "settlement": "southtown",
+  "kind": "CA",
+  "occupation": "tailor",
+  "personality": {
+   "confidence": 3,
+   "patience": 6,
+   "humour": 7,
+   "warmth": 8,
+   "honesty": 4
+  },
+  "home": "mender_02_home",
+  "workplace": "mender_02_home",
+  "priority": 5,
+  "schedule": "always",
+  "says": {
+   "self": "I mended a cloak for a man with no name. He paid double. I did not ask, and he did not say.",
+   "work": "Buttons, hems, and holes that nobody will explain to me."
+  }
+ },
+ {
+  "id": "southtown.regular.02",
+  "name": "Corvin",
+  "settlement": "southtown",
+  "kind": "C4",
+  "occupation": "broker",
+  "personality": {
+   "warmth": 2,
+   "humour": 6,
+   "formality": 7,
+   "ambition": 8,
+   "sociability": 8
+  },
+  "home": "regular_02_home",
+  "workplace": "regular_02_home",
+  "priority": 5,
+  "schedule": "always",
+  "says": {
+   "self": "I sell introductions. You would like to meet somebody? You already have. That will be free, today.",
+   "work": "I know a person who knows a person. In this town that is an honest trade."
+  }
  }
 ]

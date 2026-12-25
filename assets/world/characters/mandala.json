@@ -393,5 +393,128 @@
    "self": "Sit by me. I am old, I don't mind if you interrupt.",
    "past": "A dragon slept under this mountain once, my mother said. Under the bath house, by the heat of it."
   }
+ },
+ {
+  "id": "mandala.cook.02",
+  "name": "Prem",
+  "settlement": "mandala",
+  "kind": "C4",
+  "occupation": "cook",
+  "personality": {
+   "sociability": 8,
+   "ambition": 6,
+   "confidence": 8
+  },
+  "home": "cook_02_home",
+  "workplace": "cook_02_home",
+  "priority": 5,
+  "schedule": "always",
+  "says": {
+   "self": "I cook for whoever wins the argument next door. Then they agree that the soup needs salt.",
+   "work": "Rice first, always. A person who starts with the sauce has something to hide."
+  }
+ },
+ {
+  "id": "mandala.scholar.02",
+  "name": "Ishani",
+  "settlement": "mandala",
+  "kind": "C6",
+  "occupation": "scholar",
+  "personality": {
+   "confidence": 7,
+   "humour": 8,
+   "ambition": 8
+  },
+  "home": "scholar_02_home",
+  "workplace": "scholar_02_home",
+  "priority": 5,
+  "schedule": "always",
+  "says": {
+   "self": "I am writing down every bargain ever struck in this town. The honest ones fit on one page.",
+   "work": "Old contracts, mostly. People lie less on paper, because paper gets read twice."
+  }
+ },
+ {
+  "id": "mandala.seer.02",
+  "name": "Vasu",
+  "settlement": "mandala",
+  "kind": "C9",
+  "occupation": "priest",
+  "personality": {
+   "sociability": 6,
+   "warmth": 6,
+   "confidence": 3
+  },
+  "home": "seer_02_home",
+  "workplace": "seer_02_home",
+  "priority": 5,
+  "schedule": "always",
+  "says": {
+   "self": "Sit. Breathe. No, slower. You breathe like somebody who is being chased.",
+   "work": "I sit with people who cannot sleep. Mostly I just stay until they can."
+  }
+ },
+ {
+  "id": "mandala.weaver.02",
+  "name": "Kamala",
+  "settlement": "mandala",
+  "kind": "CA",
+  "occupation": "weaver",
+  "personality": {
+   "confidence": 7,
+   "humour": 8,
+   "sociability": 4,
+   "ambition": 7
+  },
+  "home": "weaver_02_home",
+  "workplace": "weaver_02_home",
+  "priority": 5,
+  "schedule": "always",
+  "says": {
+   "self": "My mother's pattern has a mistake in it. I weave the mistake as well. It is hers.",
+   "work": "Red from roots, blue from the traders, and green from being patient with both."
+  }
+ },
+ {
+  "id": "mandala.child.02",
+  "name": "Niru",
+  "settlement": "mandala",
+  "kind": "C7",
+  "occupation": "child",
+  "personality": {
+   "formality": 3,
+   "humour": 4,
+   "warmth": 7,
+   "confidence": 3
+  },
+  "home": "child_02_home",
+  "workplace": "child_02_home",
+  "priority": 5,
+  "schedule": "always",
+  "says": {
+   "self": "I am hiding from my sister. She stopped looking ages ago, but I am very good at it.",
+   "work": "I run and fetch things. Sometimes I even bring them back."
+  }
+ },
+ {
+  "id": "mandala.guard.02",
+  "name": "Harsha",
+  "settlement": "mandala",
+  "kind": "C4",
+  "occupation": "guard",
+  "personality": {
+   "sociability": 3,
+   "ambition": 6,
+   "confidence": 7,
+   "humour": 4
+  },
+  "home": "guard_02_home",
+  "workplace": "guard_02_home",
+  "priority": 5,
+  "schedule": "always",
+  "says": {
+   "self": "Nobody has robbed the temple since I came. Nobody robbed it before, either. Still.",
+   "work": "I stand here. You would be surprised how much of the job that is."
+  }
  }
 ]

@@ -78,8 +78,8 @@ static inline uint32_t sc_id(unsigned map,unsigned record,unsigned kind){
 static const char *(*sc_named)(uint32_t id);            /* somebody with a name of their own (som_character_play.h), or NULL */
 static inline const char *sc_name(uint32_t id){
     const char *own=sc_named?sc_named(id):NULL;if(own)return own;
-    static const char *const n[SC_NAMES]={"Hale","Mira","Tobin","Elsa","Rook","Faye","Corin","Lio","Wren","Dalla","Pim","Osric",
-        "Nell","Bram","Ysolde","Kett","Juno","Marl","Tess","Odo","Ferris","Ansa","Gil","Petra","Hob","Lena","Ruan","Sella",
+    static const char *const n[SC_NAMES]={"Hale","Mira","Tavik","Elsa","Rook","Faye","Corin","Lio","Wren","Dalla","Pim","Osric",
+        "Nell","Bram","Ysmay","Kett","Juno","Marl","Tess","Odo","Ferris","Ansa","Gil","Petra","Hodge","Lena","Ruan","Sella",
         "Dorn","Ivy","Cade","Maude","Thom","Risa","Alder","Bette","Joss","Vera","Colm","Nia","Edrik","Hanna","Leif","Orla",
         "Perrin","Una","Wat","Zella"};
     id-=1u;

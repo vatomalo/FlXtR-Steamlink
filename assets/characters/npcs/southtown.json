@@ -131,5 +131,26 @@
   "class": "villager",
   "body": "human.man",
   "occupation": "villager"
+ },
+ {
+  "id": "southtown.baker.02",
+  "name": "Oskar",
+  "class": "villager",
+  "body": "human.man",
+  "occupation": "cook"
+ },
+ {
+  "id": "southtown.mender.02",
+  "name": "Lisbet",
+  "class": "villager",
+  "body": "folk.ca",
+  "occupation": "merchant"
+ },
+ {
+  "id": "southtown.regular.02",
+  "name": "Corvin",
+  "class": "villager",
+  "body": "human.man",
+  "occupation": "merchant"
  }
 ]

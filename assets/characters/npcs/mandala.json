@@ -166,5 +166,47 @@
     "kind": "CA"
    }
   ]
+ },
+ {
+  "id": "mandala.cook.02",
+  "name": "Prem",
+  "class": "villager",
+  "body": "human.man",
+  "occupation": "cook"
+ },
+ {
+  "id": "mandala.scholar.02",
+  "name": "Ishani",
+  "class": "villager",
+  "body": "human.woman",
+  "occupation": "scholar"
+ },
+ {
+  "id": "mandala.seer.02",
+  "name": "Vasu",
+  "class": "villager",
+  "body": "human.man",
+  "occupation": "scholar"
+ },
+ {
+  "id": "mandala.weaver.02",
+  "name": "Kamala",
+  "class": "villager",
+  "body": "folk.ca",
+  "occupation": "villager"
+ },
+ {
+  "id": "mandala.child.02",
+  "name": "Niru",
+  "class": "villager",
+  "body": "folk.c7",
+  "occupation": "villager"
+ },
+ {
+  "id": "mandala.guard.02",
+  "name": "Harsha",
+  "class": "villager",
+  "body": "human.man",
+  "occupation": "guard"
  }
 ]

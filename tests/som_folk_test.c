@@ -36,7 +36,7 @@ int main(void){
     for(unsigned i=0;i<w.p.folks;i++)for(unsigned k=i+1u;k<w.p.folks;k++)assert(w.p.folk[i].key!=w.p.folk[k].key);
     unsigned most=0;
     for(unsigned h=0;h<24u;h++){at(1,h);
-        for(unsigned m=0;m<512u;m++){uint16_t who[FK_LIVE];const unsigned n=fk_cast(&w.p,flags,m,now.clock,who,FK_LIVE);if(n>most)most=n;
+        for(unsigned m=0;m<512u;m++){uint16_t who[FK_ONMAP];const unsigned n=fk_cast(&w.p,flags,m,now.clock,who,FK_ONMAP);if(n>most)most=n;
             for(unsigned i=0;i<n;i++)for(unsigned k=i+1u;k<n;k++)assert(fk_whereabouts(&w.p,&w.p.folk[who[i]],h)!=fk_whereabouts(&w.p,&w.p.folk[who[k]],h));}}
     assert(most>=3u&&most<=FK_LIVE);
     /* the guard is at his post by day, at home by night, gone when the story sends the hero away */

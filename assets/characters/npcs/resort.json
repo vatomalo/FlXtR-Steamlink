@@ -82,5 +82,26 @@
     "kind": "C5"
    }
   ]
+ },
+ {
+  "id": "resort.host.02",
+  "name": "Marlene",
+  "class": "villager",
+  "body": "human.woman",
+  "occupation": "innkeeper"
+ },
+ {
+  "id": "resort.musician.02",
+  "name": "Fionn",
+  "class": "villager",
+  "body": "human.man",
+  "occupation": "villager"
+ },
+ {
+  "id": "resort.healer.02",
+  "name": "Saskia",
+  "class": "villager",
+  "body": "human.woman",
+  "occupation": "scholar"
  }
 ]

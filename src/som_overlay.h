@@ -47,6 +47,11 @@ static inline int som_overlay_set(SomOverlay *overlay, const char *text, unsigne
     return overlay->line_count!=0;
 }
 
+/* A pixel of 2 or 4 bytes; a copy of unknown length would be a call for every one. */
+static inline uint32_t som_overlay_read(const uint8_t *p,unsigned bpp){
+    if(bpp==4u){uint32_t v;memcpy(&v,p,4u);return v;}
+    uint16_t v;memcpy(&v,p,2u);return v;
+}
 static inline void som_overlay_put(uint8_t *pixels,size_t pitch,int format,
                                    unsigned x,unsigned y,uint32_t color){
     if(format==1)((uint32_t*)(void*)(pixels+y*pitch))[x]=color;

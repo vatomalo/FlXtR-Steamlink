@@ -103,5 +103,19 @@
   "class": "villager",
   "body": "human.woman",
   "occupation": "farmer"
+ },
+ {
+  "id": "kippo.baker.02",
+  "name": "Dottie",
+  "class": "villager",
+  "body": "human.woman",
+  "occupation": "cook"
+ },
+ {
+  "id": "kippo.grandma.02",
+  "name": "Philippa",
+  "class": "villager",
+  "body": "folk.ca",
+  "occupation": "villager"
  }
 ]

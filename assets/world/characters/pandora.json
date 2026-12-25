@@ -893,5 +893,68 @@
    "self": "The ruins south of town are older than the word for old. I looked it up.",
    "past": "I found half a plate there. My rival found the other half. We do not speak."
   }
+ },
+ {
+  "id": "pandora.alchemist.02",
+  "name": "Severin",
+  "settlement": "pandora",
+  "kind": "C9",
+  "occupation": "alchemist",
+  "personality": {
+   "patience": 4,
+   "formality": 7,
+   "confidence": 7,
+   "sociability": 4
+  },
+  "home": "alchemist_02_home",
+  "workplace": "alchemist_02_home",
+  "priority": 5,
+  "schedule": "always",
+  "says": {
+   "self": "Do not touch the green one. Or do, and tell me what happens. I have been wondering.",
+   "work": "I boil things until they change their minds. Most things do, in the end."
+  }
+ },
+ {
+  "id": "pandora.clerk.02",
+  "name": "Veronika",
+  "settlement": "pandora",
+  "kind": "C6",
+  "occupation": "administrator",
+  "personality": {
+   "patience": 8,
+   "sociability": 8,
+   "suspicion": 4,
+   "confidence": 3
+  },
+  "home": "clerk_02_home",
+  "workplace": "clerk_02_home",
+  "priority": 5,
+  "schedule": "always",
+  "says": {
+   "self": "When the people here went quiet, I kept writing the ledger. Somebody had to remember that they were real.",
+   "work": "I count what comes in and what goes out. Lately the numbers are friends again."
+  }
+ },
+ {
+  "id": "pandora.page.02",
+  "name": "Tilo",
+  "settlement": "pandora",
+  "kind": "C7",
+  "occupation": "courier",
+  "personality": {
+   "patience": 8,
+   "humour": 4,
+   "sociability": 4,
+   "confidence": 7
+  },
+  "home": "page_02_home",
+  "workplace": "page_02_home",
+  "priority": 5,
+  "schedule": "always",
+  "says": {
+   "self": "I carry messages for the castle. Mostly they say yes. The long ones say no.",
+   "work": "I know the short way to every room. The guards know that I know it. We do not speak of it."
+  }
  }
 ]

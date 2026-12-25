@@ -99,12 +99,15 @@ compile` checks them and writes `src/som_scene_base.h`. One entry:
   to, out of sight on arrival, away from camps, chests and the game's own
   people, and where no monster starts if there is such a place. No room: no
   scene. Small rooms never have one.
-- **Three actors**: a field map has three actor slots in all, and a monster
-  left behind keeps its slot for good. As the hero comes near, with the scene
+- **Three actors**: a field map has three actor slots in all, and swaps a
+  monster left behind only by and by. As the hero comes near, with the scene
   still out of the picture, monsters out of the picture too go back to their
   records, exactly as the game's own release does (C0E00C, C0E2E1), and the
   people get the slots. When the hero has left, the monsters come back.
-  Members of a camp are never sent away.
+  The people are in the game's list only that
+  long, so fights elsewhere on the map run as without them.
+  Members of a camp, monsters
+  that are hurt and those within reach of a hero are never sent away.
 - **Untouchable**: the people have no health, like the game's own bystanders
   on a field, so nobody aims at them. With monsters close by they stop
   talking; one of them shouts a warning, once.

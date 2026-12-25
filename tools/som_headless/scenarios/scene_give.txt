@@ -14,7 +14,7 @@ frames 20
 cmd goto_map 129
 frames 300
 cmd scene_walk
-frames 800
+frames 1000
 hold UP 10
 frames 8
 hold B 3
@@ -30,11 +30,13 @@ frames 90
 hold B 3
 frames 90
 expect u8 CC48 == 32
+until u8 00D0 == 0 300 B
+frames 40
 cmd scene_force noble_servants
 cmd goto_map 54
-frames 400
+frames 460
 cmd scene_walk
-frames 800
+frames 1000
 hold UP 10
 frames 8
 hold B 3

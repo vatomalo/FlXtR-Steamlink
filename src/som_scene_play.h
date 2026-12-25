@@ -91,10 +91,6 @@ static void som_scene_entered(unsigned map,const SomSemMap *m,const SomSemIndex 
                 e[12]=(uint8_t)(face[who->face&3u]|(layer?8u:0u));e[13]=who->kind;e[14]=(uint8_t)MP_CLOSE_EVENT;e[15]=(uint8_t)(0x40u|MP_CLOSE_EVENT>>8);e[0]=1;
                 q->rec[p]=(uint8_t)r;
             }
-            for(unsigned i=0;i<n;i++){                     /* the monsters that start here stay away while they are here */
-                uint8_t *e=ram+SOM_FOLK_LIST+16u*i;
-                if(e[13]<0x57u&&!(e[0]&0x80u)&&SN_NEAR(e[10]&127,e[11]&127,to.x,to.y,SN_QUIET_X,SN_QUIET_Y))e[0]|=0x80u;}
-            ram[0xBCu]=(uint8_t)r;
             fprintf(stderr,"[som-ai] SCENE %s on map %u at %d,%d (hero %d,%d; records %u to %u)\n",s->id,map,to.x,to.y,hero.x,hero.y,q->rec[0],r-1u);
         }
     }
@@ -118,10 +114,22 @@ static void som_scene_hold(uint8_t *ram,int on){               /* monsters not y
         if(on&&e[13]<0x57u&&e[0]&&!(e[0]&0x80u)){e[0]|=0x80u;scene_live.held|=bit;}
         if(!on&&(scene_live.held&bit)){e[0]&=0x7Fu;scene_live.held&=~bit;}}
 }
-/* A field map has three actors in all, and a monster left behind keeps its
- * place for good. So when the hero comes near, the scene still out of sight,
+/* A field map has three actors in all, and swaps a monster left behind only by
+ * and by for one on the way. So when the hero comes near, the scene still out of sight,
  * those out of sight too go back to their records and the people get the
  * places; when the hero has left, all is as before. */
+static int som_scene_reach(const uint8_t *ram,int x,int y){     /* somebody of the party could be fighting there */
+    for(unsigned h=0;h<3u;h++){const uint8_t *p=ram+0xE000u+0x200u*h;if(p[0]==1u&&abs((int)som_word(p+2)-x)<128&&abs((int)som_word(p+4)-y)<112)return 1;}
+    return 0;
+}
+/* The people are in the game's list only while the hero is near: it searches
+ * the list a few entries a frame, and a longer one would change when and
+ * which monsters come everywhere else on the map. */
+static void som_scene_list(uint8_t *ram){
+    unsigned n=scene_live.count;
+    for(unsigned k=0;k<scene_live.n;k++){const SomSceneHere *q=&scene_live.here[k];if(q->near_by)n=(unsigned)q->rec[0]+sn_scenes[q->scene].people;}
+    ram[0xBCu]=(uint8_t)n;if(ram[0xBDu]>=n)ram[0xBDu]=0;
+}
 static void som_scene_room(uint8_t *ram,SomSceneHere *q){
     const SnScene *s=&sn_scenes[q->scene];const int cx=(int)som_word(ram+0xA8u),cy=(int)som_word(ram+0xAAu),x=16*q->x+8,y=16*q->y+8;
     const int ox=x<cx?cx-x:x>cx+256?x-cx-256:0,oy=y<cy?cy-y:y>cy+224?y-cy-224:0,off=ox>oy?ox:oy;      /* out of the picture by so much */
@@ -130,18 +138,20 @@ static void som_scene_room(uint8_t *ram,SomSceneHere *q){
         if(!q->near_by)return;
         q->near_by=0;som_scene_hold(ram,0);
         for(unsigned p=0;p<s->people;p++){const unsigned slot=som_scene_slot(ram,q,p);if(slot)som_scene_release(ram,slot);ram[SOM_FOLK_LIST+16u*q->rec[p]+7u]&=0xBFu;}
+        som_scene_list(ram);
         return;
     }
     if(off<56||off>128||!missing){if(q->near_by&&!missing&&scene_live.held)som_scene_hold(ram,0);return;}
-    if(!q->near_by){q->near_by=1;for(unsigned p=0;p<s->people;p++)ram[SOM_FOLK_LIST+16u*q->rec[p]+7u]|=0x40u;}      /* made wherever they are */
+    if(!q->near_by){q->near_by=1;for(unsigned p=0;p<s->people;p++)ram[SOM_FOLK_LIST+16u*q->rec[p]+7u]|=0x40u;som_scene_list(ram);}      /* made wherever they are */
     som_scene_hold(ram,1);
     for(unsigned k=3;k<3u+SN_SLOTS&&missing;k++){
         const uint8_t *o=ram+0xE000u+0x200u*k;if(!o[0]){missing--;continue;}
         const unsigned v=som_word(o+0x34u),rec=v>>4;const SomEcoEncounter *camp=NULL;
-        if(o[0]!=1u||o[0x3Du]>=0x57u||(v&15u)||rec>=scene_live.count||!som_word(o+0x182u))continue;
+        if(o[0]!=1u||o[0x3Du]>=0x57u||(v&15u)||rec>=scene_live.count||!som_word(o+0x182u)||som_word(o+0x182u)<som_word(o+0x184u))continue;      /* nor one that is hurt */
         const uint8_t *e=ram+SOM_FOLK_LIST+16u*rec;const int ax=(int)som_word(o+2),ay=(int)som_word(o+4);
         if((unsigned)som_word(e+2)!=0x200u*k||(e[7]&0x40u)||som_eco_member_of(scene_live.map,(int)rec,ecology_live,&camp))continue;
-        if(ax>cx-32&&ax<cx+288&&ay>cy-24&&ay<cy+272)continue;
+        if((ax>cx-32&&ax<cx+288&&ay>cy-24&&ay<cy+272)||som_scene_reach(ram,ax,ay))continue;
+        fprintf(stderr,"[som-ai] SCENE %s: monster %u at %d,%d steps aside (picture %d,%d, %d off)\n",s->id,k-3u,ax,ay,cx,cy,off);
         som_scene_release(ram,k);missing--;
     }
     som_scene_hold(ram,1);
@@ -225,6 +235,9 @@ static void som_scene_frame(void){
     if((som_word(ram+0xDCu)&0x1FFu)!=scene_live.map||!som_scene_place_ok(scene_live.map))return;
     for(unsigned k=0;k<scene_live.n;k++)if(ram[SOM_FOLK_LIST+16u*scene_live.here[k].rec[0]+13u]!=sn_scenes[scene_live.here[k].scene].person[0].kind){
         memset(&scene_live,0,sizeof(scene_live));scene_live.map=SN_NONE;sem_pop_map=0x10000u;return;}      /* the same map, loaded anew */
+    if(!scene_live.count){                                   /* a save state: what the map has of its own, and is the hero near */
+        const uint8_t *rec=NULL;scene_live.count=som_folk_records(scene_live.map,&rec);
+        for(unsigned k=0;k<scene_live.n;k++)scene_live.here[k].near_by=ram[0xBCu]>scene_live.count&&(ram[SOM_FOLK_LIST+16u*scene_live.here[k].rec[0]+7u]&0x40u);}
     if(som_scene_piloted())som_scene_walk(ram);
     som_scene_talk(ram);
     if(ram[0xD0u]||!som_overlay_field()||ram[0xFFu]){scene_live.until=0;return;}
@@ -323,7 +336,7 @@ static int som_scene_command(const char *c){
             fprintf(stderr,"[som-ai] SCENE %s person %u: slot %u\n",sn_scenes[q->scene].id,p,s);}
         fprintf(stderr,"[som-ai] SCENE camera %u,%u, scene at %d,%d%s\n",som_word(ram+0xA8u),som_word(ram+0xAAu),16*q->x+8,16*q->y+8,q->near_by?", hero near":"");}
     for(unsigned s=0;s<12u;s++){const uint8_t *o=ram+0xE000u+0x200u*s;if(o[0])fprintf(stderr,"[som-ai] SCENE slot %u kind %02X at %u,%u state %u hp %u\n",s,o[0x3Du],som_word(o+2)/16u,som_word(o+4)/16u,o[0],som_word(o+0x182u));}
-    for(unsigned i=0;i<ram[0xBCu]&&i<48u;i++){const uint8_t *e=ram+SOM_FOLK_LIST+16u*i;fprintf(stderr,"[som-ai] SCENE list %2u at %u,%u kind %02X state %02X look %02X\n",i,e[10]&127u,e[11]&127u,e[13],e[0],e[12]);}
+    for(unsigned i=0;i<48u&&ram[SOM_FOLK_LIST+16u*i];i++){const uint8_t *e=ram+SOM_FOLK_LIST+16u*i;fprintf(stderr,"[som-ai] SCENE list %2u at %u,%u kind %02X state %02X look %02X\n",i,e[10]&127u,e[11]&127u,e[13],e[0],e[12]);}
     unsigned things=0;for(unsigned i=0;i<SOM_OBJ_MAX;i++)things+=world.obj[i].id&&world.obj[i].origin-SOM_SCENE_KEY<16u;
     fprintf(stderr,"[som-ai] SCENE map %u: %u scene(s), %u of %u people there, %u thing(s)\n",som_word(ram+0xDCu)&0x1FFu,scene_live.n,there,all,things);
     return 1;

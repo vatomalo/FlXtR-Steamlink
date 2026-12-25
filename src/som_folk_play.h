@@ -13,6 +13,8 @@
  * villagers says their own words first, always; talked to again right after,
  * they have time for a longer talk. Boxes are the game's: scripts for its
  * event machine, one box at a time, in the same window. */
+static size_t som_scene_write(char *out,size_t cap,int with_map);
+static void som_scene_read(const char *text);
 #include "som_folk.h"
 #include "som_world_base.h"
 #define SOM_FOLK_PACK SOM_LOOK_DIR "/world.pack"
@@ -358,21 +360,21 @@ static void som_folk_view(const uint8_t *ram,int look,unsigned width,unsigned he
 static void som_folk_saved(const char *dir,uint64_t owner){
     static char text[FK_SAVE];char path[300];if(!som_folk_enabled())return;
     snprintf(path,sizeof(path),"%s/%016llx.folk",dir,(unsigned long long)owner);
-    const size_t n=fk_write(&folk,text,sizeof(text));
+    size_t n=fk_write(&folk,text,sizeof(text));if(n)n+=som_scene_write(text+n,sizeof(text)-n,0);
     if(!n||!som_data_put(path,text,n))fprintf(stderr,"[som-ai] FOLK write failed: %s\n",path);
 }
 static void som_folk_loaded(const char *dir,uint64_t owner){
     static char text[FK_SAVE];char path[300];if(!som_folk_enabled())return;
     snprintf(path,sizeof(path),"%s/%016llx.folk",dir,(unsigned long long)owner);
     const size_t n=owner?som_look_file(path,text,sizeof(text)):0u;
-    (void)fk_read(&folk,n?text:NULL);memset(&folk_talk,0,sizeof(folk_talk));
+    (void)fk_read(&folk,n?text:NULL);som_scene_read(n?text:NULL);memset(&folk_talk,0,sizeof(folk_talk));
     folk.s.map=FK_NONE;memset(folk.s.here,0xFF,sizeof(folk.s.here));       /* the game loads its map anew */
 }
-static size_t som_folk_state(char *out,size_t cap){return som_folk_enabled()?fk_write(&folk,out,cap):0u;}
+static size_t som_folk_state(char *out,size_t cap){const size_t n=som_folk_enabled()?fk_write(&folk,out,cap):0u;return n?n+som_scene_write(out+n,cap-n,1):0u;}
 /* A save state brings its actors with it, and so who they are. */
 static void som_folk_restore(const char *text){
     if(!som_folk_enabled())return;
-    (void)fk_read(&folk,text);memset(&folk_talk,0,sizeof(folk_talk));folk_talk.d0_was=1;
+    (void)fk_read(&folk,text);som_scene_read(text);memset(&folk_talk,0,sizeof(folk_talk));folk_talk.d0_was=1;
 }
 /* ---- tests: "folk_show", "folk_hour <h>", "folk_like <id> <n>" -------------- */
 static int som_folk_command(const char *c){

@@ -1,0 +1,9 @@
+# No scenes in a town, a side game or a made land: those have their own people.
+#! expect-no-log SCENE [a-z_]+ on map
+#! expect-log SCENE map 257: 0 scene
+#! start campaign/real_potos_village_20261113.state
+cmd scene_force honey
+frames 60
+cmd goto_map 257 91
+frames 260
+cmd scene_show

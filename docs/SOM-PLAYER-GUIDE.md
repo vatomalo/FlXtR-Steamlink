@@ -33,6 +33,11 @@ wind** lets hits pass until your next blow.
 | **Neko** | *Night Work*: one hero, one job, in the dark |
 | **Other merchants** | *Shadows*: the Town of Shadows. *Games*: Royal Court, Impostor's Guild, Mysteries of Mana, Treasure Hunters |
 
+**On the road** you meet people as well: in fields, woods, snow, caves, the desert and
+old halls, busy with something of their own. Listen as you pass, or talk to them with
+**B**; some have something for you. They come and go with the time of day, and some have
+heard of what you did.
+
 You always go in with your own heroes and come home with the HP, MP and items you
 left with, plus what you were paid.
 

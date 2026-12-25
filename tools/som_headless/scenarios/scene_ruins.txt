@@ -1,0 +1,19 @@
+# A scene in an old hall, talked to: the old soldier and the girl.
+#! expect-log SCENE old_soldier on map 389
+#! expect-log SCENE map 389: 1 scene\(s\), 2 of 2 people there, 1 thing
+#! expect-log SCENE old_soldier: The hall was full of light
+#! expect-log SCENE old_soldier, asked: I come back once a year
+#! start party_field.state
+cmd camera_off
+cmd scene_force old_soldier
+frames 20
+cmd goto_map 389
+frames 260
+cmd scene_walk
+frames 900
+cmd scene_show
+shot hall
+hold UP 10
+frames 8
+hold B 3
+frames 90

@@ -14,6 +14,8 @@ Convergence, 2026-12-25 (real-ROM and unit; not played on a device):
   After a theft nobody knows it was you, unless you say so.
 - New: barrels, crates and chests can be pushed: just keep walking.
 - New: 164 residents with homes, work and talks of their own.
+- New: 88 little scenes out in the world, by land, hour and what you did: people
+  on the road who talk among themselves, answer when asked, and sometimes share.
 - Fixed: the girl and the sprite never got their ultimate. Every class has one
   that counts; companions use theirs.
 - Fixed: a Monk can counter with X also when the ultimate is ready.

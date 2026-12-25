@@ -68,6 +68,49 @@ result stays in `build/`.
 
 The talk font has letters and `. / , ' ! ? : -` only: write numbers as words.
 
+## On the road
+
+Little scenes away from the towns (2026-12-26): two farmers over a broken
+wheel, a caravan waiting for a star, monks, children in the snow, an old
+soldier in a hall. 88 of them in `assets/world/scenes/*.json`; `som_world.py
+compile` checks them and writes `src/som_scene_base.h`. One entry:
+
+    {"id": "honey", "lands": ["fields","woods"], "hours": [9,18],
+     "people": [["woman",-1,0,"right"], ["boy",1,0,"left"]],
+     "things": [["barrel",24,18]],
+     "say": [[0,"Slowly. They can smell a hurry."], [1,"..."]],
+     "talk": ["what the woman says when asked", "... the boy"],
+     "gift": "chocolate"}
+
+- **Lands**: fields, woods, water, mountains, snow, caves, desert, ruins, by the
+  map's tile set (`sn_land`). Towers of machines, the Pure Land and the
+  fortress stay empty.
+- **When**: three maps in four have a scene, for six hours of the world's
+  clock; within them the same people are still there. After that others come;
+  32 scenes pass before one is met again. `after` ties one to something the
+  party did (a chief slain, a truce, the arena, a theft...).
+- **Gifts**: candy, chocolate, herb, walnut, gold, or a rest (a third of the
+  health). Once a scene; with full pockets the offer stands.
+- **Where** (`sn_spot`): open floor off every passage that the hero can walk
+  to, out of sight on arrival, away from camps, chests and the game's own
+  people, and where no monster starts if there is such a place. No room: no
+  scene. Small rooms never have one.
+- **Three actors**: a field map has three actor slots in all, and a monster
+  left behind keeps its slot for good. As the hero comes near, with the scene
+  still out of the picture, monsters out of the picture too go back to their
+  records, exactly as the game's own release does (C0E00C, C0E2E1), and the
+  people get the slots. When the hero has left, the monsters come back.
+  Members of a camp are never sent away.
+- **Untouchable**: the people have no health, like the game's own bystanders
+  on a field, so nobody aims at them. With monsters close by they stop
+  talking; one of them shouts a warning, once.
+- **Never in the way**: no questions, no calling after the hero, lines once in
+  bubbles; one box for whoever is talked to.
+
+Off: `FLXTR_SOM_SCENES=0`. Saves: which were met goes with the residents'
+text, older cores skip it. Tests: `make test-som-tandem` (holds
+`tests/som_scene_test.c`), scenarios `scene_*`.
+
 ## Cost
 
 x86, Potos street, 0.50 ms a frame without new residents: 0.54 ms with two of

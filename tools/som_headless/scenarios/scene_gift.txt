@@ -1,0 +1,42 @@
+# A scene on the road (docs/SOM-FOLK.md): the hero walks up, it plays by itself
+# in bubbles, the woman gives something once, also after a save state, and out
+# and in again the same people are still there.
+#! expect-log SCENE honey on map 129
+#! expect-log SCENE honey: Slowly. They can smell a hurry
+#! expect-log SCENE map 129: 1 scene\(s\), 2 of 2 people there, 1 thing
+#! expect-log SCENE honey, asked: Wild honey, and only two stings
+#! expect-log SCENE honey gift: RECEIVED: CHOCOLATE
+#! expect-log SCENE honey, asked: Slowly
+#! expect-no-log SCENE honey gift: .*[\s\S]*SCENE honey gift
+#! start party_field.state
+cmd camera_off
+cmd scene_force honey
+frames 20
+cmd goto_map 129
+frames 260
+cmd scene_walk
+frames 700
+cmd scene_show
+hold UP 10
+frames 8
+hold B 3
+frames 120
+shot asked
+hold B 3
+frames 60
+save road
+frames 30
+load road
+frames 60
+cmd scene_show
+hold UP 6
+frames 8
+hold B 3
+frames 90
+hold B 3
+frames 60
+cmd goto_map 16
+frames 260
+cmd goto_map 129
+frames 260
+cmd scene_show

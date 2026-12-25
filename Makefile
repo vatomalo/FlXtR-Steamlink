@@ -875,3 +875,5 @@ test-som-tandem:
 	@mkdir -p build
 	$(CC) $(CFLAGS) tests/som_tandem_test.c -o build/som-tandem-test
 	./build/som-tandem-test
+	$(CC) $(CFLAGS) tests/som_scene_test.c -o build/som-scene-test
+	./build/som-scene-test

@@ -1,0 +1,30 @@
+# Three people take the three actors a field map has, while the hero is with
+# them; gone far enough, the monsters have their places again. Nobody can
+# hurt the people: they have no health.
+#! expect-log SCENE caravan on map 95
+#! expect-log SCENE map 95: 1 scene\(s\), 3 of 3 people there, 3 thing
+#! expect-log SCENE slot 3 kind (C5|CF|B6) at \d+,\d+ state 1 hp 0
+#! expect-log SCENE map 95: 1 scene\(s\), 0 of 3 people there
+#! expect-log SCENE map 16: \d scene\(s\), \d of \d people there, 2 thing
+#! start party_field.state
+cmd camera_off
+cmd scene_force caravan
+frames 20
+cmd goto_map 95
+frames 260
+cmd scene_walk
+frames 700
+cmd scene_show
+shot caravan
+repeat 6
+hold B 3
+frames 30
+end
+cmd scene_show
+cmd scene_walk 9 26
+frames 900
+cmd scene_show
+cmd scene_force woodcutter
+cmd goto_map 16
+frames 360
+cmd scene_show

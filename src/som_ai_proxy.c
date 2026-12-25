@@ -1425,6 +1425,9 @@ static void som_soc_general(unsigned kind,const SomGeneral *g);
 static void som_soc_broken(const SomWorldObject *o);
 static int som_soc_command(const char *command);
 static int som_folk_command(const char *c);
+static int som_scene_command(const char *c);
+static int som_scene_piloted(void);
+static uint16_t som_scene_pilot(void);
 static void som_generals_save(void);
 static unsigned som_eco_destroy_supplies(unsigned n);
 static void som_world_on_save(uint64_t fp){
@@ -4331,6 +4334,10 @@ static int16_t som_input_state_moves(unsigned port,unsigned device,unsigned inde
         const uint8_t *ram=som_live_wram();
         if(intro_skip.skipping&&!intro_skip.wait_release&&ram&&ram[0xD0]&&frame_number%60ul<4ul)
             buttons=(uint16_t)(1u<<RETRO_DEVICE_ID_JOYPAD_B);
+        return bitmask?(int16_t)buttons:(id<16u&&(buttons&(1u<<id))?1:0);
+    }
+    if(som_scene_piloted()&&port==0&&index==0&&(device&RETRO_DEVICE_MASK)==RETRO_DEVICE_JOYPAD){
+        const uint16_t buttons=som_scene_pilot();
         return bitmask?(int16_t)buttons:(id<16u&&(buttons&(1u<<id))?1:0);
     }
     if(mapgen_pilot.on&&port==0&&index==0&&(device&RETRO_DEVICE_MASK)==RETRO_DEVICE_JOYPAD){
@@ -13521,6 +13528,7 @@ static void som_sem_actors(const uint8_t *ram,SomPopActors *act){
  * only when its pieces change (checked every 30 frames), and populate it. */
 static void som_eco_map_entered(unsigned map,const SomSemMap *m);
 static void som_mapgen_entered(unsigned map,const SomSemMap *m);
+static void som_scene_entered(unsigned map,const SomSemMap *m,const SomSemIndex *ix);
 static void som_world_semantics(uint8_t *ram,unsigned map){
     if(ram[0xFF])return;                /* walk-out, fade, walk-in: the rooms are mid-change */
     if(world_repopulate){world_repopulate=0;sem_pop_map=0x10000u;}
@@ -13540,6 +13548,7 @@ static void som_world_semantics(uint8_t *ram,unsigned map){
     som_population_run(&world,&m,&sem_index,profile,world.seed,&actors,&rep);
     if(fresh)som_eco_map_entered(map,&m);
     if(fresh)som_mapgen_entered(map,&m);
+    if(fresh&&sem_pop_map!=map)som_scene_entered(map,&m,&sem_index);
     sem_pop_map=map;
     clock_gettime(CLOCK_MONOTONIC,&t1);
     sem_cost_us=(unsigned long)((t1.tv_sec-t0.tv_sec)*1000000L+(t1.tv_nsec-t0.tv_nsec)/1000L);
@@ -15072,6 +15081,7 @@ static int som_handle_command(const char *command){
     }
     {const int r=som_soc_command(command);if(r>=0)return r;}
     {const int r=som_folk_command(command);if(r>=0)return r;}
+    {const int r=som_scene_command(command);if(r>=0)return r;}
     {   /* "parley_roll <0-3>" (tests): fixes the dice of the generals' answers */
         int roll=0;
         if(sscanf(command,"parley_roll %d",&roll)==1){som_parley_test_roll(roll);return 1;}
@@ -19573,6 +19583,7 @@ static int som_soc_command(const char *command){
     return 0;
 }
 #include "som_folk_play.h"
+#include "som_scene_play.h"
 static void som_generals_frame(void){
     if((!generals_on&&!ecology_applied&&!som_gar_active())||!game_loaded||!on_turbo||!backend_retro_get_memory_data||
        backend_retro_get_memory_size(RETRO_MEMORY_SYSTEM_RAM)!=SOM_WRAM_SIZE)return;
@@ -22423,7 +22434,7 @@ static void som_video_refresh_inner(const void *data,unsigned width,unsigned hei
     som_banter_view(hud_ram,cam_look,width,height,pitch,menu||overlay.frames_left||camera.window||town.active);
     if(!menu&&som_render_policy_allows(&video_policy,SOM_RV_BANTER))som_shadows_view(hud_ram,cam_look,width,height,pitch);
     if(!menu&&som_render_policy_allows(&video_policy,SOM_RV_BANTER)){som_exp_view(hud_ram,width,height,pitch);som_gar_view(hud_ram,width,height,pitch);som_hub_view(hud_ram,cam_look,width,height,pitch);som_spy_view(hud_ram,width,height,pitch);if(som_it_active())som_it_view(som_live_wram(),cam_look,width,height,pitch);}
-    if(!menu&&som_render_policy_allows(&video_policy,SOM_RV_BANTER)){som_parley_view(hud_ram,cam_look,width,height,pitch);som_folk_view(hud_ram,cam_look,width,height,pitch);som_society_view(hud_ram,cam_look,width,height,pitch);}
+    if(!menu&&som_render_policy_allows(&video_policy,SOM_RV_BANTER)){som_parley_view(hud_ram,cam_look,width,height,pitch);som_folk_view(hud_ram,cam_look,width,height,pitch);som_society_view(hud_ram,cam_look,width,height,pitch);som_scene_view(hud_ram,cam_look,width,height,pitch);}
     if(cam_look&&cam_texts)
         som_cam_composite_ui(overlay_frame,cam_bytes,cam_text,cam_texts,
                              width==2u*SOM_CAM_W&&height==2u*SOM_CAM_H);
@@ -25087,6 +25098,7 @@ static void som_run_frame(void){
     som_generals_frame();
     som_look_occasion_frame();
     som_folk_frame();
+    som_scene_frame();
     som_society_frame();
     if(on_turbo)som_enemy_intent_frame();        /* one resolved result per monster (Phase F-I 7) */
     /* No automatic hero VRAM caching: old monster-style snapshots garbled art. */

@@ -15638,6 +15638,15 @@ static int snt_worker_request(unsigned biome,unsigned source,unsigned rooms,unsi
     SntJob *w=&snt_worker.want;
     int r=0;
     if(w->gen&&w->source==source&&w->count==count&&w->seed==seed&&w->biome==biome&&w->rooms==rooms){
+        /* Tests run the game faster than life: with FLXTR_SOM_PLACE_WAIT=1 the
+         * second asking waits, so a run does not depend on the machine's load. */
+        static int patient=-1;
+        if(patient<0){const char *wait=getenv("FLXTR_SOM_PLACE_WAIT");patient=wait&&!strcmp(wait,"1");}
+        for(unsigned ms=0;patient&&snt_worker.done.gen!=w->gen&&ms<120000u;ms++){
+            pthread_mutex_unlock(&snt_worker.mu);
+            const struct timespec nap={0,1000000L};nanosleep(&nap,NULL);
+            pthread_mutex_lock(&snt_worker.mu);
+        }
         if(snt_worker.done.gen==w->gen){r=snt_worker.ok?1:-1;if(r>0&&out)*out=snt_worker.town;}
     }else{
         if(snt_worker.done.gen!=w->gen)snt_worker.cancel=1;

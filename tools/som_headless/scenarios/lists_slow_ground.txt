@@ -2,6 +2,7 @@
 # Link and the match was called off. A land that keeps the party waiting is
 # given up for a quick one and the match is fought; and while the party reads
 # the result, the next ground is made.
+#! env FLXTR_SOM_PLACE_WAIT=0
 #! expect-log LISTS ship takes too long, the match moves to
 #! expect-log LISTS on the ground
 #! expect-log LISTS ground ahead: Duel in

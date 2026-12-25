@@ -87,3 +87,18 @@ was made about half as expensive on the way, which helps every town.
 
 Tests: `make test-som-folk`, `tools/test_som_world.py`, scenarios `folk_*`,
 `manaplay_shop_shadows`.
+
+## Measured on the Steam Link (2026-12-25, 1fd97f6)
+
+Potos street, five new residents, the core alone (no RetroArch, no video
+output, FlXtR's menu running beside it), 500 frames, two runs each:
+
+| | mean | median | 95 % | 99 % |
+| --- | --- | --- | --- | --- |
+| people on | 11.26 ms | 10.7 ms | 13.8-14.1 ms | 16.1-16.7 ms |
+| people off | 10.39 ms | 9.9 ms | 12.7-13.0 ms | 15.2-15.6 ms |
+
+So five residents cost 0.87 ms per frame, about 0.17 ms each. This is not the
+frame rate in play: handing the picture over costs more on top. States made on
+a PC do not load on ARM (the emulator's part holds pointers); start from an
+`.srm` there.

@@ -15,7 +15,7 @@ typedef struct {uint32_t hash;unsigned scene,block,nth,given,line,said,warned,ne
 static struct {
     unsigned map,n,count;SomSceneHere here[SN_HERE];uint64_t held;
     unsigned speaker;const char *say;unsigned long until;          /* the bubble: actor slot */
-    unsigned long since;uint8_t d0_was;const char *box;MpInvite note;unsigned long box_until;
+    unsigned long since;uint8_t d0_was;const char *box;MpInvite note;MpMenuScript menu;SomSceneHere *asks;int chosen;unsigned long box_until;
 } scene_live={.map=SN_NONE};
 /* Seen a moment ago: gone out and in again, the same people are still at it. */
 static struct {unsigned map,block,nth,scene,given;} scene_kept[8];static unsigned scene_kept_at;
@@ -152,14 +152,14 @@ static int som_scene_danger(const uint8_t *ram,const SomSceneHere *q){
         if(o[0]==1u&&o[0x3Du]<0x80u&&som_word(o+0x182u)&&abs((int)som_word(o+2)-(16*q->x+8))<72&&abs((int)som_word(o+4)-(16*q->y+8))<60)return 1;}
     return 0;
 }
-static void som_scene_gift(uint8_t *ram,SomSceneHere *q){
-    const SnScene *s=&sn_scenes[q->scene];if(q->given||!s->gift)return;
+static const uint8_t scene_item[5]={0,0,1,4,3};static const char *const scene_item_name[5]={"","CANDY","CHOCOLATE","MEDICAL HERB","FAERIE WALNUT"};
+static void som_scene_gift(uint8_t *ram,SomSceneHere *q,unsigned gift){
+    const SnScene *s=&sn_scenes[q->scene];if(q->given||!gift)return;
     char text[60];text[0]=0;
-    if(s->gift<=SN_WALNUT){
-        static const uint8_t item[5]={0,0,1,4,3};static const char *const name[5]={"","CANDY","CHOCOLATE","MEDICAL HERB","FAERIE WALNUT"};
-        if(!som_item_give(ram,item[s->gift]))snprintf(text,sizeof(text),"NO ROOM FOR ANOTHER %s",name[s->gift]);
-        else{q->given=1;snprintf(text,sizeof(text),"RECEIVED: %s",name[s->gift]);}
-    }else if(s->gift==SN_GOLD){q->given=1;folk.wish.gold+=60;som_folk_wishes(ram);snprintf(text,sizeof(text),"RECEIVED: 60 GOLD");}
+    if(gift<=SN_WALNUT){
+        if(!som_item_give(ram,scene_item[gift]))snprintf(text,sizeof(text),"NO ROOM FOR ANOTHER %s",scene_item_name[gift]);
+        else{q->given=1;snprintf(text,sizeof(text),"RECEIVED: %s",scene_item_name[gift]);}
+    }else if(gift==SN_GOLD){q->given=1;folk.wish.gold+=60;som_folk_wishes(ram);snprintf(text,sizeof(text),"RECEIVED: 60 GOLD");}
     else{                                                    /* a rest at the fire: a third of everybody's health */
         q->given=1;
         for(unsigned h=0;h<3u;h++){uint8_t *o=ram+0xE000u+0x200u*h;const unsigned hp=som_word(o+0x182u),most=som_word(o+0x184u);
@@ -180,7 +180,20 @@ static void som_scene_talk(uint8_t *ram){
     const uint8_t d0=ram[0xD0u];const int began=d0&&!scene_live.d0_was;scene_live.d0_was=d0;
     if(scene_live.box&&!d0){                                 /* the machine was past our box: right after */
         if(frame_number>scene_live.box_until)scene_live.box=NULL;
-        else if(som_parley_window(ram)&&mp_note_build(&scene_live.note,scene_live.box,0u)&&mp_invite_run(ram,&scene_live.note,0)){scene_live.box=NULL;scene_live.d0_was=1;}
+        else if(som_parley_window(ram)&&mp_note_build(&scene_live.note,scene_live.box,0u)&&mp_invite_run(ram,&scene_live.note,0)){fprintf(stderr,"[som-ai] SCENE box: %s\n",scene_live.box);scene_live.box=NULL;scene_live.d0_was=1;}
+        return;
+    }
+    if(scene_live.asks){                                     /* "Have you got one?" */
+        SomSceneHere *q=scene_live.asks;const SnScene *s=&sn_scenes[q->scene];
+        if(scene_live.chosen<0)scene_live.chosen=mp_menu_answer(ram,&scene_live.menu);
+        if(d0)return;
+        scene_live.asks=NULL;
+        if(scene_live.chosen==0&&som_item_take(ram,scene_item[s->wants])>=0){
+            fprintf(stderr,"[som-ai] SCENE %s: the hero gives %s\n",s->id,scene_item_name[s->wants]);
+            scene_live.box=s->thanks;scene_live.box_until=frame_number+90ul;
+            if(s->reward)som_scene_gift(ram,q,s->reward);
+            q->given=1;sn_help(&scene_memory,q->hash);som_scene_met(q);
+        }
         return;
     }
     if(!began)return;
@@ -191,11 +204,17 @@ static void som_scene_talk(uint8_t *ram){
         size_t size=0;const uint8_t *rom=som_art_rom(&size);
         scene_live.until=0;
         const char *say=s->person[p].talk;
+        if(p==s->needer&&s->wants&&q->given)say=s->thanks;
         if(p==s->giver&&s->gift&&q->given)for(unsigned i=s->lines;i-->0u;)if(s->line[i].who==p)say=s->line[i].text;      /* given already: not offered again */
         fprintf(stderr,"[som-ai] SCENE %s, asked: %s\n",s->id,say);
+        if(p==s->needer&&s->wants&&!q->given&&som_item_count(ram,scene_item[s->wants])){
+            static const char *const give[4]={"","Give Candy","Give Chocolate","Give the Herb"};const char *const label[2]={give[s->wants&3u],"Not now"};
+            if(mp_close_known(rom,size)&&mp_menu_build(&scene_live.menu,say,label,2u)&&mp_invite_run(ram,&scene_live.menu.v,mp_event_pointer(rom,size,MP_CLOSE_EVENT))){
+                scene_live.asks=q;scene_live.chosen=-1;return;}
+        }
         if(!mp_note_build(&scene_live.note,say,0u)||!mp_invite_run(ram,&scene_live.note,mp_event_pointer(rom,size,MP_CLOSE_EVENT))){
             scene_live.box=say;scene_live.box_until=frame_number+90ul;}
-        if(p==s->giver)som_scene_gift(ram,q);
+        if(p==s->giver)som_scene_gift(ram,q,s->gift);
         som_scene_met(q);
         return;
     }
@@ -244,6 +263,9 @@ static size_t som_scene_write(char *out,size_t cap,int with_map){
     size_t n=0;int k=snprintf(out,cap,"c");if(k<0||(size_t)k>=cap)return 0;n=(size_t)k;
     for(unsigned i=0;i<SN_SEEN;i++){const uint32_t v=scene_memory.seen[(scene_memory.at+i)%SN_SEEN];if(!v)continue;
         k=snprintf(out+n,cap-n," %x",(unsigned)v);if(k<0||(size_t)k>=cap-n)return 0;n+=(size_t)k;}
+    k=snprintf(out+n,cap-n,"\nd");if(k<0||(size_t)k>=cap-n)return 0;n+=(size_t)k;
+    for(unsigned i=0;i<SN_HELPED;i++){const uint32_t v=scene_memory.helped[(scene_memory.helps+i)%SN_HELPED];if(!v)continue;
+        k=snprintf(out+n,cap-n," %x",(unsigned)v);if(k<0||(size_t)k>=cap-n)return 0;n+=(size_t)k;}
     for(unsigned i=0;with_map&&i<scene_live.n;i++){const SomSceneHere *q=&scene_live.here[i];
         k=snprintf(out+n,cap-n,"\nq %u %x %u %d %d %u %u %u %u",scene_live.map,(unsigned)q->hash,q->block,q->x,q->y,q->rec[0],q->given,q->line,q->said);
         if(k<0||(size_t)k>=cap-n)return 0;
@@ -255,7 +277,7 @@ static void som_scene_read(const char *text){
     memset(scene_kept,0,sizeof(scene_kept));memset(&scene_memory,0,sizeof(scene_memory));memset(&scene_live,0,sizeof(scene_live));scene_live.map=SN_NONE;scene_live.d0_was=1;
     for(const char *l=text;l&&*l;){
         unsigned map,hash,block,rec,given,line,said;int x,y;
-        if(l[0]=='c'&&(l[1]==' '||l[1]=='\n')){const char *p=l+1;while(*p==' '){char *e;const uint32_t v=(uint32_t)strtoul(p,&e,16);if(e==p)break;if(v)sn_see(&scene_memory,v);p=e;}}
+        if((l[0]=='c'||l[0]=='d')&&(l[1]==' '||l[1]=='\n')){const char *p=l+1;while(*p==' '){char *e;const uint32_t v=(uint32_t)strtoul(p,&e,16);if(e==p)break;if(v&&l[0]=='c')sn_see(&scene_memory,v);else if(v)sn_help(&scene_memory,v);p=e;}}
         else if(sscanf(l,"q %u %x %u %d %d %u %u %u %u",&map,&hash,&block,&x,&y,&rec,&given,&line,&said)==9&&scene_live.n<SN_HERE&&rec<45u&&x>=0&&y>=0&&x<128&&y<128){
             const unsigned s=sn_find(hash);
             if(s!=SN_NONE&&(!scene_live.n||scene_live.map==map)){SomSceneHere *q=&scene_live.here[scene_live.n++];scene_live.map=map;

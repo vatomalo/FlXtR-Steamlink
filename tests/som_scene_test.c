@@ -14,27 +14,28 @@ int main(void){
     for(unsigned i=0;i<SN_SCENES;i++){
         const SnScene *s=&sn_scenes[i];
         assert(sn_find(sn_hash(s->id))==i);                    /* no two with one name or one hash */
-        assert(s->people&&s->people<=SN_PEOPLE&&s->lines&&s->giver<s->people);
+        assert(s->people&&s->people<=SN_PEOPLE&&s->lines&&s->giver<s->people&&s->needer<s->people&&!s->wants==!s->thanks&&!(s->wants&&s->gift));
+        assert(!s->follows||(sn_find(sn_hash(s->follows))!=SN_NONE&&sn_scenes[sn_find(sn_hash(s->follows))].wants));
         for(unsigned p=0;p<s->people;p++)assert(sc_calling(s->person[p].kind)&&s->person[p].talk[0]);
         for(unsigned l=0;l<8;l++)per[l]+=s->lands>>l&1u;
     }
     for(unsigned l=0;l<8;l++)assert(per[l]>=6u);               /* every land has some choice */
     /* two months on one map: right land, right hour, room for all, and never the same one soon again */
-    unsigned met=0,none=0;static unsigned times[SN_SCENES];SnMemory m;
-    for(unsigned l=0;l<8;l++){
-        memset(&m,0,sizeof(m));
+    unsigned met=0,none=0;static unsigned times[SN_SCENES];SnMemory m;memset(&m,0,sizeof(m));
+    for(unsigned k=0;k<16;k++){                                /* round all lands twice: those one has helped are met elsewhere */
+        const unsigned l=k%8u;memset(m.seen,0,sizeof(m.seen));
         for(uint32_t b=0;b<240u;b++){
             const unsigned h=b*6u%24u+l%6u,most=1u+b%3u;const uint32_t news=b%5u?0u:1u<<SC_SLAIN|1u<<SC_FEAT;
             const unsigned i=sn_pick(&m,16u+l,1u<<l,b,h%24u,news,0,SN_NONE,most);
             assert(i==sn_pick(&m,16u+l,1u<<l,b,h%24u,news,0,SN_NONE,most));       /* the same when asked again */
             if(i==SN_NONE){none++;continue;}
             const SnScene *s=&sn_scenes[i];
-            assert((s->lands>>l&1u)&&sn_hour_fits(s,h%24u)&&s->people<=most&&(!s->after||news>>s->after&1u));
+            assert((s->lands>>l&1u)&&sn_hour_fits(s,h%24u)&&s->people<=most&&(!s->after||news>>s->after&1u)&&(!s->follows||sn_was_helped(&m,sn_hash(s->follows))));
             assert(sn_pick(&m,16u+l,1u<<l,b,h%24u,news,0,i,most)!=i);
-            sn_see(&m,sn_hash(s->id));times[i]++;met++;
+            sn_see(&m,sn_hash(s->id));times[i]++;met++;if(s->wants&&b%2u)sn_help(&m,sn_hash(s->id));
         }
     }
-    assert(met>1200u&&none>200u);                              /* three times in four */
+    assert(met>2400u&&none>400u);                              /* three times in four */
     unsigned never=0;for(unsigned i=0;i<SN_SCENES;i++)never+=!times[i]&&(!sn_scenes[i].after||sn_scenes[i].after==SC_SLAIN||sn_scenes[i].after==SC_FEAT);
     assert(!never);
     memset(&m,0,sizeof(m));for(unsigned i=0;i<SN_SEEN+5u;i++)sn_see(&m,1000u+i);

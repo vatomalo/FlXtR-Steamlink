@@ -673,6 +673,7 @@ int main(int argc,char **argv){
             if(k>SIZE_MAX/sizeof(double))return 2;
             double *samples=malloc(k*sizeof(*samples));
             if(!samples)return 2;
+            double *cpu=malloc(k*sizeof(*cpu));struct timespec cb,ce;if(!cpu)return 2;     /* our own time: the rest of a slow frame belonged to other programs */
             struct timespec begin,end;
             struct retro_system_av_info av={0};
             av_info(&av);
@@ -680,12 +681,14 @@ int main(int argc,char **argv){
             double total=0;
             unsigned long misses=0;
             if(prof)prof_run(1);
+            clock_gettime(CLOCK_THREAD_CPUTIME_ID,&cb);
             clock_gettime(CLOCK_MONOTONIC,&begin);
             for(unsigned long i=0;i<k;i++){
                 buttons=(uint16_t)(walk?sides[i/20u%4u]:tap&&i%12u>=6u?0u:held);
                 run();frame++;
                 clock_gettime(CLOCK_MONOTONIC,&end);
                 samples[i]=elapsed_ms(begin,end);
+                clock_gettime(CLOCK_THREAD_CPUTIME_ID,&ce);cpu[i]=elapsed_ms(cb,ce);cb=ce;
                 total+=samples[i];
                 if(deadline>0&&samples[i]>deadline)misses++;
                 begin=end;
@@ -698,11 +701,16 @@ int main(int argc,char **argv){
                 const double delta=samples[i]-mean;
                 variance+=delta*delta;
             }
-            qsort(samples,k,sizeof(*samples),compare_ms);
+            {char line[200];unsigned len=0;                    /* which frames were the slow ones: wall/own */
+             for(unsigned long i=0,shown=0;i<k&&shown<10u;i++)if(samples[i]>1.6*mean){shown++;len+=(unsigned)snprintf(line+len,sizeof(line)-len," %lu:%.0f/%.0f",i,samples[i],cpu[i]);}
+             if(len)fprintf(stderr,"[harness] slow frames (wall/own ms)%s\n",line);}
+            qsort(samples,k,sizeof(*samples),compare_ms);qsort(cpu,k,sizeof(*cpu),compare_ms);
             fprintf(stderr,"[harness] bench %lu frames %.1f ms: %.3f ms/frame (%.1f fps)\n",
                     k,total,total/k,1000.0*k/total);
             fprintf(stderr,"[harness] frame time ms p50=%.3f p95=%.3f p99=%.3f max=%.3f\n",
                     samples[(k-1)/2],samples[k-1-k/20],samples[k-1-k/100],samples[k-1]);
+            {double sum=0;for(unsigned long i=0;i<k;i++)sum+=cpu[i];
+             fprintf(stderr,"[harness] own time ms mean=%.3f p50=%.3f p95=%.3f p99=%.3f max=%.3f\n",sum/k,cpu[k/2],cpu[k*95/100],cpu[k*99/100],cpu[k-1]);free(cpu);}
             fprintf(stderr,"[harness] deadline ms=%.3f misses=%lu variance_ms2=%.6f\n",
                     deadline,misses,variance/k);
             free(samples);

@@ -1,0 +1,41 @@
+# Somebody is hungry, the party has a candy: asked first, given once, thanked.
+# Afterwards their next scene can be met.
+#! expect-log SCENE lost_noble on map 129
+#! expect-log SCENE lost_noble, asked: I am not angry
+#! expect-log SCENE lost_noble: the hero gives CANDY
+#! expect-log SCENE box: From the hand
+#! expect-log SCENE noble_servants on map 54
+#! expect-log SCENE noble_servants gift: RECEIVED: 60 GOLD
+#! start party_field.state
+cmd camera_off
+cmd scene_force lost_noble
+poke CC48 64
+frames 20
+cmd goto_map 129
+frames 300
+cmd scene_walk
+frames 800
+hold UP 10
+frames 8
+hold B 3
+frames 90
+shot asks
+hold B 3
+frames 60
+shot thanks
+hold B 3
+frames 70
+hold B 3
+frames 90
+hold B 3
+frames 90
+expect u8 CC48 == 32
+cmd scene_force noble_servants
+cmd goto_map 54
+frames 400
+cmd scene_walk
+frames 800
+hold UP 10
+frames 8
+hold B 3
+frames 90

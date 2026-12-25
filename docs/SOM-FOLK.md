@@ -72,7 +72,7 @@ The talk font has letters and `. / , ' ! ? : -` only: write numbers as words.
 
 Little scenes away from the towns (2026-12-26): two farmers over a broken
 wheel, a caravan waiting for a star, monks, children in the snow, an old
-soldier in a hall. 88 of them in `assets/world/scenes/*.json`; `som_world.py
+soldier in a hall. 92 of them in `assets/world/scenes/*.json`; `som_world.py
 compile` checks them and writes `src/som_scene_base.h`. One entry:
 
     {"id": "honey", "lands": ["fields","woods"], "hours": [9,18],
@@ -87,10 +87,14 @@ compile` checks them and writes `src/som_scene_base.h`. One entry:
   fortress stay empty.
 - **When**: three maps in four have a scene, for six hours of the world's
   clock; within them the same people are still there. After that others come;
-  32 scenes pass before one is met again. `after` ties one to something the
+  32 scenes pass before one is met again (rarely sooner, where a land has few). `after` ties one to something the
   party did (a chief slain, a truce, the arena, a theft...).
 - **Gifts**: candy, chocolate, herb, walnut, gold, or a rest (a third of the
   health). Once a scene; with full pockets the offer stands.
+- **Giving**: `"wants": {"item": "candy", "who": 0, "thanks": "...", "gift": "gold"}`
+  (candy, chocolate or herb). With one in the bag the talk asks *Give / Not
+  now*. Whoever was helped is remembered with the save, and a scene with
+  `"follows": "that scene"` can be met from then on.
 - **Where** (`sn_spot`): open floor off every passage that the hero can walk
   to, out of sight on arrival, away from camps, chests and the game's own
   people, and where no monster starts if there is such a place. No room: no

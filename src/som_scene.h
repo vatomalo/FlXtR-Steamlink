@@ -26,7 +26,9 @@ typedef struct {uint8_t kind;int8_t dx,dy;uint8_t face;const char *talk;} SnPers
 typedef struct {uint8_t kind;int8_t dx,dy;} SnThing;                                     /* pixels from the middle's foot */
 typedef struct {uint8_t who;const char *text;} SnLine;
 typedef struct {
-    const char *id;uint8_t lands,from,to,after,gift,giver,people,things,lines;
+    const char *id;uint8_t lands,from,to,after,gift,giver;
+    uint8_t wants,needer,reward;const char *thanks,*follows;      /* somebody needs a thing (SN_CANDY..SN_HERB); the scene one meets after helping */
+    uint8_t people,things,lines;
     SnPerson person[SN_PEOPLE];SnThing thing[3];SnLine line[4];
 } SnScene;
 #include "som_scene_base.h"
@@ -54,7 +56,10 @@ static inline uint32_t sn_hash(const char *s){uint32_t h=2166136261u;while(*s){h
 static inline unsigned sn_find(uint32_t hash){for(unsigned i=0;i<SN_SCENES;i++)if(sn_hash(sn_scenes[i].id)==hash)return i;return SN_NONE;}
 static inline int sn_hour_fits(const SnScene *s,unsigned h){return s->from==s->to||(s->from<s->to?h>=s->from&&h<s->to:h>=s->from||h<s->to);}
 
-typedef struct {uint32_t seen[SN_SEEN];unsigned at;} SnMemory;
+#define SN_HELPED 16u
+typedef struct {uint32_t seen[SN_SEEN],helped[SN_HELPED];unsigned at,helps;} SnMemory;
+static inline int sn_was_helped(const SnMemory *m,uint32_t hash){for(unsigned i=0;i<SN_HELPED;i++)if(m->helped[i]==hash)return 1;return 0;}
+static inline void sn_help(SnMemory *m,uint32_t hash){if(!sn_was_helped(m,hash)){m->helped[m->helps%SN_HELPED]=hash;m->helps=(m->helps+1u)%SN_HELPED;}}
 static inline int sn_was_seen(const SnMemory *m,uint32_t hash){for(unsigned i=0;i<SN_SEEN;i++)if(m->seen[i]==hash)return 1;return 0;}
 static inline void sn_see(SnMemory *m,uint32_t hash){if(!sn_was_seen(m,hash)){m->seen[m->at%SN_SEEN]=hash;m->at=(m->at+1u)%SN_SEEN;}}
 
@@ -65,12 +70,14 @@ static inline void sn_see(SnMemory *m,uint32_t hash){if(!sn_was_seen(m,hash)){m-
 static inline unsigned sn_pick(const SnMemory *m,unsigned map,unsigned land,uint32_t block,unsigned hour,uint32_t news,unsigned nth,unsigned other,unsigned most){
     const uint32_t r=sc_mix(sc_mix(map,block),0x5343u+nth);
     if(!land||r%100u>=(nth?SN_CHANCE/2u:SN_CHANCE))return SN_NONE;
-    for(unsigned round=(r>>8&1u)&&news?0u:1u;round<3u;round++){       /* the news; the others not met lately; any */
+    int thanks=0;for(unsigned i=0;i<SN_SCENES;i++)thanks|=sn_scenes[i].follows&&sn_was_helped(m,sn_hash(sn_scenes[i].follows))&&!sn_was_seen(m,sn_hash(sn_scenes[i].id));
+    for(unsigned round=(r>>8&1u)&&(news||thanks)?0u:1u;round<3u;round++){       /* the news, and people met before; the others not met lately; any */
         unsigned n=0,take=SN_NONE;
         for(unsigned i=0;i<SN_SCENES;i++){
             const SnScene *s=&sn_scenes[i];
             if(!(s->lands&land)||!sn_hour_fits(s,hour)||i==other||s->people>most)continue;
-            if(s->after?!(news>>s->after&1u):round==0u)continue;
+            if(s->after?!(news>>s->after&1u):round==0u&&!s->follows)continue;
+            if(s->follows&&!sn_was_helped(m,sn_hash(s->follows)))continue;
             if(round<2u&&sn_was_seen(m,sn_hash(s->id)))continue;
             n++;if(sc_mix(r,n)%n==0u)take=i;                           /* each as likely */
         }

@@ -120,7 +120,9 @@ class Lab:
         else:
             core = Path(os.environ.get("FLXTR_AI_BASE_CORE") or self.states / "snes9x2005_plus_x86_libretro.so")
             env["FLXTR_AI_BASE_CORE"] = str(core)
-            newest = max((p.stat().st_mtime for p in (REPO / "patches").glob("snes9x2005-*.patch")), default=0)
+            # by commit: a fresh checkout gives every file the time of today
+            when = subprocess.run(["git", "log", "-1", "--format=%ct", "--", "patches/snes9x2005-*.patch"], cwd=REPO, capture_output=True, text=True).stdout.strip()
+            newest = int(when) if when else 0
             if core.is_file() and core.stat().st_mtime < newest:
                 print("NOTE: %s is older than the newest emulator patch; scenarios may fail for that alone "
                       "(scripts/build-cores.sh snes-plus-host)" % core, file=sys.stderr)

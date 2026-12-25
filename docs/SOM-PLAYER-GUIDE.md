@@ -35,7 +35,8 @@ wind** lets hits pass until your next blow.
 
 **On the road** you meet people as well: in fields, woods, snow, caves, the desert and
 old halls, busy with something of their own. Listen as you pass, or talk to them with
-**B**; some have something for you. They come and go with the time of day, and some have
+**B**; some have something for you, and some need
+something: with a candy, a chocolate or a herb in your bag you can give it, and may meet them again. They come and go with the time of day, and some have
 heard of what you did.
 
 You always go in with your own heroes and come home with the HP, MP and items you

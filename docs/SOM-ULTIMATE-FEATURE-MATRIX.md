@@ -179,8 +179,8 @@ Headless on the real ROM; nothing here was played on a device.
 | Party panels on the sprite's naming screen | already gone | S:campaign_gaias_navel, shot `naming` |
 | Modes and towns share one chronicle | new | see World |
 | Tandem techniques | new | see AI |
-| Frame time on the Steam Link after the merge with the residents | unchanged within the spread | heavy field, core alone without RetroArch's output, 6 x 400 frames each, 2026-12-26: 8b953f2 19.1 ms, 4837820 18.7 ms (rounds differ by 1-2 ms); 95 % 26-37 ms in both: those peaks are open |
-| Scenes on the road: 88, eight kinds of land | new, headless-tested | `SOM-FOLK.md`; tests/som_scene_test.c, S:scene_gift, S:scene_leave, S:scene_ruins, S:scene_off_towns |
+| Frame time on the Steam Link after the merge with the residents | unchanged within the spread | heavy field, core alone without RetroArch's output, 6 x 400 frames each, 2026-12-26: 8b953f2 19.1 ms, 4837820 18.7 ms (rounds differ by 1-2 ms); 95 % 26-37 ms in both: those peaks are open. Whether a video was playing beside it was not checked |
+| Scenes on the road: 92, eight kinds of land; *Give* as a verb, six people to help, four scenes that follow | new, headless-tested | `SOM-FOLK.md`; tests/som_scene_test.c, S:scene_gift, S:scene_leave, S:scene_ruins, S:scene_give, S:scene_off_towns |
 | Push: walking on against a barrel, crate or chest slides it | new, headless-tested | U:test-som-object-actions, S:object_push |
 | Combine, Give; pull without a class technique | missing | Hunter's chain and Mentalist's grip do pull |
 | Economy: goods between trades | missing | D:SOM-FOLK "Not there yet" |

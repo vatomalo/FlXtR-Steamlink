@@ -254,7 +254,11 @@ static int som_look_command(const char *c){
     if(!strcmp(c,"print")){
         char text[SOM_LOOK_PARTY_TEXT];
         if(!som_party_looks_format(party_look,text,sizeof(text)))return 0;
-        for(char *p=strtok(text,"\n");p;p=strtok(NULL,"\n"))fprintf(stderr,"[som-ai] LOOK %s\n",p);
+        for(const char *p=text;*p;){
+            const size_t n=strcspn(p,"\n");
+            fprintf(stderr,"[som-ai] LOOK %.*s\n",(int)n,p);
+            p+=n;if(*p)p++;
+        }
         return 1;
     }
     SomAppearance a;

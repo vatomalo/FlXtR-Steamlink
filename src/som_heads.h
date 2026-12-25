@@ -389,6 +389,7 @@ static inline unsigned som_heads_edit_tiles(SomHeadTiles *out,unsigned who,const
         }
     }
     uint8_t mine[512];memset(mine,0,sizeof(mine));
+    static uint16_t cell[512][64];                       /* a full edit's shared tiles: where each of their pixels showed first */
     for(unsigned j=0;j<128u;j++){
         const uint8_t *o=oam+4u*j;
         if(!som_armour_piece(o,who))continue;
@@ -419,7 +420,14 @@ static inline unsigned som_heads_edit_tiles(SomHeadTiles *out,unsigned who,const
                 const unsigned ux=(q&1u)*8u+tx,uy=(q>>1)*8u+ty;
                 const int sx=px+(int)(hflip?15u-ux:ux),sy=py+(int)(vflip?15u-uy:uy);
                 const int cx=sx-ed->x0,cy=sy-ed->y0;
-                if(cx<0||cy<0||cx>=SOM_EDIT_BOX||cy>=SOM_EDIT_BOX||ed->px[cy][cx]==0xFFu)continue;
+                if(cx<0||cy<0||cx>=SOM_EDIT_BOX||cy>=SOM_EDIT_BOX||(ed->px[cy][cx]==0xFFu&&!(shared&&ed->full)))continue;
+                if(shared&&ed->full){                    /* both places agree: the tile; else clear, and both are painted */
+                    const unsigned at=ty*8u+tx,v=ed->px[cy][cx]==0xFFu?0u:ed->px[cy][cx];
+                    if(!mine[tile]){cell[tile][at]=(uint16_t)(cy*SOM_EDIT_BOX+cx);dst[at]=(uint8_t)v;done[cy][cx]=1;}
+                    else if(dst[at]==v)done[cy][cx]=1;
+                    else{const unsigned f=cell[tile][at];dst[at]=0;done[cy][cx]=0;done[f/SOM_EDIT_BOX][f%SOM_EDIT_BOX]=0;}
+                    touched=1;continue;
+                }
                 if(shared&&ed->asym[cy][cx])continue;    /* painted instead */
                 dst[ty*8u+tx]=ed->px[cy][cx];done[cy][cx]=1;touched=1;
             }

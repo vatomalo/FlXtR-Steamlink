@@ -1,0 +1,55 @@
+# Body builds and garments in play: the same pixels as the creator draws, for
+# all three heroes in every facing, walking and swinging, and no pixel of the
+# game's own body left standing beside a smaller one.
+#! start party_field.state
+#! expect-log LOOKS parity BOY: [1-9][0-9]+ pixels the same, 0 different
+#! expect-log LOOKS parity GIRL: [1-9][0-9]+ pixels the same, 0 different
+#! expect-log LOOKS parity SPRITE: [1-9][0-9]+ pixels the same, 0 different
+#! expect-no-log LOOKS parity [A-Z]+: [0-9]+ pixels the same, [1-9]
+#! expect-no-log LOOKS parity .* something, ([4-9]|[1-9][0-9]+) left over
+#! expect-no-log cmd look_.* -> 0
+cmd camera_off
+frames 30
+cmd look_build_0_3
+cmd look_build_1_7
+cmd look_build_2_6
+cmd look_item_0_top_top.coat_both
+cmd look_item_0_boots_boots.high_both
+cmd look_item_0_gloves_gloves.long_both
+cmd look_item_1_top_top.gown_both
+cmd look_item_1_lock_lock.beads_left
+cmd look_item_2_top_top.jacket_both
+cmd look_item_2_eyes_eyes.sharp_both
+cmd look_hair_1_own.long
+cmd look_colour_1_tips_50a0e0
+cmd look_colour_0_eyeright_40c060
+frames 20
+hold DOWN 10
+cmd look_parity
+frames 2
+shot down
+hold RIGHT 10
+cmd look_parity
+frames 2
+hold UP 10
+cmd look_parity
+frames 2
+cmd look_build_0_10
+cmd look_build_1_9
+cmd look_build_2_3
+hold LEFT 10
+cmd look_parity
+frames 2
+shot left
+hold B 2
+frames 4
+cmd look_parity
+frames 4
+cmd look_parity
+frames 4
+cmd look_parity
+frames 4
+cmd look_parity
+frames 60
+cmd look_parity
+frames 2

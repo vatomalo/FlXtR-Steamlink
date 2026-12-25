@@ -975,3 +975,747 @@ head a4 onesided covers right fringe.veil right
 head b1 onesided covers right fringe.veil right
 head b2 onesided covers right fringe.veil right
 head b4 onesided covers left fringe.veil left
+
+# ---- garments: cloth made from the body's own pixels, with a hem and trimmings ----
+asset top.tunic
+name Tunic
+slot top
+mirror safe
+colour 4a7a48
+accent 7a5230
+cloth upper
+skirt 3 0
+view front waist -6 0 on
+|DDMMMLLMMMMDDD
+view right waist -6 0 on
+|DDMMMLLMMMMDDD
+view back waist -6 0 on
+|DDMMMLLMMMMDDD
+end
+
+asset top.jacket
+name Jacket
+slot top
+mirror safe
+colour 3a5a96
+accent ece4d0
+cloth upper sleeves
+view front chest -1 -2 on
+|dAAd
+|dAAd
+|oAAo
+|oAAo
+|oAAo
+|oAAo
+|oAAo
+|dood
+end
+
+asset top.robe
+name Robe
+slot top
+mirror safe
+colour 6a4a9a
+accent e0bc58
+cloth upper sleeves
+skirt 7 1
+view front chest -1 -2 on
+|AooA
+|.AA.
+|.AA.
+|.AA.
+|.AA.
+|.AA.
+|DMMD
+|.AA.
+end
+
+asset top.coat
+name Long coat
+slot top
+mirror safe
+colour 5a4a42
+accent d8c8a0
+cloth upper sleeves
+skirt 6 1 open
+view front chest -2 -2 on
+|llAAll
+|.oAAo.
+|.oAAo.
+|.oAAo.
+|.oAAo.
+|.oAAo.
+|.oAAo.
+|.oAAo.
+end
+
+asset top.vest
+name Vest
+slot top
+mirror safe
+colour 8a4438
+accent ece4d0
+cloth upper
+view front chest -2 -2 on
+|AAAAAA
+|.oAAo.
+|.oAAo.
+|..oo..
+|..ll..
+|..oo..
+|..ll..
+end
+
+asset top.dress
+name Dress
+slot top
+mirror safe
+colour d06a8c
+accent f4ecdc
+cloth upper
+skirt 5 2
+view front chest -2 -2 on
+|AAAAAA
+|..AA..
+|......
+|......
+|......
+|AAAAAA
+view right waist -6 -1 on
+|AAAAAAAAAAAAAA
+view back waist -6 -1 on
+|AAAAAAAAAAAAAA
+end
+
+asset top.gown
+name Gown
+slot top
+mirror safe
+colour 3e6aa8
+accent f0d890
+cloth upper sleeves
+skirt 8 2
+view front chest -2 -2 on
+|LLLLLL
+|..LL..
+|.AAAA.
+|..AA..
+end
+
+asset top.mail
+name Chain mail
+slot top
+mirror safe
+colour 9aa2b0
+accent 6a4a30
+cloth upper sleeves
+skirt 2 0
+view front chest -6 -3 on
+|d.d.d.d.d.d.d.
+|.l.l.l.l.l.l.l
+|d.d.d.d.d.d.d.
+|.l.l.l.l.l.l.l
+|d.d.d.d.d.d.d.
+|.l.l.l.l.l.l.l
+|d.d.d.d.d.d.d.
+|.l.l.l.l.l.l.l
+view right chest -6 -3 on
+|d.d.d.d.d.d.d.
+|.l.l.l.l.l.l.l
+|d.d.d.d.d.d.d.
+|.l.l.l.l.l.l.l
+|d.d.d.d.d.d.d.
+|.l.l.l.l.l.l.l
+|d.d.d.d.d.d.d.
+|.l.l.l.l.l.l.l
+view back chest -6 -3 on
+|d.d.d.d.d.d.d.
+|.l.l.l.l.l.l.l
+|d.d.d.d.d.d.d.
+|.l.l.l.l.l.l.l
+|d.d.d.d.d.d.d.
+|.l.l.l.l.l.l.l
+|d.d.d.d.d.d.d.
+|.l.l.l.l.l.l.l
+end
+
+asset top.plate
+name Breastplate
+slot top
+mirror safe
+colour b8c0cc
+accent d8a848
+cloth upper
+view front chest -4 -2 on
+|AAAAAAAAAA
+|.llmmmmll.
+|.lmmddmml.
+|.mmmddmmm.
+|.mmddddmm.
+|.dmmmmmmd.
+|AAAAAAAAAA
+view back chest -4 -2 on
+|AAAAAAAAAA
+|.mmmddmmm.
+|.mmmddmmm.
+|.mmmddmmm.
+|.dmmddmmd.
+|.dmmmmmmd.
+|AAAAAAAAAA
+view right chest -4 -2 on
+|AAAAAAAAAA
+|.dmmmmmll.
+|.dmmmmmll.
+|.dmmmmmll.
+|.ddmmmmml.
+|.dddmmmmm.
+|AAAAAAAAAA
+end
+
+asset top.gi
+name Training gi
+slot top
+mirror safe
+colour ece8dc
+accent 2c2a34
+cloth upper sleeves
+skirt 2 0
+view front chest -2 -2 on
+|d....d
+|.d..d.
+|..dd..
+|...d..
+|....d.
+|......
+|AAAAAA
+|.AA...
+view right waist -6 -1 on
+|AAAAAAAAAAAAAA
+view back waist -6 -1 on
+|AAAAAAAAAAAAAA
+end
+
+asset top.apron
+name Work apron
+slot top
+mirror safe
+colour 9a6a44
+accent e8e0cc
+cloth upper sleeves
+skirt 4 0 open
+view front chest -2 -1 on
+|AAAAAA
+|AAAAAA
+|ADDDDA
+|AAAAAA
+|AAAAAA
+|AAAAAA
+|AAAAAA
+view back waist -6 -1 on
+|AAAAAAAAAAAAAA
+end
+
+asset top.rags
+name Patched rags
+slot top
+mirror safe
+colour 8a7a62
+accent 5c6a54
+cloth upper
+skirt 2 1
+view front chest -4 -1 on
+|..........
+|.AAA......
+|.AAA...o..
+|.....o....
+|......AA..
+|...o..AA..
+end
+
+asset top.tabard
+name Tabard
+slot top
+mirror safe
+colour b03a3a
+accent f0d070
+cloth upper
+skirt 5 0 open
+view front chest -2 -1 on
+|..AA..
+|AAAAAA
+|..AA..
+|..AA..
+|......
+|DDDDDD
+view back waist -6 0 on
+|DDDDDDDDDDDDDD
+end
+
+asset top.sailor
+name Striped shirt
+slot top
+mirror safe
+colour ece8dc
+accent 3a5aa0
+cloth upper sleeves
+view front chest -6 -2 on
+|AAAAAAAAAAAAAA
+|..............
+|AAAAAAAAAAAAAA
+|..............
+|AAAAAAAAAAAAAA
+|..............
+|AAAAAAAAAAAAAA
+view right chest -6 -2 on
+|AAAAAAAAAAAAAA
+|..............
+|AAAAAAAAAAAAAA
+|..............
+|AAAAAAAAAAAAAA
+|..............
+|AAAAAAAAAAAAAA
+view back chest -6 -2 on
+|AAAAAAAAAAAAAA
+|..............
+|AAAAAAAAAAAAAA
+|..............
+|AAAAAAAAAAAAAA
+|..............
+|AAAAAAAAAAAAAA
+end
+
+asset legs.trousers
+name Trousers
+slot legwear
+colour 5a5048
+cloth lower
+end
+
+asset legs.shorts
+name Shorts
+slot legwear
+colour 6a7a4a
+cloth lower
+drop 2
+end
+
+asset legs.skirt
+name Skirt
+slot legwear
+colour a03a54
+accent f0e0c0
+cloth lower
+drop 1
+skirt 4 1
+end
+
+asset legs.longskirt
+name Long skirt
+slot legwear
+colour 44608a
+accent e8d8a8
+cloth lower
+skirt 7 1
+end
+
+asset legs.greaves
+name Greaves
+slot legwear
+mirror safe
+colour aab2c0
+cloth lower
+view front waist -6 1 on
+|..............
+|l.l.l..l.l.l..
+|dddddddddddddd
+end
+
+asset legs.hakama
+name Hakama
+slot legwear
+colour 34364a
+cloth lower
+skirt 6 1
+end
+
+asset gloves.short
+name Gloves
+slot gloves
+colour 6a4630
+cloth gloves
+end
+
+asset gloves.long
+name Long gloves
+slot gloves
+colour e8e4e0
+cloth gloves
+rise 4
+end
+
+asset gloves.gauntlet
+name Gauntlets
+slot gloves
+colour a8b0be
+cloth gloves
+rise 2
+end
+
+asset gloves.sleeves
+name Long sleeves
+slot gloves
+colour e8e0d0
+cloth sleeves
+end
+
+asset boots.low
+name Shoes
+slot boots
+colour 5a3a28
+cloth feet
+end
+
+asset boots.high
+name High boots
+slot boots
+colour 4a3024
+cloth feet
+rise 3
+end
+
+asset boots.plated
+name Plated boots
+slot boots
+colour a8b0be
+cloth feet
+rise 2
+end
+
+asset head.hood
+name Hood
+slot head
+colour 4a4a5a
+cloth hair headwear
+end
+
+asset head.bandana
+name Bandana
+slot head
+mirror safe
+hat
+colour b83a3a
+cloth hair
+drop 5
+view back hair -1 -4
+|mm
+|dm
+|d.
+view right hair -7 -4
+|.mm
+|dm.
+|d..
+end
+
+asset head.wrap
+name Head wrap
+slot head
+mirror safe
+hat
+colour e4d8bc
+accent c89a3c
+cloth hair headwear
+drop 8
+view front crown 0 4
+|AA
+|AA
+end
+
+# ---- sidelocks ----
+asset lock.short
+name Sidelock, short
+slot lock
+sided
+view front ear -1 -4
+|HH
+|gH
+|Hh
+|Ho
+|h.
+view left ear -1 -4
+|HH
+|gH
+|Hh
+|Ho
+|h.
+view back none
+view right none
+end
+
+asset lock.long
+name Sidelock, long
+slot lock
+sided
+view front ear -1 -4 sway
+|HH
+|gH
+|gH
+|gH
+|Hh
+|Hh
+|Ho
+|hh
+|o.
+view left ear -1 -4 sway
+|HH
+|gH
+|gH
+|gH
+|Hh
+|Hh
+|Ho
+|hh
+|o.
+view back none
+view right none
+end
+
+asset lock.beads
+name Sidelock, beaded
+slot lock
+sided
+accent e0b850
+view front ear -1 -4 sway
+|HH
+|gH
+|Hh
+|MD
+|gH
+|Hh
+|MD
+|h.
+view left ear -1 -4 sway
+|HH
+|gH
+|Hh
+|MD
+|gH
+|Hh
+|MD
+|h.
+view back none
+view right none
+end
+
+# ---- more rear hair ----
+asset rear.pony
+name High ponytail
+slot rear
+mirror safe
+accent d23a4a
+view front none
+view back hair -1 -5 sway
+|MMDD
+|HgHh
+|gHHh
+|gHhh
+|HgHh
+|HHhh
+|HHh.
+|hHh.
+|.h..
+view right hair -9 -5 behind sway
+|..HM
+|.HgM
+|HgHh
+|gHh.
+|gHh.
+|HHh.
+|Hh..
+|h...
+end
+
+asset rear.twin
+name Twin tails
+slot rear
+pair
+accent d23a4a
+view front ear -1 -4 behind sway
+|MM..
+|HHh.
+|gHHh
+|gHHh
+|HgHh
+|HHh.
+|hHh.
+|.h..
+view back ear -1 -4 sway
+|MM..
+|HHh.
+|gHHh
+|gHHh
+|HgHh
+|HHh.
+|hHh.
+|.h..
+view left ear -2 -4 sway
+|MM..
+|HHh.
+|gHHh
+|gHHh
+|HgHh
+|HHh.
+|hHh.
+|.h..
+view right none
+end
+
+# ---- eyes and mouths ----
+asset eyes.closed
+name Closed
+slot eyes
+pair
+view front eye -1 0
+|SS
+|oo
+view left eye -1 0
+|SS
+|oo
+view back none
+view right none
+end
+
+asset eyes.narrow
+name Narrow
+slot eyes
+pair
+view front eye -1 0
+|oo
+view left eye -1 0
+|oo
+view back none
+view right none
+end
+
+asset eyes.sleepy
+name Sleepy
+slot eyes
+pair
+view front eye -1 0
+|Kk
+view left eye -1 0
+|Kk
+view back none
+view right none
+end
+
+asset eyes.wide
+name Wide
+slot eyes
+pair
+view front eye -1 -1
+|ow
+view left eye -1 -1
+|ow
+view back none
+view right none
+end
+
+asset eyes.lashes
+name Long lashes
+slot eyes
+pair
+view front eye -1 -1
+|ooo
+|..o
+view left eye -1 -1
+|ooo
+|..o
+view back none
+view right none
+end
+
+asset eyes.sharp
+name Sharp
+slot eyes
+pair
+view front eye -1 -1
+|..o
+|o..
+view left eye -1 -1
+|..o
+|o..
+view back none
+view right none
+end
+
+asset eyes.glow
+name Glowing
+slot eyes
+pair
+colour 5ce8d8
+view front eye -1 0
+|ml
+|ml
+view left eye -1 0
+|ml
+|ml
+view back none
+view right none
+end
+
+asset mouth.line
+name Set
+slot mouth
+mirror safe
+view front face 0 2
+|kk
+view right face 2 2
+|k
+view back none
+end
+
+asset mouth.lips
+name Painted lips
+slot mouth
+mirror safe
+colour c8404c
+view front face 0 2
+|mm
+view right face 2 2
+|m
+view back none
+end
+
+asset mouth.open
+name Shout
+slot mouth
+mirror safe
+view front face 0 2
+|or
+view right face 2 2
+|o
+view back none
+end
+
+asset mouth.smile
+name Smile
+slot mouth
+mirror safe
+view front face -1 2
+|k..k
+view right face 2 2
+|k
+view back none
+end
+
+asset mouth.fang
+name Fang
+slot mouth
+mirror safe
+view front face 0 2
+|ow
+view right face 2 2
+|w
+view back none
+end
+

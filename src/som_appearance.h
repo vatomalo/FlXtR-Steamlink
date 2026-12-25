@@ -20,28 +20,42 @@
 #define SOM_LOOK_TEXT 2048u        /* one character's text, more than the longest */
 enum {                            /* item slots, one asset each */
     SOM_LS_FRINGE, SOM_LS_REAR, SOM_LS_ORNAMENT, SOM_LS_HEAD, SOM_LS_FACE, SOM_LS_BROWS, SOM_LS_BEARD,
-    SOM_LS_MARK, SOM_LS_SCAR, SOM_LS_EAR, SOM_LS_NECK, SOM_LS_SHOULDER, SOM_LS_CLOAK, SOM_LS_WAIST, SOM_LS_COUNT
+    SOM_LS_MARK, SOM_LS_SCAR, SOM_LS_EAR, SOM_LS_NECK, SOM_LS_SHOULDER, SOM_LS_CLOAK, SOM_LS_WAIST,
+    SOM_LS_TOP, SOM_LS_LEGWEAR, SOM_LS_GLOVES, SOM_LS_BOOTS, SOM_LS_LOCK, SOM_LS_EYES, SOM_LS_MOUTH, SOM_LS_COUNT
 };
 static const char *const som_look_slot_names[SOM_LS_COUNT]={
-    "fringe","rear","ornament","head","face","brows","beard","mark","scar","ear","neck","shoulder","cloak","waist"};
+    "fringe","rear","ornament","head","face","brows","beard","mark","scar","ear","neck","shoulder","cloak","waist",
+    "top","legwear","gloves","boots","lock","eyes","mouth"};
 enum { SOM_SIDE_LEFT, SOM_SIDE_RIGHT, SOM_SIDE_BOTH, SOM_SIDES };
 static const char *const som_look_side_names[SOM_SIDES]={"left","right","both"};
 enum {                            /* colour channels; unset keeps the game's (or the class's) colours */
     SOM_LC_SKIN, SOM_LC_HAIR, SOM_LC_HIGHLIGHT, SOM_LC_EYES, SOM_LC_HEADWEAR, SOM_LC_UPPER, SOM_LC_LOWER,
-    SOM_LC_FEET, SOM_LC_GLOVES, SOM_LC_SLEEVES, SOM_LC_WEAPON, SOM_LC_COUNT
+    SOM_LC_FEET, SOM_LC_GLOVES, SOM_LC_SLEEVES, SOM_LC_WEAPON, SOM_LC_EYE_RIGHT, SOM_LC_TIPS, SOM_LC_COUNT
 };
 static const char *const som_look_channel_names[SOM_LC_COUNT]={
-    "skin","hair","highlight","eyes","headwear","upper","lower","feet","gloves","sleeves","weapon"};
+    "skin","hair","highlight","eyes","headwear","upper","lower","feet","gloves","sleeves","weapon","eyeright","tips"};
 enum { SOM_OUTFIT_FULL, SOM_OUTFIT_NO_HEADGEAR, SOM_OUTFIT_HIDDEN, SOM_OUTFIT_MODES };   /* the class outfit */
 static const char *const som_look_outfit_names[SOM_OUTFIT_MODES]={"full","no headgear","hidden"};
-enum { SOM_BUILD_NATIVE, SOM_BUILD_BROAD, SOM_BUILDS };
-static const char *const som_look_build_names[SOM_BUILDS]={"native","broad"};
+/* The body's proportions, in whole pixels and rows added or taken away
+ * (som_body_shape.h): never scaled, never a change to where he stands or what
+ * he can hit. A build is a named set; the shape is what the player adds. */
+enum { SOM_SH_SHOULDERS, SOM_SH_WAIST, SOM_SH_HIPS, SOM_SH_LEGS, SOM_SH_NECK, SOM_SH_TORSO, SOM_SH_LEG_LENGTH, SOM_SH_COUNT };
+static const char *const som_look_shape_names[SOM_SH_COUNT]={"shoulders","waist","hips","legs","neck","torso","leg length"};
+static const int8_t som_look_shape_range[SOM_SH_COUNT][2]={{-1,2},{-1,2},{-1,2},{-1,1},{-1,1},{-2,2},{-2,2}};
+enum { SOM_BUILD_NATIVE, SOM_BUILD_BROAD, SOM_BUILD_SLIM, SOM_BUILD_SLENDER, SOM_BUILD_ATHLETIC, SOM_BUILD_MUSCULAR, SOM_BUILD_HEAVY,
+       SOM_BUILD_COMPACT, SOM_BUILD_TALL, SOM_BUILD_STOCKY, SOM_BUILD_GIANT, SOM_BUILDS };
+static const char *const som_look_build_names[SOM_BUILDS]={
+    "native","broad","slim","slender","athletic","muscular","heavy","compact","tall","stocky","giant"};
+static const int8_t som_look_builds[SOM_BUILDS][SOM_SH_COUNT]={
+    {0,0,0,0,0,0,0},{1,0,0,0,0,0,0},{0,-1,0,0,0,0,0},{-1,-1,-1,0,0,0,1},{1,0,0,0,0,0,1},{2,1,0,0,0,0,0},{1,2,2,1,-1,0,0},
+    {0,0,0,0,0,-1,-1},{0,0,0,0,0,1,1},{1,1,1,1,-1,-1,-1},{2,1,1,1,0,1,2}};
 
 typedef struct { uint8_t set,r,g,b; } SomLookColour;
 typedef struct { char id[SOM_LOOK_ID]; uint8_t side; SomLookColour colour; } SomLookItem;   /* id "" = none */
 typedef struct {
     uint8_t skin,hair_colour;          /* the named skins and hair colours (som_creator.h, som_hair.h) */
     uint8_t build,outfit;
+    int8_t shape[SOM_SH_COUNT];        /* on top of the build */
     char hair[SOM_LOOK_ID];            /* "native", "own.bald".. or "head.81": the hairstyle */
     SomLookColour colour[SOM_LC_COUNT];
     SomLookItem item[SOM_LS_COUNT];
@@ -57,9 +71,20 @@ static inline void som_look_id_set(char out[SOM_LOOK_ID],const char *s){
     memset(out,0,SOM_LOOK_ID);
     if(som_look_id_ok(s))memcpy(out,s,strlen(s));
 }
+/* build and shape together, within what the pictures can take. 1: not the game's own body */
+static inline int som_appearance_shape(const SomAppearance *a,int8_t out[SOM_SH_COUNT]){
+    int any=0;
+    for(unsigned i=0;i<SOM_SH_COUNT;i++){
+        const int v=som_look_builds[a->build<SOM_BUILDS?a->build:0u][i]+a->shape[i];
+        out[i]=(int8_t)(v<som_look_shape_range[i][0]?som_look_shape_range[i][0]:v>som_look_shape_range[i][1]?som_look_shape_range[i][1]:v);
+        any|=out[i]!=0;
+    }
+    return any;
+}
 /* anything beyond the game's own look and its named skins and hair? */
 static inline int som_appearance_layered(const SomAppearance *a){
-    if(a->build||a->outfit)return 1;
+    int8_t shape[SOM_SH_COUNT];
+    if(som_appearance_shape(a,shape)||a->outfit)return 1;
     for(unsigned i=SOM_LC_EYES;i<SOM_LC_COUNT;i++)if(a->colour[i].set&&i!=SOM_LC_WEAPON)return 1;
     for(unsigned i=0;i<SOM_LS_COUNT;i++)if(a->item[i].id[0])return 1;
     return 0;
@@ -82,6 +107,8 @@ static inline size_t som_appearance_format(const SomAppearance *a,char *out,size
 #define SOM_LOOK_PUT(...) do{w=snprintf(out+n,cap-n,__VA_ARGS__);if(w<0||(size_t)w>=cap-n)return 0;n+=(size_t)w;}while(0)
     SOM_LOOK_PUT("look %u\nhair %s\nskin %u\nhair_colour %u\nbuild %u\noutfit %u\n",SOM_APPEARANCE_VERSION,
                  a->hair[0]?a->hair:"native",(unsigned)a->skin,(unsigned)a->hair_colour,(unsigned)a->build,(unsigned)a->outfit);
+    int shaped=0;for(unsigned i=0;i<SOM_SH_COUNT;i++)shaped|=a->shape[i]!=0;
+    if(shaped)SOM_LOOK_PUT("shape %d %d %d %d %d %d %d\n",a->shape[0],a->shape[1],a->shape[2],a->shape[3],a->shape[4],a->shape[5],a->shape[6]);
     for(unsigned i=0;i<SOM_LC_COUNT;i++)if(a->colour[i].set)
         SOM_LOOK_PUT("colour %s %02x%02x%02x\n",som_look_channel_names[i],a->colour[i].r,a->colour[i].g,a->colour[i].b);
     for(unsigned i=0;i<SOM_LS_COUNT;i++){
@@ -132,6 +159,11 @@ static inline int som_appearance_parse(const char *text,SomAppearance *out,const
                 else if(!strcmp(k,"skin")&&num&&v<8u)a.skin=(uint8_t)v;
                 else if(!strcmp(k,"hair_colour")&&num&&v<32u)a.hair_colour=(uint8_t)v;
                 else if(!strcmp(k,"build")&&num&&v<SOM_BUILDS)a.build=(uint8_t)v;
+                else if(!strcmp(k,"shape")){
+                    int s[SOM_SH_COUNT];
+                    if(sscanf(line,"%*s %d %d %d %d %d %d %d",s,s+1,s+2,s+3,s+4,s+5,s+6)==(int)SOM_SH_COUNT)
+                        for(unsigned i=0;i<SOM_SH_COUNT;i++)a.shape[i]=(int8_t)(s[i]<-4?-4:s[i]>4?4:s[i]);
+                }
                 else if(!strcmp(k,"outfit")&&num&&v<SOM_OUTFIT_MODES)a.outfit=(uint8_t)v;
                 else if(!strcmp(k,"colour")&&got>=3){
                     const int c=som_look_name_index(som_look_channel_names,SOM_LC_COUNT,s1);

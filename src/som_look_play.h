@@ -89,6 +89,12 @@ static void som_look_debug(uint8_t *pixels,unsigned width,unsigned height,size_t
                 f->lack?" (a view nobody drew)":"",f->hidden?" (a hidden socket)":"");
     }
 }
+/* what is dressed and outfitted is the body as shown */
+static void som_look_body_worn(unsigned who,uint8_t img[SOM_RIG_BOX][SOM_RIG_BOX],int *x0,int *y0){
+    const SomBodyShaped *b=who<SOM_PARTY_MEMBERS?body_on[who]:NULL;
+    if(!b||!own_on[who])return;
+    memcpy(img,b->img,sizeof(b->img));*x0-=b->sx;*y0-=b->sy;
+}
 /* A copy of a hero elsewhere (clones, the dodge's trail): the look goes with it. */
 static void som_look_draw_copy(uint8_t *pixels,unsigned width,unsigned height,size_t pitch,const uint8_t *ram,
                                const uint8_t *oam,const uint8_t *vram,unsigned who,int dx,int dy){
@@ -98,6 +104,7 @@ static void som_look_draw_copy(uint8_t *pixels,unsigned width,unsigned height,si
     }
     uint8_t img[SOM_ARMOUR_BOX][SOM_ARMOUR_BOX];int x0,y0;
     if(!pixels||!ram||!oam||!vram||!som_armour_compose(oam,vram,who,img,&x0,&y0))return;
+    som_look_body_worn(who,img,&x0,&y0);
     const unsigned sx=width>=512u?2u:1u,sy=height>=400u?2u:1u;
     const uint8_t *pal=ram+0x0700u+32u*som_hero_pal(who);
     const SomLookDraw d=som_look_draw_of(who,ram);
@@ -132,13 +139,25 @@ static const SomHairEdit *som_look_hair_edit(const SomAppearance *a,unsigned who
     if(c&&fit)*fit=som_head_fit_grade(&c->stats);
     return c?&c->edit:NULL;
 }
+/* A look's body on a picture: its proportions with the hairstyle already on, or NULL (the body as it is). */
+static const SomBodyShaped *som_look_body(SomBodyCache *cache,const SomAppearance *a,unsigned who,const uint8_t img[SOM_RIG_BOX][SOM_RIG_BOX],
+                                          unsigned facing,const uint8_t *pal,unsigned *fit){
+    int8_t shape[SOM_SH_COUNT];
+    if(fit)*fit=0;
+    if(!som_appearance_shape(a,shape))return NULL;
+    const SomHairEdit *hair=som_look_hair_edit(a,who,img,facing,pal,fit);
+    uint64_t salt=1469598103934665603ull;
+    for(const char *c=a->hair;*c;c++){salt^=(uint8_t)*c;salt*=1099511628211ull;}
+    for(unsigned i=0;hair&&i<32u;i++){salt^=pal[i];salt*=1099511628211ull;}
+    return som_body_shape(cache,shape,who,som_rig_hint(facing),img,hair,salt);
+}
 /* Moves the proxy draws itself (Ukemi) hide the game's sprite and its hair
  * tiles: keep the ground under the drawing, then put the hairstyle on it. */
 static struct { int on,x,y;uint32_t px[SOM_EDIT_BOX*2][SOM_EDIT_BOX*2]; } look_ground;
 static void som_look_drawn_before(const SomNpcWorkState *s,const uint8_t *ram,unsigned width,unsigned height,size_t pitch){
     uint8_t img[SOM_ARMOUR_BOX][SOM_ARMOUR_BOX];
     look_ground.on=0;
-    if(!s->active||s->slot>=SOM_PARTY_MEMBERS||!look_hair[s->slot]||
+    if(!s->active||s->slot>=SOM_PARTY_MEMBERS||(!look_hair[s->slot]&&!som_look_shaped(s->slot))||
        !som_npc_work_compose(s,ram,frame_number,&img[0][0],SOM_ARMOUR_BOX,&look_ground.x,&look_ground.y))return;
     const unsigned sx=width>=512u?2u:1u,sy=height>=400u?2u:1u,bpp=pixel_format==1?4u:2u;
     look_ground.x-=SOM_EDIT_MARGIN;look_ground.y-=SOM_EDIT_MARGIN;look_ground.on=1;
@@ -147,22 +166,26 @@ static void som_look_drawn_before(const SomNpcWorkState *s,const uint8_t *ram,un
         if(ox>=0&&oy>=0&&ox<(int)width&&oy<(int)height)memcpy(&look_ground.px[y][x],overlay_frame+(size_t)oy*pitch+(size_t)ox*bpp,bpp);
     }
 }
-static const SomHairEdit *som_look_drawn_after(unsigned who,const uint8_t *ram,const uint8_t img[SOM_RIG_BOX][SOM_RIG_BOX],int x0,int y0,
+static const SomHairEdit *som_look_drawn_after(unsigned who,const uint8_t *ram,uint8_t img[SOM_RIG_BOX][SOM_RIG_BOX],int *x0,int *y0,
                                                unsigned width,unsigned height,size_t pitch){
-    if(!look_ground.on||x0-SOM_EDIT_MARGIN!=look_ground.x||y0-SOM_EDIT_MARGIN!=look_ground.y)return NULL;
+    if(!look_ground.on||*x0-SOM_EDIT_MARGIN!=look_ground.x||*y0-SOM_EDIT_MARGIN!=look_ground.y)return NULL;
     look_ground.on=0;
     const uint8_t *o=ram+0xE000u+0x200u*who,*pal=ram+0xDE00u+(128u+((o[0x8B]>>1)&7u)*16u)*2u;
-    const SomHairEdit *e=som_look_hair_edit(&party_look[who],who,img,o[0x10],pal,NULL);
+    static SomBodyCache bodies;
+    const SomBodyShaped *b=som_look_body(&bodies,&party_look[who],who,(const uint8_t(*)[SOM_RIG_BOX])img,o[0x10],pal,NULL);
+    const SomHairEdit *e=b?&b->edit:som_look_hair_edit(&party_look[who],who,(const uint8_t(*)[SOM_RIG_BOX])img,o[0x10],pal,NULL);
+    const int mx=b?b->sx:0,my=b?b->sy:0;
     const unsigned sx=width>=512u?2u:1u,sy=height>=400u?2u:1u,bpp=pixel_format==1?4u:2u;
     for(int y=0;e&&y<SOM_EDIT_BOX;y++)for(int x=0;x<SOM_EDIT_BOX;x++){
         const uint8_t c=e->px[y][x];
-        const int ox=look_ground.x+x,oy=look_ground.y+y;
+        const int ox=look_ground.x+x-mx,oy=look_ground.y+y-my;
         if(c==0xFFu||c>15u||ox<0||oy<0||ox>=(int)(width/sx)||oy>=(int)(height/sy))continue;
         if(c){
             uint8_t rgb[3];som_look_pal_rgb(pal,c,rgb);
             som_overlay_fill(overlay_frame,pitch,pixel_format,(unsigned)ox*sx,(unsigned)oy*sy,sx,sy,som_overlay_color(pixel_format,rgb[0],rgb[1],rgb[2]));
-        }else for(unsigned j=0;j<sy;j++)for(unsigned i=0;i<sx;i++)
-            memcpy(overlay_frame+((size_t)oy*sy+j)*pitch+((size_t)ox*sx+i)*bpp,&look_ground.px[(unsigned)y*sy+j][(unsigned)x*sx+i],bpp);
+        }else if(x>=mx&&y>=my)for(unsigned j=0;j<sy;j++)for(unsigned i=0;i<sx;i++)
+            memcpy(overlay_frame+((size_t)oy*sy+j)*pitch+((size_t)ox*sx+i)*bpp,&look_ground.px[(unsigned)(y-my)*sy+j][(unsigned)(x-mx)*sx+i],bpp);
     }
+    if(b){memcpy(img,b->img,sizeof(b->img));*x0-=mx;*y0-=my;}
     return e;
 }

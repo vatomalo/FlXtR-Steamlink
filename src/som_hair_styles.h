@@ -34,6 +34,7 @@ typedef struct {
     uint8_t px[SOM_EDIT_BOX][SOM_EDIT_BOX];
     uint8_t asym[SOM_EDIT_BOX][SOM_EDIT_BOX];  /* 1: not mirror-safe (a borrowed head's hair) */
     int any;
+    int full;                  /* px holds every cell of the picture (som_body_shape.h): a tile drawn twice is split by value */
 } SomHairEdit;
 enum { SOM_VIEW_BACK, SOM_VIEW_FRONT, SOM_VIEW_RIGHT, SOM_VIEW_LEFT, SOM_VIEW_NONE };
 

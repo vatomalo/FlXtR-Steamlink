@@ -81,6 +81,10 @@ static void som_look_preview(const SomAppearance *a,unsigned who,unsigned cls,co
         som_look_palette(a,who,som_creator_hair_at(a,&head_pack),som_disc_class_profile(cls),orig,pal);
     }
     memcpy(img,picture,sizeof(img));
+    static SomBodyCache bodies;
+    const SomBodyShaped *body=som_look_body(&bodies,a,who,(const uint8_t(*)[SOM_RIG_BOX])img,facing,pal,fit);
+    const int ax=SOM_LOOK_PV_X-(body?body->sx:0),ay=SOM_LOOK_PV_Y-(body?body->sy:0);          /* where the picture's canvas lies */
+    if(body)memcpy(img,body->img,sizeof(img));
     for(unsigned y=0;y<SOM_LOOK_PV;y++)for(unsigned x=0;x<SOM_LOOK_PV;x++)look_pv[y][x]=SOM_LOOK_PV_NONE;
     uint32_t steel[5]={0};
     if(blade){                                     /* the weapon, in its chosen colour as in play */
@@ -97,18 +101,19 @@ static void som_look_preview(const SomAppearance *a,unsigned who,unsigned cls,co
         }
         for(unsigned y=0;blade_behind&&y<SOM_LOOK_PV;y++)for(unsigned x=0;x<SOM_LOOK_PV;x++)if(blade[y][x])look_pv[y][x]=steel[(blade[y][x]-1u)%5u];
     }
-    const SomHairEdit *edit=som_look_hair_edit(a,who,(const uint8_t(*)[SOM_RIG_BOX])img,facing,pal,fit);
+    const SomHairEdit *edit=body?&body->edit:som_look_hair_edit(a,who,(const uint8_t(*)[SOM_RIG_BOX])img,facing,pal,fit);
     for(int y=0;y<SOM_EDIT_BOX;y++)for(int x=0;x<SOM_EDIT_BOX;x++){
         const int px=x-SOM_EDIT_MARGIN,py=y-SOM_EDIT_MARGIN;
         unsigned c=px>=0&&py>=0&&px<SOM_RIG_BOX&&py<SOM_RIG_BOX?img[py][px]:0u;
         if(edit&&edit->px[y][x]!=0xFFu)c=edit->px[y][x];
         if(!c||c>15u)continue;
         uint8_t rgb[3];som_look_pal_rgb(pal,c,rgb);
-        look_pv[py+SOM_LOOK_PV_Y][px+SOM_LOOK_PV_X]=som_overlay_color(1,rgb[0],rgb[1],rgb[2]);
+        if(py+ay<0||px+ax<0||py+ay>=SOM_LOOK_PV||px+ax>=SOM_LOOK_PV)continue;
+        look_pv[py+ay][px+ax]=som_overlay_color(1,rgb[0],rgb[1],rgb[2]);
     }
     SomLookDraw d;memset(&d,0,sizeof(d));
     d.look=a;d.cls=cls;d.facing=facing;d.family=family;d.edit=edit;d.pal=pal;d.cache=&cache;d.sway=sway;
-    som_armour_hero((uint8_t*)look_pv,SOM_LOOK_PV,SOM_LOOK_PV,SOM_LOOK_PV*4u,1,NULL,NULL,NULL,NULL,0u,who,img,SOM_LOOK_PV_X,SOM_LOOK_PV_Y,&d);
+    som_armour_hero((uint8_t*)look_pv,SOM_LOOK_PV,SOM_LOOK_PV,SOM_LOOK_PV*4u,1,NULL,NULL,NULL,NULL,0u,who,img,ax,ay,&d);
     for(unsigned y=0;blade&&!blade_behind&&y<SOM_LOOK_PV;y++)for(unsigned x=0;x<SOM_LOOK_PV;x++)if(blade[y][x])look_pv[y][x]=steel[(blade[y][x]-1u)%5u];
     if(lack){const SomLookFrame *f=som_look_active(&look_lib,a)?som_look_frame_of(&d,who,(const uint8_t(*)[SOM_RIG_BOX])img):NULL;*lack=f&&f->lack;}
 }
@@ -319,9 +324,17 @@ static void som_look_parity(unsigned width,unsigned height,size_t pitch,const ui
         som_look_preview(&party_look[who],who,d.cls,(const uint8_t(*)[SOM_RIG_BOX])img,d.facing,d.pal,d.sway,NULL,0,NULL,d.family,NULL,NULL);
         const unsigned layer=som_owner_sprite_depth(oam,who)&31u;
         const unsigned covered=som_armour_cover(oam,vram,who,x0-8,y0-8,cover);
-        unsigned same=0,other=0,hidden=0;
+        unsigned same=0,other=0,hidden=0,left=0;
+        const SomBodyShaped *b=own_on[who]?body_on[who]:NULL;
+        const int mx=SOM_EDIT_MARGIN+(b?b->sx:0),my=SOM_EDIT_MARGIN+(b?b->sy:0);
         for(int y=0;y<SOM_LOOK_PV;y++)for(int x=0;x<SOM_LOOK_PV;x++){
             const int cx=x-SOM_LOOK_PV_X,cy=y-SOM_LOOK_PV_Y,ox=x0+cx,oy=y0+cy;
+            const unsigned e=d.edit&&cx>=-mx&&cy>=-my&&cx<SOM_EDIT_BOX-mx&&cy<SOM_EDIT_BOX-my?d.edit->px[cy+my][cx+mx]:0xFFu;
+            if(pass&&!e&&look_pv[y][x]==SOM_LOOK_PV_NONE&&ox>=0&&oy>=0&&ox<256&&oy<224&&cx>=0&&cy>=0&&cx<SOM_RIG_BOX&&cy<SOM_RIG_BOX&&img[cy][cx]&&!held[oy][ox]){
+                uint8_t p[3];uint32_t v=0;unsigned a[3];                /* taken away: is the game's own pixel still there? */
+                som_look_pal_rgb(d.pal,img[cy][cx],p);memcpy(&v,look_parity_base+(size_t)oy*sy*pitch+(size_t)ox*sx*bpp,bpp);som_look_unpack(pixel_format,v,a);
+                left+=abs((int)a[0]-p[0])<=8&&abs((int)a[1]-p[1])<=8&&abs((int)a[2]-p[2])<=8;
+            }
             if(look_pv[y][x]==SOM_LOOK_PV_NONE||ox<0||oy<0||ox>=(int)(width/sx)||oy>=(int)(height/sy)||ox>=256||oy>=224)continue;
             if(!pass){held[oy][ox]|=(uint8_t)(1u<<who);continue;}
             if(held[oy][ox]!=1u<<who)continue;                  /* party members standing in each other */
@@ -329,8 +342,7 @@ static void som_look_parity(unsigned width,unsigned height,size_t pitch,const ui
             if(covered&&cx+8>=0&&cy+8>=0&&cx+8<SOM_ARMOUR_COVER&&cy+8<SOM_ARMOUR_COVER&&cover[cy+8][cx+8])continue;
             uint32_t v=0;unsigned a[3],b[3];
             unsigned c=cx>=0&&cy>=0&&cx<SOM_RIG_BOX&&cy<SOM_RIG_BOX?img[cy][cx]:0u;
-            if(d.edit&&cx>=-SOM_EDIT_MARGIN&&cy>=-SOM_EDIT_MARGIN&&cx<SOM_EDIT_BOX-SOM_EDIT_MARGIN&&cy<SOM_EDIT_BOX-SOM_EDIT_MARGIN&&
-               d.edit->px[cy+SOM_EDIT_MARGIN][cx+SOM_EDIT_MARGIN]!=0xFFu)c=d.edit->px[cy+SOM_EDIT_MARGIN][cx+SOM_EDIT_MARGIN];
+            if(e!=0xFFu)c=e;
             if(c&&c<16u){                                       /* does the game show his sprite here at all? */
                 uint8_t p[3];som_look_pal_rgb(d.pal,c,p);
                 memcpy(&v,look_parity_base+(size_t)oy*sy*pitch+(size_t)ox*sx*bpp,bpp);som_look_unpack(pixel_format,v,a);
@@ -342,6 +354,6 @@ static void som_look_parity(unsigned width,unsigned height,size_t pitch,const ui
             if(abs((int)a[0]-(int)b[0])<=8&&abs((int)a[1]-(int)b[1])<=8&&abs((int)a[2]-(int)b[2])<=8)same++;
             else if(other++<6u)fprintf(stderr,"[som-ai] LOOKS parity %s at %d,%d: play %02X%02X%02X, creator %02X%02X%02X\n",som_party_names[who],cx,cy,a[0],a[1],a[2],b[0],b[1],b[2]);
         }
-        if(pass)fprintf(stderr,"[som-ai] LOOKS parity %s: %u pixels the same, %u different, %u behind something\n",som_party_names[who],same,other,hidden);
+        if(pass)fprintf(stderr,"[som-ai] LOOKS parity %s: %u pixels the same, %u different, %u behind something, %u left over\n",som_party_names[who],same,other,hidden,left);
     }
 }

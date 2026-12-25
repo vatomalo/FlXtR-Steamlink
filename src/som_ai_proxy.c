@@ -673,6 +673,7 @@ static const SomHeadRig *som_head_rig_of(const uint8_t *e){
     return NULL;
 }
 #include "som_look_heads.h"
+#include "som_body_shape.h"
 #include "som_look_state.h"
 /* look_hair[w]: 0 native, 1-5 own-hair styles (som_hair_styles.h),
  * 6+ ROM heads; the leader has precompiled variants, other slots use the
@@ -19713,7 +19714,9 @@ static void som_heads_build(void){
     memset(head_tiles.has,0,sizeof(head_tiles.has));
     for(unsigned who=0;who<SOM_PARTY_MEMBERS;who++){
         const uint8_t *o=ram+0xE000u+0x200u*who;
-        if(o[0]!=1u||!look_hair[who])continue;
+        int8_t shape[SOM_SH_COUNT];
+        const int shaped=som_appearance_shape(&party_look[who],shape);
+        if(o[0]!=1u||(!look_hair[who]&&!shaped))continue;
         const unsigned own_style=som_hero_own_style(who);
         const uint8_t *borrowed_head=som_hero_head(who);
         unsigned prepared_style=0;
@@ -19740,6 +19743,16 @@ static void som_heads_build(void){
         static uint8_t img[SOM_ARMOUR_BOX][SOM_ARMOUR_BOX];
         int x0,y0;
         if(!som_armour_compose(shown,vram,who,img,&x0,&y0))continue;
+        own_edit[who].full=0;
+        if(shaped){                                     /* body and hairstyle in one edit (som_body_shape.h) */
+            const uint8_t *pal=ram+0xDE00u+(128u+((o[0x8B]>>1)&7u)*16u)*2u;
+            const SomBodyShaped *b=som_look_body(&body_cache,&party_look[who],who,(const uint8_t(*)[SOM_RIG_BOX])img,o[0x10],pal,NULL);
+            if(!b)continue;
+            own_edit[who]=b->edit;own_edit[who].x0=x0-b->sx-SOM_EDIT_MARGIN;own_edit[who].y0=y0-b->sy-SOM_EDIT_MARGIN;
+            head_tiles_used+=som_heads_edit_tiles(&head_tiles,who,shown,vram,&own_edit[who],own_done[who]);
+            own_on[who]=1;body_on[who]=b;
+            continue;
+        }
         const unsigned style=som_hero_own_style(who);
         if(style){
             if(som_hair_style_edit(style,who,(const uint8_t(*)[48])img,x0,y0,o[0x10],&own_edit[who])){
@@ -19800,9 +19813,9 @@ static void som_heads_prepare(void){
     const unsigned was=head_tiles_used;
     head_tiles_used=0;
     heads_pending=0;
-    memset(own_on,0,sizeof(own_on));
+    memset(own_on,0,sizeof(own_on));memset(body_on,0,sizeof(body_on));
     memset(head_dressed,0,sizeof(head_dressed));
-    if(!backend_set_obj_lookup||!(look_hair[0]|look_hair[1]|look_hair[2])||!on_turbo||!test_enabled){
+    if(!backend_set_obj_lookup||!(look_hair[0]|look_hair[1]|look_hair[2]|som_look_shaped(0)|som_look_shaped(1)|som_look_shaped(2))||!on_turbo||!test_enabled){
         if(was&&!sprite_atlas_loaded)backend_set_obj_lookup(NULL);
         return;
     }
@@ -21024,6 +21037,7 @@ static void som_bushido_armour(uint8_t *pixels,unsigned width,unsigned height,si
         uint8_t img[SOM_ARMOUR_BOX][SOM_ARMOUR_BOX];
         int x0,y0;
         if(!som_armour_compose(oam,vram,who,img,&x0,&y0))continue;
+        som_look_body_worn(who,img,&x0,&y0);
         som_armour_hero(pixels,width,height,pitch,format,ram,oam,vram,depth,depth_pitch,who,img,x0,y0,&draw);
     }
     if(measured){                                  /* FLXTR_SOM_LOOK_PERF=1: outfits and looks of the party, per frame */
@@ -21778,7 +21792,7 @@ static void som_video_refresh_inner(const void *data,unsigned width,unsigned hei
                 int ux0,uy0;
                 if(som_npc_work_compose(&ukemi_draw,ram,frame_number,&img[0][0],SOM_ARMOUR_BOX,&ux0,&uy0)){
                     SomLookDraw draw=som_look_draw_of(who,ram);
-                    draw.play=0;draw.family=SOM_ANIM_DODGE;draw.edit=som_look_drawn_after(who,ram,(const uint8_t(*)[SOM_RIG_BOX])img,ux0,uy0,width,height,pitch);
+                    draw.play=0;draw.family=SOM_ANIM_DODGE;draw.edit=som_look_drawn_after(who,ram,img,&ux0,&uy0,width,height,pitch);
                     som_armour_hero(overlay_frame,width,height,pitch,pixel_format,ram,oam_shown,
                         (const uint8_t*)backend_retro_get_memory_data(RETRO_MEMORY_VIDEO_RAM),
                         main_depth&&depth_pitch>=SOM_CAM_W?main_depth:NULL,depth_pitch,who,img,ux0,uy0,&draw);

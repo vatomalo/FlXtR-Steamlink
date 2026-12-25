@@ -68,6 +68,12 @@ static void som_look_set(unsigned who,const SomAppearance *a){
     for(unsigned s=0;s<SOM_LS_COUNT;s++)if(a->item[s].id[0]&&som_look_find(&look_lib,a->item[s].id)<0)
         fprintf(stderr,"[som-ai] LOOKS %s: item %s is not here, kept but not shown\n",som_party_names[who],a->item[s].id);
 }
+/* the shaped picture of this frame (som_heads_build), or NULL: the body as the game drew it */
+static const SomBodyShaped *body_on[SOM_PARTY_MEMBERS];
+static SomBodyCache body_cache;
+static int som_look_shaped(unsigned who){int8_t s[SOM_SH_COUNT];return who<SOM_PARTY_MEMBERS&&som_appearance_shape(&party_look[who],s);}
+static const SomBodyShaped *som_look_body(SomBodyCache *cache,const SomAppearance *a,unsigned who,const uint8_t img[SOM_RIG_BOX][SOM_RIG_BOX],
+                                          unsigned facing,const uint8_t *pal,unsigned *fit);
 static int som_look_on(unsigned who){return who<SOM_PARTY_MEMBERS&&som_look_active(&look_lib,&party_look[who]);}
 static int som_look_colours_set(const SomAppearance *a,unsigned hair){
     return a->skin||a->hair_colour||hair||a->colour[SOM_LC_SKIN].set||a->colour[SOM_LC_HAIR].set||a->colour[SOM_LC_HIGHLIGHT].set;
@@ -130,7 +136,7 @@ static void som_look_weapon_frame(uint8_t *ram,unsigned who){
     }
 }
 /* ---- with the save: beside the progress record, and in save states ------- */
-#define SOM_LOOK_PARTY_TEXT 4096u          /* som_look_test: the longest is 2872 */
+#define SOM_LOOK_PARTY_TEXT 8192u          /* som_look_test: the longest fits */
 #define SOM_LOOK_SAVE_DIR "/home/apps/retroarch/cores/experimental/som_ai_progress"
 static void som_look_saved(const char *dir,uint64_t owner){
     char text[SOM_LOOK_PARTY_TEXT],path[300];

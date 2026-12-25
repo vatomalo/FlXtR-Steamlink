@@ -49,6 +49,7 @@ enum {                                            /* row kinds; arg: slot or cha
     SOM_CR_SKIN,SOM_CR_BUILD,SOM_CR_HAIR,SOM_CR_HAIRCOL,SOM_CR_ITEM,SOM_CR_SIDE,SOM_CR_ITEMCOL,SOM_CR_CHANNEL,
     SOM_CR_OUTFIT,SOM_CR_CLASS,SOM_CR_PRESET,SOM_CR_SAVE,SOM_CR_LOAD,SOM_CR_EXPORT,SOM_CR_IMPORT,SOM_CR_UNDO,SOM_CR_REDO,
     SOM_CR_RANDOM,SOM_CR_RESET,SOM_CR_RANDOM_ALL,SOM_CR_RESET_ALL,
+    SOM_CR_SHAPE,
     SOM_CR_ANIM,SOM_CR_WEAPON,SOM_CR_FACING,SOM_CR_ZOOM,SOM_CR_PLAY,SOM_CR_FRAME,SOM_CR_ADJUST };
 enum { SOM_ADJUST_VIEW,SOM_ADJUST_MOVE,SOM_ADJUST_PICTURE };
 typedef struct { uint8_t kind,arg; } SomCreatorRow;
@@ -86,18 +87,22 @@ static inline unsigned som_creator_rows(const SomCreator *m,const SomLookLibrary
     unsigned n=0;
 #define SOM_CR_ADD(k,a) do{if(n<SOM_CREATOR_ROWS){out[n].kind=(uint8_t)(k);out[n++].arg=(uint8_t)(a);}}while(0)
 #define SOM_CR_WEAR(s) do{const SomLookAsset *t=som_creator_asset(lib,m->look.item[s].id);SOM_CR_ADD(SOM_CR_ITEM,s);\
-        if(t&&t->sided)SOM_CR_ADD(SOM_CR_SIDE,s);\
-        if(t&&(t->colour.set))SOM_CR_ADD(SOM_CR_ITEMCOL,s);}while(0)
+        if(t&&t->sided&&!t->pair)SOM_CR_ADD(SOM_CR_SIDE,s);\
+        if(t&&(t->colour.set||(s)==SOM_LS_FRINGE||(s)==SOM_LS_REAR||(s)==SOM_LS_LOCK))SOM_CR_ADD(SOM_CR_ITEMCOL,s);}while(0)
     switch(m->page){
-    case SOM_CP_BODY:SOM_CR_ADD(SOM_CR_SKIN,0);SOM_CR_ADD(SOM_CR_CHANNEL,SOM_LC_SKIN);SOM_CR_ADD(SOM_CR_BUILD,0);break;
-    case SOM_CP_FACE:SOM_CR_WEAR(SOM_LS_FACE);SOM_CR_WEAR(SOM_LS_BROWS);SOM_CR_WEAR(SOM_LS_BEARD);break;
+    case SOM_CP_BODY:SOM_CR_ADD(SOM_CR_SKIN,0);SOM_CR_ADD(SOM_CR_CHANNEL,SOM_LC_SKIN);SOM_CR_ADD(SOM_CR_BUILD,0);
+        for(unsigned i=0;i<SOM_SH_COUNT;i++)SOM_CR_ADD(SOM_CR_SHAPE,i);
+        break;
+    case SOM_CP_FACE:SOM_CR_WEAR(SOM_LS_FACE);SOM_CR_WEAR(SOM_LS_BROWS);SOM_CR_WEAR(SOM_LS_BEARD);SOM_CR_WEAR(SOM_LS_MOUTH);break;
     case SOM_CP_HAIR:SOM_CR_ADD(SOM_CR_HAIR,0);SOM_CR_ADD(SOM_CR_HAIRCOL,0);SOM_CR_ADD(SOM_CR_CHANNEL,SOM_LC_HAIR);
-        SOM_CR_ADD(SOM_CR_CHANNEL,SOM_LC_HIGHLIGHT);SOM_CR_WEAR(SOM_LS_FRINGE);SOM_CR_WEAR(SOM_LS_REAR);SOM_CR_WEAR(SOM_LS_ORNAMENT);break;
-    case SOM_CP_EYES:SOM_CR_ADD(SOM_CR_CHANNEL,SOM_LC_EYES);SOM_CR_WEAR(SOM_LS_BROWS);break;
+        SOM_CR_ADD(SOM_CR_CHANNEL,SOM_LC_HIGHLIGHT);SOM_CR_ADD(SOM_CR_CHANNEL,SOM_LC_TIPS);SOM_CR_WEAR(SOM_LS_FRINGE);SOM_CR_WEAR(SOM_LS_LOCK);SOM_CR_WEAR(SOM_LS_REAR);SOM_CR_WEAR(SOM_LS_ORNAMENT);break;
+    case SOM_CP_EYES:SOM_CR_WEAR(SOM_LS_EYES);SOM_CR_ADD(SOM_CR_CHANNEL,SOM_LC_EYES);SOM_CR_ADD(SOM_CR_CHANNEL,SOM_LC_EYE_RIGHT);SOM_CR_WEAR(SOM_LS_BROWS);break;
     case SOM_CP_DETAILS:SOM_CR_WEAR(SOM_LS_MARK);SOM_CR_WEAR(SOM_LS_SCAR);SOM_CR_WEAR(SOM_LS_EAR);SOM_CR_WEAR(SOM_LS_NECK);break;
     case SOM_CP_CLOTHES:
+        SOM_CR_WEAR(SOM_LS_TOP);SOM_CR_WEAR(SOM_LS_LEGWEAR);SOM_CR_WEAR(SOM_LS_GLOVES);SOM_CR_WEAR(SOM_LS_BOOTS);
+        SOM_CR_WEAR(SOM_LS_CLOAK);SOM_CR_WEAR(SOM_LS_WAIST);
         for(unsigned c=SOM_LC_HEADWEAR;c<=SOM_LC_SLEEVES;c++)SOM_CR_ADD(SOM_CR_CHANNEL,c);
-        SOM_CR_WEAR(SOM_LS_CLOAK);SOM_CR_WEAR(SOM_LS_WAIST);break;
+        break;
     case SOM_CP_GEAR:SOM_CR_ADD(SOM_CR_OUTFIT,0);SOM_CR_WEAR(SOM_LS_HEAD);SOM_CR_WEAR(SOM_LS_SHOULDER);SOM_CR_ADD(SOM_CR_CHANNEL,SOM_LC_WEAPON);break;
     case SOM_CP_COLOURS:for(unsigned c=0;c<SOM_LC_COUNT;c++)SOM_CR_ADD(SOM_CR_CHANNEL,c);break;
     case SOM_CP_IDENTITY:SOM_CR_ADD(SOM_CR_CLASS,0);break;
@@ -156,16 +161,16 @@ static inline void som_creator_colour_step(SomLookColour *c,int d){
  * come from the swatches; at most three colours over the clothing. */
 static inline void som_creator_random_page(SomCreator *m,unsigned page,const SomLookLibrary *lib,const SomHeadPack *heads){
     SomAppearance *a=&m->look;uint32_t *s=&m->seed;
-    uint8_t slots[6];unsigned n=0;
+    uint8_t slots[8];unsigned n=0;
     switch(page){
-    case SOM_CP_BODY:a->skin=(uint8_t)(som_look_rand(s)%SOM_CREATOR_SKINS);a->colour[SOM_LC_SKIN].set=0;break;
-    case SOM_CP_FACE:slots[n++]=SOM_LS_FACE;slots[n++]=SOM_LS_BROWS;slots[n++]=SOM_LS_BEARD;break;
+    case SOM_CP_BODY:a->build=(uint8_t)(som_look_rand(s)%SOM_BUILDS);memset(a->shape,0,sizeof(a->shape));a->skin=(uint8_t)(som_look_rand(s)%SOM_CREATOR_SKINS);a->colour[SOM_LC_SKIN].set=0;break;
+    case SOM_CP_FACE:slots[n++]=SOM_LS_FACE;slots[n++]=SOM_LS_BROWS;slots[n++]=SOM_LS_BEARD;slots[n++]=SOM_LS_MOUTH;break;
     case SOM_CP_HAIR:
         som_creator_hair_set(a,som_look_rand(s)%(SOM_OWN_STYLES+(heads?heads->count:0u)),heads);
-        a->hair_colour=(uint8_t)(som_look_rand(s)%SOM_HAIR_COLOURS);a->colour[SOM_LC_HAIR].set=a->colour[SOM_LC_HIGHLIGHT].set=0;
-        slots[n++]=SOM_LS_FRINGE;slots[n++]=SOM_LS_REAR;slots[n++]=SOM_LS_ORNAMENT;break;
+        a->hair_colour=(uint8_t)(som_look_rand(s)%SOM_HAIR_COLOURS);a->colour[SOM_LC_HAIR].set=a->colour[SOM_LC_HIGHLIGHT].set=a->colour[SOM_LC_TIPS].set=0;
+        slots[n++]=SOM_LS_LOCK;slots[n++]=SOM_LS_FRINGE;slots[n++]=SOM_LS_REAR;slots[n++]=SOM_LS_ORNAMENT;break;
     case SOM_CP_EYES:{SomLookColour *c=&a->colour[SOM_LC_EYES];const uint8_t *q=som_look_swatches[som_look_rand(s)%SOM_LOOK_SWATCHES];
-        *c=(SomLookColour){1,q[0],q[1],q[2]};break;}
+        *c=(SomLookColour){1,q[0],q[1],q[2]};slots[n++]=SOM_LS_EYES;break;}
     case SOM_CP_DETAILS:slots[n++]=SOM_LS_MARK;slots[n++]=SOM_LS_SCAR;slots[n++]=SOM_LS_EAR;slots[n++]=SOM_LS_NECK;break;
     case SOM_CP_CLOTHES:{
         const uint8_t *p=som_look_swatches[som_look_rand(s)%SOM_LOOK_SWATCHES],*q=som_look_swatches[som_look_rand(s)%SOM_LOOK_SWATCHES],
@@ -174,14 +179,14 @@ static inline void som_creator_random_page(SomCreator *m,unsigned page,const Som
         a->colour[SOM_LC_LOWER]=(SomLookColour){1,q[0],q[1],q[2]};a->colour[SOM_LC_FEET]=(SomLookColour){1,r[0],r[1],r[2]};
         a->colour[SOM_LC_GLOVES]=som_look_rand(s)&1u?a->colour[SOM_LC_FEET]:(SomLookColour){0,0,0,0};
         a->colour[SOM_LC_SLEEVES]=som_look_rand(s)&1u?a->colour[SOM_LC_UPPER]:(SomLookColour){0,0,0,0};
-        slots[n++]=SOM_LS_CLOAK;slots[n++]=SOM_LS_WAIST;break;}
+        slots[n++]=SOM_LS_TOP;slots[n++]=SOM_LS_LEGWEAR;slots[n++]=SOM_LS_GLOVES;slots[n++]=SOM_LS_BOOTS;slots[n++]=SOM_LS_CLOAK;slots[n++]=SOM_LS_WAIST;break;}
     case SOM_CP_GEAR:slots[n++]=SOM_LS_HEAD;slots[n++]=SOM_LS_SHOULDER;break;
     default:break;
     }
     for(unsigned i=0;i<n;i++){
         SomLookItem *t=&a->item[slots[i]];memset(t,0,sizeof(*t));
         if(som_look_rand(s)&1u)continue;
-        for(unsigned k=som_look_rand(s)%8u+1u;k;k--)som_creator_item_step(t,slots[i],1,m->slot,lib);
+        for(unsigned k=som_look_rand(s)%16u+1u;k;k--)som_creator_item_step(t,slots[i],1,m->slot,lib);
         if(t->id[0])t->side=(uint8_t)(som_look_rand(s)%2u);
     }
 }
@@ -193,6 +198,7 @@ static inline void som_creator_reset_page(SomCreator *m,unsigned page){
     for(unsigned i=0;i<n;i++)switch(rows[i].kind){
     case SOM_CR_SKIN:a->skin=0;break;
     case SOM_CR_BUILD:a->build=0;break;
+    case SOM_CR_SHAPE:a->shape[rows[i].arg]=0;break;
     case SOM_CR_HAIR:strcpy(a->hair,"native");memset(a->hair+7,0,sizeof(a->hair)-7u);break;
     case SOM_CR_HAIRCOL:a->hair_colour=0;break;
     case SOM_CR_OUTFIT:a->outfit=0;break;
@@ -213,6 +219,10 @@ static inline void som_creator_step(SomCreator *m,SomCreatorRow r,int d,const So
     switch(r.kind){
     case SOM_CR_SKIN:SOM_CR_WRAP(a->skin,(unsigned)SOM_CREATOR_SKINS);a->colour[SOM_LC_SKIN].set=0;break;
     case SOM_CR_BUILD:SOM_CR_WRAP(a->build,(unsigned)SOM_BUILDS);break;
+    case SOM_CR_SHAPE:{                                    /* what shows is stepped, inside its range */
+        int8_t now[SOM_SH_COUNT];(void)som_appearance_shape(a,now);const unsigned i=r.arg;const int v=now[i]+(up?1:-1);
+        if(v>=som_look_shape_range[i][0]&&v<=som_look_shape_range[i][1])a->shape[i]=(int8_t)(v-som_look_builds[a->build%SOM_BUILDS][i]);
+        break;}
     case SOM_CR_HAIR:{const unsigned n=SOM_OWN_STYLES+(heads?heads->count:0u);
         som_creator_hair_set(a,(som_creator_hair_at(a,heads)+(up?1u:n-1u))%n,heads);break;}
     case SOM_CR_HAIRCOL:SOM_CR_WRAP(a->hair_colour,SOM_HAIR_COLOURS);a->colour[SOM_LC_HAIR].set=0;break;
@@ -372,8 +382,8 @@ static inline int som_creator_input(SomCreator *m,int slot,uint16_t buttons,cons
 /* ---- drawing ------------------------------------------------------------- */
 static inline void som_creator_row_text(const SomCreator *m,SomCreatorRow r,const SomLookLibrary *lib,const SomHeadPack *heads,
                                         const char *anim_name,char name[12],char value[20]){
-    static const char *const item_names[SOM_LS_COUNT]={"FRINGE","REAR HAIR","ORNAMENT","HEAD","EYEWEAR","BROWS","BEARD","MARK","SCAR","EARRING","NECK","SHOULDER","CLOAK","WAIST"};
-    static const char *const channel_names[SOM_LC_COUNT]={"SKIN TONE","HAIR TONE","HIGHLIGHT","EYES","HEADBAND","TOP","TROUSERS","BOOTS","GLOVES","SLEEVES","WEAPON"};
+    static const char *const item_names[SOM_LS_COUNT]={"FRINGE","REAR HAIR","ORNAMENT","HEAD","EYEWEAR","BROWS","BEARD","MARK","SCAR","EARRING","NECK","SHOULDER","CLOAK","WAIST","TOP","LEGWEAR","GLOVES","FOOTWEAR","SIDELOCK","EYE SHAPE","MOUTH"};
+    static const char *const channel_names[SOM_LC_COUNT]={"SKIN TONE","HAIR TONE","HIGHLIGHT","EYES","HEADBAND","OWN TOP","OWN LEGS","OWN BOOTS","OWN HANDS","OWN ARMS","WEAPON","RIGHT EYE","HAIR TIPS"};
     static const char *const facings[5]={"FRONT","RIGHT","BACK","LEFT","TURNING"};
     static const char *const weapons[8]={"FISTS","SWORD","AXE","SPEAR","WHIP","BOW","BOOMERANG","JAVELIN"};
     const SomAppearance *a=&m->look;
@@ -384,6 +394,10 @@ static inline void som_creator_row_text(const SomCreator *m,SomCreatorRow r,cons
     switch(r.kind){
     case SOM_CR_SKIN:SOM_CR_TEXT("SKIN","%s",som_creator_skin_names[a->skin%SOM_CREATOR_SKINS]);break;
     case SOM_CR_BUILD:SOM_CR_TEXT("BUILD","%s",som_look_build_names[a->build%SOM_BUILDS]);break;
+    case SOM_CR_SHAPE:{int8_t now[SOM_SH_COUNT];(void)som_appearance_shape(a,now);
+        SOM_CR_TEXT(som_look_shape_names[r.arg%SOM_SH_COUNT],"%+d",now[r.arg%SOM_SH_COUNT]);
+        for(char *q=name;*q;q++)*q=(char)toupper((unsigned char)*q);
+        break;}
     case SOM_CR_HAIR:{const unsigned at=som_creator_hair_at(a,heads);
         if(at>=SOM_OWN_STYLES){SOM_CR_TEXT("STYLE","GAME %u/%u",at-SOM_OWN_STYLES+1u,(unsigned)m->heads);}
         else{SOM_CR_TEXT("STYLE","%s",strcmp(a->hair,som_look_own_ids[at])?"MISSING":som_own_style_names[at]);}

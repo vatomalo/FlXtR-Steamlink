@@ -34,15 +34,20 @@ static const char *const som_look_body_names[3]={"boy","girl","sprite"};
  * what the body leaves empty */
 static const uint8_t som_look_slot_z[SOM_LS_COUNT]={
     /* fringe */ 70,/* rear */ 66,/* ornament */ 76,/* head */ 80,/* face */ 60,/* brows */ 56,/* beard */ 58,
-    /* mark */ 50,/* scar */ 52,/* ear */ 64,/* neck */ 46,/* shoulder */ 40,/* cloak */ 44,/* waist */ 30};
-enum { SOM_LF_BEHIND=1,SOM_LF_SPARE_SKIN=2,SOM_LF_SPARE_HAIR=4,SOM_LF_SWAY=8,SOM_LF_HIDE=16 };
+    /* mark */ 50,/* scar */ 52,/* ear */ 64,/* neck */ 46,/* shoulder */ 40,/* cloak */ 44,/* waist */ 30,
+    /* top */ 18,/* legwear */ 14,/* gloves */ 24,/* boots */ 16,/* lock */ 68,/* eyes */ 13,/* mouth */ 48};
+enum { SOM_LF_BEHIND=1,SOM_LF_SPARE_SKIN=2,SOM_LF_SPARE_HAIR=4,SOM_LF_SWAY=8,SOM_LF_HIDE=16,SOM_LF_ON=32 };
 typedef struct { uint32_t art; uint8_t has,w,h,socket,z,flags; int8_t dx,dy; } SomLookView;
 typedef struct {
     char id[SOM_LOOK_ID],name[SOM_LOOK_ID];
     uint8_t slot,sided,mirror_safe,mirror_missing,bodies,hat,covers,pack;       /* covers: the eye on its side is never seen */
+    uint8_t pair;                   /* worn on both sides at once (eyes) */
+    /* a garment: the parts of the body it clothes, a bit per SOM_LC_* region, in its colour and
+     * its accent; how far boots and gloves rise, how far trousers reach; the hem below the waist */
+    uint16_t cloth,trim;uint8_t rise,drop,skirt,flare,open;
     uint8_t missing;                /* views nobody drew, a bit each (SOM_RIG_*) */
     SomLookColour colour,accent;
-    SomLookView view[4][4][2];      /* [any, boy, girl, sprite][SOM_RIG_*][0 over, 1 behind the body] */
+    SomLookView view[4][4][3];      /* [any, boy, girl, sprite][SOM_RIG_*][0 over, 1 behind the body, 2 only on the cloth] */
 } SomLookAsset;
 /* Calibration: the most exact matching line wins (picture, then animation
  * family, then view), per asset. */
@@ -86,8 +91,9 @@ static inline int som_look_find(const SomLookLibrary *l,const char *id){
     return -1;
 }
 /* letters: o x outline; d m l the item's dark, mid, light; D M L its accent;
+ * a A the item, the accent, shaded as the body under it (views "on" the cloth);
  * h H g hair dark, mid, light; k K S skin dark, mid, light; w white; r red; . nothing */
-#define SOM_LOOK_LETTERS "odmlDMLhHgkKSxwr"
+#define SOM_LOOK_LETTERS "odmlDMLhHgkKSxwraA"
 #define SOM_LOOK_HEAD_LETTERS "ohHgkKSw01234567_"
 /* The far side of a profile has no eye, ear, shoulder, hip, hand or foot to
  * hang on. An item for one side that asks for one from there would jump to the
@@ -98,7 +104,7 @@ static inline int som_look_socket_paired(unsigned socket){
 }
 /* The view a character's picture needs. mirror: draw it flipped. NULL: nothing to draw;
  * *lack 1: because nobody drew it. */
-static inline int som_look_drawn(const SomLookView v[2]){return v[0].has||v[1].has;}
+static inline int som_look_drawn(const SomLookView v[3]){return v[0].has||v[1].has||v[2].has;}
 static inline const SomLookView *som_look_view(const SomLookAsset *a,unsigned who,unsigned view,unsigned side,
                                                int *mirror,int *lack){            /* a pair: over, behind */
     *mirror=0;*lack=0;
@@ -117,7 +123,7 @@ static inline const SomLookView *som_look_view(const SomLookAsset *a,unsigned wh
             if(!b)break;
         }
     }
-    *lack=1;
+    *lack=!(a->cloth|a->trim);                     /* a garment is there without a drawing */
     return NULL;
 }
 static inline const SomLookHead *som_look_head_of(const SomLookLibrary *l,unsigned kind){
@@ -152,8 +158,9 @@ static inline void som_look_asset_finish(SomLookLibrary *l,SomLookAsset *a){
                      som_look_drawn(a->view[2][v^1u])||som_look_drawn(a->view[3][v^1u]))))
             a->missing|=(uint8_t)(1u<<v);
     }
+    if(a->cloth|a->trim){any=1;a->missing=0;}
     if(!any||!a->name[0]){som_look_note(l,"%s: %s, left out",a->id,any?"no name":"no art");l->errors++;l->count--;return;}
-    if(a->sided)for(unsigned b=0;b<4u;b++)for(unsigned o=0;o<2u;o++){
+    if(a->sided)for(unsigned b=0;b<4u;b++)for(unsigned o=0;o<3u;o++){
         const SomLookView *v=&a->view[b][SOM_RIG_RIGHT][o];          /* worn left, seen from his right */
         if(v->h&&som_look_socket_paired(v->socket))
             som_look_note(l,"%s: right view hangs on the far %s, hidden",a->id,som_look_socket_names[v->socket]);
@@ -270,6 +277,23 @@ static inline unsigned som_look_pack_parse(SomLookLibrary *l,const char *text){
             const int i=som_look_name_index(som_look_slot_names,SOM_LS_COUNT,w1);
             if(i<0)SOM_LOOK_BAD("%s: unknown slot %s",a->id,w1);else a->slot=(uint8_t)i;
         }else if(!strcmp(k,"sided"))a->sided=1;
+        else if(!strcmp(k,"pair"))a->sided=a->pair=1;
+        else if(!strcmp(k,"cloth")||!strcmp(k,"trim")){ /* cloth upper sleeves: the regions named like the colours */
+            const char *t=s;char word[16];int step=0;unsigned bits=0;
+            for(int first=1;sscanf(t,"%15s%n",word,&step)==1;t+=step,first=0){
+                const int i=first?-1:som_look_name_index(som_look_channel_names,SOM_LC_COUNT,word);
+                if((i>=SOM_LC_HEADWEAR&&i<=SOM_LC_SLEEVES)||i==SOM_LC_HAIR)bits|=1u<<i;
+                else if(!first)SOM_LOOK_BAD("%s: no body region %s",a->id,word);
+            }
+            if(k[0]=='c')a->cloth=(uint16_t)bits;else a->trim=(uint16_t)bits;
+        }else if(!strcmp(k,"rise")||!strcmp(k,"drop")){
+            const int v0=atoi(w1);
+            if(v0<1||v0>12)SOM_LOOK_BAD("%s: %s 1 to 12",a->id,k);else if(k[0]=='r')a->rise=(uint8_t)v0;else a->drop=(uint8_t)v0;
+        }else if(!strcmp(k,"skirt")){                  /* skirt ROWS FLARE [open] */
+            const int rows=atoi(w1),flare=atoi(w2);
+            if(rows<1||rows>14||flare<0||flare>4)SOM_LOOK_BAD("%s: skirt 1 to 14 rows, flare 0 to 4",a->id);
+            else{a->skirt=(uint8_t)rows;a->flare=(uint8_t)flare;a->open=!strcmp(w3,"open");}
+        }
         else if(!strcmp(k,"mirror")){                  /* mirror safe | missing */
             if(!strcmp(w1,"safe"))a->mirror_safe=1;
             else if(!strcmp(w1,"missing"))a->mirror_missing=1;
@@ -301,12 +325,13 @@ static inline unsigned som_look_pack_parse(SomLookLibrary *l,const char *text){
                 else if(!strcmp(word,"spare-skin"))flags|=SOM_LF_SPARE_SKIN;
                 else if(!strcmp(word,"spare-hair"))flags|=SOM_LF_SPARE_HAIR;
                 else if(!strcmp(word,"sway"))flags|=SOM_LF_SWAY;
+                else if(!strcmp(word,"on"))flags|=SOM_LF_ON;
                 else if(!strcmp(word,"z")&&sscanf(t,"%d%n",&z,&step)==1)t+=step;
                 else if(som_look_name_index(som_look_body_names,3u,word)>=0)
                     body=1u+(unsigned)som_look_name_index(som_look_body_names,3u,word);
                 else SOM_LOOK_BAD("line %u: unknown word %s",line_no,word);
             }
-            v=&a->view[body][iv][flags&SOM_LF_BEHIND?1:0];memset(v,0,sizeof(*v));
+            v=&a->view[body][iv][flags&SOM_LF_ON?2:flags&SOM_LF_BEHIND?1:0];memset(v,0,sizeof(*v));
             v->socket=(uint8_t)is;v->dx=(int8_t)dx;v->dy=(int8_t)dy;v->flags=flags;
             v->z=(uint8_t)(z<1?1:z>99?99:z);v->art=l->art_used;
         }else if(strcmp(k,"end"))SOM_LOOK_BAD("line %u: unknown key %s",line_no,k);

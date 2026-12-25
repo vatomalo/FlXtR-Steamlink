@@ -5685,6 +5685,9 @@ static void som_input_poll(void){
         if(games_open&&!som_manual_disciplines)games_open=0;
         {   /* A closed menu: hold the pad back from the game until let go. */
             if(menu_was_open&&!som_manual_disciplines)menu_hold_until_release=1;
+            /* The same for the buttons that leave a side game (START alone or with
+             * L + R): held too long they put the campaign on PAUSE at home. */
+            if(mode_state.phase==SOM_MODE_EXITING&&(current&(1u<<RETRO_DEVICE_ID_JOYPAD_START)))menu_hold_until_release=1;
             menu_was_open=som_manual_disciplines;
             if(menu_hold_until_release&&!som_manual_disciplines&&!current&&!pad2_raw)menu_hold_until_release=0;
         }

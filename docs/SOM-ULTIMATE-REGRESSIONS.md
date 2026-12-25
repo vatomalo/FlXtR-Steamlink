@@ -71,6 +71,7 @@ as `snes9x2005_plus_x86_libretro.so.pre-romhook-20261216`). The fourth,
 | The ultimate meter of the girl and the sprite emptied every frame: neither ever had an ultimate | since the meter was kept per class; found 2026-12-25 | fixed | S:ultimates_p2, S:ultimates_companion | Press X with a full meter as the girl |
 | Monk: X with a full meter began the ultimate although a blow was coming, so no Intercept | found 2026-12-25 | fixed: the blow comes first | S:monk_intercept_full (fails without the rule) | Play a Monk |
 | A Night Work contract that never ended: the last guard's chest lay in the only way out | found 2026-12-24, cause 2026-12-25 | fixed for every made place | S:spy_chest_in_the_way | |
+| L + R + START held a little too long left the campaign on PAUSE after a side game | found 2026-12-26 | fixed: nothing reaches the game until the buttons are let go | S:leave_held_* (five modes; failed before) | |
 | Hair in the wrong colour on map 128 in the harness only | 2026-12-25 | no fault of the game: the harness used an emulator core from 12-16. Build it with `scripts/build-cores.sh snes-plus-host` after a change in `patches/` | S:look_palettes | |
 | ManaPlay not seen live | 2026-12-12 | requires manual verification | | Play one town game on the Link |
 | Wave C intents, Phase C tactics not judged live | 2026-12-05 | requires manual verification | | A live session with the camp encounters |

@@ -1,0 +1,21 @@
+# Frame times where the party stands, walks and fights (field.srm, the
+# player's own save): mean, median, 95 % and 99 %.
+#! start field.srm
+frames 900
+hold B 4
+frames 200
+hold B 4
+frames 200
+hold B 4
+frames 200
+hold B 4
+frames 300
+expect u8 00E4 == 1
+expect u8 00D0 == 0
+cmd class_0
+frames 60
+shot stand
+bench 400
+bench 400 walk
+shot walk
+bench 400 B*

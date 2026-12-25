@@ -18,6 +18,7 @@ Convergence, 2026-12-25 (real-ROM and unit; not played on a device):
   that counts; companions use theirs.
 - Fixed: a Monk can counter with X also when the ultimate is ready.
 - Fixed: a Night Work contract could not be finished when a chest lay in the way out.
+- Fixed: leaving a side game no longer ends on PAUSE when START is held.
 - Fixed: the music box no longer shows in the opening and after a game over.
 
 Qualification, 2026-12-25 (real-ROM and unit; not played on a device):

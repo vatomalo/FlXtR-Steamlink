@@ -1,0 +1,19 @@
+# The buttons that leave are held fifteen seconds: home without PAUSE, and the hero
+# walks as soon as they are let go.
+#! start map52.state
+cmd camera_off
+frames 30
+cmd lists duel 1 springs
+until u16 00DC == 503 12000
+frames 500
+hold L,R,START 900
+frames 5
+expect u16 00DC == 52
+expect u8 007D != 1
+shot home
+until_field 600 B
+mark
+hold RIGHT 40
+hold LEFT 20
+expect-moved 8 90
+shot walks

@@ -240,12 +240,17 @@ static void som_creator_service(SomCreator *m){
  * look_outfit_W_N, look_build_W_N, look_hair_W_ID, look_colour_W_CHANNEL_RRGGBB,
  * look_item_W_SLOT_ID_SIDE, look_parity, look_print. */
 static int look_parity_wanted;
+static uint8_t *look_parity_base;static size_t look_parity_size;      /* the frame before anything is painted over it */
 static int som_look_command(const char *c){
     unsigned w=0,n=0;char a1[32]="",a2[32]="",a3[32]="";
     som_heads_load();som_look_load(0);
     if(!strcmp(c,"debug")){look_debug=look_debug==1?0:1;return 1;}
     if(!strcmp(c,"reload")){som_look_load(1);for(unsigned i=0;i<SOM_PARTY_MEMBERS;i++){const SomAppearance a=party_look[i];som_look_set(i,&a);}return 1;}
     if(!strcmp(c,"parity")){look_parity_wanted=1;return 1;}
+    if(!strcmp(c,"forget")){                       /* as a new start of the core: the save in play is read again */
+        for(unsigned i=0;i<SOM_PARTY_MEMBERS;i++){SomAppearance a;som_appearance_init(&a);som_look_set(i,&a);}
+        prog.owner=0;prog_was_field=0;return 1;
+    }
     if(!strcmp(c,"print")){
         char text[SOM_LOOK_PARTY_TEXT];
         if(!som_party_looks_format(party_look,text,sizeof(text)))return 0;
@@ -270,15 +275,25 @@ static int som_look_command(const char *c){
     }
     return 0;
 }
+static void som_look_parity_before(unsigned height,size_t pitch){
+    if(!look_parity_wanted)return;
+    if(look_parity_size<(size_t)height*pitch){
+        uint8_t *g=realloc(look_parity_base,(size_t)height*pitch);
+        if(!g)return;
+        look_parity_base=g;look_parity_size=(size_t)height*pitch;
+    }
+    memcpy(look_parity_base,overlay_frame,(size_t)height*pitch);
+}
 /* look_parity: this frame's heroes against the creator's drawing of the same
  * pictures, pixel for pixel, where nothing stands in front of them. */
 static void som_look_parity(unsigned width,unsigned height,size_t pitch,const uint8_t *ram,const uint8_t *oam,const uint8_t *vram,
                             const uint8_t *depth,unsigned depth_pitch){
-    if(!look_parity_wanted||ram[0xE4]!=1u||ram[0xE6]!=0x0Fu)return;
+    if(!look_parity_wanted||look_parity_size<(size_t)height*pitch||ram[0xE4]!=1u||ram[0xE6]!=0x0Fu)return;
     look_parity_wanted=0;
     const unsigned sx=width>=512u?2u:1u,sy=height>=400u?2u:1u,bpp=pixel_format==1?4u:2u;
-    static uint8_t cover[SOM_ARMOUR_COVER][SOM_ARMOUR_COVER];
-    for(unsigned who=0;who<3u;who++){
+    static uint8_t cover[SOM_ARMOUR_COVER][SOM_ARMOUR_COVER],held[224][256];
+    memset(held,0,sizeof(held));
+    for(unsigned pass=0;pass<2u;pass++)for(unsigned who=0;who<3u;who++){   /* first: who draws where */
         uint8_t img[SOM_ARMOUR_BOX][SOM_ARMOUR_BOX];int x0,y0;
         const uint8_t *o=ram+0xE000u+0x200u*who;
         if(o[0]!=1u||!som_armour_compose(oam,vram,who,img,&x0,&y0))continue;
@@ -286,17 +301,29 @@ static void som_look_parity(unsigned width,unsigned height,size_t pitch,const ui
         som_look_preview(&party_look[who],who,d.cls,(const uint8_t(*)[SOM_RIG_BOX])img,d.facing,d.pal,d.sway,NULL,0,NULL,NULL,NULL);
         const unsigned layer=som_owner_sprite_depth(oam,who)&31u;
         const unsigned covered=som_armour_cover(oam,vram,who,x0-8,y0-8,cover);
-        unsigned same=0,other=0;
+        unsigned same=0,other=0,hidden=0;
         for(int y=0;y<SOM_LOOK_PV;y++)for(int x=0;x<SOM_LOOK_PV;x++){
             const int cx=x-SOM_LOOK_PV_X,cy=y-SOM_LOOK_PV_Y,ox=x0+cx,oy=y0+cy;
-            if(look_pv[y][x]==SOM_LOOK_PV_NONE||ox<0||oy<0||ox>=(int)(width/sx)||oy>=(int)(height/sy))continue;
+            if(look_pv[y][x]==SOM_LOOK_PV_NONE||ox<0||oy<0||ox>=(int)(width/sx)||oy>=(int)(height/sy)||ox>=256||oy>=224)continue;
+            if(!pass){held[oy][ox]|=(uint8_t)(1u<<who);continue;}
+            if(held[oy][ox]!=1u<<who)continue;                  /* party members standing in each other */
             if(depth&&(depth[(size_t)oy*depth_pitch+(size_t)ox]&31u)>layer)continue;
             if(covered&&cx+8>=0&&cy+8>=0&&cx+8<SOM_ARMOUR_COVER&&cy+8<SOM_ARMOUR_COVER&&cover[cy+8][cx+8])continue;
             uint32_t v=0;unsigned a[3],b[3];
+            unsigned c=cx>=0&&cy>=0&&cx<SOM_RIG_BOX&&cy<SOM_RIG_BOX?img[cy][cx]:0u;
+            if(d.edit&&cx>=-SOM_EDIT_MARGIN&&cy>=-SOM_EDIT_MARGIN&&cx<SOM_EDIT_BOX-SOM_EDIT_MARGIN&&cy<SOM_EDIT_BOX-SOM_EDIT_MARGIN&&
+               d.edit->px[cy+SOM_EDIT_MARGIN][cx+SOM_EDIT_MARGIN]!=0xFFu)c=d.edit->px[cy+SOM_EDIT_MARGIN][cx+SOM_EDIT_MARGIN];
+            if(c&&c<16u){                                       /* does the game show his sprite here at all? */
+                uint8_t p[3];som_look_pal_rgb(d.pal,c,p);
+                memcpy(&v,look_parity_base+(size_t)oy*sy*pitch+(size_t)ox*sx*bpp,bpp);som_look_unpack(pixel_format,v,a);
+                if(abs((int)a[0]-p[0])>8||abs((int)a[1]-p[1])>8||abs((int)a[2]-p[2])>8){hidden++;continue;}
+                v=0;
+            }
             memcpy(&v,overlay_frame+(size_t)oy*sy*pitch+(size_t)ox*sx*bpp,bpp);
             som_look_unpack(pixel_format,v,a);som_look_unpack(1,look_pv[y][x],b);
-            if(abs((int)a[0]-(int)b[0])<=8&&abs((int)a[1]-(int)b[1])<=8&&abs((int)a[2]-(int)b[2])<=8)same++;else other++;
+            if(abs((int)a[0]-(int)b[0])<=8&&abs((int)a[1]-(int)b[1])<=8&&abs((int)a[2]-(int)b[2])<=8)same++;
+            else if(other++<6u)fprintf(stderr,"[som-ai] LOOKS parity %s at %d,%d: play %02X%02X%02X, creator %02X%02X%02X\n",som_party_names[who],cx,cy,a[0],a[1],a[2],b[0],b[1],b[2]);
         }
-        fprintf(stderr,"[som-ai] LOOKS parity %s: %u pixels the same, %u different\n",som_party_names[who],same,other);
+        if(pass)fprintf(stderr,"[som-ai] LOOKS parity %s: %u pixels the same, %u different, %u behind something\n",som_party_names[who],same,other,hidden);
     }
 }

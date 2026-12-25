@@ -1,0 +1,32 @@
+# Looks are part of a save state: set, save, reset to plain, load, still there.
+#! start party_field.state
+#! expect-log LOOK item cloak cloak.long
+#! expect-log LOOK hair head.a7
+#! expect-no-log -> 0
+cmd camera_off
+frames 30
+cmd look_hair_0_own.long
+cmd look_item_0_fringe_fringe.veil_right
+cmd look_item_0_face_face.patch_left
+cmd look_item_0_cloak_cloak.long_both
+cmd look_item_0_shoulder_shoulder.plate_left
+cmd look_colour_0_upper_a02020
+cmd look_colour_0_hair_c060a0
+cmd look_hair_1_head.a7
+cmd look_item_1_ear_ear.hoop_right
+cmd look_colour_1_upper_2050a0
+cmd look_item_2_head_head.hat_both
+cmd look_item_2_waist_waist.satchel_left
+frames 5
+save look.state
+cmd look_reset_0
+cmd look_reset_1
+cmd look_reset_2
+frames 10
+shot plain
+load look.state
+frames 30
+cmd look_print
+cmd look_parity
+frames 4
+shot loaded

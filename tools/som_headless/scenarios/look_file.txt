@@ -1,0 +1,85 @@
+# The look belongs to the saved game: made in the creator in play, written
+# beside its progress; the core's memory of the save cleared, as after a
+# restart: the look is read back. The presets on the way: saved and loaded.
+#! start field.srm
+#! expect-log CREATOR wrote .*preset-1
+#! expect-log CREATOR read .*preset-1
+#! expect-log LOOK colour upper
+#! expect-log PROGRESS slot 1 loaded .*progression restored
+#! expect-no-log LOOKS write failed
+frames 900
+hold START 4
+frames 200
+hold B 4
+frames 200
+hold B 4
+frames 200
+hold B 4
+frames 400
+cmd creator_open
+frames 10
+hold R 4
+frames 4
+hold R 4
+frames 4
+hold R 4
+frames 4
+hold R 4
+frames 4
+hold R 4
+frames 4
+hold SELECT 4
+frames 4
+shot made
+hold R 4
+frames 4
+hold R 4
+frames 4
+hold R 4
+frames 4
+hold R 4
+frames 4
+hold DOWN 4
+frames 4
+hold DOWN 4
+frames 4
+hold Y 4
+frames 4
+hold DOWN 4
+frames 4
+hold DOWN 4
+frames 4
+hold DOWN 4
+frames 4
+hold DOWN 4
+frames 4
+hold DOWN 4
+frames 4
+hold DOWN 4
+frames 4
+hold Y 4
+frames 4
+shot everything_reset
+hold UP 4
+frames 4
+hold UP 4
+frames 4
+hold UP 4
+frames 4
+hold UP 4
+frames 4
+hold UP 4
+frames 4
+hold UP 4
+frames 4
+hold UP 4
+frames 4
+hold Y 4
+frames 4
+shot preset_loaded
+hold B 10
+frames 40
+cmd look_forget
+frames 60
+cmd look_print
+shot continued

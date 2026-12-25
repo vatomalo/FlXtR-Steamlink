@@ -629,6 +629,13 @@ test-som-anatomy:
 	$(CC) $(CFLAGS) tests/som_anatomy_test.c -o build/som-anatomy-test
 	./build/som-anatomy-test
 
+.PHONY: test-som-look
+test-som-look:
+	mkdir -p build
+	python3 tools/som_look_embed.py --check
+	$(CC) $(CFLAGS) tests/som_look_test.c -o build/som-look-test -lm
+	./build/som-look-test
+
 .PHONY: test-som-creator
 test-som-creator:
 	@mkdir -p build

@@ -92,11 +92,11 @@ static const SomHairEdit *head_edit(const SomAppearance *a,const uint8_t img[SOM
     return NULL;
 }
 static int failures;
-#define CHECK(ok,...) do{if(!(ok)){failures++;if(failures<40){printf("FAIL ");printf(__VA_ARGS__);printf("\n");}}}while(0)
+#define CHECK(ok,...) do{if(!(ok)){failures++;if(failures<400){printf("FAIL ");printf(__VA_ARGS__);printf("\n");}}}while(0)
 static int upright(const uint8_t img[SOM_RIG_BOX][SOM_RIG_BOX],unsigned who){return som_rig_orientation(img,who)==0u;}
 static void check(void){
     static uint8_t out[BOX][BOX][3],on[BOX][BOX],out2[BOX][BOX][3],on2[BOX][BOX];
-    unsigned long dressed=0,lack=0,hidden=0,empty=0;
+    unsigned long rigs=0,dressed=0,lack=0,hidden=0,empty=0;
     for(unsigned who=0;who<3u;who++){
         printf("%s: %u pictures\n",som_body_templates[who].asset_id,npics[who]);
         SomAppearance plain;som_appearance_init(&plain);
@@ -106,6 +106,18 @@ static void check(void){
             /* a plain look changes nothing */
             const SomLookFrame *f=dress(img,who,p->view,&plain,NULL,out,on);
             if(!f)continue;
+            {   /* the places of the body in their order, inside the picture: a skull at the feet is a wrong eye */
+                const SomFrameRig *r=&f->rig;
+                const int h=r->opaque.b-r->opaque.t+1;
+                rigs++;
+                if(!r->orient&&h>=18){
+                    int low=r->eyes&&r->eye.y-r->opaque.t>h*(who==2u?68:60)/100;
+                    for(int y=r->eye.y-1;low&&y<=r->eye.y+1;y++)for(int x=r->eye.x-4;x<=r->eye.x+4;x++)   /* crouched or upside down: a face down there */
+                        if(som_rig_class_at(&img[0][0],SOM_RIG_BOX,SOM_RIG_BOX,SOM_RIG_BOX,who,x,y)==SOM_PX_SKIN){low=0;break;}
+                    CHECK(!low,"%s rig: crown %d eye %d chin %d neck %d pelvis %d in %d..%d, view %s, picture %u (%016llx)",som_body_templates[who].asset_id,
+                          r->crown.y,r->eye.y,r->chin.y,r->neck.y,r->pelvis.y,r->opaque.t,r->opaque.b,som_look_view_names[r->view&3u],i,(unsigned long long)p->fp);
+                }
+            }
             CHECK(f->n==0,"plain look drew %u pixels on %016llx",f->n,(unsigned long long)p->fp);
             for(unsigned a=0;a<lib.count;a++){
                 const SomLookAsset *as=&lib.asset[a];
@@ -140,6 +152,7 @@ static void check(void){
             }
         }
     }
+    printf("%lu pictures measured\n",rigs);
     printf("%lu dressed pictures: %lu with a view nobody drew, %lu with a hidden socket, %lu with nothing to show\n",dressed,lack,hidden,empty);
 }
 int main(int argc,char **argv){
@@ -188,6 +201,20 @@ int main(int argc,char **argv){
         return !sheet_write(argv[4]);
     }
     collect();
+    if(!strcmp(argv[2],"rig")&&argc>4){              /* rig LIST OUT: pictures by "fingerprint who" lines, eye and crown marked */
+        FILE *f=fopen(argv[3],"r");if(!f)return 2;
+        sheet(10*150,6*150);unsigned long long fp;unsigned who,k=0;
+        static uint8_t o[BOX][BOX][3],on[BOX][BOX];SomAppearance plain;som_appearance_init(&plain);
+        while(fscanf(f,"%llx %u",&fp,&who)==2&&k<60u)for(unsigned i=0;who<3u&&i<npics[who];i++)if(pics[who][i].fp==fp){
+            const SomLookFrame *q=dress((const uint8_t(*)[SOM_RIG_BOX])pics[who][i].img,who,pics[who][i].view,&plain,NULL,o,on);
+            const int ox=(int)(k%10u)*150-22,oy=(int)(k/10u)*150-20;k++;
+            blit(ox,oy,3,o,on);
+            if(q&&!q->rig.orient)for(int e=-6;e<=6;e+=12){
+                rect(ox+3*(q->rig.eye.x+SOM_EDIT_MARGIN+e),oy+3*(q->rig.eye.y+SOM_EDIT_MARGIN),6,3,(const uint8_t[3]){255,0,255});
+                rect(ox+3*(q->rig.neck.x+SOM_EDIT_MARGIN+e),oy+3*(q->rig.neck.y+SOM_EDIT_MARGIN),6,3,(const uint8_t[3]){0,255,255});}
+        }
+        fclose(f);return !sheet_write(argv[4]);
+    }
     if(!strcmp(argv[2],"bench")){
         SomAppearance l;som_appearance_init(&l);
         static const char *const wear[]={"fringe.veil","rear.long","head.feather","face.patch","beard.short","ear.hoop","neck.scarf","shoulder.plate","cloak.long","waist.satchel"};

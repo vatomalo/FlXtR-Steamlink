@@ -28,7 +28,7 @@
 #include <stdio.h>
 #include <string.h>
 
-#define SOM_RIG_REVISION 3u
+#define SOM_RIG_REVISION 4u
 #define SOM_RIG_BOX 48
 
 typedef struct { int16_t x,y; } SomAnatomyPoint;
@@ -229,7 +229,23 @@ static inline int som_rig_measure(const uint8_t *img,unsigned pitch,unsigned wid
     /* eye whites under the crown, beside the hair: column clusters */
     int ex=0,ey=0,en=0,clusters=0,prev=-9;
     uint8_t cols[64];memset(cols,0,sizeof(cols));
-    for(int y=crown+2;y<=crown+20&&y<H;y++)for(int x=hl-5;x<=hr+5;x++){
+    /* Shoes, cuffs and blades share the eyes' white: of the rows with white,
+     * the group nearest to where this body's eyes are is the eyes. One more
+     * than six rows off (hair swept up) must have skin beside it (revision 4). */
+    int eye_t=0,eye_b=-1,eye_far=99;
+    for(int y=crown+2,start=-1,face_by=0;y<=crown+21&&y<=H;y++){
+        int white=0;
+        for(int x=hl-5;y<H&&y<=crown+20&&x<=hr+5;x++)if(x>=0&&x<W&&SOM_RIG_CLS(x,y)==SOM_PX_EYE){
+            white=1;
+            for(int d=-2;d<=2;d++)if(x+d>=0&&x+d<W)face_by|=SOM_RIG_CLS(x+d,y)==SOM_PX_SKIN;
+        }
+        if(white){if(start<0)start=y;continue;}
+        if(start<0)continue;
+        const int off=start+(y-start)/2-(crown+eye_from_crown),far=off<0?-off:off;
+        if(far<eye_far&&(far<=6||face_by)){eye_far=far;eye_t=start;eye_b=y-1;}
+        start=-1;face_by=0;
+    }
+    for(int y=eye_t;y<=eye_b;y++)for(int x=hl-5;x<=hr+5;x++){
         if(x<0||x>=W||SOM_RIG_CLS(x,y)!=SOM_PX_EYE)continue;
         ex+=x;ey+=y;en++;cols[x]=1;
     }
@@ -240,7 +256,7 @@ static inline int som_rig_measure(const uint8_t *img,unsigned pitch,unsigned wid
      * is on, unrounded (rounding both read the boy's left profile as his right
      * one: 82 of his 262 upright pictures; revision 3). */
     int ahead=0;
-    for(int y=crown+2;clusters==1&&y<=crown+20&&y<H;y++)for(int x=hl-5;x<=hr+5;x++){
+    for(int y=eye_t;clusters==1&&y<=eye_b;y++)for(int x=hl-5;x<=hr+5;x++){
         if(x<2||x+2>=W||SOM_RIG_CLS(x,y)!=SOM_PX_EYE)continue;
         for(int d=-1;d<=1;d+=2){
             const unsigned iris=SOM_RIG_PX(x+d,y);

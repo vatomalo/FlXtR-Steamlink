@@ -678,7 +678,7 @@ static unsigned som_hero_own_style(unsigned who){
 /* the own-hair style's edits this frame, and which went through tiles */
 static SomHairEdit own_edit[SOM_PARTY_MEMBERS];
 static uint8_t own_done[SOM_PARTY_MEMBERS][SOM_EDIT_BOX][SOM_EDIT_BOX];
-static int own_eye[SOM_PARTY_MEMBERS]={12,12,12},own_on[SOM_PARTY_MEMBERS];
+static int own_on[SOM_PARTY_MEMBERS];
 /* The chosen discipline, levels and experience survive game restarts. */
 #define SOM_DISC_FILE "/home/apps/retroarch/cores/experimental/som_ai_disciplines"
 #define SOM_DISCIPLINES_V1 9u          /* disciplines before rogue/samurai/archer */
@@ -19733,7 +19733,7 @@ static void som_heads_build(void){
         if(!som_armour_compose(shown,vram,who,img,&x0,&y0))continue;
         const unsigned style=som_hero_own_style(who);
         if(style){
-            if(som_hair_style_edit(style,who,(const uint8_t(*)[48])img,x0,y0,o[0x10],&own_eye[who],&own_edit[who])){
+            if(som_hair_style_edit(style,who,(const uint8_t(*)[48])img,x0,y0,o[0x10],&own_edit[who])){
                 head_tiles_used+=som_heads_edit_tiles(&head_tiles,who,shown,vram,&own_edit[who],own_done[who]);
                 own_on[who]=1;
             }
@@ -21689,6 +21689,7 @@ static void som_video_refresh_inner(const void *data,unsigned width,unsigned hei
                 fprintf(stderr,"[som-ai] TIMING PROBE %lu: screen match shown+after %.3f shadow-now+after %.3f shown+before %.3f; "
                         "clear wins %lu/%lu/%lu\n",n,sum[0]/n,sum[1]/n,sum[2]/n,best[0],best[1],best[2]);
         }
+        som_look_parity_before(height,pitch);
         som_bushido_armour(overlay_frame,width,height,pitch,pixel_format,ring_owner_ram,oam_shown,
             (const uint8_t*)backend_retro_get_memory_data(RETRO_MEMORY_VIDEO_RAM),
             main_depth&&depth_pitch>=SOM_CAM_W?main_depth:NULL,depth_pitch);

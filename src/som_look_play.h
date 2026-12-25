@@ -45,11 +45,13 @@ static void som_look_unpack(int format,uint32_t v,unsigned rgb[3]){
 /* How the screen shows this hero's palette now (256: as it is): the drawn
  * parts fade and darken with him. */
 static void som_look_light(int format,const uint8_t *pal,const uint32_t screen[16],const uint8_t known[16],unsigned lit[3]){
-    unsigned want[3]={0,0,0},have[3]={0,0,0};
+    unsigned want[3]={0,0,0},have[3]={0,0,0},plain=0;
     for(unsigned c=1;c<16u;c++)if(known[c]){
         uint8_t p[3];unsigned s[3];som_look_pal_rgb(pal,c,p);som_look_unpack(format,screen[c],s);
         for(unsigned i=0;i<3u;i++){want[i]+=p[i];have[i]+=s[i];}
+        plain+=p[0]+p[1]+p[2]>=96&&abs((int)s[0]-p[0])<=8&&abs((int)s[1]-p[1])<=8&&abs((int)s[2]-p[2])<=8;
     }
+    if(plain>=2u){lit[0]=lit[1]=lit[2]=256u;return;}   /* unlit colours show: the others are somebody standing over him */
     for(unsigned i=0;i<3u;i++){
         lit[i]=want[i]>=16u?have[i]*256u/want[i]:256u;
         if(lit[i]>=228u&&lit[i]<=284u)lit[i]=256u;      /* the same colour, only expanded differently */
@@ -117,11 +119,11 @@ static void som_look_draw_copy(uint8_t *pixels,unsigned width,unsigned height,si
  * creator): the same functions as in play, their own caches. */
 static const SomHairEdit *som_look_hair_edit(const SomAppearance *a,unsigned who,const uint8_t img[SOM_RIG_BOX][SOM_RIG_BOX],
                                              unsigned facing,const uint8_t *pal,unsigned *fit){
-    static SomHairEdit own;static SomHeadCache cache;static int eye[3]={12,12,12};
+    static SomHairEdit own;static SomHeadCache cache;
     const unsigned at=som_creator_hair_at(a,&head_pack);
     if(fit)*fit=0;
     if(!at)return NULL;
-    if(at<SOM_OWN_STYLES)return som_hair_style_edit(at,who,(const uint8_t(*)[48])img,0,0,facing,&eye[who],&own)?&own:NULL;
+    if(at<SOM_OWN_STYLES)return som_hair_style_edit(at,who,(const uint8_t(*)[48])img,0,0,facing,&own)?&own:NULL;
     const uint8_t *e=som_head_entry(&head_pack,at-SOM_OWN_STYLES);
     const SomHeadRig *rig=som_head_rig_of(e);
     const SomHeadCacheEntry *c=e&&rig?som_head_dress(&cache,img,who,som_rig_hint(facing),e,rig,pal,rig_overrides,rig_override_count):NULL;

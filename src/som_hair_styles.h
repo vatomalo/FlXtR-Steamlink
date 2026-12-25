@@ -20,6 +20,7 @@
  * 0 clear, else the palette index to show. The proxy applies it through the
  * sprite tiles (som_heads.h) where the hero has pixels, and paints the rest
  * (additions beside him) on the frame. Pure. */
+#include "som_anatomy.h"
 #include <stdint.h>
 #include <string.h>
 
@@ -86,6 +87,10 @@ static inline int som_hair_style_edit(unsigned style,unsigned who,const uint8_t 
     {int s=0,n=0;for(int y=T;y<T+5&&y<48;y++)for(int x=0;x<48;x++)if(som_own_hair(who,img[y][x])){s+=x;n++;}if(n)cx=s/n;}
     int ex=cx,ey=T+*eye_from_top;
     unsigned view=som_hair_view(img,top,cx,&ex,&ey);
+    if(view==SOM_VIEW_RIGHT||view==SOM_VIEW_LEFT){     /* one rule for which way a profile looks: the rig's */
+        SomFrameRig rig;
+        if(som_rig_measure_hero(img,who,SOM_RIG_NONE,&rig)&&!rig.orient&&(rig.view==SOM_RIG_RIGHT||rig.view==SOM_RIG_LEFT))view=rig.view;
+    }
     /* the picture's eyes decide (the facing byte lags during turns); the
      * byte only says which way a picture without eyes looks */
     if(view==SOM_VIEW_BACK){

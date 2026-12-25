@@ -28,7 +28,7 @@
 #include <stdio.h>
 #include <string.h>
 
-#define SOM_RIG_REVISION 2u
+#define SOM_RIG_REVISION 3u
 #define SOM_RIG_BOX 48
 
 typedef struct { int16_t x,y; } SomAnatomyPoint;
@@ -235,9 +235,22 @@ static inline int som_rig_measure(const uint8_t *img,unsigned pitch,unsigned wid
     }
     for(int x=0;x<W;x++)if(cols[x]){if(x-prev>2)clusters++;prev=x;}
     unsigned view;
+    /* a profile looks where its iris is: iris ahead of the white, skin ahead
+     * of the iris. Without a clear iris, the side of the hair's centre the eye
+     * is on, unrounded (rounding both read the boy's left profile as his right
+     * one: 82 of his 262 upright pictures; revision 3). */
+    int ahead=0;
+    for(int y=crown+2;clusters==1&&y<=crown+20&&y<H;y++)for(int x=hl-5;x<=hr+5;x++){
+        if(x<2||x+2>=W||SOM_RIG_CLS(x,y)!=SOM_PX_EYE)continue;
+        for(int d=-1;d<=1;d+=2){
+            const unsigned iris=SOM_RIG_PX(x+d,y);
+            if((iris==1u||(who==1u&&iris==5u))&&som_rig_class(who,SOM_RIG_PX(x+2*d,y))==SOM_PX_SKIN)ahead+=d;
+        }
+    }
+    if(!ahead)ahead=ex*count-sum*en;
     if(en){ex/=en;ey/=en;}
     if(clusters>=2)view=SOM_RIG_FRONT;
-    else if(clusters==1)view=ex>=hcx?SOM_RIG_RIGHT:SOM_RIG_LEFT;
+    else if(clusters==1)view=ahead>0||(!ahead&&hint!=SOM_RIG_LEFT)?SOM_RIG_RIGHT:SOM_RIG_LEFT;
     else view=hint<SOM_RIG_NONE?hint:SOM_RIG_BACK;
     rig->eyes=(uint8_t)(clusters>3?3:clusters);
     int eye_y=en?ey:crown+eye_from_crown,sock_x;

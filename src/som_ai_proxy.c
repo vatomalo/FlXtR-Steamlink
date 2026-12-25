@@ -93,6 +93,8 @@ static SomCombatPerception combat_perception;
 #include "som_armour.h"
 #include "som_sprite_atlas.h"
 #include "som_creator.h"
+#include "som_look_comp.h"
+#include "som_look_base.h"
 #include "som_heads.h"
 #include "som_reaper.h"
 #include "som_lock_reach.h"
@@ -596,14 +598,11 @@ static void som_member_hair(uint8_t *pal,unsigned who){
 static uint8_t member_pal_orig[SOM_PARTY_MEMBERS][32],member_pal_written[SOM_PARTY_MEMBERS][32];
 static int member_pal_have[SOM_PARTY_MEMBERS];
 static unsigned member_pal_addr[SOM_PARTY_MEMBERS];
-static uint8_t creator_skin[SOM_PARTY_MEMBERS];
-/* The creator's hair per hero (som_hair.h): style and colour, 0 native. */
-static uint8_t creator_hair[SOM_PARTY_MEMBERS],creator_hair_colour[SOM_PARTY_MEMBERS];
 /* The creator's first class per hero: 0 none, n: class n-1 (player,
  * 2026-11-27: "we also get to chose our first class in the character menu"). */
 static uint8_t creator_class[SOM_PARTY_MEMBERS];
 /* The game's heads as hair (som_heads.h), from the ROM at build time
- * (tools/som_head_pack.py): creator_hair[w] 0 native, n the n-th head. */
+ * (tools/som_head_pack.py): look_hair[w] 0 native, n the n-th head. */
 #define SOM_HEADS_FILE "/home/apps/retroarch/cores/experimental/som_heads.bin"
 static SomHeadPack head_pack;
 static int head_pack_tried;
@@ -665,15 +664,16 @@ static const SomHeadRig *som_head_rig_of(const uint8_t *e){
     for(unsigned i=0;e&&i<head_pack.count;i++)if(som_head_entry(&head_pack,i)==e)return head_rigs[i].valid?&head_rigs[i]:NULL;
     return NULL;
 }
-/* creator_hair[w]: 0 native, 1-5 own-hair styles (som_hair_styles.h),
+#include "som_look_state.h"
+/* look_hair[w]: 0 native, 1-5 own-hair styles (som_hair_styles.h),
  * 6+ ROM heads; the leader has precompiled variants, other slots use the
  * existing live head compositor. */
 static const uint8_t *som_hero_head(unsigned who){
-    return who<SOM_PARTY_MEMBERS&&creator_hair[who]>=SOM_OWN_STYLES?
-        som_head_entry(&head_pack,creator_hair[who]-SOM_OWN_STYLES):NULL;
+    return who<SOM_PARTY_MEMBERS&&look_hair[who]>=SOM_OWN_STYLES?
+        som_head_entry(&head_pack,look_hair[who]-SOM_OWN_STYLES):NULL;
 }
 static unsigned som_hero_own_style(unsigned who){
-    return who<SOM_PARTY_MEMBERS&&creator_hair[who]<SOM_OWN_STYLES?creator_hair[who]:0u;
+    return who<SOM_PARTY_MEMBERS&&look_hair[who]<SOM_OWN_STYLES?look_hair[who]:0u;
 }
 /* the own-hair style's edits this frame, and which went through tiles */
 static SomHairEdit own_edit[SOM_PARTY_MEMBERS];
@@ -778,7 +778,7 @@ static void som_member_palette_frame(uint8_t *ram,unsigned who){
     /* The heroes the two pads play (and the boy) never glow. */
     const int held=ram[0xE4]==1&&ram[0xE6]==0x0F&&
         (who==0u||who==som_pad1_member_in(ram)||who==som_pad2_member(ram));
-    if(profile==SOM_PAL_ORIGINAL&&who!=1u&&!creator_skin[who]&&!creator_hair_colour[who]&&!creator_hair[who]){     /* the girl still gets her hair */
+    if(profile==SOM_PAL_ORIGINAL&&who!=1u&&!som_look_colours_set(&party_look[who],look_hair[who])){     /* the girl still gets her hair */
         if(member_pal_have[who]&&!memcmp(current,written,32)){
             memcpy(current,orig,32);
             if(!memcmp(working,written,32))memcpy(working,orig,32);
@@ -793,24 +793,8 @@ static void som_member_palette_frame(uint8_t *ram,unsigned who){
         memcpy(orig,current,32);              /* the game wrote fresh colours */
         member_pal_have[who]=1;member_pal_addr[who]=addr;
     }
-    uint8_t tinted[32];
-    memcpy(tinted,orig,32);
-    if(profile!=SOM_PAL_ORIGINAL)som_pal_apply(tinted,profile);
-    /* Clothes only: outline, hair and skin keep their colours (the girl's
-     * hair is black). */
     uint8_t dressed[32];
-    memcpy(dressed,orig,32);
-    for(unsigned i=0;i<16u;i++)
-        if(som_member_clothes[who]&(1u<<i)){dressed[2u*i]=tinted[2u*i];dressed[2u*i+1u]=tinted[2u*i+1u];}
-    som_member_hair(dressed,who);
-    if(profile==SOM_PAL_NECRO_BONE)som_pal_necro_body(dressed,who);
-    som_creator_tint(dressed,who,creator_skin[who]);
-    if(creator_hair_colour[who])som_hair_tint(dressed,who,creator_hair_colour[who]);
-    else if(som_hero_head(who)){                   /* a game head brings its own hair colour */
-        const uint8_t *e=som_hero_head(who);
-        const uint8_t *const rgb[3]={som_head_hair(e,0),som_head_hair(e,1),som_head_hair(e,2)};
-        som_hair_tint_rgb(dressed,who,rgb);
-    }
+    som_look_palette(&party_look[who],who,look_hair[who],profile,orig,dressed);
     memcpy(current,dressed,32);
     /* The game works on (and sends to the screen) a second buffer,
      * 7E:0700 + palette*32 (live trace 2026-11-14: hero palette 1 at 7E:0720
@@ -828,7 +812,7 @@ static void som_member_palette_frame(uint8_t *ram,unsigned who){
 }
 static void som_hero_palette_frame(uint8_t *ram){
     if(!ram)return;
-    for(unsigned who=0;who<SOM_PARTY_MEMBERS;who++)som_member_palette_frame(ram,who);
+    for(unsigned who=0;who<SOM_PARTY_MEMBERS;who++){som_member_palette_frame(ram,who);som_look_weapon_frame(ram,who);}
 }
 static int som_manual_disciplines;
 static int class_guide_open;
@@ -1144,7 +1128,8 @@ static int heads_pending;
 static void som_heads_build(void);
 static const uint8_t *som_sprite_lookup(unsigned name,unsigned palette,unsigned tile){
     if(heads_pending){heads_pending=0;som_heads_build();}   /* after the NMI upload */
-    if(head_tiles_used&&palette>=1u&&palette<=3u&&tile<512u&&head_tiles.has[tile])return head_tiles.pixels[tile];
+    if(head_tiles_used&&tile<512u&&head_tiles.has[tile]&&
+       (palette==som_hero_pal(0)||palette==som_hero_pal(1)||palette==som_hero_pal(2)))return head_tiles.pixels[tile];
     if(palette<1u||palette>3u||tile>=SOM_ATLAS_TILES)return NULL;
     const unsigned slot=palette-1u,bit=1u<<slot;
     if(!(sprite_atlas_loaded&bit))return NULL;
@@ -1537,23 +1522,22 @@ static void som_look_store(SomProgress *p){
     p->look_set=1;
     for(unsigned who=0;who<3u;who++){
         const uint8_t *e=som_hero_head(who);
-        p->look[who][0]=creator_skin[who];p->look[who][1]=e?e[0]:(uint8_t)som_hero_own_style(who);
-        p->look[who][2]=creator_hair_colour[who];
+        p->look[who][0]=party_look[who].skin;p->look[who][1]=e?e[0]:(uint8_t)som_hero_own_style(who);
+        p->look[who][2]=party_look[who].hair_colour;
     }
 }
-/* keep: a new game keeps what the naming page just made */
-static void som_look_restore(const SomProgress *p,int keep){
-    if(keep)return;
-    som_heads_load();
+static const char *prog_look_dir(void);
+/* The save's own look file; without one (saves before it), the record's
+ * "look1" lines become looks. keep: a new game keeps what the naming page
+ * just made. file 0: a save state without looks, only its record counts. */
+static void som_look_restore(const SomProgress *p,uint64_t owner,int file){
+    if(file&&owner&&som_look_loaded(prog_look_dir(),owner))return;
     for(unsigned who=0;who<3u;who++){
-        creator_skin[who]=creator_hair[who]=creator_hair_colour[who]=0;
-        if(!p->look_set)continue;
-        creator_skin[who]=p->look[who][0]<SOM_CREATOR_SKINS?p->look[who][0]:0u;
-        creator_hair_colour[who]=p->look[who][2]<SOM_HAIR_COLOURS?p->look[who][2]:0u;
-        if(p->look[who][1]<SOM_OWN_STYLES)creator_hair[who]=p->look[who][1];   /* an own-hair style */
-        for(unsigned i=0;p->look[who][1]>=0x80u&&i<head_pack.count;i++)
-            if(som_head_entry(&head_pack,i)[0]==p->look[who][1]){creator_hair[who]=(uint8_t)(i+SOM_OWN_STYLES);break;}
+        SomAppearance a;
+        if(p->look_set)som_appearance_from_look1(&a,p->look[who]);else som_appearance_init(&a);
+        som_look_set(who,&a);
     }
+    if(p->look_set)fprintf(stderr,"[som-ai] LOOKS made from the older record\n");
 }
 static void som_commit_log(unsigned who,unsigned cls,const char *by);
 static void som_commit_migration_report(void);
@@ -1635,8 +1619,10 @@ static int som_prog_write(void){
     if(!ok){unlink(temp);fprintf(stderr,"[som-ai] PROGRESS write failed: %s\n",path);return 0;}
     if(old)rename(path,prev);
     rename(temp,path);
+    som_look_saved(prog_dir,prog.owner);
     return 1;
 }
+static const char *prog_look_dir(void){return prog_dir;}
 /* Back from a classless game: the device's classes again. */
 static void som_disc_init_keep(void){
     som_disc_init(&disciplines);som_disc_load();
@@ -1674,13 +1660,13 @@ static void som_prog_frame(void){
             const int got=som_prog_read(fp,&loaded);
             const int was_classless=disciplines.classless;
             if(was_classless)som_disc_init_keep();
-            if(got==SOM_PROG_OK){prog=loaded;som_banter_restore(&prog);som_prog_to_disc(&prog,&disciplines);som_perk_prog_restore(&prog);som_look_restore(&prog,0);}
+            if(got==SOM_PROG_OK){prog=loaded;som_banter_restore(&prog);som_prog_to_disc(&prog,&disciplines);som_perk_prog_restore(&prog);som_look_restore(&prog,fp,1);}
             else{
                 som_prog_fresh(&prog,prog_rom);som_banter_restore(&prog);
                 const uint8_t keep=disciplines.selected;
                 prog.selected=keep;                /* migrated as the class worn */
                 som_prog_to_disc(&prog,&disciplines);som_perk_prog_restore(&prog);disciplines.selected=keep;
-                som_look_restore(&prog,0);
+                som_look_restore(&prog,fp,1);
             }
             prog.owner=fp;prog.slot=(unsigned)in_play;
             fprintf(stderr,"[som-ai] PROGRESS slot %d loaded (%016llx): %s\n",in_play+1,
@@ -3874,6 +3860,10 @@ static int som_party_toggle(unsigned who){
     return 1;
 }
 /* What a press in the AI menu did, from the AI's own menu or the ring's page. */
+static int som_look_command(const char *command);
+static void som_present(unsigned width,unsigned height,size_t pitch);
+static int som_creator_pointer(SomCreatorPointer *p);
+static void som_creator_service(SomCreator *m);
 static void som_gambit_result(int result){
     switch(result){
     case SOM_GAMBIT_CREATOR:{
@@ -4850,43 +4840,36 @@ static void som_input_poll(void){
             for(unsigned key=0;frontend_state&&key<16u;key++)
                 if(frontend_state(0,RETRO_DEVICE_JOYPAD,0,key))buttons|=(uint16_t)(1u<<key);
             const int was_active=sprite_creator.active;
-            som_heads_load();
-            sprite_creator.heads=(uint8_t)head_pack.count;
-            const int action=som_creator_input_full(&sprite_creator,slot,buttons,slot>=0?creator_skin[slot]:0u,
-                slot>=0?creator_hair[slot]:0u,slot>=0?creator_hair_colour[slot]:0u,slot>=0?creator_class[slot]:0u);
-            /* The creator while it is open; after it, the naming page keeps the
-             * accepted look (player: "already on naming screen it should be our
-             * created character"). With a game head the sprite's own hair goes. */
+            som_heads_load();som_look_load(0);
+            SomCreatorPointer pointer;
+            const int action=som_creator_input(&sprite_creator,slot,buttons,som_creator_pointer(&pointer)?&pointer:NULL,
+                &party_look[slot>=0?slot:0],slot>=0?creator_class[slot]:0u,&look_lib,&head_pack);
+            som_creator_service(&sprite_creator);
+            /* The naming page keeps the accepted look (player: "already on naming
+             * screen it should be our created character"): the core tints its
+             * sprite, the rest is drawn over it (som_look_naming_draw). */
             const int open=sprite_creator.active;
             const unsigned who=sprite_creator.slot%SOM_PARTY_MEMBERS;
-            const unsigned skin=open?sprite_creator.skin:creator_skin[who];
-            const unsigned head=open?sprite_creator.hair:creator_hair[who];
-            const unsigned c=open?sprite_creator.hair_colour:creator_hair_colour[who];
+            const SomAppearance *a=open?&sprite_creator.look:&party_look[who];
+            const unsigned head=som_creator_hair_at(a,&head_pack);
             const int shown=(open||slot>=0)&&naming>=0;      /* the core's naming hooks: the naming page only */
-            if(backend_set_name_skin)backend_set_name_skin(shown?som_creator_skins[skin%SOM_CREATOR_SKINS]:NULL,sprite_creator.slot,
-                                  (open?sprite_creator.layers:0u)|(head>=SOM_OWN_STYLES||head==SOM_OWN_BALD?SOM_CREATOR_HAIR_OFF:0u));
-            if(backend_set_name_hair){
-                static uint16_t hair[3];
-                const uint8_t *e=head>=SOM_OWN_STYLES?som_head_entry(&head_pack,head-SOM_OWN_STYLES):NULL;
-                for(unsigned i=0;i<3u;i++)
-                    hair[i]=c&&c<SOM_HAIR_COLOURS?som_hair_bgr555(som_hair_ramps[c][i]):e?som_hair_bgr555(som_head_hair(e,i)):0u;
-                backend_set_name_hair(shown&&((c&&c<SOM_HAIR_COLOURS)||e)?hair:NULL);
-            }
+            if(backend_set_name_skin)backend_set_name_skin(shown?som_creator_skins[a->skin%SOM_CREATOR_SKINS]:NULL,sprite_creator.slot,
+                                  head>=SOM_OWN_STYLES||head==SOM_OWN_BALD?SOM_CREATOR_HAIR_OFF:0u);
+            if(backend_set_name_hair)backend_set_name_hair(NULL);
             sprite_creator_captures=action!=SOM_CREATOR_PASS;
             if(!was_active&&sprite_creator.active)
                 fprintf(stderr,"[som-ai] CREATOR opened for party slot %u\n",sprite_creator.slot+1u);
             if(action==SOM_CREATOR_CONFIRM){
-                creator_skin[sprite_creator.slot]=sprite_creator.skin;
-                creator_hair[sprite_creator.slot]=sprite_creator.hair;
-                creator_hair_colour[sprite_creator.slot]=sprite_creator.hair_colour;
+                som_look_set(sprite_creator.slot,&sprite_creator.look);
                 creator_class[sprite_creator.slot]=sprite_creator.cls;
                 /* the boy's at naming: when the new game starts; in play: now */
                 if(sprite_creator.slot>0u||naming<0)som_creator_class_apply(sprite_creator.slot);
-                {const uint8_t *e=sprite_creator.hair>=SOM_OWN_STYLES?som_head_entry(&head_pack,sprite_creator.hair-SOM_OWN_STYLES):NULL;
-                 fprintf(stderr,"[som-ai] CREATOR hair %s%02X %s\n",e?"head ":som_own_style_names[sprite_creator.hair%SOM_OWN_STYLES],e?e[0]:0u,
-                         som_hair_colour_names[sprite_creator.hair_colour%SOM_HAIR_COLOURS]);}
+                {const uint8_t *e=som_hero_head(sprite_creator.slot);
+                 fprintf(stderr,"[som-ai] CREATOR hair %s%02X %s\n",e?"head ":som_own_style_names[som_hero_own_style(sprite_creator.slot)],e?e[0]:0u,
+                         som_hair_colour_names[party_look[sprite_creator.slot].hair_colour%SOM_HAIR_COLOURS]);}
                 fprintf(stderr,"[som-ai] CREATOR appearance accepted; native name entry resumed (%s)\n",
-                        som_creator_skin_names[sprite_creator.skin]);
+                        som_creator_skin_names[party_look[sprite_creator.slot].skin%SOM_CREATOR_SKINS]);
+                if(naming<0&&prog.owner)som_prog_write();   /* in play: kept at once, not only at the next save */
             }
             if(sprite_creator_captures)return;
         }
@@ -7660,6 +7643,8 @@ static int som_bunshin_booming(void){
 }
 /* On the frame copy: owner 0-2: that hero's clones; SOM_PARTY_MEMBERS:
  * Kawarimi logs and explosions. (hero_x, hero_y) = the hero on the base screen. */
+static void som_look_draw_copy(uint8_t *pixels,unsigned width,unsigned height,size_t pitch,const uint8_t *ram,
+                               const uint8_t *oam,const uint8_t *vram,unsigned who,int dx,int dy);
 static void som_bunshin_draw(uint8_t *pixels,unsigned width,unsigned height,size_t pitch,
                              int hero_x,int hero_y,unsigned owner){
     if(!backend_retro_get_memory_data||!backend_retro_get_memory_size)return;
@@ -7674,7 +7659,7 @@ static void som_bunshin_draw(uint8_t *pixels,unsigned width,unsigned height,size
         if(vram&&pool->map==som_bun_u16(ram+0xDC))
             for(unsigned i=0;i<SOM_BUN_COUNT;i++)
                 if(pool->alive[i])
-                    som_bun_draw_copy_oam(pixels,width,height,pitch,pixel_format,ram,
+                    som_look_draw_copy(pixels,width,height,pitch,ram,
                                           oam_shown_valid?oam_shown:ram+0x0800u,vram,owner,
                                           pool->x[i]-hx,pool->y[i]-hy);
         return;
@@ -9808,7 +9793,7 @@ static void som_trail_draw(uint8_t *pixels,unsigned width,unsigned height,size_t
         const unsigned slot=(unsigned)((frame_number-back)%SOM_TRAIL_LENGTH);
         if(!trail_frame[slot]||trail_frame[slot]!=frame_number-back)continue;
         const int dx=trail_x[slot]-hx,dy=trail_y[slot]-hy;
-        if(dx||dy)som_bun_draw_copy_oam(pixels,width,height,pitch,pixel_format,ram,
+        if(dx||dy)som_look_draw_copy(pixels,width,height,pitch,ram,
                                         oam_shown_valid?oam_shown:ram+0x0800u,vram,trail_owner,dx,dy);
     }
 }
@@ -15286,13 +15271,14 @@ static int som_handle_command(const char *command){
     }
     /* creator_open: the ACT menu's debug creator, for the hero pad 1 plays */
     if(!strcmp(command,"creator_open")){som_gambit_result(SOM_GAMBIT_CREATOR);return 1;}
+    if(!strncmp(command,"look_",5))return som_look_command(command+5);
     /* hair_W_S_C: hero W (0 boy, 1 girl, 2 sprite) wears hair style S in
      * colour C (som_hair.h; look checks). */
     if(!strncmp(command,"hair_",5)){
         unsigned w=0,st=0,c=0;
         som_heads_load();
         if(sscanf(command+5,"%u_%u_%u",&w,&st,&c)!=3||w>2u||st>=SOM_OWN_STYLES+head_pack.count||c>=SOM_HAIR_COLOURS)return 0;
-        creator_hair[w]=(uint8_t)st;creator_hair_colour[w]=(uint8_t)c;
+        {SomAppearance a=party_look[w];som_creator_hair_set(&a,st,&head_pack);a.hair_colour=(uint8_t)c;som_look_set(w,&a);}
         {const uint8_t *e=som_hero_head(w);
          fprintf(stderr,"[som-ai] HAIR %s %s%02X %s\n",som_party_names[w],e?"head ":som_own_style_names[st%SOM_OWN_STYLES],
                  e?e[0]:0u,som_hair_colour_names[c]);}
@@ -19703,42 +19689,6 @@ static void som_act_pages_draw(uint8_t *pixels,unsigned width,unsigned height,si
     }else return;
     som_act_page_draw(pixels,width,height,pitch,tab,lines,inks,n);
 }
-/* The creator's look at a ROM head (som_creator.h SomCreatorPreview): the
- * hero's standing picture from the running ROM in view `view`, dressed by
- * som_head_dress like in play; the fit grade over all four views. */
-static int som_creator_preview_make(SomCreatorPreview *pv,unsigned who,unsigned view,const uint8_t *head,
-                                    unsigned skin,unsigned hair_colour){
-    static uint8_t pic[3][4][SOM_RIG_BOX][SOM_RIG_BOX],have[3][4];
-    static SomHeadCache preview_cache;
-    size_t size=0;
-    const uint8_t *rom=som_art_rom(&size);
-    if(!rom||who>2u||view>SOM_RIG_LEFT)return 0;
-    for(unsigned v=0;v<4u;v++)if(!have[who][v])have[who][v]=som_rig_standing(rom,size,who,v,pic[who][v])?1u:2u;
-    if(have[who][view]!=1u)return 0;
-    SomArtRom g={rom,size,0};
-    uint16_t colours[15];som_art_colours(&g,who,colours);
-    uint8_t pal[32];
-    som_creator_preview_colours(pv,colours,who,skin,hair_colour,pal);
-    pv->picture=(const uint8_t(*)[SOM_RIG_BOX])pic[who][view];pv->view=view;pv->edit=NULL;pv->grade=SOM_FIT_POOR;
-    const SomHeadRig *rig=som_head_rig_of(head);
-    if(!rig)return 1;
-    SomHeadStats sum={0,0,0,0};
-    for(unsigned v=0;v<4u;v++){
-        if(have[who][v]!=1u)continue;
-        const SomHeadCacheEntry *c=som_head_dress(&preview_cache,(const uint8_t(*)[SOM_RIG_BOX])pic[who][v],who,v,head,rig,pal,
-                                                  rig_overrides,rig_override_count);
-        if(!c)continue;
-        sum.drawn+=c->stats.drawn;sum.kept_face+=c->stats.kept_face;
-        if(v==view)pv->edit=&c->edit;
-    }
-    pv->grade=som_head_fit_grade(&sum);
-    return 1;
-}
-/* The turntable order of the creator preview: front, right, back, left. */
-static unsigned som_creator_turn_view(void){
-    static const unsigned order[4]={SOM_RIG_FRONT,SOM_RIG_RIGHT,SOM_RIG_BACK,SOM_RIG_LEFT};
-    return order[(frame_number/72u)%4u];
-}
 /* The heroes' borrowed heads for the frame about to be drawn: the OAM
  * shadow and VRAM now are what the core draws next (oam_shown). */
 /* The heroes' head edits for the frame being drawn (see som_heads_prepare):
@@ -19754,17 +19704,17 @@ static void som_heads_build(void){
     memset(head_tiles.has,0,sizeof(head_tiles.has));
     for(unsigned who=0;who<SOM_PARTY_MEMBERS;who++){
         const uint8_t *o=ram+0xE000u+0x200u*who;
-        if(o[0]!=1u||!creator_hair[who])continue;
+        if(o[0]!=1u||!look_hair[who])continue;
         const unsigned own_style=som_hero_own_style(who);
         const uint8_t *borrowed_head=som_hero_head(who);
         unsigned prepared_style=0;
         int has_prepared_style=0;
         if(own_style==SOM_OWN_BALD)has_prepared_style=1;
         else if(borrowed_head){
-            prepared_style=(unsigned)creator_hair[who]-(unsigned)SOM_OWN_STYLES+1u;
+            prepared_style=(unsigned)look_hair[who]-(unsigned)SOM_OWN_STYLES+1u;
             has_prepared_style=1;
         }
-        if(who==0u&&!borrowed_head&&bald_frames.count&&has_prepared_style&&
+        if(who==0u&&!borrowed_head&&bald_frames.count&&has_prepared_style&&!som_look_on(who)&&
            som_frames_has_style(&bald_frames,prepared_style)){
             /* These pose-specific bald/head composites are compiled from ROM
              * frames. Gameplay does one keyed lookup; it never aligns or
@@ -19843,7 +19793,7 @@ static void som_heads_prepare(void){
     heads_pending=0;
     memset(own_on,0,sizeof(own_on));
     memset(head_dressed,0,sizeof(head_dressed));
-    if(!backend_set_obj_lookup||!(creator_hair[0]|creator_hair[1]|creator_hair[2])||!on_turbo||!test_enabled){
+    if(!backend_set_obj_lookup||!(look_hair[0]|look_hair[1]|look_hair[2])||!on_turbo||!test_enabled){
         if(was&&!sprite_atlas_loaded)backend_set_obj_lookup(NULL);
         return;
     }
@@ -20741,6 +20691,7 @@ static const uint8_t *som_saber_colours(const uint8_t *ram,unsigned who){
  * palette and the screen, so the palette cannot be compared directly). A
  * torso pixel that shows another colour is covered by scenery or another
  * sprite and is left alone. */
+#include "som_look_play.h"
 /* depth: the core's main-screen depth per pixel (retro_flxtr_main_depth),
  * NULL without the patched core: armour and headgear are drawn on the hero's
  * own layer, hidden where scenery in front of the hero's sprite priority is
@@ -20750,11 +20701,11 @@ static const uint8_t *som_saber_colours(const uint8_t *ram,unsigned who){
  * art the proxy draws for him (Ukemi). */
 static void som_armour_hero(uint8_t *pixels,unsigned width,unsigned height,size_t pitch,int format,const uint8_t *ram,const uint8_t *oam,const uint8_t *vram,
                             const uint8_t *depth,unsigned depth_pitch,unsigned who,
-                            uint8_t img[SOM_ARMOUR_BOX][SOM_ARMOUR_BOX],int x0,int y0){
+                            uint8_t img[SOM_ARMOUR_BOX][SOM_ARMOUR_BOX],int x0,int y0,const SomLookDraw *draw){
     const unsigned sx=width>=512u?2u:1u,sy=height>=400u?2u:1u,bpp=format==1?4u:2u;
-    const SomClassLook look=som_class_look(som_disc_member_class(&disciplines,who));
+    const SomClassLook look=som_look_class(draw->look,draw->cls);
     const SomOutfit *outfit=&som_outfits[look.torso<SOM_OUTFITS?look.torso:SOM_OUTFIT_NONE];
-    const unsigned layer=som_owner_sprite_depth(oam,who)&31u;
+    const unsigned layer=oam?som_owner_sprite_depth(oam,who)&31u:0u;
     static uint8_t cover[SOM_ARMOUR_COVER][SOM_ARMOUR_COVER];
     const SomArmourGeometry *geom=som_armour_geometry(img,who);
     if(!geom)return;
@@ -20763,7 +20714,7 @@ static void som_armour_hero(uint8_t *pixels,unsigned width,unsigned height,size_
         {   /* FLXTR_SOM_ARMOUR_DUMP=1: print the composed hero's palette indices once a second */
             static int dump=-1;
             if(dump<0){const char *e=getenv("FLXTR_SOM_ARMOUR_DUMP");dump=e&&!strcmp(e,"1");}
-            if(dump&&frame_number%60u==0u){
+            if(dump&&ram&&frame_number%60u==0u){
                 fprintf(stderr,"[som-ai] ARMOUR DUMP hero %u facing %02X pose %04X\n",who,
                         ram[0xE000u+0x200u*who+0x10u],som_word(ram+0xE000u+0x200u*who+0x26u));
                 for(int yy=0;yy<SOM_ARMOUR_BOX;yy++){
@@ -20777,7 +20728,7 @@ static void som_armour_hero(uint8_t *pixels,unsigned width,unsigned height,size_
             }
         }
         const int cx=x0-8,cy=y0-8;
-        const unsigned covered=som_armour_cover(oam,vram,who,cx,cy,cover);
+        const unsigned covered=oam&&vram?som_armour_cover(oam,vram,who,cx,cy,cover):0u;
 #define SOM_IN_FRONT(x,y) ((depth&&(depth[(size_t)(y)*depth_pitch+(size_t)(x)]&31u)>layer)||\
     (covered&&(x)-cx>=0&&(y)-cy>=0&&(x)-cx<SOM_ARMOUR_COVER&&(y)-cy<SOM_ARMOUR_COVER&&cover[(y)-cy][(x)-cx]))
         /* Geometry is cached; screen colour voting and depth stay live. */
@@ -20816,7 +20767,7 @@ static void som_armour_hero(uint8_t *pixels,unsigned width,unsigned height,size_
          * pixels, so every pose the game draws carries them. */
         SomMonkHead mh;
         if(who==0u&&look.bald&&known[1]&&(known[5]||known[6]||known[7])&&
-           som_monk_head(img,ram[0xE000u+0x200u*who+0x10u],&mh)){
+           som_monk_head(img,draw->facing,&mh)){
             /* the shaved head: drawn art in his own skin shades; the hair it
              * does not cover is cut away (filled with the ground beside the
              * sprite). Decided on the untouched frame, then painted. */
@@ -20888,7 +20839,7 @@ static void som_armour_hero(uint8_t *pixels,unsigned width,unsigned height,size_
             const int top=geom->top;
             const int ta=geom->from,tz=geom->to;
             const int torso=look.sash&&geom->torso_valid;
-            const unsigned facing=ram[0xE000u+0x200u*who+0x10u];
+            const unsigned facing=draw->facing;
             /* the Monk's robe: saffron cloth (the shirt's own light, mid and dark),
              * a maroon kasaya over one shoulder between gold hems, a dark sash belt */
             static const uint8_t robe[3][3]={{255,184,60},{232,136,32},{170,84,22}};
@@ -20959,7 +20910,7 @@ static void som_armour_hero(uint8_t *pixels,unsigned width,unsigned height,size_
         /* An own-hair style's additions beside the hero (no sprite tile of his
          * there to carry them): painted in his live palette, under anything in
          * front of him, like the armour. */
-        if(own_on[who]&&ram){
+        if(draw->play&&own_on[who]&&ram){
             const SomHairEdit *ed=&own_edit[who];
             const uint8_t *ho=ram+0xE000u+0x200u*who;
             const uint8_t *pal=ram+0xDE00u+(128u+((ho[0x8B]>>1)&7u)*16u)*2u;
@@ -20973,10 +20924,26 @@ static void som_armour_hero(uint8_t *pixels,unsigned width,unsigned height,size_
                                  som_overlay_color(format,(c&31u)<<3,((c>>5)&31u)<<3,((c>>10)&31u)<<3));
             }
         }
+        /* the look (som_look_comp.h): clothing colours, hair, face, accessories,
+         * lit as the hero is this frame (a fade, night, a flash) */
+        if(som_look_active(&look_lib,draw->look)){
+            const SomLookFrame *lf=som_look_frame_of(draw,who,(const uint8_t(*)[SOM_RIG_BOX])img);
+            unsigned lit[3];
+            som_look_light(format,draw->pal,screen,known,lit);
+            for(unsigned i=0;lf&&i<lf->n;i++){
+                const SomLookPixel *q=&lf->px[i];
+                const int ox=x0+q->x,oy=y0+q->y;
+                if(ox<0||oy<0||ox>=(int)(width/sx)||oy>=(int)(height/sy)||SOM_IN_FRONT(ox,oy))continue;
+                const unsigned r=q->r*lit[0]>>8,g=q->g*lit[1]>>8,b=q->b*lit[2]>>8;
+                som_overlay_fill(pixels,pitch,format,(unsigned)ox*sx,(unsigned)oy*sy,sx,sy,
+                                 som_overlay_color(format,r>255u?255u:r,g>255u?255u:g,b>255u?255u:b));
+            }
+            if(draw->play)som_look_debug(pixels,width,height,pitch,format,lf,who,x0,y0,frame_number);
+        }
         /* FLXTR_SOM_ANATOMY_DEBUG=1: the rig's markers on the hero (skull
          * socket magenta, neck cyan, crown white, ground yellow, shoulders
          * blue, hands orange, pelvis green) */
-        if(anatomy_debug>0&&own_on[who]&&head_dressed[who]){
+        if(draw->play&&anatomy_debug>0&&own_on[who]&&head_dressed[who]){
             const SomFrameRig *r=&head_dressed[who]->rig;
             const int bx=own_edit[who].x0+SOM_EDIT_MARGIN,by=own_edit[who].y0+SOM_EDIT_MARGIN;
             const struct {SomAnatomyPoint p;uint8_t r,g,b;} mk[]={
@@ -20994,7 +20961,7 @@ static void som_armour_hero(uint8_t *pixels,unsigned width,unsigned height,size_
             static int crop=-1;
             if(crop<0){const char *e=getenv("FLXTR_SOM_LOOK_CROP");crop=e&&!strcmp(e,"1");}
             char fn[96];FILE *f;
-            if(crop&&frame_number%10u==0u&&
+            if(crop&&draw->play&&frame_number%10u==0u&&
                snprintf(fn,sizeof fn,"/tmp/flxtr-look-%u-%05lu.ppm",who,(unsigned long)frame_number)>0&&
                (f=fopen(fn,"wb"))!=NULL){
                 fprintf(f,"P6 56 56 255\n");
@@ -21013,7 +20980,7 @@ static void som_armour_hero(uint8_t *pixels,unsigned width,unsigned height,size_
         /* The class's headgear, on top of the head this frame. */
         int kx,ky;
         if(look.head>=0&&som_head_place(img,&kx,&ky)){
-            const unsigned facing=ram[0xE000u+0x200u*who+0x10u];
+            const unsigned facing=draw->facing;
             /* Hagane should sit within the hero's 16-pixel head, rather
              * than stretching past both sides like the larger hats. */
             const int hagane=look.head==SOM_HEAD_NINJA;
@@ -21036,17 +21003,34 @@ static void som_armour_hero(uint8_t *pixels,unsigned width,unsigned height,size_
 static void som_bushido_armour(uint8_t *pixels,unsigned width,unsigned height,size_t pitch,int format,const uint8_t *ram,const uint8_t *oam,const uint8_t *vram,
                                const uint8_t *depth,unsigned depth_pitch){
     if(!pixels||!ram||!oam||!vram||ram[0xE4]!=1u||ram[0xE6]!=0x0Fu)return;
+    struct timespec t0,t1;
+    static int measured=-1;
+    if(measured<0){const char *e=getenv("FLXTR_SOM_LOOK_PERF");measured=e&&!strcmp(e,"1");}
+    if(measured)clock_gettime(CLOCK_MONOTONIC,&t0);
     for(unsigned who=0;who<3u;who++){
         if(sprite_atlas_visible&(1u<<who))continue;
-        const SomClassLook look=som_class_look(som_disc_member_class(&disciplines,who));
-        if((look.head<0&&!look.torso&&!look.robe&&!own_on[who]&&!(who==0u&&(look.band||look.sash)))||ram[0xE000u+0x200u*who]!=1u)continue;
+        const SomLookDraw draw=som_look_draw_of(who,ram);
+        const SomClassLook look=som_look_class(draw.look,draw.cls);
+        if((look.head<0&&!look.torso&&!look.robe&&!own_on[who]&&!som_look_on(who)&&!(who==0u&&(look.band||look.sash)))||ram[0xE000u+0x200u*who]!=1u)continue;
         uint8_t img[SOM_ARMOUR_BOX][SOM_ARMOUR_BOX];
         int x0,y0;
         if(!som_armour_compose(oam,vram,who,img,&x0,&y0))continue;
-        som_armour_hero(pixels,width,height,pitch,format,ram,oam,vram,depth,depth_pitch,who,img,x0,y0);
+        som_armour_hero(pixels,width,height,pitch,format,ram,oam,vram,depth,depth_pitch,who,img,x0,y0,&draw);
+    }
+    if(measured){                                  /* FLXTR_SOM_LOOK_PERF=1: outfits and looks of the party, per frame */
+        static double sum,worst;static unsigned long frames;
+        clock_gettime(CLOCK_MONOTONIC,&t1);
+        const double us=(double)(t1.tv_sec-t0.tv_sec)*1e6+(double)(t1.tv_nsec-t0.tv_nsec)/1e3;
+        sum+=us;if(us>worst)worst=us;
+        if(++frames%300u==0u){
+            fprintf(stderr,"[som-ai] LOOKS perf: %lu frames, mean %.1f us, worst %.1f us, cache %lu hits %lu misses\n",
+                    frames,sum/(double)frames,worst,look_cache.hits,look_cache.misses);
+            worst=0;
+        }
     }
 }
 #undef SOM_IN_FRONT
+#include "som_look_preview.h"
 /* This frame's lights in base screen px (som_light.h); 1 when the picture
  * needs the lighting pass. WRAM is a frame ahead of the picture, as for the
  * bolts and blasts, which these follow. */
@@ -21386,128 +21370,7 @@ static void som_video_refresh_inner(const void *data,unsigned width,unsigned hei
         }
     }
     som_status_scroll++;                     /* the menu background drifts */
-    /* The naming page after the creator: the chosen game head on the name
-     * sprite (base 143, 16, eyes on its row 13). */
-    {
-        const int slot=on_turbo&&!sprite_creator.active?som_creator_slot(som_live_wram()):-1;
-        const uint8_t *head=slot>=0?som_hero_head((unsigned)slot):NULL;
-        if(head&&data&&data!=RETRO_HW_FRAME_BUFFER_VALID&&(width==256u||width==512u)&&
-           (height==224u||height==448u)&&pixel_format>=0&&pixel_format<=2){
-            const size_t row=(size_t)width*(pixel_format==1?4u:2u),size=row*height;
-            if(size>overlay_frame_size){
-                uint8_t *grown=realloc(overlay_frame,size);
-                if(grown){overlay_frame=grown;overlay_frame_size=size;}
-            }
-            if(size<=overlay_frame_size&&pitch>=row){
-                for(unsigned y=0;y<height;y++)memcpy(overlay_frame+(size_t)y*row,(const uint8_t*)data+(size_t)y*pitch,row);
-                /* the naming sprite (shown bald by the core) wears the head's
-                 * hair, placed by the same rig as in play: the sprite is the
-                 * standing front picture, matched by its matte's box */
-                SomCreatorPreview pv;
-                const uint8_t *matte=backend_name_matte?backend_name_matte():NULL;
-                if(matte&&som_creator_preview_make(&pv,(unsigned)slot,SOM_RIG_FRONT,head,creator_skin[slot],
-                                                   creator_hair_colour[slot])&&pv.edit){
-                    int ml=18,mt=32,pl=SOM_RIG_BOX,pt=SOM_RIG_BOX;
-                    for(int y=0;y<32;y++)for(int x=0;x<18;x++)if(matte[y*18+x]){if(x<ml)ml=x;if(y<mt)mt=y;}
-                    for(int y=0;y<SOM_RIG_BOX;y++)for(int x=0;x<SOM_RIG_BOX;x++)if(pv.picture[y][x]){if(x<pl)pl=x;if(y<pt)pt=y;}
-                    if(ml<18)som_creator_draw_preview(overlay_frame,width,height,row,pixel_format,&pv,143+ml-pl,16+mt-pt,1,1);
-                }
-                som_present(width,height,row);
-                return;
-            }
-        }
-    }
-    if(sprite_creator.active&&(width==256u||width==512u)&&(height==224u||height==448u)&&
-       pixel_format>=0&&pixel_format<=2){
-        const size_t row=(size_t)width*(pixel_format==1?4u:2u),size=row*height;
-        if(size>overlay_frame_size){
-            uint8_t *grown=realloc(overlay_frame,size);
-            if(grown){overlay_frame=grown;overlay_frame_size=size;}
-        }
-        if(size<=overlay_frame_size){
-            const uint8_t *head=sprite_creator.hair>=SOM_OWN_STYLES?som_head_entry(&head_pack,sprite_creator.hair-SOM_OWN_STYLES):NULL;
-            uint8_t *ram=som_live_wram();
-            if(creator_debug&&som_creator_slot(ram)<0){
-                /* in play: the hero's own sprite (VRAM + OAM), twice the size,
-                 * eyes on the preview's eye spot, with the choices on it */
-                som_creator_draw(&sprite_creator,overlay_frame,width,height,row,pixel_format,NULL,0,NULL,NULL);
-                const unsigned who=creator_debug_who%SOM_PARTY_MEMBERS;
-                static uint8_t img[SOM_ARMOUR_BOX][SOM_ARMOUR_BOX];
-                int x0,y0;
-                const uint8_t *vram=backend_retro_get_memory_size(RETRO_MEMORY_VIDEO_RAM)>=SOM_BUN_VRAM_SIZE?
-                    (const uint8_t*)backend_retro_get_memory_data(RETRO_MEMORY_VIDEO_RAM):NULL;
-                if(ram&&vram&&som_armour_compose(oam_shown_valid?oam_shown:ram+0x0800u,vram,who,img,&x0,&y0)){
-                    const uint8_t *o=ram+0xE000u+0x200u*who;
-                    const uint8_t *pal=ram+0xDE00u+(128u+((o[0x8B]>>1)&7u)*16u)*2u;
-                    int ex=0,ey=0,n=0,top=-1;
-                    for(int y=0;y<SOM_ARMOUR_BOX;y++)for(int x=0;x<SOM_ARMOUR_BOX;x++){
-                        if(img[y][x]&&top<0)top=y;
-                        if(img[y][x]==15u&&(top<0||y<top+22)){ex+=x;ey+=y;n++;}
-                    }
-                    if(n){ex/=n;ey/=n;}else{ex=SOM_ARMOUR_BOX/2;ey=(top<0?0:top)+12;}
-                    /* an own-hair style: the same edit as in play, on this picture */
-                    if(sprite_creator.hair&&sprite_creator.hair<SOM_OWN_STYLES){
-                        static SomHairEdit pe;int eye=own_eye[who];
-                        const uint8_t *actor=ram+0xE000u+0x200u*who;
-                        if(som_hair_style_edit(sprite_creator.hair,who,(const uint8_t(*)[48])img,0,0,
-                                               actor[0x10],&eye,&pe)){
-                            static uint8_t grown[SOM_ARMOUR_BOX][SOM_ARMOUR_BOX];
-                            memcpy(grown,img,sizeof(grown));
-                            for(int y=0;y<SOM_ARMOUR_BOX;y++)for(int x=0;x<SOM_ARMOUR_BOX;x++){
-                                const uint8_t v=pe.px[y+SOM_EDIT_MARGIN][x+SOM_EDIT_MARGIN];
-                                if(v!=0xFFu)grown[y][x]=v;
-                            }
-                            memcpy(img,grown,sizeof(grown));
-                        }
-                    }
-                    const unsigned c=sprite_creator.hair_colour,skin=sprite_creator.skin;
-                    for(int y=0;y<SOM_ARMOUR_BOX;y++)for(int x=0;x<SOM_ARMOUR_BOX;x++){
-                        const unsigned k=img[y][x];
-                        if(!k||(head&&k>=2u&&k<=4u))continue;      /* a game head replaces his hair */
-                        unsigned r,g,b;
-                        if(k>=2u&&k<=4u&&c&&c<SOM_HAIR_COLOURS){r=som_hair_ramps[c][k-2u][0];g=som_hair_ramps[c][k-2u][1];b=som_hair_ramps[c][k-2u][2];}
-                        else{
-                            unsigned v=pal[2u*k]|(unsigned)pal[2u*k+1u]<<8;
-                            if(k>=5u&&k<=7u&&skin&&skin<SOM_CREATOR_SKINS&&som_creator_skins[skin][k-5u]!=0xFFFFu)
-                                v=som_creator_skins[skin][k-5u];
-                            r=(v&31u)<<3;g=((v>>5)&31u)<<3;b=((v>>10)&31u)<<3;
-                        }
-                        const int px=38+2*(x-ex+8),py=67+2*(y-ey+12);
-                        if(px<14||py<40||px>96||py>176)continue;
-                        const unsigned sx=width>=512u?2u:1u,sy=height>=400u?2u:1u;
-                        som_overlay_fill(overlay_frame,row,pixel_format,(unsigned)px*sx,(unsigned)py*sy,2u*sx,2u*sy,
-                                         som_overlay_color(pixel_format,r,g,b));
-                    }
-                if(head&&ram&&vram){
-                    /* the game head on his live picture, dressed exactly as in play */
-                    const SomHeadRig *rig=som_head_rig_of(head);
-                    const uint8_t *o=ram+0xE000u+0x200u*who;
-                    const uint8_t *lpal=ram+0xDE00u+(128u+((o[0x8B]>>1)&7u)*16u)*2u;
-                    static SomHeadCache debug_cache;
-                    const SomHeadCacheEntry *c=rig?som_head_dress(&debug_cache,(const uint8_t(*)[SOM_RIG_BOX])img,who,
-                        som_rig_hint(o[0x10]),head,rig,lpal,rig_overrides,rig_override_count):NULL;
-                    if(c){
-                        SomCreatorPreview pv;uint16_t live[15];uint8_t ignored[32];
-                        for(unsigned i=0;i<15u;i++)live[i]=(uint16_t)(lpal[2u*(i+1u)]|lpal[2u*(i+1u)+1u]<<8);
-                        som_creator_preview_colours(&pv,live,who,sprite_creator.skin,sprite_creator.hair_colour,ignored);
-                        pv.picture=(const uint8_t(*)[SOM_RIG_BOX])img;pv.edit=&c->edit;pv.view=c->rig.view;pv.grade=0;
-                        som_creator_draw_preview(overlay_frame,width,height,row,pixel_format,&pv,38+2*(8-ex),67+2*(12-ey),2,1);
-                    }
-                }
-                }
-            }else
-            {
-                SomCreatorPreview pv;
-                const int have=head&&som_creator_preview_make(&pv,sprite_creator.slot%3u,som_creator_turn_view(),head,
-                                                              sprite_creator.skin,sprite_creator.hair_colour);
-                som_creator_draw(&sprite_creator,overlay_frame,width,height,row,pixel_format,
-                                 data!=RETRO_HW_FRAME_BUFFER_VALID&&pitch>=row?data:NULL,pitch,
-                                 backend_name_matte?backend_name_matte():NULL,have?&pv:NULL);
-            }
-            som_present(width,height,row);
-            return;
-        }
-    }
+    if(som_look_creator_video(data,width,height,pitch))return;
     SOM_PROF_BEGIN();
     /* NULL repeats the previous (already decorated) frame; (void*)-1 is a
      * hardware-rendered frame that has no CPU pixels to draw on. */
@@ -21829,6 +21692,9 @@ static void som_video_refresh_inner(const void *data,unsigned width,unsigned hei
         som_bushido_armour(overlay_frame,width,height,pitch,pixel_format,ring_owner_ram,oam_shown,
             (const uint8_t*)backend_retro_get_memory_data(RETRO_MEMORY_VIDEO_RAM),
             main_depth&&depth_pitch>=SOM_CAM_W?main_depth:NULL,depth_pitch);
+        som_look_parity(width,height,pitch,ring_owner_ram,oam_shown,
+            (const uint8_t*)backend_retro_get_memory_data(RETRO_MEMORY_VIDEO_RAM),
+            main_depth&&depth_pitch>=SOM_CAM_W?main_depth:NULL,depth_pitch);
     }
     SOM_PROF_MARK(4);
     if(overlay.speech_bubble&&!hero_drawn)som_hero_screen(&hero_x,&hero_y);
@@ -21890,6 +21756,7 @@ static void som_video_refresh_inner(const void *data,unsigned width,unsigned hei
                                        depth_pitch,who);
                 }
             if(ukemi_draw.active&&effect_depth)som_effect_snapshot(overlay_frame,size);
+            som_look_drawn_before(&ukemi_draw,ram,width,height,pitch);
             if(ukemi_draw.active&&
                som_npc_work_draw(&ukemi_draw,ram,frame_number,overlay_frame,width,height,pitch,
                                  pixel_format)&&
@@ -21899,10 +21766,13 @@ static void som_video_refresh_inner(const void *data,unsigned width,unsigned hei
                 const unsigned who=ukemi_draw.slot<SOM_PARTY_MEMBERS?ukemi_draw.slot:0u;
                 uint8_t img[SOM_ARMOUR_BOX][SOM_ARMOUR_BOX];
                 int ux0,uy0;
-                if(som_npc_work_compose(&ukemi_draw,ram,frame_number,&img[0][0],SOM_ARMOUR_BOX,&ux0,&uy0))
+                if(som_npc_work_compose(&ukemi_draw,ram,frame_number,&img[0][0],SOM_ARMOUR_BOX,&ux0,&uy0)){
+                    SomLookDraw draw=som_look_draw_of(who,ram);
+                    draw.play=0;draw.edit=som_look_drawn_after(who,ram,(const uint8_t(*)[SOM_RIG_BOX])img,ux0,uy0,width,height,pitch);
                     som_armour_hero(overlay_frame,width,height,pitch,pixel_format,ram,oam_shown,
                         (const uint8_t*)backend_retro_get_memory_data(RETRO_MEMORY_VIDEO_RAM),
-                        main_depth&&depth_pitch>=SOM_CAM_W?main_depth:NULL,depth_pitch,who,img,ux0,uy0);
+                        main_depth&&depth_pitch>=SOM_CAM_W?main_depth:NULL,depth_pitch,who,img,ux0,uy0,&draw);
+                }
             }
             if(ukemi_draw.active)
                 som_effect_occlude(overlay_frame,width,height,pitch,cam_bytes,effect_depth,depth_pitch,
@@ -22429,8 +22299,9 @@ RETRO_API bool retro_load_game(const struct retro_game_info *game){
     som_graphics_close();
     som_sprite_open();
     memset(&sprite_creator,0,sizeof(sprite_creator));
-    memset(creator_skin,0,sizeof(creator_skin));
-    memset(creator_hair,0,sizeof(creator_hair));memset(creator_hair_colour,0,sizeof(creator_hair_colour));
+    for(unsigned who=0;who<SOM_PARTY_MEMBERS;who++)som_appearance_init(&party_look[who]);
+    memset(look_hair,0,sizeof(look_hair));memset(look_weapon_have,0,sizeof(look_weapon_have));
+    look_lib_tried=0;
     memset(creator_class,0,sizeof(creator_class));
     creator_debug=0;
     if(backend_set_name_skin)backend_set_name_skin(NULL,0u,0u);
@@ -22938,7 +22809,7 @@ static size_t som_env_state_size(void){
  * Layout 2: a container after the core's bytes, one checked frame per
  * section. Layout 1 (main before A4.3) is still read, and written when
  * FLXTR_SOM_STATE_LAYOUT=1 (tests: states as the previous build made them). */
-enum {SOM_SEC_PROG,SOM_SEC_ENV,SOM_SEC_WORLD,SOM_SEC_GENS,SOM_SEC_MAPGEN,SOM_SEC_MODE,SOM_SEC_INTR,SOM_SEC_N};
+enum {SOM_SEC_PROG,SOM_SEC_ENV,SOM_SEC_WORLD,SOM_SEC_GENS,SOM_SEC_MAPGEN,SOM_SEC_MODE,SOM_SEC_INTR,SOM_SEC_LOOK,SOM_SEC_N};
 static const SomStateSectionDef som_state_defs[SOM_SEC_N]={
     {"PROG","progression",2,2,SOM_PROG_TRAILER_SIZE},
     {"ENVI","environment",1,1,SOM_ENV_SAVE_SIZE},
@@ -22947,13 +22818,14 @@ static const SomStateSectionDef som_state_defs[SOM_SEC_N]={
     {"MAPG","region",1,2,SOM_MAPGEN_STATE_SIZE},
     {"MODE","mode",1,1,SOM_MODE_STATE_SIZE},       /* som_mode_policy.h record (A6) */
     {"INTR","intrigue",1,1,1u<<20},               /* som_intrigue_play.h: only while such a game runs */
+    {"LOOK","looks",1,1,SOM_LOOK_PARTY_TEXT},      /* som_party_looks_format; older cores skip it */
 };
 static const SomStateLegacy som_state_legacy={
     SOM_PROG_TRAILER_SIZE,SOM_ENV_SAVE_SIZE,SOM_WORLD_STATE_MAGIC,SOM_GEN_STATE_MAGIC,SOM_MAPGEN_STATE_MAGIC,
     SOM_MAPGEN_STATE_SIZE,1u,1u,SOM_SEC_PROG,SOM_SEC_ENV,SOM_SEC_WORLD,SOM_SEC_GENS,SOM_SEC_MAPGEN};
 /* What the runtime keeps when a section is unusable (one line names it). */
 static const char *const som_state_kept[SOM_SEC_N]={"progression kept","surfaces cleared","world kept as it was",
-                                                    "generals kept","treated as absent","no mode record","the party goes home"};
+                                                    "generals kept","treated as absent","no mode record","the party goes home","the progression record's"};
 static int som_state_legacy_layout(void){
     const char *v=getenv("FLXTR_SOM_STATE_LAYOUT");
     return v&&!strcmp(v,"1");
@@ -22970,6 +22842,7 @@ static void som_state_bounds(size_t len[SOM_SEC_N]){
     len[SOM_SEC_MAPGEN]=som_mapgen_state_size();
     len[SOM_SEC_MODE]=som_mode_state_size();
     len[SOM_SEC_INTR]=som_mode_state_size()?som_it_state_size():0u;
+    len[SOM_SEC_LOOK]=SOM_LOOK_PARTY_TEXT;
 }
 RETRO_API size_t retro_serialize_size(void){
     load_backend();
@@ -23040,6 +22913,10 @@ static void som_state_write_sections(uint8_t *out,size_t cap){
     if(intr&&(p=som_ss_payload(&w,&room))&&room>=intr){
         const size_t n=som_it_state_write(p,room);
         if(!n||!som_ss_close(&w,som_state_defs[SOM_SEC_INTR].tag,1,n))fprintf(stderr,"[som-ai] INTRIGUE did not fit in the save state\n");
+    }
+    if((p=som_ss_payload(&w,&room))&&room){
+        const size_t n=som_party_looks_format(party_look,(char*)p,room<SOM_LOOK_PARTY_TEXT?room:SOM_LOOK_PARTY_TEXT);
+        if(!n||!som_ss_close(&w,som_state_defs[SOM_SEC_LOOK].tag,1,n))fprintf(stderr,"[som-ai] LOOKS did not fit in the save state\n");
     }
     som_ss_finish(&w);
 }
@@ -23165,7 +23042,13 @@ RETRO_API bool retro_unserialize(const void *data,size_t size){
         if(prog_ok){
             if(disciplines.classless&&!loaded.classless)som_disc_init_keep();
             prog=loaded;som_banter_restore(&prog);som_prog_to_disc(&prog,&disciplines);som_perk_prog_restore(&prog);
-            som_look_restore(&prog,0);
+            {
+                char text[SOM_LOOK_PARTY_TEXT];SomAppearance a[SOM_PARTY_MEMBERS];
+                const size_t n=sec[SOM_SEC_LOOK].status==SOM_SS_OK&&sec[SOM_SEC_LOOK].len<sizeof(text)?sec[SOM_SEC_LOOK].len:0u;
+                memcpy(text,bytes+sec[SOM_SEC_LOOK].at,n);text[n]=0;
+                if(n&&som_party_looks_parse(text,a)==7u)for(unsigned who=0;who<SOM_PARTY_MEMBERS;who++)som_look_set(who,&a[who]);
+                else som_look_restore(&prog,prog.owner,0);
+            }
             prog_session_first=0;prog_was_field=1;
             fprintf(stderr,"[som-ai] PROGRESS restored from the save state (slot %u): class %u (classless %u)\n",
                     prog.slot<SOM_PROG_SLOTS?prog.slot+1u:0u,(unsigned)disciplines.selected,(unsigned)disciplines.classless);

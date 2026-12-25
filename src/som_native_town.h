@@ -486,6 +486,9 @@ static inline int snt_solve_plan(const SomgModel *m,const SntResident *res,unsig
          * Leave the rest of the native town to the sample-trained WFC. */
         for(unsigned y=33;y<=37;y++)for(unsigned x=16;x<=24;x++)plan.mask[y*SOMG_W+x]=ground;
         if(!relaxed||relaxed==3)for(unsigned y=28;y<=34;y++)for(unsigned x=14;x<=26;x++)plan.mask[y*SOMG_W+x]=ground;
+        /* The party ends its walk-in at (18,37): that spot is in plain sight, not
+         * under a tree, also where any walkable tile does; the last tries drop it. */
+        if(a+2u<SNT_TRIES)for(unsigned y=36;y<=37;y++)plan.mask[y*SOMG_W+18u]=SOMG_MASK_OPEN;
         uint8_t mid[SNT_ROOMS_MAX][2];
         const int built=big&&a<SNT_TRIES-3u;           /* of set pieces; the last tries plan bare boxes */
         unsigned placed=rooms&&!built?snt_plan_rooms(&plan,&rng,rooms,tight,mid):0u;

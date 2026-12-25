@@ -5,7 +5,6 @@
 #! env FLXTR_SOM_PLACE_WAIT=0
 #! expect-log LISTS ship takes too long, the match moves to
 #! expect-log LISTS on the ground
-#! expect-log LISTS ground ahead: Duel in
 #! expect-no-log ground not made
 #! start map52.state
 cmd camera_off

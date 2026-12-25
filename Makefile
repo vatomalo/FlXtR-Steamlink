@@ -629,6 +629,19 @@ test-som-anatomy:
 	$(CC) $(CFLAGS) tests/som_anatomy_test.c -o build/som-anatomy-test
 	./build/som-anatomy-test
 
+.PHONY: test-som-paths
+test-som-paths:
+	mkdir -p build
+	$(CC) $(CFLAGS) -D_GNU_SOURCE tests/som_paths_test.c -o build/som-paths-test
+	./build/som-paths-test
+
+.PHONY: test-som-look
+test-som-look:
+	mkdir -p build
+	python3 tools/som_look_embed.py --check
+	$(CC) $(CFLAGS) tests/som_look_test.c -o build/som-look-test -lm
+	./build/som-look-test
+
 .PHONY: test-som-creator
 test-som-creator:
 	@mkdir -p build
@@ -753,6 +766,11 @@ test-som-arena-hub:
 	./build/som-arena-hub-test
 
 .PHONY: test-som-society
+test-som-npc-look:
+	@mkdir -p build
+	$(CC) $(CFLAGS) tests/som_npc_look_test.c -o build/som-npc-look-test -lm
+	./build/som-npc-look-test
+.PHONY: test-som-npc-look
 test-som-society:
 	mkdir -p build
 	$(CC) $(CFLAGS) tests/som_society_test.c -o build/som-society-test -lm

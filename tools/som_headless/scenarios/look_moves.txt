@@ -1,0 +1,47 @@
+# The look goes with the hero everywhere he is drawn: the Ukemi tumble the
+# core draws itself (hair and cloak on it) and Kage Bunshin's clones.
+#! start rabites.state
+#! expect-no-log cmd look_.* -> 0
+#! expect-log JUTSU Kage Bunshin no Jutsu: [12] clone
+expect u16 00DC == 130
+cmd camera_off
+frames 60
+cmd class_10
+cmd look_outfit_0_2
+cmd look_hair_0_head.81
+cmd look_colour_0_hair_3060d0
+cmd look_colour_0_upper_a02020
+cmd look_item_0_face_face.patch_left
+cmd look_item_0_cloak_cloak.long_both
+frames 40
+monster 0 -150 150
+monster 1 -150 -150
+monster 2 150 150
+shot plain
+hold A 1
+frames 3
+shot ukemi_a
+frames 3
+shot ukemi_b
+frames 4
+shot ukemi_c
+frames 60
+monster 0 -150 150
+monster 1 -150 -150
+monster 2 150 150
+hold LEFT,A 2
+frames 4
+shot side_a
+frames 4
+shot side_b
+frames 90
+cmd class_2
+frames 30
+monster 0 -150 150
+monster 1 -150 -150
+monster 2 150 150
+cmd gear_throw_2_6
+frames 40
+hold Y 2
+frames 40
+shot clones

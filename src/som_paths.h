@@ -32,9 +32,33 @@ static inline int som_data_access(const char *path,int mode){
 static inline int som_data_unlink(const char *path){
     char b[1024];return unlink(som_data_path(path,b,sizeof(b)));
 }
+#ifdef _WIN32
+__declspec(dllimport) int __stdcall MoveFileExA(const char *,const char *,unsigned long);
+#endif
+/* Replaces what is at `to` in one step, on every system: Windows' own rename
+ * refuses a file that exists, so records there were never written again. */
 static inline int som_data_rename(const char *from,const char *to){
     char a[1024],b[1024];
-    return rename(som_data_path(from,a,sizeof(a)),som_data_path(to,b,sizeof(b)));
+    from=som_data_path(from,a,sizeof(a));to=som_data_path(to,b,sizeof(b));
+#ifdef _WIN32
+    return MoveFileExA(from,to,1u|8u)?0:-1;       /* replace existing, write through */
+#else
+    return rename(from,to);
+#endif
+}
+/* A small file, whole or not at all: written beside it, on the disk, then put
+ * in its place. Whatever interrupts this, `path` is the old or the new one. */
+static inline int som_data_put(const char *path,const char *text,size_t n){
+    char temp[1024];
+    if(!n||snprintf(temp,sizeof(temp),"%s.tmp",path)>=(int)sizeof(temp))return 0;
+    FILE *f=som_data_fopen(temp,"wb");
+    if(!f)return 0;
+    int ok=fwrite(text,1,n,f)==n&&fflush(f)==0;
+    if(ok)ok=fsync(fileno(f))==0;
+    ok=fclose(f)==0&&ok;
+    if(ok)ok=som_data_rename(temp,path)==0;
+    if(!ok)som_data_unlink(temp);
+    return ok;
 }
 static inline int som_data_mkdir(const char *path,mode_t mode){
     char b[1024];return mkdir(som_data_path(path,b,sizeof(b)),mode);

@@ -1,0 +1,11 @@
+--- a/source/gfx.c
++++ b/source/gfx.c
+@@ -914,7 +914,7 @@
+          int32_t WinIdx = 0, NextPos = -1000;
+          int32_t t, O;
+          int32_t X;
+-         const bool use_atlas = flxtr_obj_lookup && PPU.OBJ[S].Palette >= 1 && PPU.OBJ[S].Palette <= 3;
++         const bool use_atlas = flxtr_obj_lookup && PPU.OBJ[S].Palette >= 1; /* heroes also wear 5-7: the lookup decides */
+ 
+          tiles += GFX.OBJVisibleTiles[S];
+          if (tiles <= 0)

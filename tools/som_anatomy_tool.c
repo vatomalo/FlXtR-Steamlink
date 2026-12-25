@@ -2,6 +2,8 @@
  *
  *   som_anatomy_tool ROM som_heads.bin OUTDIR [--overrides FILE] [--old]
  *
+ *   som_anatomy_tool ROM rigdb assets/som_rig/poses.txt src/som_rig_db.h
+ *
  * Every picture the three heroes can show is rendered from the ROM (every
  * animation script of the ordinary table and of the eight weapon tables,
  * every direction, left mirrored), into the same 48 x 48 canvas the game
@@ -23,6 +25,7 @@
  *
  * tools/som_anatomy_sheets.py runs it and turns the PPMs into PNGs. Nothing
  * from the ROM is written anywhere else; exit 1 when a check fails. */
+#define _POSIX_C_SOURCE 200809L
 #include <stdio.h>
 #include <time.h>
 #include <dirent.h>
@@ -39,7 +42,7 @@
 static const char *const hero_names[3]={"boy","girl","sprite"};
 static const char *const view_names[5]={"back","front","right","left","none"};
 static const char *const family_names[SOM_ANIM_FAMILY_COUNT]={"idle","walk","run","attack_prep","attack",
-    "recovery","guard","parry","dodge","hit","knockdown","cast","jump","technique","victory"};
+    "recovery","guard","parry","dodge","hit","knockdown","cast","jump","technique","victory","scene"};
 
 typedef struct {
     uint8_t img[SOM_RIG_BOX][SOM_RIG_BOX];
@@ -322,7 +325,15 @@ static int match_runtime(const char *dir){
     printf("runtime pictures %u, exactly a ROM picture %u\n",total,exact);
     return 0;
 }
+#include "som_rig_db_make.h"
 int main(int argc,char **argv){
+    if(argc==5&&!strcmp(argv[2],"rigdb")){
+        FILE *f=fopen(argv[1],"rb");static uint8_t rom[8u<<20];
+        if(!f){perror(argv[1]);return 2;}
+        const size_t n=fread(rom,1,sizeof(rom),f),off=n%0x8000u==512u?512u:0u;fclose(f);
+        SomArtRom g={rom+off,n-off,0};
+        return make_rig_db(&g,argv[3],argv[4]);
+    }
     if(argc<4){fprintf(stderr,"usage: %s ROM som_heads.bin OUTDIR [--overrides FILE] [--old]\n",argv[0]);return 2;}
     const char *outdir=argv[3];
     const char *override_path=NULL,*match_dir=NULL;int want_old=0;

@@ -1,0 +1,36 @@
+# Outfits: a monster close by, and the party changes into its fighting
+# clothes; what is worn is what the creator draws; the outfits are in the save
+# state and in the save's own file.
+#! start rabites.state
+#! expect-log LOOKS BOY changes to the combat outfit
+#! expect-log LOOKS BOY changes to the always outfit
+#! expect-log LOOKS occasion combat/always: BOY combat GIRL always SPRITE always
+#! expect-log LOOK outfits 0 combat
+#! expect-log LOOK item top top.mail both
+#! expect-log LOOKS parity BOY: [1-9][0-9]+ pixels the same, 0 different
+#! expect-no-log cmd look_.* -> 0
+frames 30
+cmd look_item_0_top_top.mail_both
+cmd look_colour_0_upper_4060c0
+cmd look_keep_0_combat
+cmd look_reset_0
+cmd look_wearing
+monster 0 60 0
+frames 20
+cmd look_wearing
+shot fighting
+cmd look_parity
+frames 2
+cmd look_print
+save wardrobe
+cmd look_drop_0_combat
+frames 5
+cmd look_wearing
+load wardrobe
+frames 10
+cmd look_wearing
+monster 0 -240 200
+monster 1 -240 -200
+monster 2 240 200
+frames 330
+cmd look_wearing

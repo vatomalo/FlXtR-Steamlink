@@ -54,7 +54,7 @@ static const char *const som_ai_model_names[SOM_AI_MODEL_COUNT] = {
 #define SOM_GAMBIT_P2_ITEM (SOM_GAMBIT_COUNT + 5u)     /* the AI plays player 2 */
 #define SOM_GAMBIT_WHACK_ITEM (SOM_GAMBIT_COUNT + 6u)  /* the whacked camera */
 #define SOM_GAMBIT_FIGHT_ITEM (SOM_GAMBIT_COUNT + 7u)  /* enemy fighting AI level */
-#define SOM_GAMBIT_CREATOR_ITEM (SOM_GAMBIT_COUNT + 8u) /* debug: the character creator in play */
+#define SOM_GAMBIT_CREATOR_ITEM (SOM_GAMBIT_COUNT + 8u) /* the character creator in play */
 #define SOM_GAMBIT_PARTY_P2 (SOM_GAMBIT_COUNT + 9u)
 #define SOM_GAMBIT_PARTY_P3 (SOM_GAMBIT_COUNT + 10u)
 #define SOM_GAMBIT_EXIT_ITEM (SOM_GAMBIT_COUNT + 11u)
@@ -394,7 +394,7 @@ static inline int som_gambit_line(const SomGambits *g, unsigned line, char out[3
         return 1;
     }
     if (item == SOM_GAMBIT_CREATOR_ITEM) {
-        snprintf(out, 33, "%s Character creator (debug)", mark);
+        snprintf(out, 33, "%s Looks and outfits", mark);
         return 1;
     }
     if (item == SOM_GAMBIT_PARTY_P2 || item == SOM_GAMBIT_PARTY_P3) {

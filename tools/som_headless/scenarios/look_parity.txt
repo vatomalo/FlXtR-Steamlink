@@ -1,0 +1,53 @@
+# One renderer (docs/SOM-APPEARANCE.md): what the creator draws of a picture
+# is what play shows, pixel for pixel, for all three heroes in every facing
+# and during a swing. A single different pixel fails.
+#! start party_field.state
+#! expect-log LOOKS parity BOY: [1-9][0-9]+ pixels the same, 0 different, 0 behind
+#! expect-log LOOKS parity GIRL: [1-9][0-9]+ pixels the same, 0 different
+#! expect-log LOOKS parity SPRITE: [1-9][0-9]+ pixels the same, 0 different
+#! expect-no-log LOOKS parity [A-Z]+: [0-9]+ pixels the same, [1-9]
+#! expect-no-log cmd look_.* -> 0
+cmd camera_off
+frames 30
+cmd look_hair_0_own.long
+cmd look_item_0_fringe_fringe.veil_right
+cmd look_item_0_face_face.patch_left
+cmd look_item_0_cloak_cloak.long_both
+cmd look_item_0_shoulder_shoulder.plate_left
+cmd look_colour_0_upper_a02020
+cmd look_colour_0_hair_c060a0
+cmd look_hair_1_head.a7
+cmd look_item_1_ear_ear.hoop_right
+cmd look_colour_1_upper_2050a0
+cmd look_item_2_head_head.hat_both
+cmd look_item_2_waist_waist.satchel_left
+frames 20
+hold DOWN 10
+cmd look_parity
+frames 2
+shot down
+hold RIGHT 10
+cmd look_parity
+frames 2
+shot right
+hold UP 10
+cmd look_parity
+frames 2
+shot up
+hold LEFT 10
+cmd look_parity
+frames 2
+shot left
+hold B 2
+frames 4
+cmd look_parity
+frames 2
+cmd look_parity
+frames 2
+cmd look_parity
+frames 2
+cmd look_parity
+frames 2
+frames 60
+cmd look_parity
+frames 2

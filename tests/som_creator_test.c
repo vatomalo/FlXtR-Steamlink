@@ -1,78 +1,118 @@
 #include <assert.h>
 #include <string.h>
+#include <ctype.h>
 #include "../src/som_creator.h"
+#include "../src/som_look_base.h"
 
+#define BIT(k) (1u<<RETRO_DEVICE_ID_JOYPAD_##k)
+static SomLookLibrary lib;
+static SomAppearance applied;
+static SomHeadPack hp;static SomWardrobe ward;
+static int send(SomCreator *m,int slot,unsigned b,const SomCreatorPointer *p){
+    return som_creator_input(m,slot,(uint16_t)b,p,&applied,&ward,0,&lib,&hp);
+}
+static int tap(SomCreator *m,unsigned b){const int r=send(m,0,b,NULL);send(m,m->active?0:-1,0,NULL);return r;}
+static void page(SomCreator *m,unsigned p){while(m->page!=p)tap(m,BIT(R));}
+static void row(SomCreator *m,unsigned kind,unsigned arg){
+    SomCreatorRow r[SOM_CREATOR_ROWS];const unsigned n=som_creator_rows(m,&lib,r);
+    for(unsigned i=0;i<n;i++)if(r[i].kind==kind&&r[i].arg==arg){while(m->row!=i)tap(m,BIT(DOWN));return;}
+    assert(!"row");
+}
 int main(void){
     static uint8_t ram[0x20000];
-    SomCreator menu={0};
-    const unsigned b=1u<<RETRO_DEVICE_ID_JOYPAD_B;
-    const unsigned a=1u<<RETRO_DEVICE_ID_JOYPAD_A;
-    const unsigned x=1u<<RETRO_DEVICE_ID_JOYPAD_X;
-    const unsigned down=1u<<RETRO_DEVICE_ID_JOYPAD_DOWN;
-    const unsigned up=1u<<RETRO_DEVICE_ID_JOYPAD_UP;
-    const unsigned right=1u<<RETRO_DEVICE_ID_JOYPAD_RIGHT;
-    const unsigned left=1u<<RETRO_DEVICE_ID_JOYPAD_LEFT;
-    const unsigned select=1u<<RETRO_DEVICE_ID_JOYPAD_SELECT;
-    const unsigned layers=(1u<<RETRO_DEVICE_ID_JOYPAD_L)|(1u<<RETRO_DEVICE_ID_JOYPAD_R);
     assert(som_creator_slot(ram)==-1);
     ram[0xA156]=ram[0xA20F]=3;
     assert(som_creator_slot(ram)==0);
-    assert(som_creator_input(&menu,0,b,0)==SOM_CREATOR_CAPTURE&&menu.active);
-    assert(som_creator_input(&menu,0,b,0)==SOM_CREATOR_CAPTURE&&menu.active);
-    assert(som_creator_input(&menu,0,left,0)==SOM_CREATOR_CAPTURE&&menu.skin==0);
-    assert(som_creator_input(&menu,0,right|layers,0)==SOM_CREATOR_CAPTURE&&menu.skin==1&&menu.layers==3);
-    assert(som_creator_input(&menu,0,select,0)==SOM_CREATOR_CAPTURE&&menu.layers==0);
-    assert(som_creator_input(&menu,0,0,0)==SOM_CREATOR_CAPTURE);
-    assert(som_creator_input(&menu,0,select,0)==SOM_CREATOR_CAPTURE&&menu.layers==3);
-    assert(som_creator_input(&menu,0,a,0)==SOM_CREATOR_CAPTURE&&!menu.active);
-    assert(som_creator_input(&menu,0,a,0)==SOM_CREATOR_CAPTURE);
-    assert(som_creator_input(&menu,0,0,0)==SOM_CREATOR_CAPTURE);
-    assert(som_creator_input(&menu,0,x,0)==SOM_CREATOR_CAPTURE&&menu.active&&!menu.skin&&!menu.layers);
-    assert(som_creator_input(&menu,0,b,0)==SOM_CREATOR_CONFIRM&&!menu.active);
-    assert(som_creator_input(&menu,0,b,0)==SOM_CREATOR_CAPTURE);
-    assert(som_creator_input(&menu,0,0,0)==SOM_CREATOR_CAPTURE);
-    assert(som_creator_input(&menu,0,b,0)==SOM_CREATOR_PASS);
-    assert(som_creator_input(&menu,2,0,4)==SOM_CREATOR_CAPTURE&&menu.skin==4);
-    assert(som_creator_input(&menu,2,right|layers,4)==SOM_CREATOR_CAPTURE&&menu.skin==4&&!menu.layers);
-    assert(som_creator_input(&menu,-1,0,4)==SOM_CREATOR_PASS&&!menu.active);
+    assert(som_look_pack_parse(&lib,som_look_base)&&!lib.errors);
+    som_appearance_init(&applied);
+    /* opens by itself, cancel keeps nothing, X opens again, accept confirms once */
+    {SomCreator m={0};
+     assert(send(&m,0,BIT(B),NULL)==SOM_CREATOR_CAPTURE&&m.active);
+     assert(send(&m,0,BIT(B),NULL)==SOM_CREATOR_CAPTURE&&m.active);          /* still held: not an accept */
+     send(&m,0,0,NULL);send(&m,0,BIT(RIGHT),NULL);assert(m.look.skin==1);send(&m,0,0,NULL);
+     assert(send(&m,0,BIT(A),NULL)==SOM_CREATOR_CAPTURE&&!m.active);
+     assert(send(&m,0,BIT(A),NULL)==SOM_CREATOR_CAPTURE&&send(&m,0,0,NULL)==SOM_CREATOR_CAPTURE);
+     assert(send(&m,0,BIT(B),NULL)==SOM_CREATOR_PASS);send(&m,0,0,NULL);
+     assert(send(&m,0,BIT(X),NULL)==SOM_CREATOR_CAPTURE&&m.active&&m.look.skin==0);
+     send(&m,0,0,NULL);assert(send(&m,0,BIT(B),NULL)==SOM_CREATOR_CONFIRM&&!m.active);
+     assert(send(&m,0,BIT(B),NULL)==SOM_CREATOR_CAPTURE);
+     assert(send(&m,-1,0,NULL)==SOM_CREATOR_PASS);}
+    /* hair: wraps, and the colour row below it */
+    {SomCreator m={0};send(&m,0,0,NULL);page(&m,SOM_CP_HAIR);row(&m,SOM_CR_HAIR,0);
+     tap(&m,BIT(LEFT));assert(!strcmp(m.look.hair,"own.spiky"));
+     tap(&m,BIT(RIGHT));assert(!strcmp(m.look.hair,"native"));
+     row(&m,SOM_CR_HAIRCOL,0);tap(&m,BIT(RIGHT));assert(m.look.hair_colour==1);}
+    /* every row of every page is reachable, steps both ways, and undo comes back to the start */
+    {SomCreator m={0};send(&m,0,0,NULL);m.anims=10;
+     for(unsigned p=0;p<SOM_CP_COUNT;p++){
+        page(&m,p);
+        SomCreatorRow r[SOM_CREATOR_ROWS];const unsigned n=som_creator_rows(&m,&lib,r);
+        assert(n&&n<SOM_CREATOR_ROWS);
+        for(unsigned i=0;i<n;i++){
+            tap(&m,BIT(RIGHT));
+            if(m.editing)tap(&m,BIT(B));
+            tap(&m,BIT(DOWN));assert(m.active);
+        }
+     }
+     for(unsigned i=0;i<200u;i++)tap(&m,BIT(L2));
+     som_creator_reset_page(&m,SOM_CP_BODY);}
+    /* outfits: an occasion wears the usual clothes until something is changed there; body and hair are shared */
+    {SomCreator m={0};SomAppearance got;SomWardrobe w;send(&m,0,0,NULL);
+     som_look_id_set(m.look.item[SOM_LS_TOP].id,"top.tunic");
+     page(&m,SOM_CP_CLOTHES);row(&m,SOM_CR_OCCASION,0);tap(&m,BIT(RIGHT));assert(m.occasion==SOM_WD_TOWN&&!strcmp(m.look.item[SOM_LS_TOP].id,"top.tunic"));
+     tap(&m,BIT(RIGHT));assert(m.occasion==SOM_WD_COMBAT&&!m.wardrobe.d[SOM_WD_TOWN].set);       /* only looked at: no outfit */
+     som_look_id_set(m.look.item[SOM_LS_TOP].id,"top.mail");m.look.build=2;
+     tap(&m,BIT(LEFT));assert(!strcmp(m.look.item[SOM_LS_TOP].id,"top.tunic")&&m.look.build==2&&m.wardrobe.d[SOM_WD_COMBAT].set);
+     tap(&m,BIT(RIGHT));assert(!strcmp(m.look.item[SOM_LS_TOP].id,"top.mail"));
+     {SomCreator k=m;som_creator_result(&k,&got,&w);}
+     assert(!strcmp(got.item[SOM_LS_TOP].id,"top.tunic")&&got.build==2&&w.d[SOM_WD_COMBAT].set&&!w.d[SOM_WD_TOWN].set);
+     row(&m,SOM_CR_SAME,0);tap(&m,BIT(Y));assert(!strcmp(m.look.item[SOM_LS_TOP].id,"top.tunic")&&!m.wardrobe.d[SOM_WD_COMBAT].set);
+     som_creator_result(&m,&got,&w);assert(!w.d[SOM_WD_COMBAT].set);}
+    /* undo and redo */
+    {SomCreator m={0};send(&m,0,0,NULL);
+     tap(&m,BIT(RIGHT));tap(&m,BIT(RIGHT));assert(m.look.skin==2);
+     tap(&m,BIT(L2));assert(m.look.skin==1);tap(&m,BIT(L2));assert(m.look.skin==0);
+     tap(&m,BIT(R2));tap(&m,BIT(R2));assert(m.look.skin==2);}
+    /* an item with sides, its colour through the sliders */
+    {SomCreator m={0};send(&m,0,0,NULL);page(&m,SOM_CP_FACE);row(&m,SOM_CR_ITEM,SOM_LS_FACE);
+     tap(&m,BIT(RIGHT));assert(m.look.item[SOM_LS_FACE].id[0]);
+     while(strcmp(m.look.item[SOM_LS_FACE].id,"face.patch"))tap(&m,BIT(RIGHT));
+     row(&m,SOM_CR_SIDE,SOM_LS_FACE);tap(&m,BIT(RIGHT));assert(m.look.item[SOM_LS_FACE].side==SOM_SIDE_RIGHT);
+     row(&m,SOM_CR_ITEMCOL,SOM_LS_FACE);tap(&m,BIT(Y));assert(m.editing==1);
+     tap(&m,BIT(DOWN));tap(&m,BIT(DOWN));assert(m.slider==2);
+     const int v=m.hsv[2];tap(&m,BIT(RIGHT));assert(m.hsv[2]>v||v==255);
+     tap(&m,BIT(B));assert(!m.editing&&m.active&&m.look.item[SOM_LS_FACE].colour.set);}
+    /* random fills only its own page; reset empties it; both can be undone */
+    {SomCreator m={0};send(&m,0,0,NULL);page(&m,SOM_CP_CLOTHES);tap(&m,BIT(SELECT));
+     assert(m.look.colour[SOM_LC_UPPER].set&&!m.look.skin&&!strcmp(m.look.hair,"native"));
+     row(&m,SOM_CR_RESET,0);tap(&m,BIT(Y));assert(som_appearance_native(&m.look));
+     tap(&m,BIT(L2));assert(m.look.colour[SOM_LC_UPPER].set);}
+    /* mouse and touch: a row's arrow, the page bar, a slider, accept */
+    {SomCreator m={0};send(&m,0,0,NULL);
+     SomCreatorPointer t={SOM_CREATOR_LIST_X+SOM_CREATOR_LIST_W-6,SOM_CREATOR_LIST_Y+4,1},up={0,0,0};
+     send(&m,0,0,&t);assert(m.look.skin==1);send(&m,0,0,&t);assert(m.look.skin==1);send(&m,0,0,&up);   /* one tap, one step */
+     t.x=SOM_CREATOR_LIST_X+70;send(&m,0,0,&t);assert(m.look.skin==0);send(&m,0,0,&up);
+     t=(SomCreatorPointer){SOM_CREATOR_LIST_X+SOM_CREATOR_LIST_W-6,36,1};send(&m,0,0,&t);assert(m.page==SOM_CP_FACE);send(&m,0,0,&up);
+     page(&m,SOM_CP_COLOURS);tap(&m,BIT(Y));assert(m.editing==1);
+     t=(SomCreatorPointer){SOM_CREATOR_LIST_X+20+120,SOM_CREATOR_LIST_Y+3*SOM_CREATOR_ROW_H+2,1};send(&m,0,0,&t);assert(m.slider==2);
+     send(&m,0,0,&t);assert(m.hsv[2]==255);send(&m,0,0,&up);
+     t=(SomCreatorPointer){200,208,1};send(&m,0,0,&t);assert(!m.editing&&m.active);send(&m,0,0,&up);
+     assert(send(&m,0,0,&t)==SOM_CREATOR_CONFIRM);}
     uint8_t palette[32]={0};
     som_creator_tint(palette,1,3);
     assert(!palette[10]&&!palette[11]&&palette[12]&&palette[14]);
     assert(!palette[8]&&!palette[16]&&!palette[30]);
     som_creator_tint(palette,0,3);
     assert(palette[10]&&palette[11]);
-    /* hair: Down to the hair row; Left/Right step through native and the
-     * game heads on offer (wrapping); Down to colour, Right; Up back. */
-    SomCreator h={0};
-    h.heads=3;                                     /* + 6 own-hair options (native..spiky): 0..8 */
-    assert(som_creator_input_hair(&h,1,0,0,7,4)==SOM_CREATOR_CAPTURE&&h.hair==7&&h.hair_colour==4&&h.row==0);
-    assert(som_creator_input_hair(&h,1,down,0,7,4)==SOM_CREATOR_CAPTURE&&h.row==1);
-    assert(som_creator_input_hair(&h,1,0,0,7,4)==SOM_CREATOR_CAPTURE);
-    assert(som_creator_input_hair(&h,1,right,0,7,4)==SOM_CREATOR_CAPTURE&&h.hair==8);
-    assert(som_creator_input_hair(&h,1,0,0,7,4)==SOM_CREATOR_CAPTURE);
-    assert(som_creator_input_hair(&h,1,right,0,7,4)==SOM_CREATOR_CAPTURE&&h.hair==0);
-    assert(som_creator_input_hair(&h,1,0,0,7,4)==SOM_CREATOR_CAPTURE);
-    assert(som_creator_input_hair(&h,1,left,0,7,4)==SOM_CREATOR_CAPTURE&&h.hair==8);
-    assert(som_creator_input_hair(&h,1,0,0,7,4)==SOM_CREATOR_CAPTURE);
-    assert(som_creator_input_hair(&h,1,down,0,7,4)==SOM_CREATOR_CAPTURE&&h.row==2);
-    assert(som_creator_input_hair(&h,1,0,0,7,4)==SOM_CREATOR_CAPTURE);
-    assert(som_creator_input_hair(&h,1,right,0,7,4)==SOM_CREATOR_CAPTURE&&h.hair_colour==5&&h.skin==0);
-    assert(som_creator_input_hair(&h,1,0,0,7,4)==SOM_CREATOR_CAPTURE);
-    assert(som_creator_input_hair(&h,1,up,0,7,4)==SOM_CREATOR_CAPTURE&&h.row==1);
-    /* no pack: native and the own-hair styles only */
-    SomCreator z={0};
-    assert(som_creator_input_hair(&z,0,0,0,5,0)==SOM_CREATOR_CAPTURE&&z.hair==5);
-    SomCreator z2={0};
-    assert(som_creator_input_hair(&z2,0,0,0,6,0)==SOM_CREATOR_CAPTURE&&z2.hair==0);
     /* a head pack: parse, roles, the hero's palette entry for each role */
-    static uint8_t pk[10+2*SOM_HEAD_ENTRY];
+    static uint8_t pk[10+2*SOM_HEAD_ENTRY3];
     memcpy(pk,"SOMHEAD3",8);pk[8]=2;
     uint8_t *e=pk+10;
     e[0]=0x9D;e[1]=10;e[4]=20;e[7]=30;e[10]=1;e[11]=200;e[12]=0;e[13]=0;
     e[41+256+5*16+5]=3;e[41+256+6*16+5]=6;e[41+256+7*16+5]=16;
     e[41+5*16+5]=6;e[41+2*256+5*16+5]=6;
     e[35]=0xFF;e[36]=0xFF;e[37]=7;e[38]=11;e[39]=0xFF;e[40]=0xFF;
-    SomHeadPack hp={0};
+    memset(&hp,0,sizeof(hp));
     assert(!som_heads_parse(&hp,pk,10));
     assert(som_heads_parse(&hp,pk,sizeof(pk))&&hp.count==2&&som_head_entry(&hp,0)[0]==0x9D&&!som_head_entry(&hp,2));
     assert(som_head_role(som_head_entry(&hp,0),1,5,5)==3&&som_head_role(som_head_entry(&hp,0),1,5,6)==6);
@@ -83,6 +123,16 @@ int main(void){
      assert(!som_head_eyes(som_head_entry(&hp,0),0,&x,&y));                     /* from behind: none */
      assert(som_head_eyes(som_head_entry(&hp,0),1,&x,&y)&&x==7&&y==11);
      x=y=0;assert(som_head_eyes(som_head_entry(&hp,0),2,&x,&y)&&x==7&&y==11);} /* side: the front's */
+    /* a version 3 file is read as four views: the left one a mirror, and says so */
+    {const uint8_t *h=som_head_entry(&hp,0);
+     assert(som_head_role(h,2,5,5)==6&&som_head_role(h,3,10,5)==6&&!som_head_role(h,3,5,5));
+     assert(h[SOM_HEAD_FROM+2]==SOM_HEAD_ROM&&h[SOM_HEAD_FROM+3]==SOM_HEAD_MIRROR&&!som_head_standins(h));
+     /* a version 4 file: its own left profile is kept as it is */
+     static uint8_t p4[10+SOM_HEAD_ENTRY];memcpy(p4,"SOMHEAD4\1\0",10);memcpy(p4+10,h,SOM_HEAD_ENTRY);
+     p4[10+SOM_HEAD_PIXELS+3*256+5*16+2]=0x83;p4[10+SOM_HEAD_FROM+3]=SOM_HEAD_AUTHORED;
+     SomHeadPack four;memset(&four,0,sizeof(four));assert(som_heads_parse(&four,p4,sizeof(p4))&&four.count==1);
+     assert(som_head_role(som_head_entry(&four,0),3,2,5)==3&&!som_head_role(som_head_entry(&four,0),2,13,5));
+     assert(!som_heads_parse(&four,p4,sizeof(p4)-1)&&!four.count);}
     uint8_t live[32]={0};
     live[2*13]=31;                                   /* entry 13: pure red */
     assert(som_head_index(e,0,6,live)==6&&som_head_index(e,1,5,live)==6&&som_head_index(e,2,7,live)==7);

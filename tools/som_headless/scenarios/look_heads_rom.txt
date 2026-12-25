@@ -1,0 +1,21 @@
+# No som_heads.bin (a phone, a PC): the core reads the game's heads from the
+# ROM in play, and play and creator still draw the same pixels.
+#! start party_field.state
+#! without som_heads.bin
+#! expect-log HEADS made from the ROM
+#! expect-log HEADS 39 game heads loaded, 39 rigged
+#! expect-log LOOKS parity GIRL: [1-9][0-9]+ pixels the same, 0 different
+#! expect-no-log LOOKS parity [A-Z]+: [0-9]+ pixels the same, [1-9]
+#! expect-no-log cmd look_.* -> 0
+cmd camera_off
+frames 30
+cmd look_hair_0_head.a4
+cmd look_hair_1_head.a7
+cmd look_hair_2_head.81
+frames 20
+hold DOWN 10
+cmd look_parity
+frames 2
+hold LEFT 10
+cmd look_parity
+frames 2

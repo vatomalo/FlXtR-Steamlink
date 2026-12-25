@@ -12,25 +12,15 @@ hold START 4
 frames 160
 hold B 4
 frames 160
-hold DOWN 4
+hold R 4
 frames 4
-hold RIGHT 4
-frames 4
-hold RIGHT 4
-frames 4
-# six own styles (native, bald, short, long, ponytail, spiky) come first:
-# five more to the second game head (81)
-hold RIGHT 4
+hold R 4
 frames 4
 hold RIGHT 4
 frames 4
 hold RIGHT 4
 frames 4
 hold RIGHT 4
-frames 4
-hold RIGHT 4
-frames 4
-hold DOWN 4
 frames 4
 hold RIGHT 4
 frames 4
@@ -48,7 +38,26 @@ hold RIGHT 4
 frames 4
 hold RIGHT 4
 frames 4
-shot creator_all
+hold RIGHT 4
+frames 4
+hold R 4
+frames 4
+hold R 4
+frames 4
+hold R 4
+frames 4
+hold R 4
+frames 4
+hold R 4
+frames 4
+hold R 4
+frames 4
+hold RIGHT 4
+frames 4
+hold RIGHT 4
+frames 4
+hold RIGHT 4
+frames 4
 hold B 10
 frames 30
 shot naming_page

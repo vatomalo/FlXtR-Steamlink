@@ -1,0 +1,28 @@
+# The creator with a finger or mouse only: a row's arrow, the page bar, the
+# preview (turns), accept.
+#! start field.srm
+#! expect-log LOOK skin 1
+#! expect-log CREATOR appearance accepted
+frames 900
+hold START 4
+frames 200
+hold B 4
+frames 200
+hold B 4
+frames 200
+hold B 4
+frames 400
+cmd creator_open
+frames 10
+touch 246 58 4
+frames 6
+shot skin
+touch 246 36 4
+frames 6
+shot face_page
+touch 50 100 4
+frames 6
+shot turned
+touch 210 208 4
+frames 40
+cmd look_print

@@ -32,20 +32,51 @@
 #define SOM_HEAD_SIZE 16
 #define SOM_HEAD_EYES 35u
 #define SOM_HEAD_PIXELS 41u
-#define SOM_HEAD_ENTRY (SOM_HEAD_PIXELS+3u*SOM_HEAD_SIZE*SOM_HEAD_SIZE)
+#define SOM_HEAD_ENTRY3 (SOM_HEAD_PIXELS+3u*SOM_HEAD_SIZE*SOM_HEAD_SIZE)
+/* Four views, numbered as SOM_RIG_*: back, front, right, left. "Right" is what
+ * a hero facing right shows: his own right side. The game draws one profile
+ * (facing right) and flips it, so version 4 keeps, per view, where the picture
+ * is from; nothing downstream flips a head any more.
+ * Entry: the 41 bytes of version 3, four 16 x 16 views, the left view's eye,
+ * then from[4]. A version 3 file is read as version 4 with a flipped left. */
+#define SOM_HEAD_LEFT_EYE (SOM_HEAD_PIXELS+4u*SOM_HEAD_SIZE*SOM_HEAD_SIZE)
+#define SOM_HEAD_FROM (SOM_HEAD_LEFT_EYE+2u)
+#define SOM_HEAD_ENTRY (SOM_HEAD_FROM+4u)
 #define SOM_HEADS_MAX 96u
-typedef struct { uint8_t *data; unsigned count; } SomHeadPack;
+enum { SOM_HEAD_NONE,                      /* not drawn, nothing to show */
+       SOM_HEAD_ROM,                       /* the game's own picture */
+       SOM_HEAD_MIRROR,                    /* the other profile in a mirror, and both sides are the same */
+       SOM_HEAD_STANDIN,                   /* the same on a head whose sides differ: not right, reported */
+       SOM_HEAD_AUTHORED };                /* replaced or completed by a look pack */
+/* raw: as read; data: with the look packs' corrections, made again when they change */
+typedef struct { uint8_t *data; unsigned count; uint8_t *raw; unsigned revision; } SomHeadPack;
 
-static inline void som_heads_free(SomHeadPack *p){free(p->data);p->data=NULL;p->count=0;}
+static inline void som_heads_free(SomHeadPack *p){free(p->data);free(p->raw);p->data=p->raw=NULL;p->count=0;}
+static inline uint8_t *som_head_pixels(uint8_t *e,unsigned view){return e+SOM_HEAD_PIXELS+view*SOM_HEAD_SIZE*SOM_HEAD_SIZE;}
+static inline void som_head_flip(uint8_t *to,const uint8_t *from){
+    uint8_t t[SOM_HEAD_SIZE*SOM_HEAD_SIZE];
+    for(unsigned y=0;y<SOM_HEAD_SIZE;y++)for(unsigned x=0;x<SOM_HEAD_SIZE;x++)t[y*SOM_HEAD_SIZE+x]=from[y*SOM_HEAD_SIZE+SOM_HEAD_SIZE-1u-x];
+    memcpy(to,t,sizeof(t));
+}
 static inline int som_heads_parse(SomHeadPack *p,const uint8_t *bytes,size_t size){
     som_heads_free(p);
-    if(!bytes||size<10u||memcmp(bytes,"SOMHEAD3",8))return 0;
+    if(!bytes||size<10u||memcmp(bytes,"SOMHEAD",7)||(bytes[7]!='3'&&bytes[7]!='4'))return 0;
     const unsigned n=bytes[8]|(unsigned)bytes[9]<<8;
-    if(!n||n>SOM_HEADS_MAX||size<10u+(size_t)n*SOM_HEAD_ENTRY)return 0;
-    p->data=(uint8_t*)malloc((size_t)n*SOM_HEAD_ENTRY);
-    if(!p->data)return 0;
-    memcpy(p->data,bytes+10,(size_t)n*SOM_HEAD_ENTRY);
-    p->count=n;
+    const size_t each=bytes[7]=='3'?SOM_HEAD_ENTRY3:SOM_HEAD_ENTRY;
+    if(!n||n>SOM_HEADS_MAX||size<10u+(size_t)n*each)return 0;
+    p->data=(uint8_t*)calloc(n,SOM_HEAD_ENTRY);p->raw=(uint8_t*)malloc((size_t)n*SOM_HEAD_ENTRY);
+    if(!p->data||!p->raw){som_heads_free(p);return 0;}
+    for(unsigned i=0;i<n;i++){
+        uint8_t *e=p->data+(size_t)i*SOM_HEAD_ENTRY;
+        memcpy(e,bytes+10+(size_t)i*each,each);
+        if(each==SOM_HEAD_ENTRY){for(unsigned v=0;v<4u;v++)if(e[SOM_HEAD_FROM+v]>SOM_HEAD_AUTHORED)e[SOM_HEAD_FROM+v]=SOM_HEAD_NONE;continue;}
+        som_head_flip(som_head_pixels(e,3u),som_head_pixels(e,2u));
+        const uint8_t *eye=e+SOM_HEAD_EYES+4u;
+        e[SOM_HEAD_LEFT_EYE]=eye[0]<SOM_HEAD_SIZE?(uint8_t)(SOM_HEAD_SIZE-1u-eye[0]):0xFFu;e[SOM_HEAD_LEFT_EYE+1u]=eye[1];
+        e[SOM_HEAD_FROM]=e[SOM_HEAD_FROM+1u]=e[SOM_HEAD_FROM+2u]=SOM_HEAD_ROM;e[SOM_HEAD_FROM+3u]=SOM_HEAD_MIRROR;
+    }
+    memcpy(p->raw,p->data,(size_t)n*SOM_HEAD_ENTRY);
+    p->count=n;p->revision++;
     return 1;
 }
 static inline const uint8_t *som_head_entry(const SomHeadPack *p,unsigned i){
@@ -53,17 +84,17 @@ static inline const uint8_t *som_head_entry(const SomHeadPack *p,unsigned i){
 }
 /* RGB of the source's own hair (dark, mid, light), k 0..2. */
 static inline const uint8_t *som_head_hair(const uint8_t *e,unsigned k){return e+1u+3u*(k<3u?k:2u);}
-/* The role at (x, y) of view 0 up, 1 down, 2 side (facing right). */
+/* The role at (x, y) of a view: 0 back, 1 front, 2 right, 3 left. */
 static inline uint8_t som_head_role(const uint8_t *e,unsigned view,int x,int y){
-    if(x<0||y<0||x>=SOM_HEAD_SIZE||y>=SOM_HEAD_SIZE||view>2u)return 0;
+    if(x<0||y<0||x>=SOM_HEAD_SIZE||y>=SOM_HEAD_SIZE||view>3u)return 0;
     return e[SOM_HEAD_PIXELS+view*SOM_HEAD_SIZE*SOM_HEAD_SIZE+(unsigned)y*SOM_HEAD_SIZE+(unsigned)x]&0x7Fu;
 }
-/* The head's eye centre in view 0-2 (the pack measured it): 1 if known.
+/* The head's eye centre in a view (the pack measured it): 1 if known.
  * A side view without one borrows the front's. */
 static inline int som_head_eyes(const uint8_t *e,unsigned view,int *x,int *y){
-    if(!e||view>2u)return 0;
-    const uint8_t *p=e+SOM_HEAD_EYES+2u*view;
-    if(p[0]==0xFFu&&view==2u)p=e+SOM_HEAD_EYES+2u;
+    if(!e||view>3u)return 0;
+    const uint8_t *p=view==3u?e+SOM_HEAD_LEFT_EYE:e+SOM_HEAD_EYES+2u*view;
+    if(p[0]==0xFFu&&view>=2u)p=e+SOM_HEAD_EYES+2u;
     if(p[0]==0xFFu)return 0;
     *x=p[0];*y=p[1];
     return 1;
@@ -91,33 +122,38 @@ static inline uint8_t som_head_index(const uint8_t *e,unsigned who,uint8_t role,
  * hairstyle (bit 0x80: above the brows, hair colours, what touches them).
  * Face, eyes, skin and shoulders are dropped: the hero keeps his own. */
 static inline uint8_t som_head_hair_role(const uint8_t *e,unsigned view,int x,int y){
-    if(x<0||y<0||x>=SOM_HEAD_SIZE||y>=SOM_HEAD_SIZE||view>2u||!e)return 0;
+    if(x<0||y<0||x>=SOM_HEAD_SIZE||y>=SOM_HEAD_SIZE||view>3u||!e)return 0;
     const uint8_t raw=e[SOM_HEAD_PIXELS+view*SOM_HEAD_SIZE*SOM_HEAD_SIZE+(unsigned)y*SOM_HEAD_SIZE+(unsigned)x];
     return raw&0x80u?(uint8_t)(raw&0x7Fu):0u;            /* the pack marked the hairstyle by shape */
 }
 /* ---- ManaRig: a ROM head worn on a hero picture (som_anatomy.h) ----
- * The head pack's three views (back, front, side facing right) are rigged
+ * The head pack's four views (back, front, right, left) are rigged
  * once per head with the same measurement as the heroes: the skull socket
  * is the eye line at the face's centre (front), the eye (side) and the
  * crown's centre plus the head's own crown-to-eye distance (back). */
 typedef struct {
     uint16_t asset_id;
-    uint8_t valid,hair_top[3],hair_l[3],hair_r[3],hair_bottom[3];
-    SomFrameRig view[3];                 /* 0 back, 1 front, 2 side (right) */
+    uint8_t valid,hair_top[4],hair_l[4],hair_r[4],hair_bottom[4];
+    unsigned revision;                   /* of the pack: a changed head is composed again */
+    SomFrameRig view[4];                 /* SOM_RIG_* */
+    int16_t skull2[4];                    /* each view's skull, x in half pixels */
 } SomHeadRig;
 static inline int som_head_rig_measure(const uint8_t *e,SomHeadRig *rig){
     memset(rig,0,sizeof(*rig));
     if(!e)return 0;
     rig->asset_id=e[0];
     uint8_t img[SOM_HEAD_SIZE][SOM_HEAD_SIZE];
-    const unsigned hints[3]={SOM_RIG_BACK,SOM_RIG_FRONT,SOM_RIG_RIGHT};
+    /* the left profile is measured in a mirror, as a right one, and turned back */
+    const unsigned hints[4]={SOM_RIG_BACK,SOM_RIG_FRONT,SOM_RIG_RIGHT,SOM_RIG_RIGHT};
     int front_drop=9;
-    for(unsigned v=0;v<3u;v++){
-        const unsigned order=v==0u?1u:v==1u?0u:2u;     /* front first: the back borrows its eye distance */
+    for(unsigned v=0;v<4u;v++){
+        const unsigned order=v==0u?1u:v==1u?0u:v;      /* front first: the back borrows its eye distance */
+        const int side=order>=2u,flip=order==3u;
         int top=SOM_HEAD_SIZE,l=SOM_HEAD_SIZE,r=-1,b=-1;
         for(int y=0;y<SOM_HEAD_SIZE;y++)for(int x=0;x<SOM_HEAD_SIZE;x++){
-            img[y][x]=som_head_role(e,order,x,y);
-            if(som_head_hair_role(e,order,x,y)){if(y<top)top=y;if(y>b)b=y;if(x<l)l=x;if(x>r)r=x;}
+            const int u=flip?SOM_HEAD_SIZE-1-x:x;
+            img[y][x]=som_head_role(e,order,u,y);
+            if(som_head_hair_role(e,order,u,y)){if(y<top)top=y;if(y>b)b=y;if(x<l)l=x;if(x>r)r=x;}
         }
         if(r<0)return 0;
         rig->hair_top[order]=(uint8_t)top;rig->hair_bottom[order]=(uint8_t)b;
@@ -127,90 +163,108 @@ static inline int som_head_rig_measure(const uint8_t *e,SomHeadRig *rig){
                             front_drop,4,3,f))return 0;
         /* the pack's measured eyes are the authored landmark where present */
         int ex,ey;
-        if(order!=0u&&som_head_eyes(e,order,&ex,&ey)&&(order==1u||e[SOM_HEAD_EYES+4u]!=0xFFu)){
+        if(order!=0u&&som_head_eyes(e,order,&ex,&ey)&&(order==1u||e[order==3u?SOM_HEAD_LEFT_EYE:SOM_HEAD_EYES+4u]!=0xFFu)){
+            if(flip)ex=SOM_HEAD_SIZE-1-ex;
+            /* the drawing outranks a mark more than two rows from every eye
+             * white that has skin beside it (81 and E5: marked in the hair) */
+            int wx=0,wy=0,wn=0,near=0;
+            for(int y=0;side&&y<SOM_HEAD_SIZE;y++)for(int x=0;x<SOM_HEAD_SIZE;x++){
+                if(img[y][x]!=15u)continue;
+                int face=0;
+                for(int d=-3;d<=3;d++)face|=x+d>=0&&x+d<SOM_HEAD_SIZE&&img[y][x+d]>=5u&&img[y][x+d]<=7u;
+                if(!face)continue;
+                wx+=x;wy+=y;wn++;
+                near|=y-ey<=2&&ey-y<=2;
+            }
+            if(wn&&!near){ex=wx/wn;ey=wy/wn;f->crown.y=(int16_t)top;}
+            else if(side&&!wn&&ex<5)ex=10;       /* he looks right: no eye at the back of the head (E9) */
             f->eye=(SomAnatomyPoint){(int16_t)ex,(int16_t)ey};f->skull=f->eye;
         }
-        f->view=(uint8_t)hints[order];
+        f->view=(uint8_t)order;
         f->source=SOM_RIG_SOURCE_AUTHORED;
+        {   /* the middle of the head in half pixels: between the eyes, else the hair's own */
+            int wl=99,wr=-1;
+            for(int y=f->skull.y-2;y<=f->skull.y+2;y++)for(int x=0;x<SOM_HEAD_SIZE;x++)
+                if(y>=0&&y<SOM_HEAD_SIZE&&img[y][x]==15u&&som_rig_class_at(&img[0][0],SOM_HEAD_SIZE,SOM_HEAD_SIZE,SOM_HEAD_SIZE,SOM_RIG_DONOR,x,y)==SOM_PX_EYE){
+                    if(x<wl)wl=x;
+                    if(x>wr)wr=x;
+                }
+            rig->skull2[order]=(int16_t)(side?2*(flip?SOM_HEAD_SIZE-1-f->skull.x:f->skull.x):order==1u&&wr>wl?wl+wr:l+r);
+        }
+        if(flip){
+            SomAnatomyPoint *pts[]={&f->crown,&f->eye,&f->skull,&f->chin,&f->neck,&f->ground,&f->pelvis,
+                                    &f->shoulder_l,&f->shoulder_r,&f->hand_l,&f->hand_r};
+            for(unsigned i=0;i<sizeof(pts)/sizeof(pts[0]);i++)pts[i]->x=(int16_t)(SOM_HEAD_SIZE-1-pts[i]->x);
+            rig->hair_l[order]=(uint8_t)(SOM_HEAD_SIZE-1-r);rig->hair_r[order]=(uint8_t)(SOM_HEAD_SIZE-1-l);
+        }
         if(order==1u)front_drop=f->skull.y-f->crown.y;
     }
     rig->valid=1;
     return 1;
 }
 static inline unsigned som_head_view_of(unsigned rig_view){
-    return rig_view==SOM_RIG_BACK?0u:rig_view==SOM_RIG_FRONT?1u:2u;
+    return rig_view<=SOM_RIG_LEFT?rig_view:SOM_RIG_RIGHT;
 }
 /* Where the head's 16 x 16 square goes on the picture (canvas pixels), for
- * the picture's view: socket to socket, the side view mirrored for a
- * left-facing picture by transforming the socket with the pixels. */
+ * the picture's view: socket to socket. Each profile has its own picture. */
 static inline SomAnatomyOrigin som_head_origin(const SomFrameRig *host,SomAnatomyPoint host_socket,
                                                const SomHeadRig *head,SomAttachMode mode){
     const unsigned v=som_head_view_of(host->view);
     const SomFrameRig *d=&head->view[v];
-    SomAnatomyPoint s=mode==SOM_ATTACH_NECK?d->neck:d->skull;
-    s=som_anatomy_transform(s,SOM_HEAD_SIZE,host->view==SOM_RIG_LEFT,1,1);
+    const SomAnatomyPoint s=mode==SOM_ATTACH_NECK?d->neck:d->skull;
     return som_anatomy_attach((SomAnatomyOrigin){0,0},host_socket,s);
 }
 typedef struct { unsigned drawn,kept_face,removed,skull; } SomHeadStats;
-/* Compose a ROM head's hairstyle onto picture img (canvas at screen bx0,
- * by0) as an edit (som_hair_styles.h): the hero's own hair above the chin
- * goes (skin inside the skull under the new hair, clear outside), the new
- * hair is drawn in the hero's palette, and the hero's face (skin and eye
- * whites from the brows down) is never covered. The new hair is marked
- * asymmetric: the proxy paints it where a tile is drawn twice mirrored.
- * One function for play, the creator preview and the offline tool. */
-static inline int som_head_compose(SomHairEdit *out,const uint8_t img[SOM_RIG_BOX][SOM_RIG_BOX],int bx0,int by0,
-                                   unsigned who,const SomFrameRig *host,SomAnatomyPoint socket,
+/* Compose a ROM head's hairstyle onto the upright picture up as an edit
+ * (som_hair_styles.h): the hero's own hair goes (som_head_strip), the new hair
+ * is drawn in his palette, and neither his face nor an arm before it is
+ * covered. The new hair is marked asymmetric: the proxy paints it where a tile
+ * is drawn twice mirrored. One function for play, the creator and the tools. */
+static inline int som_head_compose(SomHairEdit *out,const uint8_t up[SOM_RIG_BOX][SOM_RIG_BOX],unsigned who,
+                                   const SomFrameRig *host,const SomRigParts *parts,int socket2,int socket_y,
                                    const uint8_t *e,const SomHeadRig *head,const uint8_t pal[32],
                                    SomAnatomyOrigin *placed,SomHeadStats *stats){
     memset(out->px,0xFF,sizeof(out->px));memset(out->asym,0,sizeof(out->asym));out->any=0;
-    out->x0=bx0-SOM_EDIT_MARGIN;out->y0=by0-SOM_EDIT_MARGIN;
+    out->x0=-SOM_EDIT_MARGIN;out->y0=-SOM_EDIT_MARGIN;
     if(stats)memset(stats,0,sizeof(*stats));
-    if(!e||!head||!head->valid||!host||!host->valid||who>2u)return 0;
+    if(!e||!head||!head->valid||!host||!host->valid||host->hidden||who>2u)return 0;
     const unsigned v=som_head_view_of(host->view);
-    const int mirror=host->view==SOM_RIG_LEFT;
-    const SomAnatomyOrigin o=som_head_origin(host,socket,head,SOM_ATTACH_SKULL);
+    /* skull to skull, in half pixels: a face's middle lies between two */
+    const SomAnatomyOrigin o={(socket2-head->skull2[v]+256)/2-128,socket_y-head->view[v].skull.y};
     if(placed)*placed=o;
-    const int E=socket.y,cx=socket.x,a=host->skull_half;
-    const int new_top=o.y+head->hair_top[v];
-    const int chin=host->chin.y,back=host->view==SOM_RIG_BACK;
-    /* 1. the hero's own hair, and its outline, down to the chin */
-    for(int y=0;y<SOM_RIG_BOX&&y<=chin+(back?2:0);y++)for(int x=0;x<SOM_RIG_BOX;x++){
-        const unsigned k=som_rig_class_at(&img[0][0],SOM_RIG_BOX,SOM_RIG_BOX,SOM_RIG_BOX,who,x,y);
-        int old=k==SOM_PX_HAIR||k==SOM_PX_HAIR_EXTRA;
-        if(!old&&k==SOM_PX_OUTLINE&&y<E-2){
-            for(int dy=-1;dy<=1&&!old;dy++)for(int dx=-1;dx<=1;dx++){
-                const int nx=x+dx,ny=y+dy;
-                if(nx<0||ny<0||nx>=SOM_RIG_BOX||ny>=SOM_RIG_BOX)continue;
-                const unsigned n=som_rig_class_at(&img[0][0],SOM_RIG_BOX,SOM_RIG_BOX,SOM_RIG_BOX,who,nx,ny);
-                if(n==SOM_PX_HAIR||n==SOM_PX_HAIR_EXTRA){old=1;break;}
-            }
-        }
-        if(!old)continue;
-        /* the skull: rows from the new hair's top to the brows (to the neck
-         * from behind), a half ellipse as wide as the face */
-        const int bottom=back?E+2:E-2,dx=x-cx<0?cx-x:x-cx;
-        const int h=bottom-new_top>0?bottom-new_top:1;
-        const int in=y>=new_top&&y<=bottom&&(y>=E-3||dx*dx*h*h+(E-2-y)*(E-2-y)*a*a<=a*a*h*h)&&dx<=a;
-        uint8_t c=0;
-        if(in){c=(uint8_t)(dx>=a-1||y<=new_top?6u:7u);if(stats)stats->skull++;}
-        som_edit_put(out,x,y,c);
-        if(stats)stats->removed++;
-    }
-    /* 2. the new hair */
+    const int E=socket_y;
+    SomHeadStrip off={0,0,0};
+    som_head_strip(out,up,who,host,parts,o.y+head->hair_top[v],&off);
+    if(stats){stats->removed=off.removed;stats->skull=off.skull;}
     for(int hv=0;hv<SOM_HEAD_SIZE;hv++)for(int hu=0;hu<SOM_HEAD_SIZE;hu++){
-        const uint8_t role=som_head_hair_role(e,v,mirror?SOM_HEAD_SIZE-1-hu:hu,hv);
+        const uint8_t role=som_head_hair_role(e,v,hu,hv);
         if(!role)continue;
         const int x=o.x+hu,y=o.y+hv;
-        if(x>=0&&y>=0&&x<SOM_RIG_BOX&&y<SOM_RIG_BOX&&y>=E-1){
-            const unsigned k=som_rig_class_at(&img[0][0],SOM_RIG_BOX,SOM_RIG_BOX,SOM_RIG_BOX,who,x,y);
-            const int dx=x-host->skull.x<0?host->skull.x-x:x-host->skull.x;
-            if(k==SOM_PX_EYE||(k==SOM_PX_SKIN&&y<=chin&&dx<=a+1)){if(stats)stats->kept_face++;continue;}
-        }
+        if(som_head_keeps(parts,x,y)&&!(host->view==SOM_RIG_BACK&&y>E)){       /* down his back it falls over his arms */if(stats&&parts->at[y][x]==SOM_PT_FACE)stats->kept_face++;continue;}
         const int ex=x+SOM_EDIT_MARGIN,ey=y+SOM_EDIT_MARGIN;
         if(ex<0||ey<0||ex>=SOM_EDIT_BOX||ey>=SOM_EDIT_BOX)continue;
         out->px[ey][ex]=som_head_index(e,who,role,pal);out->asym[ey][ex]=1;out->any=1;
         if(stats)stats->drawn++;
+    }
+    /* 3. the bare skull shows only under or between the new hair: what sticks
+     * out in front of it (a helmet's or a hood's narrower side view) goes.
+     * The forehead rows stay, and so does a bald crown between its hair. */
+    for(int y=0;y<E-2&&y<SOM_RIG_BOX;y++){
+        const int ey=y+SOM_EDIT_MARGIN;
+        int l=SOM_EDIT_BOX,r=-1;
+        for(int x=0;x<SOM_EDIT_BOX;x++)if(out->asym[ey][x]){if(x<l)l=x;r=x;}
+        for(int x=0;x<SOM_RIG_BOX;x++){
+            const int ex=x+SOM_EDIT_MARGIN;
+            const uint8_t c=out->px[ey][ex];
+            if((c!=6u&&c!=7u)||out->asym[ey][ex])continue;
+            if(ex>l&&ex<r){                                   /* between two tufts no wider than a parting: air, not skin */
+                int a=ex,b=ex;while(a>l&&!out->asym[ey][a])a--;while(b<r&&!out->asym[ey][b])b++;
+                if(b-a>3)continue;
+            }
+            int under=0;
+            for(int up=0;up<ey&&!under;up++)under=out->asym[up][ex];
+            if(!under){out->px[ey][ex]=0;if(stats&&stats->skull)stats->skull--;}
+        }
     }
     return out->any;
 }
@@ -244,12 +298,13 @@ typedef struct {
     SomHeadCacheEntry entry[3][SOM_HEAD_CACHE_WAYS];
     unsigned next[3];
     unsigned long hits,misses;
+    uint8_t img[3][SOM_RIG_BOX][SOM_RIG_BOX],known[3];uint64_t picture[3];
 } SomHeadCache;
-static inline uint64_t som_head_cache_key(uint64_t fingerprint,unsigned hint,
+static inline uint64_t som_head_cache_key(uint64_t fingerprint,unsigned hint,unsigned revision,
                                           const uint8_t *e,const uint8_t pal[32],const SomRigOverride *fix){
     uint64_t h=fingerprint;
     const uint8_t extra[8]={(uint8_t)hint,e?e[0]:0u,(uint8_t)SOM_RIG_REVISION,(uint8_t)(fix?fix->dx:0),
-                            (uint8_t)(fix?fix->dy:0),(uint8_t)(fix!=NULL),0,0};
+                            (uint8_t)(fix?fix->dy:0),(uint8_t)(fix!=NULL),(uint8_t)revision,(uint8_t)(revision>>8)};
     for(unsigned i=0;i<8u;i++){h^=extra[i];h*=1099511628211ull;}
     for(unsigned i=0;pal&&i<32u;i++){h^=pal[i];h*=1099511628211ull;}
     h^=(uint64_t)(uintptr_t)e;h*=1099511628211ull;
@@ -262,32 +317,28 @@ static inline const SomHeadCacheEntry *som_head_dress(SomHeadCache *cache,
         const uint8_t *e,const SomHeadRig *head,const uint8_t pal[32],
         const SomRigOverride *overrides,size_t override_count){
     if(who>2u||!e||!head)return NULL;
-    const uint64_t fp=som_rig_fingerprint(&img[0][0],SOM_RIG_BOX*SOM_RIG_BOX,who);
+    /* the same picture as last frame: comparing is far cheaper than hashing */
+    if(!cache->known[who]||memcmp(cache->img[who],img,sizeof(cache->img[who]))){
+        memcpy(cache->img[who],img,sizeof(cache->img[who]));cache->known[who]=(uint8_t)(1u+(unsigned)som_rig_known(img,who));
+        cache->picture[who]=som_rig_fingerprint(&img[0][0],SOM_RIG_BOX*SOM_RIG_BOX,who);
+    }
+    const uint64_t fp=cache->picture[who];
     const SomRigOverride *fix=som_rig_override_find(overrides,override_count,fp,who);
-    const uint64_t key=som_head_cache_key(fp,hint,e,pal,fix);
+    const uint64_t key=som_head_cache_key(fp,cache->known[who]>1u?SOM_RIG_NONE:hint,head->revision,e,pal,fix);
     for(unsigned i=0;i<SOM_HEAD_CACHE_WAYS;i++)
         if(cache->entry[who][i].key==key){cache->hits++;return &cache->entry[who][i];}
     cache->misses++;
     SomHeadCacheEntry *c=&cache->entry[who][cache->next[who]++%SOM_HEAD_CACHE_WAYS];
     c->key=0;
-    uint8_t up[SOM_RIG_BOX][SOM_RIG_BOX];
-    if(!som_rig_measure_upright(img,who,hint,&c->rig,up))return NULL;
-    if(fix)c->rig.source=SOM_RIG_SOURCE_AUTHORED;
-    const SomAnatomyPoint socket=som_rig_socket(&c->rig,SOM_ATTACH_SKULL,fix);
-    if(!c->rig.orient){
-        som_head_compose(&c->edit,img,0,0,who,&c->rig,socket,e,head,pal,&c->placed,&c->stats);
-    }else{
-        /* lying: dress the upright picture, turn the edit back */
-        static SomHairEdit turned;
-        som_head_compose(&turned,up,0,0,who,&c->rig,socket,e,head,pal,&c->placed,&c->stats);
-        const unsigned back=(4u-c->rig.orient)&3u;
-        memset(c->edit.px,0xFF,sizeof(c->edit.px));memset(c->edit.asym,0,sizeof(c->edit.asym));
-        for(int y=0;y<SOM_EDIT_BOX;y++)for(int x=0;x<SOM_EDIT_BOX;x++){
-            const SomAnatomyPoint t=som_rig_turn((SomAnatomyPoint){(int16_t)x,(int16_t)y},back,SOM_EDIT_BOX);
-            c->edit.px[t.y][t.x]=turned.px[y][x];c->edit.asym[t.y][t.x]=turned.asym[y][x];
-        }
-        c->edit.x0=turned.x0;c->edit.y0=turned.y0;c->edit.any=turned.any;
-        const SomAnatomyPoint p=som_rig_turn((SomAnatomyPoint){(int16_t)c->placed.x,(int16_t)c->placed.y},back,SOM_RIG_BOX);
+    static uint8_t up[SOM_RIG_BOX][SOM_RIG_BOX];static SomRigParts parts;static SomHairEdit turned;
+    if(!som_rig_measure_parts(img,who,hint,&c->rig,up,&parts))return NULL;
+    int sx2=c->rig.skull2,sy=c->rig.skull.y;
+    if(fix){c->rig.source=SOM_RIG_SOURCE_AUTHORED;sx2+=2*fix->dx;sy+=fix->dy;}
+    SomHairEdit *to=c->rig.orient?&turned:&c->edit;
+    som_head_compose(to,(const uint8_t(*)[SOM_RIG_BOX])up,who,&c->rig,&parts,sx2,sy,e,head,pal,&c->placed,&c->stats);
+    if(c->rig.orient){                                   /* the edit turns back with the head */
+        som_edit_turn(&turned,&c->edit,4u-c->rig.orient);
+        const SomAnatomyPoint p=som_rig_turn((SomAnatomyPoint){(int16_t)c->placed.x,(int16_t)c->placed.y},4u-c->rig.orient,SOM_RIG_BOX);
         c->placed=(SomAnatomyOrigin){p.x,p.y};
     }
     som_rig_unturn(&c->rig);
@@ -321,6 +372,7 @@ static inline unsigned som_heads_edit_tiles(SomHeadTiles *out,unsigned who,const
         }
     }
     uint8_t mine[512];memset(mine,0,sizeof(mine));
+    static uint16_t cell[512][64];                       /* a full edit's shared tiles: where each of their pixels showed first */
     for(unsigned j=0;j<128u;j++){
         const uint8_t *o=oam+4u*j;
         if(!som_armour_piece(o,who))continue;
@@ -351,7 +403,14 @@ static inline unsigned som_heads_edit_tiles(SomHeadTiles *out,unsigned who,const
                 const unsigned ux=(q&1u)*8u+tx,uy=(q>>1)*8u+ty;
                 const int sx=px+(int)(hflip?15u-ux:ux),sy=py+(int)(vflip?15u-uy:uy);
                 const int cx=sx-ed->x0,cy=sy-ed->y0;
-                if(cx<0||cy<0||cx>=SOM_EDIT_BOX||cy>=SOM_EDIT_BOX||ed->px[cy][cx]==0xFFu)continue;
+                if(cx<0||cy<0||cx>=SOM_EDIT_BOX||cy>=SOM_EDIT_BOX||(ed->px[cy][cx]==0xFFu&&!(shared&&ed->full)))continue;
+                if(shared&&ed->full){                    /* both places agree: the tile; else clear, and both are painted */
+                    const unsigned at=ty*8u+tx,v=ed->px[cy][cx]==0xFFu?0u:ed->px[cy][cx];
+                    if(!mine[tile]){cell[tile][at]=(uint16_t)(cy*SOM_EDIT_BOX+cx);dst[at]=(uint8_t)v;done[cy][cx]=1;}
+                    else if(dst[at]==v)done[cy][cx]=1;
+                    else{const unsigned f=cell[tile][at];dst[at]=0;done[cy][cx]=0;done[f/SOM_EDIT_BOX][f%SOM_EDIT_BOX]=0;}
+                    touched=1;continue;
+                }
                 if(shared&&ed->asym[cy][cx])continue;    /* painted instead */
                 dst[ty*8u+tx]=ed->px[cy][cx];done[cy][cx]=1;touched=1;
             }

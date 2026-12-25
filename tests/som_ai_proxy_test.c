@@ -674,7 +674,7 @@ int main(void){
             static uint8_t box[16+SOM_SS_HEADER+3*SOM_SS_FRAME+SOM_PROG_TRAILER_SIZE+65536];
             const size_t box_size=retro_serialize_size();
             assert(box_size==16+SOM_SS_HEADER+3*SOM_SS_FRAME+SOM_PROG_TRAILER_SIZE+som_world_text_bound(&world)+
-                   SOM_MODE_STATE_SIZE&&box_size<=sizeof(box));
+                   SOM_MODE_STATE_SIZE+SOM_SS_FRAME+SOM_LOOK_PARTY_TEXT&&box_size<=sizeof(box));
             const unsigned objects=som_world_active_count(&world);
             {for(unsigned h_=0;h_<3u;h_++)disciplines.level[h_][3]=6;}fake_core_state[0]=43;
             assert(retro_serialize(box,box_size));
@@ -700,7 +700,14 @@ int main(void){
             {for(unsigned h_=0;h_<3u;h_++)disciplines.level[h_][3]=2;}som_world_spawn(&world,SOM_OBJ_KIND_STONE,52,0,160,100,SOM_OBJ_NONE);
             assert(retro_unserialize(box,world_payload+10)&&disciplines.level[0][3]==6&&som_world_active_count(&world)==objects+1u);
             assert(retro_unserialize(box,16)&&fake_core_state[0]==43);              /* core bytes only */
-            /* the mode lifecycle's record (A6), the last frame: back after a load; none -> outside */
+            /* the looks: back after a load; a state without them: the record's three bytes */
+            {SomAppearance a;som_appearance_init(&a);a.skin=2;a.colour[SOM_LC_UPPER]=(SomLookColour){1,10,20,30};
+             som_look_id_set(a.item[SOM_LS_CLOAK].id,"cloak.long");som_look_set(1,&a);
+             assert(retro_serialize(box,box_size));
+             SomAppearance plain;som_appearance_init(&plain);som_look_set(1,&plain);
+             assert(retro_unserialize(box,box_size)&&!memcmp(&party_look[1],&a,sizeof(a)));
+             som_look_set(1,&plain);}
+            /* the mode lifecycle's record (A6), a later frame: back after a load; none -> outside */
             som_mode_reset(&mode_state);som_mode_begin(&mode_state,SOM_MODE_REGION,mocked_wram,SOM_MODE_NO_TRANSITION,NULL,0);
             const size_t mode_size=retro_serialize_size();
             assert(mode_size<=sizeof(box)&&retro_serialize(box,mode_size));
@@ -1465,7 +1472,7 @@ int main(void){
             assert(m.cursor==SOM_GAMBIT_FIGHT_ITEM);
             assert(som_gambit_press(&m,1u<<RETRO_DEVICE_ID_JOYPAD_DOWN)==SOM_GAMBIT_NONE);
             assert(m.cursor==SOM_GAMBIT_CREATOR_ITEM);                     /* debug: the creator */
-            assert(som_gambit_line(&m,SOM_GAMBIT_CREATOR_ITEM+1u,text)&&strstr(text,"Character creator"));
+            assert(som_gambit_line(&m,SOM_GAMBIT_CREATOR_ITEM+1u,text)&&strstr(text,"Looks and outfits"));
             assert(som_gambit_press(&m,1u<<RETRO_DEVICE_ID_JOYPAD_B)==SOM_GAMBIT_CREATOR&&m.open);
             assert(som_gambit_press(&m,1u<<RETRO_DEVICE_ID_JOYPAD_DOWN)==SOM_GAMBIT_NONE);
             assert(m.cursor==SOM_GAMBIT_PARTY_P2);

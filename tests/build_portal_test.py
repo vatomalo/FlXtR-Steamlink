@@ -190,6 +190,21 @@ print('Build complete.',flush=True)
         code, _ = self.request('GET', '/api/jobs/' + job['id'] + '/artifacts/unexpected.bin')
         self.assertEqual(code, 404)
 
+    def test_som_core_for_all_platforms(self):
+        status, job = self.create(platform='som-core', arch='all', channel='testing', publish=False)
+        self.assertEqual(status, 202)
+        for _ in range(100):
+            job = self.store.read(self.store.folder(job['id']))
+            if job['status'] not in ('queued', 'running'):
+                break
+            time.sleep(0.05)
+        self.assertEqual(job['status'], 'succeeded', job)
+        args = json.loads((self.source / 'arguments.json').read_text())
+        self.assertEqual(args[:5], ['--som-core', '--som-target', 'all', '--channel', 'testing'])
+        self.assertIn('--no-publish', args)
+        page = (Path(__file__).resolve().parents[1] / 'web/skyloft/index.html').read_text()
+        self.assertIn("if(select.dataset.kind!=='som'){select.replaceChildren(new Option('All platforms", page)
+
     def test_som_core_rejects_unknown_targets_and_channels(self):
         for values in [dict(platform='som-core', arch='armv7'), dict(platform='som-core', arch='universal'),
                        dict(platform='som-core', arch='steamlink-armv7', channel='nightly'),

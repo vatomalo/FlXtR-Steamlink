@@ -241,10 +241,11 @@ static const char *back[]={
                 im[y+2][x+4]=(uint8_t)(ch=='.'?0:ch<='9'?ch-'0':ch-'A'+10);
             }
             SomMonkHead h;
-            assert(som_monk_head(im,0,&h));
-            if(i==0){assert(h.art==som_monk_front&&h.y==2+12-9);}
-            if(i==1){assert(h.art==som_monk_side&&!h.mirror&&h.y==2+10-9);}
-            if(i==2){assert(h.art==som_monk_back&&h.y==2+9-9);}
+            (void)im;
+            som_monk_head((unsigned[]){1u,2u,0u}[i],2*12,20,&h);
+            if(i==0){assert(h.art==som_monk_front&&h.y==20-9&&h.x==12-SOM_MONK_FRONT_W/2);}
+            if(i==1){assert(h.art==som_monk_side&&!h.mirror&&h.y==20-10&&h.x==12-11);}
+            if(i==2){assert(h.art==som_monk_back&&h.y==20-12);}
             for(int v=0;v<h.h;v++)assert((int)strlen(h.art[v])==h.w);
         }
     }

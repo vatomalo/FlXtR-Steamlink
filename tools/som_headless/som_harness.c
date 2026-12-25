@@ -15,6 +15,7 @@
  *   stick DIR N              push player 1's left analogue stick UP, DOWN,
  *                            LEFT or RIGHT (full) for N frames, then centre
  *   stick2 DIR N             the same on player 2's pad
+ *   touch X Y N              press the picture at base pixel (X, Y) for N frames
  *   cmd TEXT                 flxtr_som_ai_command(TEXT) (proxy only)
  *   shot NAME                write OUTDIR/NAME.ppm of the last frame
  *   peek                     print hero, monster slots and HUD fields
@@ -81,6 +82,7 @@ static unsigned frame_w,frame_h,pixel_format;
 static size_t frame_pitch;
 static uint16_t buttons,buttons2;
 static int16_t stick_axis[2][2];   /* [port][x,y], left analogue */
+static int16_t touch_x,touch_y;static int touch_down;    /* RETRO_DEVICE_POINTER */
 static int training;
 static const char *outdir=".";
 
@@ -114,6 +116,8 @@ static void poll(void){}
 static int16_t input(unsigned port,unsigned device,unsigned index,unsigned id){
     if(port<=1u&&(device&RETRO_DEVICE_MASK)==RETRO_DEVICE_ANALOG&&index==RETRO_DEVICE_INDEX_ANALOG_LEFT)
         return id<=1u?stick_axis[port][id]:0;
+    if(!port&&!index&&(device&RETRO_DEVICE_MASK)==RETRO_DEVICE_POINTER)
+        return id==RETRO_DEVICE_ID_POINTER_X?touch_x:id==RETRO_DEVICE_ID_POINTER_Y?touch_y:id==RETRO_DEVICE_ID_POINTER_PRESSED?(int16_t)touch_down:0;
     if(port>1u||index||(device&RETRO_DEVICE_MASK)!=RETRO_DEVICE_JOYPAD)return 0;
     const uint16_t now=port?buttons2:buttons;
     if(id==RETRO_DEVICE_ID_JOYPAD_MASK)return (int16_t)now;
@@ -617,6 +621,10 @@ int main(int argc,char **argv){
             stick_axis[port][0]=x;stick_axis[port][1]=y;
             for(unsigned long i=0;i<k;i++){run();frame++;}
             stick_axis[port][0]=stick_axis[port][1]=0;
+        }else if(sscanf(line,"touch %63s %63s %lu",a,b,&k)==3){
+            touch_x=(int16_t)((atoi(a)*2+1)*0x7FFF/256-0x7FFF);touch_y=(int16_t)((atoi(b)*2+1)*0x7FFF/224-0x7FFF);touch_down=1;
+            for(unsigned long i=0;i<k;i++){run();frame++;}
+            touch_down=0;
         }else if(!strncmp(line,"cmd ",4)){
             if(!command){fputs("[harness] FAIL core is not the AI proxy\n",stderr);return 2;}
             fprintf(stderr,"[harness] cmd %s -> %d\n",line+4,command(line+4));

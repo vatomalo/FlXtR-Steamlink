@@ -568,7 +568,7 @@ static void som_art_mask_entry(SomArtOut *o,const uint8_t *image,SomArtWindow w,
     som_art_entry(o,kind,9u,frame,1u,colours);
     som_art_frame(o,image,SOM_ART_CANVAS,112,140,1u,&b);
 }
-static int som_art_weapon_masks(const uint8_t *rom,size_t size,SomArtOut *o){
+static inline int som_art_weapon_masks(const uint8_t *rom,size_t size,SomArtOut *o){
     SomArtRom g={rom,size,0};
     const size_t area=SOM_ART_CANVAS*SOM_ART_CANVAS;
     uint8_t *mem=malloc(4u*area);
@@ -804,7 +804,7 @@ static int som_art_bottom(const uint8_t *cell){
     for(int y=SOM_ART_CELL-1;y>=0;y--)for(int x=0;x<SOM_ART_CELL;x++)if(cell[y*SOM_ART_CELL+x])return y;
     return 0;
 }
-static int som_art_hero_moves(const uint8_t *rom,size_t size,SomArtOut *o){
+static inline int som_art_hero_moves(const uint8_t *rom,size_t size,SomArtOut *o){
     static const uint8_t tumble[3][6]={{47,142,143,144,145,47},{49,138,139,140,141,49},{45,134,135,136,137,45}};
     static const uint8_t tumble_ticks[6]={2,3,3,3,3,4};
     /* up, down, side: the side is now a jump like the other two (crouch 45,

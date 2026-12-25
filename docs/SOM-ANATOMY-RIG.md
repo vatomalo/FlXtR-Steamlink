@@ -67,6 +67,46 @@ technique and victory in all four views. Its findings are in
 7. **The preview and gameplay used different pixels.** The creator drew a
    matte with a template neck; gameplay drew live tiles.
 
+## Checked poses (2026-12-25)
+
+Measuring the picture's pixels put the neck at a hand or shoulder in leaning,
+lying and overhead poses, and hair followed it. So every hero picture now has a
+rig that was checked by eye, and the measurement is only the fallback:
+
+1. an authored correction for one exact picture (`som_anatomy_overrides.txt`);
+2. the checked pose, found by the hash of the trimmed picture (`som_rig_db.h`);
+3. a picture cut by the screen edge: the rig of the whole picture it is an
+   exact part of (`som_rig_play.h`);
+4. measured, helped by the animation family;
+5. measured from the pixels alone.
+
+4 and 5 write `ANATOMY unknown picture` to the log, once per picture.
+
+- `assets/som_rig/poses.txt`: 636 poses (212 of each hero), with view, skull,
+  neck, turn of head and body, and corrections. Numbers only, no game art.
+- `scripts/som-rig.py make`: poses.txt and the player's ROM -> `src/som_rig_db.h`
+  (hashes and sockets of 2112 pictures). It fails when the ROM has a hero frame
+  nobody checked, including frames only the story shows.
+- Head and body turn separately (`turn`, `torso`): hair and headgear follow the
+  skull, neck items the neck, clothes and class outfits the body.
+
+One frame now and then the sprite table is half a picture ahead of the screen;
+the picture before is then dressed at its old place, because that is what shows.
+
+To correct a socket: `scripts/som-rig.py bench HERO [POSE ..]` (original,
+measured rig, checked rig, long hair, braid, borrowed head with scarf,
+silhouette), edit the line in poses.txt, then `make` and `check`.
+`som-rig.py anims HERO [WEAPON ..]` draws whole animations. For a picture that
+is logged as unknown, run with `FLXTR_SOM_RIG_LOG=FILE` and give FILE to
+`som-rig.py logged`.
+
+Checks: `som_look_tool check` compares hair with the eyes as drawn, and the neck
+with head and clothes, over every animation. The scenarios `rig_watch_boy`,
+`_girl` and `_sprite` do it in play (`look_watch_on`/`off`): eight weapons in
+four directions, charged blows, sixteen classes, dodge and spells; each frame
+must have a checked rig, show the dressed picture and leave none of the game's
+own hair.
+
 ## The rig
 
 `som_rig_measure` takes a 48×48 picture of palette indexes (the pieces'
@@ -212,6 +252,10 @@ overrides load once.
 three heroes miss at once could cost about 2 ms. Measure with the headless
 `bench` on the Link only while the game is not running there.
 
+Checked poses, 2026-12-25, `look_bench` on x86 against main: whole party dressed
+55.9 against about 53 µs a frame, plain party 30.9 against 27.5 µs, slowest
+single frame about 0.64 against 0.34–0.47 ms. **Not measured on the Steam Link.**
+
 ## Limits
 
 - All 39 ROM heads are hair overlays on the three native bodies. There are no
@@ -220,8 +264,7 @@ three heroes miss at once could cost about 2 ms. Measure with the headless
   look, and that id is its stable asset id.
 - All 39 heads grade *good* on all three bodies. The *rough* and *poor*
   labels are implemented but nothing triggers them today.
-- The boy's prepared bald and hair frames (`som_hair_bald.bin`) still draw
-  own-hair styles 1–5 on the leader. Own-hair styles take their view from the
-  picture now, with the facing byte only as a fallback.
+- Own-hair styles of all three heroes hang from the checked head. The boy's
+  prepared frames (`som_hair_bald.bin`) are still loaded, but no longer drawn.
 - Hair is drawn in his own tiles and painted beside them. It cannot pass
   behind a shoulder or a weapon the game draws in the same tile.

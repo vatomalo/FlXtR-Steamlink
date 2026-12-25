@@ -629,7 +629,7 @@ static int som_exp_command(const char *command){
     uint8_t *ram=som_live_wram();unsigned seed;char land[32]="";
     if(!ram||!on_turbo)return 0;
     if(!strncmp(command,"expedition_pilot",16)){expedition.pilot=strstr(command,"off")?0:strstr(command,"walk")?3:strstr(command,"healed")?2:1;return expedition.phase!=EXP_OFF;}
-    if(!strcmp(command,"expedition_look")&&expedition.phase!=EXP_OFF){      /* the plan around the party, and who stands where */
+    if(!strcmp(command,"expedition_look")&&(som_word(ram+0xDC)&0x1FFu)==SNT_MAP){      /* the plan around the party, and who stands where */
         const uint8_t *h=ram+0xE000u+0x200u*(som_pad1_member_in(ram)%3u);
         const int cx=(int)som_word(h+2)/16,cy=(int)som_word(h+4)/16;
         for(int y=cy-7;y<=cy+7;y++){

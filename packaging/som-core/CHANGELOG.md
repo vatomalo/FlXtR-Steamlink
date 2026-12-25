@@ -6,6 +6,19 @@ device-verified without a play session.
 
 ## 0.9.0-alpha.1 (Christmas alpha candidate)
 
+Convergence, 2026-12-25 (real-ROM and unit; not played on a device):
+- New: Tandem techniques. Two heroes hitting one monster in turn make an opening
+  (it glows); the player's next blow strikes together with the partner. 21 kinds,
+  by the two classes.
+- New: the towns hear how arena matches, treks, Night Work and games came out.
+  After a theft nobody knows it was you, unless you say so.
+- New: 164 residents with homes, work and talks of their own.
+- Fixed: the girl and the sprite never got their ultimate. Every class has one
+  that counts; companions use theirs.
+- Fixed: a Monk can counter with X also when the ultimate is ready.
+- Fixed: a Night Work contract could not be finished when a chest lay in the way out.
+- Fixed: the music box no longer shows in the opening and after a game over.
+
 Qualification, 2026-12-25 (real-ROM and unit; not played on a device):
 - Fixed: companions cast attack spells at villagers and shopkeepers.
 - Fixed: a hero fighting alone who was made small could do nothing for minutes;

@@ -12673,6 +12673,50 @@ static void som_super_hit(const uint8_t *ram,unsigned who,int slot,unsigned amou
         fprintf(stderr,"[som-ai] ULTIMATE %s %s ready\n",som_party_names[who],super_names[cls]);
     }
 }
+/* ---- Tandem techniques (src/som_tandem.h) --------------------------------- */
+#include "som_tandem.h"
+static SomTandem tandem;
+static uint32_t tandem_cursor;
+static void som_tandem_strike(uint8_t *ram,unsigned k,unsigned who,unsigned mate){
+    uint8_t *m=ram+0xE600u+0x200u*k,*pair[2]={ram+0xE000u+0x200u*who,ram+0xE000u+0x200u*mate};
+    const unsigned a=std_role(som_disc_member_class(&disciplines,who)),b=std_role(som_disc_member_class(&disciplines,mate));
+    const StdBlow s=std_blow(a,b,(pair[0][0x181]+pair[1][0x181])/2u+1u);
+    const char *name=std_name(a,b);
+    std_rest(&tandem,s.rest,frame_number);
+    som_damage_queue(m,s.damage,who,SOM_ABIL_TANDEM);
+    if(s.slow)(void)som_time_apply(&temporal,k,50u,s.slow,who,m[0x180],m[0x180]>=0x57u);
+    unsigned others=0;
+    for(unsigned j=0;s.around&&j<3u;j++){
+        uint8_t *o=ram+0xE600u+0x200u*j;
+        if(j==k||(int)j==familiar.slot||!som_bun_monster_alive(o)||((o[0x0B]^m[0x0B])&0x80u)||
+           abs((int)som_word(o+2)-(int)som_word(m+2))+abs((int)som_word(o+4)-(int)som_word(m+4))>56)continue;
+        som_damage_queue(o,s.around,who,SOM_ABIL_TANDEM);others++;
+    }
+    for(unsigned i=0;i<2u;i++){
+        const unsigned h=i?mate:who,hp=som_word(pair[i]+0x182),max=som_word(pair[i]+0x184),up=hp+max*s.heal/100u;
+        if(s.heal&&hp&&hp<max)som_put_word(pair[i]+0x182,(uint16_t)(up>max?max:up));
+        if(s.meter&&frame_number>=super_until[h])super_meter[h]=super_meter[h]+s.meter>100u?100u:super_meter[h]+s.meter;
+    }
+    som_bun_boom(bunshin_booms,som_word(m+2),som_word(m+4),2,frame_number);
+    fprintf(stderr,"[som-ai] TANDEM %s with %s: %s on monster %u, %u damage, %u beside, slow %u, heal %u\n",som_party_names[who],som_party_names[mate],name,k,
+            s.damage,others,s.slow,s.heal);
+    char msg[40];snprintf(msg,sizeof(msg),"^%s",name);som_overlay_say(&overlay,msg,SOM_MESSAGE_FRAMES/2u);
+}
+static void som_tandem_frame(uint8_t *ram){
+    const SomCombatEvent *e;
+    while((e=som_cev_next(&combat,&tandem_cursor))){
+        if(e->kind!=SOM_CEV_DAMAGE||e->owner>=3u||e->target<3u||e->target>=6u||!e->damage||
+           (e->src!=SOM_CSRC_WEAPON&&!(e->src==SOM_CSRC_PROXY&&(e->ability==SOM_ABIL_CLASS_ATTACK||e->ability==SOM_ABIL_ALLY_TECH||e->ability==SOM_ABIL_MAGE_BOLT))))continue;
+        const unsigned k=e->target-3u,who=e->owner;unsigned mate=STD_NONE;
+        if((int)k==familiar.slot)continue;
+        const int played=who==som_pad1_member_in(ram)||who==som_pad2_member(ram);
+        const int r=std_hit(&tandem,k,e->target_gen,who,played,e->frame,&mate);
+        if(r==STD_OPENED)fprintf(stderr,"[som-ai] TANDEM opening on monster %u\n",k);
+        if(r!=STD_STRUCK||!som_bun_monster_alive(ram+0xE600u+0x200u*k))continue;
+        const uint8_t *p=ram+0xE000u+0x200u*mate;
+        if(p[0]==1u&&som_word(p+0x182))som_tandem_strike(ram,k,who,mate);
+    }
+}
 static unsigned som_super_pct(unsigned who,unsigned cls,unsigned pct){
     if(who>=3u)return pct;
     som_super_sync(who,cls);
@@ -21340,6 +21384,10 @@ static int som_light_gather(const uint8_t *ram,int menu){
     const unsigned map=som_bun_u16(ram+0xDCu);
     const int dark=light_scene.target<SOM_LIGHT_ONE;
     if(stealth.snuffed&&stealth.snuff_map!=map)stealth.snuffed=0;   /* relit on a new map */
+    for(unsigned k=0;k<3u;k++)if(std_open(&tandem,k,frame_number)){       /* an opening for two: a pulse of light on the monster */
+        const uint8_t *m=ram+0xE600u+0x200u*k;const int beat=(int)(frame_number>>2&7u);
+        if(m[0]==1u)som_light_add(&light_scene,ox+(int)som_bun_u16(m+2),oy+(int)som_bun_u16(m+4)-10,20+(beat<4?beat:7-beat)*3,230,215,150);
+    }
     int lantern[SOM_PARTY_MEMBERS]={-1,-1,-1};
     if(dark&&!stealth.snuffed&&!som_spy_active()){
         /* the heroes' lanterns: warm, a slow flicker, the player's widest;
@@ -25017,6 +25065,7 @@ static void som_run_frame(void){
         som_weapon_gfx_verify_frame((const uint8_t*)
             backend_retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM));
     if(test_enabled&&on_turbo){
+        if(som_live_wram())som_tandem_frame(som_live_wram());
         som_super_support_frame(backend_retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM));
         som_adventurer_blade_frame(backend_retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM));
         som_town_frame(backend_retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM));

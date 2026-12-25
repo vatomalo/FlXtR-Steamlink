@@ -39,6 +39,15 @@ left with, plus what you were paid.
 **To leave: START** asks *Stay / Leave*. **L + R + START** leaves at once, also from
 a match or a Trek. A game you walk out of is not paid; nothing is taken from you.
 
+## Ultimates and fighting together
+
+- Blows fill the bar U. When it is full, X begins the ultimate of the class; X
+  again next to a monster ends it with the finisher, or it comes by itself.
+- Companions use theirs on their own.
+- Two heroes who hit the same monster in turn make an opening: it glows for a
+  second and a half. Hit it then, and both strike together. Which two classes
+  they are decides what happens: a slow, a heal, a burst, a fuller bar.
+
 ## The side games in a sentence each
 
 - **Arena**: beat the other side; two rounds win a match. In tag battle SELECT

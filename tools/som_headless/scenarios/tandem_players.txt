@@ -1,0 +1,669 @@
+# Two players strike one Rabite in turn: an opening, then the tandem of their
+# two classes. The pair decides what it does.
+#! expect-log TANDEM opening on monster 1
+#! expect-log TANDEM (BOY with GIRL|GIRL with BOY): Crossed Steel on monster 1, \d+ damage, 0 beside, slow 0, heal 0
+#! expect-log TANDEM (BOY with GIRL|GIRL with BOY): Cloak and Sword on monster 1
+#! expect-log TANDEM (BOY with GIRL|GIRL with BOY): Oath Strike on monster 1, \d+ damage, 0 beside, slow 0, heal 6
+#! start party_field.state
+cmd camera_off
+cmd class_0
+frames 30
+snapshot base.state
+load base.state
+frames 20
+cmd ally_class_1_10
+frames 60
+monster 0 -200 200
+monster 2 200 -200
+hero 2 -100 90
+poke E982 240
+poke E983 3
+hold2 START 2
+frames 150
+expect u8 00DA == 2
+hold RIGHT 2
+hold2 LEFT 2
+poke E002 8
+poke E003 2
+poke E004 186
+poke E005 0
+monster 0 -200 200
+monster 2 200 -200
+monster 1 40 0
+hero 1 66 0
+hold2 LEFT 1
+poke E982 240
+poke E983 3
+hold B 3
+frames 22
+hold2 B 3
+frames 22
+poke E002 8
+poke E003 2
+poke E004 186
+poke E005 0
+monster 0 -200 200
+monster 2 200 -200
+monster 1 40 0
+hero 1 66 0
+hold2 LEFT 1
+poke E982 240
+poke E983 3
+hold B 3
+frames 22
+hold2 B 3
+frames 22
+poke E002 8
+poke E003 2
+poke E004 186
+poke E005 0
+monster 0 -200 200
+monster 2 200 -200
+monster 1 40 0
+hero 1 66 0
+hold2 LEFT 1
+poke E982 240
+poke E983 3
+hold B 3
+frames 22
+hold2 B 3
+frames 22
+poke E002 8
+poke E003 2
+poke E004 186
+poke E005 0
+monster 0 -200 200
+monster 2 200 -200
+monster 1 40 0
+hero 1 66 0
+hold2 LEFT 1
+poke E982 240
+poke E983 3
+hold B 3
+frames 22
+hold2 B 3
+frames 22
+poke E002 8
+poke E003 2
+poke E004 186
+poke E005 0
+monster 0 -200 200
+monster 2 200 -200
+monster 1 40 0
+hero 1 66 0
+hold2 LEFT 1
+poke E982 240
+poke E983 3
+hold B 3
+frames 22
+hold2 B 3
+frames 22
+poke E002 8
+poke E003 2
+poke E004 186
+poke E005 0
+monster 0 -200 200
+monster 2 200 -200
+monster 1 40 0
+hero 1 66 0
+hold2 LEFT 1
+poke E982 240
+poke E983 3
+hold B 3
+frames 22
+hold2 B 3
+frames 22
+poke E002 8
+poke E003 2
+poke E004 186
+poke E005 0
+monster 0 -200 200
+monster 2 200 -200
+monster 1 40 0
+hero 1 66 0
+hold2 LEFT 1
+poke E982 240
+poke E983 3
+hold B 3
+frames 22
+hold2 B 3
+frames 22
+poke E002 8
+poke E003 2
+poke E004 186
+poke E005 0
+monster 0 -200 200
+monster 2 200 -200
+monster 1 40 0
+hero 1 66 0
+hold2 LEFT 1
+poke E982 240
+poke E983 3
+hold B 3
+frames 22
+hold2 B 3
+frames 22
+poke E002 8
+poke E003 2
+poke E004 186
+poke E005 0
+monster 0 -200 200
+monster 2 200 -200
+monster 1 40 0
+hero 1 66 0
+hold2 LEFT 1
+poke E982 240
+poke E983 3
+hold B 3
+frames 22
+hold2 B 3
+frames 22
+poke E002 8
+poke E003 2
+poke E004 186
+poke E005 0
+monster 0 -200 200
+monster 2 200 -200
+monster 1 40 0
+hero 1 66 0
+hold2 LEFT 1
+poke E982 240
+poke E983 3
+hold B 3
+frames 22
+hold2 B 3
+frames 22
+poke E002 8
+poke E003 2
+poke E004 186
+poke E005 0
+monster 0 -200 200
+monster 2 200 -200
+monster 1 40 0
+hero 1 66 0
+hold2 LEFT 1
+poke E982 240
+poke E983 3
+hold B 3
+frames 22
+hold2 B 3
+frames 22
+poke E002 8
+poke E003 2
+poke E004 186
+poke E005 0
+monster 0 -200 200
+monster 2 200 -200
+monster 1 40 0
+hero 1 66 0
+hold2 LEFT 1
+poke E982 240
+poke E983 3
+hold B 3
+frames 22
+hold2 B 3
+frames 22
+poke E002 8
+poke E003 2
+poke E004 186
+poke E005 0
+monster 0 -200 200
+monster 2 200 -200
+monster 1 40 0
+hero 1 66 0
+hold2 LEFT 1
+poke E982 240
+poke E983 3
+hold B 3
+frames 22
+hold2 B 3
+frames 22
+poke E002 8
+poke E003 2
+poke E004 186
+poke E005 0
+monster 0 -200 200
+monster 2 200 -200
+monster 1 40 0
+hero 1 66 0
+hold2 LEFT 1
+poke E982 240
+poke E983 3
+hold B 3
+frames 22
+hold2 B 3
+frames 22
+load base.state
+frames 20
+cmd ally_class_1_9
+frames 60
+monster 0 -200 200
+monster 2 200 -200
+hero 2 -100 90
+poke E982 240
+poke E983 3
+hold2 START 2
+frames 150
+expect u8 00DA == 2
+hold RIGHT 2
+hold2 LEFT 2
+poke E002 8
+poke E003 2
+poke E004 186
+poke E005 0
+monster 0 -200 200
+monster 2 200 -200
+monster 1 40 0
+hero 1 66 0
+hold2 LEFT 1
+poke E982 240
+poke E983 3
+hold B 3
+frames 22
+hold2 B 3
+frames 22
+poke E002 8
+poke E003 2
+poke E004 186
+poke E005 0
+monster 0 -200 200
+monster 2 200 -200
+monster 1 40 0
+hero 1 66 0
+hold2 LEFT 1
+poke E982 240
+poke E983 3
+hold B 3
+frames 22
+hold2 B 3
+frames 22
+poke E002 8
+poke E003 2
+poke E004 186
+poke E005 0
+monster 0 -200 200
+monster 2 200 -200
+monster 1 40 0
+hero 1 66 0
+hold2 LEFT 1
+poke E982 240
+poke E983 3
+hold B 3
+frames 22
+hold2 B 3
+frames 22
+poke E002 8
+poke E003 2
+poke E004 186
+poke E005 0
+monster 0 -200 200
+monster 2 200 -200
+monster 1 40 0
+hero 1 66 0
+hold2 LEFT 1
+poke E982 240
+poke E983 3
+hold B 3
+frames 22
+hold2 B 3
+frames 22
+poke E002 8
+poke E003 2
+poke E004 186
+poke E005 0
+monster 0 -200 200
+monster 2 200 -200
+monster 1 40 0
+hero 1 66 0
+hold2 LEFT 1
+poke E982 240
+poke E983 3
+hold B 3
+frames 22
+hold2 B 3
+frames 22
+poke E002 8
+poke E003 2
+poke E004 186
+poke E005 0
+monster 0 -200 200
+monster 2 200 -200
+monster 1 40 0
+hero 1 66 0
+hold2 LEFT 1
+poke E982 240
+poke E983 3
+hold B 3
+frames 22
+hold2 B 3
+frames 22
+poke E002 8
+poke E003 2
+poke E004 186
+poke E005 0
+monster 0 -200 200
+monster 2 200 -200
+monster 1 40 0
+hero 1 66 0
+hold2 LEFT 1
+poke E982 240
+poke E983 3
+hold B 3
+frames 22
+hold2 B 3
+frames 22
+poke E002 8
+poke E003 2
+poke E004 186
+poke E005 0
+monster 0 -200 200
+monster 2 200 -200
+monster 1 40 0
+hero 1 66 0
+hold2 LEFT 1
+poke E982 240
+poke E983 3
+hold B 3
+frames 22
+hold2 B 3
+frames 22
+poke E002 8
+poke E003 2
+poke E004 186
+poke E005 0
+monster 0 -200 200
+monster 2 200 -200
+monster 1 40 0
+hero 1 66 0
+hold2 LEFT 1
+poke E982 240
+poke E983 3
+hold B 3
+frames 22
+hold2 B 3
+frames 22
+poke E002 8
+poke E003 2
+poke E004 186
+poke E005 0
+monster 0 -200 200
+monster 2 200 -200
+monster 1 40 0
+hero 1 66 0
+hold2 LEFT 1
+poke E982 240
+poke E983 3
+hold B 3
+frames 22
+hold2 B 3
+frames 22
+poke E002 8
+poke E003 2
+poke E004 186
+poke E005 0
+monster 0 -200 200
+monster 2 200 -200
+monster 1 40 0
+hero 1 66 0
+hold2 LEFT 1
+poke E982 240
+poke E983 3
+hold B 3
+frames 22
+hold2 B 3
+frames 22
+poke E002 8
+poke E003 2
+poke E004 186
+poke E005 0
+monster 0 -200 200
+monster 2 200 -200
+monster 1 40 0
+hero 1 66 0
+hold2 LEFT 1
+poke E982 240
+poke E983 3
+hold B 3
+frames 22
+hold2 B 3
+frames 22
+poke E002 8
+poke E003 2
+poke E004 186
+poke E005 0
+monster 0 -200 200
+monster 2 200 -200
+monster 1 40 0
+hero 1 66 0
+hold2 LEFT 1
+poke E982 240
+poke E983 3
+hold B 3
+frames 22
+hold2 B 3
+frames 22
+poke E002 8
+poke E003 2
+poke E004 186
+poke E005 0
+monster 0 -200 200
+monster 2 200 -200
+monster 1 40 0
+hero 1 66 0
+hold2 LEFT 1
+poke E982 240
+poke E983 3
+hold B 3
+frames 22
+hold2 B 3
+frames 22
+load base.state
+frames 20
+cmd ally_class_1_4
+frames 60
+monster 0 -200 200
+monster 2 200 -200
+hero 2 -100 90
+poke E982 240
+poke E983 3
+hold2 START 2
+frames 150
+expect u8 00DA == 2
+hold RIGHT 2
+hold2 LEFT 2
+poke E002 8
+poke E003 2
+poke E004 186
+poke E005 0
+monster 0 -200 200
+monster 2 200 -200
+monster 1 40 0
+hero 1 80 0
+poke E982 240
+poke E983 3
+hold B 3
+frames 22
+hold2 B 3
+frames 22
+poke E002 8
+poke E003 2
+poke E004 186
+poke E005 0
+monster 0 -200 200
+monster 2 200 -200
+monster 1 40 0
+hero 1 80 0
+poke E982 240
+poke E983 3
+hold B 3
+frames 22
+hold2 B 3
+frames 22
+poke E002 8
+poke E003 2
+poke E004 186
+poke E005 0
+monster 0 -200 200
+monster 2 200 -200
+monster 1 40 0
+hero 1 80 0
+poke E982 240
+poke E983 3
+hold B 3
+frames 22
+hold2 B 3
+frames 22
+poke E002 8
+poke E003 2
+poke E004 186
+poke E005 0
+monster 0 -200 200
+monster 2 200 -200
+monster 1 40 0
+hero 1 80 0
+poke E982 240
+poke E983 3
+hold B 3
+frames 22
+hold2 B 3
+frames 22
+poke E002 8
+poke E003 2
+poke E004 186
+poke E005 0
+monster 0 -200 200
+monster 2 200 -200
+monster 1 40 0
+hero 1 80 0
+poke E982 240
+poke E983 3
+hold B 3
+frames 22
+hold2 B 3
+frames 22
+poke E002 8
+poke E003 2
+poke E004 186
+poke E005 0
+monster 0 -200 200
+monster 2 200 -200
+monster 1 40 0
+hero 1 80 0
+poke E982 240
+poke E983 3
+hold B 3
+frames 22
+hold2 B 3
+frames 22
+poke E002 8
+poke E003 2
+poke E004 186
+poke E005 0
+monster 0 -200 200
+monster 2 200 -200
+monster 1 40 0
+hero 1 80 0
+poke E982 240
+poke E983 3
+hold B 3
+frames 22
+hold2 B 3
+frames 22
+poke E002 8
+poke E003 2
+poke E004 186
+poke E005 0
+monster 0 -200 200
+monster 2 200 -200
+monster 1 40 0
+hero 1 80 0
+poke E982 240
+poke E983 3
+hold B 3
+frames 22
+hold2 B 3
+frames 22
+poke E002 8
+poke E003 2
+poke E004 186
+poke E005 0
+monster 0 -200 200
+monster 2 200 -200
+monster 1 40 0
+hero 1 80 0
+poke E982 240
+poke E983 3
+hold B 3
+frames 22
+hold2 B 3
+frames 22
+poke E002 8
+poke E003 2
+poke E004 186
+poke E005 0
+monster 0 -200 200
+monster 2 200 -200
+monster 1 40 0
+hero 1 80 0
+poke E982 240
+poke E983 3
+hold B 3
+frames 22
+hold2 B 3
+frames 22
+poke E002 8
+poke E003 2
+poke E004 186
+poke E005 0
+monster 0 -200 200
+monster 2 200 -200
+monster 1 40 0
+hero 1 80 0
+poke E982 240
+poke E983 3
+hold B 3
+frames 22
+hold2 B 3
+frames 22
+poke E002 8
+poke E003 2
+poke E004 186
+poke E005 0
+monster 0 -200 200
+monster 2 200 -200
+monster 1 40 0
+hero 1 80 0
+poke E982 240
+poke E983 3
+hold B 3
+frames 22
+hold2 B 3
+frames 22
+poke E002 8
+poke E003 2
+poke E004 186
+poke E005 0
+monster 0 -200 200
+monster 2 200 -200
+monster 1 40 0
+hero 1 80 0
+poke E982 240
+poke E983 3
+hold B 3
+frames 22
+hold2 B 3
+frames 22
+poke E002 8
+poke E003 2
+poke E004 186
+poke E005 0
+monster 0 -200 200
+monster 2 200 -200
+monster 1 40 0
+hero 1 80 0
+poke E982 240
+poke E983 3
+hold B 3
+frames 22
+hold2 B 3
+frames 22

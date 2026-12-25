@@ -869,3 +869,9 @@ test-som-native-town:
 	@mkdir -p build
 	$(CC) $(CFLAGS) tests/som_native_town_test.c -o build/som-native-town-test
 	./build/som-native-town-test
+
+.PHONY: test-som-tandem
+test-som-tandem:
+	@mkdir -p build
+	$(CC) $(CFLAGS) tests/som_tandem_test.c -o build/som-tandem-test
+	./build/som-tandem-test

@@ -54,9 +54,12 @@ Baseline results are in `SOM-ULTIMATE-REGRESSIONS.md`.
 | Animation extensions (cartwheel, ukemi, flykick, clones, trails) | needs verification | S:cartwheel, S:ukemi_armour, S:bunshin*; frame packs from the ROM |
 | Cost on the Steam Link and Android | partial | People on a village street: 0.5 to 1.6 ms a frame on the Steam Link (headless, 2026-12-25). Hero bodies and garments there, and Android: not measured. |
 
-Open defect, Night Work contract 1: when the first guard notices the hero early
-(near -19,-21) the run may not finish; 2 of 30 runs on `main` 418b787 as well.
-S:spy_play passes most runs and does not prove it fixed.
+Fixed 2026-12-25, Night Work contract 1: a fallen guard's chest could lie in the
+only way out and never went. It goes after ten seconds in every made place
+(S:spy_chest_in_the_way; 40 of 40 contracts from different starts end).
+
+The rows below keep their old evidence label. What was checked again on
+2026-12-25 stands in the section "Operation Convergence" at the end.
 
 ## Combat and classes
 
@@ -106,7 +109,7 @@ Hunter, Necromancer, Artificer and Mentalist, plus the classless start.
 | Gambits | partial | `som_gambit.h`, ring strategy menu; conditions limited |
 | Enemy tactics (Phase C), intents arbiter (Wave C) | needs verification | Deployed 12-05; U:test-som-enemy-*; not judged live |
 | Generals, lineage, succession (Waves D-F) | needs verification | S:general*, U:test-som-general, U:test-som-lineage |
-| Cooperative party techniques | missing | |
+| Cooperative party techniques (Tandem) | headless-tested | `src/som_tandem.h`; U:test-som-tandem, S:tandem_players (two pads), S:tandem_companions. 21 pairs of roles. A caster companion's own spells do not count: the game does not say who cast them. No three-hero technique. |
 
 ## World
 
@@ -119,6 +122,7 @@ Hunter, Necromancer, Artificer and Mentalist, plus the classless start.
 | NPC memory (villager learning) | needs verification | Bridge sqlite; stitched speech |
 | Characters who speak: talks between townsfolk, news and rumours of real events, questions to the party, spoken orders | needs verification | D:SOM-SOCIETY; U:test-som-society; S:society_*, S:orders_*, S:camp_talk. Written only: no voice, no speech audio |
 | People of the world: 164 named residents in ten towns, homes, days, talks in the blue box, work, services | needs verification | D:SOM-FOLK; U:test-som-folk; S:folk_*; not seen on a device |
+| News from the other modes in the towns | headless-tested | Arena, Trek, Night Work, Shadows and the four intrigue games leave an event in the chronicle; U:test-som-society, S:society_theft and the end of each mode's scenario |
 | Factions, economy, world events | missing | Generals and camps carry faction ids; townsfolk hold an opinion of the party (D:SOM-SOCIETY) |
 | Lighting, darkness | verified | "loved" L:12-01 |
 
@@ -160,3 +164,22 @@ Hunter, Necromancer, Artificer and Mentalist, plus the classless start.
 | Linux desktop | needs verification | `scripts/build-linux.sh` |
 | Windows | needs verification | `scripts/build-windows.sh`, `package-windows.py` |
 | Steam Deck | missing | No Deck-specific build or test; Linux build untested there |
+
+## Operation Convergence (branch `feature/som-xmas-alpha`, from 2026-12-25)
+
+Headless on the real ROM; nothing here was played on a device.
+
+| what | status | evidence |
+| --- | --- | --- |
+| Ultimates, 16 classes, boy | restored, headless-tested | S:ultimates_press, S:ultimates_lapse |
+| Ultimates of the girl and the sprite | regressed (meter emptied every frame), restored | S:ultimates_p2, S:ultimates_companion, S:ultimates_switched |
+| Monk: Intercept with a full or running ultimate | regressed (X began the ultimate instead), restored | S:monk_intercept, S:monk_intercept_full |
+| Night Work contracts always end | restored | S:spy_chest_in_the_way |
+| Music box in the opening and after a game over | fixed: waits for the field | S:native_hud_screens |
+| Party panels on the sprite's naming screen | already gone | S:campaign_gaias_navel, shot `naming` |
+| Modes and towns share one chronicle | new | see World |
+| Tandem techniques | new | see AI |
+| Frame time on the Steam Link after the merge with the residents | unverified | not measured |
+| Inventory verbs beyond pick up, throw, use (Combine, Give, Push, Pull) | missing | |
+| Economy: goods between trades | missing | D:SOM-FOLK "Not there yet" |
+| One schema for heroes, residents, generals, rivals | partial | residents and looks as data (D:SOM-CHARACTERS); generals and arena rivals are still C tables |

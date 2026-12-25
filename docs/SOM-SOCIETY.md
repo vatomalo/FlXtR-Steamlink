@@ -30,6 +30,11 @@ Only what really happened. The chronicle keeps the last 16 events: a general
 slain, lost to, at peace, frightened off, spared, allied or betrayed; a
 successor; a camp's stores wrecked; something smashed in a street.
 
+- **From the other modes.** An arena match won or lost, a trek come back from or
+  cut short, a Night Work job done or bungled, a round of Shadows or an intrigue
+  game won. One event each, with the settlement, so a match counts once. The
+  roles played inside a game stay there. Night Work names nobody: hearing of it
+  changes no opinion of the party, but somebody may ask whether it was you.
 - **Who knows it.** Those who saw it (within about half a screen), those who
   were told in a talk, and later the talkative ones, by road: half a minute to
   about six minutes of play. What happened in a street does not travel by road.

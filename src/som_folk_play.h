@@ -150,7 +150,13 @@ static void som_folk_place(uint8_t *ram,unsigned map){
 }
 /* On the screen, and the game has not made an actor of them: have it look once more. */
 static void som_folk_call(uint8_t *ram){
-    if(!folk_talk.look||frame_number<folk_talk.look||!som_parley_window(ram))return;
+    if(!folk_talk.look||frame_number<folk_talk.look)return;
+    {   /* it holds the hero for a moment: only when they stand still anyway */
+        static uint32_t was;static unsigned long since;const uint8_t *o=ram+0xE000u+0x200u*(som_pad1_member_in(ram)%3u);
+        const uint32_t at=(uint32_t)som_word(o+2)<<16|som_word(o+4);
+        if(at!=was||since>frame_number){was=at;since=frame_number;}
+        if(frame_number-since<30ul||!som_parley_window(ram))return;
+    }
     unsigned missing=0,live=0;const uint8_t *h=ram+0xE000u+0x200u*(som_pad1_member_in(ram)%3u);const int hx=som_word(h+2)/16,hy=som_word(h+4)/16;
     for(unsigned s=3;s<12u;s++)live+=ram[0xE000u+0x200u*s]!=0;
     for(unsigned r=0;r<48u;r++){const uint8_t *e=ram+SOM_FOLK_LIST+16u*r;missing+=folk.s.here[r]<folk.p.folks&&!(e[0]&0x80u)&&abs((int)(e[10]&127u)-hx)<=8&&abs((int)(e[11]&127u)-hy)<=7;}
@@ -288,6 +294,7 @@ static void som_folk_talks(uint8_t *ram){
         return;
     }
     case FOLK_NATIVE:                                   /* their own words, untouched */
+        if(mp_offer.live||mp_offer.pending){folk_talk.stage=FOLK_IDLE;return;}     /* they ask about a game: one question is enough */
         if(d0)return;
         folk_talk.last=folk_talk.who;folk_talk.ended=frame_number;
         if(!folk_talk.options||som_folk_story_moved(ram)){folk_talk.stage=FOLK_IDLE;return;}     /* the story moved: it comes first */

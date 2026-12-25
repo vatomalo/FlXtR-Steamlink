@@ -554,7 +554,7 @@ static inline void fk_box(FkWorld *w,const FkNow *now,FkBox *b){
             return;}
         case FK_S_SERVICE:{
             const FkFolk *f=&w->p.folk[t->folk];const FkServe *s=&w->p.serve[f->serve+t->at];char price[64],key[32],raw[320];
-            snprintf(key,sizeof(key),"service.%s",fk_service_names[s->kind]);fk_number(s->price,price,sizeof(price));
+            snprintf(key,sizeof(key),"service.%s",fk_service_names[s->kind]);fk_number(s->price,price,sizeof(price));if(price[0]>='a'&&price[0]<='z')price[0]=(char)(price[0]-32);
             snprintf(raw,sizeof(raw),"%s%s%s%s",fk_ui(&w->p,key,"At your service."),s->price?" ":"",s->price?price:"",s->price?fk_ui(&w->p,"service.gold"," gold?"):"");
             unsigned from=0;b->kind=FK_B_MENU;(void)fk_page(raw,&from,b->text,63u);
             fk_option(b,fk_ui(&w->p,"option.no","No"));fk_option(b,fk_ui(&w->p,"option.yes","Yes"));

@@ -7,7 +7,7 @@
 #! expect-no-log cmd npc_looks -> 0
 #! start campaign/real_potos_village_20261113.state
 expect u16 00DC == 131
-frames 60
+frames 100
 walkto 328 632 62
 walkto 328 504 158
 walkto 344 504 46

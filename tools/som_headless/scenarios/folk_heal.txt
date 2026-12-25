@@ -1,0 +1,36 @@
+# The herbalist heals for gold: the price is asked first and No comes first.
+#! expect-log FOLK potos.widow.01: .* Fifteen gold
+#! expect-log FOLK gold -15: 556
+#! start campaign/real_potos_village_20261113.state
+frames 60
+poke E002 168
+poke E003 0
+poke E004 114
+poke E005 1
+frames 60
+poke E182 20
+poke E183 0
+hold UP 8
+frames 4
+hold B 2
+until u8 00D0 != 0 60
+until_field 1500 B
+frames 20
+hold B 2
+until u8 00D0 != 0 60
+until u8 A170 == 0x5A 1500 B
+frames 24
+hold B 3
+frames 30
+until u8 A170 == 0x5A 1500 B
+frames 24
+hold RIGHT 3
+frames 14
+hold B 3
+frames 60
+until u8 A170 == 0x5A 1500 B
+hold B 3
+until_field 1500 B
+expect u16 CC6A == 556
+expect u16 E182 > 20
+cmd folk_show

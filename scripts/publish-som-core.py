@@ -11,7 +11,13 @@ the checked-out commit and:
    som-core-manifest.json, or keeps it when it already exists;
 2. moves the channel pointer: release som-core-channel-CHANNEL carries one
    asset, som-core-channel.json, naming that release, its packages and their
-   SHA-256. Installers and updaters read only this file.
+   SHA-256. Installers and updaters read only this file. FlXtR on every
+   device reads the testing channel, so a stable core moves testing as well.
+
+A pointer names one release for all devices. It is never moved to a release
+that lacks a device the pointer serves now: that device would find no core.
+Targets already published for the same commit count, so they can be built one
+after the other. Left behind: exit 3, and the message says what to build.
 
 The FlXtR app channels (package-*, Android, desktop) are never touched.
 Packages contain no ROM, save, state or ROM-derived art (build-som-core.sh).
@@ -61,6 +67,33 @@ def collect(version, commit, targets):
     return packages
 
 
+def pointer_info(channel):
+    """The channel file now, or None when the channel does not exist yet."""
+    pointer = f"som-core-channel-{channel}"
+    seen = gh("release", "view", pointer, "-R", PROJECT, "--json", "assets", check=False)
+    if seen.returncode:
+        if "not found" in seen.stderr.lower():
+            return None
+        raise SystemExit(f"Cannot read the {channel} channel: {seen.stderr.strip()}")
+    if not any(a["name"] == "som-core-channel.json" for a in json.loads(seen.stdout)["assets"]):
+        return None
+    got = gh("release", "download", pointer, "-R", PROJECT, "--pattern", "som-core-channel.json", "--output", "-")
+    return json.loads(got.stdout)
+
+
+def with_published(packages, commit, before):
+    """packages, and those a pointer already names for the same commit."""
+    out = {p["target"]: p for info in before if info and info["commit"] == commit for p in info["packages"]}
+    out.update({p["target"]: p for p in packages})
+    return [out[t] for t in TARGETS if t in out]
+
+
+def dropped(before, packages):
+    """Devices the pointer serves now and would lose."""
+    have = {p["target"] for p in packages}
+    return [p["target"] for p in (before or {}).get("packages", []) if p["target"] not in have]
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--channel", choices=("testing", "stable"), default="testing")
@@ -81,16 +114,21 @@ def main():
     tag = f"som-core-{version}-{commit}"
     manifest = dict(name="SOM Ultimate", version=version, commit=full, release=tag,
                     published_utc=time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-                    packages=[{k: v for k, v in p.items() if k != "path"} for p in packages],
+                    packages=[{k: v for k, v in p.items() if k != "path"} for p in packages],   # those built now
                     url=f"https://github.com/{PROJECT}/releases/tag/{tag}")
-    channel = dict(channel=args.channel, **manifest)
-    print(json.dumps(channel, indent=2))
+    names = ("stable", "testing") if args.channel == "stable" else ("testing",)
+    before = {c: pointer_info(c) for c in names}
+    reach = with_published(manifest["packages"], full, before.values())
+    channels = {c: dict(channel=c, **dict(manifest, packages=reach)) for c in names}
+    print(json.dumps(channels[args.channel], indent=2))
+    lost = {c: dropped(before[c], reach) for c in names}
+    for c in names:
+        print(f"Channel {c}: " + (f"NOT moved, no core for {', '.join(lost[c])}" if lost[c] else "moves to this core"))
     if args.dry_run:
         return
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp)
         (tmp / "som-core-manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
-        (tmp / "som-core-channel.json").write_text(json.dumps(channel, indent=2) + "\n")
         assets = [str(p["path"]) for p in packages] + [str(p["path"]) + ".sha256" for p in packages]
         exists = gh("release", "view", tag, "-R", PROJECT, "--json", "assets", check=False)
         if exists.returncode == 0:
@@ -107,15 +145,24 @@ def main():
             flags = ["--prerelease"] if args.channel == "testing" else ["--latest=false"]
             gh("release", "create", tag, "-R", PROJECT, "--target", full, "--title", f"SOM Ultimate core {version} ({commit})",
                "--notes", notes, *flags, *assets, str(tmp / "som-core-manifest.json"), capture=False)
-        pointer = f"som-core-channel-{args.channel}"
-        if gh("release", "view", pointer, "-R", PROJECT, check=False).returncode:
-            gh("release", "create", pointer, "-R", PROJECT, "--target", full, "--prerelease",
-               "--title", f"SOM Ultimate core channel: {args.channel}",
-               "--notes", "Pointer for installers: som-core-channel.json names the current core release.",
-               capture=False)
-        gh("release", "upload", pointer, "-R", PROJECT, "--clobber", str(tmp / "som-core-channel.json"), capture=False)
+        for c in names:
+            if lost[c]:
+                continue
+            pointer, file = f"som-core-channel-{c}", tmp / "som-core-channel.json"
+            file.write_text(json.dumps(channels[c], indent=2) + "\n")
+            if gh("release", "view", pointer, "-R", PROJECT, check=False).returncode:
+                gh("release", "create", pointer, "-R", PROJECT, "--target", full, "--prerelease",
+                   "--title", f"SOM Ultimate core channel: {c}",
+                   "--notes", "Pointer for installers: som-core-channel.json names the current core release.",
+                   capture=False)
+            gh("release", "upload", pointer, "-R", PROJECT, "--clobber", str(file), capture=False)
+            print(f"Channel {c} now points at {tag}.")
     print(f"https://github.com/{PROJECT}/releases/tag/{tag}")
-    print(f"Channel {args.channel} now points at {tag}.")
+    if any(lost.values()):
+        missing = sorted({t for l in lost.values() for t in l})
+        print(f"The core is published, but devices are NOT offered it: still missing {', '.join(missing)}.\n"
+              "Build SOM Ultimate core > All platforms for this commit.", file=sys.stderr)
+        return 3
 
 
 if __name__ == "__main__":

@@ -15,8 +15,8 @@ shot before
 hold LEFT 12
 frames 10
 mark
-hold LEFT 70
-expect-moved 30 90
+hold LEFT 100
+expect-moved 26 60
 shot after
 cmd object_debug on
 frames 4

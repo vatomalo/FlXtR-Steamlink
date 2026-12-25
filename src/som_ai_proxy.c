@@ -13743,7 +13743,7 @@ static void som_world_lean(uint8_t *ram,int lean[3][2]){
         if((int)som_word(h+2)-(int)world.px[who]==dx&&(int)som_word(h+4)-(int)world.py[who]==dy)continue;     /* nothing held them */
         if(push[who].dx!=ux||push[who].dy!=uy)push[who].n=0;
         push[who].dx=ux;push[who].dy=uy;push[who].at=frame_number;
-        if(++push[who].n<14u||push[who].n&1u)continue;
+        if(++push[who].n<24u||push[who].n&1u)continue;
         const SomObjActor a=som_world_actor_of(ram,who);
         const SomObjEnv env={ram,som_world_env_open,som_world_env_monster,NULL};
         SomWorldObject *o=som_world_push(&world,&a,ux,uy,&env);

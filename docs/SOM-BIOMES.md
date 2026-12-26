@@ -52,8 +52,16 @@ place was one wall of trees round a bare square. Since version 3
   listed by hand. Up to five are set into a place before the rest is solved;
   outdoors a winding way ties each to the arrival (`snt_wind`).
 - **Doors.** An event tile gives way to the plain tile that looks the same.
-  Doors with a look of their own stay, at most eight, and each runs a silent
-  event: a hero can stand in the doorway, nothing more happens.
+  Doors with a look of their own stay, at most eight.
+- **Ways** (`som_ways.h`, `som_ways_play.h`). The doors, stairs and cave mouths
+  a walker can reach are joined in pairs: into one, out of the other. The map
+  stays the same one: the light goes out, the party and the camera travel, the
+  light comes back, and people, guards and clock go on. One left over leads
+  home. So does a lit ring beside the arrival, marked WAY HOME, which every
+  place has: standing on it asks the mode's own Stay / Leave question. Ways are
+  read from the finished place, so seeds and stored places stay valid. An
+  entrance nobody can reach stays a picture. `FLXTR_SOM_WAYS=0` turns them off.
+  Not in arena matches, which have their own end.
 - **No seam.** The game repeats a map past its edge, so the solver treats top
   and bottom, and left and right, as neighbours. If that cannot be solved it
   gives up the sides first, then the bottom. Over half of all places have no

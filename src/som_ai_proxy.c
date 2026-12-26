@@ -67,6 +67,7 @@ static void shadow_venue_reset(void);
 #include "som_mapgen.h"
 #include "som_native_town.h"
 #include "som_biome.h"
+#include "som_ways.h"
 #include "som_parley.h"
 #include "som_society.h"
 #include "som_saga.h"
@@ -552,6 +553,10 @@ static void som_spy_lights(const uint8_t *ram,int ox,int oy);
 static uint16_t som_spy_pilot(void);
 static void som_spy_reset(void);
 static int som_spy_command(const char *command);
+static void som_ways_set(const SntTown *t,unsigned biome);
+static void som_ways_off(void);
+static int som_ways_busy(void);
+static int som_ways_command(const char *command);
 #define SOM_SPY_DARK 55u                 /* percent of darkness, whatever the land */
 static void som_spy_ask(const uint8_t *ram,uint32_t seed);
 static int som_exp_piloted(void);
@@ -4699,11 +4704,13 @@ static int som_quit_answer(SomQuit *q,const uint8_t *ram){
     q->stage=0;return q->chosen==2u;
 }
 /* The button is seen on every frame, also under a text. */
+static int som_quit_ask;                                /* the party stands on the way home (som_ways_play.h) */
 static void som_quit_press(SomQuit *q){
     const uint16_t pad=som_intro_physical_buttons(),both=(uint16_t)((1u<<RETRO_DEVICE_ID_JOYPAD_L)|(1u<<RETRO_DEVICE_ID_JOYPAD_R));
     const int pressed=(pad&~q->before&(1u<<RETRO_DEVICE_ID_JOYPAD_START))&&(pad&both)!=both;
     q->before=pad;
-    if(pressed&&!q->stage)q->stage=1;
+    if((pressed||som_quit_ask)&&!q->stage)q->stage=1;
+    som_quit_ask=0;
 }
 static int som_quit_frame(SomQuit *q,uint8_t *ram,const char *prompt){
     static const char *const label[2]={"Stay","Leave"};
@@ -5578,6 +5585,7 @@ static void som_input_poll(void){
         const uint16_t menu_pressed=pressed;
         ring_hidden=som_ring_open_idle(ring_ram)?1u<<RETRO_DEVICE_ID_JOYPAD_START:0u;
         if(town.active||som_spy_active()||som_it_active()||som_hub_active())ring_hidden|=1u<<RETRO_DEVICE_ID_JOYPAD_START;       /* Stay / Leave, never the game's pause */
+        if(som_ways_busy())ring_hidden=0xFFFFu;             /* between two doors */
         if(som_it_reads(ring_ram)){                      /* SELECT is the journal there: one hero, nobody to change to */
             ring_hidden|=1u<<RETRO_DEVICE_ID_JOYPAD_SELECT;
             if((pressed&(1u<<RETRO_DEVICE_ID_JOYPAD_SELECT))&&!som_manual_disciplines){
@@ -15974,7 +15982,7 @@ static void som_check_message(void){
 static void shadow_venue_reset(void){
     render_policy_seen=0;
     if(native_town.stage){town.active=0;town.night=0;town_menu_live=town_note_live=0;}
-    som_exp_reset();som_gar_reset();som_spy_reset();som_it_reset();snt_song_ours=snt_song_due=0;
+    som_exp_reset();som_gar_reset();som_spy_reset();som_it_reset();som_ways_off();snt_song_ours=snt_song_due=0;
     memset(&native_town,0,sizeof(native_town));
     memset(&shadow_request,0,sizeof(shadow_request));shadow_town_chord=0;
     memset(&shadows_gate,0,sizeof(shadows_gate));shadows_gate.map=0xffffu;
@@ -16273,7 +16281,7 @@ static void snt_put_place(uint8_t *live,const SntTown *t,unsigned biome,int own_
         if(ram&&!snt_song_ours)snt_song_before=ram[0x1E05];
         snt_song_ours=snt_song_due=som_biomes[biome].song;
     }
-    snt_install(live,t);snt_install(patched_rom,t);native_town_installed=1;
+    snt_install(live,t);snt_install(patched_rom,t);native_town_installed=1;som_ways_set(t,biome);
 }
 /* Song `id` by the game's own canned event (0x700+id), from idle play. */
 static int snt_song_play(uint8_t *ram,unsigned id){
@@ -16603,6 +16611,7 @@ RETRO_API bool flxtr_som_ai_command(const char *command){
     if(command&&!strncmp(command,"expedition",10))return som_exp_command(command)!=0;
     if(command&&!strncmp(command,"intrigue",8))return som_it_command(command)!=0;
     if(command&&!strncmp(command,"spy",3))return som_spy_command(command)!=0;
+    if(command&&!strncmp(command,"ways_",5))return som_ways_command(command)!=0;
     if(command&&!strncmp(command,"lists",5))return som_gar_command(command)!=0;
     if(command&&!strncmp(command,"shadow_pace ",12)){shadow_test_pace=(unsigned)atoi(command+12)%1000u;return true;}
     if(command&&!strncmp(command,"place_patience ",15)){snt_patience=atof(command+15);return 1;}     /* ms before a slow land is given up */
@@ -20977,6 +20986,7 @@ static void som_psi_xy(const uint8_t *ram,unsigned place,int wx,int wy,int *x,in
 #include "som_grand_arena_play.h"
 #include "som_spy_play.h"
 #include "som_intrigue_play.h"
+#include "som_ways_play.h"
 static void som_portal_frame(uint8_t *ram){
     if(!ram||!portals.count)return;
     const uint8_t *hero=SOM_ACT(ram);
@@ -22751,7 +22761,7 @@ static void som_video_refresh_inner(const void *data,unsigned width,unsigned hei
     som_bubbles_begin();
     som_banter_view(hud_ram,cam_look,width,height,pitch,menu||overlay.frames_left||camera.window||town.active);
     if(!menu&&som_render_policy_allows(&video_policy,SOM_RV_BANTER))som_shadows_view(hud_ram,cam_look,width,height,pitch);
-    if(!menu&&som_render_policy_allows(&video_policy,SOM_RV_BANTER)){som_exp_view(hud_ram,width,height,pitch);som_gar_view(hud_ram,width,height,pitch);som_hub_view(hud_ram,cam_look,width,height,pitch);som_spy_view(hud_ram,width,height,pitch);if(som_it_active())som_it_view(som_live_wram(),cam_look,width,height,pitch);}
+    if(!menu&&som_render_policy_allows(&video_policy,SOM_RV_BANTER)){som_ways_view(hud_ram,width,height,pitch);som_exp_view(hud_ram,width,height,pitch);som_gar_view(hud_ram,width,height,pitch);som_hub_view(hud_ram,cam_look,width,height,pitch);som_spy_view(hud_ram,width,height,pitch);if(som_it_active())som_it_view(som_live_wram(),cam_look,width,height,pitch);}
     if(!menu&&som_render_policy_allows(&video_policy,SOM_RV_BANTER)){som_parley_view(hud_ram,cam_look,width,height,pitch);som_folk_view(hud_ram,cam_look,width,height,pitch);som_society_view(hud_ram,cam_look,width,height,pitch);som_scene_view(hud_ram,cam_look,width,height,pitch);}
     if(cam_look&&cam_texts)
         som_cam_composite_ui(overlay_frame,cam_bytes,cam_text,cam_texts,
@@ -23651,7 +23661,7 @@ static void som_state_write_sections(uint8_t *out,size_t cap){
     som_ss_finish(&w);
 }
 RETRO_API bool retro_serialize(void *data,size_t size){
-    if(som_clone_pending||native_town.stage||(som_exp_active()&&!som_it_savable()))return false;
+    if(som_clone_pending||native_town.stage||som_ways_busy()||(som_exp_active()&&!som_it_savable()))return false;
     load_backend();
     if(som_flight.active)som_flight_end(som_live_wram());
     if(som_nimbus_any())som_nimbus_land_all(som_live_wram());
@@ -25566,7 +25576,7 @@ static void som_run_frame(void){
     som_shadow_request_frame();
     som_shadow_owed_frame(som_live_wram());
     snt_pending_frame();
-    som_exp_frame();som_gar_frame();som_spy_frame();som_it_frame();
+    som_exp_frame();som_gar_frame();som_spy_frame();som_it_frame();som_ways_frame(som_live_wram());
     if(snt_palette_lent&&!native_town.stage&&!som_exp_active()&&!som_clone_pending){
         const uint8_t *ram=som_live_wram();
         if(ram&&(som_word(ram+0xDC)&0x1ffu)!=SNT_MAP&&som_overlay_field())snt_palette_back();
@@ -26005,8 +26015,9 @@ static void som_lock_steer(uint8_t *ram,uint16_t dirs){
     }
     lock_dpad_out=out;lock_orbiting=1;lock_keep_radius=1;
 }
-/* After the game's frame: keep the radius while circling, else take it. */
-static void som_lock_orbit_after(uint8_t *ram){
+/* After the game's frame: keep the radius while circling, else take it.
+ * base: where the hero stood before the steps made here. */
+static void som_lock_orbit_steps(uint8_t *ram,int *base_x,int *base_y){
     if(lock_who>=SOM_PARTY_MEMBERS)return;
     uint8_t *hero=ram+0xE000u+0x200u*lock_who;
     const uint8_t *m=ram+SOM_BUN_MONSTER_BASE+SOM_BUN_OBJECT*(unsigned)lock_slot;
@@ -26026,13 +26037,18 @@ static void som_lock_orbit_after(uint8_t *ram){
             const int ox=((lock_dpad_out&(1u<<RETRO_DEVICE_ID_JOYPAD_RIGHT))?1:0)-((lock_dpad_out&(1u<<RETRO_DEVICE_ID_JOYPAD_LEFT))?1:0);
             const int oy=((lock_dpad_out&(1u<<RETRO_DEVICE_ID_JOYPAD_DOWN))?1:0)-((lock_dpad_out&(1u<<RETRO_DEVICE_ID_JOYPAD_UP))?1:0);
             if(ox&&oy)step=(step*3+2)/4;               /* diagonal: about the same speed */
-            int nx=lock_sf.pre_x+ox*step,ny=lock_sf.pre_y+oy*step;
+            /* never out of a picture that cannot come along (a fixed room, a
+             * partner on a pad at the other edge) */
+            som_put_word(hero+2,(uint16_t)lock_sf.pre_x);som_put_word(hero+4,(uint16_t)lock_sf.pre_y);
+            const int go_x=ox&&som_camera_step_ok(ram,hero,0u,ox*step)?ox:0,go_y=oy&&som_camera_step_ok(ram,hero,1u,oy*step)?oy:0;
+            *base_x=lock_sf.pre_x;*base_y=lock_sf.pre_y;
+            int nx=lock_sf.pre_x+go_x*step,ny=lock_sf.pre_y+go_y*step;
             if(!som_bun_path_open(ram,lock_sf.pre_x,lock_sf.pre_y,nx,ny,place)){
                 /* slide along the wall on one axis */
-                if(ox&&som_bun_path_open(ram,lock_sf.pre_x,lock_sf.pre_y,lock_sf.pre_x+ox*step,lock_sf.pre_y,place)){
-                    nx=lock_sf.pre_x+ox*step;ny=lock_sf.pre_y;
-                }else if(oy&&som_bun_path_open(ram,lock_sf.pre_x,lock_sf.pre_y,lock_sf.pre_x,lock_sf.pre_y+oy*step,place)){
-                    nx=lock_sf.pre_x;ny=lock_sf.pre_y+oy*step;
+                if(go_x&&som_bun_path_open(ram,lock_sf.pre_x,lock_sf.pre_y,lock_sf.pre_x+go_x*step,lock_sf.pre_y,place)){
+                    nx=lock_sf.pre_x+go_x*step;ny=lock_sf.pre_y;
+                }else if(go_y&&som_bun_path_open(ram,lock_sf.pre_x,lock_sf.pre_y,lock_sf.pre_x,lock_sf.pre_y+go_y*step,place)){
+                    nx=lock_sf.pre_x;ny=lock_sf.pre_y+go_y*step;
                 }else{nx=lock_sf.pre_x;ny=lock_sf.pre_y;}
             }
             som_put_word(hero+2,(uint16_t)nx);som_put_word(hero+4,(uint16_t)ny);
@@ -26053,6 +26069,18 @@ static void som_lock_orbit_after(uint8_t *ram){
     if(!som_bun_spot_open(ram,hx,hy,som_hero_place(hero)))return;
     hero[2]=(uint8_t)hx;hero[3]=(uint8_t)(hx>>8);
     hero[4]=(uint8_t)hy;hero[5]=(uint8_t)(hy>>8);
+}
+/* The game was told to step toward the target, so its camera saw that step and
+ * not his own: the picture stood still however far he walked with R1 held
+ * (player, 2026-12-26). It follows the step he really took, by the game's rule. */
+static void som_lock_orbit_after(uint8_t *ram){
+    if(lock_who>=SOM_PARTY_MEMBERS)return;
+    const uint8_t *hero=ram+0xE000u+0x200u*lock_who;
+    int x=(int)som_bun_u16(hero+2),y=(int)som_bun_u16(hero+4);
+    som_lock_orbit_steps(ram,&x,&y);
+    const int dx=(int)som_bun_u16(hero+2)-x,dy=(int)som_bun_u16(hero+4)-y;
+    if(abs(dx)<=15)som_camera_follow_axis(ram,hero,0u,dx,1);
+    if(abs(dy)<=15)som_camera_follow_axis(ram,hero,1u,dy,1);
 }
 static void som_lock_swap(int reset){
     static __typeof__(lock_slot) p2_lock_slot=-1;

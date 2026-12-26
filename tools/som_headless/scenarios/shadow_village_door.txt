@@ -1,7 +1,8 @@
-# A generated village has whole houses. Their doors lead nowhere: a hero who
-# walks into one stands in the doorway, may press B there, walks out again,
-# and the evening goes on. The walk fits the layout of generator version 4
-# (SBIO_VERSION); a new version needs a new walk.
+# A generated village has whole houses. The door of one that has no partner
+# leads home: it asks, "Stay" leaves the hero in the doorway, he walks out
+# again and the evening goes on (doors in pairs: ways_doors). The walk fits
+# the layout of generator version 4 (SBIO_VERSION); a new one needs a new walk.
+#! expect-log WAYS the way home is asked for \(a door\)
 #! env FLXTR_SOM_FOLK=0
 #! start campaign/real_potos_village_20261113.state
 #! expect-log \[shadow-town\] native WFC 503 from town 131, origin 131.*biome forest
@@ -24,8 +25,11 @@ peek
 shot doorway
 expect u16 E002 == 136
 expect u16 E004 < 400
-hold B 2
+until u8 A170 == 0x5A 300
+frames 24
+hold B 3
 frames 60
+until_field 600
 expect u16 00DC == 503
 mark
 hold DOWN 40

@@ -1,0 +1,71 @@
+# The picture scrolls while a target is locked (player, 2026-12-26: "camera
+# scrolling does not work when targeting and it should"). R1 held, he walks
+# away from the Rabite, up, down and sideways: he moves far, the game's own
+# camera (7E:00A8 / 00AA) comes along, and he never leaves the picture.
+#! expect-log LOCK on monster slot 1 for BOY
+#! start rabites.state
+expect u16 00DC == 130
+cmd camera_off
+cmd class_0
+poke E782 240
+poke E783 3
+frames 60
+monster 1 -200 200
+monster 2 200 -200
+peek
+monster 0 40 0
+hold R 8
+mark
+repeat 12
+monster 0 40 0
+hold R,LEFT 6
+expect u16 E020 >= 32
+expect u16 E020 <= 224
+expect u16 E022 >= 40
+expect u16 E022 <= 200
+end
+expect-moved 40 400
+peek
+frames 20
+monster 0 0 40
+hold R 8
+mark
+repeat 12
+monster 0 0 40
+hold R,UP 6
+expect u16 E020 >= 32
+expect u16 E020 <= 224
+expect u16 E022 >= 40
+expect u16 E022 <= 200
+end
+expect-moved 40 400
+peek
+frames 20
+monster 0 0 -40
+hold R 8
+mark
+repeat 12
+monster 0 0 -40
+hold R,DOWN 6
+expect u16 E020 >= 32
+expect u16 E020 <= 224
+expect u16 E022 >= 40
+expect u16 E022 <= 200
+end
+expect-moved 40 400
+peek
+frames 20
+monster 0 -40 0
+hold R 8
+mark
+repeat 12
+monster 0 -40 0
+hold R,RIGHT 6
+expect u16 E020 >= 32
+expect u16 E020 <= 224
+expect u16 E022 >= 40
+expect u16 E022 <= 200
+end
+expect-moved 40 400
+peek
+frames 20

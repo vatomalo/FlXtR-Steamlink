@@ -1,0 +1,39 @@
+# Doors of a generated village are joined: in at one, out at the other, and back.
+#! start campaign/real_potos_village_20261113.state
+#! expect-log WAYS from \d+,\d+ to \d+,\d+[\s\S]*WAYS out at[\s\S]*WAYS from[\s\S]*WAYS out at
+cmd camera_off
+frames 30
+cmd shadow_biome snow
+cmd shadow_town 7
+until u16 00DC == 503 12000
+until_field 1500 B
+frames 260
+until_field 1200 B
+frames 30
+cmd ways_go 0
+frames 200
+until_field 600 B
+frames 4
+expect u16 E020 < 240
+expect u16 E022 < 210
+shot before
+peek
+hold UP 40
+frames 200
+until_field 600 B
+frames 4
+expect u16 E020 < 240
+expect u16 E022 < 210
+shot through
+peek
+expect u8 00E6 == 15
+hold DOWN 30
+frames 20
+hold UP 70
+frames 200
+until_field 600 B
+frames 4
+expect u16 E020 < 240
+expect u16 E022 < 210
+shot back
+peek

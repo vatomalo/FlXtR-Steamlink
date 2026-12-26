@@ -643,7 +643,12 @@ test-som-look:
 	$(CC) $(CFLAGS) tests/som_look_test.c -o build/som-look-test -lm
 	./build/som-look-test
 
-.PHONY: test-som-found-gear test-som-worn
+.PHONY: test-som-found-gear test-som-worn test-som-item-menu
+test-som-item-menu:
+	@mkdir -p build
+	$(CC) $(CFLAGS) tests/som_item_menu_test.c -o build/som-item-menu-test
+	./build/som-item-menu-test
+
 test-som-worn:
 	@mkdir -p build
 	$(CC) $(CFLAGS) tests/som_worn_test.c -o build/som-worn-test

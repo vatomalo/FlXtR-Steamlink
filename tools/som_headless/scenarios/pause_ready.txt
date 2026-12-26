@@ -1,0 +1,17 @@
+# START where the game has its own use for it stays what it was: with the pause
+# menu off, the game's own pause; L + R + START is not the menu either.
+#! expect-no-log PAUSE menu open
+#! expect-no-log PAUSE over
+#! start party_field.state
+cmd camera_off
+frames 30
+hold L,R,START 4
+frames 30
+expect u8 007D == 0
+cmd gear_pause_0
+hold START 2
+frames 30
+expect u8 007D == 0
+shot native
+hold START 2
+frames 30

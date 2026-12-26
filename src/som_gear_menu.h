@@ -72,7 +72,7 @@ static inline int som_gear_line(const SomGearMenu *m,const SomStyles *st,unsigne
     }
     if(cls>=SOM_DISCIPLINE_COUNT){
         if(line==2u)snprintf(out,33,"  No class: the game's weapons,");
-        if(line==3u)snprintf(out,33,"  change them in the ring.");
+        if(line==3u)snprintf(out,33,"  change them with L1.");
         return 1;
     }
     if(line==1u){snprintf(out,33,"< %s >",som_discipline_titles[cls]);return 1;}

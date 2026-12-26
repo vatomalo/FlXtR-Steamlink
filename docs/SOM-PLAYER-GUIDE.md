@@ -14,11 +14,13 @@ every download). Every button: `packaging/som-core/CONTROLS.md`.
 2. **B** attacks. **R2** held guards. **A** steps aside, held it runs. **R1** held
    stays on one enemy. That is enough to fight.
 3. Heroes begin without a class. From level 5, and with the right stats, classes
-   open. **R3** opens the ring; *Classes* there shows what each hero can become.
+   open. **START** opens the pause menu; *Classes* there shows what each hero can become.
    A hero may commit to three.
 4. **L2 + X** is the class's own technique, **L2 + signs, then B or Y** its charged
    specials, **L1** changes weapon style (casters: the set of spells).
-5. **Left stick**: up uses the quick item, left and right choose it, down throws it.
+5. **START** stops the game: Items, Equip, Classes, Perks, Music, the log and the AI's
+   habits, L1 and R1 turn the page. START again goes on.
+   **Left stick**: up uses the quick item, left and right choose it, down throws it.
 6. Hold **L3** for a second and the game plays your hero; again to take over. The
    other two always think for themselves unless somebody holds their pad.
 

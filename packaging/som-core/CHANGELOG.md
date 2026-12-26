@@ -7,6 +7,8 @@ device-verified without a play session.
 ## 0.9.0-alpha.1 (Christmas alpha candidate)
 
 Convergence, 2026-12-25 (real-ROM and unit; not played on a device):
+- New: START is a pause menu with Items, Equip, Classes, Perks, Music, the log
+  and the AI. Every item can be used from it; the ring is needed only for spells.
 - New: EQUIP in the ring opens the equip page, with the game's own helmets,
   armour and rings from the bag, their numbers and who wears what. Every piece,
   the found clothes too, is on one hero at a time.

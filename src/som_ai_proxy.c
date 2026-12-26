@@ -888,6 +888,7 @@ static unsigned long start_ring_until;
 #define SOM_RING_CONFIG_ENTRIES 7u
 #define SOM_RING_CLASSES_DESCRIPTOR 0x9276u
 #define SOM_RING_EQUIP_DESCRIPTOR 0x9009u
+static int pause_menu_enabled=1;                 /* START opens our pause menu */
 static int equip_ring_enabled=1;                 /* EQUIP opens the GEAR page */
 static int som_ring_open_idle(const uint8_t *ram){
     /* Bit 7 is set in native submenus such as Status and Equipment. */
@@ -1720,6 +1721,7 @@ static const char *som_weapon_name(unsigned type,unsigned grade){
 }
 static void som_style_restore_attack(uint8_t *hero);
 #include "som_gear_play.h"
+#include "som_pause_play.h"
 /* Back from a classless game: the device's classes again. */
 static void som_disc_init_keep(void){
     som_disc_init(&disciplines);som_disc_load();
@@ -1803,7 +1805,7 @@ static void som_unlock_frame(const uint8_t *ram){
         }
         if(!had&&disciplines.can[who]&&!disciplines.held[who]){
             char text[64];
-            snprintf(text,sizeof(text),"%s can choose a class|R3 ring: Classes, or L2+R1",som_party_names[who]);
+            snprintf(text,sizeof(text),"%s can choose a class|START: Classes, or L2+R1",som_party_names[who]);
             som_overlay_say(&overlay,text,SOM_MESSAGE_FRAMES);
             fprintf(stderr,"[som-ai] CLASS %s may choose: %04x\n",som_party_names[who],
                     (unsigned)disciplines.can[who]);
@@ -3081,7 +3083,7 @@ static void som_class_cycle_member(unsigned who,int dir){
     if(next>=SOM_DISCIPLINE_COUNT||next==cur){
         if(next>=SOM_DISCIPLINE_COUNT)som_overlay_say(&overlay,disciplines.commit_set&&
             !som_commit_count(&disciplines,who)&&disciplines.can[who]?
-            "No class committed|R3 ring: Classes":"No class yet|Level 5 opens the first",SOM_MESSAGE_FRAMES/2u);
+            "No class committed|START: Classes":"No class yet|Level 5 opens the first",SOM_MESSAGE_FRAMES/2u);
         return;
     }
     {   /* committed classes only, and not mid-attack or while hit */
@@ -4423,6 +4425,10 @@ static int16_t som_input_state_moves(unsigned port,unsigned device,unsigned inde
             return bitmask?(int16_t)remote:(id<16u&&(remote&(1u<<id))?1:0);
         }
     }
+    if(som_pause_holds()&&port==0&&(device&RETRO_DEVICE_MASK)==RETRO_DEVICE_JOYPAD&&index==0){     /* the hidden ring's button and no other */
+        const uint16_t want=som_pause_button();
+        return bitmask?(int16_t)want:id<16u&&(want>>id&1u)?1:0;
+    }
     if((ring_ai_enabled||som_manual_disciplines||menu_hold_until_release)&&port==0&&
        (device&RETRO_DEVICE_MASK)==RETRO_DEVICE_JOYPAD&&index==0)
         actual=0;                    /* the player's buttons drive the gambit menu */
@@ -5567,9 +5573,15 @@ static void som_input_poll(void){
          * the Court and Night Work too, where the party walks. */
         if(som_ring_open_idle(ring_ram)&&ring_ram[0x1809]==2u)
             ring_hidden|=(uint16_t)((1u<<RETRO_DEVICE_ID_JOYPAD_UP)|(1u<<RETRO_DEVICE_ID_JOYPAD_DOWN));
-        const int ring_party=!ring_ai_enabled&&!som_manual_disciplines&&!menu_hold_until_release&&
+        /* START is the pause menu in play; under a text, on the title and in the
+         * side games that ask Stay / Leave it is what it was. */
+        som_pause_frame(ring_ram,pause_menu_enabled&&!som_manual_disciplines&&!menu_hold_until_release&&som_overlay_field()&&
+            (pressed&(1u<<RETRO_DEVICE_ID_JOYPAD_START))&&!(ring_hidden&(1u<<RETRO_DEVICE_ID_JOYPAD_START))&&
+            (current&((1u<<RETRO_DEVICE_ID_JOYPAD_L)|(1u<<RETRO_DEVICE_ID_JOYPAD_R)))!=((1u<<RETRO_DEVICE_ID_JOYPAD_L)|(1u<<RETRO_DEVICE_ID_JOYPAD_R)));
+        if(som_pause.stage)ring_hidden|=1u<<RETRO_DEVICE_ID_JOYPAD_START;
+        const int ring_party=!som_pause.stage&&!ring_ai_enabled&&!som_manual_disciplines&&!menu_hold_until_release&&
             (pressed&b_bit)&&som_ring_on(ring_ram,SOM_RING_CLASSES_DESCRIPTOR);
-        const int ring_equip=!ring_party&&equip_ring_enabled&&on_turbo&&!ring_ai_enabled&&!som_manual_disciplines&&!menu_hold_until_release&&
+        const int ring_equip=!ring_party&&!som_pause.stage&&equip_ring_enabled&&on_turbo&&!ring_ai_enabled&&!som_manual_disciplines&&!menu_hold_until_release&&
             (pressed&b_bit)&&som_ring_on(ring_ram,SOM_RING_EQUIP_DESCRIPTOR);
         if(ring_equip){
             som_manual_disciplines=1;gear_menu.open=1;gear_menu.occasion=gear_menu.drop=0;gear_menu.row=SOM_GEAR_ARMS;
@@ -5591,8 +5603,11 @@ static void som_input_poll(void){
         /* The field's R3 press becomes the native ring's Y pulse. */
         const uint16_t class_start=(uint16_t)(1u<<RETRO_DEVICE_ID_JOYPAD_R3);
         if(!(current&class_start))start_ring_held=0;
-        if(ring_party||ring_equip){
+        if(ring_party||ring_equip||som_pause_holds()){
             /* Opened from the ring this frame: that press is not a menu choice. */
+        }else if(som_manual_disciplines&&som_pause.stage==SOM_PAUSE_OPEN&&(pressed&(1u<<RETRO_DEVICE_ID_JOYPAD_START))&&
+                 !jukebox.typing&&som_pause.since!=frame_number){
+            som_manual_disciplines=0;disciplines.open=0;class_guide_open=0;disciplines.confirm=0;       /* START again: back to play */
         }else if(!ring_ai_enabled && !som_manual_disciplines && som_overlay_field() &&
            (pressed&class_start)){
             start_ring_held=1;start_ring_until=frame_number+SOM_START_RING_FRAMES;
@@ -5607,29 +5622,38 @@ static void som_input_poll(void){
                 disciplines.cursor=(disciplines.cursor+SOM_DISCIPLINE_COUNT-1u)%SOM_DISCIPLINE_COUNT;
             else if(menu_pressed&down)
                 disciplines.cursor=(disciplines.cursor+1u)%SOM_DISCIPLINE_COUNT;
-        }else if(som_manual_disciplines&&!jukebox.open&&!games_open&&!perk_menu.open&&!gear_menu.open&&!disciplines.grab&&
+        }else if(som_manual_disciplines&&!item_menu.open&&!jukebox.open&&!games_open&&!perk_menu.open&&!gear_menu.open&&!disciplines.grab&&
                  !act_ai&&(menu_pressed&(1u<<RETRO_DEVICE_ID_JOYPAD_SELECT))){
             class_guide_open=1;
         }else if(som_manual_disciplines && menu_pressed &&
                  (menu_pressed&((1u<<RETRO_DEVICE_ID_JOYPAD_L)|(1u<<RETRO_DEVICE_ID_JOYPAD_R)))&&
                  !jukebox.typing){
-            /* L1/R1: CLASSES, PERKS, GEAR, MUSIC, JOURNAL, AI ACTIONS, COMBAT, QUEST. */
+            /* L1/R1: ITEMS, EQUIP, CLASSES, PERKS, MUSIC, JOURNAL, AI ACTIONS, COMBAT, QUEST. */
             if(!jukebox_ready){som_juke_init(&jukebox);jukebox_ready=1;}
-            const unsigned pages=5u+SOM_GAMBIT_PAGES;
-            unsigned page=act_ai?5u+gambits.page:games_open?4u:jukebox.open?3u:gear_menu.open?2u:perk_menu.open?1u:0u;
+            const unsigned pages=6u+SOM_GAMBIT_PAGES;
+            unsigned page=act_ai?6u+gambits.page:games_open?5u:jukebox.open?4u:perk_menu.open?3u:gear_menu.open?1u:item_menu.open?0u:2u;
             page=(page+((menu_pressed&(1u<<RETRO_DEVICE_ID_JOYPAD_R))?1u:pages-1u))%pages;
-            if(page==1u&&!perk_menu.open){perk_menu.who=disciplines.who%SOM_PARTY_MEMBERS;perk_menu.note[0]=0;}
-            if(page==2u&&!gear_menu.open){gear_menu.who=disciplines.who%SOM_PARTY_MEMBERS;gear_menu.row=0;gear_menu.occasion=0;}
-            disciplines.open=page==0u;perk_menu.open=page==1u;gear_menu.open=page==2u;
-            jukebox.open=page==3u;games_open=page==4u;act_ai=page>=5u;
+            if(page==3u&&!perk_menu.open){perk_menu.who=disciplines.who%SOM_PARTY_MEMBERS;perk_menu.note[0]=0;}
+            if(page==1u&&!gear_menu.open){gear_menu.who=disciplines.who%SOM_PARTY_MEMBERS;gear_menu.row=0;gear_menu.occasion=gear_menu.drop=0;}
+            if(page==0u&&!item_menu.open){item_menu.who=disciplines.who%SOM_PARTY_MEMBERS;item_menu.note[0]=0;}
+            item_menu.open=page==0u;gear_menu.open=page==1u;disciplines.open=page==2u;perk_menu.open=page==3u;
+            jukebox.open=page==4u;games_open=page==5u;act_ai=page>=6u;
             gambits.open=gambits.resting=act_ai;
-            if(act_ai){gambits.page=page-5u;gambits.cursor=0;}
+            if(act_ai){gambits.page=page-6u;gambits.cursor=0;}
             if(jukebox.open)som_juke_refresh();
         }else if(som_manual_disciplines&&menu_pressed&&act_ai){
             const int result=som_gambit_press(&gambits,menu_pressed);
             if(result==SOM_GAMBIT_CLOSED){
                 act_ai=0;gambits.resting=0;som_manual_disciplines=0;disciplines.open=0;
             }else som_gambit_result(result);
+        }else if(som_manual_disciplines&&menu_pressed&&item_menu.open){
+            uint8_t *bag=som_live_wram();
+            const int r=bag?som_item_press(&item_menu,menu_pressed,som_item_rows(bag+0xCC48u)):SOM_ITEM_CLOSED;
+            disciplines.who=(uint8_t)(item_menu.who%SOM_PARTY_MEMBERS);
+            if(r==SOM_ITEM_CLOSED){
+                item_menu.open=0;disciplines.open=0;som_manual_disciplines=0;
+                fprintf(stderr,"[som-ai] MANUAL DISCIPLINES closed\n");
+            }else if(r==SOM_ITEM_USE)som_item_menu_use(bag);
         }else if(som_manual_disciplines && menu_pressed && gear_menu.open){
             const unsigned who=gear_menu.who%SOM_PARTY_MEMBERS;
             const unsigned cls=som_disc_member_class(&disciplines,who);
@@ -5744,6 +5768,8 @@ static void som_input_poll(void){
         if(act_ai&&!som_manual_disciplines){act_ai=0;gambits.open=0;gambits.resting=0;}
         if(perk_menu.open&&!som_manual_disciplines)perk_menu.open=0;
         if(gear_menu.open&&!som_manual_disciplines)gear_menu.open=0;
+        if(item_menu.open&&!som_manual_disciplines)item_menu.open=0;
+        if(jukebox.open&&!som_manual_disciplines)jukebox.open=0;
         if(jukebox.open&&frame_number%30u==0u)som_juke_refresh();
         if(games_open&&!som_manual_disciplines)games_open=0;
         {   /* A closed menu: hold the pad back from the game until let go. */
@@ -13195,23 +13221,21 @@ static unsigned som_item_count(const uint8_t *ram,unsigned id){
 static const char *const som_quick_names[SOM_QUICK_ITEMS]={"Candy","Chocolate","Royal Jam","Walnut","Medical Herb"};
 static const char *const som_quick_short[SOM_QUICK_ITEMS]={"CA","CH","RJ","WN","MH"};
 static const uint16_t som_quick_heal[SOM_QUICK_ITEMS]={100u,250u,0xFFFFu,0u,0u};
-static int som_quick_use(uint8_t *ram,unsigned who){
-    if(!ram||who>=SOM_PARTY_MEMBERS)return 0;
-    const unsigned id=quick_item[who]%SOM_QUICK_ITEMS;
+static int som_item_use(uint8_t *ram,unsigned who,unsigned id,char said[48]){
+    if(!ram||who>=SOM_PARTY_MEMBERS||id>=SOM_QUICK_ITEMS)return 0;
     uint8_t *o=ram+0xE000u+0x200u*who;
     const unsigned hp=som_word(o+0x182),max_hp=som_word(o+0x184);
-    char text[48];
+    char *const text=said;
+    text[0]=0;
     if(o[0]!=1u||!hp||hp>max_hp)return 0;
-    const int needed=id<3u?hp<max_hp:id==3u?o[0x186]<o[0x187]:
+    const int needed=id<3u?hp+som_word(o+0x1F3)<max_hp:id==3u?o[0x186]+o[0x1F6]<o[0x187]:
         ((o[0x190]|o[0x191]<<8)&SOM_STATUS_POISON)!=0;
     if(!needed){
-        snprintf(text,sizeof(text),"^%s|not needed",som_quick_names[id]);
-        som_overlay_say(&overlay,text,SOM_MESSAGE_FRAMES/3u);return 0;
+        snprintf(text,48u,"^%s|not needed",som_item_name(id));return 0;
     }
     const int left=som_item_take(ram,id);
     if(left<0){
-        snprintf(text,sizeof(text),"^No %s",som_quick_names[id]);
-        som_overlay_say(&overlay,text,SOM_MESSAGE_FRAMES/3u);
+        snprintf(text,48u,"^No %s",som_item_name(id));
         fprintf(stderr,"[som-ai] QUICK %s: no %s\n",som_party_names[who],som_quick_names[id]);
         return 0;
     }
@@ -13222,10 +13246,15 @@ static int som_quick_use(uint8_t *ram,unsigned who){
     }else if(id==3u){
         const unsigned mp=o[0x1F6]+50u;o[0x1F6]=(uint8_t)(mp>0xFFu?0xFFu:mp);
     }else o[0x191]=(uint8_t)(o[0x191]&~(SOM_STATUS_POISON>>8));
-    snprintf(text,sizeof(text),"^%s!|%d left",som_quick_names[id],left);
-    som_overlay_say(&overlay,text,SOM_MESSAGE_FRAMES/3u);
+    snprintf(text,48u,"^%s!|%d left",som_item_name(id),left);
     fprintf(stderr,"[som-ai] QUICK %s uses %s: %d left\n",som_party_names[who],som_quick_names[id],left);
     return 1;
+}
+static int som_quick_use(uint8_t *ram,unsigned who){
+    char said[48]="";
+    const int used=who<SOM_PARTY_MEMBERS&&som_item_use(ram,who,quick_item[who]%SOM_QUICK_ITEMS,said);
+    if(said[0])som_overlay_say(&overlay,said,SOM_MESSAGE_FRAMES/3u);
+    return used;
 }
 /* Per frame, each player's left stick on the hero that pad drives, edges
  * only: Up uses the quick item, Left/Right switch it, Down switches the throw
@@ -19943,7 +19972,7 @@ static void som_gear_doll(uint8_t *pixels,unsigned width,unsigned height,size_t 
  * the page tabs and the page's own header (its line 0), the big window the
  * rest; the cursor row is gold as in the class list. width is 512 here. */
 #define SOM_ACT_PAGE_LINES 20u
-static const char *const som_act_tabs[6]={"Classes","Perks","Gear","Music","Journal","AI"};
+static const char *const som_act_tabs[7]={"Items","Equip","Classes","Perks","Music","Log","AI"};
 static void som_act_page_draw(uint8_t *pixels,unsigned width,unsigned height,size_t pitch,unsigned tab,
                               char lines[SOM_ACT_PAGE_LINES][33],const uint32_t *inks,unsigned n){
     const unsigned sx=width>=512?2u:1u,sy=height>=400?2u:1u;
@@ -19955,9 +19984,9 @@ static void som_act_page_draw(uint8_t *pixels,unsigned width,unsigned height,siz
     som_disc_window(pixels,width,height,pitch,pixel_format,4,4,248,31);
     som_disc_window(pixels,width,height,pitch,pixel_format,4,37,248,163);
     int x=13;
-    for(unsigned t=0;t<6u;t++){
+    for(unsigned t=0;t<7u;t++){
         som_overlay_label(pixels,width,height,pitch,pixel_format,som_act_tabs[t],x,10,0,t==tab?gold:dim);
-        x+=(int)strlen(som_act_tabs[t])*6+9;
+        x+=(int)strlen(som_act_tabs[t])*6+7;
     }
     if(n)som_overlay_label(pixels,width,height,pitch,pixel_format,lines[0],13,22,0,white);
     for(unsigned i=1;i<n&&i<SOM_ACT_PAGE_LINES;i++)
@@ -19976,12 +20005,18 @@ static void som_act_pages_draw(uint8_t *pixels,unsigned width,unsigned height,si
     const uint32_t note=som_overlay_color(pixel_format,206,236,255);
     const uint32_t dim=som_overlay_color(pixel_format,146,158,154);
     unsigned n=0,tab=0;
-    if(jukebox.open){
-        tab=3u;
+    if(item_menu.open){
+        const uint8_t *ram=som_live_wram();SomItemHero heroes[3];
+        if(!ram)return;
+        som_item_heroes(ram,heroes);
+        for(;n<SOM_ITEM_LINES&&som_item_line(&item_menu,ram+0xCC48u,ram[0x11F],heroes,som_item_name,n,lines[n]);n++)
+            inks[n]=n==13u?note:som_act_ink(lines[n],white);
+    }else if(jukebox.open){
+        tab=4u;
         for(;n<SOM_JUKE_LINES&&n<SOM_ACT_PAGE_LINES&&som_juke_line(&jukebox,n,lines[n]);n++)
             inks[n]=n==1u?gold:n==SOM_JUKE_LINES-1u?note:som_act_ink(lines[n],white);
     }else if(perk_menu.open){
-        tab=1u;
+        tab=3u;
         const SomPerkUnlockView v=som_perk_rt_view(som_live_wram(),perk_menu.who%SOM_PARTY_MEMBERS);
         for(;n<SOM_PMENU_LINES&&n<SOM_ACT_PAGE_LINES&&som_pmenu_line(&perk_rt,&perk_menu,&v,n,lines[n]);n++){
             uint32_t ink=white;
@@ -19994,7 +20029,7 @@ static void som_act_pages_draw(uint8_t *pixels,unsigned width,unsigned height,si
             inks[n]=ink;
         }
     }else if(gear_menu.open){
-        tab=2u;
+        tab=1u;
         const unsigned who=gear_menu.who%SOM_PARTY_MEMBERS,cls=som_disc_member_class(&disciplines,who);
         if(som_gear_wearing(&gear_menu)){                  /* what is worn: found gear, and the hero in it */
             som_look_load(0);
@@ -20022,7 +20057,7 @@ static void som_act_pages_draw(uint8_t *pixels,unsigned width,unsigned height,si
                            cls==SOM_DISC_NINJUTSU?(int)shuriken_pouch[who]:-1,&worn,n,lines[n]);n++)
             inks[n]=n==1u?gold:n>=2u+SOM_GEAR_ROWS?note:som_act_ink(lines[n],white);
     }else if(games_open){
-        tab=4u;
+        tab=5u;
         char g[MP_UI_LINES][MP_UI_COLS+1u];uint8_t gi[MP_UI_LINES];
         const unsigned gn=som_it_journals()?som_it_journal_lines(g,gi):ssr_journal_lines(&shadow_record,&journal,&town,SOM_CORE_NAME,g,gi);
         const uint32_t ink[9]={white,gold,gold,dim,note,som_overlay_color(pixel_format,255,120,110),
@@ -20030,12 +20065,12 @@ static void som_act_pages_draw(uint8_t *pixels,unsigned width,unsigned height,si
             som_overlay_color(pixel_format,255,150,120)};
         for(;n<gn&&n<SOM_ACT_PAGE_LINES;n++){memcpy(lines[n],g[n],sizeof(lines[n]));inks[n]=ink[gi[n]%9u];}
     }else if(act_ai){
-        tab=5u;
+        tab=6u;
         for(;n<SOM_ACT_PAGE_LINES&&som_gambit_line(&gambits,n,lines[n]);n++)
             inks[n]=som_act_ink(lines[n],som_gambit_line_off(&gambits,n)?dim:white);
     }else return;
     som_act_page_draw(pixels,width,height,pitch,tab,lines,inks,n);
-    if(gear_menu.open&&tab==2u)som_gear_doll(pixels,width,height,pitch);
+    if(gear_menu.open&&tab==1u)som_gear_doll(pixels,width,height,pitch);
 }
 /* The heroes' borrowed heads for the frame about to be drawn: the OAM
  * shadow and VRAM now are what the core draws next (oam_shown). */
@@ -21748,7 +21783,8 @@ static void som_native_hud_frame(void){
  * menu, which fills the picture (the ring's "Equip Armor" bar hid its tabs). */
 static void som_present(unsigned width,unsigned height,size_t pitch){
     ledger.path=SOM_FP_COMPOSED;
-    if(text_rom&&!som_manual_disciplines)som_tb_draw(&text_box,text_rom,text_rom_size,overlay_frame,width,height,pitch,pixel_format);
+    if(som_manual_disciplines){pause_page_w=width;pause_page_h=height;pause_page_pitch=pitch;}
+    else if(text_rom)som_tb_draw(&text_box,text_rom,text_rom_size,overlay_frame,width,height,pitch,pixel_format);
     som_frontend_video(overlay_frame,width,height,pitch);
 }
 /* A picture nothing else is drawn on: handed on as it is, unless a text box is open. */
@@ -21774,6 +21810,11 @@ static void som_video_refresh_inner(const void *data,unsigned width,unsigned hei
     if(!frontend_video)return;
     if(reset_sleep){frontend_video(data,width,height,pitch);return;}
     som_text_box_frame();som_native_hud_frame();
+    if(som_pause_covers()){                         /* the ring closes, or uses an item, behind the menu's last picture */
+        ledger.path=SOM_FP_PANEL;
+        som_frontend_video(overlay_frame,pause_page_w,pause_page_h,pause_page_pitch);
+        return;
+    }
     const uint8_t *projected_depth=NULL;
     const size_t projection_pitch=SOM_GRAPHICS_PROJECT_WIDTH*sizeof(uint16_t);
     if(graphics_projection&&data&&data!=RETRO_HW_FRAME_BUFFER_VALID&&
@@ -21997,7 +22038,7 @@ static void som_video_refresh_inner(const void *data,unsigned width,unsigned hei
         overlay_frame=grown;overlay_frame_size=size;
     }
     if(draw_classes){
-        if(jukebox.open||games_open||perk_menu.open||gear_menu.open||act_ai)
+        if(jukebox.open||games_open||perk_menu.open||gear_menu.open||item_menu.open||act_ai)
             som_act_pages_draw(overlay_frame,width,height,row);
         else if(class_guide_open)som_class_guide_draw(overlay_frame,width,height,row);
         else{
@@ -22454,7 +22495,7 @@ static void som_video_refresh_inner(const void *data,unsigned width,unsigned hei
          * pages keep the CLASSES look here too (player, 2026-11-27: "why
          * are not all the panels of the ACT menu like the Classes menu"). */
         const unsigned msx=width>=512u?2u:1u,msy=height>=400u?2u:1u;
-        if(som_manual_disciplines&&(jukebox.open||games_open||perk_menu.open||gear_menu.open||act_ai)&&
+        if(som_manual_disciplines&&(jukebox.open||games_open||perk_menu.open||gear_menu.open||item_menu.open||act_ai)&&
            width>=256u*msx&&height>=224u*msy)
             som_act_pages_draw(overlay_frame,width,height,pitch);
         else if(act_ai)som_gambit_draw(overlay_frame,width,height,pitch,pixel_format,&gambits);

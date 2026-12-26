@@ -1,0 +1,56 @@
+# An item only the game can use: from our page, by the game itself in its
+# ring, on the hero chosen, and nothing of the ring is seen.
+#! expect-log PAUSE .* used on SPRITE by the game
+#! expect-log PAUSE over
+#! start party_field.state
+#! expect-no-log PAUSE the
+cmd camera_off
+frames 30
+poke CC48 96
+poke CC49 36
+poke CC4A 41
+poke CC4B 33
+poke CC4C 255
+poke CC4D 255
+poke CC4E 255
+frames 10
+hold START 2
+frames 30
+hold X 2
+frames 10
+hold X 2
+frames 10
+hold DOWN 2
+frames 10
+hold DOWN 2
+frames 10
+shot page
+hold B 2
+frames 12
+shot u0
+frames 12
+shot u1
+frames 12
+shot u2
+frames 12
+shot u3
+frames 12
+shot u4
+frames 12
+shot u5
+frames 12
+shot u6
+frames 12
+shot u7
+frames 12
+shot u8
+frames 12
+shot u9
+frames 12
+shot u10
+frames 12
+shot u11
+frames 60
+expect u8 007D == 0
+shot play
+peek

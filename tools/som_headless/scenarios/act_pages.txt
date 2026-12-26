@@ -24,9 +24,6 @@ frames 10
 shot page_perks
 hold R 2
 frames 10
-shot page_gear
-hold R 2
-frames 10
 shot page_music
 hold R 2
 frames 10
@@ -37,4 +34,12 @@ shot page_ai
 hold R 2
 frames 10
 shot page_ai_combat
+hold R 2
 frames 10
+shot page_ai_quest
+hold R 2
+frames 10
+shot page_items
+hold R 2
+frames 10
+shot page_gear

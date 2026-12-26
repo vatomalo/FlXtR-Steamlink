@@ -17,7 +17,7 @@ static int som_gear_find(unsigned source,uint32_t seed,unsigned delay){
     const SomLookAsset *a=&look_lib.asset[i];
     if(!som_found_add(&look_found,a->id))return 0;
     gear_dry=0;
-    snprintf(gear_say,sizeof(gear_say),"Found: %s|Wear it: ring, ACT, Gear",a->name);gear_say_at=frame_number+delay;
+    snprintf(gear_say,sizeof(gear_say),"Found: %s|Wear it: START, Equip",a->name);gear_say_at=frame_number+delay;
     fprintf(stderr,"[som-ai] GEAR found %s (%s, %s) from a %s: %u in all\n",a->id,a->name,som_gear_ranks[a->rank%5u],som_find_names[source],look_found.n);
     som_gear_changed();
     return 1;
@@ -131,6 +131,7 @@ static int som_gear_command(const char *c){
         return 0;
     }
     if(!strcmp(c,"ring_0")||!strcmp(c,"ring_1")){equip_ring_enabled=c[5]=='1';return 1;}      /* 0: the game's own equip screen */
+    if(!strcmp(c,"pause_0")||!strcmp(c,"pause_1")){pause_menu_enabled=c[6]=='1';return 1;}   /* 0: START is the game's own pause */
     if(!strcmp(c,"check"))return som_worn_check();
     if(!strcmp(c,"due")){gear_dry=SOM_FIND_DRY;return 1;}                    /* the next kill has something */
     if(!strncmp(c,"give_",5))return som_look_find(&look_lib,c+5)>=0&&som_found_add(&look_found,c+5);

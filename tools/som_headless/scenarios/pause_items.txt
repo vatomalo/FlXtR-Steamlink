@@ -1,0 +1,62 @@
+# START in play opens the pause menu on ITEMS: the game stands still, Candy
+# heals the hero chosen, the pages turn, START again goes back to play.
+#! expect-log PAUSE menu open \(BOY\)
+#! expect-log PAUSE over
+#! start party_field.state
+#! expect-no-log PAUSE the
+#! expect-log PAUSE menu open[\s\S]*PAUSE menu open
+cmd camera_off
+frames 30
+poke CC48 96
+poke CC49 36
+poke CC4A 38
+poke CC4B 255
+poke CC4C 255
+poke CC4D 255
+poke CC4E 255
+poke E182 60
+poke E183 0
+frames 10
+mark
+hold START 2
+frames 30
+expect u8 007D == 1
+shot items
+hold B 2
+frames 10
+expect u8 CC48 == 64
+shot healed
+hold X 2
+frames 10
+hold B 2
+frames 10
+expect u8 CC48 == 64
+shot full
+hold DOWN 2
+frames 10
+hold DOWN 2
+frames 10
+hold B 2
+frames 10
+expect u8 CC4A == 38
+shot rope
+hold R 2
+frames 10
+shot equip
+hold R 2
+frames 10
+shot classes
+hold START 2
+frames 2
+shot closing
+frames 90
+expect u8 007D == 0
+hold START 2
+frames 160
+shot again
+expect u8 007D == 1
+expect u16 E182 >= 160
+hold A 2
+frames 90
+expect u8 007D == 0
+shot play

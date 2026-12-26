@@ -23,9 +23,7 @@ hold RIGHT 2
 frames 40
 hold B 2
 frames 20
-hold R 2
-frames 6
-hold R 2
+hold L 2
 frames 10
 shot gear_ninja
 hold LEFT 2

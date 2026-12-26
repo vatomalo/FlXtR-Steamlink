@@ -11,7 +11,8 @@
 | **L1 (tap)** | Change weapon: the class's **three FlXtR weapon styles** (fast -> balanced -> heavy -> fast; casters: the spell set). Without a class: the next weapon type the party owns ("no other weapon" if none). Was R1 until 2026-12-16. Native L1 stays suppressed in field play so it cannot open the wrong ring. |
 | **L3 + B** | Legacy L1+B style-cycle shortcut, moved to L3. B is suppressed so it cannot accidentally attack or start a combo. |
 | **L3 held alone for 1 s, release** | Start AI mode. L2 and R2 holds never start it. |
-| **R3** | Open the native ring. From the settings ring, highlight **Classes** and press B to open the party class editor. |
+| **START** | The pause menu (`src/som_pause_play.h`): Items, Equip, Classes, Perks, Music, Log, AI; L1/R1 turn the page, START or A closes. The game stands still behind it because its own ring is open, unseen; items only the game can use (cup, rope, drum, belt, mallet, barrel) are used by the game in that hidden ring. Under a text, on the title and in the side games START is what it was. |
+| **R3** | Open the native ring: spells, Status and the game's settings are still there. From the settings ring, highlight **Classes** and press B to open the party class editor. |
 | **L2 + R1 / L2 + L1** | Next / previous class for the boy (all 16, wrapping). R1 alone locks on, L1 alone changes weapon. |
 | **L2 + A** | **Interact with a world object** (Phase E, `docs/SOM-WORLD-OBJECTS.md`): pick up, put down, open or close a chest, put the carried object in, take out, pick a lying Candy (etc.) into the item ring. Only when an object is in reach; otherwise A keeps its usual meaning. |
 | **B while carrying** | **Throw** the carried object (no swing while the hands are full). |

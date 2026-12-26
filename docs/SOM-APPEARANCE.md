@@ -53,13 +53,13 @@ court, wilds. An occasion without its own outfit wears the usual one.
 The creator makes the person: body, face, hair, eyes, marks. It dresses nobody.
 Head, face, neck, shoulder, back, body, waist, hands, legs and feet are found in
 the game (`src/som_found_gear.h` the rules, `src/som_gear_play.h` the play) and
-put on in the equip menu: ring, ACT, Gear, down past the weapons. Left and Right
+put on in the equip menu: START, Equip, down past the weapons. Left and Right
 go through what is found for the slot, Y puts a one-sided piece on the other
 side, X is the next hero. A piece is on one hero at a time, for
 all occasions; what the others wear is not offered (a save from before keeps it
 on the first who wears it, the rest is back in the bag).
 
-EQUIP in the ring opens this page (2026-12-26). HELMET, ARMOR and RING on it are
+EQUIP in the ring opens this page too (2026-12-26). HELMET, ARMOR and RING on it are
 the game's own bag (7E:CC24, CC30, CC3C; wearer in the top two bits) and its own
 stats, worked out by the game's rules (`src/som_worn.h`); names come from the
 player's ROM. Y twice throws a worn piece away. The game's own screen is still

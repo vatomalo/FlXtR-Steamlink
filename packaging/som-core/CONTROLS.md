@@ -18,7 +18,8 @@ opening falls, towns) turn the combat controls off.
 | Down, Down + A | Kawarimi (substitution) where the class has it |
 | Left stick: Up / Left-Right / Down | Use quick item / switch quick item / throw it |
 | L3 held 1 s, release | Toggle AI play |
-| R3 or Start | Open the ring menu; *Classes* in the settings ring opens the party class editor |
+| Start | The pause menu: Items, Equip, Classes, Perks, Music, Log, AI (L1/R1 turn the page, Start or A closes) |
+| R3 | The game's ring menu: spells, Status and the game's settings |
 
 Arena: talk to Watts and choose *Arena*: he sends you to the arena castle.
 Talk to its people with B; START asks whether to go home. The hero you lead fights the duel.

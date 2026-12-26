@@ -20035,6 +20035,7 @@ static void som_act_pages_draw(uint8_t *pixels,unsigned width,unsigned height,si
             inks[n]=som_act_ink(lines[n],som_gambit_line_off(&gambits,n)?dim:white);
     }else return;
     som_act_page_draw(pixels,width,height,pitch,tab,lines,inks,n);
+    if(gear_menu.open&&tab==2u)som_gear_doll(pixels,width,height,pitch);
 }
 /* The heroes' borrowed heads for the frame about to be drawn: the OAM
  * shadow and VRAM now are what the core draws next (oam_shown). */
@@ -21743,10 +21744,11 @@ static void som_native_hud_frame(void){
     }
 }
 /* Every picture this proxy drew on leaves through here, and nothing may be
- * drawn after it: the text box goes on last, over all else. */
+ * drawn after it: the text box goes on last, over all else but our own
+ * menu, which fills the picture (the ring's "Equip Armor" bar hid its tabs). */
 static void som_present(unsigned width,unsigned height,size_t pitch){
     ledger.path=SOM_FP_COMPOSED;
-    if(text_rom)som_tb_draw(&text_box,text_rom,text_rom_size,overlay_frame,width,height,pitch,pixel_format);
+    if(text_rom&&!som_manual_disciplines)som_tb_draw(&text_box,text_rom,text_rom_size,overlay_frame,width,height,pitch,pixel_format);
     som_frontend_video(overlay_frame,width,height,pitch);
 }
 /* A picture nothing else is drawn on: handed on as it is, unless a text box is open. */

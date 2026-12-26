@@ -116,7 +116,7 @@ static inline int som_gear_line(const SomGearMenu *m,const SomStyles *st,unsigne
             if(at==3u&&pouch>=0)snprintf(out,33,"  pouch %d/15, gathered after",pouch);
             if(at==4u&&pouch>=0)snprintf(out,33,"  a fight, full at a save");
         }else if(throw_pick%throws==1u){
-            if(at==1u)snprintf(out,33,"  full size, the game's flight:");
+            if(at==1u)snprintf(out,33,"  full size, the game's path:");
             if(at==2u)snprintf(out,33,"  out, through foes, and back");
         }else if(throw_pick%throws==3u){
             if(at==1u)snprintf(out,33,"  fire jutsu: a burning ball");

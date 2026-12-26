@@ -10,6 +10,7 @@ Convergence, 2026-12-25 (real-ROM and unit; not played on a device):
 - New: EQUIP in the ring opens the equip page, with the game's own helmets,
   armour and rings from the bag, their numbers and who wears what. Every piece,
   the found clothes too, is on one hero at a time.
+- Fixed: the ring's blue bar covered the tabs of our menu opened from the ring.
 - New: worn gear counts. All 148 pieces are made of something (17 materials) and
   take a share off blows and spells, slow or free the arm by what the class
   carries, and are heard in Night Work. The gear page says so in words.

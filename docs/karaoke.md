@@ -80,6 +80,14 @@ to request matching Hanzi and pinyin guides. FlXtR plays a matching
 `phone-files/karaoke-yt-VIDEO_ID.mp4` and `.flxguide` pair directly from the
 device when a guest queues that video ID.
 
+## Mandarin classics queue
+
+[`mandarin-classics-queue.tsv`](mandarin-classics-queue.tsv) is a list of 51
+songs worth having: titles in Traditional and Simplified characters with
+tone-marked Pinyin, artist, era and language. It emphasizes Andy Lau and male
+Mandarin classics from the 1970s through 1990s. It is a list to work from: the
+songs are not installed, and FlXtR does not read the file.
+
 ## Generate a chart
 
 For a song with singing but no chart, run the generator on a desktop with

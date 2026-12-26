@@ -71,7 +71,7 @@ case "$target" in
         CC=${CC:-x86_64-w64-mingw32-gcc}; STRIP=${STRIP:-x86_64-w64-mingw32-strip}
         OBJCOPY=${OBJCOPY:-x86_64-w64-mingw32-objcopy}; NM=${NM:-x86_64-w64-mingw32-nm}
         s9x_opt="-O3 -fomit-frame-pointer"; proxy_opt="-Os"; ext=dll
-        libs="-lm -static-libgcc -Wl,-Bstatic -lpthread -Wl,-Bdynamic -lws2_32";;
+        libs="-lm -static-libgcc -Wl,-Bstatic -lpthread -Wl,-Bdynamic -lws2_32 -liphlpapi";;
     *) echo 'TARGET: steamlink-armv7 | linux-x86_64 | android-armv7 | android-arm64 | windows-x86_64' >&2; exit 2;;
 esac
 cc0=${CC%% *}                 # the SDK's CC carries --sysroot flags
@@ -164,6 +164,7 @@ fi
 sed -e "s/@VERSION@/$full_version/" packaging/som-core/som_ultimate_libretro.info.in > "$out/som_ultimate_libretro.info"
 cp packaging/som-core/README.md packaging/som-core/CONTROLS.md packaging/som-core/CHANGELOG.md "$out/"
 cp LICENSE "$out/LICENSE-SOM-ULTIMATE.txt"
+sed -n "1,/\*\//p" src/vendor/qrcodegen.h > "$out/LICENSE-QRCODEGEN.txt"
 cp "$work/src/copyright" "$out/LICENSE-SNES9X.txt"
 sha=$(sha256sum "$out/$core" | awk '{print $1}')
 cat > "$out/BUILD.txt" <<INFO

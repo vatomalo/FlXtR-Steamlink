@@ -590,6 +590,16 @@ static uint32_t frame_hash(void){
     return hash;
 }
 
+/* SOM_HARNESS_REALTIME=1: sixty frames a second, for two games that talk (online_pair.py). */
+static void (*core_run)(void);
+static void run_realtime(void){
+    static struct timespec next;struct timespec now;
+    core_run();
+    clock_gettime(CLOCK_MONOTONIC,&now);
+    if(!next.tv_sec||now.tv_sec-next.tv_sec>1)next=now;
+    next.tv_nsec+=16666667;if(next.tv_nsec>=1000000000){next.tv_nsec-=1000000000;next.tv_sec++;}
+    clock_nanosleep(CLOCK_MONOTONIC,TIMER_ABSTIME,&next,NULL);
+}
 int main(int argc,char **argv){
     if(argc!=6){
         fputs("[harness] usage: som-harness CORE.so ROM START|- SCRIPT OUTDIR\n",stderr);
@@ -610,7 +620,8 @@ int main(int argc,char **argv){
     bool(*load_game)(const struct retro_game_info*)=need(h,"retro_load_game");
     void(*unload_game)(void)=need(h,"retro_unload_game");
     void(*reset)(void)=need(h,"retro_reset");
-    void(*run)(void)=need(h,"retro_run");
+    core_run=need(h,"retro_run");
+    void(*run)(void)=getenv("SOM_HARNESS_REALTIME")?run_realtime:core_run;
     void(*av_info)(struct retro_system_av_info*)=need(h,"retro_get_system_av_info");
     bool(*serialize)(void*,size_t)=need(h,"retro_serialize");
     bool(*unserialize)(const void*,size_t)=need(h,"retro_unserialize");

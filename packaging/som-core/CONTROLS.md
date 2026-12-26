@@ -18,7 +18,7 @@ opening falls, towns) turn the combat controls off.
 | Down, Down + A | Kawarimi (substitution) where the class has it |
 | Left stick: Up / Left-Right / Down | Use quick item / switch quick item / throw it |
 | L3 held 1 s, release | Toggle AI play |
-| Start | The pause menu: Items, Equip, Classes, Perks, Music, Log, AI (L1/R1 turn the page, Start or A closes) |
+| Start | The pause menu: Items, Equip, Class, Perks, Music, Log, Net, AI (L1/R1 turn the page, Start or A closes) |
 | R3 | The game's ring menu: spells, Status and the game's settings |
 
 Arena: talk to Watts and choose *Arena*: he sends you to the arena castle.
@@ -38,3 +38,12 @@ a guard, strike from behind. START asks whether to leave.
 
 Full and historical notes: `docs/SOM-DISCIPLINES-CONTROLS.md` and
 `docs/SOM-MANAPLAY.md` in the source repository.
+
+## Playing together
+
+START, then the **Net** page. The host picks *Host: a friend calls me* and tells
+the friend the address shown there; the friend enters it under *Address* and picks
+*Join: call the address*. Without a direct way, both enter the same *Server*, the
+host picks *Host: through the server* and passes on the six letters. The guest
+presses START to take the second hero, and holds L3 + R3 to leave. The guest's own
+save is not touched.

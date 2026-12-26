@@ -643,11 +643,16 @@ test-som-look:
 	$(CC) $(CFLAGS) tests/som_look_test.c -o build/som-look-test -lm
 	./build/som-look-test
 
-.PHONY: test-som-found-gear test-som-worn test-som-item-menu
+.PHONY: test-som-found-gear test-som-worn test-som-item-menu test-som-online
 test-som-item-menu:
 	@mkdir -p build
 	$(CC) $(CFLAGS) tests/som_item_menu_test.c -o build/som-item-menu-test
 	./build/som-item-menu-test
+
+test-som-online:
+	@mkdir -p build
+	$(CC) $(CFLAGS) -fsanitize=address,undefined tests/som_online_test.c -o build/som-online-test
+	./build/som-online-test
 
 test-som-worn:
 	@mkdir -p build

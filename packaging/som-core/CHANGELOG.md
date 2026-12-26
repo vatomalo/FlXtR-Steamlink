@@ -7,6 +7,9 @@ device-verified without a play session.
 ## 0.9.0-alpha.1 (Christmas alpha candidate)
 
 Convergence, 2026-12-25 (real-ROM and unit; not played on a device):
+- New: play together. START, Net: one hosts, the other joins by address (home
+  network or Tailscale) or through a server with a room code. The guest sees
+  and hears the host's game and plays the second hero; L3 + R3 leaves.
 - New: START is a pause menu with Items, Equip, Classes, Perks, Music, the log
   and the AI. Every item can be used from it; the ring is needed only for spells.
 - New: EQUIP in the ring opens the equip page, with the game's own helmets,

@@ -295,12 +295,12 @@ int main(void){
     mocked_buttons=0;som_input_poll();
     mocked_buttons=(uint16_t)(1u<<RETRO_DEVICE_ID_JOYPAD_B);som_input_poll();
     assert(disciplines.selected==1);
-    {   /* R1: Perks, Gear, Music, Journal, then the three AI pages, then back to Classes */
+    {   /* R1: Perks, Music, Log, Net, the three AI pages, Items, Equip, then back to Classes */
         const uint16_t r1=1u<<RETRO_DEVICE_ID_JOYPAD_R,l1=1u<<RETRO_DEVICE_ID_JOYPAD_L;
-        for(unsigned k=0;k<8u;k++){
+        for(unsigned k=0;k<10u;k++){
             mocked_buttons=0;som_input_poll();mocked_buttons=r1;som_input_poll();
-            assert(som_manual_disciplines&&perk_menu.open==(k==0u)&&gear_menu.open==(k==1u)&&
-                   jukebox.open==(k==2u)&&games_open==(k==3u)&&act_ai==(k>=4u&&k<7u)&&disciplines.open==(k==7u));
+            assert(som_manual_disciplines&&perk_menu.open==(k==0u)&&gear_menu.open==(k==8u)&&item_menu.open==(k==7u)&&online_menu.open==(k==3u)&&
+                   jukebox.open==(k==1u)&&games_open==(k==2u)&&act_ai==(k>=4u&&k<7u)&&disciplines.open==(k==9u));
             if(games_open){
                 /* the JOURNAL page: nothing yet, Down/Y do not close it */
                 char g[MP_UI_LINES][MP_UI_COLS+1u];uint8_t gi[MP_UI_LINES];
@@ -312,7 +312,7 @@ int main(void){
             if(act_ai)assert(gambits.open&&gambits.resting&&gambits.page==k-4u);
             else assert(!gambits.open);
         }
-        mocked_buttons=0;som_input_poll();mocked_buttons=l1;som_input_poll();
+        for(unsigned k=0;k<3u;k++){mocked_buttons=0;som_input_poll();mocked_buttons=l1;som_input_poll();}
         assert(act_ai&&gambits.page==SOM_PAGE_QUEST);
         char row[33];assert(som_gambit_line(&gambits,SOM_QUEST_COUNT+1u,row)&&strstr(row,"Start AI"));
         for(unsigned k=0;k<2u;k++){mocked_buttons=0;som_input_poll();mocked_buttons=l1;som_input_poll();}
@@ -325,7 +325,7 @@ int main(void){
     mocked_buttons=(uint16_t)(1u<<RETRO_DEVICE_ID_JOYPAD_A);som_input_poll();
     assert(!som_manual_disciplines&&!disciplines.open);
     mocked_buttons=0;som_input_poll();
-    /* The menu, then R1 three times: the MUSIC page. Down, B tunes the radio station (a
+    /* The menu, then R1 twice: the MUSIC page. Down, B tunes the radio station (a
      * request line for the Steam Link's music bridge); A closes the menu. */
     {
         char juke_req[]="/tmp/flxtr-juke-req-test-XXXXXX";
@@ -334,16 +334,13 @@ int main(void){
         mocked_buttons=(uint16_t)((1u<<RETRO_DEVICE_ID_JOYPAD_L2)|(1u<<RETRO_DEVICE_ID_JOYPAD_R2));
         som_input_poll();mocked_buttons=0;som_input_poll();
         assert(!som_manual_disciplines);                     /* L2+R2 no longer opens it */
-        assert(som_ring_on_classes(mocked_wram));            /* returned to Classes */
+        assert(som_ring_on(mocked_wram,SOM_RING_CLASSES_DESCRIPTOR));            /* returned to Classes */
         mocked_buttons=1u<<RETRO_DEVICE_ID_JOYPAD_B;som_input_poll();
         mocked_buttons=0;som_input_poll();
         assert(som_manual_disciplines&&disciplines.open);
         mocked_buttons=(uint16_t)(1u<<RETRO_DEVICE_ID_JOYPAD_R);som_input_poll();
         mocked_buttons=0;som_input_poll();
         assert(perk_menu.open&&!disciplines.open&&!jukebox.open);      /* PERKS first */
-        mocked_buttons=(uint16_t)(1u<<RETRO_DEVICE_ID_JOYPAD_R);som_input_poll();
-        mocked_buttons=0;som_input_poll();
-        assert(gear_menu.open&&!perk_menu.open&&!jukebox.open);        /* then GEAR */
         mocked_buttons=(uint16_t)(1u<<RETRO_DEVICE_ID_JOYPAD_R);som_input_poll();
         mocked_buttons=0;som_input_poll();
         assert(jukebox.open&&!disciplines.open&&!perk_menu.open);
@@ -386,10 +383,13 @@ int main(void){
     mocked_pad2=1u<<RETRO_DEVICE_ID_JOYPAD_START;som_pad2_poll();
     assert(pad2_wanted==(1u<<RETRO_DEVICE_ID_JOYPAD_START));
     mocked_pad2=0;som_pad2_poll();
-    /* Start is the game's own for player 1 too, also with both bound. */
+    /* Player 1's Start is the pause menu's, also with both bound; the game's own with the menu off. */
+    mocked_buttons=1u<<RETRO_DEVICE_ID_JOYPAD_START;som_input_poll();
+    assert(som_pause.stage==SOM_PAUSE_OPENING&&som_input_state(0,RETRO_DEVICE_JOYPAD,0,RETRO_DEVICE_ID_JOYPAD_START)==0);
+    mocked_buttons=0;som_input_poll();som_pause_stage(SOM_PAUSE_OFF);pause_menu_enabled=0;start_ring_until=0;
     mocked_buttons=1u<<RETRO_DEVICE_ID_JOYPAD_START;som_input_poll();
     assert(som_input_state(0,RETRO_DEVICE_JOYPAD,0,RETRO_DEVICE_ID_JOYPAD_START)==1);
-    mocked_buttons=0;som_input_poll();
+    mocked_buttons=0;som_input_poll();pause_menu_enabled=1;
     {   /* Pads by permanent id: seats, reconnecting and the quit chord. */
         SomPads t;som_pads_init(&t);
         t.pad[0].fd=t.pad[1].fd=100;strcpy(t.pad[0].id,"aa");strcpy(t.pad[1].id,"bb");
@@ -4109,7 +4109,7 @@ int main(void){
         assert(som_input_state(0,RETRO_DEVICE_JOYPAD,0,RETRO_DEVICE_ID_JOYPAD_B)==0);
         mocked_buttons=0;som_input_poll();
         mocked_buttons=a;som_input_poll();
-        assert(!som_manual_disciplines&&som_ring_on_classes(mocked_wram));
+        assert(!som_manual_disciplines&&som_ring_on(mocked_wram,SOM_RING_CLASSES_DESCRIPTOR));
         som_input_poll();
         assert(som_input_state(0,RETRO_DEVICE_JOYPAD,0,RETRO_DEVICE_ID_JOYPAD_A)==0);
         mocked_buttons=0;som_input_poll();

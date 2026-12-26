@@ -24,6 +24,11 @@ frames 120
 expect u16 E182 > 20
 stick RIGHT 3
 frames 5
+# hurt again: the girl may have healed him, and what is not needed is kept
+poke E182 20
+poke E183 0
+poke E1F3 0
+poke E1F4 0
 stick UP 3
 frames 120
 stick RIGHT 3

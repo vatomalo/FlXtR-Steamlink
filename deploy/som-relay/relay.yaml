@@ -1,0 +1,60 @@
+# The meeting place for playing Secret of Mana together (tools/som_relay.py).
+# It passes bytes between two players and keeps nothing: no game, no saves.
+#
+#   kubectl kustomize --load-restrictor LoadRestrictionsNone deploy/som-relay | kubectl apply -f -
+#
+# Players enter the node's address with port 30936 as "Server" on the NET page.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: som-relay
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: som-relay
+  namespace: som-relay
+spec:
+  replicas: 1                       # the rooms live in its memory
+  strategy: {type: Recreate}
+  selector: {matchLabels: {app: som-relay}}
+  template:
+    metadata: {labels: {app: som-relay}}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        runAsGroup: 65534
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: relay
+          image: python:3.13-alpine
+          command: [python3, -I, -B, /app/som_relay.py]
+          ports: [{containerPort: 43936, name: relay}]
+          readinessProbe: {tcpSocket: {port: relay}, periodSeconds: 20}
+          livenessProbe: {tcpSocket: {port: relay}, periodSeconds: 60, failureThreshold: 3}
+          resources:
+            requests: {cpu: 50m, memory: 32Mi}
+            limits: {cpu: "1", memory: 192Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          volumeMounts: [{name: app, mountPath: /app, readOnly: true}]
+      volumes:
+        - name: app
+          configMap: {name: som-relay}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: som-relay
+  namespace: som-relay
+spec:
+  type: NodePort
+  externalTrafficPolicy: Local      # the relay sees who calls: its limits are per address
+  selector: {app: som-relay}
+  ports: [{port: 43936, targetPort: relay, nodePort: 30936, name: relay}]

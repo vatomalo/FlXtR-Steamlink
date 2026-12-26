@@ -1,0 +1,36 @@
+# FlXtR's own Tailscale on the NET page: asked to connect, its sign-in as a QR
+# code, then its address. A made-up FlXtR in the run folder, no network.
+#! start party_field.state
+#! env FLXTR_TAILSCALE_DIR=net-tailscale
+#! expect-log PAUSE over
+cmd camera_off
+frames 30
+hold START 2
+frames 30
+hold R 2
+frames 10
+hold R 2
+frames 10
+hold R 2
+frames 10
+hold R 2
+frames 10
+hold R 2
+frames 10
+hold R 2
+frames 10
+hold UP 2
+frames 10
+shot off
+hold B 2
+frames 10
+shot asked
+cmd online_tail_sign
+frames 130
+shot sign
+cmd online_tail_on
+frames 130
+shot on
+hold A 2
+frames 90
+expect u8 007D == 0

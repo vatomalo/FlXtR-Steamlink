@@ -306,6 +306,7 @@ def main(argv=None):
         graphics_flag = "1" if args.graphics == "2.5d" else "flat"
         run = ("cd %s && " % shlex.quote(run_dir)) + \
               ("FLXTR_AI_BASE_CORE=%s " % shlex.quote(base) if base else "") + \
+              ("SOM_HARNESS_REALTIME=1 " if os.environ.get("SOM_HARNESS_REALTIME") else "") + \
               "FLXTR_SOM_PLACE_PATIENCE=600000 FLXTR_SOM_PLACE_WAIT=1 " + \
               ("FLXTR_SOM_NO_DEPTH=1 " if os.environ.get("SOM_HEADLESS_NO_DEPTH") == "1" else "") + \
               "".join("%s " % shlex.quote(kv) for kv in

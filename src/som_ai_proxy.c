@@ -54,6 +54,10 @@ static void shadow_venue_reset(void);
 #include "som_enemy_tells.h"
 #include "som_raid.h"
 #include "som_net_pad.h"
+#include "som_online_codec.h"
+#include "vendor/qrcodegen.c"
+#include "som_online_link.h"
+#include "som_online_menu.h"
 #include "som_pads.h"
 #include "som_songs.h"
 #include "som_combo.h"
@@ -1722,6 +1726,7 @@ static const char *som_weapon_name(unsigned type,unsigned grade){
 static void som_style_restore_attack(uint8_t *hero);
 #include "som_gear_play.h"
 #include "som_pause_play.h"
+#include "som_online_play.h"
 /* Back from a classless game: the device's classes again. */
 static void som_disc_init_keep(void){
     som_disc_init(&disciplines);som_disc_load();
@@ -3715,7 +3720,6 @@ static uint64_t som_now_ms(void){
     return (uint64_t)t.tv_sec*1000u+(uint64_t)t.tv_nsec/1000000u;
 }
 static void som_net_pad_frame(void){
-    if(net_pad.fd<0)return;
     const uint64_t now=som_now_ms();
     som_net_pad_poll(&net_pad,now);
     const int active=som_net_pad_active(&net_pad,now);
@@ -3803,7 +3807,7 @@ static int16_t som_lead_state(unsigned port,unsigned device,unsigned index,unsig
     if(lead_swapped&&port<2u){
         port=1u-port;
         if(port==1u&&index==0&&(device&RETRO_DEVICE_MASK)==RETRO_DEVICE_JOYPAD&&
-           net_pad.fd>=0&&som_net_pad_active(&net_pad,som_now_ms())){
+           som_net_pad_active(&net_pad,som_now_ms())){
             const uint16_t remote=som_net_pad_buttons(&net_pad,som_now_ms());
             return id==RETRO_DEVICE_ID_JOYPAD_MASK?(int16_t)remote:
                 (id<16u&&(remote&(1u<<id))?1:0);
@@ -3812,7 +3816,7 @@ static int16_t som_lead_state(unsigned port,unsigned device,unsigned index,unsig
     return som_pad_port(port,device,index,id);
 }
 static uint16_t som_pad2_buttons(void){
-    if(!lead_swapped&&net_pad.fd>=0&&som_net_pad_active(&net_pad,som_now_ms()))
+    if(!lead_swapped&&som_net_pad_active(&net_pad,som_now_ms()))
         return som_net_pad_buttons(&net_pad,som_now_ms());
     uint16_t buttons=0;
     for(unsigned key=0;physical_state&&key<16u;key++)
@@ -3878,7 +3882,7 @@ static void som_p2ai_press_start(unsigned long wait){
 static uint16_t som_p2ai_buttons(const uint8_t *ram){
     const uint16_t start=1u<<RETRO_DEVICE_ID_JOYPAD_START;
     if((!gambits.player2&&!p2ai_leaving&&!p2ai_start_left)||!ram||lead_swapped||som_manual_disciplines||
-       menu_hold_until_release||!(ram[0xD9]&7u)||(net_pad.fd>=0&&som_net_pad_active(&net_pad,som_now_ms()))){
+       menu_hold_until_release||!(ram[0xD9]&7u)||(som_net_pad_active(&net_pad,som_now_ms()))){
         p2ai_start_left=0;return 0;
     }
     if(p2ai_start_left){p2ai_start_left--;return start;}
@@ -4420,7 +4424,7 @@ static int16_t som_input_state_moves(unsigned port,unsigned device,unsigned inde
             }
             return bitmask?(int16_t)buttons:(id<16u&&(buttons&(1u<<id))?1:0);
         }
-        if(net_pad.fd>=0&&som_net_pad_active(&net_pad,som_now_ms())){
+        if(som_net_pad_active(&net_pad,som_now_ms())){
             const uint16_t remote=som_net_pad_buttons(&net_pad,som_now_ms());
             return bitmask?(int16_t)remote:(id<16u&&(remote&(1u<<id))?1:0);
         }
@@ -5622,30 +5626,33 @@ static void som_input_poll(void){
                 disciplines.cursor=(disciplines.cursor+SOM_DISCIPLINE_COUNT-1u)%SOM_DISCIPLINE_COUNT;
             else if(menu_pressed&down)
                 disciplines.cursor=(disciplines.cursor+1u)%SOM_DISCIPLINE_COUNT;
-        }else if(som_manual_disciplines&&!item_menu.open&&!jukebox.open&&!games_open&&!perk_menu.open&&!gear_menu.open&&!disciplines.grab&&
+        }else if(som_manual_disciplines&&!online_menu.open&&!item_menu.open&&!jukebox.open&&!games_open&&!perk_menu.open&&!gear_menu.open&&!disciplines.grab&&
                  !act_ai&&(menu_pressed&(1u<<RETRO_DEVICE_ID_JOYPAD_SELECT))){
             class_guide_open=1;
         }else if(som_manual_disciplines && menu_pressed &&
                  (menu_pressed&((1u<<RETRO_DEVICE_ID_JOYPAD_L)|(1u<<RETRO_DEVICE_ID_JOYPAD_R)))&&
-                 !jukebox.typing){
-            /* L1/R1: ITEMS, EQUIP, CLASSES, PERKS, MUSIC, JOURNAL, AI ACTIONS, COMBAT, QUEST. */
+                 !jukebox.typing&&!(online_menu.open&&online_menu.edit)){
+            /* L1/R1: ITEMS, EQUIP, CLASSES, PERKS, MUSIC, JOURNAL, NET, AI ACTIONS, COMBAT, QUEST. */
             if(!jukebox_ready){som_juke_init(&jukebox);jukebox_ready=1;}
-            const unsigned pages=6u+SOM_GAMBIT_PAGES;
-            unsigned page=act_ai?6u+gambits.page:games_open?5u:jukebox.open?4u:perk_menu.open?3u:gear_menu.open?1u:item_menu.open?0u:2u;
+            const unsigned pages=7u+SOM_GAMBIT_PAGES;
+            unsigned page=act_ai?7u+gambits.page:online_menu.open?6u:games_open?5u:jukebox.open?4u:perk_menu.open?3u:gear_menu.open?1u:item_menu.open?0u:2u;
             page=(page+((menu_pressed&(1u<<RETRO_DEVICE_ID_JOYPAD_R))?1u:pages-1u))%pages;
             if(page==3u&&!perk_menu.open){perk_menu.who=disciplines.who%SOM_PARTY_MEMBERS;perk_menu.note[0]=0;}
             if(page==1u&&!gear_menu.open){gear_menu.who=disciplines.who%SOM_PARTY_MEMBERS;gear_menu.row=0;gear_menu.occasion=gear_menu.drop=0;}
             if(page==0u&&!item_menu.open){item_menu.who=disciplines.who%SOM_PARTY_MEMBERS;item_menu.note[0]=0;}
             item_menu.open=page==0u;gear_menu.open=page==1u;disciplines.open=page==2u;perk_menu.open=page==3u;
-            jukebox.open=page==4u;games_open=page==5u;act_ai=page>=6u;
+            jukebox.open=page==4u;games_open=page==5u;act_ai=page>=7u;
+            if(page==6u)som_online_open();else online_menu.open=0;
             gambits.open=gambits.resting=act_ai;
-            if(act_ai){gambits.page=page-6u;gambits.cursor=0;}
+            if(act_ai){gambits.page=page-7u;gambits.cursor=0;}
             if(jukebox.open)som_juke_refresh();
         }else if(som_manual_disciplines&&menu_pressed&&act_ai){
             const int result=som_gambit_press(&gambits,menu_pressed);
             if(result==SOM_GAMBIT_CLOSED){
                 act_ai=0;gambits.resting=0;som_manual_disciplines=0;disciplines.open=0;
             }else som_gambit_result(result);
+        }else if(som_manual_disciplines&&menu_pressed&&online_menu.open){
+            som_online_press(menu_pressed);
         }else if(som_manual_disciplines&&menu_pressed&&item_menu.open){
             uint8_t *bag=som_live_wram();
             const int r=bag?som_item_press(&item_menu,menu_pressed,som_item_rows(bag+0xCC48u)):SOM_ITEM_CLOSED;
@@ -5769,6 +5776,7 @@ static void som_input_poll(void){
         if(perk_menu.open&&!som_manual_disciplines)perk_menu.open=0;
         if(gear_menu.open&&!som_manual_disciplines)gear_menu.open=0;
         if(item_menu.open&&!som_manual_disciplines)item_menu.open=0;
+        if(online_menu.open&&!som_manual_disciplines)online_menu.open=0;
         if(jukebox.open&&!som_manual_disciplines)jukebox.open=0;
         if(jukebox.open&&frame_number%30u==0u)som_juke_refresh();
         if(games_open&&!som_manual_disciplines)games_open=0;
@@ -15594,6 +15602,7 @@ static int som_handle_command(const char *command){
     if(!strcmp(command,"creator_open")){som_gambit_result(SOM_GAMBIT_CREATOR);return 1;}
     if(!strncmp(command,"look_",5))return som_look_command(command+5);
     if(!strncmp(command,"gear_",5)&&som_gear_command(command+5))return 1;
+    if(!strncmp(command,"online_",7))return som_online_command(command+7);
     if(!strcmp(command,"npc_looks"))return som_people_command("show");
     if(!strncmp(command,"profile ",8))return som_profile_set(command+8);
     if(!strcmp(command,"ledger")){som_ledger_print();return 1;}
@@ -16681,9 +16690,9 @@ static size_t som_audio_batch(const int16_t *data,size_t frames){
 #ifndef SOM_PERF_DISABLED
                 if(t0)perf.music_frames+=used;
 #endif
-                (void)used;som_audio_out_write(&audio_out,own,n);
+                (void)used;som_audio_out_write(&audio_out,own,n);som_online_send_sound(own,n);
             }
-            else som_audio_out_write(&audio_out,data+2u*done,n);
+            else{som_audio_out_write(&audio_out,data+2u*done,n);som_online_send_sound(data+2u*done,n);}
             done+=n;
         }
         if(t0){PERF_ADD(SOM_PERF_AUDIO,t0);}
@@ -16729,7 +16738,7 @@ static size_t som_audio_batch(const int16_t *data,size_t frames){
 }
 RETRO_API void retro_set_audio_sample_batch(retro_audio_sample_batch_t cb){
     load_backend();
-    frontend_audio_batch=cb;
+    online_audio=cb;frontend_audio_batch=cb?som_online_audio:NULL;
     backend_retro_set_audio_sample_batch(som_audio_batch);
 }
 static void som_music_stop(void){
@@ -19972,7 +19981,7 @@ static void som_gear_doll(uint8_t *pixels,unsigned width,unsigned height,size_t 
  * the page tabs and the page's own header (its line 0), the big window the
  * rest; the cursor row is gold as in the class list. width is 512 here. */
 #define SOM_ACT_PAGE_LINES 20u
-static const char *const som_act_tabs[7]={"Items","Equip","Classes","Perks","Music","Log","AI"};
+static const char *const som_act_tabs[8]={"Items","Equip","Class","Perks","Music","Log","Net","AI"};
 static void som_act_page_draw(uint8_t *pixels,unsigned width,unsigned height,size_t pitch,unsigned tab,
                               char lines[SOM_ACT_PAGE_LINES][33],const uint32_t *inks,unsigned n){
     const unsigned sx=width>=512?2u:1u,sy=height>=400?2u:1u;
@@ -19984,9 +19993,9 @@ static void som_act_page_draw(uint8_t *pixels,unsigned width,unsigned height,siz
     som_disc_window(pixels,width,height,pitch,pixel_format,4,4,248,31);
     som_disc_window(pixels,width,height,pitch,pixel_format,4,37,248,163);
     int x=13;
-    for(unsigned t=0;t<7u;t++){
+    for(unsigned t=0;t<8u;t++){
         som_overlay_label(pixels,width,height,pitch,pixel_format,som_act_tabs[t],x,10,0,t==tab?gold:dim);
-        x+=(int)strlen(som_act_tabs[t])*6+7;
+        x+=(int)strlen(som_act_tabs[t])*6+5;
     }
     if(n)som_overlay_label(pixels,width,height,pitch,pixel_format,lines[0],13,22,0,white);
     for(unsigned i=1;i<n&&i<SOM_ACT_PAGE_LINES;i++)
@@ -20005,7 +20014,16 @@ static void som_act_pages_draw(uint8_t *pixels,unsigned width,unsigned height,si
     const uint32_t note=som_overlay_color(pixel_format,206,236,255);
     const uint32_t dim=som_overlay_color(pixel_format,146,158,154);
     unsigned n=0,tab=0;
-    if(item_menu.open){
+    if(online_menu.open){
+        char state[33],url[300];tab=6u;som_online_look(0);som_online_state(state);
+        if(!state[0]&&som_online_tail_file("auth-url.txt",url,sizeof(url))){       /* Tailscale waits for its sign-in */
+            snprintf(lines[0],33,"Scan to sign in to Tailscale");inks[0]=white;
+            som_act_page_draw(pixels,width,height,pitch,tab,lines,inks,1);
+            if(som_online_sign_in(pixels,width,height,pitch,width>=512?2u:1u,height>=400?2u:1u))return;
+        }
+        for(;n<SON_LINES&&son_menu_line(&online_menu,state,online_mine,online_tail,n,lines[n]);n++)
+            inks[n]=n==1u||n==12u?gold:n>=10u?note:som_act_ink(lines[n],white);
+    }else if(item_menu.open){
         const uint8_t *ram=som_live_wram();SomItemHero heroes[3];
         if(!ram)return;
         som_item_heroes(ram,heroes);
@@ -20065,7 +20083,7 @@ static void som_act_pages_draw(uint8_t *pixels,unsigned width,unsigned height,si
             som_overlay_color(pixel_format,255,150,120)};
         for(;n<gn&&n<SOM_ACT_PAGE_LINES;n++){memcpy(lines[n],g[n],sizeof(lines[n]));inks[n]=ink[gi[n]%9u];}
     }else if(act_ai){
-        tab=6u;
+        tab=7u;
         for(;n<SOM_ACT_PAGE_LINES&&som_gambit_line(&gambits,n,lines[n]);n++)
             inks[n]=som_act_ink(lines[n],som_gambit_line_off(&gambits,n)?dim:white);
     }else return;
@@ -22038,7 +22056,7 @@ static void som_video_refresh_inner(const void *data,unsigned width,unsigned hei
         overlay_frame=grown;overlay_frame_size=size;
     }
     if(draw_classes){
-        if(jukebox.open||games_open||perk_menu.open||gear_menu.open||item_menu.open||act_ai)
+        if(jukebox.open||games_open||perk_menu.open||gear_menu.open||item_menu.open||online_menu.open||act_ai)
             som_act_pages_draw(overlay_frame,width,height,row);
         else if(class_guide_open)som_class_guide_draw(overlay_frame,width,height,row);
         else{
@@ -22495,7 +22513,7 @@ static void som_video_refresh_inner(const void *data,unsigned width,unsigned hei
          * pages keep the CLASSES look here too (player, 2026-11-27: "why
          * are not all the panels of the ACT menu like the Classes menu"). */
         const unsigned msx=width>=512u?2u:1u,msy=height>=400u?2u:1u;
-        if(som_manual_disciplines&&(jukebox.open||games_open||perk_menu.open||gear_menu.open||item_menu.open||act_ai)&&
+        if(som_manual_disciplines&&(jukebox.open||games_open||perk_menu.open||gear_menu.open||item_menu.open||online_menu.open||act_ai)&&
            width>=256u*msx&&height>=224u*msy)
             som_act_pages_draw(overlay_frame,width,height,pitch);
         else if(act_ai)som_gambit_draw(overlay_frame,width,height,pitch,pixel_format,&gambits);
@@ -22662,7 +22680,7 @@ RETRO_API void retro_set_environment(retro_environment_t cb){
     load_backend();environment_callback=cb;backend_set_environment(som_environment);
 }
 RETRO_API void retro_set_video_refresh(retro_video_refresh_t cb){
-    load_backend();frontend_video=cb;backend_set_video_refresh(som_video_refresh);
+    load_backend();online_video=cb;frontend_video=cb?som_online_video:NULL;backend_set_video_refresh(som_video_refresh);
 }
 RETRO_API void retro_set_input_poll(retro_input_poll_t cb){
     load_backend();physical_poll=cb;backend_set_input_poll(som_input_poll);
@@ -23682,6 +23700,7 @@ static int som_save_auto_state(void){
     return 1;
 }
 RETRO_API void retro_unload_game(void){
+    son_bye(&online);
     memset(&intro_skip,0,sizeof(intro_skip));
     shadow_venue_reset();
     native_town_installed=0;snt_palette_lent=0;som_parley_reset();
@@ -25158,6 +25177,8 @@ RETRO_API void retro_run(void){
 }
 static void som_run_frame(void){
     if(!backend_run)load_backend();
+    if(som_online_guest_frame())return;
+    som_online_tick();
     if(shadow_frame())return;
     if(graphics_projection){
         graphics_projection->rows=0;

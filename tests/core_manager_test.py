@@ -76,6 +76,10 @@ class CoreTests(unittest.TestCase):
             self.assertEqual(core.read_bytes(),builds[0])
             self.assertEqual(Path('cores/fceumm_libretro.so.previous').read_bytes(),old)
             self.assertEqual(manager.managed(core),manager.file_digest(core))
+    def test_result_is_left_for_the_menu(self):
+        with patch.object(manager,'install',return_value='Core updated'),patch.object(manager,'listing'),patch.object(manager.sys,'argv',['core_manager.py','--install','fceumm']):
+            manager.main()
+        self.assertEqual(Path('core-result.txt').read_text(),'Core updated')
     def test_failed_download_cleans_staging(self):
         def download(url,stream):raise OSError('network down')
         with patch.object(manager,'target',return_value=('linux','.so')),patch.object(manager,'download',side_effect=download):

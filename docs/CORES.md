@@ -5,6 +5,7 @@ Windows, Linux x86-64 and Steam Deck packages include a downloader under
 Downloads go into FlXtR's writable data/cores directory. Selecting a core FlXtR
 downloaded before updates it and keeps the replaced file as `<core>.previous`.
 Cores you supplied or changed yourself are never replaced.
+The list says what happened: installed, updated, already up to date or kept.
 
 ## The Secret of Mana AI core
 

@@ -1469,6 +1469,16 @@ static void finish_catalog(void){
     else snprintf(status,sizeof(status),"%s / PAGE %d OF %d / X CHANGE LIBRARY",browse_labels[browse.mode],browse.page,listing_pages);
     if(browse.mode==7||browse.mode==8)snprintf(status,sizeof(status),"ANIME: SOME VIDEO HOSTS MAY BE UNSUPPORTED");
     if(browse.mode==14)snprintf(status,sizeof(status),"A ROM OPTIONS / Y CORE PICKER / SHARE+OPTIONS EXIT GAME");
+    if(browse.mode==35){
+        FILE *result=fopen("core-result.txt","r");
+        if(result){char message[48]="";if(fgets(message,sizeof(message),result)){
+            message[strcspn(message,"\r\n")]=0;
+            if(!strcmp(message,"Core installed"))snprintf(status,sizeof(status),"CORE INSTALLED / RETROARCH REQUIRED TO PLAY");
+            else if(!strcmp(message,"Core updated"))snprintf(status,sizeof(status),"CORE UPDATED / RETROARCH REQUIRED TO PLAY");
+            else if(!strcmp(message,"Core already up to date"))snprintf(status,sizeof(status),"CORE ALREADY UP TO DATE");
+            else if(!strcmp(message,"Existing core kept"))snprintf(status,sizeof(status),"CUSTOM CORE KEPT / USE ITS CURRENT VERSION");
+        }fclose(result);unlink("core-result.txt");}
+    }
     if(browse.mode==17&&!total)snprintf(status,sizeof(status),"NO ARCHIVE TITLES FOUND - TRY ANOTHER PLATFORM");
     if(browse.mode==18&&!total)snprintf(status,sizeof(status),"NO SUPPORTED ROM FILES IN THIS ARCHIVE ITEM");
     if(browse.mode==14||browse.mode==21){

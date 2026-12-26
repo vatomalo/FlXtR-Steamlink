@@ -242,7 +242,8 @@ def main():
     if args.probe:probe(args.probe);return
     if args.install:
         Path('core-error.txt').unlink(missing_ok=True)
-        install(args.install)
+        Path('core-result.txt').unlink(missing_ok=True)
+        Path('core-result.txt').write_text(install(args.install)[:100],encoding='utf-8')   # the core list shows it
     if args.install or args.list:listing(args.page)
     else:parser.error('Choose --list or --install')
 if __name__=='__main__':

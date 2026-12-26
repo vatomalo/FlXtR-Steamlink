@@ -359,36 +359,40 @@ mirror safe
 hat
 colour d8b060
 accent b03a34
-view front crown -9 -2
-|......oooooooo......
-|.....ollmmmmmdo.....
+tuck 4
+view front hair -9 -13
+|.......oooooo.......
+|.....oolllmmdoo.....
 |....olllmmmmmmdo....
 |....ollmmmmmmmdo....
-|....oDMMMMMMMMDo....
+|....oLMMMMMMMMDo....
 |.ooooDMMMMMMMMDoooo.
-|ollllmmmmmmmmmmmmddo
-|oddmmmmmmmmmmmmmmddo
-|.oooooooooooooooooo.
-view back crown -9 -2
-|......oooooooo......
-|.....ollmmmmmdo.....
+|ollllmddddddddmmmmdo
+|olmmmmmmmmmmmmmmmddo
+|.oddddddddddddddddo.
+|..oooooooooooooooo..
+view back hair -9 -13
+|.......oooooo.......
+|.....oolllmmdoo.....
 |....olllmmmmmmdo....
 |....ollmmmmmmmdo....
-|....oDMMMMMMMMDo....
+|....oLMMMMMMMMDo....
 |.ooooDMMMMMMMMDoooo.
-|ollllmmmmmmmmmmmmddo
-|oddmmmmmmmmmmmmmmddo
-|.oooooooooooooooooo.
-view right crown -9 -2
-|......oooooooo......
-|.....ollmmmmmdo.....
+|ollllmddddddddmmmmdo
+|olmmmmmmmmmmmmmmmddo
+|.oddddddddddddddddo.
+|..oooooooooooooooo..
+view right hair -10 -13
+|.......oooooo.......
+|.....oolllmmdoo.....
 |....olllmmmmmmdo....
 |....ollmmmmmmmdo....
-|....oDMMMMMMMMDo....
+|....oLMMMMMMMMDo....
 |.ooooDMMMMMMMMDoooo.
-|ollllmmmmmmmmmmmmddo
-|oddmmmmmmmmmmmmmmddo
-|.oooooooooooooooooo.
+|ollllmddddddddmmmmdo
+|olmmmmmmmmmmmmmmmddo
+|.oddddddddddddddddo.
+|..oooooooooooooooo..
 end
 asset head.goggles
 name Goggles
@@ -1341,7 +1345,61 @@ name Hood
 slot head
 made wool
 colour 4a4a5a
-cloth hair headwear
+tuck all
+view front hair -9 -11
+|.......oooooo.......
+|.....oolmmmmdoo.....
+|...oollmmmmmmmdoo...
+|..ollmmmmmmmmmmmdo..
+|..olmmmddddddmmmdo..
+|.ollmddoooooodmmddo.
+|.olmdohHHgHHhodmmdo.
+|.olmdhHh.hh.hHhdmdo.
+|.olmdh........hdmdo.
+|.olmd..........dmdo.
+|.olmd..........dmdo.
+|.olmd..........dmdo.
+|.olmd..........dmdo.
+|.olmmd........dmmdo.
+|..olmmd......dmmdo..
+|..oolmmddddddmmdoo..
+|....oodddddddddo....
+view back hair -9 -11
+|.......oooooo.......
+|.....oolmmmmdoo.....
+|...oollmmmmmmmdoo...
+|..ollmmmmmmmmmmmdo..
+|..olmmmmmmmmmmmmdo..
+|.ollmmmmmmmmmmmmmdo.
+|.olmmmmmmmmmmmmmmdo.
+|.olmmmmmmmdmmmmmmdo.
+|.olmmmmmmmdmmmmmmdo.
+|.olmmmmmmmdmmmmmmdo.
+|.odmmmmmmmdmmmmmddo.
+|.odmmmmmmddmmmmmddo.
+|..odmmmmmddmmmmddo..
+|..oddmmmmdmmmmdddo..
+|...oddmmddmmmdddo...
+|....ooddddddddoo....
+view right hair -10 -11
+|.......oooooo.....
+|.....oollmmmdoo...
+|...oollmmmmmmmdo..
+|..ollmmmmmmmmmmdo.
+|..olmmmmmmmmmdddo.
+|.ollmmmmmmmddooo..
+|.olmmmmmmmdohHHh..
+|.olmmmmmmmdhHgh...
+|.olmmmmmmmdhh.....
+|.olmmmmmmmd.......
+|.olmmmmmmmd.......
+|.olmmmmmmmd.......
+|.odmmmmmmmd.......
+|.odmmmmmmmmd......
+|..odmmmmmmmmd.....
+|..oddmmmmmmmdo....
+|...oodddddddo.....
+mirror safe
 end
 asset head.bandana
 name Bandana
@@ -1350,16 +1408,37 @@ made linen
 mirror safe
 hat
 colour b83a3a
-cloth hair
-drop 5
-view back hair -1 -4
-|mm
-|dm
-|d.
-view right hair -7 -4
-|.mm
-|dm.
-|d..
+tuck 4
+view front hair -7 -11
+|.....oooooo.....
+|...oollmmmdoo...
+|..ollmmmmmmmdo..
+|.ollmmmmmmmmmdo.
+|.olmmmmmmmmmmdo.
+|olmmmmmmmmmmmmdo
+|oddddddddddddddo
+view back hair -7 -11
+|.....oooooo.....
+|...oollmmmdoo...
+|..ollmmmmmmmdo..
+|.ollmmmmmmmmmdo.
+|.olmmmmmmmmmmdo.
+|olmmmmmmmmmmmmdo
+|oddddddddddddddo
+|.......dmd......
+|......dm.md.....
+|......dd..d.....
+view right hair -9 -11
+|......oooooo.....
+|....oollmmmdoo...
+|...ollmmmmmmmdo..
+|..ollmmmmmmmmmdo.
+|..olmmmmmmmmmmdo.
+|.olmmmmmmmmmmmmdo
+|.oddddddddddddddo
+|omdo.............
+|omo..............
+|.o...............
 end
 asset head.wrap
 name Head wrap
@@ -1369,11 +1448,37 @@ mirror safe
 hat
 colour e4d8bc
 accent c89a3c
-cloth hair headwear
-drop 8
-view front crown 0 4
-|AA
-|AA
+tuck 4
+view front hair -8 -13
+|......oooooo......
+|....oollllmmoo....
+|...ollmmdmmmmdo...
+|..olmmddmmmdmmdo..
+|.olmmdmmmMmmddmdo.
+|.olmdmmmMLMmmmddo.
+|olmmmmmddMddmmmmdo
+|oddmmddmmmmddmmddo
+|.oddddooooooddddo.
+view back hair -8 -13
+|......oooooo......
+|....oollllmmoo....
+|...ollmmdmmmmdo...
+|..olmmddmmmdmmdo..
+|.olmmdmmmmmmddmdo.
+|.olmdmmmmmmmmmddo.
+|olmmmmmdddddmmmmdo
+|oddmmddmmmmddmmddo
+|.oddddooooooddddo.
+view right hair -9 -13
+|......oooooo......
+|....oollllmmoo....
+|...ollmmmdmmmdo...
+|..olmmddmmmddmdo..
+|.olmmdmmmmddmmMdo.
+|.olmdmmmddmmmMLMo.
+|olmmmddmmmmmdmMmdo
+|oddmmmmdddmmmddddo
+|.oddddooooooddddo.
 end
 asset lock.short
 name Sidelock, short
@@ -1673,5 +1778,3 @@ headview cf left at 10 6
 |HHHH
 |gggg
 |.gg.
-fix head.hat sprite right * -3 0
-fix head.hat sprite left * -3 0

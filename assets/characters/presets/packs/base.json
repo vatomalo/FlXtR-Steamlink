@@ -103,5 +103,5 @@
    "rows": [".gg.", "HHHH", "gggg", ".gg."]
   }
  ],
- "fixes": ["head.hat sprite right * -3 0", "head.hat sprite left * -3 0"]
+ "fixes": []
 }

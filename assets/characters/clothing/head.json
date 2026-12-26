@@ -104,24 +104,25 @@
   "hat": true,
   "color": "#D8B060",
   "accent": "#B03A34",
+  "tuck": "4",
   "views": [
    {
     "view": "front",
-    "socket": "crown",
-    "at": [-9, -2],
-    "rows": ["......oooooooo......", ".....ollmmmmmdo.....", "....olllmmmmmmdo....", "....ollmmmmmmmdo....", "....oDMMMMMMMMDo....", ".ooooDMMMMMMMMDoooo.", "ollllmmmmmmmmmmmmddo", "oddmmmmmmmmmmmmmmddo", ".oooooooooooooooooo."]
+    "socket": "hair",
+    "at": [-9, -13],
+    "rows": [".......oooooo.......", ".....oolllmmdoo.....", "....olllmmmmmmdo....", "....ollmmmmmmmdo....", "....oLMMMMMMMMDo....", ".ooooDMMMMMMMMDoooo.", "ollllmddddddddmmmmdo", "olmmmmmmmmmmmmmmmddo", ".oddddddddddddddddo.", "..oooooooooooooooo.."]
    },
    {
     "view": "back",
-    "socket": "crown",
-    "at": [-9, -2],
-    "rows": ["......oooooooo......", ".....ollmmmmmdo.....", "....olllmmmmmmdo....", "....ollmmmmmmmdo....", "....oDMMMMMMMMDo....", ".ooooDMMMMMMMMDoooo.", "ollllmmmmmmmmmmmmddo", "oddmmmmmmmmmmmmmmddo", ".oooooooooooooooooo."]
+    "socket": "hair",
+    "at": [-9, -13],
+    "rows": [".......oooooo.......", ".....oolllmmdoo.....", "....olllmmmmmmdo....", "....ollmmmmmmmdo....", "....oLMMMMMMMMDo....", ".ooooDMMMMMMMMDoooo.", "ollllmddddddddmmmmdo", "olmmmmmmmmmmmmmmmddo", ".oddddddddddddddddo.", "..oooooooooooooooo.."]
    },
    {
     "view": "right",
-    "socket": "crown",
-    "at": [-9, -2],
-    "rows": ["......oooooooo......", ".....ollmmmmmdo.....", "....olllmmmmmmdo....", "....ollmmmmmmmdo....", "....oDMMMMMMMMDo....", ".ooooDMMMMMMMMDoooo.", "ollllmmmmmmmmmmmmddo", "oddmmmmmmmmmmmmmmddo", ".oooooooooooooooooo."]
+    "socket": "hair",
+    "at": [-10, -13],
+    "rows": [".......oooooo.......", ".....oolllmmdoo.....", "....olllmmmmmmdo....", "....ollmmmmmmmdo....", "....oLMMMMMMMMDo....", ".ooooDMMMMMMMMDoooo.", "ollllmddddddddmmmmdo", "olmmmmmmmmmmmmmmmddo", ".oddddddddddddddddo.", "..oooooooooooooooo.."]
    }
   ]
  },
@@ -162,7 +163,81 @@
   "slot": "head",
   "made": "wool",
   "color": "#4A4A5A",
-  "cloth": ["hair", "headwear"]
+  "tuck": "all",
+  "views": [
+   {
+    "view": "front",
+    "socket": "hair",
+    "at": [-9, -11],
+    "rows": [
+     ".......oooooo.......",
+     ".....oolmmmmdoo.....",
+     "...oollmmmmmmmdoo...",
+     "..ollmmmmmmmmmmmdo..",
+     "..olmmmddddddmmmdo..",
+     ".ollmddoooooodmmddo.",
+     ".olmdohHHgHHhodmmdo.",
+     ".olmdhHh.hh.hHhdmdo.",
+     ".olmdh........hdmdo.",
+     ".olmd..........dmdo.",
+     ".olmd..........dmdo.",
+     ".olmd..........dmdo.",
+     ".olmd..........dmdo.",
+     ".olmmd........dmmdo.",
+     "..olmmd......dmmdo..",
+     "..oolmmddddddmmdoo..",
+     "....oodddddddddo...."
+    ]
+   },
+   {
+    "view": "back",
+    "socket": "hair",
+    "at": [-9, -11],
+    "rows": [
+     ".......oooooo.......",
+     ".....oolmmmmdoo.....",
+     "...oollmmmmmmmdoo...",
+     "..ollmmmmmmmmmmmdo..",
+     "..olmmmmmmmmmmmmdo..",
+     ".ollmmmmmmmmmmmmmdo.",
+     ".olmmmmmmmmmmmmmmdo.",
+     ".olmmmmmmmdmmmmmmdo.",
+     ".olmmmmmmmdmmmmmmdo.",
+     ".olmmmmmmmdmmmmmmdo.",
+     ".odmmmmmmmdmmmmmddo.",
+     ".odmmmmmmddmmmmmddo.",
+     "..odmmmmmddmmmmddo..",
+     "..oddmmmmdmmmmdddo..",
+     "...oddmmddmmmdddo...",
+     "....ooddddddddoo...."
+    ]
+   },
+   {
+    "view": "right",
+    "socket": "hair",
+    "at": [-10, -11],
+    "rows": [
+     ".......oooooo.....",
+     ".....oollmmmdoo...",
+     "...oollmmmmmmmdo..",
+     "..ollmmmmmmmmmmdo.",
+     "..olmmmmmmmmmdddo.",
+     ".ollmmmmmmmddooo..",
+     ".olmmmmmmmdohHHh..",
+     ".olmmmmmmmdhHgh...",
+     ".olmmmmmmmdhh.....",
+     ".olmmmmmmmd.......",
+     ".olmmmmmmmd.......",
+     ".olmmmmmmmd.......",
+     ".odmmmmmmmd.......",
+     ".odmmmmmmmmd......",
+     "..odmmmmmmmmd.....",
+     "..oddmmmmmmmdo....",
+     "...oodddddddo....."
+    ]
+   }
+  ],
+  "mirror": "safe"
  },
  {
   "id": "head.bandana",
@@ -172,20 +247,25 @@
   "mirror": "safe",
   "hat": true,
   "color": "#B83A3A",
-  "cloth": ["hair"],
-  "drop": 5,
+  "tuck": "4",
   "views": [
+   {
+    "view": "front",
+    "socket": "hair",
+    "at": [-7, -11],
+    "rows": [".....oooooo.....", "...oollmmmdoo...", "..ollmmmmmmmdo..", ".ollmmmmmmmmmdo.", ".olmmmmmmmmmmdo.", "olmmmmmmmmmmmmdo", "oddddddddddddddo"]
+   },
    {
     "view": "back",
     "socket": "hair",
-    "at": [-1, -4],
-    "rows": ["mm", "dm", "d."]
+    "at": [-7, -11],
+    "rows": [".....oooooo.....", "...oollmmmdoo...", "..ollmmmmmmmdo..", ".ollmmmmmmmmmdo.", ".olmmmmmmmmmmdo.", "olmmmmmmmmmmmmdo", "oddddddddddddddo", ".......dmd......", "......dm.md.....", "......dd..d....."]
    },
    {
     "view": "right",
     "socket": "hair",
-    "at": [-7, -4],
-    "rows": [".mm", "dm.", "d.."]
+    "at": [-9, -11],
+    "rows": ["......oooooo.....", "....oollmmmdoo...", "...ollmmmmmmmdo..", "..ollmmmmmmmmmdo.", "..olmmmmmmmmmmdo.", ".olmmmmmmmmmmmmdo", ".oddddddddddddddo", "omdo.............", "omo..............", ".o..............."]
    }
   ]
  },
@@ -198,14 +278,25 @@
   "hat": true,
   "color": "#E4D8BC",
   "accent": "#C89A3C",
-  "cloth": ["hair", "headwear"],
-  "drop": 8,
+  "tuck": "4",
   "views": [
    {
     "view": "front",
-    "socket": "crown",
-    "at": [0, 4],
-    "rows": ["AA", "AA"]
+    "socket": "hair",
+    "at": [-8, -13],
+    "rows": ["......oooooo......", "....oollllmmoo....", "...ollmmdmmmmdo...", "..olmmddmmmdmmdo..", ".olmmdmmmMmmddmdo.", ".olmdmmmMLMmmmddo.", "olmmmmmddMddmmmmdo", "oddmmddmmmmddmmddo", ".oddddooooooddddo."]
+   },
+   {
+    "view": "back",
+    "socket": "hair",
+    "at": [-8, -13],
+    "rows": ["......oooooo......", "....oollllmmoo....", "...ollmmdmmmmdo...", "..olmmddmmmdmmdo..", ".olmmdmmmmmmddmdo.", ".olmdmmmmmmmmmddo.", "olmmmmmdddddmmmmdo", "oddmmddmmmmddmmddo", ".oddddooooooddddo."]
+   },
+   {
+    "view": "right",
+    "socket": "hair",
+    "at": [-9, -13],
+    "rows": ["......oooooo......", "....oollllmmoo....", "...ollmmmdmmmdo...", "..olmmddmmmddmdo..", ".olmmdmmmmddmmMdo.", ".olmdmmmddmmmMLMo.", "olmmmddmmmmmdmMmdo", "oddmmmmdddmmmddddo", ".oddddooooooddddo."]
    }
   ]
  },
@@ -458,27 +549,25 @@
   "hat": true,
   "color": "#34406A",
   "accent": "#B4BCC8",
-  "cloth": ["hair"],
-  "drop": 5,
+  "tuck": "4",
   "views": [
    {
     "view": "front",
-    "socket": "face",
-    "at": [-4, -6],
-    "rows": ["MMMMMMMMM", "MLLLMMMMD", "DDDDDDDDD"]
-   },
-   {
-    "view": "right",
-    "socket": "face",
-    "at": [-1, -6],
-    "rows": ["MMMMM", "MLLMD", "DDDDD"]
+    "socket": "hair",
+    "at": [-7, -11],
+    "rows": [".....oooooo.....", "...oollmmmdoo...", "..ollmmmmmmmdo..", ".ollmmmmmmmmmdo.", ".olLLLLLMMMMMdo.", "odLLMMMMMMMMMDdo", "odDDDDDDDDDDDDdo"]
    },
    {
     "view": "back",
     "socket": "hair",
-    "at": [-1, -3],
-    "flags": ["sway"],
-    "rows": ["mm.", "dm.", ".dm", ".dd"]
+    "at": [-7, -11],
+    "rows": [".....oooooo.....", "...oollmmmdoo...", "..ollmmmmmmmdo..", ".ollmmmmmmmmmdo.", ".olmmmmmmmmmmdo.", "olmmmmmmmmmmmmdo", "oddddddddddddddo", ".......dmd......", "......dm.md.....", "......dd..d....."]
+   },
+   {
+    "view": "right",
+    "socket": "hair",
+    "at": [-9, -11],
+    "rows": ["......oooooo.....", "....oollmmmdoo...", "...ollmmmmmmmdo..", "..ollmmmmmmmmmdo.", "..olmmmmmLLLLMMo.", ".olmmmmmLLMMMMMDo", ".odddddddDDDDDDDo", "omdo.............", "omo..............", ".o..............."]
    }
   ]
  },
@@ -557,24 +646,25 @@
   "hat": true,
   "color": "#CAA860",
   "accent": "#A83434",
+  "tuck": "4",
   "views": [
    {
     "view": "front",
-    "socket": "crown",
-    "at": [-9, -3],
-    "rows": ["........oo........", "......oollmoo.....", "....oollmmmmdoo...", "..oollmmdmmdmmdoo.", "oollmmdmmmmdmmmddo", "oooooooooooooooooo", ".D..............D.", ".M..............M.", ".M..............M."]
-   },
-   {
-    "view": "right",
-    "socket": "crown",
-    "at": [-9, -3],
-    "rows": ["........oo........", "......oollmoo.....", "....oollmmmmdoo...", "..oollmmdmmdmmdoo.", "oollmmdmmmmdmmmddo", "oooooooooooooooooo"]
+    "socket": "hair",
+    "at": [-10, -12],
+    "rows": ["..........oo..........", "........oolmoo........", "......oollmmmdoo......", "....oollmdmmdmmdoo....", "..oollmmdmmmmdmmmdoo..", "oolmmmmdmmmmmmdmmmmddo", "oddddddddddddddddddddo", ".oooooooooooooooooooo.", "...M..............M...", "...M..............M...", "...D..............D..."]
    },
    {
     "view": "back",
-    "socket": "crown",
-    "at": [-9, -3],
-    "rows": ["........oo........", "......oollmoo.....", "....oollmmmmdoo...", "..oollmmdmmdmmdoo.", "oollmmdmmmmdmmmddo", "oooooooooooooooooo", ".D..............D.", ".M..............M.", ".M..............M."]
+    "socket": "hair",
+    "at": [-10, -12],
+    "rows": ["..........oo..........", "........oolmoo........", "......oollmmmdoo......", "....oollmdmmdmmdoo....", "..oollmmdmmmmdmmmdoo..", "oolmmmmdmmmmmmdmmmmddo", "oddddddddddddddddddddo", ".oooooooooooooooooooo."]
+   },
+   {
+    "view": "right",
+    "socket": "hair",
+    "at": [-11, -12],
+    "rows": ["..........oo..........", "........oolmoo........", "......oollmmmdoo......", "....oollmdmmdmmdoo....", "..oollmmdmmmmdmmmdoo..", "oolmmmmdmmmmmmdmmmmddo", "oddddddddddddddddddddo", ".oooooooooooooooooooo."]
    }
   ]
  },
@@ -589,24 +679,25 @@
   "hat": true,
   "color": "#E4E2D8",
   "accent": "#B8303C",
+  "tuck": "4",
   "views": [
    {
     "view": "front",
-    "socket": "crown",
-    "at": [-9, -3],
-    "rows": ["........oo........", "......ooMMDoo.....", "....oollMMmmdoo...", "..oollmmMMmmmmdoo.", "oollmmmmMMmmmmmddo", "oDDDDDDDDDDDDDDDDo"]
-   },
-   {
-    "view": "right",
-    "socket": "crown",
-    "at": [-9, -3],
-    "rows": ["........oo........", "......ooMMDoo.....", "....oollMMmmdoo...", "..oollmmMMmmmmdoo.", "oollmmmmMMmmmmmddo", "oDDDDDDDDDDDDDDDDo"]
+    "socket": "hair",
+    "at": [-10, -12],
+    "rows": ["..........oo..........", "........ooMMoo........", "......oollMMldoo......", "....oolllmMMmlmdoo....", "..oollllmmMMmmllmdoo..", "oollllmmmMMMMmmmllmddo", "odddddddDDDDDDdddddddo", ".oooooooooooooooooooo."]
    },
    {
     "view": "back",
-    "socket": "crown",
-    "at": [-9, -3],
-    "rows": ["........oo........", "......ooMMDoo.....", "....oollMMmmdoo...", "..oollmmMMmmmmdoo.", "oollmmmmMMmmmmmddo", "oDDDDDDDDDDDDDDDDo"]
+    "socket": "hair",
+    "at": [-10, -12],
+    "rows": ["..........oo..........", "........ooMMoo........", "......oollMMldoo......", "....oolllmMMmlmdoo....", "..oollllmmMMmmllmdoo..", "oollllmmmMMMMmmmllmddo", "odddddddDDDDDDdddddddo", ".oooooooooooooooooooo."]
+   },
+   {
+    "view": "right",
+    "socket": "hair",
+    "at": [-11, -12],
+    "rows": ["..........oo..........", "........ooMMoo........", "......oollMMldoo......", "....oolllmMMmlmdoo....", "..oollllmmMMmmllmdoo..", "oollllmmmMMMMmmmllmddo", "odddddddDDDDDDdddddddo", ".oooooooooooooooooooo."]
    }
   ]
  },
@@ -660,23 +751,24 @@
   "views": [
    {
     "view": "front",
-    "socket": "crown",
-    "at": [-7, -4],
-    "rows": ["o....o...o....o", "mo..omo.omo..om", ".oMoomMoMmooMo.", "..oomoomoomoo.."]
+    "socket": "hair",
+    "at": [-7, -13],
+    "rows": ["......o..o......", ".oo..omoomo..oo.", ".omo.omoomo.omo.", ".oMmoommmmoomMo.", "..oMmomMMmomMo..", "...ommmmmmmmo...", ".oddddddddddddo."]
    },
    {
     "view": "back",
-    "socket": "crown",
-    "at": [-7, -4],
-    "rows": ["o....o...o....o", "mo..omo.omo..om", ".oMoomMoMmooMo.", "..oomoomoomoo.."]
+    "socket": "hair",
+    "at": [-7, -13],
+    "rows": ["......o..o......", ".oo..omoomo..oo.", ".omo.omoomo.omo.", ".oMmoommmmoomMo.", "..oMmomMMmomMo..", "...ommmmmmmmo...", ".oddddddddddddo."]
    },
    {
     "view": "right",
-    "socket": "crown",
-    "at": [-9, -4],
-    "rows": ["oo..oo.....", "ommoomoo...", ".oMMoommoo.", "..oomMoommo"]
+    "socket": "hair",
+    "at": [-8, -12],
+    "rows": ["..oo............", ".ommoo.oo.......", ".oMmmmoomoo.....", "..oMMmmommmo....", "...oommMMmmmo...", ".oddddddddddddo."]
    }
-  ]
+  ],
+  "tuck": "7"
  },
  {
   "id": "head.nightcap",
@@ -689,26 +781,25 @@
   "hat": true,
   "color": "#4A8A4C",
   "accent": "#E8E0C0",
-  "cloth": ["hair"],
-  "drop": 4,
+  "tuck": "4",
   "views": [
    {
     "view": "front",
-    "socket": "crown",
-    "at": [-7, -3],
-    "rows": [".oooo.....oooo.", "owwxmooooomxwwo", "owwxmmmlmmmxwwo", ".oommllmmmmmoo.", "..odddddddddo.."]
-   },
-   {
-    "view": "right",
-    "socket": "crown",
-    "at": [-4, -3],
-    "rows": [".oooo....", "owwxmooo.", "owwxmmmmo", ".oommmmmo", "..odddddo"]
+    "socket": "hair",
+    "at": [-8, -12],
+    "rows": ["..oooo......oooo..", ".owwxmo....omxwwo.", ".owwxmmoooommxwwo.", "..ommllmmmmmmmmo..", "..ollmmmmmmmmmdo..", ".ollmmmmmmmmmmmdo.", ".olmmmmmmmmmmmmdo.", ".oddddMMMMMMddddo."]
    },
    {
     "view": "back",
-    "socket": "crown",
-    "at": [-7, -3],
-    "rows": [".oooo.....oooo.", "ommmmooooommmmo", "ommmmmmmmmmmmmo", ".oommmmmmmmmoo.", "..odddddddddo.."]
+    "socket": "hair",
+    "at": [-8, -12],
+    "rows": ["..oooo......oooo..", ".olmmmo....ommmdo.", ".olmmmmoooommmmdo.", "..ollllmmmmmmmdo..", "..ollmmmmmmmmmdo..", ".ollmmmmmmmmmmmdo.", ".olmmmmmmmmmmmmdo.", ".oddddddddddddddo."]
+   },
+   {
+    "view": "right",
+    "socket": "hair",
+    "at": [-8, -12],
+    "rows": ["........oooo.....", "...ooooowwxmo....", "..ollmmmwwxmmo...", ".ollmmmmmmmmmdo..", ".ollmmmmmmmmmmdo.", "ollmmmmmmmmmmmmdo", "olmmmmmmmmmmmmMMo", "oddddddddddddddDo"]
    }
   ]
  },

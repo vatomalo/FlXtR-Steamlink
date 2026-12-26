@@ -4,6 +4,7 @@
  *
  *   som_look_tool ROM sheet OUT.ppm [PACK]        every asset on every body, four views
  *   som_look_tool ROM look LOOK.txt OUT.ppm [HEADS]   one look over every animation picture
+ *   som_look_tool ROM hats LOOK.txt OUT.ppm HEADS   every head piece on that look, three heroes, four views
  *   som_look_tool ROM check [HEADS]               the checks; exit 1 on a failure
  *   som_look_tool ROM heads HEADS OUT.ppm [all]   the game heads whose sides differ (or all), four views, three heroes
  *   som_look_tool ROM bodies OUT.ppm               every build on every body, four views, standing and walking
@@ -98,7 +99,7 @@ static void load_heads(const char *path){
     const size_t n=fread(b,1,sizeof(b),f);fclose(f);
     if(som_heads_parse(&heads,b,n))som_look_heads_apply(&heads,&lib,hrigs);
 }
-static const SomHairEdit *head_edit(const SomAppearance *a,const uint8_t img[SOM_RIG_BOX][SOM_RIG_BOX],unsigned who,unsigned hint){
+static const SomHairEdit *hair_only(const SomAppearance *a,const uint8_t img[SOM_RIG_BOX][SOM_RIG_BOX],unsigned who,unsigned hint){
     unsigned kind=0;
     for(unsigned s=1;s<SOM_LOOK_OWN_IDS;s++)if(!strcmp(a->hair,som_look_own_ids[s])){          /* our own styles, as in play */
         static SomHairEdit own;
@@ -111,6 +112,12 @@ static const SomHairEdit *head_edit(const SomAppearance *a,const uint8_t img[SOM
         return c?&c->edit:NULL;
     }
     return NULL;
+}
+static const SomHairEdit *head_edit(const SomAppearance *a,const uint8_t img[SOM_RIG_BOX][SOM_RIG_BOX],unsigned who,unsigned hint){
+    static SomHatCache hats;const SomHairEdit *hair=hair_only(a,img,who,hint);
+    const unsigned facing=hint==SOM_RIG_BACK?0u:hint==SOM_RIG_FRONT?1u:hint==SOM_RIG_LEFT?0x82u:2u;
+    const SomHairEdit *p=som_hat_press(&hats,som_hat_of(&lib,a),who,img,facing,hair,som_hat_salt(a,pal[who]));
+    return p?p:hair;
 }
 static int failures;
 #define CHECK(ok,...) do{if(!(ok)){failures++;if(failures<400){printf("FAIL ");printf(__VA_ARGS__);printf("\n");}}}while(0)
@@ -505,6 +512,30 @@ int main(int argc,char **argv){
                 blit(k%C*W,(row+k/C)*H,S,out,on);
             }
             row+=(k+C-1)/C;
+        }
+        return !sheet_write(argv[4]);
+    }
+    if(!strcmp(argv[2],"hats")&&argc>5){
+        static char t[65536];FILE *f=fopen(argv[3],"rb");if(!f)return 2;
+        t[fread(t,1,sizeof(t)-1u,f)]=0;fclose(f);load_heads(argv[5]);
+        SomAppearance l[3];for(unsigned i=0;i<3u;i++)som_appearance_init(&l[i]);
+        if(!som_party_looks_parse(t,l)){if(!som_appearance_parse(t,&l[0],NULL))return 2;l[1]=l[2]=l[0];}
+        const int S=3,W=36*S,H=46*S;int n=1,row=0;
+        for(unsigned a=0;a<lib.count;a++)n+=lib.asset[a].slot==SOM_LS_HEAD;
+        sheet(W*12,H*n);
+        for(int a=-1;a<(int)lib.count;a++){
+            if(a>=0&&lib.asset[a].slot!=SOM_LS_HEAD)continue;
+            for(unsigned who=0;who<3u;who++)for(unsigned v=0;v<4u;v++){
+                static uint8_t img[SOM_RIG_BOX][SOM_RIG_BOX];const unsigned view=(const unsigned[]){1,2,0,3}[v];
+                if(!som_rig_standing(rom.rom,rom.size,who,view,img))continue;
+                SomAppearance w=l[who];memset(&w.item[SOM_LS_HEAD],0,sizeof(w.item[0]));
+                if(a>=0)som_look_id_set(w.item[SOM_LS_HEAD].id,lib.asset[a].id);
+                const SomLookFrame *d=dress((const uint8_t(*)[SOM_RIG_BOX])img,who,view,&w,head_edit(&w,(const uint8_t(*)[SOM_RIG_BOX])img,who,view),out,on);
+                if(!d)continue;
+                const int cx=(d->socket.x2[SOM_LK_FACE][0]>>1)+SOM_EDIT_MARGIN,gy=d->rig.ground.y+SOM_EDIT_MARGIN;
+                for(int y=0;y<BOX;y++)for(int x=0;x<BOX;x++)if(on[y][x])rect((int)(who*4u+v)*W+(x-cx+18)*S,row*H+(y-gy+43)*S,S,S,out[y][x]);
+            }
+            printf("row %d %s\n",row,a<0?"(none)":lib.asset[a].id);digits(2,row*H+2,(unsigned)row);row++;
         }
         return !sheet_write(argv[4]);
     }

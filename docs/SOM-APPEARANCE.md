@@ -44,6 +44,12 @@ columns, never scale; feet, face and collisions stay. Garments (`cloth`,
 `trim`, `rise`, `drop`, `skirt` in a pack) are made from the body's own
 pictures, so they follow every move.
 
+Hats press the hair down (`src/som_hat_fit.h`). `tuck N` in a pack takes the
+hair away from N rows over the eyes upward, sloping beside the head; `tuck all`
+is a hood, with all hair inside. It works on the hero's own hair, borrowed
+heads, worn hair pieces, body shapes, clones and townsfolk alike.
+`som_look_tool ROM hats LOOK.txt OUT.ppm HEADS` draws every head piece on a look.
+
 Outfits (`src/som_wardrobe.h`): the equip menu's FOR row says when the clothes
 are worn: always, town, combat, arena, night (Night Work, the town game),
 court, wilds. An occasion without its own outfit wears the usual one.

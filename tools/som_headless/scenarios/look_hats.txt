@@ -1,0 +1,55 @@
+# Hats in play (player, 2026-12-26: "some hats look weird"): the hair goes
+# under them (src/som_hat_fit.h), on his own hair and on a borrowed head, and
+# the creator draws exactly what the game shows.
+#! start rabites.state
+#! expect-log LOOKS parity BOY: [1-9][0-9]+ pixels the same, 0 different
+#! expect-no-log parity [A-Z]+: .* [1-9][0-9]* different
+#! expect-no-log cmd look_.* -> 0
+frames 30
+cmd camera_off
+monster 0 -230 200
+monster 1 230 -200
+monster 2 230 200
+cmd look_item_0_head_head.hat_both
+cmd look_item_1_head_head.kasa_both
+cmd look_item_2_head_head.bandana_both
+frames 12
+shot hat
+cmd look_parity
+frames 2
+cmd look_item_0_head_head.kasa_both
+cmd look_item_1_head_head.bandana_both
+cmd look_item_2_head_head.hood_both
+frames 12
+shot kasa
+cmd look_parity
+frames 2
+cmd look_item_0_head_head.bandana_both
+cmd look_item_1_head_head.hood_both
+cmd look_item_2_head_head.wrap_both
+frames 12
+shot bandana
+cmd look_parity
+frames 2
+hold LEFT 30
+cmd look_item_0_head_head.hood_both
+cmd look_item_1_head_head.wrap_both
+cmd look_item_2_head_head.nightcap_both
+frames 12
+shot hood
+cmd look_parity
+frames 2
+cmd look_item_0_head_head.wrap_both
+cmd look_item_1_head_head.nightcap_both
+cmd look_item_2_head_head.hat_both
+frames 12
+shot wrap
+cmd look_parity
+frames 2
+cmd look_item_0_head_head.nightcap_both
+cmd look_item_1_head_head.hat_both
+cmd look_item_2_head_head.kasa_both
+frames 12
+shot nightcap
+cmd look_parity
+frames 2

@@ -33,6 +33,19 @@ the old R1 block, R2 seals, and L1+B style bindings.
 
 Development branch: `feature/som-disciplines-controls-20261114`, based on the **working** familiar branch `feature/som-familiars-working-20261114` (commit `595d57e`). Do not merge older `clone_familiar_visual` experiments over `som_familiar.h`.
 
+## Ultimates and command moves (26 December 2026)
+
+- **X with a full meter**: the class's ultimate, also in the middle of a
+  strike. A rush of the class's own power moves, then its finisher; the hero
+  cannot be hurt during it. The Swordsman gets Arsenal Mastery and the
+  Necromancer the Reaper instead of a rush. Changing class keeps the meter.
+- **Toward, toward + B** and **away, toward + B** (Monk): judged against the locked or
+  nearest monster, not against where the hero looked before the first press.
+- **X during a strike** is kept and comes out when the strike ends.
+- **Monk X (Intercept)** may be pressed early: on the wind-up mark, or up to
+  14 frames before the blow, it waits and meets it. Only a press in time
+  counts as perfect.
+
 ## Direct weapon switching and X/Triangle Fire Ball (14 November 2026, evening)
 
 ### Why weapons garbled, and the fix

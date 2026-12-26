@@ -1,0 +1,40 @@
+# The camera while a target is locked (player, 2026-12-26: "when using
+# targeting the camera does not really follow the player? Maybe it should zoom
+# in or out?"). It zooms in on the two at once, stays on them through the hits
+# (a monster just hit cannot be touched for a moment: that was "no target",
+# and the view fell back to the whole field), goes along with the hero, pulls
+# out when they part and comes back when they meet.
+#! start rabites.state
+#! expect-log CAMERA lock f209 zoom 1.50 .*zoomed 100%
+#! expect-log CAMERA lock f269 zoom 1.50 .*zoomed 100%
+#! expect-log CAMERA lock f3[34]9 zoom 1\..*not shown
+#! expect-log CAMERA lock f409 zoom 1\.[4-9]
+#! expect-no-log CAMERA lock f(1[5-9]|2[0-8])9 zoom 1\.[0-3]
+expect u16 00DC == 130
+cmd class_0
+cmd camera_trace
+frames 60
+monster 1 -230 200
+monster 2 230 -200
+monster 0 50 0
+poke E782 240
+poke E783 3
+hold R 40
+shot locked
+hold R,B 2
+hold R 40
+hold R,B 2
+hold R 40
+hold R,B 2
+hold R 40
+shot struck
+hold R,UP 50
+shot followed
+hold R 20
+monster 0 100 60
+hold R 60
+shot apart
+monster 0 40 0
+hold R 70
+shot together
+frames 60

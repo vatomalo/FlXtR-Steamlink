@@ -11,6 +11,7 @@
  * hash and a look-up. The palette is part of the key. */
 #include "som_look_asset.h"
 #include "som_hair_styles.h"
+#include "som_hat_fit.h"
 
 #define SOM_LOOK_PIXELS 1600u
 enum { SOM_WORN_HEADGEAR=1, SOM_WORN_TORSO=2, SOM_WORN_BAND=4 };          /* the class outfit on show */
@@ -308,6 +309,8 @@ static inline void som_look_item(const SomLookInput *in,unsigned slot,SomLookPas
     if(at<0)return;                                                        /* its pack is gone: nothing, and kept in the save */
     const SomLookAsset *a=&in->lib->asset[at];
     if(a->hat&&(in->worn&SOM_WORN_HEADGEAR))return;
+    const SomLookAsset *const hat=slot==SOM_LS_FRINGE||slot==SOM_LS_REAR||slot==SOM_LS_LOCK||slot==SOM_LS_ORNAMENT?som_hat_of(in->lib,in->look):NULL;
+    if(hat&&hat->tuck==SOM_TUCK_ALL)return;                                /* inside the hood */
     if(slot==SOM_LS_TOP&&(in->worn&SOM_WORN_TORSO))return;                 /* the class's outfit is worn over it */
     uint8_t item[3][3],accent[3][3];
     static const SomLookColour grey={1,150,150,156};
@@ -364,6 +367,7 @@ static inline void som_look_item(const SomLookInput *in,unsigned slot,SomLookPas
             const int cx=x+SOM_EDIT_MARGIN,cy=y+SOM_EDIT_MARGIN;
             if(cx<0||cy<0||cx>=SOM_EDIT_BOX||cy>=SOM_EDIT_BOX)continue;
             const int inside=x>=0&&y>=0&&x<SOM_RIG_BOX&&y<SOM_RIG_BOX;
+            if(hat&&p==head&&som_hat_over(hat,&p->rig,x,y))continue;        /* worn hair goes under the hat too */
             if(layer==2u&&!(inside&&dyed&&on[y][x]))continue;       /* only on the cloth */
             if(k=='a'||k=='A')som_look_ramp_at((const uint8_t(*)[3])(k=='a'?item:accent),inside&&dyed&&on[y][x]?on[y][x]:128,rgb);
             else{

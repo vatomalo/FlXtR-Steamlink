@@ -1243,7 +1243,7 @@ static void som_sprite_prepare(const uint8_t *ram){
 #define SOM_CAMERA_OFF_FILE "/home/apps/retroarch/cores/experimental/som_ai_camera_off"
 static const char *camera_off_file=SOM_CAMERA_OFF_FILE;
 static SomCamera camera;
-static int camera_off=-1,camera_shot,camera_hd_shot;
+static int camera_trace,camera_off=-1,camera_shot,camera_hd_shot;
 static int camera_native;
 static SomCamGovern camera_govern;
 /* Dynamic lighting (som_light.h). The marker turns it off; the maps file
@@ -15541,6 +15541,7 @@ static int som_handle_command(const char *command){
         som_overlay_set(&overlay,said,SOM_MESSAGE_FRAMES/2u);
         return som_light_maps_save();
     }
+    if(!strcmp(command,"camera_trace")){camera_trace=1;return 1;}
     if(!strcmp(command,"camera_off")){
         FILE *off=fopen(camera_off_file,"w");
         if(off)fclose(off);
@@ -20272,6 +20273,8 @@ static void som_act_pages_draw(uint8_t *pixels,unsigned width,unsigned height,si
  * called once, from the core's first sprite tile lookup of the frame. */
 #include "som_frame.h"
 #include "som_rig_play.h"
+static const SomHairEdit *som_look_hair_edit(const SomAppearance *a,unsigned who,const uint8_t img[SOM_RIG_BOX][SOM_RIG_BOX],
+                                             unsigned facing,const uint8_t *pal,unsigned *fit);
 static void som_heads_build(void){
     struct timespec t0,t1;
     clock_gettime(CLOCK_MONOTONIC,&t0);
@@ -20286,7 +20289,8 @@ static void som_heads_build(void){
         const SomFrameActor *a=&frame.actor[who];
         int8_t shape[SOM_SH_COUNT];
         const int shaped=som_appearance_shape(&party_look[who],shape);
-        if(!a->active||(!look_hair[who]&&!shaped))continue;
+        const SomLookAsset *const hat=som_hat_of(&look_lib,&party_look[who]);
+        if(!a->active||(!look_hair[who]&&!shaped&&!hat))continue;
         /* the frame itself says which way he faces (the byte lags in turns) */
         const SomFrameHero *h=som_frame_hero(who);
         ledger.tiles[who]=!frame.light?SOM_LG_DARK:SOM_LG_NO_PICTURE;
@@ -20304,6 +20308,14 @@ static void som_heads_build(void){
             continue;
         }
         const unsigned style=som_hero_own_style(who);
+        if(hat){                                        /* the hairstyle, pressed down under what he wears on it (som_hat_fit.h) */
+            const SomHairEdit *const hair=som_look_hair_edit(&party_look[who],who,(const uint8_t(*)[SOM_RIG_BOX])img,a->facing,a->colours,NULL);
+            if(!hair)continue;
+            own_edit[who]=*hair;own_edit[who].x0=x0-SOM_EDIT_MARGIN;own_edit[who].y0=y0-SOM_EDIT_MARGIN;
+            head_tiles_used+=som_heads_edit_tiles(&head_tiles,who,shown,vram,&own_edit[who],own_done[who]);
+            own_on[who]=1;ledger.tiles[who]=SOM_LG_OK;
+            continue;
+        }
         if(style){
             if(som_hair_style_edit(style,who,(const uint8_t(*)[48])img,x0,y0,a->facing,&own_edit[who])){
                 head_tiles_used+=som_heads_edit_tiles(&head_tiles,who,shown,vram,&own_edit[who],own_done[who]);
@@ -20416,7 +20428,7 @@ static void som_video_refresh(const void *data,unsigned width,unsigned height,si
                 const SomClassLook l=som_look_class(&party_look[w],som_disc_member_class(&disciplines,w));
                 unsigned n=0;for(unsigned j=0;j<128u;j++)n+=!(oam[512u+j/4u]>>(2u*(j%4u))&2u)&&som_armour_piece(oam+4u*j,w);
                 on|=(unsigned)(n>=2u&&frame.actor[w].active)<<w;
-                tiles|=(unsigned)(look_hair[w]||som_look_shaped(w))<<w;
+                tiles|=(unsigned)(look_hair[w]||som_look_shaped(w)||som_hat_of(&look_lib,&party_look[w]))<<w;
                 paint|=(unsigned)(som_look_on(w)||l.head>=0||l.torso||l.robe||(!w&&(l.band||l.sash)))<<w;
             }
             som_ledger_end(on,tiles,paint,bright&15u,som_word(ram+0xDCu)&0x1FFu,width,height);
@@ -22153,6 +22165,20 @@ static void som_video_refresh_inner(const void *data,unsigned width,unsigned hei
         const int shot=fading?camera_shot:som_cam_frame_target(&camera,cam_ram,cam_lead,
                                      menu||portals.count!=0,
                                      (camera_hd_shot&&camera.hd)||(!camera_govern.off&&!render_budget.tier),cam_slot);
+        if(camera_trace&&cam_slot>=0){              /* where the two stand in the picture, in pixels from its middle */
+            int hx=0,hy=0,tx=0,ty=0;
+            if(som_cam_object(cam_ram,0xE000u+0x200u*(cam_lead%3u),&hx,&hy)){
+                const int there=som_cam_object(cam_ram,0xE600u+0x200u*(unsigned)cam_slot,&tx,&ty);
+                static unsigned long frames,zoomed;static float worst;
+                const float off=(float)abs(hx-(int)camera.cx)*camera.zoom;
+                frames++;zoomed+=camera.zoom>1.2f;
+                if(camera.zoom>1.2f&&off>worst)worst=off;
+                if(frames%10u==0u)fprintf(stderr,"[som-ai] CAMERA lock f%lu zoom %.2f hero %+.0f,%+.0f foe %+.0f,%+.0f%s, zoomed %lu%% of %lu, hero at most %.0f off\n",
+                    frame_number,(double)camera.zoom,(double)(((float)hx-camera.cx)*camera.zoom),(double)(((float)hy-camera.cy)*camera.zoom),
+                    (double)(((float)tx-camera.cx)*camera.zoom),(double)(((float)ty-camera.cy)*camera.zoom),there?"":" (not shown)",
+                    100ul*zoomed/frames,frames,(double)worst);
+            }
+        }
         camera_hd_shot=camera.hd!=0;        /* a shot begun in 512x448 ends in it: a budget change waits for the next one */
         if(camera_off){const unsigned long n=camera.frames;const unsigned m=camera.map;som_cam_reset(&camera);camera.frames=n;camera.map=m;}   /* no shots: the whole field, still */
         if(!camera_native){   /* the time since the last frame belongs to how that one was drawn */

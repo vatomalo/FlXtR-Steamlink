@@ -81,6 +81,13 @@ while fighting and its own targeting camera". In `src/som_camera.h`:
   the edge, and zooms in again only after `SOM_CAM_ZOOM_COOL` frames.
   Punch-ins, arrivals, the K.O. pull-out and bullet time keep their shots.
   The player's lock is always a duel (the old instant snap to 1x is gone).
+- **The player's lock** (2026-12-26). It zooms in at once and follows closer
+  (`SOM_CAM_LOCK_*`), needs less room, and keeps the hero within
+  `SOM_CAM_LOCK_LEASH` of the middle. A monster that was just hit cannot be
+  touched for a moment; it stays the target through that. Where the speed
+  budget turns 1.5x off (Steam Link), 2x takes its place: before, the locked
+  view was wide 96 % of the time there (`camera_lock_link`, headless), now it
+  is zoomed whenever both fit. The command `camera_trace` logs it.
 - **The camera's own target.** Without a lock the camera keeps its target
   `SOM_CAM_TARGET_HOLD` frames; after that only a foe twice as near takes
   over; a lost target is replaced at once.

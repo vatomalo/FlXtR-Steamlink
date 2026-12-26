@@ -50,7 +50,7 @@ static inline void som_char_palette(const SomAppearance *a,unsigned who,const ui
 /* A hero body's picture (left, top: its corner from the feet) with somebody's look on it. */
 static inline int som_char_human(const SomCharArt *art,const SomAppearance *a,unsigned who,const uint8_t picture[SOM_RIG_BOX][SOM_RIG_BOX],
                                  int left,int top,unsigned view,const uint8_t orig[32],unsigned sway,SomCharPicture *out){
-    static SomLookCache looks;static SomHeadCache headed;static SomBodyCache bodies;static SomHairEdit own;
+    static SomLookCache looks;static SomHeadCache headed;static SomBodyCache bodies;static SomHairEdit own;static SomHatCache hats;
     if(who>2u)return 0;
     const unsigned at=som_creator_hair_at(a,art->heads);
     const uint8_t *head=at>=SOM_OWN_STYLES?som_head_entry(art->heads,at-SOM_OWN_STYLES):NULL;
@@ -61,11 +61,13 @@ static inline int som_char_human(const SomCharArt *art,const SomAppearance *a,un
         const SomHeadCacheEntry *c=rig->valid?som_head_dress(&headed,picture,who,view,head,rig,pal,art->fix,art->fixes):NULL;
         hair=c?&c->edit:NULL;
     }else if(at)hair=som_hair_style_edit(at,who,(const uint8_t(*)[48])picture,0,0,som_char_facing(view),&own)?&own:NULL;
+    const SomLookAsset *const hat=som_hat_of(art->lib,a);
+    const SomHairEdit *const pressed=som_hat_press(&hats,hat,who,picture,som_char_facing(view),hair,som_hat_salt(a,pal));
+    if(pressed)hair=pressed;
     int8_t shape[SOM_SH_COUNT];const SomBodyShaped *body=NULL;
     if(som_appearance_shape(a,shape)){
-        uint64_t salt=1469598103934665603ull;
-        for(const char *c=a->hair;*c;c++){salt^=(uint8_t)*c;salt*=1099511628211ull;}
-        for(unsigned i=0;hair&&i<32u;i++){salt^=pal[i];salt*=1099511628211ull;}
+        uint64_t salt=som_hat_salt(a,hair?pal:NULL);
+        for(const char *c=hat?hat->id:"";*c;c++){salt^=(uint8_t)*c;salt*=1099511628211ull;}
         body=som_body_shape(&bodies,shape,who,view,picture,hair,salt);
     }
     const uint8_t (*img)[SOM_RIG_BOX]=body?(const uint8_t(*)[SOM_RIG_BOX])body->img:picture;

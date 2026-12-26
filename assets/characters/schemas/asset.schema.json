@@ -70,6 +70,11 @@
    "minimum": 0,
    "maximum": 12
   },
+  "tuck": {
+   "type": "string",
+   "pattern": "^([1-9]|10|all)$",
+   "description": "A hat: the hair is gone from this many rows over the eyes upward; all: a hood, all hair is inside"
+  },
   "drop": {
    "type": "integer",
    "minimum": 0,

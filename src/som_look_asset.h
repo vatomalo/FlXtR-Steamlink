@@ -36,6 +36,7 @@ static const uint8_t som_look_slot_z[SOM_LS_COUNT]={
     /* fringe */ 70,/* rear */ 66,/* ornament */ 76,/* head */ 80,/* face */ 60,/* brows */ 56,/* beard */ 58,
     /* mark */ 50,/* scar */ 52,/* ear */ 64,/* neck */ 46,/* shoulder */ 40,/* cloak */ 44,/* waist */ 30,
     /* top */ 18,/* legwear */ 14,/* gloves */ 24,/* boots */ 16,/* lock */ 68,/* eyes */ 13,/* mouth */ 48};
+enum { SOM_TUCK_ALL=255 };
 enum { SOM_LF_BEHIND=1,SOM_LF_SPARE_SKIN=2,SOM_LF_SPARE_HAIR=4,SOM_LF_SWAY=8,SOM_LF_HIDE=16,SOM_LF_ON=32 };
 typedef struct { uint32_t art; uint8_t has,w,h,socket,z,flags; int8_t dx,dy; } SomLookView;
 typedef struct {
@@ -48,6 +49,7 @@ typedef struct {
     uint8_t rank;                   /* how rare it is where gear is found (som_found_gear.h): 1 common .. 4 legendary */
     char about[33];                 /* the equip menu's line about it */
     uint16_t cloth,trim;uint8_t rise,drop,skirt,flare,open;
+    uint8_t tuck;                   /* a hat: no hair from this many rows over the eyes upward (som_hat_fit.h) */
     uint8_t missing;                /* views nobody drew, a bit each (SOM_RIG_*) */
     SomLookColour colour,accent;
     SomLookView view[4][4][3];      /* [any, boy, girl, sprite][SOM_RIG_*][0 over, 1 behind the body, 2 only on the cloth] */
@@ -309,6 +311,11 @@ static inline unsigned som_look_pack_parse(SomLookLibrary *l,const char *text){
             else if(!strcmp(w1,"missing"))a->mirror_missing=1;
             else SOM_LOOK_BAD("%s: mirror safe or mirror missing",a->id);
         }else if(!strcmp(k,"covers")&&!strcmp(w1,"eye"))a->covers=1;
+        else if(!strcmp(k,"tuck")){                    /* tuck ROWS | all */
+            const int rows=atoi(w1);
+            if(!strcmp(w1,"all"))a->tuck=SOM_TUCK_ALL;
+            else if(rows<1||rows>10)SOM_LOOK_BAD("%s: tuck 1 to 10 or all",a->id);else a->tuck=(uint8_t)rows;
+        }
         else if(!strcmp(k,"hat"))a->hat=1;             /* gives way to the class's headgear */
         else if(!strcmp(k,"bodies")){
             a->bodies=0;

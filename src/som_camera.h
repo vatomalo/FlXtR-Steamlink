@@ -46,6 +46,16 @@
 #define SOM_CAM_DUEL_ROOM_IN 24      /* px of room around both to zoom in */
 #define SOM_CAM_DUEL_ROOM_HOLD 10    /* px of room around both to stay zoomed */
 #define SOM_CAM_ZOOM_COOL 90u        /* a duel zooms in again only this long after its last zoom change */
+/* The player's own lock (player, 2026-12-26: "when using targeting the camera
+ * does not really follow the player? Maybe it should zoom in or out?"): zooms
+ * in at once, needs less room, follows closer, and never lets the hero drift
+ * far from the middle. Where 1.5x is not affordable (Steam Link) 2x takes its place. */
+#define SOM_CAM_LOCK_FOLLOW 0.20f
+#define SOM_CAM_LOCK_COOL 30u        /* frames before it zooms in again after a pull-out */
+#define SOM_CAM_LOCK_ROOM_IN 14
+#define SOM_CAM_LOCK_ROOM_HOLD 5
+#define SOM_CAM_LOCK_LEASH 0.45f     /* of half the view: the hero is never further from its middle */
+#define SOM_CAM_LOCK_PAN 4.0f
 #define SOM_CAM_FAST_FRAMES 20u      /* frames of quick pull-out when a subject nears the edge */
 /* Foe memory (player, 2026-12-02: the camera "does not know of the enemy
  * cache"; make the WFC camera more stable). A monster missing for a frame
@@ -107,6 +117,7 @@ typedef struct {
     float look_x,look_y;             /* open-ground lean, -1..1 each way */
     unsigned long look_at;           /* frame the lean was read */
     unsigned long last_event,last_cut,target_since,zoom_since;   /* cooldown clocks (frames) */
+    int lock;                        /* the duel is with the player's own target */
     int duel;                        /* framing the hero and the target together */
     float duel_x,duel_y,duel_zoom;   /* the duel's smoothed centre and its zoom */
     unsigned fast;                   /* frames of quick pull-out left */
@@ -310,6 +321,9 @@ static inline int som_cam_frame_target(SomCamera *c,const uint8_t *ram,unsigned 
         if(m[0x180]<0x80u&&!(som_cam_u16(m+0x190)&0x8400u)&&som_cam_u16(m+0x182)&&
            !((m[0x0B]^hero[0x0B])&0x80u)&&som_cam_object(ram,base,&x,&y)){
             memset(&foe,0,sizeof(foe));som_cam_add(&foe,x,y);locked=1;
+        }else if(fd[target_slot]>=0&&c->foe_track[target_slot].layer==((hero[0x0B]&0x80u)!=0)){
+            /* just hit, it cannot be touched for a moment: still the target, where it was */
+            memset(&foe,0,sizeof(foe));som_cam_add(&foe,fx[target_slot],fy[target_slot]);locked=1;
         }
     }
     if(foe.n){lead_foe=lead_box;som_cam_add(&lead_foe,foe.x0,foe.y0);}
@@ -447,18 +461,21 @@ static inline int som_cam_frame_target(SomCamera *c,const uint8_t *ram,unsigned 
             c->duel_x=px;c->duel_y=py;c->duel_zoom=c->zoom>1.0f?c->aim_zoom:1.0f;
             c->zoom_since=c->frames;
         }else{
-            c->duel_x+=(px-c->duel_x)*SOM_CAM_DUEL_FOLLOW;
-            c->duel_y+=(py-c->duel_y)*SOM_CAM_DUEL_FOLLOW;
+            const float follow=lock_frame?SOM_CAM_LOCK_FOLLOW:SOM_CAM_DUEL_FOLLOW;
+            c->duel_x+=(px-c->duel_x)*follow;
+            c->duel_y+=(py-c->duel_y)*follow;
         }
+        if(lock_frame&&!c->lock)c->zoom_since=c->frames>SOM_CAM_LOCK_COOL?c->frames-SOM_CAM_LOCK_COOL:0u;   /* R1: closer now */
         const float levels[2]={2.0f,allow_hd?1.5f:2.0f};
         float in=1.0f,hold=1.0f;
         for(int i=1;i>=0;i--){
-            if(som_cam_duel_fits(c,c->duel_x,c->duel_y,levels[i],hx,hy,tx,ty,SOM_CAM_DUEL_ROOM_IN))in=levels[i];
-            if(som_cam_duel_fits(c,c->duel_x,c->duel_y,levels[i],hx,hy,tx,ty,SOM_CAM_DUEL_ROOM_HOLD))hold=levels[i];
+            const int near=lock_frame&&(i==1||!allow_hd);       /* 2x beside 1.5x is for two who stand close */
+            if(som_cam_duel_fits(c,c->duel_x,c->duel_y,levels[i],hx,hy,tx,ty,near?SOM_CAM_LOCK_ROOM_IN:SOM_CAM_DUEL_ROOM_IN))in=levels[i];
+            if(som_cam_duel_fits(c,c->duel_x,c->duel_y,levels[i],hx,hy,tx,ty,near?SOM_CAM_LOCK_ROOM_HOLD:SOM_CAM_DUEL_ROOM_HOLD))hold=levels[i];
         }
         if(!allow_hd&&c->duel_zoom==1.5f)c->duel_zoom=hold;
         if(c->duel_zoom>hold){c->duel_zoom=hold;c->zoom_since=c->frames;c->fast=SOM_CAM_FAST_FRAMES;}
-        else if(in>c->duel_zoom&&c->frames-c->zoom_since>=SOM_CAM_ZOOM_COOL){c->duel_zoom=in;c->zoom_since=c->frames;}
+        else if(in>c->duel_zoom&&c->frames-c->zoom_since>=(lock_frame?SOM_CAM_LOCK_COOL:SOM_CAM_ZOOM_COOL)){c->duel_zoom=in;c->zoom_since=c->frames;}
         c->want_zoom=c->duel_zoom;c->want_cx=c->duel_x;
         c->want_cy=c->duel_y-((float)(4+SOM_CAM_HUD_TOP)/2.0f-112.0f)/(c->duel_zoom*SOM_CAM_54_Y_SCALE);
         aimed=1;duel=1;shot=c->duel_zoom>1.0f?SOM_DIR_LEAD:SOM_DIR_WIDE;quick=0.10f;
@@ -471,7 +488,7 @@ static inline int som_cam_frame_target(SomCamera *c,const uint8_t *ram,unsigned 
     }else if(lock_frame){          /* locked on a foe the picture does not show: wide */
         aimed=0;shot=SOM_DIR_WIDE;c->want_zoom=1.0f;quick=0.14f;
     }
-    c->duel=duel;
+    c->duel=duel;c->lock=lock_frame&&duel;
     if(aimed&&(shot==SOM_DIR_CLOSE||shot==SOM_DIR_IDLE||
                (shot==SOM_DIR_LEAD&&!foe.n))){        /* the hero alone: room toward open ground */
         const float room=SOM_CAM_W/(6.0f*c->want_zoom)*SOM_CAM_LOOK_SHARE;
@@ -510,14 +527,20 @@ static inline int som_cam_frame_target(SomCamera *c,const uint8_t *ram,unsigned 
     if(!snap)c->vz=c->vz>SOM_CAM_MAX_ZOOM?SOM_CAM_MAX_ZOOM:c->vz<-SOM_CAM_MAX_ZOOM?-SOM_CAM_MAX_ZOOM:c->vz;
     c->zoom+=c->vz;
     if(c->aim_zoom-c->zoom<.004f&&c->zoom-c->aim_zoom<.004f){c->zoom=c->aim_zoom;c->vz=0.0f;}
-    const float wp=shot==SOM_DIR_PUNCH?0.14f:duel?(quick>=0.30f?0.20f:0.12f):0.045f;
+    const float wp=shot==SOM_DIR_PUNCH?0.14f:c->lock?0.24f:duel?(quick>=0.30f?0.20f:0.12f):0.045f;
     c->vx+=(c->aim_cx-c->at_x)*wp*wp-2.0f*wp*c->vx;
     c->vy+=(c->aim_cy-c->at_y)*wp*wp-2.0f*wp*c->vy;
     if(!snap){
-        c->vx=c->vx>SOM_CAM_MAX_PAN?SOM_CAM_MAX_PAN:c->vx<-SOM_CAM_MAX_PAN?-SOM_CAM_MAX_PAN:c->vx;
-        c->vy=c->vy>SOM_CAM_MAX_PAN?SOM_CAM_MAX_PAN:c->vy<-SOM_CAM_MAX_PAN?-SOM_CAM_MAX_PAN:c->vy;
+        const float pan=c->lock?SOM_CAM_LOCK_PAN:SOM_CAM_MAX_PAN;
+        c->vx=c->vx>pan?pan:c->vx<-pan?-pan:c->vx;
+        c->vy=c->vy>pan?pan:c->vy<-pan?-pan:c->vy;
     }
     c->at_x+=c->vx;c->at_y+=c->vy;
+    if(c->lock&&c->zoom==c->aim_zoom&&c->zoom>1.0f){            /* the hero on his leash */
+        const float lx=128.0f/c->zoom*SOM_CAM_LOCK_LEASH;
+        if((float)hx<c->at_x-lx)c->at_x=(float)hx+lx;
+        if((float)hx>c->at_x+lx)c->at_x=(float)hx-lx;
+    }
     c->cx=c->at_x;c->cy=c->at_y;
     if(c->zoom<=1.0f){c->zoom=1.0f;c->vz=0.0f;c->cx=128.0f;c->cy=112.0f;}
     if(c->zoom==1.0f||c->zoom==2.0f)c->hd=0;

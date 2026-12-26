@@ -18,7 +18,26 @@ static void row(SomCreator *m,unsigned kind,unsigned arg){
     for(unsigned i=0;i<n;i++)if(r[i].kind==kind&&r[i].arg==arg){while(m->row!=i)tap(m,BIT(DOWN));return;}
     assert(!"row");
 }
+/* Hair that falls apart is not offered, lots draw only real hairstyles, and who wears an old one keeps it. */
+static void hair_offered(void){
+    static uint8_t raw[10u+4u*SOM_HEAD_ENTRY];memcpy(raw,"SOMHEAD4",8);raw[8]=4;
+    const uint8_t kinds[4]={0x81,0x9A,0xB7,0xC6};                         /* hair, horns, a helmet, hair */
+    for(unsigned i=0;i<4u;i++)raw[10u+i*SOM_HEAD_ENTRY]=kinds[i];
+    SomHeadPack four;memset(&four,0,sizeof(four));assert(som_heads_parse(&four,raw,sizeof(raw))&&four.count==4u);
+    static SomCreator m;memset(&m,0,sizeof(m));som_appearance_init(&m.look);m.heads=4;m.seed=5;
+    unsigned seen=0,helmet=0;
+    for(unsigned i=0;i<SOM_OWN_STYLES+3u;i++){
+        som_creator_step(&m,(SomCreatorRow){SOM_CR_HAIR,0},1,NULL,&four);
+        assert(strcmp(m.look.hair,"head.9a"));seen+=!strncmp(m.look.hair,"head.",5);helmet+=!strcmp(m.look.hair,"head.b7");
+    }
+    assert(seen==3u&&helmet==1u&&!strcmp(m.look.hair,"native"));
+    for(unsigned i=0;i<300u;i++){som_creator_random_page(&m,SOM_CP_HAIR,NULL,&four);assert(strcmp(m.look.hair,"head.9a")&&strcmp(m.look.hair,"head.b7"));}
+    som_look_id_set(m.look.hair,"head.9a");assert(som_creator_hair_at(&m.look,&four)==SOM_OWN_STYLES+1u);
+    som_creator_step(&m,(SomCreatorRow){SOM_CR_HAIR,0},1,NULL,&four);assert(!strcmp(m.look.hair,"head.b7"));
+    som_heads_free(&four);
+}
 int main(void){
+    hair_offered();
     static uint8_t ram[0x20000];
     assert(som_creator_slot(ram)==-1);
     ram[0xA156]=ram[0xA20F]=3;

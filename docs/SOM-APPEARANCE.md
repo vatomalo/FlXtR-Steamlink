@@ -123,6 +123,18 @@ The core makes the heads from the ROM in play (`src/som_head_gen.h`, 5.5 ms on
 a PC), byte for byte what `tools/som_head_pack.py` writes, so phones and PCs
 have them. A `som_heads.bin`, if there is one, is used instead.
 
+### Which heads are offered
+
+Judged by eye on all three heroes from four sides (`som_creator_head_worth`):
+19 are hairstyles, 14 are hats, helmets or an elder's fringe (offered, never
+drawn by lot), 6 are horns, wings or bald crowns that fall apart without their
+own face (9A AA AB BF CA E9: not offered; a save that wears one keeps it).
+RANDOM takes at most one extra piece of hair, and no beard for the girl and the
+sprite. Under a borrowed hairstyle the boy's headband stays on the forehead only,
+the back of the neck is hair, and the skull ends where the face ends.
+Known: the sprite's own hair hides the arms in some pictures; with short hair a
+hand can float there.
+
 ## Packs
 
 Any `NAME.look` in the data folder's `som_looks/` is loaded after the built-in

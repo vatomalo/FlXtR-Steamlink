@@ -100,6 +100,11 @@ static void load_heads(const char *path){
 }
 static const SomHairEdit *head_edit(const SomAppearance *a,const uint8_t img[SOM_RIG_BOX][SOM_RIG_BOX],unsigned who,unsigned hint){
     unsigned kind=0;
+    for(unsigned s=1;s<SOM_LOOK_OWN_IDS;s++)if(!strcmp(a->hair,som_look_own_ids[s])){          /* our own styles, as in play */
+        static SomHairEdit own;
+        const unsigned facing=hint==SOM_RIG_BACK?0u:hint==SOM_RIG_FRONT?1u:hint==SOM_RIG_LEFT?0x82u:2u;
+        return som_hair_style_edit(s,who,img,0,0,facing,&own)?&own:NULL;
+    }
     if(sscanf(a->hair,"head.%x",&kind)!=1)return NULL;
     for(unsigned i=0;i<heads.count;i++)if(som_head_entry(&heads,i)[0]==kind){
         const SomHeadCacheEntry *c=som_head_dress(&hcache,img,who,hint,som_head_entry(&heads,i),&hrigs[i],pal[who],NULL,0);
@@ -109,6 +114,28 @@ static const SomHairEdit *head_edit(const SomAppearance *a,const uint8_t img[SOM
 }
 static int failures;
 #define CHECK(ok,...) do{if(!(ok)){failures++;if(failures<400){printf("FAIL ");printf(__VA_ARGS__);printf("\n");}}}while(0)
+/* The bald and the short head are heads: not a cone, not a tower, no spike before the face (2026-12-26). */
+static void check_skulls(unsigned who){
+    static uint8_t img[SOM_RIG_BOX][SOM_RIG_BOX],up[SOM_RIG_BOX][SOM_RIG_BOX];static SomRigParts at;SomFrameRig r;
+    for(unsigned style=1;style<3u;style++)for(unsigned v=0;v<4u;v++){
+        if(!som_rig_standing(rom.rom,rom.size,who,v,img)||!som_rig_measure_parts((const uint8_t(*)[SOM_RIG_BOX])img,who,v,&r,up,&at))continue;
+        SomAppearance a;som_appearance_init(&a);som_look_id_set(a.hair,som_look_own_ids[style]);
+        const SomHairEdit *e=head_edit(&a,(const uint8_t(*)[SOM_RIG_BOX])img,who,v);
+        CHECK(e!=NULL,"%s %s view %u: nothing drawn",som_look_body_names[who],a.hair,v);
+        if(!e)continue;
+        int first=0,widest=0,rows=0;const int front=som_head_front(&r,&at);
+        for(int y=0;y<r.skull.y-1;y++){
+            int l=99,q=-1;
+            for(int x=0;x<SOM_RIG_BOX;x++){const uint8_t c=e->px[y+SOM_EDIT_MARGIN][x+SOM_EDIT_MARGIN];if(c!=0xFFu&&c){if(x<l)l=x;if(x>q)q=x;}}
+            if(q<0)continue;
+            if(!first)first=q-l+1;
+            if(q-l+1>widest)widest=q-l+1;
+            rows++;
+            if(front>=0)CHECK(v==SOM_RIG_RIGHT?q<=front+1:l>=front-1,"%s %s view %u row %d: the forehead sticks out",som_look_body_names[who],a.hair,v,y);
+        }
+        CHECK(first>=4&&first<widest&&widest>=8&&widest<=16&&rows>=6&&rows<=11,"%s %s view %u: a skull %d wide at the top, %d at most, %d rows",som_look_body_names[who],a.hair,v,first,widest,rows);
+    }
+}
 static int upright(const uint8_t img[SOM_RIG_BOX][SOM_RIG_BOX],unsigned who){SomFrameRig r;return som_rig_measure_hero(img,who,SOM_RIG_RIGHT,&r)&&!r.orient;}
 /* one hero's checks can run beside the others' */
 static unsigned from,to=3u;
@@ -117,6 +144,7 @@ static void check(void){
     unsigned long rigs=0,dressed=0,lack=0,hidden=0,empty=0;
     for(unsigned who=from;who<to;who++){
         printf("%s: %u pictures\n",som_body_templates[who].asset_id,npics[who]);
+        check_skulls(who);
         SomAppearance plain;som_appearance_init(&plain);
         for(unsigned i=0;i<npics[who];i++){
             const Pic *p=&pics[who][i];

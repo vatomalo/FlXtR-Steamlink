@@ -236,6 +236,13 @@ static inline int som_head_compose(SomHairEdit *out,const uint8_t up[SOM_RIG_BOX
     SomHeadStrip off={0,0,0};
     som_head_strip(out,up,who,host,parts,o.y+head->hair_top[v],&off);
     if(stats){stats->removed=off.removed;stats->skull=off.skull;}
+    const int behind=host->view==SOM_RIG_BACK;
+    som_head_band_off(out,host,parts,3u);
+    if(behind)for(int y=E-2;y<=E+2;y++)for(int x=0;x<SOM_RIG_BOX;x++){       /* the back of the neck is under hair, not bare */
+        if(y<0||y>=SOM_RIG_BOX)continue;
+        const uint8_t c=out->px[y+SOM_EDIT_MARGIN][x+SOM_EDIT_MARGIN];
+        if(c==6u||c==7u)som_edit_put(out,x,y,c==6u||y==E+2?2u:3u);
+    }
     for(int hv=0;hv<SOM_HEAD_SIZE;hv++)for(int hu=0;hu<SOM_HEAD_SIZE;hu++){
         const uint8_t role=som_head_hair_role(e,v,hu,hv);
         if(!role)continue;
@@ -243,7 +250,10 @@ static inline int som_head_compose(SomHairEdit *out,const uint8_t up[SOM_RIG_BOX
         if(som_head_keeps(parts,x,y)&&!(host->view==SOM_RIG_BACK&&y>E)){       /* down his back it falls over his arms */if(stats&&parts->at[y][x]==SOM_PT_FACE)stats->kept_face++;continue;}
         const int ex=x+SOM_EDIT_MARGIN,ey=y+SOM_EDIT_MARGIN;
         if(ex<0||ey<0||ex>=SOM_EDIT_BOX||ey>=SOM_EDIT_BOX)continue;
-        out->px[ey][ex]=som_head_index(e,who,role,pal);out->asym[ey][ex]=1;out->any=1;
+        uint8_t c=som_head_index(e,who,role,pal);
+        if(behind&&y>=E-2&&(role==1u||role==15u||role>=16u)&&            /* a shadow or a collar low at the back reads as eyes and teeth */
+           som_head_hair_role(e,v,hu-1,hv)&&som_head_hair_role(e,v,hu+1,hv)&&som_head_hair_role(e,v,hu,hv-1))c=role==1u?2u:3u;
+        out->px[ey][ex]=c;out->asym[ey][ex]=1;out->any=1;
         if(stats)stats->drawn++;
     }
     /* 3. the bare skull shows only under or between the new hair: what sticks
@@ -265,6 +275,28 @@ static inline int som_head_compose(SomHairEdit *out,const uint8_t up[SOM_RIG_BOX
             for(int up=0;up<ey&&!under;up++)under=out->asym[up][ex];
             if(!under){out->px[ey][ex]=0;if(stats&&stats->skull)stats->skull--;}
         }
+    }
+    /* 4. from the side the bare forehead ends where his face does: his own hair
+     * overhung it, and a skull that wide stuck out like a spike. */
+    if(host->view==SOM_RIG_RIGHT||host->view==SOM_RIG_LEFT){
+        const int right=host->view==SOM_RIG_RIGHT,front=som_head_front(host,parts);
+        if(front>=0)for(int y=0;y<E&&y<SOM_RIG_BOX;y++)for(int x=0;x<SOM_RIG_BOX;x++){
+            uint8_t *c=&out->px[y+SOM_EDIT_MARGIN][x+SOM_EDIT_MARGIN];
+            if((*c!=6u&&*c!=7u)||out->asym[y+SOM_EDIT_MARGIN][x+SOM_EDIT_MARGIN])continue;
+            const int past=right?x-front:front-x;
+            if(past>0)*c=past==1?1u:0u;
+        }
+    }
+    /* 5. no holes between the new hair and his cheek */
+    if(!behind)for(int y=E-2;y<=E+3;y++)for(int x=1;x<SOM_RIG_BOX-1;x++){
+        if(y<0||y>=SOM_RIG_BOX||out->px[y+SOM_EDIT_MARGIN][x+SOM_EDIT_MARGIN]!=0)continue;
+        int l=0,r=0;
+        for(int d=1;d<=4;d++)for(int k=-1;k<=1;k+=2){
+            const int u=x+k*d;if(u<0||u>=SOM_RIG_BOX)continue;
+            const uint8_t c=out->px[y+SOM_EDIT_MARGIN][u+SOM_EDIT_MARGIN];
+            if(c==0xFFu?up[y][u]:c){if(k<0)l=1;else r=1;}
+        }
+        if(l&&r)out->px[y+SOM_EDIT_MARGIN][x+SOM_EDIT_MARGIN]=6u;
     }
     return out->any;
 }

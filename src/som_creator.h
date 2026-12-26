@@ -171,6 +171,23 @@ static inline void som_creator_hair_set(SomAppearance *a,unsigned at,const SomHe
         snprintf(id,sizeof(id),"head.%02x",(unsigned)som_head_entry(heads,at-SOM_OWN_STYLES)[0]);som_look_id_set(a->hair,id);
     }
 }
+/* What a game head is worth as hair, judged by eye on all three heroes from
+ * four sides (player, 2026-12-26: "some combinations do not look good"):
+ * 0 a hairstyle; 1 a hat, a helmet or an elder's fringe, offered but never
+ * drawn by lot; 2 horns, wings or a bald crown that falls apart without its own
+ * face: not offered. Who wears one already keeps it. */
+static inline unsigned som_creator_head_worth(unsigned kind){
+    static const uint8_t broken[]={0x9A,0xAA,0xAB,0xBF,0xCA,0xE9},hat[]={0x90,0x9D,0xA1,0xA4,0xA6,0xAE,0xB6,0xB7,0xB9,0xBB,0xBD,0xC5,0xC9,0xCF};
+    for(unsigned i=0;i<sizeof(broken);i++)if(broken[i]==kind)return 2u;
+    for(unsigned i=0;i<sizeof(hat);i++)if(hat[i]==kind)return 1u;
+    return 0u;
+}
+/* is list position at offered (worst: the least worthy still taken) */
+static inline int som_creator_hair_offered(const SomHeadPack *heads,unsigned at,unsigned worst){
+    if(at<SOM_OWN_STYLES)return 1;
+    const uint8_t *e=heads?som_head_entry(heads,at-SOM_OWN_STYLES):NULL;
+    return e&&som_creator_head_worth(e[0])<=worst;
+}
 static inline void som_creator_item_step(SomLookItem *t,unsigned slot,int d,unsigned who,const SomLookLibrary *lib){
     int list[SOM_LOOK_ASSETS+1],n=0,at=0;
     list[n++]=-1;
@@ -194,12 +211,14 @@ static inline void som_creator_colour_step(SomLookColour *c,int d){
  * come from the swatches. */
 static inline void som_creator_random_page(SomCreator *m,unsigned page,const SomLookLibrary *lib,const SomHeadPack *heads){
     SomAppearance *a=&m->look;uint32_t *s=&m->seed;
-    uint8_t slots[8];unsigned n=0;
+    uint8_t slots[8];unsigned n=0,strand=0;
     switch(page){
     case SOM_CP_BODY:a->build=(uint8_t)(som_look_rand(s)%SOM_BUILDS);memset(a->shape,0,sizeof(a->shape));a->skin=(uint8_t)(som_look_rand(s)%SOM_CREATOR_SKINS);a->colour[SOM_LC_SKIN].set=0;break;
     case SOM_CP_FACE:slots[n++]=SOM_LS_BROWS;slots[n++]=SOM_LS_BEARD;slots[n++]=SOM_LS_MOUTH;break;
     case SOM_CP_HAIR:
-        som_creator_hair_set(a,som_look_rand(s)%(SOM_OWN_STYLES+(heads?heads->count:0u)),heads);
+        {const unsigned n=SOM_OWN_STYLES+(heads?heads->count:0u);unsigned at=som_look_rand(s)%n;
+        while(!som_creator_hair_offered(heads,at,0u))at=(at+1u)%n;                /* the own styles end the search */
+        som_creator_hair_set(a,at,heads);}
         a->hair_colour=(uint8_t)(som_look_rand(s)%SOM_HAIR_COLOURS);a->colour[SOM_LC_HAIR].set=a->colour[SOM_LC_HIGHLIGHT].set=a->colour[SOM_LC_TIPS].set=0;
         slots[n++]=SOM_LS_LOCK;slots[n++]=SOM_LS_FRINGE;slots[n++]=SOM_LS_REAR;slots[n++]=SOM_LS_ORNAMENT;break;
     case SOM_CP_EYES:{SomLookColour *c=&a->colour[SOM_LC_EYES];const uint8_t *q=som_look_swatches[som_look_rand(s)%SOM_LOOK_SWATCHES];
@@ -210,6 +229,10 @@ static inline void som_creator_random_page(SomCreator *m,unsigned page,const Som
     for(unsigned i=0;i<n;i++){
         SomLookItem *t=&a->item[slots[i]];memset(t,0,sizeof(*t));
         if(som_look_rand(s)&1u)continue;
+        /* by lot: one extra piece of hair at most, and no beards on the girl and the sprite (by hand anything goes) */
+        const unsigned extra=slots[i]==SOM_LS_LOCK||slots[i]==SOM_LS_FRINGE||slots[i]==SOM_LS_REAR;
+        if((extra&&strand)||(slots[i]==SOM_LS_BEARD&&m->slot))continue;
+        strand|=extra;
         for(unsigned k=som_look_rand(s)%16u+1u;k;k--)som_creator_item_step(t,slots[i],1,m->slot,lib);
         if(t->id[0])t->side=(uint8_t)(som_look_rand(s)%2u);
     }
@@ -247,7 +270,9 @@ static inline void som_creator_step(SomCreator *m,SomCreatorRow r,int d,const So
         if(v>=som_look_shape_range[i][0]&&v<=som_look_shape_range[i][1])a->shape[i]=(int8_t)(v-som_look_builds[a->build%SOM_BUILDS][i]);
         break;}
     case SOM_CR_HAIR:{const unsigned n=SOM_OWN_STYLES+(heads?heads->count:0u);
-        som_creator_hair_set(a,(som_creator_hair_at(a,heads)+(up?1u:n-1u))%n,heads);break;}
+        unsigned at=som_creator_hair_at(a,heads);
+        do at=(at+(up?1u:n-1u))%n;while(!som_creator_hair_offered(heads,at,1u));
+        som_creator_hair_set(a,at,heads);break;}
     case SOM_CR_HAIRCOL:SOM_CR_WRAP(a->hair_colour,SOM_HAIR_COLOURS);a->colour[SOM_LC_HAIR].set=0;break;
     case SOM_CR_ITEM:som_creator_item_step(&a->item[r.arg],r.arg,d,m->slot,lib);break;
     case SOM_CR_SIDE:SOM_CR_WRAP(a->item[r.arg].side,(unsigned)SOM_SIDES);break;
@@ -422,7 +447,12 @@ static inline void som_creator_row_text(const SomCreator *m,SomCreatorRow r,cons
         for(char *q=name;*q;q++)*q=(char)toupper((unsigned char)*q);
         break;}
     case SOM_CR_HAIR:{const unsigned at=som_creator_hair_at(a,heads);
-        if(at>=SOM_OWN_STYLES){SOM_CR_TEXT("STYLE","GAME %u/%u",at-SOM_OWN_STYLES+1u,(unsigned)m->heads);}
+        if(at>=SOM_OWN_STYLES){                                /* counted among those offered */
+            unsigned nth=0,all=0;
+            for(unsigned i=0;heads&&i<heads->count;i++)if(som_creator_hair_offered(heads,SOM_OWN_STYLES+i,1u)){all++;if(SOM_OWN_STYLES+i<=at)nth++;}
+            if(som_creator_hair_offered(heads,at,1u)){SOM_CR_TEXT("STYLE","GAME %u/%u",nth,all);}
+            else{SOM_CR_TEXT("STYLE","OLD STYLE");}
+        }
         else{SOM_CR_TEXT("STYLE","%s",strcmp(a->hair,som_look_own_ids[at])?"MISSING":som_own_style_names[at]);}
         break;}
     case SOM_CR_HAIRCOL:SOM_CR_TEXT("COLOUR","%s",som_hair_colour_names[a->hair_colour%SOM_HAIR_COLOURS]);break;

@@ -125,9 +125,38 @@ them on the screen, nothing measurable for the rest. Drawing dressed villagers
 was made about half as expensive on the way, which helps every town.
 Steam Link: see the end of this page.
 
+## Goods
+
+Seven goods (food, ale, cloth, timber, iron, tools, medicine) in ten towns
+(`assets/world/economy/goods.json`, rules in `src/som_goods.h`):
+
+- **Stocks** run from 0 to 40, and 20 is enough. The people who live in a town
+  decide what it can keep up: their occupations' `produces` and `consumes`,
+  and everybody eats. Four times a day of the world clock each stock moves
+  towards that, and traders carry some along the `roads` to where there is less.
+- **Country**: every map outside belongs to the nearest town (`country`, by
+  the game's own exits). A camp there without its general, a truce or taken
+  stores make its roads safer: more of everything. A lost fight, a broken
+  word, a new chief or things smashed bring raids for three days: less of
+  everything, and no trader sets out.
+- **Prices**: a meal follows the food, healing the medicine, 70 to 160 % of
+  the usual. The game's own shops keep their prices.
+- **Wages**: work that makes what is short pays a quarter or a half more, and a
+  shift adds to the town's stock.
+- **A load of your own**: shopkeepers and brokers (Services) sell one load of
+  what their town has most of and say where it is dearest. One load at a
+  time, sold to any other merchant. Each trade moves the stocks, so the same
+  trip soon stops paying.
+- People talk about it under "Goods": what is short, what there is too much
+  of, safe roads and raiders.
+
+Off-screen this is one addition per town and good, a week away 28 steps at
+once. Kept with the save (lines `l` and `g`); an older core skips them.
+Tests: `make test-som-goods`, scenarios `folk_goods`, `folk_trade`, `folk_raided`;
+`folk_goods` and `folk_stock` as test commands.
+
 ## Not there yet
 
-- Occupations name what they use and make, but no goods move between them.
 - Nobody of these can join the party or become a rival.
 - The Royal Court, Guild, Mystery and Hunt still use their own cast of twelve,
   and expeditions and generated settlements their own people.

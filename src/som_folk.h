@@ -18,6 +18,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "som_goods.h"
 
 #define FK_TEXT (512u*1024u)
 #define FK_TOWNS 32u
@@ -50,16 +51,18 @@ enum {FK_T_GREET,FK_T_JOBS,FK_T_SERVICE,FK_T_WORK,FK_T_SELF,FK_T_FAMILY,FK_T_TOW
 static const char *const fk_topic_names[FK_TOPICS]={"greet","jobs","service","work","self","family","town","news","way","trade","faction",
       "past","help","bye","hail","hand","back","node"};
 enum {FK_C_TIME,FK_C_REL,FK_C_MET,FK_C_HIRED,FK_C_RANK,FK_C_SHIFT,FK_C_SKILL,FK_C_FLAG,FK_C_TAG,FK_C_GOLD,FK_C_NEWS,FK_C_DAY,FK_C_AWAY,
-      FK_C_WARM,FK_C_FORMAL,FK_C_HUMOUR,FK_C_WARY,FK_C_BOLD,FK_C_AMBITION,FK_C_HONEST,FK_C_SOCIAL,FK_C_PATIENT,FK_C_ERRAND,FK_C_PARTY,FK_C_KNOWS,FK_CONDITIONS};
+      FK_C_WARM,FK_C_FORMAL,FK_C_HUMOUR,FK_C_WARY,FK_C_BOLD,FK_C_AMBITION,FK_C_HONEST,FK_C_SOCIAL,FK_C_PATIENT,FK_C_ERRAND,FK_C_PARTY,FK_C_KNOWS,
+      FK_C_SHORT,FK_C_PLENTY,FK_C_SAFE,FK_C_RAID,FK_C_LOAD,FK_CONDITIONS};
 static const char *const fk_cond_names[FK_CONDITIONS]={"time","relationship","met","hired","rank","shift","skill","flag","tag","gold","news","day","away",
-      "warmth","formality","humour","suspicion","confidence","ambition","honesty","sociability","patience","errand","party","knows"};
+      "warmth","formality","humour","suspicion","confidence","ambition","honesty","sociability","patience","errand","party","knows",
+      "short","plenty","safe","raid","load"};
 #define FK_TRAITS 9u
 enum {FK_A_NEXT,FK_A_CLOSE,FK_A_TOPICS,FK_A_ACCEPT,FK_A_SHIFT,FK_A_QUIT,FK_A_SERVICE,FK_ACTIONS};
 static const char *const fk_action_names[FK_ACTIONS]={"next","close","topics","accept_job","start_shift","leave_job","service"};
 enum {FK_E_REL,FK_E_TAG,FK_E_UNTAG,FK_E_GOLD,FK_E_SKILL,FK_EFFECT_KINDS};
 static const char *const fk_effect_names[FK_EFFECT_KINDS]={"relationship","tag","untag","gold","skill"};
-enum {FK_V_HEAL,FK_V_MEAL,FK_V_ROOM,FK_V_TRAIN,FK_V_SHOP,FK_V_NEWS,FK_SERVICES};
-static const char *const fk_service_names[FK_SERVICES]={"heal","meal","room","train","shop","news"};
+enum {FK_V_HEAL,FK_V_MEAL,FK_V_ROOM,FK_V_TRAIN,FK_V_SHOP,FK_V_NEWS,FK_V_GOODS,FK_SERVICES};
+static const char *const fk_service_names[FK_SERVICES]={"heal","meal","room","train","shop","news","goods"};
 enum {FK_Q_CHOICE,FK_Q_DELIVER,FK_Q_PATROL,FK_TASKS};
 static const char *const fk_task_names[FK_TASKS]={"choice","deliver","patrol"};
 enum {FK_O_ANY,FK_O_FOLK,FK_O_JOB,FK_O_TOWN,FK_O_HIRE,FK_OWNERS};         /* who may say it, by how close it is to them */
@@ -87,6 +90,7 @@ typedef struct {
     FkServe serve[FK_SERVES];FkCond cond[FK_CONDS];uint32_t page[FK_PAGES];FkAnswer answer[FK_ANSWERS];FkEffect effect[FK_EFFECTS];
     FkNode node[FK_NODES];FkUi ui[FK_UI];uint32_t skill[FK_SKILLS];
     unsigned towns,places,jobs,folks,days,kins,serves,conds,pages,answers,effects,nodes,uis,skills,errors;char note[96];
+    SgRules goods;uint8_t served[FK_SERVICES];                  /* the good a service uses, + 1 */
 } FkPack;
 
 /* What a save keeps. */
@@ -96,6 +100,7 @@ typedef struct {uint8_t kind,stage,count;uint16_t boss,target,due;uint32_t task;
 typedef struct {
     FkMem mem[FK_FOLK];FkWork work[FK_WORKS];uint16_t skill[3][FK_SKILLS];FkErrand errand;
     uint16_t map,here[64];                                      /* whom we brought to this map: by the map's record */
+    SgState goods;
 } FkState;
 
 /* What the play layer knows of the moment. */
@@ -204,6 +209,17 @@ static inline int fk_parse(FkPack *p,const char *text){
             p->answer[p->answers++]=(FkAnswer){FK_AT(1),FK_AT(2),FK_AT(4),(uint8_t)k,(uint8_t)FK_N(5),0,FK_AT(6),FK_AT(7)};node->answers++;break;}
         case 'E':{FK_ROOM(p->effects,FK_EFFECTS)const unsigned k=n>2u?fk_named(f[1],fk_effect_names,FK_EFFECT_KINDS):FK_NONE;if(!node||k==FK_NONE){fk_bad(p,"effect",line+2);break;}
             p->effect[p->effects++]=(FkEffect){(uint8_t)k,(int16_t)FK_N(2)};node->effects++;break;}
+        case 'G':FK_ROOM(p->goods.goods,SG_GOODS)p->goods.good[p->goods.goods++]=(SgGood){FK_AT(1),FK_AT(2),FK_AT(3),(uint16_t)FK_N(4)};break;
+        case 'H':{const unsigned j=n>3u?fk_job(p,f[1]):FK_NONE;if(j>=SG_JOBS){fk_bad(p,"goods of",line+2);break;}
+            p->goods.uses[j]=(uint8_t)FK_N(2);p->goods.makes[j]=(uint8_t)FK_N(3);break;}
+        case 'O':{FK_ROOM(p->goods.roads,SG_ROADS)const unsigned a=n>2u?fk_town(p,f[1]):FK_NONE,b=n>2u?fk_town(p,f[2]):FK_NONE;
+            if(a==FK_NONE||b==FK_NONE){fk_bad(p,"road",line+2);break;}
+            p->goods.road[p->goods.roads].a=(uint8_t)a;p->goods.road[p->goods.roads++].b=(uint8_t)b;break;}
+        case 'Y':{const unsigned t=n>1u?fk_town(p,f[1]):FK_NONE;if(t==FK_NONE){fk_bad(p,"country",line+2);break;}
+            for(unsigned i=2;i<n;i++)if((unsigned)FK_N(i)<SG_MAPS)p->goods.country[FK_N(i)]=(uint8_t)(t+1u);
+            break;}
+        case 'V':{const unsigned k=n>2u?fk_named(f[1],fk_service_names,FK_SERVICES):FK_NONE;if(k==FK_NONE){fk_bad(p,"service",line+2);break;}
+            p->served[k]=(uint8_t)(FK_N(2)+1);break;}
         case '#':break;
         default:break;
         }
@@ -211,6 +227,11 @@ static inline int fk_parse(FkPack *p,const char *text){
 #undef FK_N
 #undef FK_ROOM
     }
+    {   static uint8_t makers[SG_TOWNS][SG_GOODS],users[SG_TOWNS][SG_GOODS],eaters[SG_TOWNS];
+        memset(makers,0,sizeof(makers));memset(users,0,sizeof(users));memset(eaters,0,sizeof(eaters));p->goods.towns=p->towns;
+        for(unsigned i=0;i<p->folks;i++){const FkFolk *q=&p->folk[i];eaters[q->town]++;
+            for(unsigned g=0;g<p->goods.goods;g++){makers[q->town][g]=(uint8_t)(makers[q->town][g]+(p->goods.makes[q->job]>>g&1u));users[q->town][g]=(uint8_t)(users[q->town][g]+(p->goods.uses[q->job]>>g&1u));}}
+        sg_settle(&p->goods,makers,users,eaters);}
     return p->folks&&p->places&&p->nodes;
 }
 
@@ -261,6 +282,8 @@ static inline size_t fk_write(const FkWorld *w,char *out,size_t cap){
     for(unsigned h=0;h<3u;h++)for(unsigned i=0;i<w->p.skills;i++)if(s->skill[h][i])FK_PUT("s %u %x %u\n",h,fk_hash(fk_s(&w->p,w->p.skill[i])),s->skill[h][i]);
     if(s->errand.stage&&s->errand.boss<w->p.folks){const FkErrand *e=&s->errand;
         FK_PUT("e %u %u %u %x %x %u %x %u\n",e->kind,e->stage,e->count,w->p.folk[e->boss].key,e->target<w->p.folks?w->p.folk[e->target].key:0u,e->due,e->task,e->work);}
+    if(s->goods.tick){FK_PUT("l %x %u %x %u\n",(unsigned)s->goods.tick,s->goods.load,s->goods.load?fk_hash(fk_s(&w->p,w->p.town[s->goods.from%w->p.towns].id)):0u,s->goods.paid);
+        for(unsigned t=0;t<w->p.towns;t++){FK_PUT("g %x",fk_hash(fk_s(&w->p,w->p.town[t].id)));for(unsigned g=0;g<w->p.goods.goods;g++)FK_PUT(" %u",s->goods.stock[t][g]);FK_PUT("\n");}}
     if(s->map!=FK_NONE){FK_PUT("h %u",s->map);for(unsigned r=0;r<64u;r++)if(s->here[r]<w->p.folks)FK_PUT(" %u %x",r,w->p.folk[s->here[r]].key);FK_PUT("\n");}
 #undef FK_PUT
     return n;
@@ -281,6 +304,14 @@ static inline int fk_read(FkWorld *w,const char *text){
         else if(sscanf(line,"e %u %u %u %x %x %u %x %u",&a,&b,&c,&d,&f,&g,&h,&i)==8){
             const unsigned boss=fk_by_key(&w->p,d),who=fk_by_key(&w->p,f);
             if(a<FK_TASKS&&boss!=FK_NONE&&i<FK_WORKS&&(who!=FK_NONE||a==FK_Q_PATROL))s->errand=(FkErrand){(uint8_t)a,(uint8_t)b,(uint8_t)c,(uint16_t)boss,(uint16_t)who,(uint16_t)g,h,(uint8_t)i};
+        }else if(sscanf(line,"l %x %u %x %u",&a,&b,&c,&d)==4){
+            s->goods.tick=a;
+            for(unsigned t=0;t<w->p.towns;t++){for(unsigned g2=0;g2<w->p.goods.goods;g2++)s->goods.stock[t][g2]=(uint8_t)w->p.goods.want[t][g2];
+                if(b&&b<=w->p.goods.goods&&fk_hash(fk_s(&w->p,w->p.town[t].id))==c){s->goods.load=(uint8_t)b;s->goods.from=(uint8_t)t;s->goods.paid=(uint16_t)d;}}
+        }else if(line[0]=='g'&&line[1]==' '){
+            char *p=line+2;const uint32_t key=(uint32_t)strtoul(p,&p,16);
+            for(unsigned t=0;t<w->p.towns;t++)if(fk_hash(fk_s(&w->p,w->p.town[t].id))==key)
+                for(unsigned g2=0;g2<w->p.goods.goods;g2++){char *was=p;const unsigned v=(unsigned)strtoul(p,&p,10);if(p==was)break;s->goods.stock[t][g2]=(uint8_t)(v>SG_FULL?SG_FULL:v);}
         }else if(line[0]=='h'){
             char *p=line+1;s->map=(uint16_t)strtoul(p,&p,10);
             while(*p){char *was=p;const unsigned rec=(unsigned)strtoul(p,&p,10);const uint32_t key=(uint32_t)strtoul(p,&p,16);if(p==was)break;if(rec<64u)s->here[rec]=(uint16_t)fk_by_key(&w->p,key);}
@@ -309,7 +340,13 @@ static inline void fk_number(unsigned v,char *out,size_t cap){           /* the 
 }
 static inline const char *fk_phase(unsigned h){return h<5u||h>=22u?"night":h<12u?"morning":h<18u?"afternoon":"evening";}
 static inline FkWork *fk_boss_work(FkWorld *w,const FkFolk *f){return f->hires<w->p.jobs?fk_work(w,fk_hash(fk_s(&w->p,w->p.job[f->hires].id)),0):NULL;}
-static inline unsigned fk_pay(const FkWorld *w,unsigned job,const FkWork *k){return w->p.job[job].pay*(4u+(k?k->rank:0u))/4u;}
+static inline unsigned fk_pay(const FkWorld *w,unsigned town,unsigned job,const FkWork *k){return w->p.job[job].pay*(4u+(k?k->rank:0u))*sg_wage(&w->p.goods,&w->s.goods,town,job)/400u;}
+/* What a service costs today: its good's price in that town. */
+static inline unsigned fk_cost(const FkWorld *w,unsigned who,const FkServe *s){
+    const unsigned good=w->p.served[s->kind],town=w->p.folk[who].town;return good&&w->s.goods.tick?sg_price(&w->s.goods,town,good-1u,s->price):s->price;
+}
+/* The good that is spoken of: {goods} by what the line is about. */
+static inline const char *fk_good(const FkWorld *w,unsigned g){return g<w->p.goods.goods?fk_s(&w->p,w->p.goods.good[g].name):"things";}
 /* {name} and its kind, by what is true now. An unknown one is left out. */
 static inline void fk_fill(FkWorld *w,unsigned who,const FkNow *now,const char *text,char *out,size_t cap){
     const FkFolk *f=&w->p.folk[who];size_t n=0;
@@ -323,7 +360,12 @@ static inline void fk_fill(FkWorld *w,unsigned who,const FkNow *now,const char *
         else if(!strcmp(k,"town"))snprintf(v,sizeof(v),"%s",fk_s(&w->p,w->p.town[f->town].name));
         else if(!strcmp(k,"job"))snprintf(v,sizeof(v),"%s",fk_s(&w->p,w->p.job[f->job].name));
         else if(!strcmp(k,"offer")&&f->hires<w->p.jobs)snprintf(v,sizeof(v),"%s",fk_s(&w->p,w->p.job[f->hires].name));
-        else if(!strcmp(k,"pay")&&f->hires<w->p.jobs)fk_number(fk_pay(w,f->hires,job),v,sizeof(v));
+        else if(!strcmp(k,"pay")&&f->hires<w->p.jobs)fk_number(fk_pay(w,f->town,f->hires,job),v,sizeof(v));
+        else if(!strcmp(k,"short"))snprintf(v,sizeof(v),"%s",fk_good(w,sg_short(&w->p.goods,&w->s.goods,f->town)));
+        else if(!strcmp(k,"plenty"))snprintf(v,sizeof(v),"%s",fk_good(w,sg_plenty(&w->p.goods,&w->s.goods,f->town)));
+        else if(!strcmp(k,"load")&&w->s.goods.load)snprintf(v,sizeof(v),"%s",fk_good(w,w->s.goods.load-1u));
+        else if(!strcmp(k,"market")){const unsigned g=w->s.goods.load?w->s.goods.load-1u:sg_plenty(&w->p.goods,&w->s.goods,f->town),
+            m=g<w->p.goods.goods?sg_market(&w->p.goods,&w->s.goods,g,f->town):SG_NONE;snprintf(v,sizeof(v),"%s",m<w->p.towns?fk_s(&w->p,w->p.town[m].name):"the next town");}
         else if(!strcmp(k,"rank")&&f->hires<w->p.jobs&&job&&w->p.job[f->hires].ranks)snprintf(v,sizeof(v),"%s",fk_s(&w->p,w->p.job[f->hires].rank[job->rank%w->p.job[f->hires].ranks]));
         else if(!strcmp(k,"from")&&f->hires<w->p.jobs)fk_number((w->p.job[f->hires].from+11u)%12u+1u,v,sizeof(v));
         else if(!strcmp(k,"to")&&f->hires<w->p.jobs)fk_number((w->p.job[f->hires].to+11u)%12u+1u,v,sizeof(v));
@@ -378,6 +420,11 @@ static inline int fk_cond(FkWorld *w,unsigned who,const FkNow *now,const FkCond 
     case FK_C_ERRAND:v=w->s.errand.stage&&w->s.errand.target==who?1:w->s.errand.stage&&w->s.errand.boss==who?2:0;break;
     case FK_C_PARTY:v=now->party;break;
     case FK_C_KNOWS:v=0;for(unsigned i=0;i<f->kins;i++){const unsigned g=fk_folk(&w->p,fk_s(&w->p,w->p.kin[f->kin+i].who));if(g!=FK_NONE&&w->s.mem[g].met)v++;}break;
+    case FK_C_SHORT:v=w->s.goods.tick&&sg_short(&w->p.goods,&w->s.goods,f->town)!=SG_NONE;break;
+    case FK_C_PLENTY:v=w->s.goods.tick&&sg_plenty(&w->p.goods,&w->s.goods,f->town)!=SG_NONE;break;
+    case FK_C_SAFE:v=w->s.goods.safe[f->town];break;
+    case FK_C_RAID:v=w->s.goods.raid[f->town];break;
+    case FK_C_LOAD:v=w->s.goods.load?w->s.goods.from==f->town?2:1:0;break;
     default:v=c->key>=FK_C_WARM&&c->key<FK_C_WARM+(int)FK_TRAITS?f->trait[c->key-FK_C_WARM]:0;
     }
     return c->op==0?v==c->value:c->op==1?v>=c->value:c->op==2?v<=c->value:v!=c->value;
@@ -433,11 +480,12 @@ static inline unsigned fk_tasks(const FkWorld *w,unsigned job,uint32_t roll,uint
 }
 static inline void fk_shift_end(FkWorld *w,const FkNow *now){
     FkTalk *t=&w->t;const FkFolk *f=&w->p.folk[t->folk];const FkJob *j=&w->p.job[f->hires];FkWork *k=&w->s.work[t->work%FK_WORKS];
-    const unsigned pay=fk_pay(w,f->hires,k),good=t->tasks?t->quality*100u/t->tasks:0u,tip=pay*good/400u;
+    const unsigned pay=fk_pay(w,f->town,f->hires,k),good=t->tasks?t->quality*100u/t->tasks:0u,tip=pay*good/400u;
     uint16_t *skill=&w->s.skill[now->hero%3u][j->skill%FK_SKILLS];const unsigned was=fk_level(*skill);
     *skill=(uint16_t)(*skill+3u+t->quality*3u);k->shifts=(uint8_t)(k->shifts<255u?k->shifts+1u:255u);k->last=(uint16_t)(fk_day(now->clock)+1u);k->hero=(uint8_t)(now->hero%3u);
     k->rep=(uint8_t)(k->rep+1u+(good>=60u)>250u?250u:k->rep+1u+(good>=60u));
     fk_like(w,t->folk,good>=60u?2:good>=30u?1:0);
+    if(w->s.goods.tick)for(unsigned g=0;g<w->p.goods.goods;g++)if(w->p.goods.makes[f->hires]>>g&1u)sg_add(&w->s.goods,f->town,g,good>=60u?3:good>=30u?2:1);   /* the town has what was made */
     w->wish.gold+=(int32_t)(pay+tip);w->wish.hours=t->hours;w->wish.changed=1;
     unsigned rank=k->rep>=24u?3u:k->rep>=12u?2u:k->rep>=5u?1u:0u;if(rank>=j->ranks)rank=j->ranks?j->ranks-1u:0u;
     char paid[80],text[256];fk_number(pay+tip,paid,sizeof(paid));
@@ -554,8 +602,19 @@ static inline void fk_box(FkWorld *w,const FkNow *now,FkBox *b){
             return;}
         case FK_S_SERVICE:{
             const FkFolk *f=&w->p.folk[t->folk];const FkServe *s=&w->p.serve[f->serve+t->at];char price[64],key[32],raw[320];
-            snprintf(key,sizeof(key),"service.%s",fk_service_names[s->kind]);fk_number(s->price,price,sizeof(price));if(price[0]>='a'&&price[0]<='z')price[0]=(char)(price[0]-32);
-            snprintf(raw,sizeof(raw),"%s%s%s%s",fk_ui(&w->p,key,"At your service."),s->price?" ":"",s->price?price:"",s->price?fk_ui(&w->p,"service.gold"," gold?"):"");
+            if(s->kind==FK_V_GOODS){
+                char all[160];const int sell=w->s.goods.load!=0;const unsigned g=sell?w->s.goods.load-1u:sg_offer(&w->p.goods,&w->s.goods,f->town);
+                if(g>=w->p.goods.goods||!w->s.goods.tick){fk_say(w,now,fk_ui(&w->p,"goods.none","We have nothing to spare here. Ask in another town."),FK_S_TOPICS);break;}
+                fk_number(sell?sg_sell_price(&w->p.goods,&w->s.goods,f->town):sg_buy_price(&w->p.goods,&w->s.goods,f->town,g),price,sizeof(price));
+                snprintf(all,sizeof(all),"%s %s%s %s%s",fk_ui(&w->p,sell?"goods.sell":"goods.buy",sell?"You carry":"I can spare"),fk_s(&w->p,w->p.goods.good[g].load),
+                    fk_ui(&w->p,sell?"goods.pay":"goods.cost",sell?". I pay":". It is"),price,fk_ui(&w->p,"service.gold"," gold."));
+                unsigned from=0;b->kind=FK_B_MENU;(void)fk_page(all,&from,b->text,sizeof(b->text));
+                fk_option(b,fk_ui(&w->p,"option.no","No"));fk_option(b,fk_ui(&w->p,sell?"option.sell":"option.buy",sell?"Sell":"Buy"));
+                if(t->at+1u<f->serves)fk_option(b,fk_ui(&w->p,"option.other","What else?"));
+                return;}
+            const unsigned cost=fk_cost(w,t->folk,s);
+            snprintf(key,sizeof(key),"service.%s",fk_service_names[s->kind]);fk_number(cost,price,sizeof(price));if(price[0]>='a'&&price[0]<='z')price[0]=(char)(price[0]-32);
+            snprintf(raw,sizeof(raw),"%s%s%s%s",fk_ui(&w->p,key,"At your service."),cost?" ":"",cost?price:"",cost?fk_ui(&w->p,"service.gold"," gold?"):"");
             unsigned from=0;b->kind=FK_B_MENU;(void)fk_page(raw,&from,b->text,63u);
             fk_option(b,fk_ui(&w->p,"option.no","No"));fk_option(b,fk_ui(&w->p,"option.yes","Yes"));
             if(t->at+1u<f->serves)fk_option(b,fk_ui(&w->p,"option.other","What else?"));
@@ -566,8 +625,19 @@ static inline void fk_box(FkWorld *w,const FkNow *now,FkBox *b){
     b->kind=FK_B_END;t->stage=FK_S_NONE;
 }
 static inline void fk_serve(FkWorld *w,const FkNow *now,const FkServe *s){
-    if(s->price>now->gold){fk_say(w,now,fk_ui(&w->p,"service.poor","You have not got the gold for it."),FK_S_TOPICS);return;}
-    w->wish.gold-=(int32_t)s->price;w->wish.changed=1;
+    if(s->kind==FK_V_GOODS){
+        const unsigned town=w->p.folk[w->t.folk].town;SgState *q=&w->s.goods;
+        if(q->load){w->wish.gold+=(int32_t)sg_sell_price(&w->p.goods,q,town);sg_sold(q,town);w->wish.changed=1;fk_like(w,w->t.folk,1);
+            fk_say(w,now,fk_ui(&w->p,"goods.sold","A fair trade. Come again."),FK_S_TOPICS);return;}
+        const unsigned g=sg_offer(&w->p.goods,q,town);if(g>=w->p.goods.goods){w->t.stage=FK_S_TOPICS;return;}
+        const unsigned cost=sg_buy_price(&w->p.goods,q,town,g);
+        if(cost>now->gold){fk_say(w,now,fk_ui(&w->p,"service.poor","You have not got the gold for it."),FK_S_TOPICS);return;}
+        w->wish.gold-=(int32_t)cost;sg_bought(q,town,g,cost);w->wish.changed=1;
+        fk_say(w,now,fk_ui(&w->p,"goods.bought","It is yours. They pay best for {load} in {market}."),FK_S_TOPICS);return;
+    }
+    const unsigned cost=fk_cost(w,w->t.folk,s);
+    if(cost>now->gold){fk_say(w,now,fk_ui(&w->p,"service.poor","You have not got the gold for it."),FK_S_TOPICS);return;}
+    w->wish.gold-=(int32_t)cost;w->wish.changed=1;
     switch(s->kind){
     case FK_V_HEAL:w->wish.heal=3;break;
     case FK_V_MEAL:w->wish.heal=1;w->wish.hours=1;break;
@@ -577,7 +647,7 @@ static inline void fk_serve(FkWorld *w,const FkNow *now,const FkServe *s){
     default:break;
     }
     char key[32];snprintf(key,sizeof(key),"done.%s",fk_service_names[s->kind]);
-    if(s->kind==FK_V_NEWS&&!now->news[0]){w->wish.gold+=(int32_t)s->price;snprintf(key,sizeof(key),"done.nonews");}
+    if(s->kind==FK_V_NEWS&&!now->news[0]){w->wish.gold+=(int32_t)cost;snprintf(key,sizeof(key),"done.nonews");}
     if(s->price)fk_like(w,w->t.folk,1);
     fk_say(w,now,fk_ui(&w->p,key,"There you are."),FK_S_TOPICS);
 }

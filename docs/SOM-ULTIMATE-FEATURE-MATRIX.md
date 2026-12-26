@@ -123,7 +123,7 @@ Hunter, Necromancer, Artificer and Mentalist, plus the classless start.
 | Characters who speak: talks between townsfolk, news and rumours of real events, questions to the party, spoken orders | needs verification | D:SOM-SOCIETY; U:test-som-society; S:society_*, S:orders_*, S:camp_talk. Written only: no voice, no speech audio |
 | People of the world: 164 named residents in ten towns, homes, days, talks in the blue box, work, services | needs verification | D:SOM-FOLK; U:test-som-folk; S:folk_*; not seen on a device |
 | News from the other modes in the towns | headless-tested | Arena, Trek, Night Work, Shadows and the four intrigue games leave an event in the chronicle; U:test-som-society, S:society_theft and the end of each mode's scenario |
-| Factions, economy, world events | missing | Generals and camps carry faction ids; townsfolk hold an opinion of the party (D:SOM-SOCIETY) |
+| Factions and world events | partial | Generals and camps carry faction ids; townsfolk hold an opinion of the party (D:SOM-SOCIETY); camps and events move the towns' goods (D:SOM-FOLK) |
 | Lighting, darkness | verified | "loved" L:12-01 |
 
 ## Modes
@@ -182,6 +182,6 @@ Headless on the real ROM; nothing here was played on a device.
 | Frame time on the Steam Link after the merge with the residents | unchanged within the spread | heavy field, core alone without RetroArch's output, 6 x 400 frames each, 2026-12-26: 8b953f2 19.1 ms, 4837820 18.7 ms (rounds differ by 1-2 ms); 95 % 26-37 ms in both: those peaks are open. Whether a video was playing beside it was not checked |
 | Scenes on the road: 92, eight kinds of land; *Give* as a verb, six people to help, four scenes that follow | new, headless-tested | `SOM-FOLK.md`; tests/som_scene_test.c, S:scene_gift, S:scene_leave, S:scene_ruins, S:scene_give, S:scene_off_towns |
 | Push: walking on against a barrel, crate or chest slides it | new, headless-tested | U:test-som-object-actions, S:object_push |
-| Combine, Give; pull without a class technique | missing | Hunter's chain and Mentalist's grip do pull |
-| Economy: goods between trades | missing | D:SOM-FOLK "Not there yet" |
+| Combine; pull without a class technique | missing | Hunter's chain and Mentalist's grip do pull |
+| Economy: stocks in ten towns, traders, raids, prices, wages, own loads | implemented, not seen on a device | unit test-som-goods, S:folk_goods, S:folk_trade, S:folk_raided (D:SOM-FOLK "Goods"). The game's own shops keep their prices |
 | One schema for heroes, residents, generals, rivals | partial | residents and looks as data (D:SOM-CHARACTERS); generals and arena rivals are still C tables |

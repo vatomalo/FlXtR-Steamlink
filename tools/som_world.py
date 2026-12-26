@@ -22,11 +22,12 @@ root = Path(__file__).resolve().parents[1]
 data = Path(os.environ.get("SOM_WORLD_DATA", root / "assets/world"))
 TOPICS = "greet jobs service work self family town news way trade faction past help bye hail hand back node".split()
 CONDS = {"time": "time", "relationship": "relationship", "met": "met", "hired": "hired", "rank": "rank", "shift": "shift", "skill": "skill", "tag": "tag",
-         "gold": "gold", "news": "news", "day": "day", "away": "away", "errand": "errand", "party": "party", "knows": "knows"}
+         "gold": "gold", "news": "news", "day": "day", "away": "away", "errand": "errand", "party": "party", "knows": "knows",
+         "short": "short", "plenty": "plenty", "safe": "safe", "raid": "raid", "load": "load"}
 TRAITS = "warmth formality humour suspicion confidence ambition honesty sociability patience".split()
 ACTIONS = "next close topics accept_job start_shift leave_job service".split()
 EFFECTS = "relationship tag untag gold skill".split()
-SERVICES = "heal meal room train shop news".split()
+SERVICES = "heal meal room train shop news goods".split()
 TASKS = "choice deliver patrol".split()
 PLACES = {"home": "h", "work": "w", "public": "p", "street": "s", "beat": "b"}
 KINDS = {"C4": "man", "C5": "woman", "C6": "young woman", "C7": "boy", "C8": "girl", "C9": "old man", "CA": "old woman", "CF": "shopkeeper"}
@@ -53,7 +54,7 @@ def letters(text, where, most=0):
     wrong = sorted(set(re.sub(r"[A-Za-z ./,'!?:\-]", "", plain)))
     if wrong: bad(where, f"the game has no letter for {' '.join(wrong)} (write numbers as words): {text[:50]!r}")
     for k in re.findall(r"\{([^}]*)\}", t):
-        if k not in ("name", "hero", "town", "job", "offer", "pay", "rank", "from", "to", "phase", "news", "target", "where") and not k.startswith("kin:"): bad(where, f"no such word {{{k}}}")
+        if k not in ("name", "hero", "town", "job", "offer", "pay", "rank", "from", "to", "phase", "news", "target", "where", "short", "plenty", "load", "market") and not k.startswith("kin:"): bad(where, f"no such word {{{k}}}")
     if most and len(t) > most: bad(where, f"{len(t)} letters, room for {most}: {text[:50]!r}")
     return t
 
@@ -161,6 +162,23 @@ def compiled(w, lang="en"):
         if j["category"] not in CATEGORIES: bad(i, f"no category {j['category']}")
         out.append("\t".join(map(str, ["J", i, letters(j["name"], i), sk.index(j["skill"]), *j["shift"], j["pay"], *(letters(r, i) for r in j["ranks"])])))
         if len(j["ranks"]) > 4: bad(i, "more than four ranks")
+    e = load(data / "economy/goods.json"); word = {}; ids = [g["id"] for g in e["goods"]]
+    if len(ids) > 8: bad("goods.json", "eight goods at most")
+    for k, g in enumerate(e["goods"]):
+        out.append("\t".join(["G", g["id"], letters(words.get("goods", {}).get(g["id"], [g["name"]])[0], g["id"], 12), letters(words.get("goods", {}).get(g["id"], [0, g["load"]])[1], g["id"], 24), str(g["price"])]))
+        for x in g["words"]: word[x] = k
+    mask = lambda names: sum(1 << k for k in {word[x] for x in names if x in word})
+    for i, j in w.jobs.items():
+        if mask(j["consumes"]) or mask(j["produces"]): out.append(f"H\t{i}\t{mask(j['consumes'])}\t{mask(j['produces'])}")
+    if not word.keys() <= {x for j in w.jobs.values() for x in j["consumes"] + j["produces"]}: bad("goods.json", f"nobody uses or makes {sorted(word.keys() - {x for j in w.jobs.values() for x in j['consumes'] + j['produces']})}")
+    for a, b in e["roads"]:
+        if a not in w.towns or b not in w.towns: bad("goods.json", f"road {a} - {b}")
+        out.append(f"O\t{a}\t{b}")
+    for t in w.towns:
+        if not any(t in r for r in e["roads"]): bad("goods.json", f"no road to {t}")
+    for t, maps in e["country"].items():
+        for k in range(0, len(maps), 20): out.append("\t".join(map(str, ["Y", t, *maps[k:k + 20]])))
+    for s, g in e["services"].items(): out.append(f"V\t{s}\t{ids.index(g)}")
     seen, names = {}, {}
     for h, start in (("som_society.h", "n[SC_NAMES]={"), ("som_manaplay_world.h", "names[]={")):     # what people nobody wrote about are called
         c = (root / "src" / h).read_text(); c = c[c.index(start):]
@@ -202,7 +220,7 @@ def compiled(w, lang="en"):
         for o, word in w.kin[i].items():
             if o not in w.folk: bad(where, f"knows {o}, nobody by that id"); continue
             out.append(f"K\t{o}\t{word}")
-        for s in f.get("services", []):
+        for s in f.get("services", []) + ([{"service": "goods"}] if f["occupation"] in e["merchants"] else []):
             if s["service"] not in SERVICES: bad(where, f"no service {s['service']}"); continue
             arg = sk.index(s["skill"]) if s.get("skill") in sk else s.get("event", 0)
             if s["service"] == "shop" and not arg: bad(where, "a shop needs the game's own shop event")

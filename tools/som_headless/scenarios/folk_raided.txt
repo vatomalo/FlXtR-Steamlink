@@ -1,0 +1,25 @@
+# Raiders on the roads: a fight lost in Kippo's country empties its shelves
+# within days, and no trader sets out; three days later the roads recover,
+# and a camp that makes peace brings more than before.
+#! start campaign/real_potos_village_20261113.state
+#! expect-log GOODS kippo: food 32 .* medicine 17, safe 0, raid 0
+#! expect-log GOODS day 2, .* 1 raided
+#! expect-log GOODS kippo: food (2[4-9]|30) .* medicine (1[0-5]), safe 0, raid 1
+#! expect-log GOODS day 7, .* 1 with safer roads, 0 raided
+#! expect-log GOODS kippo: .* medicine (1[7-9]|2\d), safe 1, raid 0
+frames 130
+cmd folk_goods
+cmd society_event 2 Gruk
+cmd folk_hour 7
+cmd folk_hour 6
+frames 130
+cmd folk_goods
+cmd folk_hour 5
+cmd folk_hour 4
+cmd folk_hour 3
+cmd folk_hour 2
+frames 130
+cmd society_event 3 Gruk
+cmd folk_hour 1
+frames 130
+cmd folk_goods

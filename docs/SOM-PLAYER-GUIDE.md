@@ -39,6 +39,12 @@ old halls, busy with something of their own. Listen as you pass, or talk to them
 something: with a candy, a chocolate or a herb in your bag you can give it, and may meet them again. They come and go with the time of day, and some have
 heard of what you did.
 
+**Trading**: talk to a shopkeeper again right after their own words and choose
+*Services*. They sell you one load of what their town has too much of, and say where
+it is dearest; any other merchant buys it. People tell you under *Goods* what is
+short. Beat the camps around a town and its shelves fill; lose there, and raiders
+empty them. Healing, meals and wages go with it.
+
 You always go in with your own heroes and come home with the HP, MP and items you
 left with, plus what you were paid.
 

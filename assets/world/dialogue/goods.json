@@ -1,0 +1,220 @@
+[
+ {
+  "id": "any.goods.short",
+  "speaker": "any",
+  "topic": "trade",
+  "conditions": {
+   "short": 1
+  },
+  "text": "We are short of {short} in {town}. You see it in every price."
+ },
+ {
+  "id": "any.goods.short_wary",
+  "speaker": "any",
+  "topic": "trade",
+  "conditions": {
+   "short": 1,
+   "suspicion_min": 6
+  },
+  "text": "No {short} for days. Somebody is getting rich of it, I say."
+ },
+ {
+  "id": "any.goods.short_warm",
+  "speaker": "any",
+  "topic": "trade",
+  "conditions": {
+   "short": 1,
+   "warmth_min": 7
+  },
+  "text": "There is so little {short} now. We share what we have."
+ },
+ {
+  "id": "any.goods.plenty",
+  "speaker": "any",
+  "topic": "trade",
+  "conditions": {
+   "plenty": 1,
+   "short": 0
+  },
+  "text": "More {plenty} than we can use! They would pay well for it in {market}."
+ },
+ {
+  "id": "any.goods.plenty_ambition",
+  "speaker": "any",
+  "topic": "trade",
+  "conditions": {
+   "plenty": 1,
+   "ambition_min": 7
+  },
+  "text": "Buy {plenty} here, sell it in {market}. I would, if I had a cart."
+ },
+ {
+  "id": "any.goods.both",
+  "speaker": "any",
+  "topic": "trade",
+  "conditions": {
+   "plenty": 1,
+   "short": 1
+  },
+  "text": "Plenty of {plenty}, hardly any {short}. That is {town} for you."
+ },
+ {
+  "id": "any.goods.fair",
+  "speaker": "any",
+  "topic": "trade",
+  "conditions": {
+   "short": 0,
+   "plenty": 0
+  },
+  "text": "We have what we need. No more, no less. I like it that way."
+ },
+ {
+  "id": "any.goods.safe",
+  "speaker": "any",
+  "topic": "trade",
+  "conditions": {
+   "safe_min": 1
+  },
+  "text": "The roads are safer now, so the traders come again. Thank you for that."
+ },
+ {
+  "id": "any.goods.safe_more",
+  "speaker": "any",
+  "topic": "trade",
+  "conditions": {
+   "safe_min": 2,
+   "warmth_min": 5
+  },
+  "text": "Carts from everywhere! My grandmother never saw the market so full."
+ },
+ {
+  "id": "any.goods.raid",
+  "speaker": "any",
+  "topic": "trade",
+  "conditions": {
+   "raid_min": 1
+  },
+  "text": "Raiders on the roads. No trader sets out, and the shelves show it."
+ },
+ {
+  "id": "any.goods.raid_short",
+  "speaker": "any",
+  "topic": "trade",
+  "conditions": {
+   "raid_min": 1,
+   "short": 1
+  },
+  "text": "They took the carts again. Now there is no {short} to be had."
+ },
+ {
+  "id": "any.goods.load",
+  "speaker": "any",
+  "topic": "trade",
+  "conditions": {
+   "load": 1
+  },
+  "text": "Is that {load} you carry? They pay best for it in {market}."
+ },
+ {
+  "id": "any.goods.load_own",
+  "speaker": "any",
+  "topic": "trade",
+  "conditions": {
+   "load": 2
+  },
+  "text": "You bought that {load} here. Take it somewhere they need it."
+ },
+ {
+  "id": "job.shopkeeper.goods",
+  "speaker": "job:shopkeeper",
+  "topic": "trade",
+  "text": "I buy where it is cheap and sell where it is not. There is no secret."
+ },
+ {
+  "id": "job.broker.goods",
+  "speaker": "job:broker",
+  "topic": "trade",
+  "text": "Everything has a price, and I know today's."
+ },
+ {
+  "id": "job.farmer.goods",
+  "speaker": "job:farmer",
+  "topic": "trade",
+  "conditions": {
+   "raid_min": 1
+  },
+  "text": "I sow, they reap. Somebody should do something about those raiders."
+ },
+ {
+  "id": "job.farmer.goods_plenty",
+  "speaker": "job:farmer",
+  "topic": "trade",
+  "conditions": {
+   "plenty": 1
+  },
+  "text": "A good year. Now somebody has to carry it to {market}."
+ },
+ {
+  "id": "job.blacksmith.goods_short",
+  "speaker": "job:blacksmith",
+  "topic": "trade",
+  "conditions": {
+   "short": 1
+  },
+  "text": "No iron, no nails. No nails, no roof. It is that simple."
+ },
+ {
+  "id": "job.miner.goods",
+  "speaker": "job:miner",
+  "topic": "trade",
+  "conditions": {
+   "safe_min": 1
+  },
+  "text": "We dig deeper since the way home is safe."
+ },
+ {
+  "id": "job.healer.goods_short",
+  "speaker": "job:healer",
+  "topic": "trade",
+  "conditions": {
+   "short": 1
+  },
+  "text": "I count every leaf before I use it. Be careful out there."
+ },
+ {
+  "id": "job.innkeeper.goods_raid",
+  "speaker": "job:innkeeper",
+  "topic": "trade",
+  "conditions": {
+   "raid_min": 1
+  },
+  "text": "Empty beds. Nobody travels when raiders are about."
+ },
+ {
+  "id": "job.courier.goods",
+  "speaker": "job:courier",
+  "topic": "trade",
+  "conditions": {
+   "raid_min": 1
+  },
+  "text": "I run the last mile with my eyes shut. Raiders everywhere."
+ },
+ {
+  "id": "job.guard.goods",
+  "speaker": "job:guard",
+  "topic": "trade",
+  "conditions": {
+   "safe_min": 1
+  },
+  "text": "Quiet roads. I could get used to that."
+ },
+ {
+  "id": "job.cook.goods_short",
+  "speaker": "job:cook",
+  "topic": "trade",
+  "conditions": {
+   "short": 1
+  },
+  "text": "Soup again. Ask me why. No, do not ask me why."
+ }
+]

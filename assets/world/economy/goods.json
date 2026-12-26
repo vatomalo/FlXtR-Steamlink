@@ -1,0 +1,84 @@
+{
+ "goods": [
+  {
+   "id": "food",
+   "name": "food",
+   "load": "a cart of food",
+   "price": 40,
+   "words": ["vegetables", "grain", "fish", "meat", "flour", "bread", "meals", "rations"]
+  },
+  {
+   "id": "drink",
+   "name": "ale",
+   "load": "a cask of ale",
+   "price": 45,
+   "words": ["ale", "cider", "drinks", "tea"]
+  },
+  {
+   "id": "cloth",
+   "name": "cloth",
+   "load": "a bale of cloth",
+   "price": 60,
+   "words": ["wool", "thread", "cloth", "linen", "clothes", "hides", "boots", "belts", "shoes"]
+  },
+  {
+   "id": "wood",
+   "name": "timber",
+   "load": "a load of timber",
+   "price": 45,
+   "words": ["timber", "firewood", "furniture"]
+  },
+  {
+   "id": "metal",
+   "name": "iron",
+   "load": "a crate of iron",
+   "price": 70,
+   "words": ["ore", "iron", "coal", "brass"]
+  },
+  {
+   "id": "tools",
+   "name": "tools",
+   "load": "a crate of tools",
+   "price": 80,
+   "words": ["tools", "nails", "blades", "arrows", "rope", "springs", "devices"]
+  },
+  {
+   "id": "medicine",
+   "name": "medicine",
+   "load": "a box of medicine",
+   "price": 85,
+   "words": ["herbs", "remedies", "potions", "bandages", "salts"]
+  }
+ ],
+ "roads": [
+  ["potos", "pandora"],
+  ["pandora", "kippo"],
+  ["pandora", "southtown"],
+  ["southtown", "northtown"],
+  ["kippo", "mandala"],
+  ["pandora", "kakkara"],
+  ["kakkara", "mandala"],
+  ["goldcity", "tasnica"],
+  ["goldcity", "southtown"],
+  ["resort", "pandora"],
+  ["resort", "northtown"]
+ ],
+ "services": {
+  "meal": "food",
+  "room": "wood",
+  "heal": "medicine"
+ },
+ "merchants": ["shopkeeper", "broker"],
+ "country": {
+  "potos": [15, 128, 129, 130, 131, 257, 258, 259],
+  "pandora": [16, 19, 28, 29, 30, 31, 109, 132, 135, 136, 137, 139, 140, 142, 143, 144, 145, 159, 160, 161, 162, 163, 164, 165, 166, 170, 261, 262, 263, 264, 265, 266, 267, 268, 275, 277, 278, 279, 283],
+  "kippo": [23, 25, 27, 73, 133, 134, 168, 171, 280, 281, 284, 285, 286, 287, 288, 289, 291, 292, 293, 294, 295, 296, 297, 312],
+  "mandala": [17, 18, 61, 62, 63, 64, 65, 66, 72, 341, 342, 367, 368, 369, 370, 371, 372, 373, 374, 375],
+  "goldcity": [111, 113, 116, 117, 118, 119, 120, 125],
+  "southtown": [114, 124, 127, 155],
+  "northtown": [20, 21, 42, 43, 44, 45, 71, 82, 115, 122, 123, 126, 138, 195, 244, 245, 248, 249, 250, 255, 377, 378, 379, 380, 381, 382, 383, 384, 385, 386, 387, 388, 389, 390, 391, 400, 401, 402, 403, 404, 405, 406, 407, 409, 410, 412, 413, 414, 417, 430, 431, 432, 433, 434, 435, 436],
+  "kakkara": [32, 35, 48, 67, 68, 69, 70, 85, 86, 87, 88, 89, 90, 92, 93, 94, 95, 96, 97, 157, 241, 326, 327, 328, 329, 330, 345, 346, 348, 350, 351, 376],
+  "tasnica": [24, 26, 36, 37, 51],
+  "resort": [75, 76, 77, 78, 80, 81, 83, 156, 194, 197, 228, 298, 299, 332, 333, 335, 352, 353, 354, 355, 356, 357]
+ }
+}

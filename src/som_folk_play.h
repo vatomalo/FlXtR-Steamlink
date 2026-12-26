@@ -336,11 +336,29 @@ static void som_folk_hails(const uint8_t *ram){
         fprintf(stderr,"[som-ai] FOLK %s calls: %s\n",fk_s(&folk.p,folk.p.folk[who].id),folk_talk.hail_text);return;
     }
 }
+/* ---- goods: the towns' stocks follow the world clock and what goes on in their country (som_goods.h) ---- */
+static void som_goods_country(void){
+    SgState *s=&folk.s.goods;const SgRules *r=&folk.p.goods;memset(s->safe,0,sizeof(s->safe));memset(s->raid,0,sizeof(s->raid));
+    for(unsigned i=0;i<general_count;i++){const SomGeneral *g=&generals[i];                /* a camp without its general */
+        const unsigned t=g->id&&g->status==SOM_GEN_DEAD&&g->home_map<SG_MAPS?r->country[g->home_map]:0u;if(t&&s->safe[t-1u]<9u)s->safe[t-1u]++;}
+    for(unsigned i=0;i<SC_EVENTS;i++){const ScEvent *e=&society.event[i];if(!e->kind||e->map>=SG_MAPS||world_clock-e->at>=3u*24u*FK_HOUR)continue;
+        const unsigned t=r->country[e->map];if(!t)continue;
+        if(e->kind==SC_TRUCE||e->kind==SC_COWED||e->kind==SC_MERCY||e->kind==SC_ALLY||e->kind==SC_STORES){if(s->safe[t-1u]<9u)s->safe[t-1u]++;}
+        else if(e->kind==SC_LOST||e->kind==SC_BROKEN||e->kind==SC_HEIR||e->kind==SC_SMASHED){if(s->raid[t-1u]<9u)s->raid[t-1u]++;}}
+}
+static void som_goods_frame(void){
+    if(frame_number%60ul||!folk.p.goods.goods||folk_talk.stage)return;                    /* a price asked stays the price paid */
+    const uint32_t tick=world_clock/(FK_HOUR*24u/SG_TICKS_DAY);if(folk.s.goods.tick==tick+1u)return;
+    som_goods_country();const unsigned n=sg_run(&folk.p.goods,&folk.s.goods,tick);
+    unsigned low=0,high=0,safe=0,raid=0;for(unsigned t=0;t<folk.p.towns;t++){low+=sg_short(&folk.p.goods,&folk.s.goods,t)!=SG_NONE;high+=sg_plenty(&folk.p.goods,&folk.s.goods,t)!=SG_NONE;safe+=folk.s.goods.safe[t]!=0;raid+=folk.s.goods.raid[t]!=0;}
+    fprintf(stderr,"[som-ai] GOODS day %u, %u o'clock (%u step%s): %u towns short of something, %u with plenty; %u with safer roads, %u raided\n",fk_day(world_clock),fk_hour(world_clock),n,n==1u?"":"s",low,high,safe,raid);
+}
 static void som_folk_frame(void){
     uint8_t *ram=game_loaded&&on_turbo&&som_folk_enabled()?som_live_wram():NULL;
     if(!ram)return;
     if(folk_talk.hail_until&&frame_number>folk_talk.hail_until)folk_talk.hail_until=0;
     if(!folk_talk.stage)som_folk_map(ram);
+    som_goods_frame();
     som_folk_talks(ram);
     som_folk_hails(ram);
     if(frame_number%15ul==0ul&&folk.s.errand.stage==1u&&folk.s.errand.kind==FK_Q_PATROL&&som_overlay_field()){
@@ -376,7 +394,7 @@ static void som_folk_restore(const char *text){
     if(!som_folk_enabled())return;
     (void)fk_read(&folk,text);som_scene_read(text);memset(&folk_talk,0,sizeof(folk_talk));folk_talk.d0_was=1;
 }
-/* ---- tests: "folk_show", "folk_hour <h>", "folk_like <id> <n>" -------------- */
+/* ---- tests: "folk_show", "folk_hour <h>", "folk_like <id> <n>", "folk_goods", "folk_stock <town> <good> <n>", "folk_talk <id>" -------------- */
 static int som_folk_command(const char *c){
     char id[40];int v;unsigned h;
     if(strncmp(c,"folk_",5))return -1;
@@ -394,6 +412,17 @@ static int som_folk_command(const char *c){
             (unsigned)(ram[0xCC6Au]|ram[0xCC6Bu]<<8|ram[0xCC6Cu]<<16));
         return 1;
     }
+    if(sscanf(c,"folk_talk %39s",id)==1){                     /* as if they had just been spoken to, wherever they are */
+        const unsigned who=fk_folk(&folk.p,id);if(who==FK_NONE||folk_talk.stage)return 0;
+        folk_talk.who=who;folk_talk.map=som_word(ram+0xDCu)&0x1FFu;folk_talk.stage=FOLK_AFTER;folk_talk.until=frame_number+240ul;return 1;}
+    if(!strcmp(c,"folk_goods")){
+        const SgRules *r=&folk.p.goods;const SgState *s=&folk.s.goods;
+        for(unsigned t=0;t<r->towns;t++){char line[200];size_t n=0;for(unsigned g=0;g<r->goods;g++)n+=(size_t)snprintf(line+n,sizeof(line)-n," %s %u",fk_s(&folk.p,r->good[g].name),s->stock[t][g]);
+            fprintf(stderr,"[som-ai] GOODS %s:%s, safe %u, raid %u\n",fk_s(&folk.p,folk.p.town[t].id),line,s->safe[t],s->raid[t]);}
+        if(s->load)fprintf(stderr,"[som-ai] GOODS the hero carries %s from %s, paid %u\n",fk_s(&folk.p,r->good[s->load-1u].load),fk_s(&folk.p,folk.p.town[s->from].id),s->paid);
+        return 1;
+    }
+    if(sscanf(c,"folk_stock %39s %u %d",id,&h,&v)==3){const unsigned t=fk_town(&folk.p,id);if(t==FK_NONE||h>=folk.p.goods.goods)return 0;folk.s.goods.stock[t][h]=(uint8_t)sg_clip(v);return 1;}
     if(sscanf(c,"folk_hour %u",&h)==1&&h<24u){world_clock+=((h+24u-fk_hour(world_clock))%24u)*FK_HOUR;return 1;}
     if(sscanf(c,"folk_like %39s %d",id,&v)==2){const unsigned who=fk_folk(&folk.p,id);if(who==FK_NONE)return 0;folk.s.mem[who].rel=(int8_t)v;return 1;}
     return 0;

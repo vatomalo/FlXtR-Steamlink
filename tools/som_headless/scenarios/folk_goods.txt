@@ -1,0 +1,12 @@
+# The towns trade (docs/SOM-FOLK.md, "Goods"): the stocks settle on the first
+# minute and go on with the clock; Potos has cloth and food to spare and the
+# hero can buy a load, which is dearer elsewhere. A raid empties the shelves.
+#! start campaign/real_potos_village_20261113.state
+#! expect-log GOODS day \d+, \d+ o'clock \(40 steps\)
+#! expect-log GOODS potos: food (2[89]|3\d) ale
+#! expect-no-log FOLK box too long
+frames 130
+cmd folk_goods
+cmd folk_hour 11
+frames 130
+cmd folk_goods

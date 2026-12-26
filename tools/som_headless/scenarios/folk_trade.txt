@@ -1,0 +1,64 @@
+# A load bought where there is plenty and sold where it is short: Odwin in
+# Potos sells cloth, Quentin in Pandora buys it, for more. The stocks move
+# with it, and what is carried is a load and not a pile of them.
+#! start campaign/real_potos_village_20261113.state
+#! expect-log FOLK potos.merchant.01: I can spare a bale of cloth, for fifty-one gold. \[No\] \[Buy\]
+#! expect-log FOLK gold -51: 520
+#! expect-log FOLK potos.merchant.01: It is yours. They pay best for cloth in Pandora.
+#! expect-log GOODS potos: food 20 ale \d+ cloth 22
+#! expect-log GOODS the hero carries a bale of cloth from potos, paid 51
+#! expect-log FOLK pandora.trader.01: You carry a bale of cloth. I pay seventy-six gold. \[No\] \[Sell\]
+#! expect-log FOLK gold \+76: 596
+#! expect-log GOODS pandora: food \d+ ale \d+ cloth 11
+#! expect-no-log FOLK box too long
+frames 130
+cmd folk_stock potos 0 20
+cmd folk_stock pandora 2 5
+cmd folk_talk potos.merchant.01
+until u8 00D0 != 0 200
+until u8 A170 == 0x5A 1500 B
+frames 24
+hold RIGHT 3
+frames 14
+hold B 3
+frames 40
+until u8 A170 == 0x5A 1500 B
+frames 24
+shot a
+hold RIGHT 3
+frames 14
+hold B 3
+frames 40
+until u8 A170 == 0x5A 1500 B
+frames 24
+hold B 3
+frames 40
+until_field 1500 B
+expect u16 CC6A == 520
+cmd folk_goods
+cmd goto_map 261
+frames 400
+until_field 900
+cmd folk_stock pandora 2 5
+cmd folk_talk pandora.trader.01
+until u8 00D0 != 0 200
+until u8 A170 == 0x5A 1500 B
+frames 24
+hold RIGHT 3
+frames 14
+hold B 3
+frames 40
+until u8 A170 == 0x5A 1500 B
+frames 24
+shot b
+hold RIGHT 3
+frames 14
+hold B 3
+frames 40
+until u8 A170 == 0x5A 1500 B
+frames 24
+hold B 3
+frames 40
+until_field 1500 B
+expect u16 CC6A == 596
+cmd folk_goods

@@ -166,10 +166,12 @@ static size_t som_look_party_text(char *out,size_t cap){
     return found?found:worn;
 }
 /* After the looks and outfits were read: what the party owns. */
-static void som_look_found_read(const char *text,const SomAppearance a[SOM_PARTY_MEMBERS]){
-    if(som_found_parse(text,&look_found))return;
-    som_found_adopt(&look_found,a,look_wardrobe);
-    if(look_found.n)fprintf(stderr,"[som-ai] GEAR a save from before gear was found: the %u things worn there are kept\n",look_found.n);
+static void som_look_found_read(const char *text,SomAppearance a[SOM_PARTY_MEMBERS]){
+    const int record=som_found_parse(text,&look_found);
+    if(!record)som_found_adopt(&look_found,a,look_wardrobe);
+    const unsigned gone=som_gear_once(a,look_wardrobe);
+    if(gone)fprintf(stderr,"[som-ai] GEAR %u pieces were on two heroes: the first keeps them, all are still in the bag\n",gone);
+    if(!record&&look_found.n)fprintf(stderr,"[som-ai] GEAR a save from before gear was found: the %u things worn there are kept\n",look_found.n);
 }
 #define SOM_LOOK_SAVE_DIR "/home/apps/retroarch/cores/experimental/som_ai_progress"
 static void som_look_saved(const char *dir,uint64_t owner){

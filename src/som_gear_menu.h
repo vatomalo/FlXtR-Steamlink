@@ -15,6 +15,8 @@
  *      style magic, but also other things kagebunshin could sit there"):
  *      Katon (fire), Suiton (water, slows), Raiton (lightning, pierces),
  *      Kage Bunshin; they cost Chakra. Other Y and X weapons are shown, fixed.
+ * Then the game's own helmet, armour and ring (som_worn.h), the same bag and
+ * the same wearers as in its ring menu: a piece is on one hero at a time.
  * Below them is what the hero wears (som_found_gear.h): moving down past the
  * weapons turns the page to the clothes, which are found in the game; Y puts
  * a one-sided piece on the other side.
@@ -26,12 +28,14 @@
 #include <string.h>
 #include "som_weapon_styles.h"
 #include "som_found_gear.h"
+#include "som_worn.h"
 
-#define SOM_GEAR_LINES 12u
-#define SOM_GEAR_ROWS 3u
+#define SOM_GEAR_LINES 18u
+#define SOM_GEAR_ARMS 3u                 /* B, Y, X */
+#define SOM_GEAR_ROWS (SOM_GEAR_ARMS+SOM_WORN_SLOTS)
 #define SOM_GEAR_ALL_ROWS (SOM_GEAR_ROWS+SOM_WEAR_ROWS)
 #define SOM_THROWS 7u
-enum { SOM_GEAR_NONE, SOM_GEAR_CLOSED, SOM_GEAR_STYLE, SOM_GEAR_THROW, SOM_GEAR_HERO, SOM_GEAR_WEAR, SOM_GEAR_SIDE };
+enum { SOM_GEAR_NONE, SOM_GEAR_CLOSED, SOM_GEAR_STYLE, SOM_GEAR_THROW, SOM_GEAR_HERO, SOM_GEAR_WEAR, SOM_GEAR_SIDE, SOM_GEAR_WORN, SOM_GEAR_DROP };
 
 /* Thrown looks per class: [0] is the default; "" ends the list. */
 static const char *const som_gear_throws[SOM_DISCIPLINE_COUNT][SOM_THROWS]={
@@ -45,7 +49,7 @@ static inline unsigned som_gear_throw_count(unsigned cls){
 
 typedef struct {
     int open;
-    uint8_t who, row, occasion;      /* row: the weapons, then som_wear_line's */
+    uint8_t who, row, occasion, drop;      /* row: the weapons, then som_wear_line's; drop: Y was pressed once on a worn piece */
 } SomGearMenu;
 static inline int som_gear_wearing(const SomGearMenu *m){return m->row>=SOM_GEAR_ROWS;}
 
@@ -53,22 +57,29 @@ static inline int som_gear_wearing(const SomGearMenu *m){return m->row>=SOM_GEAR
  * class's chosen throw look. */
 /* pouch: shuriken left (-1: no pouch shown) */
 static inline int som_gear_line(const SomGearMenu *m,const SomStyles *st,unsigned cls,unsigned throw_pick,
-                                int pouch,unsigned line,char out[33]){
+                                int pouch,const SomWornPage *worn,unsigned line,char out[33]){
     static const char *const who_names[3]={"BOY","GIRL","SPRITE"};
     out[0]=0;
     if(line>=SOM_GEAR_LINES)return 0;
     if(line==0u){snprintf(out,33,"%s GEAR X:who L/R A:close",who_names[m->who%3u]);return 1;}
+    if(line==SOM_GEAR_LINES-1u){snprintf(out,33,"  Down: clothes that are found");return 1;}
+    if(line>=2u+SOM_GEAR_ARMS&&line<2u+SOM_GEAR_ROWS){if(worn)memcpy(out,worn->row[line-2u-SOM_GEAR_ARMS],33);return 1;}
+    if(line>=3u+SOM_GEAR_ROWS&&m->row>=SOM_GEAR_ARMS){
+        if(worn&&line-3u-SOM_GEAR_ROWS<SOM_WORN_NOTES)memcpy(out,worn->note[line-3u-SOM_GEAR_ROWS],33);
+        if(line==3u+SOM_GEAR_ROWS+SOM_WORN_NOTES&&worn&&worn->row[m->row-SOM_GEAR_ARMS][9]!='-')
+            snprintf(out,33,m->drop?"  Y again: THROW IT AWAY":"  Y: throw it away");
+        return 1;
+    }
     if(cls>=SOM_DISCIPLINE_COUNT){
         if(line==2u)snprintf(out,33,"  No class: the game's weapons,");
         if(line==3u)snprintf(out,33,"  change them in the ring.");
-        if(line==11u)snprintf(out,33,"  Down: what is worn");
         return 1;
     }
     if(line==1u){snprintf(out,33,"< %s >",som_discipline_titles[cls]);return 1;}
     const unsigned throws=som_gear_throw_count(cls);
     unsigned index=0;
     const SomWeaponStyle *s=som_style_of(st,cls,&index);
-    if(line>=2u&&line<2u+SOM_GEAR_ROWS){
+    if(line>=2u&&line<2u+SOM_GEAR_ARMS){
         const unsigned row=line-2u;
         const char cur=row==m->row?'>':' ';
         if(row==0u)snprintf(out,33,"%cB < %s > Lv%u",cur,s?s->name:"?",s?(unsigned)st->level[index]:0u);
@@ -78,8 +89,8 @@ static inline int som_gear_line(const SomGearMenu *m,const SomStyles *st,unsigne
         }else snprintf(out,33,"%cX   %s",cur,*som_custom_weapon_name(st,cls,2)?som_custom_weapon_name(st,cls,2):"-");
         return 1;
     }
+    if(line<2u+SOM_GEAR_ROWS)return 1;
     const unsigned at=line-(2u+SOM_GEAR_ROWS);
-    if(line==11u){snprintf(out,33,"  Down: what is worn");return 1;}
     if(m->row==0u&&s){
         if(at==1u){
             const char *kind=s->speed_pct>100u?"fast":s->reach_bonus>0||s->power_pct>100u?"heavy":"balanced";
@@ -129,19 +140,25 @@ static inline int som_gear_line(const SomGearMenu *m,const SomStyles *st,unsigne
     return 1;
 }
 static inline int som_gear_press(SomGearMenu *m,uint16_t pressed,unsigned cls,int *dir){
-    const unsigned first=cls>=SOM_DISCIPLINE_COUNT?SOM_GEAR_ROWS-1u:0u;      /* no class: one weapon page row, nothing to change */
-    *dir=0;
+    const unsigned first=cls>=SOM_DISCIPLINE_COUNT?SOM_GEAR_ARMS:0u;         /* no class: the weapons are the ring's */
+    const unsigned drop=m->drop;
+    *dir=0;m->drop=0;
     if(m->row<first)m->row=(uint8_t)first;
     if(pressed&(1u<<RETRO_DEVICE_ID_JOYPAD_A)){m->open=0;return SOM_GEAR_CLOSED;}
-    if(pressed&(1u<<RETRO_DEVICE_ID_JOYPAD_X)){m->who=(uint8_t)((m->who+1u)%3u);if(!som_gear_wearing(m))m->row=0;return SOM_GEAR_HERO;}
+    if(pressed&(1u<<RETRO_DEVICE_ID_JOYPAD_X)){m->who=(uint8_t)((m->who+1u)%3u);if(m->row<SOM_GEAR_ARMS)m->row=0;return SOM_GEAR_HERO;}
     if(pressed&(1u<<RETRO_DEVICE_ID_JOYPAD_UP))m->row=(uint8_t)(m->row<=first?SOM_GEAR_ALL_ROWS-1u:m->row-1u);
     if(pressed&(1u<<RETRO_DEVICE_ID_JOYPAD_DOWN))m->row=(uint8_t)(m->row+1u>=SOM_GEAR_ALL_ROWS?first:m->row+1u);
     if(pressed&((1u<<RETRO_DEVICE_ID_JOYPAD_LEFT)|(1u<<RETRO_DEVICE_ID_JOYPAD_RIGHT)|(1u<<RETRO_DEVICE_ID_JOYPAD_B))){
         *dir=(pressed&(1u<<RETRO_DEVICE_ID_JOYPAD_LEFT))?-1:1;
         if(som_gear_wearing(m))return SOM_GEAR_WEAR;
+        if(m->row>=SOM_GEAR_ARMS)return SOM_GEAR_WORN;
         if(cls>=SOM_DISCIPLINE_COUNT)return SOM_GEAR_NONE;
         if(m->row==0u)return SOM_GEAR_STYLE;
         if(m->row==1u&&som_gear_throw_count(cls)>1u)return SOM_GEAR_THROW;
+    }
+    if((pressed&(1u<<RETRO_DEVICE_ID_JOYPAD_Y))&&m->row>=SOM_GEAR_ARMS&&m->row<SOM_GEAR_ROWS){
+        if(drop)return SOM_GEAR_DROP;                        /* only the second Y in a row */
+        m->drop=1;return SOM_GEAR_NONE;
     }
     if((pressed&(1u<<RETRO_DEVICE_ID_JOYPAD_Y))&&som_gear_wearing(m))return SOM_GEAR_SIDE;
     return SOM_GEAR_NONE;

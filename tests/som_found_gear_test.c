@@ -39,7 +39,20 @@ static void what_it_does(void){
     for(unsigned c=0;c<=SOM_DISCIPLINE_COUNT;c++){som_load_line(&p,c,line);assert(strlen(line)<=32u);}
     som_load_line(&b,0,line);assert(!strcmp(line,"  Plain clothes"));
 }
+/* One piece, one wearer. */
+static void one_wearer(void){
+    static SomFoundGear f,mine;static SomWardrobe w[3];SomAppearance a[3];
+    memset(&f,0,sizeof(f));memset(w,0,sizeof(w));
+    for(unsigned i=0;i<3u;i++)som_appearance_init(&a[i]);
+    assert(som_found_add(&f,"top.plate")&&som_found_add(&f,"top.fieldvest"));
+    som_look_id_set(a[0].item[SOM_LS_TOP].id,"top.plate");
+    som_found_free(&f,a,w,0,&mine);assert(mine.n==2u);
+    som_found_free(&f,a,w,1,&mine);assert(mine.n==1u&&som_found_has(&mine,"top.fieldvest"));
+    som_dress_take(&a[0],&w[2].d[SOM_WD_NIGHT]);som_look_id_set(a[1].item[SOM_LS_TOP].id,"top.plate");   /* an old save */
+    assert(som_gear_once(a,w)==2u&&a[0].item[SOM_LS_TOP].id[0]&&!a[1].item[SOM_LS_TOP].id[0]&&!som_gear_wears(&a[2],&w[2],"top.plate")&&!som_gear_once(a,w));
+}
 int main(void){
+    one_wearer();
     assert(som_look_pack_parse(&lib,som_look_base)&&!lib.errors);
     what_it_does();
     unsigned gear=0,ranks[5]={0},slots[SOM_GEAR_SLOTS]={0};
@@ -109,7 +122,7 @@ int main(void){
         SomAppearance b;som_appearance_init(&b);unsigned row=0;
         for(unsigned s=0;s<SOM_GEAR_SLOTS;s++)if(som_gear_slots[s]==lib.asset[i].slot)row=s+1u;
         if(row&&pass){som_look_id_set(b.item[lib.asset[i].slot].id,lib.asset[i].id);b.item[lib.asset[i].slot].side=1;}
-        for(unsigned line=1;line<SOM_WEAR_LINES;line++){char out[33];assert(som_wear_line(&lib,&f,&b,i%3u,i%SOM_WD_COUNT,row,line,out)&&strlen(out)<=32u);
+        for(unsigned line=1;line<SOM_WEAR_LINES;line++){char out[33];assert(som_wear_line(&lib,&f,&f,&b,i%3u,i%SOM_WD_COUNT,row,line,out)&&strlen(out)<=32u);
             if(row&&pass&&line==3u+SOM_WEAR_ROWS)assert(strstr(out,lib.asset[i].name)&&strrchr(out,'/'));       /* its whole name */
             if(line>=2u&&line<2u+SOM_WEAR_ROWS)assert(strlen(out)<=26u&&(out[0]=='>')==(line-2u==row));}        /* beside the doll */
     }

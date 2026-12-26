@@ -2,7 +2,7 @@
 #define FLXTR_SOM_FOUND_GEAR_H
 /* Clothes, armour and trinkets are found, not chosen: monsters, chests,
  * generals, bosses and the arena give them, the party keeps them, and the
- * equip menu (the GEAR page) puts them on. One find serves the whole party.
+ * equip menu (the GEAR page) puts them on, each on one hero at a time.
  * Pure: the caller shows, draws and saves. Text: "found N", "own ID ID ..",
  * "end", after the looks and the outfits in the same file; builds without it
  * pass over it. A file without it is from before: what is worn there was
@@ -100,6 +100,38 @@ static inline int som_find_pick(const SomLookLibrary *l,const SomFoundGear *f,un
     return -1;
 }
 
+/* ---- one piece, one wearer ---------------------------------------------------- */
+static inline int som_gear_wears(const SomAppearance *a,const SomWardrobe *w,const char *id){
+    if(!*id)return 0;
+    for(unsigned i=0;i<SOM_GEAR_SLOTS;i++)if(!strcmp(a->item[som_gear_slots[i]].id,id))return 1;
+    for(unsigned o=1;o<SOM_WD_COUNT;o++)if(w->d[o].set)for(unsigned i=0;i<SOM_DRESS_SLOTS;i++)if(!strcmp(w->d[o].item[i].id,id))return 1;
+    return 0;
+}
+/* What is there for hero who: found, and on nobody else for any occasion. */
+static inline void som_found_free(const SomFoundGear *f,const SomAppearance a[3],const SomWardrobe w[3],unsigned who,SomFoundGear *out){
+    memset(out,0,sizeof(*out));
+    for(unsigned i=0;i<f->n;i++){
+        int taken=0;
+        for(unsigned k=0;k<3u;k++)taken|=k!=who&&som_gear_wears(&a[k],&w[k],f->id[i]);
+        if(!taken)memcpy(out->id[out->n++],f->id[i],sizeof(f->id[0]));
+    }
+}
+/* Looks from when one find dressed everybody: the first who wears a piece keeps it. How many went. */
+static inline unsigned som_gear_once(SomAppearance a[3],SomWardrobe w[3]){
+    unsigned gone=0;
+    for(unsigned who=1;who<3u;who++){
+        for(unsigned i=0;i<SOM_GEAR_SLOTS;i++){
+            SomLookItem *t=&a[who].item[som_gear_slots[i]];
+            for(unsigned k=0;k<who&&t->id[0];k++)if(som_gear_wears(&a[k],&w[k],t->id)){memset(t,0,sizeof(*t));gone++;}
+        }
+        for(unsigned o=1;o<SOM_WD_COUNT;o++)if(w[who].d[o].set)for(unsigned i=0;i<SOM_DRESS_SLOTS;i++){
+            SomLookItem *t=&w[who].d[o].item[i];
+            for(unsigned k=0;k<who&&t->id[0];k++)if(som_gear_wears(&a[k],&w[k],t->id)){memset(t,0,sizeof(*t));gone++;}
+        }
+    }
+    return gone;
+}
+
 /* ---- wearing ----------------------------------------------------------------- */
 /* The found things for a slot and hero, in the packs' order. at: which one is
  * worn, 1 the first, 0 none. How many there are. */
@@ -148,8 +180,9 @@ static inline int som_gear_dyed(const SomAppearance *a){
 /* ---- the equip menu's list ---------------------------------------------------- */
 #define SOM_WEAR_ROWS (SOM_GEAR_SLOTS+2u)       /* the occasion, the slots, the class's own gear */
 #define SOM_WEAR_LINES 18u
-/* row: 0 occasion, 1.. slots, last: class gear. line 0 is the page's own header. */
-static inline int som_wear_line(const SomLookLibrary *l,const SomFoundGear *f,const SomAppearance *a,unsigned who,unsigned occasion,
+/* row: 0 occasion, 1.. slots, last: class gear. line 0 is the page's own header.
+ * f: everything found; mine: what is there for this hero (som_found_free). */
+static inline int som_wear_line(const SomLookLibrary *l,const SomFoundGear *f,const SomFoundGear *mine,const SomAppearance *a,unsigned who,unsigned occasion,
                                 unsigned row,unsigned line,char out[33]){
     static const char *const class_gear[SOM_OUTFIT_MODES]={"shown","no headgear","hidden"};
     int list[SOM_LOOK_ASSETS];unsigned at=0;
@@ -176,11 +209,14 @@ static inline int som_wear_line(const SomLookLibrary *l,const SomFoundGear *f,co
         if(note==2u)snprintf(out,33,"  their own, or always.");
     }else if(row<=SOM_GEAR_SLOTS){
         const SomLookItem *t=&a->item[som_gear_slots[row-1u]];
-        const unsigned n=som_gear_owned(l,f,som_gear_slots[row-1u],who,t->id,list,&at);
+        const unsigned n=som_gear_owned(l,mine,som_gear_slots[row-1u],who,t->id,list,&at);
+        unsigned none;
+        const unsigned others=som_gear_owned(l,f,som_gear_slots[row-1u],who,"",list,&none)-n;
         const int i=t->id[0]?som_look_find(l,t->id):-1;
         if(i<0){
-            if(note==1u){if(n)snprintf(out,33,"  %u found: Left, Right",n%1000u);else snprintf(out,33,"  Nothing found for it yet.");}
-            if(note==2u&&!n)snprintf(out,33,"  Monsters, chests, generals.");
+            if(note==1u){if(n)snprintf(out,33,"  %u found: Left, Right",n%1000u);else snprintf(out,33,others?"  All of it is on the others.":"  Nothing found for it yet.");}
+            if(note==2u&&others)snprintf(out,33,"  %u on the others",others%1000u);
+            else if(note==2u&&!n)snprintf(out,33,"  Monsters, chests, generals.");
         }else{
             const SomLookAsset *s=&l->asset[i];
             if(note==1u)snprintf(out,33,"  %.21s %u/%u",s->name,at%1000u,n%1000u);

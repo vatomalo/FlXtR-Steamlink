@@ -1,0 +1,26 @@
+# The game's own equip screen (gear_ring_0) and our arithmetic agree, and it
+# reads what our page wrote.
+#! expect-no-log DIFFERS
+#! expect-log EQUIP CHECK BOY same.* wears 01 00 00
+#! start party_field.state
+cmd camera_off
+frames 30
+cmd gear_check
+cmd gear_ring_0
+hold R3 2
+frames 60
+hold UP 2
+frames 45
+hold UP 2
+frames 45
+hold B 2
+frames 30
+frames 30
+hold B 2
+frames 60
+hold B 2
+frames 90
+expect u8 CC24 == 65
+expect u8 E1E0 == 1
+shot native
+cmd gear_check

@@ -74,6 +74,12 @@ hold DOWN 2
 frames 6
 hold DOWN 2
 frames 6
+hold DOWN 2
+frames 6
+hold DOWN 2
+frames 6
+hold DOWN 2
+frames 6
 shot page
 hold DOWN 2
 frames 6

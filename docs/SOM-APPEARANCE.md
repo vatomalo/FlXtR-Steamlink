@@ -55,7 +55,15 @@ Head, face, neck, shoulder, back, body, waist, hands, legs and feet are found in
 the game (`src/som_found_gear.h` the rules, `src/som_gear_play.h` the play) and
 put on in the equip menu: ring, ACT, Gear, down past the weapons. Left and Right
 go through what is found for the slot, Y puts a one-sided piece on the other
-side, X is the next hero. One find serves the whole party.
+side, X is the next hero. A piece is on one hero at a time, for
+all occasions; what the others wear is not offered (a save from before keeps it
+on the first who wears it, the rest is back in the bag).
+
+EQUIP in the ring opens this page (2026-12-26). HELMET, ARMOR and RING on it are
+the game's own bag (7E:CC24, CC30, CC3C; wearer in the top two bits) and its own
+stats, worked out by the game's rules (`src/som_worn.h`); names come from the
+player's ROM. Y twice throws a worn piece away. The game's own screen is still
+there for tests (`gear_ring_0`); `gear_check` compares our numbers with it.
 
 Gear counts (`src/som_gear_load.h`, 2026-12-26). Every piece is `made` of one of
 17 materials (`assets/characters/materials.json`); the material, how much of the

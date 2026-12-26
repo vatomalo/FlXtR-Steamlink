@@ -48,6 +48,12 @@ hold DOWN 2
 frames 6
 hold DOWN 2
 frames 6
+hold DOWN 2
+frames 6
+hold DOWN 2
+frames 6
+hold DOWN 2
+frames 6
 shot worn
 hold RIGHT 2
 frames 6

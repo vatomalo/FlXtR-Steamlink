@@ -887,6 +887,8 @@ static int start_ring_held;
 static unsigned long start_ring_until;
 #define SOM_RING_CONFIG_ENTRIES 7u
 #define SOM_RING_CLASSES_DESCRIPTOR 0x9276u
+#define SOM_RING_EQUIP_DESCRIPTOR 0x9009u
+static int equip_ring_enabled=1;                 /* EQUIP opens the GEAR page */
 static int som_ring_open_idle(const uint8_t *ram){
     /* Bit 7 is set in native submenus such as Status and Equipment. */
     return ram&&ram[0xE000]==1&&ram[0x7D]==1&&ram[0xD0]==0&&
@@ -895,13 +897,13 @@ static int som_ring_open_idle(const uint8_t *ram){
 static int classes_ring_enabled;
 static uint16_t ring_hidden;
 static SomStatusTexture classes_background;
-static int som_ring_on_classes(const uint8_t *ram){
+static int som_ring_on(const uint8_t *ram,unsigned descriptor){
     if(!classes_ring_enabled||!som_ring_open_idle(ram)||ram[0x1809]!=2u||
        ram[0x180B]!=SOM_RING_CONFIG_ENTRIES||ram[0x180A]>=SOM_RING_CONFIG_ENTRIES)return 0;
     /* Native Status remembers its descriptor and can rotate the list when
      * reopened. Read the live descriptor under the cursor, not its index. */
     const uint8_t *entry=ram+0x1880u+2u*ram[0x180A];
-    return (entry[0]|((unsigned)entry[1]<<8))==SOM_RING_CLASSES_DESCRIPTOR;
+    return (entry[0]|((unsigned)entry[1]<<8))==descriptor;
 }
 /* The Start menu's MUSIC page (src/som_jukebox.h): requests go to the Steam
  * Link's music bridge, its answer is read while the page is open. */
@@ -1690,6 +1692,33 @@ static int som_prog_write(void){
     return 1;
 }
 static const char *prog_look_dir(void){return prog_dir;}
+/* A name of the ROM's name block (event texts 0x800+, bank $CA; som-decomp
+ * tools/names.py): weapons from entry 0x32, armour 0x7A. "" without the ROM. */
+static const uint8_t *som_rom_at(uint32_t snes,size_t length);
+static void som_rom_name(unsigned entry,char out[24]){
+    out[0]=0;
+    const uint8_t *p=som_rom_at(0xCA0000u+(0x800u+entry-0x400u)*2u,2u);
+    const uint8_t *t=p?som_rom_at(0xCA0000u+(unsigned)(p[0]|p[1]<<8),23u):NULL;
+    if(!t)return;
+    unsigned n=0;
+    for(;n<23u&&t[n];n++){
+        const uint8_t c=t[n];
+        out[n]=c==0x80u?' ':c>=0x81u&&c<=0x9Au?(char)(c-0x20u):
+               c>=0x9Bu&&c<=0xB4u?(char)(c-0x5Au):c>=0xB5u&&c<=0xBEu?(char)(c-0x85u):
+               c==0xBFu?'.':c==0xC2u?'\'':c==0xF3u?'i':c==0xF7u?'o':'?';
+    }
+    out[n]=0;
+}
+/* The game's name of weapon `type` at `grade`. Cached. */
+static const char *som_weapon_name(unsigned type,unsigned grade){
+    static char names[72][24];
+    static uint8_t done[72];
+    if(type>=8u||grade>8u)return "";
+    const unsigned i=type*9u+grade;
+    if(!done[i]){som_rom_name(0x32u+i,names[i]);done[i]=names[i][0]!=0;}
+    return names[i];
+}
+static void som_style_restore_attack(uint8_t *hero);
 #include "som_gear_play.h"
 /* Back from a classless game: the device's classes again. */
 static void som_disc_init_keep(void){
@@ -5539,7 +5568,16 @@ static void som_input_poll(void){
         if(som_ring_open_idle(ring_ram)&&ring_ram[0x1809]==2u)
             ring_hidden|=(uint16_t)((1u<<RETRO_DEVICE_ID_JOYPAD_UP)|(1u<<RETRO_DEVICE_ID_JOYPAD_DOWN));
         const int ring_party=!ring_ai_enabled&&!som_manual_disciplines&&!menu_hold_until_release&&
-            (pressed&b_bit)&&som_ring_on_classes(ring_ram);
+            (pressed&b_bit)&&som_ring_on(ring_ram,SOM_RING_CLASSES_DESCRIPTOR);
+        const int ring_equip=!ring_party&&equip_ring_enabled&&on_turbo&&!ring_ai_enabled&&!som_manual_disciplines&&!menu_hold_until_release&&
+            (pressed&b_bit)&&som_ring_on(ring_ram,SOM_RING_EQUIP_DESCRIPTOR);
+        if(ring_equip){
+            som_manual_disciplines=1;gear_menu.open=1;gear_menu.occasion=gear_menu.drop=0;gear_menu.row=SOM_GEAR_ARMS;
+            gear_menu.who=(uint8_t)(ring_ram[0x1808]<SOM_PARTY_MEMBERS?ring_ram[0x1808]:0u);
+            disciplines.who=gear_menu.who;disciplines.open=disciplines.grab=0;
+            switch_spoiled=1;menu_hold_until_release=1;
+            fprintf(stderr,"[som-ai] EQUIP menu opened from the ring (%s)\n",som_party_names[gear_menu.who]);
+        }
         if(ring_party){
             som_manual_disciplines=1;
             disciplines.open=1;
@@ -5553,7 +5591,7 @@ static void som_input_poll(void){
         /* The field's R3 press becomes the native ring's Y pulse. */
         const uint16_t class_start=(uint16_t)(1u<<RETRO_DEVICE_ID_JOYPAD_R3);
         if(!(current&class_start))start_ring_held=0;
-        if(ring_party){
+        if(ring_party||ring_equip){
             /* Opened from the ring this frame: that press is not a menu choice. */
         }else if(!ring_ai_enabled && !som_manual_disciplines && som_overlay_field() &&
            (pressed&class_start)){
@@ -5609,6 +5647,7 @@ static void som_input_poll(void){
                 fprintf(stderr,"[som-ai] GEAR %s %s throws: %s\n",som_party_names[who],som_discipline_names[cls],
                         som_gear_throws[cls][gear_throw[cls]]);
             }else if(r==SOM_GEAR_WEAR||r==SOM_GEAR_SIDE)som_gear_wear(dir,r==SOM_GEAR_SIDE);
+            else if(r==SOM_GEAR_WORN||r==SOM_GEAR_DROP)som_gear_worn(dir,r==SOM_GEAR_DROP);
         }else if(som_manual_disciplines && menu_pressed && perk_menu.open){
             uint16_t id=0;
             const int r=som_pmenu_press(&perk_rt,&perk_menu,menu_pressed,&id);
@@ -12539,30 +12578,6 @@ static void som_styles_load(void){
         fprintf(stderr,"[som-ai] STYLES file unreadable; starting fresh\n");
     }
     fclose(in);
-}
-/* The game's name of weapon `type` at `grade`: the ROM's name block (event
- * texts 0x800+, bank $CA; weapons from entry 0x32, som-decomp
- * tools/names.py). Cached; "" without the ROM. */
-static const char *som_weapon_name(unsigned type,unsigned grade){
-    static char names[72][24];
-    static uint8_t done[72];
-    if(type>=8u||grade>8u)return "";
-    const unsigned i=type*9u+grade;
-    if(done[i])return names[i];
-    const unsigned ev=0x800u+0x32u+i;
-    const uint8_t *p=som_rom_at(0xCA0000u+(ev-0x400u)*2u,2u);
-    if(!p)return "";
-    const uint8_t *t=som_rom_at(0xCA0000u+(unsigned)(p[0]|p[1]<<8),23u);
-    if(!t)return "";
-    unsigned n=0;
-    for(;n<23u&&t[n];n++){
-        const uint8_t c=t[n];
-        names[i][n]=c==0x80u?' ':c>=0x81u&&c<=0x9Au?(char)(c-0x20u):
-                    c>=0x9Bu&&c<=0xB4u?(char)(c-0x5Au):c>=0xB5u&&c<=0xBEu?(char)(c-0x85u):
-                    c==0xBFu?'.':c==0xC2u?'\'':'?';
-    }
-    names[i][n]=0;done[i]=1;
-    return names[i];
 }
 /* The grade a class weapon is pinned at: the class's choice, or the
  * highest grade below it the direct equip can really apply, art model
@@ -19903,9 +19918,10 @@ static void som_gear_menu_draw(uint8_t *pixels,unsigned width,unsigned height,si
     som_overlay_fill(pixels,pitch,format,x0+sx,y0+sy,bw-2u*sx,bh-2u*sy,som_overlay_color(format,30,18,60));
     const unsigned who=gear_menu.who%SOM_PARTY_MEMBERS,cls=som_disc_member_class(&disciplines,who);
     char out[33];
+    SomWornPage worn;som_worn_page(som_live_wram(),som_rom_at,som_worn_name,who,(int)gear_menu.row-(int)SOM_GEAR_ARMS,&worn);
     for(unsigned line=0;line<SOM_GEAR_LINES;line++){
         if(!som_gear_line(&gear_menu,&styles,cls,cls<SOM_DISCIPLINE_COUNT?gear_throw[cls]:0u,
-                          cls==SOM_DISC_NINJUTSU?(int)shuriken_pouch[who]:-1,line,out))break;
+                          cls==SOM_DISC_NINJUTSU?(int)shuriken_pouch[who]:-1,&worn,line,out))break;
         const uint32_t ink=line==1u?som_overlay_color(format,255,214,96):
                            line>=2u+SOM_GEAR_ROWS?som_overlay_color(format,200,210,255):
                            som_overlay_color(format,255,255,255);
@@ -19983,8 +19999,9 @@ static void som_act_pages_draw(uint8_t *pixels,unsigned width,unsigned height,si
         if(som_gear_wearing(&gear_menu)){                  /* what is worn: found gear, and the hero in it */
             som_look_load(0);
             const SomAppearance a=som_gear_look(&look_own[who],&look_wardrobe[who],gear_menu.occasion);
-            (void)som_gear_line(&gear_menu,&styles,cls,0u,-1,0u,lines[0]);inks[0]=white;
-            for(n=1;n<SOM_ACT_PAGE_LINES&&som_wear_line(&look_lib,&look_found,&a,who,gear_menu.occasion,(unsigned)gear_menu.row-SOM_GEAR_ROWS,n,lines[n]);n++)
+            const SomFoundGear *mine=som_gear_mine(who);
+            (void)som_gear_line(&gear_menu,&styles,cls,0u,-1,NULL,0u,lines[0]);inks[0]=white;
+            for(n=1;n<SOM_ACT_PAGE_LINES&&som_wear_line(&look_lib,&look_found,mine,&a,who,gear_menu.occasion,(unsigned)gear_menu.row-SOM_GEAR_ROWS,n,lines[n]);n++)
                 inks[n]=n==1u?gold:n>=2u+SOM_WEAR_ROWS?note:som_act_ink(lines[n],white);
             const unsigned at=2u+SOM_WEAR_ROWS,row=(unsigned)gear_menu.row-SOM_GEAR_ROWS;
             const SomLoad all=som_load_of(&look_lib,&a);
@@ -19992,16 +20009,17 @@ static void som_act_pages_draw(uint8_t *pixels,unsigned width,unsigned height,si
             if(row>=1u&&row<=SOM_GEAR_SLOTS&&a.item[som_gear_slots[row-1u]].id[0]){
                 const int piece=som_look_find(&look_lib,a.item[som_gear_slots[row-1u]].id);
                 int list[SOM_LOOK_ASSETS];unsigned worn_at=0;
-                const unsigned of=som_gear_owned(&look_lib,&look_found,som_gear_slots[row-1u],who,a.item[som_gear_slots[row-1u]].id,list,&worn_at);
+                const unsigned of=som_gear_owned(&look_lib,mine,som_gear_slots[row-1u],who,a.item[som_gear_slots[row-1u]].id,list,&worn_at);
                 if(piece>=0&&n>at+3u)som_load_piece_lines(&look_lib.asset[piece],a.item[som_gear_slots[row-1u]].side,worn_at,of,lines[at+1u],lines[at+3u]);
             }
             som_act_page_draw(pixels,width,height,pitch,tab,lines,inks,n);
             som_gear_doll(pixels,width,height,pitch);
             return;
         }
+        SomWornPage worn;som_worn_page(som_live_wram(),som_rom_at,som_worn_name,who,(int)gear_menu.row-(int)SOM_GEAR_ARMS,&worn);
         for(;n<SOM_GEAR_LINES&&n<SOM_ACT_PAGE_LINES&&
              som_gear_line(&gear_menu,&styles,cls,cls<SOM_DISCIPLINE_COUNT?gear_throw[cls]:0u,
-                           cls==SOM_DISC_NINJUTSU?(int)shuriken_pouch[who]:-1,n,lines[n]);n++)
+                           cls==SOM_DISC_NINJUTSU?(int)shuriken_pouch[who]:-1,&worn,n,lines[n]);n++)
             inks[n]=n==1u?gold:n>=2u+SOM_GEAR_ROWS?note:som_act_ink(lines[n],white);
     }else if(games_open){
         tab=4u;
@@ -21954,7 +21972,7 @@ static void som_video_refresh_inner(const void *data,unsigned width,unsigned hei
         if(look[0]||look[1]||look[2])
             skin_count=som_throw_skins_held((uint8_t*)som_live_wram(),look,holding,skins);
     }
-    const int classes_icon=!menu&&on_turbo&&som_ring_on_classes(ring_owner_ram)&&
+    const int classes_icon=!menu&&on_turbo&&som_ring_on(ring_owner_ram,SOM_RING_CLASSES_DESCRIPTOR)&&
         ring_owner_ram[0x1808]==som_pad1_member_in(ring_owner_ram);
     const int lit=game_loaded&&on_turbo&&test_enabled&&data&&native_scale&&ring_owner_ram&&
         som_light_gather(ring_owner_ram,menu);

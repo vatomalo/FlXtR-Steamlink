@@ -208,7 +208,7 @@ test-som-perks:
 	./build/test-perk-persistence
 	$(CC) $(CFLAGS) -Isrc tests/test_perk_menu.c -o build/test-perk-menu
 	./build/test-perk-menu
-	$(CC) $(CFLAGS) -Isrc tests/test_gear_menu.c -o build/test-gear-menu
+	$(CC) $(CFLAGS) -Isrc tests/test_gear_menu.c -o build/test-gear-menu -lm
 	./build/test-gear-menu
 	python3 -m unittest tests/test_perk_database.py
 
@@ -643,7 +643,12 @@ test-som-look:
 	$(CC) $(CFLAGS) tests/som_look_test.c -o build/som-look-test -lm
 	./build/som-look-test
 
-.PHONY: test-som-found-gear
+.PHONY: test-som-found-gear test-som-worn
+test-som-worn:
+	@mkdir -p build
+	$(CC) $(CFLAGS) tests/som_worn_test.c -o build/som-worn-test
+	./build/som-worn-test
+
 test-som-found-gear:
 	@mkdir -p build
 	$(CC) $(CFLAGS) tests/som_found_gear_test.c -o build/som-found-gear-test -lm

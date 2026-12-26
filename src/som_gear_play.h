@@ -57,6 +57,43 @@ static void som_gear_new_game(void){
     fprintf(stderr,"[som-ai] GEAR a new game: nothing found yet\n");
 }
 /* The equip menu's clothes rows. side: to the other side instead of the next. */
+/* The game's own item names: its name block, armour from entry 0x7A. */
+static const char *som_worn_name(unsigned id){
+    static char names[63][24];static uint8_t done[63];
+    if(id>=63u)return "?";
+    if(!done[id]){som_rom_name(0x7Au+id,names[id]);if(names[id][0]>='a'&&names[id][0]<='z')names[id][0]=(char)(names[id][0]-32);done[id]=names[id][0]!=0;}
+    return names[id];
+}
+/* The helmet, armour and ring rows: the bag of the game's ring menu. */
+static void som_gear_worn(int dir,int drop){
+    uint8_t *ram=som_live_wram();
+    const unsigned who=gear_menu.who%SOM_PARTY_MEMBERS,slot=(unsigned)gear_menu.row-SOM_GEAR_ARMS;
+    if(!ram||!on_turbo||slot>=SOM_WORN_SLOTS)return;
+    if(!who)som_style_restore_attack(ram+0xE000u);                 /* the new attack value is the game's own */
+    if(!(drop?som_worn_discard(ram,som_rom_at,who,slot):som_worn_step(ram,som_rom_at,who,slot,dir)))return;
+    const int at=som_worn_at(ram,slot,who);const SomWornStats s=som_worn_have(ram,who);
+    fprintf(stderr,"[som-ai] EQUIP %s %s: %s%s, defence %u, magic %u\n",som_party_names[who],som_worn_slot_names[slot],drop?"thrown away, ":"",
+            at<0?"nothing":som_worn_name(som_worn_id(ram[som_worn_bags[slot]+(unsigned)at])),(unsigned)s.defence,(unsigned)s.ward);
+}
+/* Our arithmetic beside what the game left in memory (tests: after its own ring menu equipped something). */
+static int som_worn_check(void){
+    const uint8_t *ram=som_live_wram();unsigned bad=0;
+    if(!ram)return 0;
+    for(unsigned who=0;who<SOM_PARTY_MEMBERS;who++){
+        if(ram[0xE000u+0x200u*who]!=1u)continue;
+        SomWornStats a,b=som_worn_have(ram,who);
+        if(!som_worn_stats(ram,som_rom_at,who,&a)){bad++;continue;}
+        const int same=!memcmp(a.attribute,b.attribute,5)&&a.hit==b.hit&&a.evade==b.evade&&a.ward_evade==b.ward_evade&&
+                       a.defence==b.defence&&a.ward==b.ward&&a.immune==b.immune&&a.element==b.element&&a.element_swapped==b.element_swapped;
+        bad+=!same;
+        fprintf(stderr,"[som-ai] EQUIP CHECK %s %s: def %u/%u ward %u/%u evade %u/%u hit %u/%u attr %u,%u,%u,%u,%u/%u,%u,%u,%u,%u wears %02X %02X %02X\n",
+                som_party_names[who],same?"same":"DIFFERS",a.defence,b.defence,a.ward,b.ward,a.evade,b.evade,a.hit,b.hit,
+                a.attribute[0],a.attribute[1],a.attribute[2],a.attribute[3],a.attribute[4],b.attribute[0],b.attribute[1],b.attribute[2],b.attribute[3],b.attribute[4],
+                ram[0xE1E0u+0x200u*who],ram[0xE1E1u+0x200u*who],ram[0xE1E2u+0x200u*who]);
+    }
+    return !bad;
+}
+static const SomFoundGear *som_gear_mine(unsigned who){static SomFoundGear mine;som_found_free(&look_found,look_own,look_wardrobe,who,&mine);return &mine;}
 static void som_gear_wear(int dir,int side){
     const unsigned who=gear_menu.who%SOM_PARTY_MEMBERS,row=(unsigned)gear_menu.row-SOM_GEAR_ROWS;
     som_look_load(0);
@@ -72,7 +109,7 @@ static void som_gear_wear(int dir,int side){
             const int i=t->id[0]?som_look_find(&look_lib,t->id):-1;
             if(i<0||!look_lib.asset[i].sided||look_lib.asset[i].pair)return;
             t->side=(uint8_t)((t->side+1u)%SOM_SIDES);
-        }else if(!som_gear_step(&look_lib,&look_found,&a,slot,who,dir))return;
+        }else if(!som_gear_step(&look_lib,som_gear_mine(who),&a,slot,who,dir))return;
         fprintf(stderr,"[som-ai] GEAR %s %s: %s %s (%s)\n",som_party_names[who],som_gear_slot_names[row-1u],t->id[0]?t->id:"nothing",
                 t->id[0]?som_look_side_names[t->side%SOM_SIDES]:"",som_wardrobe_names[occasion%SOM_WD_COUNT]);
     }else if(side){
@@ -93,6 +130,8 @@ static int som_gear_command(const char *c){
         }
         return 0;
     }
+    if(!strcmp(c,"ring_0")||!strcmp(c,"ring_1")){equip_ring_enabled=c[5]=='1';return 1;}      /* 0: the game's own equip screen */
+    if(!strcmp(c,"check"))return som_worn_check();
     if(!strcmp(c,"due")){gear_dry=SOM_FIND_DRY;return 1;}                    /* the next kill has something */
     if(!strncmp(c,"give_",5))return som_look_find(&look_lib,c+5)>=0&&som_found_add(&look_found,c+5);
     if(!strcmp(c,"all")){for(unsigned i=0;i<look_lib.count;i++)if(som_gear_slot(look_lib.asset[i].slot))(void)som_found_add(&look_found,look_lib.asset[i].id);return 1;}

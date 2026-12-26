@@ -7,7 +7,8 @@ device-verified without a play session.
 ## 0.9.0-alpha.1 (Christmas alpha candidate)
 
 Convergence, 2026-12-25 (real-ROM and unit; not played on a device):
-- Creator: bald and short hair are heads again (they were a cone in front and a
+- Creator: spiky hair has spikes (it was loose dots); bald and short hair are
+  heads again (they were a cone in front and a
   tower behind), no headband beside the face or bare neck under borrowed hair, no
   spike at the forehead, a green robe on the sprite from behind. Six heads that
   fell apart are no longer offered; RANDOM draws only real hairstyles.

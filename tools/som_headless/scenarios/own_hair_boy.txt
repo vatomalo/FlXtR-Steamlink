@@ -1,0 +1,53 @@
+# The creator's own styles on the boy in the field (start: rabites.state):
+# bald, short, long, ponytail, spiky, from the front, the side and the back.
+# The bald and the short head are round, the spikes rise over the picture's
+# own top edge, nothing of the headband hangs beside the face.
+#! start rabites.state
+expect u16 00DC == 130
+cmd camera_off
+frames 60
+cmd class_none
+monster 0 -150 150
+monster 1 -150 -150
+monster 2 150 150
+cmd hair_0_1_0
+frames 20
+hold DOWN 8
+shot bald_front
+hold RIGHT 8
+shot bald_side
+hold UP 8
+shot bald_back
+cmd hair_0_2_0
+frames 20
+hold DOWN 8
+shot short_front
+hold RIGHT 8
+shot short_side
+hold UP 8
+shot short_back
+cmd hair_0_3_0
+frames 20
+hold DOWN 8
+shot long_front
+hold RIGHT 8
+shot long_side
+hold UP 8
+shot long_back
+cmd hair_0_4_0
+frames 20
+hold DOWN 8
+shot ponytail_front
+hold RIGHT 8
+shot ponytail_side
+hold UP 8
+shot ponytail_back
+cmd hair_0_5_0
+frames 20
+hold DOWN 8
+shot spiky_front
+hold RIGHT 8
+shot spiky_side
+hold UP 8
+shot spiky_back
+frames 4

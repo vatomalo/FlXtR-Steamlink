@@ -178,22 +178,30 @@ static inline int som_hair_style_upright(unsigned style,unsigned who,const uint8
         return out->any;
     }
     if(style==SOM_OWN_SPIKY){
-        /* points on the hair's top: every fourth column, three rows high */
-        int col_top[48];
-        for(int x=0;x<48;x++){col_top[x]=-1;for(int y=0;y<48;y++)if(SOM_OWN(x,y)||(img[y][x]==1u&&y<E-6)){col_top[x]=y;break;}}
-        for(int x=L+1;x<=R-1;x+=4){
-            if(col_top[x]<0)continue;
-            const int t=col_top[x];
-            for(int k=1;k<=3&&t-k>=0;k++){
-                const int w=k==3?0:1;                    /* a point: wider at its foot */
-                if(x-w-1<0||x+w+1>=48)break;
+        /* five tufts out of the top of his hair, leaning outwards; first their
+         * shapes, then one line round them all. They may rise over the picture's
+         * own top row (they stopped there: loose dots, 2026-12-26). */
+        enum { TOP=SOM_EDIT_MARGIN };
+        uint8_t m[48+TOP][48];memset(m,0,sizeof(m));
+        for(int i=-2;i<=2;i++){
+            const int foot=cx+i*(R-L>=11?(R-L-2)/4:2),lean=i<0?-1:i>0?1:0,high=i==0?5:i==1||i==-1?5:3;
+            if(foot<2||foot>45)continue;
+            int t=-1;
+            for(int y=0;y<E-2&&t<0;y++)if(SOM_OWN(foot,y))t=y;
+            if(t<0)continue;
+            for(int k=-2;k<high;k++){
+                const int mid=foot+(k>0?lean*(k+1)/2:0),w=k<2?1:0;
                 for(int d=-w;d<=w;d++){
-                    if(img[t-k][x+d])continue;
-                    som_edit_put(out,x+d,t-k,(k==3||d!=0)?1u:(k==1?3u:4u));
+                    const int x=mid+d,y=t-k;
+                    if(x<1||x>46||y<1-TOP||y>=48||(y>=0&&img[y][x]&&!SOM_OWN(x,y)&&!(img[y][x]==1u&&y<E-6)))continue;
+                    m[y+TOP][x]=(uint8_t)(d==(lean<0?-w:w)&&w?2u:k>=high-2?4u:3u);
                 }
-                if(!img[t-k][x-w-1])som_edit_put(out,x-w-1,t-k,1u);
-                if(!img[t-k][x+w+1])som_edit_put(out,x+w+1,t-k,1u);
             }
+        }
+        for(int y=1-TOP;y<47;y++)for(int x=1;x<47;x++){
+            if(m[y+TOP][x]){som_edit_put(out,x,y,m[y+TOP][x]);continue;}
+            if((y>=0&&img[y][x])||!(m[y+TOP][x-1]||m[y+TOP][x+1]||m[y+TOP+1][x]||(y>1-TOP&&m[y+TOP-1][x])))continue;
+            som_edit_put(out,x,y,1u);
         }
         return out->any;
     }

@@ -3,6 +3,7 @@ som-look-pack 1 FlXtR shinobi gear
 asset head.plate
 name Brow plate
 slot head
+made iron
 rank 1
 about Steel on a navy band.
 mirror safe
@@ -27,6 +28,7 @@ end
 asset head.plate_red
 name Red brow plate
 slot head
+made iron
 rank 1
 about The dye hides old stains.
 mirror safe
@@ -51,6 +53,7 @@ end
 asset head.plate_black
 name Black brow plate
 slot head
+made iron
 rank 2
 about Does not shine at night.
 mirror safe
@@ -75,6 +78,7 @@ end
 asset head.plate_scarred
 name Scored brow plate
 slot head
+made steel
 rank 3
 about One long cut across the steel.
 mirror safe
@@ -99,6 +103,7 @@ end
 asset head.plate_gold
 name Gilded brow plate
 slot head
+made steel
 rank 4
 about Worn by a captain of captains.
 mirror safe
@@ -123,6 +128,7 @@ end
 asset head.longband
 name Long-tailed band
 slot head
+made linen
 rank 1
 about The tails follow each turn.
 mirror safe
@@ -148,6 +154,7 @@ end
 asset head.slipped
 name Slipped plate
 slot head
+made iron
 rank 3
 about Pulled down over one eye.
 sided
@@ -180,6 +187,7 @@ end
 asset head.platecap
 name Plated bandana
 slot head
+made iron
 rank 2
 about Cloth cap, steel in front.
 mirror safe
@@ -205,6 +213,7 @@ end
 asset head.faceguard
 name Steel face guard
 slot head
+made steel
 rank 3
 about Plates down both cheeks.
 mirror safe
@@ -236,6 +245,7 @@ end
 asset head.hornplate
 name Horned brow plate
 slot head
+made bone
 rank 3
 about Two short horns on the steel.
 mirror safe
@@ -269,6 +279,7 @@ end
 asset head.kasa
 name Travel kasa
 slot head
+made bamboo
 rank 1
 about Rain runs off, faces stay dark.
 mirror safe
@@ -306,6 +317,7 @@ end
 asset head.kasa_white
 name White kasa
 slot head
+made bamboo
 rank 3
 about For those who lead a village.
 mirror safe
@@ -337,6 +349,7 @@ end
 asset head.foxside
 name Fox mask, pushed up
 slot head
+made wood
 rank 2
 about A festival mask on the side.
 sided
@@ -367,6 +380,7 @@ end
 asset head.crow
 name Crow crest
 slot head
+made silk
 rank 2
 about Black feathers, tied behind.
 mirror safe
@@ -392,6 +406,7 @@ end
 asset head.nightcap
 name Frog cap
 slot head
+made wool
 rank 2
 about A sleepy cap with a clasp.
 mirror safe
@@ -422,6 +437,7 @@ end
 asset head.radio
 name Field radio
 slot head
+made relic
 rank 2
 about One ear for the squad.
 mirror safe
@@ -447,6 +463,7 @@ end
 asset face.fox
 name Fox mask
 slot face
+made wood
 rank 3
 about White lacquer, red whiskers.
 mirror safe
@@ -483,6 +500,7 @@ end
 asset face.cat
 name Cat mask
 slot face
+made wood
 rank 3
 about Night watch, no name given.
 mirror safe
@@ -519,6 +537,7 @@ end
 asset face.hawk
 name Hawk mask
 slot face
+made wood
 rank 3
 about A hooked beak, no mouth.
 mirror safe
@@ -555,6 +574,7 @@ end
 asset face.oni
 name Oni half mask
 slot face
+made bone
 rank 3
 about Only the grin shows.
 mirror safe
@@ -592,6 +612,7 @@ end
 asset face.moon
 name Moon mask
 slot face
+made crystal
 rank 4
 about A crescent and two dark holes.
 mirror safe
@@ -628,6 +649,7 @@ end
 asset face.rebreather
 name Rebreather
 slot face
+made relic
 rank 2
 about For rain country and bad air.
 mirror safe
@@ -650,6 +672,7 @@ end
 asset face.halfmask
 name Fitted half mask
 slot face
+made linen
 rank 1
 about Black cloth, nose to neck.
 mirror safe
@@ -669,6 +692,7 @@ end
 asset face.wraps
 name Wound wraps
 slot face
+made linen
 rank 1
 about Only one eye stays free.
 sided
@@ -708,6 +732,7 @@ end
 asset face.visor
 name Night visor
 slot face
+made relic
 rank 2
 about Smoked glass from the foundry.
 mirror safe
@@ -729,6 +754,7 @@ end
 asset face.lens
 name Range lens
 slot face
+made crystal
 rank 2
 about Counts paces to the target.
 sided
@@ -754,6 +780,7 @@ end
 asset neck.windscarf
 name Wind scarf
 slot neck
+made silk
 rank 2
 about Its long ends never hang still.
 mirror safe
@@ -788,6 +815,7 @@ end
 asset neck.plate
 name Throat plate
 slot neck
+made steel
 rank 1
 about The brow plate, worn low.
 mirror safe
@@ -808,6 +836,7 @@ end
 asset neck.crystal
 name Crystal pendant
 slot neck
+made crystal
 rank 4
 about Older than the oldest village.
 mirror safe
@@ -832,6 +861,7 @@ end
 asset neck.beads
 name Prayer beads
 slot neck
+made wood
 rank 2
 about Big as plums, all of them.
 mirror safe
@@ -859,6 +889,7 @@ end
 asset neck.tags
 name Name tags
 slot neck
+made iron
 rank 1
 about Two, in case one is lost.
 mirror safe
@@ -881,6 +912,7 @@ end
 asset neck.cowl
 name Desert cowl
 slot neck
+made linen
 rank 1
 about Keeps sand out of the teeth.
 mirror safe
@@ -904,6 +936,7 @@ end
 asset shoulder.sode
 name Laced sode
 slot shoulder
+made bamboo
 rank 3
 about Lacquered rows, red silk.
 sided
@@ -935,6 +968,7 @@ end
 asset shoulder.guard
 name White guard
 slot shoulder
+made iron
 rank 2
 about The night corps wear these.
 sided
@@ -963,6 +997,7 @@ end
 asset shoulder.falcon
 name Falcon on a pad
 slot shoulder
+made leather
 rank 4
 about It carries letters. And grudges.
 sided
@@ -1006,6 +1041,7 @@ end
 asset shoulder.frog
 name Small frog
 slot shoulder
+made leather
 rank 3
 about It listens. It seldom agrees.
 sided
@@ -1037,6 +1073,7 @@ end
 asset shoulder.bone
 name Bone spurs
 slot shoulder
+made bone
 rank 3
 about Not carved. Grown, they say.
 sided
@@ -1067,6 +1104,7 @@ end
 asset shoulder.mane
 name White mane
 slot shoulder
+made fur
 rank 3
 about A long wild collar of fur.
 mirror safe
@@ -1098,6 +1136,7 @@ end
 asset cloak.dusk
 name Dusk cloak
 slot cloak
+made dusk
 rank 4
 about Black, with pale moons on it.
 mirror safe
@@ -1151,6 +1190,7 @@ end
 asset cloak.ember
 name Ember-hem coat
 slot cloak
+made dusk
 rank 4
 about White, with fire along the hem.
 mirror safe
@@ -1203,6 +1243,7 @@ end
 asset cloak.mist
 name Mist cloak
 slot cloak
+made silk
 rank 2
 about Torn grey cloth, hard to see.
 mirror safe
@@ -1249,6 +1290,7 @@ end
 asset cloak.sand
 name Dune mantle
 slot cloak
+made linen
 rank 1
 about Sun by day, blanket by night.
 mirror safe
@@ -1295,6 +1337,7 @@ end
 asset cloak.straw
 name Straw raincoat
 slot cloak
+made straw
 rank 1
 about Bundled reeds, tied by hand.
 mirror safe
@@ -1342,6 +1385,7 @@ end
 asset cloak.greatscroll
 name Great scroll
 slot cloak
+made paper
 rank 4
 about Signed by many. Do not drop it.
 mirror safe
@@ -1376,6 +1420,7 @@ end
 asset cloak.warfan
 name War fan
 slot cloak
+made iron
 rank 3
 about Folded iron, taller than you.
 mirror safe
@@ -1424,6 +1469,7 @@ end
 asset cloak.gourd
 name Water gourd
 slot cloak
+made wood
 rank 2
 about Heavier than it looks.
 mirror safe
@@ -1470,6 +1516,7 @@ end
 asset cloak.blades
 name Crossed blades
 slot cloak
+made steel
 rank 3
 about Two hilts above the shoulders.
 mirror safe
@@ -1515,6 +1562,7 @@ end
 asset cloak.paperwings
 name Paper wings
 slot cloak
+made paper
 rank 4
 about A thousand folded sheets.
 mirror safe
@@ -1556,6 +1604,7 @@ end
 asset cloak.bundle
 name Wrapped bundle
 slot cloak
+made linen
 rank 2
 about Something in it is clicking.
 mirror safe
@@ -1604,6 +1653,7 @@ end
 asset cloak.half
 name Half cape
 slot cloak
+made wool
 rank 2
 about Hides the drawing hand.
 sided
@@ -1643,6 +1693,7 @@ end
 asset waist.pouch
 name Kunai pouch
 slot waist
+made leather
 rank 1
 about Six blades, one bandage.
 sided
@@ -1671,6 +1722,7 @@ end
 asset waist.rope
 name Shrine rope
 slot waist
+made straw
 rank 3
 about Thick straw, thrice blessed.
 mirror safe
@@ -1699,6 +1751,7 @@ end
 asset waist.scrolls
 name Scroll belt
 slot waist
+made paper
 rank 2
 about Four small seals, all sealed.
 mirror safe
@@ -1725,6 +1778,7 @@ end
 asset waist.bells
 name Two bells
 slot waist
+made bronze
 rank 4
 about Take one, if you can.
 sided
@@ -1750,6 +1804,7 @@ end
 asset waist.tanto
 name Back tanto
 slot waist
+made steel
 rank 2
 about Flat across the lower back.
 mirror safe
@@ -1772,6 +1827,7 @@ end
 asset waist.tags
 name Paper tags
 slot waist
+made paper
 rank 2
 about Do not hold them for long.
 mirror safe
@@ -1798,6 +1854,7 @@ end
 asset waist.wrap
 name Hip wrap
 slot waist
+made linen
 rank 1
 about Wide cloth, plenty of pockets.
 mirror safe
@@ -1816,6 +1873,7 @@ end
 asset waist.flask
 name Travel flask
 slot waist
+made bamboo
 rank 1
 about Tea. Of course it is tea.
 sided
@@ -1844,6 +1902,7 @@ end
 asset top.fieldvest
 name Field vest
 slot top
+made leather
 rank 2
 about Six pockets, padded collar.
 mirror safe
@@ -1877,6 +1936,7 @@ end
 asset top.nightvest
 name Night vest
 slot top
+made dusk
 rank 2
 about The same cut, in slate.
 mirror safe
@@ -1910,6 +1970,7 @@ end
 asset top.dunevest
 name Dune vest
 slot top
+made linen
 rank 2
 about Sand cloth over boiled leather.
 mirror safe
@@ -1943,6 +2004,7 @@ end
 asset top.mesh
 name Mesh shirt
 slot top
+made chain
 rank 1
 about Fine wire under everything.
 mirror safe
@@ -1992,6 +2054,7 @@ end
 asset top.corps
 name Corps armour
 slot top
+made iron
 rank 3
 about Pale plates on black cloth.
 mirror safe
@@ -2023,6 +2086,7 @@ end
 asset top.twotone
 name Two-tone jacket
 slot top
+made linen
 rank 1
 about Loud. Its owner was louder.
 mirror safe
@@ -2049,6 +2113,7 @@ end
 asset top.openrobe
 name Loose robe
 slot top
+made silk
 rank 2
 about Off one shoulder, tied low.
 mirror safe
@@ -2072,6 +2137,7 @@ end
 asset top.medic
 name Healer coat
 slot top
+made linen
 rank 2
 about Clean, for now.
 mirror safe
@@ -2097,6 +2163,7 @@ end
 asset top.puppeteer
 name Puppeteer garb
 slot top
+made silk
 rank 2
 about Black, with too many straps.
 mirror safe
@@ -2127,6 +2194,7 @@ end
 asset top.lamellar
 name Laced cuirass
 slot top
+made bamboo
 rank 3
 about Small plates, miles of cord.
 mirror safe
@@ -2168,6 +2236,7 @@ end
 asset top.wraps
 name Chest wraps
 slot top
+made linen
 rank 1
 about Clean linen, wound tight.
 mirror safe
@@ -2204,6 +2273,7 @@ end
 asset top.highcollar
 name High-collar shirt
 slot top
+made linen
 rank 1
 about An old family cut.
 mirror safe
@@ -2230,6 +2300,7 @@ end
 asset top.battledress
 name Battle dress
 slot top
+made chain
 rank 2
 about Slit for kicking.
 mirror safe
@@ -2255,6 +2326,7 @@ end
 asset top.elder
 name Elder robe
 slot top
+made silk
 rank 4
 about White and red, a heavy honour.
 mirror safe
@@ -2279,6 +2351,7 @@ end
 asset top.sagevest
 name Sage coat
 slot top
+made silk
 rank 4
 about Long, red, black at the seam.
 mirror safe
@@ -2300,6 +2373,7 @@ end
 asset top.rainsuit
 name Rain suit
 slot top
+made leather
 rank 1
 about Waxed cloth, taped seams.
 mirror safe
@@ -2322,6 +2396,7 @@ end
 asset top.cordtunic
 name Cord tunic
 slot top
+made wool
 rank 2
 about Grey, with a violet cord.
 mirror safe
@@ -2343,6 +2418,7 @@ end
 asset top.shadowsuit
 name Shadow suit
 slot top
+made dusk
 rank 3
 about One piece, no loose thread.
 mirror safe
@@ -2360,6 +2436,7 @@ end
 asset legs.field
 name Field trousers
 slot legwear
+made leather
 rank 1
 about Taped at the ankle.
 mirror safe
@@ -2370,6 +2447,7 @@ end
 asset legs.holster
 name Holster trousers
 slot legwear
+made leather
 rank 2
 about A blade pouch on the thigh.
 sided
@@ -2397,6 +2475,7 @@ end
 asset legs.mesh
 name Mesh leggings
 slot legwear
+made chain
 rank 1
 about Wire below the knee.
 mirror safe
@@ -2440,6 +2519,7 @@ end
 asset legs.warskirt
 name Split war skirt
 slot legwear
+made leather
 rank 2
 about Four panels, free knees.
 mirror safe
@@ -2451,6 +2531,7 @@ end
 asset legs.track
 name Track trousers
 slot legwear
+made linen
 rank 1
 about One bright stripe.
 mirror safe
@@ -2488,6 +2569,7 @@ end
 asset legs.plated
 name Plated leggings
 slot legwear
+made steel
 rank 3
 about Steel strips over padding.
 mirror safe
@@ -2516,6 +2598,7 @@ end
 asset legs.bandaged
 name Bandaged legs
 slot legwear
+made linen
 rank 1
 about From hip to heel.
 mirror safe
@@ -2558,6 +2641,7 @@ end
 asset legs.nightweave
 name Nightweave hakama
 slot legwear
+made dusk
 rank 3
 about Makes no sound at all.
 mirror safe
@@ -2569,6 +2653,7 @@ end
 asset gloves.plated
 name Plate-back gloves
 slot gloves
+made iron
 rank 2
 about Steel over the knuckles.
 mirror safe
@@ -2580,6 +2665,7 @@ end
 asset gloves.wraps
 name Fist wraps
 slot gloves
+made linen
 rank 1
 about Wound to the elbow.
 mirror safe
@@ -2590,6 +2676,7 @@ end
 asset gloves.armguards
 name Forearm guards
 slot gloves
+made leather
 rank 2
 about Good for one bad block.
 mirror safe
@@ -2600,6 +2687,7 @@ end
 asset gloves.black
 name Black gloves
 slot gloves
+made leather
 rank 1
 about No prints on anything.
 mirror safe
@@ -2609,6 +2697,7 @@ end
 asset gloves.claws
 name Climbing claws
 slot gloves
+made iron
 rank 3
 about For walls. Mostly for walls.
 sided
@@ -2630,6 +2719,7 @@ end
 asset gloves.sealed
 name Sealed sleeves
 slot gloves
+made paper
 rank 3
 about Ink in rows, all the way up.
 mirror safe
@@ -2688,6 +2778,7 @@ end
 asset gloves.mesh
 name Mesh sleeves
 slot gloves
+made chain
 rank 1
 about Light, and it stops a needle.
 mirror safe
@@ -2743,6 +2834,7 @@ end
 asset gloves.titan
 name Titan gauntlets
 slot gloves
+made relic
 rank 4
 about Red iron. Knocks on mountains.
 mirror safe
@@ -2754,6 +2846,7 @@ end
 asset boots.sandals
 name Open sandals
 slot boots
+made leather
 rank 1
 about Blue straps, bare toes.
 mirror safe
@@ -2763,6 +2856,7 @@ end
 asset boots.highsandals
 name High sandals
 slot boots
+made leather
 rank 1
 about Laced to the calf.
 mirror safe
@@ -2773,6 +2867,7 @@ end
 asset boots.tabi
 name Split-toe tabi
 slot boots
+made linen
 rank 1
 about Feel the roof tiles.
 mirror safe
@@ -2783,6 +2878,7 @@ end
 asset boots.wraps
 name Shin wraps
 slot boots
+made linen
 rank 1
 about Linen from sole to knee.
 mirror safe
@@ -2793,6 +2889,7 @@ end
 asset boots.weights
 name Leg weights
 slot boots
+made iron
 rank 3
 about Take them off when it matters.
 mirror safe
@@ -2803,6 +2900,7 @@ end
 asset boots.shinplates
 name Shin plates
 slot boots
+made steel
 rank 2
 about Kick first.
 mirror safe
@@ -2813,6 +2911,7 @@ end
 asset boots.fur
 name Snow boots
 slot boots
+made fur
 rank 1
 about From the northern passes.
 mirror safe
@@ -2823,6 +2922,7 @@ end
 asset boots.shadow
 name Shadow steps
 slot boots
+made dusk
 rank 4
 about Leave no mark on fresh snow.
 mirror safe
@@ -2833,6 +2933,7 @@ end
 asset boots.geta
 name Mountain geta
 slot boots
+made wood
 rank 2
 about Wooden teeth, loud on stone.
 mirror safe

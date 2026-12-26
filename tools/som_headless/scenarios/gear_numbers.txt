@@ -1,0 +1,55 @@
+# The equip menu says what worn gear does: the material and numbers of the
+# piece, and what everything together changes.
+#! expect-log GEAR BOY
+#! start rabites.state
+expect u16 00DC == 130
+cmd camera_off
+frames 60
+cmd class_2
+frames 30
+monster 0 -150 150
+monster 1 -150 -150
+monster 2 150 150
+cmd gear_give_top.plate
+cmd look_item_0_top_top.plate_left
+cmd gear_give_legs.plated
+cmd look_item_0_legwear_legs.plated_left
+cmd gear_give_head.faceguard
+cmd look_item_0_head_head.faceguard_left
+hold R3 2
+frames 60
+hold UP 2
+frames 40
+hold UP 2
+frames 40
+hold RIGHT 2
+frames 40
+hold B 2
+frames 20
+hold R 2
+frames 6
+hold R 2
+frames 10
+hold DOWN 2
+frames 6
+hold DOWN 2
+frames 6
+hold DOWN 2
+frames 6
+hold DOWN 2
+frames 6
+hold DOWN 2
+frames 6
+hold DOWN 2
+frames 6
+hold DOWN 2
+frames 6
+hold DOWN 2
+frames 6
+hold DOWN 2
+frames 6
+shot worn
+hold RIGHT 2
+frames 6
+shot other
+frames 4

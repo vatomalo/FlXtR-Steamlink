@@ -21,6 +21,10 @@
    "minimum": 1,
    "maximum": 4
   },
+  "made": {
+   "type": "string",
+   "pattern": "[a-z]+"
+  },
   "slot": {
    "enum": ["fringe", "rear", "ornament", "head", "face", "brows", "beard", "mark", "scar", "ear", "neck", "shoulder", "cloak", "waist", "top", "legwear", "gloves", "boots", "lock", "eyes", "mouth"]
   },

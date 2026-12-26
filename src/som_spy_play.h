@@ -237,6 +237,7 @@ static void som_spy_roster(uint8_t *ram,int hx,int hy){
 }
 /* How the hero moves, from the ground covered; a swing through empty air is a noise. */
 static void som_spy_noise(const uint8_t *h,int hx,int hy){
+    spy_ears=som_gear_effect(0,som_disc_member_class(&disciplines,0)).ears;
     if(frame_number%8ul==0ul){
         const int ax=abs(hx-spy.px),ay=abs(hy-spy.py),d=ax>ay?ax:ay;       /* a walk is 16 px, also slantwise */
         spy.pace=d>40?SPY_STILL:d>=20?SPY_RUNS:d>=4?SPY_WALKS:SPY_STILL;spy.moved=(unsigned)d;spy.px=hx;spy.py=hy;

@@ -7,6 +7,11 @@ device-verified without a play session.
 ## 0.9.0-alpha.1 (Christmas alpha candidate)
 
 Convergence, 2026-12-25 (real-ROM and unit; not played on a device):
+- New: worn gear counts. All 148 pieces are made of something (17 materials) and
+  take a share off blows and spells, slow or free the arm by what the class
+  carries, and are heard in Night Work. The gear page says so in words.
+- Creator: five borrowed heads (GAME 19, 22, 24, 27, 29) sat in the wrong row
+  with their own eyes over the hero's.
 - Creator: spiky hair has spikes (it was loose dots); bald and short hair are
   heads again (they were a cone in front and a
   tower behind), no headband beside the face or bare neck under borrowed hair, no

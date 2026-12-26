@@ -44,6 +44,7 @@ typedef struct {
     uint8_t pair;                   /* worn on both sides at once (eyes) */
     /* a garment: the parts of the body it clothes, a bit per SOM_LC_* region, in its colour and
      * its accent; how far boots and gloves rise, how far trousers reach; the hem below the waist */
+    char made[12];                  /* what it is made of (som_gear_load.h) */
     uint8_t rank;                   /* how rare it is where gear is found (som_found_gear.h): 1 common .. 4 legendary */
     char about[33];                 /* the equip menu's line about it */
     uint16_t cloth,trim;uint8_t rise,drop,skirt,flare,open;
@@ -278,6 +279,7 @@ static inline unsigned som_look_pack_parse(SomLookLibrary *l,const char *text){
         if(!a){if(!skip)SOM_LOOK_BAD("line %u: \"%s\" outside an asset",line_no,k);continue;}
         if(!strcmp(k,"name")&&got>=2)snprintf(a->name,sizeof(a->name),"%.23s",strstr(s,w1));
         else if(!strcmp(k,"about")&&got>=2)snprintf(a->about,sizeof(a->about),"%.32s",strstr(s,w1));
+        else if(!strcmp(k,"made")&&got>=2)snprintf(a->made,sizeof(a->made),"%.11s",w1);
         else if(!strcmp(k,"rank")){
             const int r=atoi(w1);
             if(r<1||r>4)SOM_LOOK_BAD("%s: rank 1 to 4",a->id);else a->rank=(uint8_t)r;

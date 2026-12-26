@@ -3448,13 +3448,13 @@ static void som_perks_hero(uint8_t *ram,unsigned who){
      * ticking) is not "the first hit of the fight". The blow's monster is
      * the one countered, not whoever stands nearest. */
     static uint32_t hit_cursor[SOM_PARTY_MEMBERS];
-    int struck=0,striker=-1;
+    int struck=0,striker=-1,spell=0;
     {
         const SomCombatEvent *e;
         while((e=som_cev_next(&combat,&hit_cursor[who]))){
             if(e->kind!=SOM_CEV_DAMAGE||e->target!=who)continue;
             if(e->src!=SOM_CSRC_MONSTER&&e->src!=SOM_CSRC_SPELL)continue;
-            struck=1;
+            struck=1;spell=e->src==SOM_CSRC_SPELL;
             if(e->src==SOM_CSRC_MONSTER&&e->owner>=3u&&e->owner<SOM_CEV_ACTORS)striker=(int)e->owner-3;
         }
     }
@@ -3476,6 +3476,14 @@ static void som_perks_hero(uint8_t *ram,unsigned who){
         if(back){
             now_hp+=back;som_put_word(hero+0x182,(uint16_t)now_hp);
             fprintf(stderr,"[som-ai] SHIELD of %s takes %u of %u\n",som_party_names[who],back,prev-now_hp+back);
+        }
+    }
+    if(hurt&&now_hp<prev){                                /* what he wears: armour against blows, ward against spells */
+        const SomLoadEffect worn=som_gear_effect(who,som_disc_member_class(&disciplines,who));
+        const unsigned lost=prev-now_hp,off=(lost*(unsigned)(spell?worn.spell:worn.blow)+50u)/100u,back=off<lost?off:lost-1u;
+        if(back){
+            now_hp+=back;som_put_word(hero+0x182,(uint16_t)now_hp);
+            fprintf(stderr,"[som-ai] WORN %s: %s %u -> %u\n",som_party_names[who],spell?"spell":"blow",lost,lost-back);
         }
     }
     if(som_psi_mirror_hero(ram,who)&&hurt){som_put_word(hero+0x182,(uint16_t)prev);now_hp=prev;}
@@ -13001,6 +13009,12 @@ static void som_style_frame(uint8_t *ram){
  * cut a heavy style adds past the game's reach. */
 static void som_style_after(uint8_t *ram){
     if(!ram)return;
+    if(ram[0xE4]==1&&ram[0xE6]==0x0F&&ram[0xD0]==0&&!special_stage)for(unsigned who=0;who<SOM_PARTY_MEMBERS;who++){
+        static int carry[SOM_PARTY_MEMBERS];                       /* heavy gear slows the arm, light clothes free it */
+        uint8_t *o=ram+0xE000u+0x200u*who;
+        const int pace=o[0]==1u?som_gear_effect(who,som_disc_member_class(&disciplines,who)).pace:0;
+        if(pace)o[0x1ED]=som_style_cooldown(o[0x1ED],(unsigned)(100+pace),&carry[who]);else carry[who]=0;
+    }
     if(lock_slot>=0)som_lock_frame(ram);
     som_lock_frame2(ram);
     uint8_t *hero=ram+0xE000u;
@@ -19972,6 +19986,15 @@ static void som_act_pages_draw(uint8_t *pixels,unsigned width,unsigned height,si
             (void)som_gear_line(&gear_menu,&styles,cls,0u,-1,0u,lines[0]);inks[0]=white;
             for(n=1;n<SOM_ACT_PAGE_LINES&&som_wear_line(&look_lib,&look_found,&a,who,gear_menu.occasion,(unsigned)gear_menu.row-SOM_GEAR_ROWS,n,lines[n]);n++)
                 inks[n]=n==1u?gold:n>=2u+SOM_WEAR_ROWS?note:som_act_ink(lines[n],white);
+            const unsigned at=2u+SOM_WEAR_ROWS,row=(unsigned)gear_menu.row-SOM_GEAR_ROWS;
+            const SomLoad all=som_load_of(&look_lib,&a);
+            if(n>at){som_load_line(&all,cls,lines[at]);inks[at]=gold;}                  /* what it all does, then the piece */
+            if(row>=1u&&row<=SOM_GEAR_SLOTS&&a.item[som_gear_slots[row-1u]].id[0]){
+                const int piece=som_look_find(&look_lib,a.item[som_gear_slots[row-1u]].id);
+                int list[SOM_LOOK_ASSETS];unsigned worn_at=0;
+                const unsigned of=som_gear_owned(&look_lib,&look_found,som_gear_slots[row-1u],who,a.item[som_gear_slots[row-1u]].id,list,&worn_at);
+                if(piece>=0&&n>at+3u)som_load_piece_lines(&look_lib.asset[piece],a.item[som_gear_slots[row-1u]].side,worn_at,of,lines[at+1u],lines[at+3u]);
+            }
             som_act_page_draw(pixels,width,height,pitch,tab,lines,inks,n);
             som_gear_doll(pixels,width,height,pitch);
             return;

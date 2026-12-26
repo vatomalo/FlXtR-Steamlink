@@ -270,6 +270,7 @@ end
 asset head.circlet
 name Circlet
 slot head
+made bronze
 rank 3
 mirror safe
 hat
@@ -286,6 +287,7 @@ end
 asset head.horns
 name Horns
 slot head
+made bone
 rank 3
 mirror safe
 hat
@@ -315,6 +317,7 @@ end
 asset head.feather
 name Feather
 slot head
+made leather
 sided
 hat
 colour 58a8d8
@@ -351,6 +354,7 @@ end
 asset head.hat
 name Straw hat
 slot head
+made straw
 mirror safe
 hat
 colour d8b060
@@ -389,6 +393,7 @@ end
 asset head.goggles
 name Goggles
 slot head
+made leather
 rank 2
 mirror safe
 hat
@@ -411,6 +416,7 @@ end
 asset face.patch
 name Eyepatch
 slot face
+made leather
 sided
 covers eye
 colour 3c3c48
@@ -437,6 +443,7 @@ end
 asset face.glasses
 name Glasses
 slot face
+made crystal
 mirror safe
 view front face -4 -1
 |.ooo..ooo.
@@ -453,6 +460,7 @@ end
 asset face.mask
 name Cloth mask
 slot face
+made linen
 mirror safe
 colour 4a5a86
 view front face -4 2 spare-hair
@@ -628,6 +636,7 @@ end
 asset neck.pendant
 name Pendant
 slot neck
+made bronze
 mirror safe
 accent f4d060
 view front neck -2 1 spare-hair
@@ -645,6 +654,7 @@ end
 asset neck.scarf
 name Scarf
 slot neck
+made wool
 mirror safe
 colour c84038
 view front neck -5 0 spare-hair
@@ -673,6 +683,7 @@ end
 asset shoulder.plate
 name Shoulder plate
 slot shoulder
+made steel
 rank 2
 sided
 colour 8c98a8
@@ -700,6 +711,7 @@ end
 asset shoulder.fur
 name Fur collar
 slot shoulder
+made fur
 rank 2
 mirror safe
 colour a08c70
@@ -724,6 +736,7 @@ end
 asset cloak.long
 name Long cloak
 slot cloak
+made wool
 rank 2
 mirror safe
 colour 8a2c38
@@ -775,6 +788,7 @@ end
 asset cloak.short
 name Short cape
 slot cloak
+made wool
 mirror safe
 colour 36507e
 accent e0b850
@@ -801,6 +815,7 @@ end
 asset waist.sash
 name Sash
 slot waist
+made silk
 mirror safe
 colour d0a038
 view front waist -5 -1 spare-skin
@@ -819,6 +834,7 @@ end
 asset waist.satchel
 name Satchel
 slot waist
+made leather
 sided
 colour 9a6a3c
 accent e0c080
@@ -860,6 +876,7 @@ end
 asset waist.sword
 name Sheathed blade
 slot waist
+made steel
 rank 2
 sided
 colour 5a3a2c
@@ -897,6 +914,7 @@ end
 asset top.tunic
 name Tunic
 slot top
+made linen
 mirror safe
 colour 4a7a48
 accent 7a5230
@@ -912,6 +930,7 @@ end
 asset top.jacket
 name Jacket
 slot top
+made leather
 mirror safe
 colour 3a5a96
 accent ece4d0
@@ -929,6 +948,7 @@ end
 asset top.robe
 name Robe
 slot top
+made wool
 rank 2
 mirror safe
 colour 6a4a9a
@@ -948,6 +968,7 @@ end
 asset top.coat
 name Long coat
 slot top
+made leather
 rank 2
 mirror safe
 colour 5a4a42
@@ -967,6 +988,7 @@ end
 asset top.vest
 name Vest
 slot top
+made leather
 mirror safe
 colour 8a4438
 accent ece4d0
@@ -983,6 +1005,7 @@ end
 asset top.dress
 name Dress
 slot top
+made linen
 rank 2
 mirror safe
 colour d06a8c
@@ -1004,6 +1027,7 @@ end
 asset top.gown
 name Gown
 slot top
+made silk
 rank 3
 mirror safe
 colour 3e6aa8
@@ -1019,6 +1043,7 @@ end
 asset top.mail
 name Chain mail
 slot top
+made chain
 rank 2
 mirror safe
 colour 9aa2b0
@@ -1056,6 +1081,7 @@ end
 asset top.plate
 name Breastplate
 slot top
+made steel
 rank 3
 mirror safe
 colour b8c0cc
@@ -1089,6 +1115,7 @@ end
 asset top.gi
 name Training gi
 slot top
+made linen
 mirror safe
 colour ece8dc
 accent 2c2a34
@@ -1111,6 +1138,7 @@ end
 asset top.apron
 name Work apron
 slot top
+made leather
 mirror safe
 colour 9a6a44
 accent e8e0cc
@@ -1130,6 +1158,7 @@ end
 asset top.rags
 name Patched rags
 slot top
+made linen
 mirror safe
 colour 8a7a62
 accent 5c6a54
@@ -1146,6 +1175,7 @@ end
 asset top.tabard
 name Tabard
 slot top
+made wool
 rank 2
 mirror safe
 colour b03a3a
@@ -1165,6 +1195,7 @@ end
 asset top.sailor
 name Striped shirt
 slot top
+made linen
 mirror safe
 colour ece8dc
 accent 3a5aa0
@@ -1197,12 +1228,14 @@ end
 asset legs.trousers
 name Trousers
 slot legwear
+made linen
 colour 5a5048
 cloth lower
 end
 asset legs.shorts
 name Shorts
 slot legwear
+made linen
 colour 6a7a4a
 cloth lower
 drop 2
@@ -1210,6 +1243,7 @@ end
 asset legs.skirt
 name Skirt
 slot legwear
+made linen
 colour a03a54
 accent f0e0c0
 cloth lower
@@ -1219,6 +1253,7 @@ end
 asset legs.longskirt
 name Long skirt
 slot legwear
+made wool
 colour 44608a
 accent e8d8a8
 cloth lower
@@ -1227,6 +1262,7 @@ end
 asset legs.greaves
 name Greaves
 slot legwear
+made steel
 rank 2
 mirror safe
 colour aab2c0
@@ -1239,6 +1275,7 @@ end
 asset legs.hakama
 name Hakama
 slot legwear
+made silk
 rank 2
 colour 34364a
 cloth lower
@@ -1247,12 +1284,14 @@ end
 asset gloves.short
 name Gloves
 slot gloves
+made leather
 colour 6a4630
 cloth gloves
 end
 asset gloves.long
 name Long gloves
 slot gloves
+made leather
 colour e8e4e0
 cloth gloves
 rise 4
@@ -1260,6 +1299,7 @@ end
 asset gloves.gauntlet
 name Gauntlets
 slot gloves
+made iron
 rank 2
 colour a8b0be
 cloth gloves
@@ -1268,18 +1308,21 @@ end
 asset gloves.sleeves
 name Long sleeves
 slot gloves
+made linen
 colour e8e0d0
 cloth sleeves
 end
 asset boots.low
 name Shoes
 slot boots
+made leather
 colour 5a3a28
 cloth feet
 end
 asset boots.high
 name High boots
 slot boots
+made leather
 colour 4a3024
 cloth feet
 rise 3
@@ -1287,6 +1330,7 @@ end
 asset boots.plated
 name Plated boots
 slot boots
+made iron
 rank 2
 colour a8b0be
 cloth feet
@@ -1295,12 +1339,14 @@ end
 asset head.hood
 name Hood
 slot head
+made wool
 colour 4a4a5a
 cloth hair headwear
 end
 asset head.bandana
 name Bandana
 slot head
+made linen
 mirror safe
 hat
 colour b83a3a
@@ -1318,6 +1364,7 @@ end
 asset head.wrap
 name Head wrap
 slot head
+made linen
 mirror safe
 hat
 colour e4d8bc

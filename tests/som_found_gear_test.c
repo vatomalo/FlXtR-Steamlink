@@ -2,11 +2,46 @@
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
-#include "../src/som_found_gear.h"
+#include "../src/som_gear_load.h"
 #include "../src/som_look_base.h"
 static SomLookLibrary lib;
+/* A look in these pieces. */
+static SomLoad worn(const char *const *id){
+    SomAppearance a;som_appearance_init(&a);
+    for(;*id;id++){const int i=som_look_find(&lib,*id);assert(i>=0);som_look_id_set(a.item[lib.asset[i].slot].id,*id);}
+    return som_load_of(&lib,&a);
+}
+static void what_it_does(void){
+    unsigned used[SOM_MATERIAL_KINDS]={0},ninja=2,sword=0;
+    for(unsigned i=0;i<lib.count;i++)if(som_gear_slot(lib.asset[i].slot)){
+        const SomMaterialKind *m=som_material_kind(lib.asset[i].made);char line[33],what[33];
+        assert(m);used[m-som_material_kinds]++;
+        som_load_piece_lines(&lib.asset[i],1u,14u,14u,what,line);assert(strlen(line)<=32u&&strstr(line,"Din ")&&strstr(what,"14/14"));
+    }
+    for(unsigned i=0;i<SOM_MATERIAL_KINDS;i++)assert(used[i]);
+    const char *plate[]={"head.faceguard","neck.plate","shoulder.plate","top.plate","gloves.plated","legs.plated","boots.plated",NULL};
+    const char *night[]={"head.wrap","neck.windscarf","cloak.mist","top.shadowsuit","gloves.wraps","legs.nightweave","boots.tabi",NULL};
+    const char *mage[]={"face.lens","neck.crystal","cloak.greatscroll","top.elder","gloves.sealed","legs.hakama",NULL};
+    const char *bare[]={NULL};
+    const SomLoad p=worn(plate),n=worn(night),g=worn(mage),b=worn(bare);char line[33];
+    const SomLoadEffect none=som_load_effect(&b,sword),ps=som_load_effect(&p,sword),pn=som_load_effect(&p,ninja),nn=som_load_effect(&n,ninja),ms=som_load_effect(&g,3);
+    printf("plate: blow %d spell %d speed %d (ninja %d) ears %d; night: %d %d %d ears %d; mage: %d %d %d\n",ps.blow,ps.spell,ps.pace,pn.pace,ps.ears,nn.blow,nn.spell,nn.pace,nn.ears,ms.blow,ms.spell,ms.pace);
+    assert(!none.blow&&!none.spell&&!none.pace&&none.ears==100);          /* who wears nothing found plays as before */
+    assert(ps.blow>=18&&ps.blow<=25&&ps.pace==0&&ps.ears>=130);           /* plate protects, is loud, and a Swordsman carries it */
+    assert(pn.pace<=-15&&pn.blow==ps.blow);                               /* a Ninja in plate is protected and slow */
+    assert(nn.pace==6&&nn.ears<=85&&nn.blow<ps.blow/2);                   /* light clothes: fast, quiet, thin */
+    assert(ms.spell>ms.blow&&ms.spell>=12&&ps.spell<5);
+    /* better work: more armour, less weight, never another material's league */
+    SomLookAsset a;memset(&a,0,sizeof(a));a.slot=SOM_LS_TOP;strcpy(a.made,"iron");
+    a.rank=1;const SomLoad one=som_load_piece(&a);a.rank=4;const SomLoad four=som_load_piece(&a);
+    strcpy(a.made,"linen");const SomLoad cloth=som_load_piece(&a);
+    assert(four.armour>one.armour&&four.weight<one.weight&&four.armour<one.armour*3/2&&cloth.armour*2<one.armour);
+    for(unsigned c=0;c<=SOM_DISCIPLINE_COUNT;c++){som_load_line(&p,c,line);assert(strlen(line)<=32u);}
+    som_load_line(&b,0,line);assert(!strcmp(line,"  Plain clothes"));
+}
 int main(void){
     assert(som_look_pack_parse(&lib,som_look_base)&&!lib.errors);
+    what_it_does();
     unsigned gear=0,ranks[5]={0},slots[SOM_GEAR_SLOTS]={0};
     for(unsigned i=0;i<lib.count;i++){
         const SomLookAsset *a=&lib.asset[i];

@@ -236,6 +236,7 @@ static inline unsigned spy_toward(int dx,int dy){return abs(dx)>abs(dy)?dx>0?SPY
 static inline void spy_look_at(SpyGuard *g,int x,int y){g->goal[0]=(uint8_t)(x/16);g->goal[1]=(uint8_t)(y/16);g->left=300u;}
 /* One frame of one guard's senses. `pace`: SPY_STILL, SPY_WALKS, SPY_RUNS.
  * Returns the new state when it changed, else SPY_STATES. */
+static int spy_ears=100;                    /* how far the hero is heard, in 100: what he wears */
 static inline unsigned spy_sense(SpyGuard *g,const SntTown *t,int hx,int hy,unsigned light,unsigned pace,int *seen_out){
     if(g->state==SPY_DOWN)return SPY_STATES;
     const int d=spy_dist(hx-g->x,hy-g->y),seen=spy_sees(g,t,hx,hy,light);
@@ -247,8 +248,8 @@ static inline unsigned spy_sense(SpyGuard *g,const SntTown *t,int hx,int hy,unsi
     }
     unsigned up=0;
     if(seen){const int range=spy_sight(light);up=d<30?48u:3u+(unsigned)(range>d?(range-d)/6:0);if(g->state==SPY_SEARCH)up*=2u;}
-    else if(pace==SPY_RUNS&&d<SPY_RUN_HEARD)up=6u;
-    else if(pace==SPY_WALKS&&d<SPY_WALK_HEARD)up=1u;
+    else if(pace==SPY_RUNS&&d<SPY_RUN_HEARD*spy_ears/100)up=6u;
+    else if(pace==SPY_WALKS&&d<SPY_WALK_HEARD*spy_ears/100)up=1u;
     if(up){g->doubt=(uint16_t)(g->doubt+up>SPY_SURE?SPY_SURE:g->doubt+up);}
     else if(g->doubt)g->doubt--;
     if(g->doubt>=SPY_SURE&&seen){g->state=SPY_ALERT;g->lost=0;spy_look_at(g,hx,hy);return SPY_ALERT;}   /* only eyes make it sure */
@@ -266,7 +267,7 @@ static inline int spy_hears_cry(SpyGuard *g,int x,int y,int reach){
     g->state=SPY_SEARCH;g->wait=20u;spy_look_at(g,x,y);return 1;
 }
 /* How far the hero is heard now, for the ring on the ground. */
-static inline int spy_loud(unsigned pace){return pace==SPY_RUNS?SPY_RUN_HEARD:pace==SPY_WALKS?SPY_WALK_HEARD:0;}
+static inline int spy_loud(unsigned pace){return (pace==SPY_RUNS?SPY_RUN_HEARD:pace==SPY_WALKS?SPY_WALK_HEARD:0)*spy_ears/100;}
 /* May this blow end it? It must not know: calm or wondering, and the one who
  * strikes out of its sight, close by. */
 static inline int spy_silent(const SpyGuard *g,int hx,int hy,unsigned light){

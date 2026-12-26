@@ -1,0 +1,45 @@
+# Worn gear counts in a fight: rabites beside him strike a Swordsman in found
+# plate, and each blow takes less HP than it dealt.
+#! expect-log WORN BOY: blow [0-9]+ -> [0-9]+
+#! start rabites.state
+expect u16 00DC == 130
+cmd camera_off
+frames 60
+cmd class_0
+monster 2 200 -200
+cmd gear_none
+cmd gear_give_top.plate
+cmd look_item_0_top_top.plate_left
+cmd gear_give_legs.plated
+cmd look_item_0_legwear_legs.plated_left
+cmd gear_give_head.faceguard
+cmd look_item_0_head_head.faceguard_left
+frames 30
+monster 0 20 0
+monster 1 -20 0
+frames 60
+monster 0 20 0
+monster 1 -20 0
+frames 60
+monster 0 20 0
+monster 1 -20 0
+frames 60
+monster 0 20 0
+monster 1 -20 0
+frames 60
+monster 0 20 0
+monster 1 -20 0
+frames 60
+monster 0 20 0
+monster 1 -20 0
+frames 60
+monster 0 20 0
+monster 1 -20 0
+frames 60
+monster 0 20 0
+monster 1 -20 0
+frames 60
+monster 0 20 0
+monster 1 -20 0
+frames 60
+shot armoured

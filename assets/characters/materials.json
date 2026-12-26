@@ -1,0 +1,19 @@
+[
+ {"id": "linen",   "name": "linen",        "armour": 1, "ward": 1, "weight": 1, "noise": 0},
+ {"id": "silk",    "name": "silk",         "armour": 0, "ward": 3, "weight": 0, "noise": 0},
+ {"id": "wool",    "name": "wool",         "armour": 1, "ward": 2, "weight": 2, "noise": 0},
+ {"id": "leather", "name": "leather",      "armour": 2, "ward": 1, "weight": 2, "noise": 1},
+ {"id": "fur",     "name": "fur",          "armour": 2, "ward": 2, "weight": 3, "noise": 0},
+ {"id": "straw",   "name": "straw",        "armour": 1, "ward": 1, "weight": 1, "noise": 2},
+ {"id": "paper",   "name": "charm paper",  "armour": 0, "ward": 4, "weight": 0, "noise": 1},
+ {"id": "bamboo",  "name": "bamboo",       "armour": 2, "ward": 1, "weight": 1, "noise": 3},
+ {"id": "wood",    "name": "wood",         "armour": 2, "ward": 2, "weight": 3, "noise": 3},
+ {"id": "bone",    "name": "bone",         "armour": 3, "ward": 2, "weight": 3, "noise": 2},
+ {"id": "chain",   "name": "chain",        "armour": 3, "ward": 0, "weight": 4, "noise": 3},
+ {"id": "iron",    "name": "iron",         "armour": 4, "ward": 0, "weight": 6, "noise": 4},
+ {"id": "steel",   "name": "steel",        "armour": 5, "ward": 0, "weight": 6, "noise": 4},
+ {"id": "bronze",  "name": "bronze",       "armour": 4, "ward": 1, "weight": 6, "noise": 5},
+ {"id": "crystal", "name": "crystal",      "armour": 1, "ward": 5, "weight": 3, "noise": 2},
+ {"id": "dusk",    "name": "dusk weave",   "armour": 2, "ward": 3, "weight": 1, "noise": 0},
+ {"id": "relic",   "name": "old alloy",    "armour": 4, "ward": 3, "weight": 3, "noise": 1}
+]

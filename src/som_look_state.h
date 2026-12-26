@@ -2,7 +2,8 @@
  * (after the hair and head packs). look_own is the only copy; look_hair is
  * the hairstyle's place in the packs loaded now, derived from its id. */
 #include <dirent.h>
-#include "som_found_gear.h"
+#include "som_gear_load.h"
+static unsigned look_load_of[SOM_PARTY_MEMBERS];static SomLoad look_load[SOM_PARTY_MEMBERS];   /* what the worn gear adds up to; of: assets then + 1 */
 static SomAppearance party_look[SOM_PARTY_MEMBERS];    /* as worn now: look_own with the occasion's outfit */
 static SomAppearance look_own[SOM_PARTY_MEMBERS];      /* the character's look, edited and saved */
 static SomWardrobe look_wardrobe[SOM_PARTY_MEMBERS];   /* outfits for occasions, edited and saved */
@@ -67,6 +68,7 @@ static void som_look_dressed(unsigned who){
     look_wearing[who]=(uint8_t)som_wardrobe_pick(&look_wardrobe[who],look_first,look_second);
     party_look[who]=look_own[who];
     if(look_wearing[who])som_dress_put(&look_wardrobe[who].d[look_wearing[who]],&party_look[who]);
+    look_load_of[who]=0;
 }
 /* The only way a look changes. */
 static void som_look_set(unsigned who,const SomAppearance *a){
@@ -86,6 +88,13 @@ static SomBodyCache body_cache;
 static int som_look_shaped(unsigned who){int8_t s[SOM_SH_COUNT];return who<SOM_PARTY_MEMBERS&&som_appearance_shape(&party_look[who],s);}
 static const SomBodyShaped *som_look_body(SomBodyCache *cache,const SomAppearance *a,unsigned who,const uint8_t img[SOM_RIG_BOX][SOM_RIG_BOX],
                                           unsigned facing,const uint8_t *pal,unsigned *fit);
+/* What hero who's gear does for his class cls (som_gear_load.h), worked out when something changed. */
+static SomLoadEffect som_gear_effect(unsigned who,unsigned cls){
+    static const SomLoadEffect none={0,0,0,100};
+    if(who>=SOM_PARTY_MEMBERS||!look_lib.count)return none;
+    if(look_load_of[who]!=look_lib.count+1u){look_load[who]=som_load_of(&look_lib,&party_look[who]);look_load_of[who]=look_lib.count+1u;}
+    return som_load_effect(&look_load[who],cls);
+}
 static int som_look_on(unsigned who){return who<SOM_PARTY_MEMBERS&&som_look_active(&look_lib,&party_look[who]);}
 static int som_look_colours_set(const SomAppearance *a,unsigned hair){
     return a->skin||a->hair_colour||hair||a->colour[SOM_LC_SKIN].set||a->colour[SOM_LC_HAIR].set||a->colour[SOM_LC_HIGHLIGHT].set;

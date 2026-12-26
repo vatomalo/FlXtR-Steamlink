@@ -1,0 +1,39 @@
+# In plain clothes the same blows are what they always were.
+#! expect-no-log WORN
+#! start rabites.state
+expect u16 00DC == 130
+cmd camera_off
+frames 60
+cmd class_0
+monster 2 200 -200
+cmd gear_none
+frames 30
+monster 0 20 0
+monster 1 -20 0
+frames 60
+monster 0 20 0
+monster 1 -20 0
+frames 60
+monster 0 20 0
+monster 1 -20 0
+frames 60
+monster 0 20 0
+monster 1 -20 0
+frames 60
+monster 0 20 0
+monster 1 -20 0
+frames 60
+monster 0 20 0
+monster 1 -20 0
+frames 60
+monster 0 20 0
+monster 1 -20 0
+frames 60
+monster 0 20 0
+monster 1 -20 0
+frames 60
+monster 0 20 0
+monster 1 -20 0
+frames 60
+expect u16 E182 < 292
+shot plain

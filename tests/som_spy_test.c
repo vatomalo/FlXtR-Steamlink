@@ -26,6 +26,8 @@ static void rounds(SpyJob *j,const SntTown *t){
     }
 }
 int main(int argc,char **argv){
+    /* what he wears is heard: plate further than cloth */
+    {const int plain=spy_loud(SPY_RUNS);spy_ears=147;assert(spy_loud(SPY_RUNS)>plain);spy_ears=75;assert(spy_loud(SPY_RUNS)<plain&&!spy_loud(SPY_STILL));spy_ears=100;assert(spy_loud(SPY_RUNS)==plain);}
     static SntTown t;open_ground(&t);
     /* eyes: ahead, not behind; farther in the light; never through a wall */
     SpyGuard g;memset(&g,0,sizeof(g));g.x=16*15+8;g.y=16*20+8;g.dir=SPY_RIGHT;

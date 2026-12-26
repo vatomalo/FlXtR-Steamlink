@@ -55,8 +55,23 @@ Head, face, neck, shoulder, back, body, waist, hands, legs and feet are found in
 the game (`src/som_found_gear.h` the rules, `src/som_gear_play.h` the play) and
 put on in the equip menu: ring, ACT, Gear, down past the weapons. Left and Right
 go through what is found for the slot, Y puts a one-sided piece on the other
-side, X is the next hero. One find serves the whole party. Gear is looks only:
-it changes no numbers.
+side, X is the next hero. One find serves the whole party.
+
+Gear counts (`src/som_gear_load.h`, 2026-12-26). Every piece is `made` of one of
+17 materials (`assets/characters/materials.json`); the material, how much of the
+body its slot covers and its rank give its numbers, none are written by hand:
+
+| Menu | What it does |
+|---|---|
+| Guard | off blows, 25 in 100 at most |
+| Ward | off spells, 25 in 100 at most |
+| Load | over what the class carries the arm slows, to -20; dressed lightly: +6 |
+| Din | how far guards hear steps in Night Work, 60 to 150 in 100 |
+
+A Swordsman carries full plate, a Ninja in it is 20 in 100 slower and loud.
+Nothing found worn: everything as before. It takes HP back after the blow, so a
+blow that kills still kills. Not yet: value, repair, crafting, weapons as items,
+what townsfolk and generals wear counting for them.
 
 | From | Chance | Mostly |
 |---|---|---|

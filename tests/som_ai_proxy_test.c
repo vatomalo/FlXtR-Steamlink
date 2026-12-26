@@ -2937,9 +2937,13 @@ int main(void){
             const uint16_t xb=(uint16_t)(1u<<RETRO_DEVICE_ID_JOYPAD_X);
             disciplines.selected=1;hero[0x180]=0x80;hero[0x010]=0x82;hero[0x0E]=0;hero[0x1E4]=0;
             som_combo_clear();
-            /* X is Intercept since 2026-11-27: nothing coming is a whiff */
+            /* X is Intercept since 2026-11-27. Pressed early it waits for the blow (2026-12-26);
+             * when nothing comes it is a whiff after all, and X is locked for a while. */
             mocked_buttons=xb;som_input_poll();
-            assert(bash_stage==SOM_BASH_NONE&&!flykick.active&&icpt_party[0].locked_until>frame_number);
+            assert(bash_stage==SOM_BASH_NONE&&!flykick.active);
+            assert(icpt_party[0].armed_until>frame_number&&icpt_party[0].locked_until<=frame_number);
+            frame_number=icpt_party[0].armed_until+1ul;som_intercept_frame(ram);
+            assert(!icpt_party[0].armed_until&&icpt_party[0].locked_until>frame_number);
             assert(som_input_state(0,RETRO_DEVICE_JOYPAD,0,RETRO_DEVICE_ID_JOYPAD_X)==0);
             /* the flying kick itself stays (the AI's) */
             assert(som_flykick_start(ram));

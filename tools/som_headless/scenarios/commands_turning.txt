@@ -1,0 +1,42 @@
+# Command moves count towards the monster however the hero stood before: he looks
+# up, the Rabite is on his right, right, right + B is the level-7 command; then
+# left, right + B (away, toward) the level-6 one; and with nobody near a double
+# tap is a command as well.
+#! expect-log MONK Rising Chi level 7
+#! expect-log MONK Rising Chi level 7[\s\S]*MONK Fist Storm level 6[\s\S]*MONK Rising Chi level 7
+#! start rabites.state
+expect u16 00DC == 130
+cmd camera_off
+cmd class_1
+frames 60
+monster 1 -200 200
+monster 2 200 -200
+hold UP 2
+frames 20
+monster 0 60 0
+poke E782 240
+poke E783 3
+hold RIGHT 2
+frames 4
+hold RIGHT 2
+frames 2
+hold RIGHT,B 2
+frames 150
+hold UP 2
+frames 60
+monster 0 60 0
+poke E782 240
+poke E783 3
+hold LEFT 2
+frames 4
+hold RIGHT,B 2
+frames 150
+monster 0 -300 -200
+hold UP 2
+frames 60
+hold RIGHT 2
+frames 4
+hold RIGHT 2
+frames 2
+hold RIGHT,B 2
+frames 120

@@ -1,0 +1,61 @@
+# X at a full meter is a super: it cancels the strike that plays into the class's
+# rush of power moves on the monster in front (src/som_super_rush.h), and X again
+# is the finisher with its own move. The Monk's eight, then the Ninja's six from
+# every side; the monster loses HP to them and he is not hurt.
+#! expect-log ULTIMATE BOY HUNDRED FISTS begins
+#! expect-log RUSH BOY HUNDRED FISTS 8 of 8
+#! expect-log RUSH BOY over after 8 of 8: complete
+#! expect-log ULTIMATE BOY HUNDRED FISTS ends with
+#! expect-log RUSH BOY HISATSU 6 of 6
+#! start rabites.state
+cmd camera_off
+frames 30
+snapshot base.state
+cmd class_1
+frames 60
+monster 1 -200 200
+monster 2 200 -200
+monster 0 30 0
+poke E782 240
+poke E783 3
+hold RIGHT,B 2
+frames 8
+cmd super_full
+hold X 2
+frames 4
+shot rush1
+frames 10
+shot rush2
+frames 11
+shot rush3
+frames 11
+shot rush4
+frames 80
+expect u16 E782 <= 960
+hold X 2
+frames 6
+shot finish1
+frames 14
+shot finish2
+frames 150
+expect u8 E01C == 0
+load base.state
+frames 20
+cmd class_2
+frames 60
+monster 1 -200 200
+monster 2 200 -200
+monster 0 30 0
+poke E782 240
+poke E783 3
+hold RIGHT 2
+cmd super_full
+hold X 2
+frames 6
+shot hisatsu1
+frames 14
+shot hisatsu2
+frames 14
+shot hisatsu3
+frames 120
+expect u16 E782 <= 960

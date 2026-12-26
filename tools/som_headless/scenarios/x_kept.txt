@@ -1,0 +1,20 @@
+# A jutsu pressed in the middle of the Ninja's string is kept and comes when the
+# strike is over (it was refused as busy).
+#! expect-log STRING Ninjutsu: strike
+#! expect-log X kept through the strike: now\n(.*\n){0,6}.*CAST BOY Katon
+#! expect-no-log JUTSU BOY refused: busy
+#! start rabites.state
+cmd camera_off
+cmd class_2
+frames 60
+monster 1 -200 200
+monster 2 200 -200
+monster 0 40 0
+poke E782 240
+poke E783 3
+poke E186 20
+poke E187 20
+hold RIGHT,B 2
+frames 6
+hold X 2
+frames 140

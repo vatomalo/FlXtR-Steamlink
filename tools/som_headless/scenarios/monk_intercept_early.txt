@@ -1,0 +1,17 @@
+# The Monk's X a little before the blow is held and meets it when it comes (it
+# was "Too early" and locked X); X is pressed every 20 frames with a Rabite beside him.
+#! expect-log INTERCEPT BOY ready for the blow
+#! expect-log ready for the blow.*\n(.*\n){0,40}.*INTERCEPT BOY monster 0: .*Intercept
+#! start rabites.state
+cmd camera_off
+cmd class_1
+frames 60
+monster 1 -200 200
+monster 2 200 -200
+monster 0 30 0
+poke E782 240
+poke E783 3
+repeat 30
+hold X 1
+frames 19
+end

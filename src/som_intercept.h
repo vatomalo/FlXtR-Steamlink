@@ -23,6 +23,8 @@
 #define SOM_ICPT_PERFECT 8ul       /* from this frame of the window on: perfect */
 #define SOM_ICPT_CHAIN 180ul       /* frames: the next intercept keeps the streak */
 #define SOM_ICPT_WHIFF 30ul        /* frames X is locked after a whiff */
+#define SOM_ICPT_ARM 14ul          /* X this long before the blow still meets it */
+#define SOM_ICPT_ARM_TELL 60ul     /* X on the wind-up mark waits for its blow */
 #define SOM_ICPT_STAND 20          /* px from the monster the Monk lands */
 #define SOM_ICPT_MONSTERS 0xE600u
 #define SOM_ICPT_OBJECT 0x200u
@@ -33,6 +35,7 @@ typedef struct {
     unsigned long opened[3];       /* frame its window opened, 0 = none */
     unsigned long last_at;         /* last intercept */
     unsigned long locked_until;    /* whiff lockout */
+    unsigned long armed_until;     /* X came early: met when the blow starts, 0 none */
     unsigned chain;                /* intercepts in the streak */
     unsigned long scan_at;
     unsigned map;
@@ -62,7 +65,7 @@ static inline void som_icpt_scan(SomIntercept *s,const uint8_t *ram,const uint8_
     const unsigned actor=(unsigned)(hero-(ram+0xE000u))/SOM_ICPT_OBJECT;
     if(s->scan_at&&(frame<s->scan_at||frame-s->scan_at>2u||s->map!=map||s->actor!=actor)){
         for(unsigned k=0;k<3u;k++){s->opened[k]=0;s->prev[k]=ram[SOM_ICPT_MONSTERS+SOM_ICPT_OBJECT*k+0x1C];}
-        s->chain=0;s->last_at=0;s->locked_until=0;
+        s->chain=0;s->last_at=0;s->locked_until=0;s->armed_until=0;
     }
     s->scan_at=frame;s->map=map;s->actor=actor;
     for(unsigned k=0;k<3u;k++){

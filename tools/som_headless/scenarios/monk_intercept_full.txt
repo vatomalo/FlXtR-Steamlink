@@ -1,7 +1,7 @@
 # The Monk, the meter full before every press: X while a bite is on its way is still Intercept (it
 # used to start or end the ultimate, and he took the bite); X with nothing coming
-# begins HUNDRED FISTS.
-#! expect-log ULTIMATE BOY HUNDRED FISTS begins
+# begins HUNDRED FISTS, on its wind-up as well.
+#! expect-log INTERCEPT BOY monster 0: [\s\S]*ULTIMATE BOY HUNDRED FISTS begins
 #! expect-log meter full \(test\)\n((?!.*ULTIMATE).*\n)*.*INTERCEPT BOY monster 0: .*Intercept
 #! expect-log INTERCEPT BOY window: monster 0 attacks
 #! start rabites.state
@@ -17,124 +17,12 @@ monster 0 36 0
 poke E782 240
 poke E783 3
 frames 30
+until u8 E61C == 128 900
+frames 3
+cmd super_full
+hold X 1
+frames 90
+expect u16 E182 >= 1
 cmd super_full
 hold X 1
 frames 30
-cmd super_full
-hold X 1
-frames 30
-cmd super_full
-hold X 1
-frames 30
-cmd super_full
-hold X 1
-frames 30
-cmd super_full
-hold X 1
-frames 30
-cmd super_full
-hold X 1
-frames 30
-cmd super_full
-hold X 1
-frames 30
-cmd super_full
-hold X 1
-frames 30
-cmd super_full
-hold X 1
-frames 30
-cmd super_full
-hold X 1
-frames 30
-cmd super_full
-hold X 1
-frames 30
-cmd super_full
-hold X 1
-frames 30
-cmd super_full
-hold X 1
-frames 30
-cmd super_full
-hold X 1
-frames 30
-cmd super_full
-hold X 1
-frames 30
-cmd super_full
-hold X 1
-frames 30
-cmd super_full
-hold X 1
-frames 30
-cmd super_full
-hold X 1
-frames 30
-cmd super_full
-hold X 1
-frames 30
-cmd super_full
-hold X 1
-monster 0 36 0
-frames 30
-cmd super_full
-hold X 1
-frames 30
-cmd super_full
-hold X 1
-frames 30
-cmd super_full
-hold X 1
-frames 30
-cmd super_full
-hold X 1
-frames 30
-cmd super_full
-hold X 1
-frames 30
-cmd super_full
-hold X 1
-frames 30
-cmd super_full
-hold X 1
-frames 30
-cmd super_full
-hold X 1
-frames 30
-cmd super_full
-hold X 1
-frames 30
-cmd super_full
-hold X 1
-frames 30
-cmd super_full
-hold X 1
-frames 30
-cmd super_full
-hold X 1
-frames 30
-cmd super_full
-hold X 1
-frames 30
-cmd super_full
-hold X 1
-frames 30
-cmd super_full
-hold X 1
-frames 30
-cmd super_full
-hold X 1
-frames 30
-cmd super_full
-hold X 1
-frames 30
-cmd super_full
-hold X 1
-frames 30
-cmd super_full
-hold X 1
-frames 30
-cmd super_full
-hold X 1
-shot end

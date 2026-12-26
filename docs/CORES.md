@@ -2,8 +2,9 @@
 
 Windows, Linux x86-64 and Steam Deck packages include a downloader under
 **Games → DOWNLOAD LIBRETRO CORES**. Select a core and press A/Enter.
-Downloads go into FlXtR's writable data/cores directory. Existing cores
-are preserved; the action installs missing cores rather than replacing them.
+Downloads go into FlXtR's writable data/cores directory. Pressing A on a
+managed official core refreshes it from the current official buildbot package.
+Untracked or locally modified cores are preserved and are not overwritten.
 
 The menu includes FCEUmm, Snes9x 2005, Snes9x, Gambatte, mGBA, PicoDrive,
 Genesis Plus GX, Beetle PSX, Stella, FinalBurn Neo, MAME 2003 Plus,
@@ -40,9 +41,10 @@ one exact ZIP member, no traversal/symlinks, x86-64 PE/ELF headers and a separat
 bounded load/API probe. Failed installs are not published. Per-core metadata
 records the URL, SHA-256 and installation time. Concurrent installs are locked.
 
-Errors appear in the UI and core-error.txt/catalog.log. If a new upstream core
-cannot load on the host, the existing installation is kept. A physical Steam Deck
-session and specific game/controller combinations still need user testing.
+Install and update results appear in the UI. Errors appear in the UI and
+core-error.txt/catalog.log. If a new upstream core cannot load on the host, the
+existing installation is kept. A physical Steam Deck session and specific
+game/controller combinations still need user testing.
 
 ## Steam Link
 

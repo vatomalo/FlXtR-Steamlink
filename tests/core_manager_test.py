@@ -59,6 +59,19 @@ class CoreTests(unittest.TestCase):
             Path('cores/fceumm_libretro.so').write_bytes(b'custom core')
             self.assertEqual(manager.install('fceumm'),'Existing core kept')
             self.assertEqual(Path('cores/fceumm_libretro.so').read_bytes(),b'custom core')
+    def test_managed_core_can_be_updated(self):
+        payloads=[self.archive([('fceumm_libretro.so',self.elf())]).getvalue(),
+                  self.archive([('fceumm_libretro.so',self.elf()+b'updated')]).getvalue()]
+        def download(url,stream):
+            stream.write(payloads.pop(0));stream.seek(0)
+        with patch.object(manager,'target',return_value=('linux','.so')),patch.object(manager,'download',side_effect=download),patch.object(manager.subprocess,'run') as run:
+            run.return_value.returncode=0
+            self.assertEqual(manager.install('fceumm'),'Core installed')
+            previous=Path('cores/fceumm_libretro.so').read_bytes()
+            self.assertEqual(manager.install('fceumm'),'Core updated')
+        self.assertNotEqual(Path('cores/fceumm_libretro.so').read_bytes(),previous)
+        self.assertEqual(json.loads(Path('cores/fceumm_libretro.so.json').read_text())['sha256'],
+                         __import__('hashlib').sha256(Path('cores/fceumm_libretro.so').read_bytes()).hexdigest())
     def test_failed_download_cleans_staging(self):
         def download(url,stream):raise OSError('network down')
         with patch.object(manager,'target',return_value=('linux','.so')),patch.object(manager,'download',side_effect=download):

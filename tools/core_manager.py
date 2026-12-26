@@ -151,6 +151,29 @@ def acquire_lock(directory):
         except OSError:file.close();raise ValueError('Another core install is running')
     return file
 
+def managed_core(destination, receipt, name, system, url, verify_digest=False):
+    """Only replace a core that this downloader previously installed."""
+    if not regular(destination) or not regular(receipt):
+        return False
+    try:
+        metadata=json.loads(receipt.read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return False
+    if not isinstance(metadata,dict):
+        return False
+    valid=(metadata.get('core')==name and metadata.get('platform')==system+'-x86_64'
+           and metadata.get('url')==url and isinstance(metadata.get('sha256'),str)
+           and len(metadata['sha256'])==64)
+    if not valid or not verify_digest:
+        return valid
+    digest=hashlib.sha256()
+    try:
+        with destination.open('rb') as binary:
+            for block in iter(lambda:binary.read(1024*1024),b''):digest.update(block)
+    except OSError:
+        return False
+    return digest.hexdigest()==metadata['sha256']
+
 def install(name):
     system,extension=target()
     if name not in dict(CORES):raise ValueError('Unknown core')
@@ -159,11 +182,16 @@ def install(name):
     filename=name+'_libretro'+extension
     destination=directory/filename
     url=f'https://{HOST}/nightly/{system}/x86_64/latest/{filename}.zip'
+    receipt=directory/(filename+'.json')
     with acquire_lock(directory):
+        existing_stat=None
         if os.path.lexists(destination):
             if not regular(destination):raise ValueError('Existing core is not a regular file')
-            # Preserve manually supplied cores and previous downloads.
-            return 'Existing core kept'
+            # Refresh only cores with our own matching receipt. A manually
+            # installed or edited binary is never silently replaced.
+            if not managed_core(destination,receipt,name,system,url,verify_digest=True):
+                return 'Existing core kept'
+            existing_stat=destination.lstat()
         temp_name=None
         try:
             with tempfile.TemporaryFile('w+b',dir=directory) as archive:
@@ -178,27 +206,39 @@ def install(name):
             if check.returncode:
                 detail=check.stderr.decode('utf-8',errors='replace').strip().splitlines()
                 raise ValueError('Core cannot load on this system: '+(detail[-1] if detail else 'missing dependencies'))
-            # Publication never overwrites a core, including a concurrent writer.
-            if os.name=='nt':os.rename(temp_name,destination)
+            # A managed install is atomically refreshed, but only if its file
+            # stayed the same since the receipt check. New installs never
+            # overwrite a file created concurrently.
+            if existing_stat is not None:
+                current=destination.lstat()
+                if (current.st_dev,current.st_ino)!=(existing_stat.st_dev,existing_stat.st_ino):
+                    raise ValueError('Core changed during update; existing core kept')
+                os.replace(temp_name,destination)
+                temp_name=None
+            elif os.name=='nt':os.rename(temp_name,destination)
             else:os.link(temp_name,destination)
             metadata={'core':name,'platform':system+'-x86_64','url':url,'sha256':digest,
                       'installed_at':int(time.time()),'api':1}
-            info=directory/(filename+'.json')
             with tempfile.NamedTemporaryFile('w',encoding='utf-8',dir=directory,delete=False) as out:
                 json.dump(metadata,out,indent=2);out.write('\n');meta_temp=Path(out.name)
-            os.replace(meta_temp,info)
+            try:os.replace(meta_temp,receipt)
+            finally:meta_temp.unlink(missing_ok=True)
             Path('games.json').unlink(missing_ok=True)
-            return 'Core installed'
+            return 'Core updated' if existing_stat is not None else 'Core installed'
         finally:
             if temp_name:temp_name.unlink(missing_ok=True)
 
 def listing(page):
-    _,extension=target()
+    system,extension=target()
     print(f'# pages={(len(CORES)+PAGE_SIZE-1)//PAGE_SIZE} total={len(CORES)}')
     for index,(name,title) in enumerate(CORES):
         if not (page-1)*PAGE_SIZE<=index<page*PAGE_SIZE:continue
         present=regular(Path('cores')/(name+'_libretro'+extension))
-        meta='INSTALLED / A KEEPS EXISTING CORE' if present else 'A INSTALL / RETROARCH REQUIRED'
+        filename=name+'_libretro'+extension
+        url=f'https://{HOST}/nightly/{system}/x86_64/latest/{filename}.zip'
+        managed=present and managed_core(Path('cores')/filename,Path('cores')/(filename+'.json'),name,system,url)
+        meta=('INSTALLED / A UPDATE OFFICIAL CORE' if managed else
+              'INSTALLED / A PRESERVE CUSTOM CORE' if present else 'A INSTALL / RETROARCH REQUIRED')
         print(f'{title}\t{meta}\t\t{name}\tcore-download\t{index+1}\t0\t0')
 
 def main():
@@ -211,7 +251,10 @@ def main():
     if args.probe:probe(args.probe);return
     if args.install:
         Path('core-error.txt').unlink(missing_ok=True)
-        install(args.install)
+        Path('core-result.txt').unlink(missing_ok=True)
+        result=install(args.install)
+        Path('core-result.txt').write_text(result,encoding='utf-8')
+        print(result)
     if args.install or args.list:listing(args.page)
     else:parser.error('Choose --list or --install')
 if __name__=='__main__':

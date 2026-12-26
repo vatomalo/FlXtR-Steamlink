@@ -1,5 +1,18 @@
 # Karaoke on Steam Link
 
+## Mandarin classics queue
+
+[`mandarin-classics-queue.tsv`](mandarin-classics-queue.tsv) is a 51-title
+curation queue with Traditional and Simplified titles, tone-marked title
+Pinyin, artist, era, and language. It emphasizes Andy Lau and male Mandarin
+classics from the 1970s through 1990s. The guest karaoke page exposes all 51
+titles. **Find karaoke** searches SkyLoft; **Add** queues an online result for
+playback and requests its paired Hanzi/Pinyin guide. **Queue SkyLoft download**
+downloads and prepares the full song on SkyLoft, then saves it in FlXtR's
+UltraStar library when ready. These tracks are generated as requested rather
+than preinstalled. A phone's Chinese keyboard or Pinyin can be used for free-form
+search.
+
 ## Generate a chart
 
 For a song with singing but no chart, run the generator on a desktop with

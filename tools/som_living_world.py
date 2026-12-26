@@ -221,14 +221,17 @@ class LivingWorld:
     def advance_all(self, now, flags=None):
         return {npc_id: self.advance(npc_id, now, flags) for npc_id in self.world.npcs}
 
-    def interrupt(self, npc_id, now, minutes=TALK_MINUTES, reason="talk"):
+    def interrupt(self, npc_id, now, minutes=TALK_MINUTES, reason="talk", flags=None):
         """The player talked to (or startled) the NPC: hold it, remember it."""
-        state = self.advance(npc_id, now)
-        state["interrupted_until"] = now.minutes + minutes
+        state = self.advance(npc_id, now, flags)
+        held_until = max(now.minutes, state["interrupted_until"])
+        state["interrupted_until"] = max(held_until, now.minutes + minutes)
         travel = state.get("travel")
-        if travel and travel["depart"] >= now.minutes:
-            shift = state["interrupted_until"] - travel["depart"]
-            travel["depart"] += shift
+        if travel:
+            # Preserve progress and count only newly paused minutes.
+            shift = state["interrupted_until"] - held_until
+            if travel["depart"] >= now.minutes:
+                travel["depart"] += shift
             travel["arrive"] += shift
         self.save_state(npc_id, state)
         self.remember(npc_id, now.minutes, reason)
@@ -419,7 +422,10 @@ def observe_once(world, wram, real=None, drivers=None):
         live = native.bind(native.decode_npcs(wram), spec.native) if spec.native else None
         place = world.desired_place(npc_id, state, map_id)
         driver = drivers.setdefault(npc_id, NativeDriver(world.world, npc_id))
-        command, reason = driver.plan(wram, place, map_id, state.get("activity"))
+        if now.minutes < state["interrupted_until"]:
+            command, reason = None, "interrupted"
+        else:
+            command, reason = driver.plan(wram, place, map_id, state.get("activity"))
         lines.append(f"{npc_id}: {state['activity']} -> "
                      f"{place.name + str(place.tile) if place else '-'}; live "
                      f"{'slot %d tile %s' % (live['slot'], live['tile']) if live else 'not loaded'}"
@@ -591,15 +597,16 @@ def run_loop(world, args):
             if daily is not None:
                 for npc_id, choice in daily.tick(world.clock.now(real)):
                     print(f"[living-world] director {npc_id}: {choice}", flush=True)
-            now, lines, commands = observe_once(world, wram, real, drivers)
             talking = talk_target(wram, None, world.world)
             if talking and talking != last_talk:
-                state = world.interrupt(talking, now)
+                now = world.clock.now(real)
+                state = world.interrupt(talking, now, flags=story_flags(wram))
                 line = world.context_line(talking, state, now)
                 print(f"[living-world] talk {talking} at {now.describe()}: {line}", flush=True)
                 if line and not args.no_messages:
                     link._request("msg " + line)
             last_talk = talking
+            now, lines, commands = observe_once(world, wram, real, drivers)
             if step % 20 == 1:
                 print("[living-world] " + now.describe() + " | " + " | ".join(lines), flush=True)
             for command in commands:

@@ -42,6 +42,19 @@ int main(void) {
     som_net_pad_poll(&live, 0);
     assert(!som_net_pad_active(&live, 0));
     som_net_pad_close(&live);
+    {   /* a slow host: taps, a double tap and a held button, all told within one frame */
+        SomPadLine l;memset(&l,0,sizeof(l));
+        som_pad_line_told(&l,1);som_pad_line_told(&l,1);som_pad_line_told(&l,0);
+        som_pad_line_told(&l,3);som_pad_line_told(&l,0);
+        const uint16_t want[6]={1,0,3,0,0,0};
+        for(unsigned i=0;i<6u;i++)assert(som_pad_line_frame(&l)==want[i]);
+        som_pad_line_told(&l,1);som_pad_line_told(&l,3);som_pad_line_told(&l,7);
+        assert(som_pad_line_frame(&l)==7&&!l.n);                    /* different buttons need not wait */
+        for(unsigned i=0;i<100u;i++)som_pad_line_told(&l,(uint16_t)(i&1u));
+        assert(l.n<=SOM_PAD_LINE);
+        uint16_t last=0;for(unsigned i=0;i<=SOM_PAD_LINE;i++)last=som_pad_line_frame(&l);
+        assert(last==1&&!l.n);                                      /* never far behind, and it ends where he is */
+    }
     puts("PASS: network player 2 pad");
     return 0;
 }

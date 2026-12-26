@@ -590,14 +590,16 @@ static uint32_t frame_hash(void){
     return hash;
 }
 
-/* SOM_HARNESS_REALTIME=1: sixty frames a second, for two games that talk (online_pair.py). */
+/* SOM_HARNESS_REALTIME=1: sixty frames a second, for two games that talk (online_pair.py);
+ * a larger number: that many (a slow host). */
 static void (*core_run)(void);
 static void run_realtime(void){
     static struct timespec next;struct timespec now;
     core_run();
     clock_gettime(CLOCK_MONOTONIC,&now);
     if(!next.tv_sec||now.tv_sec-next.tv_sec>1)next=now;
-    next.tv_nsec+=16666667;if(next.tv_nsec>=1000000000){next.tv_nsec-=1000000000;next.tv_sec++;}
+    static long step;if(!step){const char *e=getenv("SOM_HARNESS_REALTIME");const long v=e?atol(e):1;step=v>1&&v<=60?1000000000/v:16666667;}
+    next.tv_nsec+=step;if(next.tv_nsec>=1000000000){next.tv_nsec-=1000000000;next.tv_sec++;}
     clock_nanosleep(CLOCK_MONOTONIC,TIMER_ABSTIME,&next,NULL);
 }
 int main(int argc,char **argv){

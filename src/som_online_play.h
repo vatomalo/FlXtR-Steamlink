@@ -153,7 +153,8 @@ static int som_online_command(const char *c){
     if(sscanf(c,"enter_%31[0-9.:]_%7[A-Z]",at,code)==2)return son_address(at,SON_RELAY_PORT,&ip,&port)&&son_call(&online,ip,port,code,0,0,now);
     return 0;
 }
-static void som_online_forget(void){online_heard_n=0;online_flowing=0;online_leave=0;online_pad=0;if(online_picture)son_reset(online_picture);memset(&online_sound,0,sizeof(online_sound));}
+static SomPadLine online_line;                     /* host: the guest's buttons */
+static void som_online_forget(void){memset(&online_line,0,sizeof(online_line));online_heard_n=0;online_flowing=0;online_leave=0;online_pad=0;if(online_picture)son_reset(online_picture);memset(&online_sound,0,sizeof(online_sound));}
 /* Once a frame on both sides: the line, and its beginnings and ends. */
 static void som_online_tick(void){
     if(online.stage==SON_OFF&&!online_on)return;
@@ -184,10 +185,11 @@ static void som_online_tick(void){
     while((kind=son_hear(&online,&b,&n,now))!=0u){
         if(kind==SON_M_PAD&&n==2u){
             net_pad.owner_ip=0x7F000001u;net_pad.owner_port=0;net_pad.last_ms=now;
-            net_pad.buttons=(uint16_t)((b[0]|b[1]<<8)&~(1u<<RETRO_DEVICE_ID_JOYPAD_SELECT));
+            som_pad_line_told(&online_line,(uint16_t)((b[0]|b[1]<<8)&~(1u<<RETRO_DEVICE_ID_JOYPAD_SELECT)));
         }
         son_heard(&online,n);
     }
+    net_pad.buttons=som_pad_line_frame(&online_line);
 }
 static void som_online_send_picture(const void *data,unsigned w,unsigned h,size_t pitch){
     if(online.stage!=SON_ON||!online.host||!online_picture||!data)return;

@@ -24,6 +24,33 @@
 #define SOM_NET_PAD_RELEASE_MS 500u
 #define SOM_NET_PAD_OWNER_MS 3000u
 
+/* A friend's buttons in order. Several of his frames can arrive within one of
+ * the host's (a Steam Link that hosts makes far fewer than 60): taking only
+ * the last loses a tap, or-ing them makes one long press of a double tap. One
+ * frame takes changes until a button would change a second time; the rest
+ * waits. Never more than SOM_PAD_LINE states behind: then two become one. */
+#define SOM_PAD_LINE 8u
+typedef struct {uint16_t state[SOM_PAD_LINE],now,told;unsigned n;} SomPadLine;
+static inline void som_pad_line_told(SomPadLine *l,uint16_t buttons){
+    if(buttons==l->told)return;
+    l->told=buttons;
+    if(l->n==SOM_PAD_LINE){
+        for(unsigned i=1;i<SOM_PAD_LINE;i++)l->state[i-1u]=l->state[i];
+        l->n--;
+    }
+    l->state[l->n++]=buttons;
+}
+static inline uint16_t som_pad_line_frame(SomPadLine *l){
+    uint16_t changed=0;unsigned k=0;
+    for(;k<l->n;k++){
+        const uint16_t d=(uint16_t)(l->state[k]^l->now);
+        if(d&changed)break;
+        changed|=d;l->now=l->state[k];
+    }
+    for(unsigned i=k;i<l->n;i++)l->state[i-k]=l->state[i];
+    l->n-=k;
+    return l->now;
+}
 typedef struct {
     int fd;
     uint32_t owner_ip;            /* host order; 0 = nobody */

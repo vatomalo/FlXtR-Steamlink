@@ -177,6 +177,24 @@ Changed for it: `patches/...-fast-tiles.patch` (tiles four pixels at a time,
 backdrop by words) and `som_cam_row16` (NEON table lookup). The picture is the
 same: 4,000,000 random tile groups in `make test-som-fast-tiles`, and 3,840
 pictures on 16 maps with the real game, old core against new, on x86.
-**The gain on the Steam Link is not measured yet**, and the NEON path of the
-camera row has so far only been compiled, not run.
+`som_fast_tiles_test` also passes on the Steam Link itself (18,750 of 20,000
+camera rows by the NEON table).
 Not measured in this session: P95/P99 frame times and audio underruns.
+
+### After: core 8ea55f1 (fast tiles, goods), 2026-12-26
+
+Core alone on the Steam Link (`bench_play`, field.srm), its own processor time
+per frame, 400 frames each; wall time is useless here, FlXtR's Games page took
+about 45 % of the processor beside it:
+
+| | stand | walk | fight |
+| --- | --- | --- | --- |
+| deafcc2, mean (P95 / P99) | 13.22 (15.6 / 16.1) | 12.72 (13.4 / 13.7) | stopped, a game was started |
+| 8ea55f1, mean (P95 / P99) | 12.62 (14.7 / 15.8) | 12.13 (13.2 / 13.8) | 12.26 (13.9 / 14.5) |
+
+One run each, a scene without much transparency.
+
+In play (FlXtR's normal launch, maps 261, 144 and 23), five windows of 8.2 s:
+57.2 / 58.8 / 57.0 / 63.8 / 60.0, **59.4 FPS on average**. Other maps than in the
+session of deafcc2 above (265/266, 44.6 FPS), so the two are not a comparison
+of the cores alone.

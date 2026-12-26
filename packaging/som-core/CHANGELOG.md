@@ -22,7 +22,7 @@ Convergence, 2026-12-25 (real-ROM and unit; not played on a device):
   the roads safer, lost fights bring raids; prices, wages and talk follow. Shopkeepers
   sell you a load to carry where it is short.
 - Faster: half-transparent and plain tiles, the backdrop and the camera zoom draw
-  the same picture with less work (gain on the Steam Link not measured yet).
+  the same picture with less work (4 to 5 % less processor time on the Steam Link in a plain field scene).
 - Fixed: the girl and the sprite never got their ultimate. Every class has one
   that counts; companions use theirs.
 - Fixed: a Monk can counter with X also when the ultimate is ready.

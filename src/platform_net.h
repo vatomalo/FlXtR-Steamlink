@@ -26,6 +26,20 @@ typedef int FlxtrSocklen;
 typedef int FlxtrSocket;
 typedef socklen_t FlxtrSocklen;
 #define FLXTR_INVALID_SOCKET (-1)
+#if defined(__ANDROID_API__)&&__ANDROID_API__<24
+/* Android has getifaddrs from 7.0 on; the cores are built for 5.0, so ask the running system. */
+#include <dlfcn.h>
+static inline int flxtr_getifaddrs(struct ifaddrs **list){
+    int (*get)(struct ifaddrs **)=(int (*)(struct ifaddrs **))dlsym(RTLD_DEFAULT,"getifaddrs");
+    *list=NULL;return get?get(list):-1;
+}
+static inline void flxtr_freeifaddrs(struct ifaddrs *list){
+    void (*done)(struct ifaddrs *)=(void (*)(struct ifaddrs *))dlsym(RTLD_DEFAULT,"freeifaddrs");
+    if(done&&list)done(list);
+}
+#define getifaddrs flxtr_getifaddrs
+#define freeifaddrs flxtr_freeifaddrs
+#endif
 #endif
 static inline int flxtr_socket_valid(FlxtrSocket socket_handle){return socket_handle!=FLXTR_INVALID_SOCKET;}
 /* Each successful start is paired with stop by its owner. */

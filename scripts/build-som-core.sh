@@ -70,7 +70,8 @@ case "$target" in
     windows-x86_64)
         CC=${CC:-x86_64-w64-mingw32-gcc}; STRIP=${STRIP:-x86_64-w64-mingw32-strip}
         OBJCOPY=${OBJCOPY:-x86_64-w64-mingw32-objcopy}; NM=${NM:-x86_64-w64-mingw32-nm}
-        s9x_opt="-O3 -fomit-frame-pointer"; proxy_opt="-Os"; ext=dll
+        s9x_opt="-O3 -fomit-frame-pointer"; ext=dll
+        proxy_opt="-Os -D_WIN32_WINNT=0x0601"     # Windows 7: older MinGW hides inet_pton otherwise
         libs="-lm -static-libgcc -Wl,-Bstatic -lpthread -Wl,-Bdynamic -lws2_32 -liphlpapi";;
     *) echo 'TARGET: steamlink-armv7 | linux-x86_64 | android-armv7 | android-arm64 | windows-x86_64' >&2; exit 2;;
 esac

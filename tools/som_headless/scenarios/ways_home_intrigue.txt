@@ -1,0 +1,32 @@
+# The lit spot by the arrival leads home from a Mystery (Court, Guild and Hunt share its frame).
+#! start map52.state
+#! expect-log WAYS the way home is asked for \(the spot\)
+cmd camera_off
+frames 30
+cmd intrigue mystery 7 snow
+until u16 00DC == 503 12000
+until_field 1500 B
+frames 260
+until_field 1200 B
+frames 30
+cmd ways_home
+frames 150
+until_field 600 B
+hold LEFT 14
+frames 10
+hold RIGHT 14
+frames 4
+shot spot
+until u8 A170 == 0x5A 900
+frames 24
+hold RIGHT 3
+frames 14
+shot ask
+hold B 3
+until u16 00DC == 52 2400 B
+until_field 1200 B
+frames 60
+expect u16 00DC == 52
+mark
+hold RIGHT 30
+hold LEFT 15

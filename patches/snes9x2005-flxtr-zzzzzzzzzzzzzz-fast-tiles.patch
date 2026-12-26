@@ -1,0 +1,210 @@
+--- /dev/null
++++ b/source/flxtr_fast_tiles.h
+@@ -0,0 +1,98 @@
++/* Four pixels of a tile at once. The picture is the one the per-pixel code
++ * makes (tests/som_fast_tiles_test.c compares them); the settings are read
++ * once, not after every byte written, and four drawn pixels go out as two
++ * words. px holds the pixels in drawing order, the first one lowest. */
++#ifndef FLXTR_FAST_TILES_H
++#define FLXTR_FAST_TILES_H
++#include <stdint.h>
++#include <string.h>
++#if defined(__GNUC__) && defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__ && !defined(__mips__)
++#define FLXTR_FAST_TILES 1
++static inline uint32_t flxtr_get4(const void *p) { uint32_t v; memcpy(&v, p, 4); return v; }
++static inline void flxtr_put4(void *p, uint32_t v) { memcpy(p, &v, 4); }
++/* every pixel is drawn: none is 0, and all four depths are below z1 */
++static inline int flxtr_all4(uint32_t px, uint32_t depth, uint32_t z1)
++{
++   return !((px - 0x01010101u) & ~px & 0x80808080u) && !((depth | z1) & 0x80808080u) &&
++          ((z1 * 0x01010101u + 0x7F7F7F7Fu - depth) & 0x80808080u) == 0x80808080u;
++}
++static inline uint32_t flxtr_two(const uint16_t *c, uint32_t px)
++{
++   return c[px & 255u] | (uint32_t) c[(px >> 8) & 255u] << 16;
++}
++static inline void flxtr_write4(uint16_t *s, uint8_t *z, uint32_t px, const uint16_t *c, uint8_t z1, uint8_t z2)
++{
++   unsigned n;
++   if (!px)
++      return;
++   if (flxtr_all4(px, flxtr_get4(z), z1))
++   {
++      flxtr_put4(s, flxtr_two(c, px));
++      flxtr_put4(s + 2, flxtr_two(c, px >> 16));
++      flxtr_put4(z, z2 * 0x01010101u);
++      return;
++   }
++   for (n = 0; n < 4; n++, px >>= 8)
++      if ((px & 255u) && z1 > z[n])
++      {
++         s[n] = c[px & 255u];
++         z[n] = z2;
++      }
++}
++/* The same, half and half with the sub-screen (sub, its depths sz): depth 0
++ * has nothing under it, 1 the fixed colour, added in full. */
++static inline uint32_t flxtr_half2(uint32_t a, uint32_t b)
++{
++   const uint32_t low = (uint32_t) (RGB_LOW_BITS_MASK) * 0x00010001u;
++   return ((a & ~low) >> 1) + ((b & ~low) >> 1) + ((a & b & low) | (uint32_t) (ALPHA_BITS_MASK) * 0x00010001u);
++}
++static inline void flxtr_write4_half(uint16_t *s, uint8_t *z, const uint16_t *sub, const uint8_t *sz,
++      uint32_t px, const uint16_t *c, uint8_t z1, uint8_t z2, uint16_t fixed)
++{
++   unsigned n;
++   uint32_t under;
++   if (!px)
++      return;
++   under = flxtr_get4(sz);
++   if (flxtr_all4(px, flxtr_get4(z), z1) &&
++       (!under || (((under | 0x80808080u) - 0x02020202u) & 0x80808080u) == 0x80808080u))
++   {
++      const uint32_t a = flxtr_two(c, px), b = flxtr_two(c, px >> 16);
++      flxtr_put4(s, under ? flxtr_half2(a, flxtr_get4(sub)) : a);
++      flxtr_put4(s + 2, under ? flxtr_half2(b, flxtr_get4(sub + 2)) : b);
++      flxtr_put4(z, z2 * 0x01010101u);
++      return;
++   }
++   for (n = 0; n < 4; n++, px >>= 8)
++      if ((px & 255u) && z1 > z[n])
++      {
++         const uint16_t p = c[px & 255u];
++         s[n] = !sz[n] ? p : sz[n] == 1 ? COLOR_ADD(p, fixed) : (uint16_t) COLOR_ADD1_2(p, sub[n]);
++         z[n] = z2;
++      }
++}
++/* the backdrop: every pixel of depth 0 in [d, e) */
++static inline void flxtr_backdrop(uint16_t *p, const uint8_t *d, const uint8_t *e, uint16_t back)
++{
++   for (; e - d >= 4; d += 4, p += 4)
++   {
++      const uint32_t v = flxtr_get4(d);
++      if (!((v - 0x01010101u) & ~v & 0x80808080u))
++         continue;
++      if (!v)
++      {
++         flxtr_put4(p, back * 0x00010001u);
++         flxtr_put4(p + 2, back * 0x00010001u);
++         continue;
++      }
++      if (!d[0]) p[0] = back;
++      if (!d[1]) p[1] = back;
++      if (!d[2]) p[2] = back;
++      if (!d[3]) p[3] = back;
++   }
++   for (; d < e; d++, p++)
++      if (!*d)
++         *p = back;
++}
++#endif
++#endif
+--- a/source/gfx.c
++++ b/source/gfx.c
+@@ -14,6 +14,7 @@
+ #include <stdio.h>
+ 
+ #include "flxtr_manablit.h"
++#include "flxtr_fast_tiles.h"
+ 
+ static bool manablit_hybrid, manablit_diagnostics;
+ static unsigned manablit_passes;
+@@ -3331,6 +3332,9 @@
+                   uint8_t* e = d + Right;
+                   d += Left;
+ 
++#ifdef FLXTR_FAST_TILES
++                  flxtr_backdrop(p, d, e, (uint16_t) back);
++#else
+                   while (d < e)
+                   {
+                      if (*d == 0)
+@@ -3338,6 +3342,7 @@
+                      d++;
+                      p++;
+                   }
++#endif
+                }
+             }
+          }
+@@ -3349,6 +3354,9 @@
+                uint8_t* d = GFX.ZBuffer + y * GFX.ZPitch;
+                uint8_t* e = d + 256 * x2;
+ 
++#ifdef FLXTR_FAST_TILES
++               flxtr_backdrop(p, d, e, (uint16_t) back);
++#else
+                while (d < e)
+                {
+                   if (*d == 0)
+@@ -3356,6 +3364,7 @@
+                   d++;
+                   p++;
+                }
++#endif
+             }
+          }
+       }
+--- a/source/tile.c
++++ b/source/tile.c
+@@ -130,6 +130,7 @@
+  * Set FLXTR_SNES_TILE_CACHE=0 before launching to benchmark the old decoder. */
+ #include <stdlib.h>
+ #include <string.h>
++#include "flxtr_fast_tiles.h"
+ #define FLXTR_TILE_CACHE_SETS 256u
+ typedef struct
+ {
+@@ -260,6 +261,8 @@
+ 		: /* input */   [Out16] "r" (Screen), [Z] "r" (Depth), [In8] "r" (Pixels), [Palette] "r" (ScreenColors), [ZCompare] "r" (GFX.Z1), [ZSet] "r" (GFX.Z2)
+ 		: /* clobber */ "memory"
+ 	);
++#elif defined(FLXTR_FAST_TILES)
++   flxtr_write4((uint16_t*) GFX.S + Offset, GFX.DB + Offset, flxtr_get4(Pixels), ScreenColors, GFX.Z1, GFX.Z2);
+ #else
+    uint8_t  Pixel, N;
+    uint16_t* Screen = (uint16_t*) GFX.S + Offset;
+@@ -347,6 +350,8 @@
+ 		: /* input */   [Out16] "r" (Screen), [Z] "r" (Depth), [In8] "r" (Pixels), [Palette] "r" (ScreenColors), [ZCompare] "r" (GFX.Z1), [ZSet] "r" (GFX.Z2)
+ 		: /* clobber */ "memory"
+ 	);
++#elif defined(FLXTR_FAST_TILES)
++   flxtr_write4((uint16_t*) GFX.S + Offset, GFX.DB + Offset, __builtin_bswap32(flxtr_get4(Pixels)), ScreenColors, GFX.Z1, GFX.Z2);
+ #else
+    uint8_t  Pixel, N;
+    uint16_t* Screen = (uint16_t*) GFX.S + Offset;
+@@ -617,6 +622,10 @@
+ 
+ static void WRITE_4PIXELS16_ADD1_2(int32_t Offset, uint8_t* Pixels, uint16_t* ScreenColors)
+ {
++#ifdef FLXTR_FAST_TILES
++   flxtr_write4_half((uint16_t*) GFX.S + Offset, GFX.ZBuffer + Offset, (uint16_t*) GFX.S + Offset + GFX.Delta,
++         GFX.SubZBuffer + Offset, flxtr_get4(Pixels), ScreenColors, GFX.Z1, GFX.Z2, GFX.FixedColour);
++#else
+    uint8_t  Pixel, N;
+    uint16_t* Screen = (uint16_t*) GFX.S + Offset;
+    uint8_t*  Depth = GFX.ZBuffer + Offset;
+@@ -641,10 +650,15 @@
+          Depth [N] = GFX.Z2;
+       }
+    }
++#endif
+ }
+ 
+ static void WRITE_4PIXELS16_FLIPPED_ADD1_2(int32_t Offset, uint8_t* Pixels, uint16_t* ScreenColors)
+ {
++#ifdef FLXTR_FAST_TILES
++   flxtr_write4_half((uint16_t*) GFX.S + Offset, GFX.ZBuffer + Offset, (uint16_t*) GFX.S + Offset + GFX.Delta,
++         GFX.SubZBuffer + Offset, __builtin_bswap32(flxtr_get4(Pixels)), ScreenColors, GFX.Z1, GFX.Z2, GFX.FixedColour);
++#else
+    uint8_t  Pixel, N;
+    uint16_t* Screen = (uint16_t*) GFX.S + Offset;
+    uint8_t*  Depth = GFX.ZBuffer + Offset;
+@@ -669,6 +683,7 @@
+          Depth [N] = GFX.Z2;
+       }
+    }
++#endif
+ }
+ 
+ static void WRITE_4PIXELS16_SUB(int32_t Offset, uint8_t* Pixels, uint16_t* ScreenColors)

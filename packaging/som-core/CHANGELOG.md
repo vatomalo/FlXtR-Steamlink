@@ -17,6 +17,8 @@ Convergence, 2026-12-25 (real-ROM and unit; not played on a device):
 - New: 92 little scenes out in the world, by land, hour and what you did: people
   on the road who talk among themselves, answer when asked, and sometimes share. Some need something: give it, and
   you may meet them again.
+- Faster: half-transparent and plain tiles, the backdrop and the camera zoom draw
+  the same picture with less work (gain on the Steam Link not measured yet).
 - Fixed: the girl and the sprite never got their ultimate. Every class has one
   that counts; companions use theirs.
 - Fixed: a Monk can counter with X also when the ultimate is ready.

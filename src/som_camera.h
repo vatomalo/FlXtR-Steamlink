@@ -730,6 +730,50 @@ static inline unsigned som_cam_save(SomCamera *c,const uint8_t *ram,const uint8_
     }
     return n;
 }
+/* A row through the column map: out[x]=in[cols[x]], n a multiple of 8. This
+ * was 4 % of the Steam Link's processor in play (2026-12-26): with NEON,
+ * eight pixels of a row are one table lookup, for any zoom of 1x and more. */
+#if defined(__ARM_NEON) && !defined(SOM_CAM_NO_NEON)
+#include <arm_neon.h>
+#define SOM_CAM_NEON 1
+#endif
+typedef struct {const uint8_t *cols;unsigned n;int fast;uint8_t base[2u*SOM_CAM_W/8u],at[2u*SOM_CAM_W/8u][16];} SomCamRow;
+static inline void som_cam_row_plan(SomCamRow *r,const uint8_t *cols,unsigned n){
+    r->cols=cols;r->n=n;r->fast=0;
+#ifdef SOM_CAM_NEON
+    for(unsigned k=0;k<n/8u;k++){
+        const uint8_t *c=cols+8u*k;const unsigned base=c[0]>SOM_CAM_W-8u?SOM_CAM_W-8u:c[0];
+        r->base[k]=(uint8_t)base;
+        for(unsigned x=0;x<8u;x++){
+            if(c[x]<base||c[x]-base>7u)return;
+            r->at[k][2u*x]=(uint8_t)(2u*(c[x]-base));r->at[k][2u*x+1u]=(uint8_t)(2u*(c[x]-base)+1u);
+        }
+    }
+    r->fast=1;
+#endif
+}
+#if defined(__GNUC__) && !defined(__clang__)
+__attribute__((optimize("O2")))
+#endif
+static void som_cam_row16(const SomCamRow *r,const uint16_t *in,uint16_t *out){
+    const unsigned n=r->n;
+#ifdef SOM_CAM_NEON
+    if(r->fast){
+        for(unsigned k=0;k<n/8u;k++){
+            const uint8x16_t s=vld1q_u8((const uint8_t*)(in+r->base[k]));
+            const uint8x8x2_t t={{vget_low_u8(s),vget_high_u8(s)}};
+            vst1_u8((uint8_t*)(out+8u*k),vtbl2_u8(t,vld1_u8(r->at[k])));
+            vst1_u8((uint8_t*)(out+8u*k+4u),vtbl2_u8(t,vld1_u8(r->at[k]+8)));
+        }
+        return;
+    }
+#endif
+    const uint8_t *cols=r->cols;
+    for(unsigned x=0;x<n;x+=4u){
+        const uint16_t a=in[cols[x]],b=in[cols[x+1u]],c=in[cols[x+2u]],d=in[cols[x+3u]];
+        out[x]=a;out[x+1u]=b;out[x+2u]=c;out[x+3u]=d;
+    }
+}
 /* Scale the picture about the view; at a settled 2x every game pixel is
  * exactly 2x2 and the view starts on a whole pixel (som_cam_frame). `copy` is scratch of the same layout. */
 static inline void som_cam_scale(const SomCamera *c,uint8_t *px,uint8_t *copy,size_t pitch,
@@ -744,6 +788,7 @@ static inline void som_cam_scale(const SomCamera *c,uint8_t *px,uint8_t *copy,si
         const int32_t col=sx>>16;
         cols[x]=(uint8_t)(col<0?0:col>255?255:col);
     }
+    SomCamRow across;som_cam_row_plan(&across,cols,SOM_CAM_W);
     {   /* only the source rows the view reads (half the frame at 2x) */
         int r0=(int)(sy>>16),r1=(int)((sy+step_y*(int32_t)(SOM_CAM_H-1))>>16);
         if(r0<0)r0=0;
@@ -761,7 +806,7 @@ static inline void som_cam_scale(const SomCamera *c,uint8_t *px,uint8_t *copy,si
         if(bytes==2u){
             const uint16_t *a=(const uint16_t*)(const void*)(copy+(size_t)row*pitch);
             uint16_t *b=(uint16_t*)(void*)dst;
-            for(unsigned x=0;x<SOM_CAM_W;x++)b[x]=a[cols[x]];
+            som_cam_row16(&across,a,b);
         }else{
             const uint32_t *a=(const uint32_t*)(const void*)(copy+(size_t)row*pitch);
             uint32_t *b=(uint32_t*)(void*)dst;
@@ -794,6 +839,7 @@ static inline void som_cam_scale_hd(const SomCamera *c,const uint8_t *px,size_t 
     som_cam_hd_axis(cols,2u*SOM_CAM_W,som_cam_start(c,c->cx,128.0f,2.0f)+512,SOM_CAM_W-1u,divisor_x);
     som_cam_hd_axis(rows,2u*SOM_CAM_H,som_cam_start_zoom(c,c->cy,112.0f,2.0f,
         c->zoom*SOM_CAM_54_Y_SCALE)+512,SOM_CAM_H-1u,divisor_y);
+    SomCamRow across;som_cam_row_plan(&across,cols,2u*SOM_CAM_W);
     int last=-1;
     const size_t line=2u*SOM_CAM_W*bytes;
     for(unsigned y=0;y<2u*SOM_CAM_H;y++){
@@ -804,7 +850,7 @@ static inline void som_cam_scale_hd(const SomCamera *c,const uint8_t *px,size_t 
         if(bytes==2u){
             const uint16_t *a=(const uint16_t*)(const void*)(px+(size_t)row*pitch);
             uint16_t *b=(uint16_t*)(void*)dst;
-            for(unsigned x=0;x<2u*SOM_CAM_W;x++)b[x]=a[cols[x]];
+            som_cam_row16(&across,a,b);
         }else{
             const uint32_t *a=(const uint32_t*)(const void*)(px+(size_t)row*pitch);
             uint32_t *b=(uint32_t*)(void*)dst;

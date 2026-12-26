@@ -148,3 +148,35 @@ normally with the new proxy.
 4. Decide on the priority file based on longer interleaved runs.
 5. Frameskip and emulated clock changes remain off the table unless the above
    fail, per the brief.
+
+## I. Core deafcc2 in play, 2026-12-26
+
+Steam Link, FlXtR's normal launch, the AI playing (maps 265/266, 960x540
+output), read from the game's own frame counter against the uptime clock:
+
+| Measure | Value |
+| --- | --- |
+| Game speed, 5 windows of 8.2 s | 44.2 / 44.1 / 43.9 / 45.1 / 45.7 FPS |
+| Processor, 10 s | user 72.0, system 23.5, idle 2.7, softirq 1.6 % |
+| Memory of RetroArch | 45.3 MB resident (peak the same) |
+
+`perf`, 20 s, all programs: RetroArch 69 %, PE_Single_CPU (Valve's audio and
+video daemon) 11 %, the Python helpers 6 %, tailscaled 4 %. The core itself was
+60 % of RetroArch's samples; the largest functions, resolved with an unstripped
+build of the same bytes:
+
+| Share of RetroArch | Function |
+| ---: | --- |
+| 12.1 % | half-transparent tiles (`WRITE_4PIXELS16_ADD1_2`, flipped, `DrawTile16Add1_2`) |
+| 5.4 % | `som_video_refresh_inner`, 4.1 % of it the camera's zoom loop |
+| 4.7 % | plain tiles (`DrawTile16`) |
+| 2.0 % | `som_armour_hero` |
+| 1.8 % | `S9xUpdateScreen`, 1.7 % of it the backdrop loop |
+
+Changed for it: `patches/...-fast-tiles.patch` (tiles four pixels at a time,
+backdrop by words) and `som_cam_row16` (NEON table lookup). The picture is the
+same: 4,000,000 random tile groups in `make test-som-fast-tiles`, and 3,840
+pictures on 16 maps with the real game, old core against new, on x86.
+**The gain on the Steam Link is not measured yet**, and the NEON path of the
+camera row has so far only been compiled, not run.
+Not measured in this session: P95/P99 frame times and audio underruns.

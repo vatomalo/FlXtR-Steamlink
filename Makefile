@@ -870,7 +870,13 @@ test-som-native-town:
 	$(CC) $(CFLAGS) tests/som_native_town_test.c -o build/som-native-town-test
 	./build/som-native-town-test
 
-.PHONY: test-som-tandem
+.PHONY: test-som-tandem test-som-fast-tiles
+test-som-fast-tiles:
+	@mkdir -p build
+	sed -n '/^+++ b\/source\/flxtr_fast_tiles.h/,/^--- /{/^+[^+]/s/^+//p;/^+$$/s/^+//p}' patches/snes9x2005-flxtr-*-fast-tiles.patch > build/flxtr_fast_tiles.h
+	$(CC) $(CFLAGS) -O2 tests/som_fast_tiles_test.c -o build/som-fast-tiles-test -lm
+	./build/som-fast-tiles-test
+
 test-som-tandem:
 	@mkdir -p build
 	$(CC) $(CFLAGS) tests/som_tandem_test.c -o build/som-tandem-test

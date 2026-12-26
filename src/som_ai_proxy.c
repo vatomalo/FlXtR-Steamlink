@@ -1427,6 +1427,9 @@ static int som_soc_command(const char *command);
 static int som_folk_command(const char *c);
 static int som_scene_command(const char *c);
 static int som_scene_piloted(void);
+static int som_minder_on(void);                                        /* som_menu_minder.h */
+static uint16_t som_minder_pad(void);
+static unsigned long ai_acted_at;                                      /* the last action the AI asked for */
 static uint16_t som_scene_pilot(void);
 static void som_generals_save(void);
 static unsigned som_eco_destroy_supplies(unsigned n);
@@ -4340,6 +4343,10 @@ static int16_t som_input_state_moves(unsigned port,unsigned device,unsigned inde
     }
     if(som_scene_piloted()&&port==0&&index==0&&(device&RETRO_DEVICE_MASK)==RETRO_DEVICE_JOYPAD){
         const uint16_t buttons=som_scene_pilot();
+        return bitmask?(int16_t)buttons:(id<16u&&(buttons&(1u<<id))?1:0);
+    }
+    if(som_minder_on()&&port==0&&index==0&&(device&RETRO_DEVICE_MASK)==RETRO_DEVICE_JOYPAD){
+        const uint16_t buttons=som_minder_pad();
         return bitmask?(int16_t)buttons:(id<16u&&(buttons&(1u<<id))?1:0);
     }
     if(mapgen_pilot.on&&port==0&&index==0&&(device&RETRO_DEVICE_MASK)==RETRO_DEVICE_JOYPAD){
@@ -14900,6 +14907,7 @@ static int som_undo_spawn(void){
     return ok;
 }
 static void som_start_action(SomAction action){
+    ai_acted_at=frame_number;
     if(action==SOM_ACT_SNAPSHOT){som_snapshot();return;}
     /* A caster's attack is the glove punch like anyone's: the mage bolt
      * rides on it (som_mage_bolt_frame), AI or player. */
@@ -14924,6 +14932,7 @@ static void som_start_action(SomAction action){
     action_frames=som_action_frames(action);
     armed=1;cancelled=0;completed=0;
     start_frame=frame_number;injected_queries=0;
+    if(action!=SOM_ACT_WAIT)                 /* 132,000 of these lines in one night on the Steam Link */
     fprintf(stderr,"[som-ai] TRIGGERED %s at frame %lu for %u frames\n",
         som_action_name(action),start_frame,action_frames);
 }
@@ -19588,6 +19597,7 @@ static int som_soc_command(const char *command){
 }
 #include "som_folk_play.h"
 #include "som_scene_play.h"
+#include "som_menu_minder.h"
 static void som_generals_frame(void){
     if((!generals_on&&!ecology_applied&&!som_gar_active())||!game_loaded||!on_turbo||!backend_retro_get_memory_data||
        backend_retro_get_memory_size(RETRO_MEMORY_SYSTEM_RAM)!=SOM_WRAM_SIZE)return;
@@ -25104,6 +25114,7 @@ static void som_run_frame(void){
     som_folk_frame();
     som_scene_frame();
     som_society_frame();
+    som_minder_frame();
     if(on_turbo)som_enemy_intent_frame();        /* one resolved result per monster (Phase F-I 7) */
     /* No automatic hero VRAM caching: old monster-style snapshots garbled art. */
     if(test_enabled&&on_turbo&&backend_retro_get_memory_data&&
@@ -25174,6 +25185,7 @@ static void som_run_frame(void){
     if(armed&&!cancelled&&!completed&&game_loaded &&
        frame_number==start_frame+action_frames){
         completed=1;armed=0;
+        if(active_action!=SOM_ACT_WAIT)
         fprintf(stderr,"[som-ai] COMPLETE %s at frame %lu; button sampled %lu times\n",
                 som_action_name(active_action),frame_number,injected_queries);
     }

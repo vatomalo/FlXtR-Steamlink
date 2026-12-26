@@ -23,6 +23,10 @@ Convergence, 2026-12-25 (real-ROM and unit; not played on a device):
   sell you a load to carry where it is short.
 - New: what you do elsewhere reaches the towns. Expeditions bring goods home, Night Work
   makes roads safer, arena wins make meals, rooms and healing cheaper, town games win trust.
+- Fixed: the AI companion at the pad stood before a townsperson's menu for hours (seen on the
+  Steam Link). After ten seconds without a button it now says goodbye; a person is never hurried.
+- Fixed: people on the road said the same words again every time the hero came back to the map
+  (seen on the Steam Link). They are still there and answer, but what was heard stays heard.
 - Fixed: after loading, people did not know of raids or safe roads for up to a quarter day.
 - Faster: half-transparent and plain tiles, the backdrop and the camera zoom draw
   the same picture with less work (4 to 5 % less processor time on the Steam Link in a plain field scene).

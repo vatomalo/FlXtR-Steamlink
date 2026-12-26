@@ -19,6 +19,19 @@ static struct {
 } scene_live={.map=SN_NONE};
 /* Seen a moment ago: gone out and in again, the same people are still at it. */
 static struct {unsigned map,block,nth,scene,given;} scene_kept[8];static unsigned scene_kept_at;
+/* How far their talk was heard, for ten minutes of play and also over a loaded
+ * save: whoever comes back finds them, but not the same words from the start. */
+#define SOM_SCENE_FRESH 36000ul
+static struct {uint32_t hash;unsigned map,line;unsigned long at;} scene_heard[16];static unsigned scene_heard_at;
+static void som_scene_hear(unsigned map,uint32_t hash,unsigned line){
+    unsigned i=0;while(i<16u&&!(scene_heard[i].hash==hash&&scene_heard[i].map==map))i++;
+    if(i==16u)i=scene_heard_at++%16u;
+    scene_heard[i].hash=hash;scene_heard[i].map=map;scene_heard[i].line=line;scene_heard[i].at=frame_number;
+}
+static unsigned som_scene_heard(unsigned map,uint32_t hash){
+    for(unsigned i=0;i<16u;i++)if(scene_heard[i].hash==hash&&scene_heard[i].map==map&&frame_number-scene_heard[i].at<SOM_SCENE_FRESH)return scene_heard[i].line;
+    return 0;
+}
 static SnMemory scene_memory;static int scene_on=-1;static unsigned scene_force=SN_NONE;
 static unsigned long scene_walk_until;static uint16_t scene_pad;static SnTile scene_to;        /* tests only: walked by the pad */
 static int som_scene_piloted(void){return frame_number<scene_walk_until;}
@@ -84,6 +97,7 @@ static void som_scene_entered(unsigned map,const SomSemMap *m,const SomSemIndex 
                 fprintf(stderr,"[som-ai] SCENE %s: no room on map %u\n",s->id,map);continue;}
             SomSceneHere *q=&scene_live.here[scene_live.n++];
             q->scene=pick;q->hash=sn_hash(s->id);q->block=block;q->x=to.x;q->y=to.y;q->given=given;q->nth=k;first=pick;
+            q->line=som_scene_heard(map,q->hash);if(q->line>=s->lines){q->line=s->lines;q->said=1;}
             for(unsigned p=0;p<s->people;p++,r++){
                 static const uint8_t face[4]={0x00,0x40,0x80,0xC0};
                 uint8_t *e=ram+SOM_FOLK_LIST+16u*r;const SnPerson *who=&s->person[p];
@@ -91,7 +105,7 @@ static void som_scene_entered(unsigned map,const SomSemMap *m,const SomSemIndex 
                 e[12]=(uint8_t)(face[who->face&3u]|(layer?8u:0u));e[13]=who->kind;e[14]=(uint8_t)MP_CLOSE_EVENT;e[15]=(uint8_t)(0x40u|MP_CLOSE_EVENT>>8);e[0]=1;
                 q->rec[p]=(uint8_t)r;
             }
-            fprintf(stderr,"[som-ai] SCENE %s on map %u at %d,%d (hero %d,%d; records %u to %u)\n",s->id,map,to.x,to.y,hero.x,hero.y,q->rec[0],r-1u);
+            fprintf(stderr,"[som-ai] SCENE %s on map %u at %d,%d (hero %d,%d; records %u to %u)%s\n",s->id,map,to.x,to.y,hero.x,hero.y,q->rec[0],r-1u,q->said?", heard already":"");
         }
     }
     som_scene_things(map,layer);
@@ -249,7 +263,7 @@ static void som_scene_frame(void){
             const unsigned slot=som_scene_slot(ram,q,p);uint8_t *o=ram+0xE000u+0x200u*slot;
             if(slot&&(som_word(o+0x182u)||som_word(o+0x184u))){som_put_word(o+0x182u,0);som_put_word(o+0x184u,0);}}
         const int near_by=abs(hx-(16*q->x+8))<=100&&abs(hy-(16*q->y+8))<=84;
-        if(!near_by){if(q->line&&abs(hx-16*q->x)>200)q->line=q->said?s->lines:0;continue;}
+        if(!near_by){continue;}
         if(q->line>=s->lines||frame_number<q->next||som_speech_showing()||banter.active)continue;
         if(som_scene_danger(ram,q)){
             if(!q->warned)for(unsigned p=0;p<s->people;p++){const unsigned slot=som_scene_slot(ram,q,p);if(!slot)continue;
@@ -264,7 +278,8 @@ static void som_scene_frame(void){
         const char *t=s->line[q->line].text;const unsigned long len=80ul+3ul*(unsigned long)strlen(t);
         scene_live.say=t;scene_live.speaker=slot;scene_live.until=frame_number+len;q->next=frame_number+len+24ul;
         fprintf(stderr,"[som-ai] SCENE %s: %s\n",s->id,t);
-        if(++q->line==s->lines){q->said=1;som_scene_met(q);}
+        som_scene_hear(scene_live.map,q->hash,++q->line);
+        if(q->line==s->lines){q->said=1;som_scene_met(q);}
     }
 }
 static void som_scene_view(const uint8_t *ram,int look,unsigned width,unsigned height,size_t pitch){

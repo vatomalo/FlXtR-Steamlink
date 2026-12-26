@@ -1,0 +1,37 @@
+# A person at the pad is never hurried: without the AI the menu waits, and with
+# the AI on it waits as long as somebody still moves the cursor.
+#! expect-log FOLK potos.widow.01: What shall we talk about
+#! expect-no-log MINDER
+#! start campaign/real_potos_village_20261113.state
+frames 60
+poke E002 168
+poke E003 0
+poke E004 114
+poke E005 1
+frames 60
+hold UP 8
+frames 4
+hold B 2
+until u8 00D0 != 0 60
+until_field 1500 B
+frames 20
+hold B 2
+until u8 00D0 != 0 60
+until u8 A170 == 0x5A 1500 B
+frames 24
+frames 1500
+expect u8 00D0 != 0
+expect u8 A170 == 0x5A
+cmd wait
+hold RIGHT 3
+frames 400
+cmd wait
+hold RIGHT 3
+frames 400
+cmd wait
+hold RIGHT 3
+frames 400
+cmd wait
+hold RIGHT 3
+frames 400
+expect u8 00D0 != 0

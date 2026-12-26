@@ -112,7 +112,7 @@ compile` checks them and writes `src/som_scene_base.h`. One entry:
   on a field, so nobody aims at them. With monsters close by they stop
   talking; one of them shouts a warning, once.
 - **Never in the way**: no questions, no calling after the hero, lines once in
-  bubbles; one box for whoever is talked to.
+  bubbles, also when the hero leaves the map and comes back or loads a save within ten minutes; one box for whoever is talked to.
 
 Off: `FLXTR_SOM_SCENES=0`. Saves: which were met goes with the residents'
 text, older cores skip it. Tests: `make test-som-tandem` (holds
@@ -165,6 +165,15 @@ Off-screen this is one addition per town and good, a week away 28 steps at
 once. Kept with the save (lines `l` and `g`); an older core skips them.
 Tests: `make test-som-goods`, scenarios `folk_goods`, `folk_trade`, `folk_raided`;
 `folk_goods` and `folk_stock` as test commands.
+
+## When the AI is at the pad
+
+Our menus are not the game's own questions, and the AI has no rule for them.
+`src/som_menu_minder.h`: the AI has asked for something in the last fifteen
+seconds, one of our menus is open, and no button was touched for ten seconds:
+then the harmless answer is chosen (Bye, No, Not now, on our way) and the talk
+is seen through. With a person at the pad it does nothing. Scenarios
+`minder_talk`, `minder_person`.
 
 ## Not there yet
 

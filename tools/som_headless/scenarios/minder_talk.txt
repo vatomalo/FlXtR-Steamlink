@@ -1,0 +1,33 @@
+# The AI at the pad before "What shall we talk about?": after ten seconds
+# without an answer the core says goodbye for it (on the Steam Link the AI
+# stood there for five hours, 2026-12-26).
+#! expect-log FOLK potos.widow.01: What shall we talk about
+#! expect-log MINDER nobody answers
+#! expect-log FOLK the hero: Bye
+#! start campaign/real_potos_village_20261113.state
+frames 60
+poke E002 168
+poke E003 0
+poke E004 114
+poke E005 1
+frames 60
+hold UP 8
+frames 4
+hold B 2
+until u8 00D0 != 0 60
+until_field 1500 B
+frames 20
+hold B 2
+until u8 00D0 != 0 60
+until u8 A170 == 0x5A 1500 B
+frames 24
+cmd wait
+frames 300
+expect u8 00D0 != 0
+cmd wait
+frames 280
+cmd wait
+until u8 00D0 == 0 900
+frames 60
+expect u8 00D0 == 0
+expect u16 CC6A == 571

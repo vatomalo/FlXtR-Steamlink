@@ -1,0 +1,43 @@
+# Out of the map and in again: the same people are still there and answer when
+# asked, but they do not say what the hero has heard all over again. The same
+# after a loaded state (a lost fight): on the Steam Link the AI heard one
+# broken wheel six times (2026-12-26).
+#! expect-log SCENE honey on map 129 at \d+,\d+ \(hero \d+,\d+; records \d+ to \d+\)
+#! expect-log SCENE honey on map 129 .*, heard already
+#! expect-log SCENE honey, asked: 
+#! expect-no-log SCENE honey: I am not in a hurry[\s\S]*SCENE honey: I am not in a hurry
+#! start party_field.state
+cmd camera_off
+cmd scene_force honey
+frames 20
+save before
+cmd goto_map 129
+frames 260
+cmd scene_walk
+frames 1100
+shot heard
+cmd goto_map 16
+frames 360
+cmd goto_map 129
+frames 260
+cmd scene_walk
+frames 700
+cmd scene_show
+hold UP 10
+frames 8
+hold B 3
+frames 90
+shot again
+hold B 3
+frames 60
+hold UP 10
+frames 8
+hold B 3
+frames 60
+until_field 900 B
+load before
+frames 30
+cmd goto_map 129
+frames 260
+cmd scene_walk
+frames 600

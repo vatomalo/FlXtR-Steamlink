@@ -198,3 +198,13 @@ In play (FlXtR's normal launch, maps 261, 144 and 23), five windows of 8.2 s:
 57.2 / 58.8 / 57.0 / 63.8 / 60.0, **59.4 FPS on average**. Other maps than in the
 session of deafcc2 above (265/266, 44.6 FPS), so the two are not a comparison
 of the cores alone.
+
+### Seven hours on the Steam Link (8ea55f1, 2026-12-26, 02:12 to 09:12)
+
+- No crash, no error line. Memory 47.3 MB, highest 48.1 MB.
+- **Not seven hours of play:** at frame 278,214 (after about an hour and a half)
+  the AI stopped before a townsperson's menu and stayed there. So this shows
+  that the core runs and stands for a night, not that it plays for one.
+- 48.2 to 51.5 FPS in five windows of 8.2 s (mean 49.6), all with that menu
+  open in Potos. Why a standing menu is slower than the 59.4 FPS in the field
+  of the same session is not known yet.

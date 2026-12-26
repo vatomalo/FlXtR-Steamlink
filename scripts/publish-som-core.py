@@ -29,6 +29,7 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+import tarfile
 import tempfile
 import time
 
@@ -63,6 +64,10 @@ def collect(version, commit, targets):
         recorded = Path(str(path) + ".sha256").read_text().split()[0]
         if recorded != digest:
             raise SystemExit(f"Checksum file disagrees with {path.name}")
+        with tarfile.open(path) as package:
+            info = next((m for m in package if Path(m.name).name == "BUILD.txt"), None)
+            if info and b"private_server=yes" in package.extractfile(info).read():
+                raise SystemExit(f"{path.name} has a private server built in (build/som-server.txt): never published.")
         packages.append(dict(target=target, file=path.name, sha256=digest, size=path.stat().st_size, path=path))
     return packages
 

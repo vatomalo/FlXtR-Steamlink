@@ -23,13 +23,19 @@ static inline int son_menu_wide(const char *in,char *out,size_t size,unsigned po
     if(port)snprintf(out,size,"%03u.%03u.%03u.%03u:%05u",a,b,c,d,p);else snprintf(out,size,"%03u.%03u.%03u.%03u",a,b,c,d);
     return 1;
 }
+/* The server a build of one's own fills in (scripts/build-som-core.sh reads
+ * build/som-server.txt); empty in public builds. */
+#ifndef SOM_DEFAULT_SERVER
+#define SOM_DEFAULT_SERVER ""
+#endif
 static inline void son_menu_init(SonMenu *m){
     memset(m,0,sizeof(*m));memcpy(m->address,"192.168.001.001",16);memcpy(m->server,"000.000.000.000:43936",22);memcpy(m->code,"AAAAAA",7);
+    (void)son_menu_wide(SOM_DEFAULT_SERVER,m->server,sizeof(m->server),43936u);
 }
 static inline int son_menu_read(SonMenu *m,const char *text){             /* som_online.txt */
     char v[32];const char *p;int n=0;
     if((p=strstr(text,"address="))&&sscanf(p+8,"%31s",v)==1)n+=son_menu_wide(v,m->address,sizeof(m->address),0);
-    if((p=strstr(text,"server="))&&sscanf(p+7,"%31s",v)==1)n+=son_menu_wide(v,m->server,sizeof(m->server),43936u);
+    if((p=strstr(text,"server="))&&sscanf(p+7,"%31s",v)==1&&strncmp(v,"0.0.0.0",7))n+=son_menu_wide(v,m->server,sizeof(m->server),43936u);
     return n;
 }
 static inline char *son_menu_field(SonMenu *m){return m->row==SON_R_ADDRESS?m->address:m->row==SON_R_CODE?m->code:m->row==SON_R_SERVER?m->server:NULL;}

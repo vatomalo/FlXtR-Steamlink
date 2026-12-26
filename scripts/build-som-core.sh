@@ -144,8 +144,15 @@ MAP
 link_flags="-Wl,--version-script=$work/exports.map"
 # PE: RETRO_API marks the exports (__declspec(dllexport)), so nothing else is exported.
 [[ $target == windows-x86_64 ]] && link_flags=""
+# The play-together server of whoever builds (address:port): filled in on the
+# Net page. The file is never in git, and such a package is never published.
+server=$(head -1 "$project/build/som-server.txt" 2>/dev/null | tr -d '[:space:]' || true)
+if [[ -n $server ]]; then
+    [[ $server =~ ^[0-9.]+:[0-9]+$ ]] || { echo "build/som-server.txt: want ADDRESS:PORT" >&2; exit 1; }
+    server_flag="-DSOM_DEFAULT_SERVER=\"$server\""; echo "== Private build: the Net page's server is filled in"
+else server_flag="-DSOM_DEFAULT_SERVER=\"\""; fi
 $CC $proxy_opt -std=c99 -Wall -Wextra -Werror -fPIC -shared \
-    -DSOM_STATIC_BACKEND "-DSOM_CORE_VERSION=\"$full_version\"" \
+    -DSOM_STATIC_BACKEND "-DSOM_CORE_VERSION=\"$full_version\"" "$server_flag" \
     src/som_ai_proxy.c "$work/libs9x-backend.a" -o "$out/$core" $link_flags $libs
 "$STRIP" --strip-unneeded "$out/$core"
 # 6. Prove it is standalone: exactly the libretro API, no backend path.
@@ -180,6 +187,7 @@ backend_patches=$(cd "$project" && ls patches/snes9x2005-*.patch | xargs -n1 bas
 compiler=$($CC --version | head -1)
 supported_rom=Secret of Mana Turbo (fingerprint $(grep -o 'SOM_TURBO_PROFILE_ROM UINT64_C(0x[0-9a-f]*)' src/som_ai_proxy.c | grep -o '0x[0-9a-f]*'))
 sha256=$sha
+private_server=$([[ -n $server ]] && echo yes || echo no)
 INFO
 (cd "$out" && sha256sum -- * | grep -v ' SHA256SUMS$' > SHA256SUMS)
 tarball=$project/dist/som-core/som-ultimate-$version-$commit$dirty-$target.tar.gz   # no "+" in asset names

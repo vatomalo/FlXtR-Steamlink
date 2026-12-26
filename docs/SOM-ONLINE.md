@@ -29,6 +29,10 @@ is exchanged.
   looks at none and stores nothing. The line to it is **not encrypted**: whoever
   runs it, or sits on the way, could watch the game. Reached over Tailscale it is.
 
+A build of one's own can fill the server in: put `ADDRESS:PORT` into
+`build/som-server.txt` (not in git) before `scripts/build-som-core.sh`. Such a
+package says `private_server=yes` and `scripts/publish-som-core.py` refuses it.
+
 ## The relay
 
     python3 tools/som_relay.py --port 43936

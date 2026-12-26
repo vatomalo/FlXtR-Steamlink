@@ -87,15 +87,16 @@ def pair(a, way):
     port, games = free_port(), []
     relay = None
     try:
+        at = a.server if way == "server" else f"127.0.0.1:{port}"
         if way == "relay":
             relay = subprocess.Popen([sys.executable, str(HERE.parent / "som_relay.py"), "--listen", "127.0.0.1", "--port", str(port)])
             time.sleep(.5)
-        how = f"room_127.0.0.1:{port}" if relay else "host"
+        how = "host" if way == "direct" else f"room_{at}"
         host = play(a, way + "-host", "party_field.state", HOST.format(how=how), port)
         games.append(host)
-        if relay:
+        if way != "direct":
             room = wait_for(a, way + "-host", r"ONLINE room ([A-Z]{6})", host).group(1)
-            how = f"enter_127.0.0.1:{port}_{room}"
+            how = f"enter_{at}_{room}"
         else:
             wait_for(a, way + "-host", r"ONLINE waiting on port", host)
             how = "join_127.0.0.1"
@@ -125,9 +126,10 @@ def main():
     p.add_argument("--rom", required=True)
     p.add_argument("--states", type=Path, required=True)
     p.add_argument("--out", type=Path, required=True)
+    p.add_argument("--server", help="IP:PORT of a relay that runs elsewhere, tried instead of the two ways here")
     p.add_argument("--way", choices=("direct", "relay"), action="append")
     a = p.parse_args()
-    return 0 if all([pair(a, way) for way in a.way or ("direct", "relay")]) else 1
+    return 0 if all([pair(a, way) for way in a.way or (("server",) if a.server else ("direct", "relay"))]) else 1
 
 
 if __name__ == "__main__":

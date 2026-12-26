@@ -1,0 +1,33 @@
+# The first word with Watts in the Dwarf Village begins its story: the
+# earthquake on stepping out of the forge, then Tropicallo (map 290).
+#! start potos_house.state
+frames 60
+poke CF14 2
+poke CF15 0
+poke CF13 1
+poke CF60 1
+cmd goto_map 294 252
+until u16 00DC == 294 900
+until_field 900
+frames 60
+hold UP 60
+frames 10
+peek
+hold B 2
+until u8 00D0 != 0 90
+until u8 A170 == 0x5A 2500 B
+frames 20
+shot menu
+expect u8 CF14 == 2
+expect u8 CF15 == 5
+hold Y 3
+until_field 1500 B
+frames 30
+peek
+hold DOWN 200
+until u16 00DC == 290 3000 B
+until_field 2400 B
+frames 120
+expect u8 CF14 == 3
+peek
+shot boss

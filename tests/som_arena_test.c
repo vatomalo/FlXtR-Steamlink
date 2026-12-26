@@ -67,6 +67,12 @@ int main(int argc,char **argv){
     assert(!som_arena_patch(rom,0x400000u));               /* event 744 is not known: 1B3 would not return */
     {const uint8_t p744[]={0x40,0x00,0xE0};memcpy(rom+SOM_ARENA_POINTERS+3u*0x744u,p744,3u);rom[0x200040u]=0x02;}
     assert(som_arena_patch(rom,0x400000u)&&!som_arena_patch(rom,0x400000u));
+    {   /* the first word with Watts begins the village's story: flag 15 = 5 */
+        const uint8_t *p=rom+SOM_ARENA_POINTERS+3u*0x1A9u;const size_t to=p[0]|p[1]<<8|(size_t)(p[2]&0x3Fu)<<16;
+        const uint8_t start[]={0x30,0x15,0x05,0x02},call[]={0x42,0x15,0x04,0x21,0xA9};size_t i=to;
+        while(i<SOM_ARENA_BLOCK_END&&memcmp(rom+i,start,4u))i++;
+        assert(to>=SOM_ARENA_BLOCK&&i<SOM_ARENA_BLOCK_END&&!memcmp(rom+SOM_ARENA_BLOCK+6u,call,5u));
+    }
     for(size_t i=SOM_ARENA_BLOCK;i+1u<SOM_ARENA_BLOCK_END;i++)   /* a choice past column 24 is off the box */
         if(rom[i]==0x5Au)assert(rom[i+1u]<=0x18u);
     if(argc>1){                                           /* the player's own ROM */

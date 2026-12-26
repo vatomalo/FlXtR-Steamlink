@@ -4,6 +4,11 @@
  * the game asks to send the party to an arena, and what his forging unlocked
  * is simply true (event flag 14: 2 = sword repaired, which the Dwarf elder's
  * event waits for; 7 = axe sold, shortcut open).
+ * The village's own story hangs on a second counter, flag 15: the earthquake
+ * and Tropicallo wait behind the forge's door (event 1B8, on entering map 287)
+ * for 15 = 5, which only the dwarves' paid magic show and the talk overheard
+ * at the elder's reached. The first word with Watts raises it now (player,
+ * 2026-12-26); a save that spoke to him before talks to him once more.
  *
  * The scripts are rewritten in memory only (Turbo: 3-byte pointers E0:6000,
  * som-decomp cutscene-engine.md for the commands); the saved ROM is untouched.
@@ -43,7 +48,7 @@ static const SomArenaEvent som_arena_events[]={
     {0x1B4,{0x5A,0x9C,0xE1}},{0x1B5,{0xA2,0x9C,0xE1}},{0x1B6,{0x58,0x9E,0xE1}},{0x1B7,{0xE2,0x9F,0xE1}},
     {0x23D,{0xA2,0xEA,0xE1}},{0x23E,{0x23,0xEC,0xE1}},{0x0BC,{0x66,0x25,0xE1}},{0x267,{0xC6,0xFA,0xE1}},
     {0x2BC,{0x6D,0x24,0xE2}},{0x375,{0xF1,0x56,0xE2}},{0x378,{0x8D,0x57,0xE2}},{0x3D9,{0xAF,0x86,0xE2}},
-    {0x482,{0xBA,0xA3,0xE2}},
+    {0x482,{0xBA,0xA3,0xE2}},{0x1A9,{0xE9,0x96,0xE1}},     /* 1A9: empty in the game, nothing calls it */
 };
 #define SOM_ARENA_BLOCK 0x219737u
 #define SOM_ARENA_BLOCK_END 0x21A033u
@@ -87,7 +92,7 @@ static inline int som_arena_patch(uint8_t *rom,size_t size){
     if(memcmp(rom+SOM_ARENA_BLOCK,smith,sizeof(smith))||memcmp(rom+0x21A5D6u,gate,sizeof(gate))||
        memcmp(rom+0x2115D7u,met1,3u)||memcmp(rom+0x21162Cu,met2,3u))return 0;
     uint8_t block[SOM_ARENA_BLOCK_END-SOM_ARENA_BLOCK];
-    unsigned n=0,at[8]={0},duel=0;
+    unsigned n=0,at[8]={0},duel=0,story=0;
     const unsigned cap=sizeof(block);
     int ok=1;
 #define BYTES(...) do{const uint8_t b[]={__VA_ARGS__};ok&=som_arena_bytes(block,&n,cap,b,sizeof(b));}while(0)
@@ -95,6 +100,7 @@ static inline int som_arena_patch(uint8_t *rom,size_t size){
     memset(block,0,sizeof(block));
     at[0]=n;                                       /* 1B0: every Watts */
     BYTES(0x06,0x42,0x14,0x01,0x21,0xB1,           /* FREEZE; flag 14 in 0..1: CALL 1B1 */
+          0x42,0x15,0x04,0x21,0xA9,                /* the village's story not begun: CALL 1A9 */
           0x42,0x14,0x56,0x21,0xB2,                /* 5..6: CALL 1B2 */
           0x42,0x14,0x7F,0x21,0xB3,                /* 7..15: CALL 1B3 */
           0x50);
@@ -126,6 +132,11 @@ static inline int som_arena_patch(uint8_t *rom,size_t size){
     at[7]=n;                                       /* 1B7: bosses */
     BYTES(0x50);TEXT("Old foes want a rematch! Hold down at the gate to leave.|");
     BYTES(0x28,0x00,0x51,0x30,SOM_ARENA_FLAG,SOM_ARENA_BOSSES,0x00);
+    story=n;                                       /* 1A9: the village's story begins */
+    BYTES(0x50);TEXT("Watts:That sword! One tap of my hammer and it's sound again.");
+    BYTES(0x28,0x00,0x52);
+    TEXT("Hm? Did you feel that? The ground's shaking out in the village!|");
+    BYTES(0x28,0x00,0x51,0x30,0x15,0x05,0x02);
     duel=n;                                        /* 482: duel */
     BYTES(0x50);TEXT("Two players, best of three! Hold down at the gate to leave.|");
     BYTES(0x28,0x00,0x51,0x30,SOM_ARENA_FLAG,SOM_ARENA_DUEL,0x00);
@@ -135,7 +146,7 @@ static inline int som_arena_patch(uint8_t *rom,size_t size){
     memcpy(rom+SOM_ARENA_BLOCK,block,sizeof(block));
     for(unsigned i=0;i<count;i++){
         const unsigned e=som_arena_events[i].event;
-        const uint32_t to=SOM_ARENA_BLOCK+(e>=0x1B0u&&e<=0x1B7u?at[e-0x1B0u]:e==0x482u?duel:at[0]);
+        const uint32_t to=SOM_ARENA_BLOCK+(e>=0x1B0u&&e<=0x1B7u?at[e-0x1B0u]:e==0x482u?duel:e==0x1A9u?story:at[0]);
         uint8_t *p=rom+SOM_ARENA_POINTERS+3u*e;
         p[0]=(uint8_t)to;p[1]=(uint8_t)(to>>8);p[2]=(uint8_t)(0xC0u+(to>>16));
     }

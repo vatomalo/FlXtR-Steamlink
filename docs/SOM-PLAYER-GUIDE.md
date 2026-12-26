@@ -45,6 +45,11 @@ it is dearest; any other merchant buys it. People tell you under *Goods* what is
 short. Beat the camps around a town and its shelves fill; lose there, and raiders
 empty them. Healing, meals and wages go with it.
 
+Other adventures count too. An expedition brings home goods from the last land
+you cleared, a Night Work job keeps raiders off the roads, an arena win makes
+meals, rooms and healing cheaper for three days, and a town game won makes the
+people who live there like you more.
+
 You always go in with your own heroes and come home with the HP, MP and items you
 left with, plus what you were paid.
 

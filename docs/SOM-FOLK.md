@@ -147,6 +147,17 @@ Seven goods (food, ale, cloth, timber, iron, tools, medicine) in ten towns
   what their town has most of and say where it is dearest. One load at a
   time, sold to any other merchant. Each trade moves the stocks, so the same
   trip soon stops paying.
+- **What you do elsewhere** counts here too, once each, when that mode settles:
+  an expedition brings something of the last land it made safe to the town it
+  left from (`lands`: timber from the forest, iron from the mine; more after two
+  or three places, nothing after a defeat). A Night Work job done makes the
+  roads of that town's country safer for three days. Each arena match won in
+  the last three days takes a tenth off meals, rooms and healing everywhere,
+  three tenths at most; a lost one changes no price. A town game won (Shadows
+  or an intrigue game) makes everybody who lives in that town like the hero a
+  little more, up to relationship 3. The roles played in the game stay in it.
+  Safety, raids and fame are worked out from the chronicle, so a loaded save
+  has those of its own time.
 - People talk about it under "Goods": what is short, what there is too much
   of, safe roads and raiders.
 

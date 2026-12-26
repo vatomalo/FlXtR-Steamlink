@@ -3,6 +3,7 @@
 #! expect-log MODE expedition defeat: phase exiting, ended defeat
 #! expect-log EXPEDITION over \(defeat\)
 #! expect-log SOCIETY news \d+: carried \S.* \(map 52\)
+#! expect-no-log GOODS expedition
 #! start map52.state
 cmd camera_off
 frames 30

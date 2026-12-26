@@ -1582,6 +1582,8 @@ static void som_people_saved(const char *dir,uint64_t owner);          /* som_ch
 static void som_people_loaded(const char *dir,uint64_t owner);
 static void som_folk_saved(const char *dir,uint64_t owner);            /* som_folk_play.h */
 static void som_folk_loaded(const char *dir,uint64_t owner);
+static void som_folk_heard(unsigned kind,unsigned map);
+static void som_goods_brought(const char *land,unsigned places,unsigned map);
 static uint32_t som_who(unsigned map,unsigned record,unsigned kind);   /* everybody's identity: som_folk_play.h */
 static const char *som_who_name(const uint8_t *ram,unsigned slot);
 static int som_who_known(const uint8_t *ram,unsigned slot);
@@ -19414,8 +19416,10 @@ static void som_soc_quiet(void){
 static void som_soc_news(unsigned kind,unsigned faction,const char *who,const char *other,unsigned map){
     const uint32_t serial=society.serial;
     const unsigned at=sc_event(&society,kind,faction,map,who,other,world_clock);
-    if(at<SC_EVENTS&&society.serial!=serial)
+    if(at<SC_EVENTS&&society.serial!=serial){
         fprintf(stderr,"[som-ai] SOCIETY news %u: %s %s%s%s (map %u)\n",at,sc_kind_names[kind],who,other&&other[0]?" / ":"",other?other:"",map);
+        som_folk_heard(kind,map);
+    }
 }
 static void som_soc_event(unsigned kind,unsigned faction,const char *who,const char *other,unsigned map){
     if(som_mode_busy(&mode_state)||town.active)return;          /* a mode's fights are its own */

@@ -1,6 +1,7 @@
 # L+R+Start leaves; the entry is called off when the party walks off first.
 #! expect-log MODE expedition leaving
 #! expect-log EXPEDITION over \(normal\)
+#! expect-no-log GOODS expedition
 #! start map52.state
 cmd camera_off
 frames 30

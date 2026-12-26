@@ -338,20 +338,39 @@ static void som_folk_hails(const uint8_t *ram){
 }
 /* ---- goods: the towns' stocks follow the world clock and what goes on in their country (som_goods.h) ---- */
 static void som_goods_country(void){
-    SgState *s=&folk.s.goods;const SgRules *r=&folk.p.goods;memset(s->safe,0,sizeof(s->safe));memset(s->raid,0,sizeof(s->raid));
+    SgState *s=&folk.s.goods;const SgRules *r=&folk.p.goods;s->fame=0;memset(s->safe,0,sizeof(s->safe));memset(s->raid,0,sizeof(s->raid));
     for(unsigned i=0;i<general_count;i++){const SomGeneral *g=&generals[i];                /* a camp without its general */
         const unsigned t=g->id&&g->status==SOM_GEN_DEAD&&g->home_map<SG_MAPS?r->country[g->home_map]:0u;if(t&&s->safe[t-1u]<9u)s->safe[t-1u]++;}
     for(unsigned i=0;i<SC_EVENTS;i++){const ScEvent *e=&society.event[i];if(!e->kind||e->map>=SG_MAPS||world_clock-e->at>=3u*24u*FK_HOUR)continue;
-        const unsigned t=r->country[e->map];if(!t)continue;
-        if(e->kind==SC_TRUCE||e->kind==SC_COWED||e->kind==SC_MERCY||e->kind==SC_ALLY||e->kind==SC_STORES){if(s->safe[t-1u]<9u)s->safe[t-1u]++;}
+        const unsigned t=sg_town_of(r,e->map)+1u;if(!r->country[e->map]&&e->kind!=SC_THEFT&&e->kind!=SC_FEAT)continue;
+        if(e->kind==SC_FEAT&&s->fame<SG_FAME)s->fame++;
+        if(e->kind==SC_THEFT||e->kind==SC_TRUCE||e->kind==SC_COWED||e->kind==SC_MERCY||e->kind==SC_ALLY||e->kind==SC_STORES){if(s->safe[t-1u]<9u)s->safe[t-1u]++;}
         else if(e->kind==SC_LOST||e->kind==SC_BROKEN||e->kind==SC_HEIR||e->kind==SC_SMASHED){if(s->raid[t-1u]<9u)s->raid[t-1u]++;}}
 }
 static void som_goods_frame(void){
     if(frame_number%60ul||!folk.p.goods.goods||folk_talk.stage)return;                    /* a price asked stays the price paid */
+    som_goods_country();                                          /* also right after a load: raids, roads and fame are not in the save, their causes are */
     const uint32_t tick=world_clock/(FK_HOUR*24u/SG_TICKS_DAY);if(folk.s.goods.tick==tick+1u)return;
-    som_goods_country();const unsigned n=sg_run(&folk.p.goods,&folk.s.goods,tick);
+    const unsigned n=sg_run(&folk.p.goods,&folk.s.goods,tick);
     unsigned low=0,high=0,safe=0,raid=0;for(unsigned t=0;t<folk.p.towns;t++){low+=sg_short(&folk.p.goods,&folk.s.goods,t)!=SG_NONE;high+=sg_plenty(&folk.p.goods,&folk.s.goods,t)!=SG_NONE;safe+=folk.s.goods.safe[t]!=0;raid+=folk.s.goods.raid[t]!=0;}
     fprintf(stderr,"[som-ai] GOODS day %u, %u o'clock (%u step%s): %u towns short of something, %u with plenty; %u with safer roads, %u raided\n",fk_day(world_clock),fk_hour(world_clock),n,n==1u?"":"s",low,high,safe,raid);
+}
+/* A mode was settled (once each: its own record sees to that). A town game won in a town: its people think better of the hero. */
+static void som_folk_heard(unsigned kind,unsigned map){
+    if(!som_folk_enabled()||!folk.p.goods.goods)return;
+    if(kind==SC_FEAT||kind==SC_THEFT)som_goods_country();                       /* prices and roads at once, not at the next quarter day */
+    if(kind!=SC_GAME)return;
+    const unsigned town=sg_town_of(&folk.p.goods,map);unsigned n=0;
+    for(unsigned i=0;i<folk.p.folks;i++)if(folk.p.folk[i].town==town&&folk.s.mem[i].rel<3){fk_like(&folk,i,1);n++;}
+    fprintf(stderr,"[som-ai] FOLK %s: %u people trust the hero more after the game\n",fk_s(&folk.p,folk.p.town[town].id),n);
+}
+/* An expedition came home whole: the town it left from has something of that land. */
+static void som_goods_brought(const char *land,unsigned places,unsigned map){
+    if(!som_folk_enabled()||!folk.p.goods.goods)return;
+    unsigned by=0;const unsigned town=sg_town_of(&folk.p.goods,map),g=sg_bring(&folk.p.goods,&folk.s.goods,town,fk_hash(land),places,&by);
+    if(g==SG_NONE)return;
+    fprintf(stderr,"[som-ai] GOODS expedition: %u %s from the %s to %s, now %u\n",by,fk_good(&folk,g),land,fk_s(&folk.p,folk.p.town[town].id),folk.s.goods.stock[town][g]);
+    if(by){char text[80];snprintf(text,sizeof(text),"You bring home %s|for %s",fk_good(&folk,g),fk_s(&folk.p,folk.p.town[town].name));som_overlay_say(&overlay,text,240u);}
 }
 static void som_folk_frame(void){
     uint8_t *ram=game_loaded&&on_turbo&&som_folk_enabled()?som_live_wram():NULL;
@@ -419,6 +438,7 @@ static int som_folk_command(const char *c){
         const SgRules *r=&folk.p.goods;const SgState *s=&folk.s.goods;
         for(unsigned t=0;t<r->towns;t++){char line[200];size_t n=0;for(unsigned g=0;g<r->goods;g++)n+=(size_t)snprintf(line+n,sizeof(line)-n," %s %u",fk_s(&folk.p,r->good[g].name),s->stock[t][g]);
             fprintf(stderr,"[som-ai] GOODS %s:%s, safe %u, raid %u\n",fk_s(&folk.p,folk.p.town[t].id),line,s->safe[t],s->raid[t]);}
+        fprintf(stderr,"[som-ai] GOODS fame %u, a service of 15 -> %u\n",s->fame,sg_known(s,15u));
         if(s->load)fprintf(stderr,"[som-ai] GOODS the hero carries %s from %s, paid %u\n",fk_s(&folk.p,r->good[s->load-1u].load),fk_s(&folk.p,folk.p.town[s->from].id),s->paid);
         return 1;
     }

@@ -7,7 +7,7 @@ enum {EXP_OFF,EXP_MAKE,EXP_GO,EXP_PLAY,EXP_PAY,EXP_GATE,EXP_RELIC,EXP_RELIC_ANSW
 #define SOM_EXP_MARKS 3u
 #define SOM_EXP_WAIT_MS 45000.0      /* a slow land on the Steam Link takes 15 s of its processor */
 static struct {
-    unsigned phase,origin,foes,spawned,gone;unsigned long until,cleared;double deadline;
+    unsigned phase,origin,foes,spawned,gone,earned,earned_land;unsigned long until,cleared;double deadline;
     uint8_t state[SEX_FOES],record[3],feather;uint16_t hp[SEX_FOES];      /* 0 not met, 1 met, 2 beaten; its HP when last seen */
     struct {int x,y;unsigned long at;uint8_t ticks;} mark[SOM_EXP_MARKS];unsigned long danger;
     MpMenuScript menu;uint8_t live;int chosen;uint8_t ended,champion_seen;unsigned long call;unsigned calls,sum,ahead;unsigned long moved;
@@ -82,6 +82,8 @@ static void som_exp_finish(const char *how){
     som_exp_record_save();
     if(expedition.ended==1u||mode_state.ended==SOM_MODE_END_DEFEAT||exp_run.depth>1u)       /* turned back at the first gate: no story */
         som_soc_news(mode_state.ended==SOM_MODE_END_DEFEAT?SC_CARRIED:SC_TRAVEL,0,som_land_said(exp_run.here.biome),"",expedition.origin);
+    if(expedition.earned&&mode_state.ended!=SOM_MODE_END_DEFEAT)            /* the last land made safe, also when the party turned back after it */
+        som_goods_brought(som_biomes[expedition.earned_land].name,expedition.earned,expedition.origin);
     fprintf(stderr,"[som-ai] EXPEDITION over (%s): depth %u, %u monsters, %u GP; runs %lu, finished %lu\n",how,exp_run.depth,
             exp_run.kills,exp_run.gold,(unsigned long)exp_record.runs,(unsigned long)exp_record.finished);
     memset(&expedition,0,sizeof(expedition));
@@ -507,6 +509,7 @@ static void som_exp_frame(void){
         som_overlay_say(&overlay,text,240u);som_exp_record_save();
         fprintf(stderr,"[som-ai] EXPEDITION place %u clear: %u GP, item %u x%u\n",exp_run.depth,gp,item,gifts);
         expedition.phase=EXP_GATE;expedition.gate_armed=0;expedition.until=frame_number+150ul;
+        expedition.earned++;expedition.earned_land=exp_run.here.biome;
         expedition.ended=exp_run.depth>=SEX_DEPTHS;
         fprintf(stderr,"[som-ai] EXPEDITION gate open at %d,%d\n",expedition.gate_x,expedition.gate_y);
     }else if(expedition.phase==EXP_GATE){            /* the way on: walk into the light */

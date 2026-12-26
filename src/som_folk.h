@@ -52,10 +52,10 @@ static const char *const fk_topic_names[FK_TOPICS]={"greet","jobs","service","wo
       "past","help","bye","hail","hand","back","node"};
 enum {FK_C_TIME,FK_C_REL,FK_C_MET,FK_C_HIRED,FK_C_RANK,FK_C_SHIFT,FK_C_SKILL,FK_C_FLAG,FK_C_TAG,FK_C_GOLD,FK_C_NEWS,FK_C_DAY,FK_C_AWAY,
       FK_C_WARM,FK_C_FORMAL,FK_C_HUMOUR,FK_C_WARY,FK_C_BOLD,FK_C_AMBITION,FK_C_HONEST,FK_C_SOCIAL,FK_C_PATIENT,FK_C_ERRAND,FK_C_PARTY,FK_C_KNOWS,
-      FK_C_SHORT,FK_C_PLENTY,FK_C_SAFE,FK_C_RAID,FK_C_LOAD,FK_CONDITIONS};
+      FK_C_SHORT,FK_C_PLENTY,FK_C_SAFE,FK_C_RAID,FK_C_LOAD,FK_C_FAME,FK_CONDITIONS};
 static const char *const fk_cond_names[FK_CONDITIONS]={"time","relationship","met","hired","rank","shift","skill","flag","tag","gold","news","day","away",
       "warmth","formality","humour","suspicion","confidence","ambition","honesty","sociability","patience","errand","party","knows",
-      "short","plenty","safe","raid","load"};
+      "short","plenty","safe","raid","load","fame"};
 #define FK_TRAITS 9u
 enum {FK_A_NEXT,FK_A_CLOSE,FK_A_TOPICS,FK_A_ACCEPT,FK_A_SHIFT,FK_A_QUIT,FK_A_SERVICE,FK_ACTIONS};
 static const char *const fk_action_names[FK_ACTIONS]={"next","close","topics","accept_job","start_shift","leave_job","service"};
@@ -218,6 +218,8 @@ static inline int fk_parse(FkPack *p,const char *text){
         case 'Y':{const unsigned t=n>1u?fk_town(p,f[1]):FK_NONE;if(t==FK_NONE){fk_bad(p,"country",line+2);break;}
             for(unsigned i=2;i<n;i++)if((unsigned)FK_N(i)<SG_MAPS)p->goods.country[FK_N(i)]=(uint8_t)(t+1u);
             break;}
+        case 'B':{FK_ROOM(p->goods.lands,SG_LANDS)if(n<3u||(unsigned)FK_N(2)>=p->goods.goods){fk_bad(p,"land",line+2);break;}
+            p->goods.brings[p->goods.lands].land=fk_hash(f[1]);p->goods.brings[p->goods.lands++].good=(uint8_t)FK_N(2);break;}
         case 'V':{const unsigned k=n>2u?fk_named(f[1],fk_service_names,FK_SERVICES):FK_NONE;if(k==FK_NONE){fk_bad(p,"service",line+2);break;}
             p->served[k]=(uint8_t)(FK_N(2)+1);break;}
         case '#':break;
@@ -343,7 +345,7 @@ static inline FkWork *fk_boss_work(FkWorld *w,const FkFolk *f){return f->hires<w
 static inline unsigned fk_pay(const FkWorld *w,unsigned town,unsigned job,const FkWork *k){return w->p.job[job].pay*(4u+(k?k->rank:0u))*sg_wage(&w->p.goods,&w->s.goods,town,job)/400u;}
 /* What a service costs today: its good's price in that town. */
 static inline unsigned fk_cost(const FkWorld *w,unsigned who,const FkServe *s){
-    const unsigned good=w->p.served[s->kind],town=w->p.folk[who].town;return good&&w->s.goods.tick?sg_price(&w->s.goods,town,good-1u,s->price):s->price;
+    const unsigned good=w->p.served[s->kind],town=w->p.folk[who].town;return good&&w->s.goods.tick?sg_known(&w->s.goods,sg_price(&w->s.goods,town,good-1u,s->price)):s->price;
 }
 /* The good that is spoken of: {goods} by what the line is about. */
 static inline const char *fk_good(const FkWorld *w,unsigned g){return g<w->p.goods.goods?fk_s(&w->p,w->p.goods.good[g].name):"things";}
@@ -424,6 +426,7 @@ static inline int fk_cond(FkWorld *w,unsigned who,const FkNow *now,const FkCond 
     case FK_C_PLENTY:v=w->s.goods.tick&&sg_plenty(&w->p.goods,&w->s.goods,f->town)!=SG_NONE;break;
     case FK_C_SAFE:v=w->s.goods.safe[f->town];break;
     case FK_C_RAID:v=w->s.goods.raid[f->town];break;
+    case FK_C_FAME:v=w->s.goods.fame;break;
     case FK_C_LOAD:v=w->s.goods.load?w->s.goods.from==f->town?2:1:0;break;
     default:v=c->key>=FK_C_WARM&&c->key<FK_C_WARM+(int)FK_TRAITS?f->trait[c->key-FK_C_WARM]:0;
     }

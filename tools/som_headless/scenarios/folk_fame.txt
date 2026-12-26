@@ -1,0 +1,47 @@
+# Won in the arena: the herbalist's fifteen gold become less, and somebody who
+# won a town game in Kippo is liked better there. Losing changes no price.
+#! expect-log GOODS fame 0, a service of 15 -> 15
+#! expect-log FOLK kippo: [1-9]\d* people trust the hero more
+#! expect-log GOODS fame 2, a service of 15 -> 12
+#! expect-log FOLK potos.widow.01: .* Twelve gold
+#! expect-log FOLK gold -12: 559
+#! start campaign/real_potos_village_20261113.state
+frames 130
+cmd folk_goods
+cmd society_event 17 Shadows
+cmd society_event 11 Gorva
+cmd society_event 12 Brakk
+cmd society_event 11 Uzo
+frames 60
+cmd folk_goods
+poke E002 168
+poke E003 0
+poke E004 114
+poke E005 1
+frames 60
+poke E182 20
+poke E183 0
+hold UP 8
+frames 4
+hold B 2
+until u8 00D0 != 0 60
+until_field 1500 B
+frames 20
+hold B 2
+until u8 00D0 != 0 60
+until u8 A170 == 0x5A 1500 B
+frames 24
+hold B 3
+frames 30
+until u8 A170 == 0x5A 1500 B
+frames 24
+hold RIGHT 3
+frames 14
+hold B 3
+frames 60
+until u8 A170 == 0x5A 1500 B
+hold B 3
+until_field 1500 B
+expect u16 CC6A == 559
+expect u16 E182 > 20
+cmd folk_show

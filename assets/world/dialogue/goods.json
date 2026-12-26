@@ -216,5 +216,33 @@
    "short": 1
   },
   "text": "Soup again. Ask me why. No, do not ask me why."
+ },
+ {
+  "id": "any.goods.fame",
+  "speaker": "any",
+  "topic": "trade",
+  "conditions": {
+   "fame_min": 1
+  },
+  "text": "You won in the arena? Then you eat and sleep cheaper here. Everybody wants a champion at the table."
+ },
+ {
+  "id": "any.goods.fame_more",
+  "speaker": "any",
+  "topic": "trade",
+  "conditions": {
+   "fame_min": 3
+  },
+  "text": "Three wins, they say! Put your purse away. Well, half away."
+ },
+ {
+  "id": "any.goods.fame_dry",
+  "speaker": "any",
+  "topic": "trade",
+  "conditions": {
+   "fame_min": 1,
+   "warmth_max": 4
+  },
+  "text": "So you hit somebody in the arena. My prices were kinder before I heard. No, a jest. They are lower."
  }
 ]

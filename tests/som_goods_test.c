@@ -44,6 +44,17 @@ int main(int argc,char **argv){
         if(argc>1)printf("trip %u: %s from %s %u to %s %u wins %d\n",trips,fk_s(&w.p,r->good[good].name),fk_s(&w.p,w.p.town[from].id),s->stock[from][good],fk_s(&w.p,w.p.town[to].id),s->stock[to][good],best);
         const unsigned cost=sg_buy_price(r,s,from,good);sg_bought(s,from,good,cost);gold+=(long)sg_sell_price(r,s,to)-(long)cost;sg_sold(s,to);}
      assert(trips<200u);printf("goods: %u of %u towns have a load worth carrying, %u trips and %ld gold until the prices meet\n",pays,towns,trips,gold);}
+    /* what other modes bring: every land has a good, more from further out, never past the full shelf, nothing before the towns exist */
+    {*s=calm;assert(r->lands==23u);unsigned by=0,first=0,kinds=0;const unsigned hub=sg_town_of(r,511u);
+     assert(hub<towns&&!strcmp(fk_s(&w.p,w.p.town[hub].id),"pandora")&&!strcmp(fk_s(&w.p,w.p.town[sg_town_of(r,23u)].id),"kippo")&&sg_town_of(r,9999u)==hub);
+     for(unsigned i=0;i<r->lands;i++){*s=calm;const unsigned g=sg_bring(r,s,hub,r->brings[i].land,2u,&by);assert(g<r->goods&&by<=6u&&s->stock[hub][g]==calm.stock[hub][g]+by);kinds|=1u<<g;}
+     assert(kinds==(1u<<r->goods)-1u);                                       /* there is a road to everything */
+     *s=calm;s->stock[hub][3]=10;assert(sg_bring(r,s,hub,fk_hash("forest"),1u,&first)==3u&&first==4u);s->stock[hub][3]=10;sg_bring(r,s,hub,fk_hash("forest"),3u,&by);assert(by==8u);
+     s->stock[hub][3]=SG_FULL;sg_bring(r,s,hub,fk_hash("forest"),9u,&by);assert(!by&&s->stock[hub][3]==SG_FULL);
+     const SgState same=*s;assert(sg_bring(r,s,hub,fk_hash("nowhere"),2u,&by)==SG_NONE&&!memcmp(&same,s,sizeof(same)));
+     s->tick=0;assert(sg_bring(r,s,hub,fk_hash("forest"),2u,&by)==SG_NONE);*s=calm;
+     for(unsigned c=0;c<=200u;c++)for(s->fame=0;s->fame<5u;s->fame++){const unsigned v=sg_known(s,c);assert(v<=c&&(!c||v)&&v>=c*7u/10u);if(!s->fame)assert(v==c);}
+     *s=calm;}
     /* with the save, and an older save without */
     {static char text[FK_SAVE];*s=calm;sg_bought(s,2,1,77);fk_reset(&back.s);const SgState kept=*s;assert(fk_write(&w,text,sizeof(text)));back.p=w.p;
      assert(fk_read(&back,text)&&!memcmp(back.s.goods.stock,kept.stock,sizeof(kept.stock))&&back.s.goods.tick==kept.tick&&back.s.goods.load==2u&&back.s.goods.from==2u&&back.s.goods.paid==77u);

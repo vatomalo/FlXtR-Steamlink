@@ -23,7 +23,7 @@ data = Path(os.environ.get("SOM_WORLD_DATA", root / "assets/world"))
 TOPICS = "greet jobs service work self family town news way trade faction past help bye hail hand back node".split()
 CONDS = {"time": "time", "relationship": "relationship", "met": "met", "hired": "hired", "rank": "rank", "shift": "shift", "skill": "skill", "tag": "tag",
          "gold": "gold", "news": "news", "day": "day", "away": "away", "errand": "errand", "party": "party", "knows": "knows",
-         "short": "short", "plenty": "plenty", "safe": "safe", "raid": "raid", "load": "load"}
+         "short": "short", "plenty": "plenty", "safe": "safe", "raid": "raid", "load": "load", "fame": "fame"}
 TRAITS = "warmth formality humour suspicion confidence ambition honesty sociability patience".split()
 ACTIONS = "next close topics accept_job start_shift leave_job service".split()
 EFFECTS = "relationship tag untag gold skill".split()
@@ -178,6 +178,9 @@ def compiled(w, lang="en"):
         if not any(t in r for r in e["roads"]): bad("goods.json", f"no road to {t}")
     for t, maps in e["country"].items():
         for k in range(0, len(maps), 20): out.append("\t".join(map(str, ["Y", t, *maps[k:k + 20]])))
+    lands = re.findall(r'^    \{"([a-z]+)","THE ', (root / "src/som_biome.h").read_text(), re.M)
+    if sorted(e["lands"]) != sorted(lands): bad("goods.json", f"lands: {sorted(set(e['lands']) ^ set(lands))}")
+    for t, g in e["lands"].items(): out.append(f"B\t{t}\t{ids.index(g)}")
     for s, g in e["services"].items(): out.append(f"V\t{s}\t{ids.index(g)}")
     seen, names = {}, {}
     for h, start in (("som_society.h", "n[SC_NAMES]={"), ("som_manaplay_world.h", "names[]={")):     # what people nobody wrote about are called

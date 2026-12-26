@@ -28,16 +28,19 @@
 #define SG_TICKS_DAY 4u
 #define SG_LOAD 6                   /* what one load takes from a stock and gives another */
 #define SG_NONE 0xFFu
+#define SG_LANDS 32u
+#define SG_FAME 3u                 /* arena wins people still talk about, at most */
 typedef struct {uint32_t id,name,load;uint16_t price;} SgGood;           /* texts of the pack; price of a load */
 typedef struct {
     SgGood good[SG_GOODS];uint8_t uses[SG_JOBS],makes[SG_JOBS];           /* one bit per good */
     struct {uint8_t a,b;} road[SG_ROADS];uint8_t country[SG_MAPS];        /* town + 1 */
     int8_t want[SG_TOWNS][SG_GOODS];                                      /* the stock its people can keep up */
-    unsigned goods,roads,towns;
+    struct {uint32_t land;uint8_t good;} brings[SG_LANDS];                /* what a kind of land (hash of its name) is good for */
+    unsigned goods,roads,towns,lands;
 } SgRules;
 typedef struct {
     uint8_t stock[SG_TOWNS][SG_GOODS];uint32_t tick;uint8_t load,from;uint16_t paid;   /* load: good + 1 */
-    uint8_t safe[SG_TOWNS],raid[SG_TOWNS];                                /* of the moment, not saved */
+    uint8_t safe[SG_TOWNS],raid[SG_TOWNS],fame;                           /* of the moment, not saved */
 } SgState;
 
 static inline int sg_clip(int v){return v<0?0:v>SG_FULL?SG_FULL:v;}
@@ -104,6 +107,25 @@ static inline unsigned sg_sell_price(const SgRules *r,const SgState *s,unsigned 
 static inline void sg_add(SgState *s,unsigned town,unsigned good,int by){s->stock[town][good]=(uint8_t)sg_clip(s->stock[town][good]+by);}
 static inline void sg_bought(SgState *s,unsigned town,unsigned good,unsigned paid){sg_add(s,town,good,-SG_LOAD);s->load=(uint8_t)(good+1u);s->from=(uint8_t)town;s->paid=(uint16_t)paid;}
 static inline void sg_sold(SgState *s,unsigned town){sg_add(s,town,s->load-1u,SG_LOAD);s->load=0;s->from=0;s->paid=0;}
+/* ---- what the other modes leave behind (docs/SOM-FOLK.md, "What you do elsewhere") ---- */
+/* The town a map belongs to; far from all of them the one most roads lead to. */
+static inline unsigned sg_town_of(const SgRules *r,unsigned map){
+    if(map<SG_MAPS&&r->country[map])return r->country[map]-1u;
+    unsigned best=0,most=0;for(unsigned t=0;t<r->towns;t++){unsigned n=0;for(unsigned i=0;i<r->roads;i++)n+=r->road[i].a==t||r->road[i].b==t;if(n>most){most=n;best=t;}}
+    return best;
+}
+/* An expedition carried through: what that land has, more from further out. Returns the good, *by how much was new. */
+static inline unsigned sg_bring(const SgRules *r,SgState *s,unsigned town,uint32_t land,unsigned places,unsigned *by){
+    *by=0;if(!s->tick||town>=r->towns)return SG_NONE;
+    for(unsigned i=0;i<r->lands;i++)if(r->brings[i].land==land){
+        const unsigned g=r->brings[i].good,was=s->stock[town][g];sg_add(s,town,g,2*(int)(places>4u?4u:places)+2);
+        *by=s->stock[town][g]-was;return g;}
+    return SG_NONE;
+}
+/* Whoever won in the arena lately is glad company: a tenth less for each win. */
+static inline unsigned sg_known(const SgState *s,unsigned cost){
+    const unsigned f=s->fame>SG_FAME?SG_FAME:s->fame,v=(cost*(10u-f)+5u)/10u;return cost&&!v?1u:v;
+}
 /* Wages where the work's own goods are short: 100, 125, 150 %. */
 static inline unsigned sg_wage(const SgRules *r,const SgState *s,unsigned town,unsigned job){
     unsigned low=SG_ENOUGH;for(unsigned g=0;g<r->goods;g++)if((r->makes[job]>>g&1u)&&s->stock[town][g]<low)low=s->stock[town][g];

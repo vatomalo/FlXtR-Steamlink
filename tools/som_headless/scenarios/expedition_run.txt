@@ -16,6 +16,7 @@
 #! expect-log MODE expedition over: phase idle, ended normal
 #! expect-no-log EXPEDITION place not made
 #! expect-log SOCIETY news \d+: travel \S.* \(map 52\)
+#! expect-log GOODS expedition: [1-6] \w+ from the \w+ to pandora, now \d+
 #! start map52.state
 cmd camera_off
 frames 30

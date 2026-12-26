@@ -60,6 +60,7 @@ typedef struct {
 } SomLookFix;
 /* What is known about a game head's sides (each looked at by eye):
  *   head KIND both                      the same on both sides, the flipped profile is right
+ *   head KIND both eyes ROW            and its eyes are in that row from the front, not where the measurement put them
  *   head KIND onesided [covers SIDE] [FRINGE SIDE]
  * onesided: the ROM's one profile is wrong for one side. covers: the front
  * view hides that eye of the character; the fringe worn on that side hides it
@@ -69,7 +70,7 @@ typedef struct {
  *                                       '.' keeps what is there, '_' clears it
  * gives a view its own picture: completed (a few rows over the picture it is
  * made from) or whole. Such a view counts as drawn. */
-typedef struct { uint8_t kind,onesided,covers,side;char fringe[SOM_LOOK_ID]; } SomLookHead;   /* covers: 0, 1 left, 2 right */
+typedef struct { uint8_t kind,onesided,covers,side,eyes;char fringe[SOM_LOOK_ID]; } SomLookHead;   /* covers: 0, 1 left, 2 right */
 typedef struct { uint32_t art;uint8_t kind,view,from,flip,x,y,w,h; } SomLookHeadView;
 #define SOM_LOOK_HEADS 64u
 #define SOM_LOOK_HEAD_VIEWS 96u
@@ -233,6 +234,7 @@ static inline unsigned som_look_pack_parse(SomLookLibrary *l,const char *text){
             if(one&&!strcmp(w3,"covers")){h->covers=!strcmp(w4,"left")?1u:!strcmp(w4,"right")?2u:0u;strcpy(w3,w5);strcpy(w4,w6);
                 if(!h->covers)SOM_LOOK_BAD("line %u: covers left or covers right",line_no);}
             if(one&&w3[0]&&som_look_id_ok(w3)&&(!strcmp(w4,"left")||!strcmp(w4,"right"))){som_look_id_set(h->fringe,w3);h->side=!strcmp(w4,"right");}
+            else if(!one&&!strcmp(w3,"eyes")&&atoi(w4)>3&&atoi(w4)<15)h->eyes=(uint8_t)atoi(w4);
             else if(w3[0])SOM_LOOK_BAD("line %u: head line: a fringe and its side",line_no);
             continue;
         }

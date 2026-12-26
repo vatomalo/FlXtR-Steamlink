@@ -251,8 +251,8 @@ static inline int som_head_compose(SomHairEdit *out,const uint8_t up[SOM_RIG_BOX
         const int ex=x+SOM_EDIT_MARGIN,ey=y+SOM_EDIT_MARGIN;
         if(ex<0||ey<0||ex>=SOM_EDIT_BOX||ey>=SOM_EDIT_BOX)continue;
         uint8_t c=som_head_index(e,who,role,pal);
-        if(behind&&y>=E-2&&(role==1u||role==15u||role>=16u)&&            /* a shadow or a collar low at the back reads as eyes and teeth */
-           som_head_hair_role(e,v,hu-1,hv)&&som_head_hair_role(e,v,hu+1,hv)&&som_head_hair_role(e,v,hu,hv-1))c=role==1u?2u:3u;
+        if(behind&&((y>=E-2&&(role==1u||role>=15u))||(y>=E-6&&c==15u))&&                       /* a shadow or a collar low at the back reads as eyes and teeth */
+           som_head_role(e,v,hu-1,hv)&&som_head_role(e,v,hu+1,hv)&&som_head_role(e,v,hu,hv-1))c=role==1u?2u:3u;
         out->px[ey][ex]=c;out->asym[ey][ex]=1;out->any=1;
         if(stats)stats->drawn++;
     }

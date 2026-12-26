@@ -21,6 +21,16 @@ static inline void som_look_heads_apply(SomHeadPack *p,const SomLookLibrary *l,S
             const unsigned lacks=l->head[h].covers==2u?SOM_RIG_RIGHT:SOM_RIG_LEFT;
             if(e[SOM_HEAD_FROM+lacks]!=SOM_HEAD_AUTHORED)e[SOM_HEAD_FROM+lacks]=SOM_HEAD_STANDIN;
         }
+        for(unsigned h=0;h<l->heads;h++)if(l->head[h].kind==e[0]&&l->head[h].eyes){
+            /* eyes the measurement missed: the hair sat too high or too low, and they were taken for hair (B7, 2026-12-26) */
+            const int row=l->head[h].eyes;uint8_t *px=som_head_pixels(e,SOM_RIG_FRONT);
+            e[SOM_HEAD_EYES+3u]=(uint8_t)row;
+            if(e[SOM_HEAD_EYES+2u]==0xFFu)e[SOM_HEAD_EYES+2u]=8u;
+            for(int y=row-1;y<=row+2&&y<(int)SOM_HEAD_SIZE;y++)for(int x=4;x<12;x++){
+                const unsigned role=px[y*(int)SOM_HEAD_SIZE+x]&0x7Fu;
+                if(role==1u||role>=15u)px[y*(int)SOM_HEAD_SIZE+x]&=0x7Fu;
+            }
+        }
         for(unsigned h=0;h<l->headviews;h++){
             const SomLookHeadView *v=&l->headview[h];
             if(v->kind!=e[0])continue;

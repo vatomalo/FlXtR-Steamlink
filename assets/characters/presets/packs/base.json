@@ -88,7 +88,7 @@
   "mouth.smile",
   "mouth.fang"
  ],
- "heads": ["80 both", "8d both", "e4 both", "9a both", "a7 both", "90 both", "a8 onesided", "cf onesided", "a4 onesided covers right fringe.veil right", "b1 onesided covers right fringe.veil right", "b2 onesided covers right fringe.veil right", "b4 onesided covers left fringe.veil left"],
+ "heads": ["80 both", "8d both", "e4 both", "9a both", "a7 both", "90 both", "b7 both eyes 11", "bb both eyes 11", "bd both eyes 11", "c5 both eyes 11", "c9 both eyes 11", "a8 onesided", "cf onesided", "a4 onesided covers right fringe.veil right", "b1 onesided covers right fringe.veil right", "b2 onesided covers right fringe.veil right", "b4 onesided covers left fringe.veil left"],
  "headviews": [
   {
    "head": "90 back from back flip",

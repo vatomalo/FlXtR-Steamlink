@@ -93,7 +93,7 @@ static void links(void){
 }
 static void page(void){
     SonMenu m;char out[33];son_menu_init(&m);m.open=1;
-    assert(son_menu_read(&m,"address=100.69.7.81\nserver=10.3.0.35:30936\n")==2&&!strcmp(m.server,"010.003.000.035:30936")&&!son_menu_wide("300.1.1.1",m.code,7,0));
+    assert(son_menu_read(&m,"address=100.64.1.2\nserver=10.0.0.35:30936\n")==2&&!strcmp(m.server,"010.000.000.035:30936")&&!son_menu_wide("300.1.1.1",m.code,7,0));
     assert(son_menu_press(&m,P(B),0)==SON_P_HOST&&son_menu_press(&m,P(B),1)==SON_P_STOP);
     m.row=SON_R_ADDRESS;assert(!son_menu_press(&m,P(B),0)&&m.edit&&!son_menu_press(&m,P(UP),0)&&m.address[0]=='2'&&!son_menu_press(&m,P(LEFT),0)&&m.at==14u);
     for(unsigned i=0;i<20u;i++){(void)son_menu_press(&m,P(RIGHT),0);assert(m.address[m.at]!='.');}

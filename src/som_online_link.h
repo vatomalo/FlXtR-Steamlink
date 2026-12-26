@@ -208,7 +208,7 @@ static inline unsigned son_hear(SonLink *l,const uint8_t **bytes,size_t *n,uint6
     *bytes=l->in+4;*n=size;return l->in[0];
 }
 static inline void son_heard(SonLink *l,size_t n){if(l->in_n>=n+4u)son_eat(l,n+4u);}
-/* "10.3.0.35", "10.3.0.35:43936" or a name: 1 with ip and port. A name may take a moment: menus only. */
+/* "10.0.0.35", "10.0.0.35:43936" or a name: 1 with ip and port. A name may take a moment: menus only. */
 static inline int son_address(const char *text,uint16_t port,uint32_t *ip,uint16_t *at){
     char name[128];snprintf(name,sizeof(name),"%s",text);
     char *colon=strrchr(name,':');*at=port;

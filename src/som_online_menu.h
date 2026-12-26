@@ -10,7 +10,7 @@
 enum { SON_R_HOST, SON_R_JOIN, SON_R_ROOM, SON_R_ENTER, SON_R_ADDRESS, SON_R_CODE, SON_R_SERVER, SON_R_TAIL, SON_ROWS };
 enum { SON_P_NONE, SON_P_CLOSED, SON_P_HOST, SON_P_JOIN, SON_P_ROOM, SON_P_ENTER, SON_P_STOP, SON_P_TAIL, SON_P_SAVE };
 typedef struct { int open;uint8_t row,edit,at;char address[16],server[22],code[7],note[33]; } SonMenu;   /* 100.069.007.081, the server's with :port */
-static inline void son_menu_plain(const char *in,char *out,size_t size){  /* 010.003.000.035:43936 -> 10.3.0.35:43936 */
+static inline void son_menu_plain(const char *in,char *out,size_t size){  /* 010.000.000.035:43936 -> 10.0.0.35:43936 */
     unsigned a,b,c,d,p=0;
     const int n=sscanf(in,"%3u.%3u.%3u.%3u:%5u",&a,&b,&c,&d,&p);
     if(n==5)snprintf(out,size,"%u.%u.%u.%u:%u",a,b,c,d,p);

@@ -60,6 +60,17 @@ class LivingWorldTest(unittest.TestCase):
         self.assertEqual(state["travel"]["depart"], at("08:09").minutes)
         self.assertEqual(self.world.encounters(NPC), 1)
 
+    def test_mid_walk_conversations_pause_only_remaining_travel(self):
+        self.world.advance(NPC, at("07:59"))
+        arrival = self.world.advance(NPC, at("08:00"))["travel"]["arrive"]
+        self.world.interrupt(NPC, at("08:01"), minutes=5)
+        self.world.interrupt(NPC, at("08:02"), minutes=1)
+        state = self.world.interrupt(NPC, at("08:03"), minutes=5)
+        self.assertEqual(state["travel"]["depart"], at("08:00").minutes)
+        self.assertEqual(state["travel"]["arrive"], arrival + 7)
+        self.assertIsNotNone(self.world.advance(NPC, WorldTime(arrival + 6))["travel"])
+        self.assertIsNone(self.world.advance(NPC, WorldTime(arrival + 7))["travel"])
+
     def test_story_override_removes_npc(self):
         state = self.world.advance(NPC, at("10:00"), flags={0x10: 7})
         self.assertEqual(state["override"], "story_absent")
@@ -226,6 +237,11 @@ class DriverTest(unittest.TestCase):
         self.assertEqual(now.minute_of_day, parse_time("10:00"))
         self.assertIn("slot 8", lines[0])
         self.assertEqual(len(commands), 1)
+        world.interrupt(NPC, now, minutes=5)
+        wram = WRAM(bytes(synthetic()))
+        self.assertEqual(lw.observe_once(world, wram, real=0.0)[2], [])
+        world.clock.set_time(parse_time("10:05"), 0.0)
+        self.assertEqual(lw.observe_once(world, wram, real=0.0)[2], commands)
 
 
 if __name__ == "__main__":

@@ -159,7 +159,10 @@ between `last_sim` and `now` (O(boundaries); nothing per frame): finish a
 travel that has arrived, start the next entry, and open a travel window when
 the destination differs (`travel_minutes`: Manhattan tiles x 0.05 + 2 per
 map change, at least 1). Interruptions (talking) hold the NPC for 5 game
-minutes and push a pending departure. Story overrides: when a `story` range
+minutes. The planner issues no new walk or work commands during that time.
+A pause delays a pending departure or preserves the remaining travel time
+if the NPC has already left. Overlapping pauses count shared minutes once.
+When a `story` range
 excludes the NPC (Potos record 8 exists only for flag 0x10 in 0..6), the
 state becomes `story_absent` and it is never driven. A validated director
 hook (`override_day`) can change one existing entry's destination for one
